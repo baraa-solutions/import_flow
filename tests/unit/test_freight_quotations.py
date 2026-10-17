@@ -47,7 +47,19 @@ def db_session():
         partner_type="Shipping Line",
         is_active=True,
     )
-    db.add_all([c1, c2])
+    from decimal import Decimal
+    from modules.currencies.model import Currency, ExchangeRate
+
+    egp = Currency(currency_id=1, currency_code="EGP", currency_name="Egyptian Pound", currency_symbol="EGP", is_active=True)
+    usd = Currency(currency_id=2, currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True)
+    rate = ExchangeRate(
+        currency_id=2,
+        commercial_rate=Decimal("1.0"),
+        customs_rate=Decimal("1.0"),
+        effective_date=date(2020, 1, 1),
+        is_active=True,
+    )
+    db.add_all([c1, c2, egp, usd, rate])
     db.commit()
 
     yield db

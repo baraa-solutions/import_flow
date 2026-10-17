@@ -41,6 +41,7 @@ class FreightQuotationItemResponse(FreightQuotationItemBase, LegacyRowTolerantMo
     local_charges_cost: Optional[float] = None
     inland_cost: Optional[float] = None
     total_cost: Optional[float] = None
+    total_cost_egp: Optional[float] = None
     transit_days: Optional[int] = 0
     free_days_at_pod: Optional[int] = 14
 
@@ -113,6 +114,7 @@ class FreightRFQRequestResponse(FreightRFQRequestBase, LegacyRowTolerantModel):
     fastest_transit_days: int = 0
     average_transit_days: Optional[float] = None
     awarded_provider_name: Optional[str] = None
+    comparison_currency: str = "EGP"
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -130,7 +132,8 @@ class RankedForwarderQuote(LegacyRowTolerantModel):
     provider_name: str
     vessel_name: Optional[str] = None
     total_cost: Optional[float] = None
-    currency_code: Optional[str] = None
+    total_cost_egp: float = 0.0
+    currency_code: Optional[str] = "USD"
     transit_days: int
     free_days_at_pod: int
     cost_score: Optional[float] = 0.0
@@ -151,6 +154,7 @@ class RFQBenchmarkResponse(LegacyRowTolerantModel):
     title: str
     route: str
     total_quotes_analyzed: int
+    average_cost_egp: float = 0.0
     average_cost_usd: Optional[float] = None
     top_three_quotes: List[RankedForwarderQuote] = []
     all_ranked_quotes: List[RankedForwarderQuote] = []

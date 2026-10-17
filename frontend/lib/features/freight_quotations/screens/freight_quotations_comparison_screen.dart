@@ -217,9 +217,12 @@ class _FreightQuotationsComparisonScreenState extends ConsumerState<FreightQuota
     final l10n = context.l10n;
     if (_quotations.isEmpty) return const SizedBox.shrink();
 
+    // Find cheapest (comparing in EGP equivalent if present)
     var cheapest = _quotations.first;
     for (var q in _quotations) {
-      if ((q['total_cost'] ?? 0) < (cheapest['total_cost'] ?? 0)) cheapest = q;
+      final qCost = (q['total_cost_egp'] as num?)?.toDouble() ?? (q['total_cost'] as num?)?.toDouble() ?? 0.0;
+      final cheapestCost = (cheapest['total_cost_egp'] as num?)?.toDouble() ?? (cheapest['total_cost'] as num?)?.toDouble() ?? 0.0;
+      if (qCost < cheapestCost) cheapest = q;
     }
 
     var fastest = _quotations.first;

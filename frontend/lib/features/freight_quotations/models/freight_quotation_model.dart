@@ -17,6 +17,7 @@ class FreightQuotationItemModel {
   final bool isAwarded;
   final bool isExcludedFromAvg;
   final String? remarks;
+  final double? totalCostEgp;
 
   FreightQuotationItemModel({
     this.quotationId,
@@ -37,6 +38,7 @@ class FreightQuotationItemModel {
     this.isAwarded = false,
     this.isExcludedFromAvg = false,
     this.remarks,
+    this.totalCostEgp,
   });
 
   factory FreightQuotationItemModel.fromJson(Map<String, dynamic> json) {
@@ -59,6 +61,7 @@ class FreightQuotationItemModel {
       isAwarded: json['is_awarded'] ?? false,
       isExcludedFromAvg: json['is_excluded_from_avg'] ?? false,
       remarks: json['remarks'],
+      totalCostEgp: (json['total_cost_egp'] as num?)?.toDouble(),
     );
   }
 
@@ -82,6 +85,7 @@ class FreightQuotationItemModel {
       'is_awarded': isAwarded,
       'is_excluded_from_avg': isExcludedFromAvg,
       'remarks': remarks,
+      if (totalCostEgp != null) 'total_cost_egp': totalCostEgp,
     };
   }
 
@@ -104,6 +108,7 @@ class FreightQuotationItemModel {
     bool? isAwarded,
     bool? isExcludedFromAvg,
     String? remarks,
+    double? totalCostEgp,
   }) {
     return FreightQuotationItemModel(
       quotationId: quotationId ?? this.quotationId,
@@ -124,6 +129,7 @@ class FreightQuotationItemModel {
       isAwarded: isAwarded ?? this.isAwarded,
       isExcludedFromAvg: isExcludedFromAvg ?? this.isExcludedFromAvg,
       remarks: remarks ?? this.remarks,
+      totalCostEgp: totalCostEgp ?? this.totalCostEgp,
     );
   }
 }
@@ -158,6 +164,7 @@ class FreightRFQRequestModel {
   final int fastestTransitDays;
   final double averageTransitDays;
   final String? awardedProviderName;
+  final String comparisonCurrency;
 
   FreightRFQRequestModel({
     required this.rfqId,
@@ -189,6 +196,7 @@ class FreightRFQRequestModel {
     this.fastestTransitDays = 0,
     this.averageTransitDays = 0.0,
     this.awardedProviderName,
+    this.comparisonCurrency = 'EGP',
   });
 
   factory FreightRFQRequestModel.fromJson(Map<String, dynamic> json) {
@@ -225,6 +233,7 @@ class FreightRFQRequestModel {
       fastestTransitDays: json['fastest_transit_days'] ?? 0,
       averageTransitDays: (json['average_transit_days'] as num?)?.toDouble() ?? 0.0,
       awardedProviderName: json['awarded_provider_name'],
+      comparisonCurrency: json['comparison_currency'] ?? 'EGP',
     );
   }
 
@@ -250,6 +259,7 @@ class FreightRFQRequestModel {
       'notes': notes,
       'is_active': isActive,
       'quotations': quotations.map((q) => q.toJson()).toList(),
+      'comparison_currency': comparisonCurrency,
     };
   }
 }
