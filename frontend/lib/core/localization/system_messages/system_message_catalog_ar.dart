@@ -1781,6 +1781,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'RECALC_RATE_MISSING': {
     'note': 'تعذرت مقارنة بعض البنود: لا يوجد سعر صرف لعملتها ({fields}).',
   },
+  'RECALC_FREIGHT_MISSING': {
+    'note': 'لم يتم تحديد قيمة النولون في طلب إعادة الاحتساب؛ تم احتساب القيمة سيف (CIF) بنولون صفري.',
+  },
   'CT_SIMULATION_NO_LINES': {
     'note': 'لا توجد أصناف بها بند جمركي وقيمة لاحتساب الرسوم التقديرية.',
   },

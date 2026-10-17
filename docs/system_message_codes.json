@@ -3973,6 +3973,12 @@
       "note"
     ]
   },
+  "RECALC_FREIGHT_MISSING": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "RECALC_HARD_BLOCK": {
     "params": [
       "threshold"

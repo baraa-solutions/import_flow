@@ -879,6 +879,32 @@ class LineVarianceComparisonModel {
   }
 }
 
+class CustomsRecalculationMessage {
+  final String code;
+  final Map<String, dynamic> params;
+  final String severity;
+
+  const CustomsRecalculationMessage({
+    required this.code,
+    this.params = const {},
+    this.severity = 'warning',
+  });
+
+  factory CustomsRecalculationMessage.fromJson(Map<String, dynamic> json) {
+    return CustomsRecalculationMessage(
+      code: json['code']?.toString() ?? '',
+      params: (json['params'] as Map?)?.cast<String, dynamic>() ?? const {},
+      severity: json['severity']?.toString() ?? 'warning',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'code': code,
+    'params': params,
+    'severity': severity,
+  };
+}
+
 class CustomsRecalculationResponseModel {
   final int importFileId;
   final String importFileCode;
@@ -897,6 +923,8 @@ class CustomsRecalculationResponseModel {
   /// `table` / `manual` for the preliminary side.
   final String preliminaryExchangeRateSource;
   final String estimateDate;
+  final bool freightProvided;
+  final bool insuranceProvided;
   final double preliminaryFobEgp;
   final double finalFobEgp;
   final double fobVarianceEgp;
@@ -917,6 +945,7 @@ class CustomsRecalculationResponseModel {
   final List<LineVarianceComparisonModel> comparisonLines;
   /// Lines with status TARIFF_MISSING (excluded from the totals).
   final int tariffMissingLinesCount;
+  final List<CustomsRecalculationMessage> messages;
 
   CustomsRecalculationResponseModel({
     required this.importFileId,
@@ -932,6 +961,8 @@ class CustomsRecalculationResponseModel {
     this.exchangeRateSource = 'table',
     this.preliminaryExchangeRateSource = 'table',
     required this.estimateDate,
+    this.freightProvided = false,
+    this.insuranceProvided = false,
     this.preliminaryFobEgp = 0.0,
     this.finalFobEgp = 0.0,
     this.fobVarianceEgp = 0.0,
@@ -951,6 +982,7 @@ class CustomsRecalculationResponseModel {
     this.forecastStatus = "Balanced",
     this.comparisonLines = const [],
     this.tariffMissingLinesCount = 0,
+    this.messages = const [],
   });
 
   factory CustomsRecalculationResponseModel.fromJson(Map<String, dynamic> json) {
@@ -968,6 +1000,8 @@ class CustomsRecalculationResponseModel {
       exchangeRateSource: (json['exchange_rate_source'] as String?) ?? 'table',
       preliminaryExchangeRateSource: (json['preliminary_exchange_rate_source'] as String?) ?? 'table',
       estimateDate: json['estimate_date'] ?? '',
+      freightProvided: json['freight_provided'] ?? false,
+      insuranceProvided: json['insurance_provided'] ?? false,
       preliminaryFobEgp: (json['preliminary_fob_egp'] as num?)?.toDouble() ?? 0.0,
       finalFobEgp: (json['final_fob_egp'] as num?)?.toDouble() ?? 0.0,
       fobVarianceEgp: (json['fob_variance_egp'] as num?)?.toDouble() ?? 0.0,
@@ -990,6 +1024,11 @@ class CustomsRecalculationResponseModel {
               .toList() ??
           [],
       tariffMissingLinesCount: (json['tariff_missing_lines_count'] as num?)?.toInt() ?? 0,
+      messages: (json['messages'] as List<dynamic>?)
+              ?.whereType<Map>()
+              .map((m) => CustomsRecalculationMessage.fromJson(m.cast<String, dynamic>()))
+              .toList() ??
+          const [],
     );
   }
 }

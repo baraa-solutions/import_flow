@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/localization/system_messages/system_message_renderer.dart';
 import '../models/customs_consultation_model.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import 'tariff_missing_widgets.dart';
@@ -199,6 +200,44 @@ class RecalculationVarianceComparisonCard extends StatelessWidget {
               },
             ),
             const SizedBox(height: 18),
+            if (res.messages.isNotEmpty)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsetsDirectional.only(bottom: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.orangeLight,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.orange),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.info_outline, color: AppTheme.orange, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final m in res.messages)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Text(
+                                SystemMessageRenderer.tryRender(
+                                  code: m.code,
+                                  params: m.params,
+                                  part: SystemMessagePart.note,
+                                  l10n: l,
+                                ) ?? m.code,
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             TariffMissingBanner(count: res.tariffMissingLinesCount),
 
             // ── LINE BY LINE COMPARISON TABLE ──────────────────────────────

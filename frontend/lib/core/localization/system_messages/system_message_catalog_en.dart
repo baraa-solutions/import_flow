@@ -1781,6 +1781,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'RECALC_RATE_MISSING': {
     'note': 'Some items could not be compared: no exchange rate for their currency ({fields}).',
   },
+  'RECALC_FREIGHT_MISSING': {
+    'note': 'Freight was not provided in the recalculation request; CIF calculated with zero freight.',
+  },
   'CT_SIMULATION_NO_LINES': {
     'note': 'No items with HS code and value available to calculate estimated customs duties.',
   },

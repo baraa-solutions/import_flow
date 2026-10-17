@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from modules.common import enum_codes
 from modules.common.errors import CodedHTTPException, best_effort
+from modules.common.system_messages import to_item
 from modules.common.validators import get_or_404, require_active
 from modules.import_files.model import ImportFile
 from modules.customs_consultation.model import (
@@ -721,8 +722,8 @@ class CustomsConsultationService:
         db: Session,
         import_file_id: int,
         exchange_rate: Optional[float] = None,
-        freight_egp: Optional[float] = 0.0,
-        insurance_egp: Optional[float] = 0.0,
+        freight_egp: Optional[float] = None,
+        insurance_egp: Optional[float] = None,
         estimate_date: Optional[date] = None,
         preliminary_exchange_rate: Optional[float] = None,
     ) -> CustomsRecalculationResponse:
@@ -738,8 +739,15 @@ class CustomsConsultationService:
         imp_file = get_or_404(db, ImportFile, import_file_id, "ملف الشحنة")
 
         calc_date = estimate_date or date.today()
-        freight_val = _num(freight_egp)
-        ins_val = _num(insurance_egp)
+        freight_provided = freight_egp is not None
+        insurance_provided = insurance_egp is not None
+
+        freight_val = _num(freight_egp) if freight_provided else 0.0
+        ins_val = _num(insurance_egp) if insurance_provided else 0.0
+
+        messages = []
+        if not freight_provided:
+            messages.append(to_item("RECALC_FREIGHT_MISSING", severity="warning"))
 
         reconciliation = CustomsConsultationRepository.latest_reconciliation(db, import_file_id)
         final_items = [
@@ -824,7 +832,7 @@ class CustomsConsultationService:
 
         return CustomsRecalculationResponse(
             import_file_id=import_file_id,
-            import_file_code=imp_file.import_file_code or f"IMP-{import_file_id:04d}",
+            import_file_code=imp_file.import_file_code,
             final_invoice_number=(reconciliation.final_invoice_number if final_items else None) or imp_file.pi_number,
             reconciliation_session_id=reconciliation.session_id if final_items else None,
             is_reconciled=is_reconciled,
@@ -836,11 +844,14 @@ class CustomsConsultationService:
             exchange_rate_source=f_source,
             preliminary_exchange_rate_source=p_source,
             estimate_date=calc_date,
+            freight_provided=freight_provided,
+            insurance_provided=insurance_provided,
             **_side_fields(total_p, total_f, rounded_taxes=True),
             variance_percentage=pct_change,
             forecast_status=forecast_status,
             tariff_missing_lines_count=sum(1 for line in lines if line.status == LINE_STATUS_TARIFF_MISSING),
             comparison_lines=comparison,
+            messages=messages,
         )
 
 
