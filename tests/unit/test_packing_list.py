@@ -116,6 +116,7 @@ class TestPackingListBackend:
             supplier_id=1,
             incoterm_id=1,
             currency_id=1,
+            exchange_rate=48.5,
             packing_list_items=packing_items,
         )
 
@@ -144,6 +145,7 @@ class TestPackingListBackend:
             supplier_id=1,
             incoterm_id=1,
             currency_id=1,
+            exchange_rate=48.5,
             packing_list_items=[
                 PackingListItemCreate(
                     hs_code="8471.30.00",
@@ -182,6 +184,7 @@ class TestPackingListBackend:
             supplier_id=1,
             incoterm_id=1,
             currency_id=1,
+            exchange_rate=48.5,
             packing_list_items=[
                 PackingListItemCreate(
                     hs_code="8471.30.00",
@@ -226,6 +229,7 @@ class TestPackingListBackend:
             supplier_id=1,
             incoterm_id=1,
             currency_id=1,
+            exchange_rate=48.5,
             items=[
                 POLineItemCreate(
                     description_ar="تكييف هواء",
@@ -290,6 +294,7 @@ class TestPackingListBackend:
             supplier_id=1,
             incoterm_id=1,
             currency_id=1,
+            exchange_rate=48.5,
             items=[
                 POLineItemCreate(
                     description_ar="تكييف",

@@ -236,6 +236,7 @@ class TestPL03PurchaseOrderRegistration:
             supplier_id=db_session["supplier"].supplier_id,
             incoterm_id=db_session["incoterm"].incoterm_id,
             currency_id=db_session["currency"].currency_id,
+            exchange_rate=50.0,
             items=[],
         )
 
@@ -290,6 +291,7 @@ class TestPL03PurchaseOrderRegistration:
                 supplier_id=db_session["supplier"].supplier_id,
                 incoterm_id=db_session["incoterm"].incoterm_id,
                 currency_id=db_session["currency"].currency_id,
+                exchange_rate=50.0,
                 items=[item1],
             )
         )
@@ -315,6 +317,7 @@ class TestPL03PurchaseOrderRegistration:
                 supplier_id=db_session["supplier"].supplier_id,
                 incoterm_id=db_session["incoterm"].incoterm_id,
                 currency_id=db_session["currency"].currency_id,
+                exchange_rate=50.0,
                 items=[item2],
             )
         )
@@ -356,6 +359,7 @@ class TestPL03PurchaseOrderRegistration:
                     supplier_id=db_session["supplier"].supplier_id,
                     incoterm_id=db_session["incoterm"].incoterm_id,
                     currency_id=db_session["currency"].currency_id,
+                    exchange_rate=50.0,
                     items=[],
                 )
             )
@@ -371,6 +375,7 @@ class TestPL03PurchaseOrderRegistration:
                     supplier_id=db_session["supplier"].supplier_id,
                     incoterm_id=db_session["incoterm"].incoterm_id,
                     currency_id=db_session["currency"].currency_id,
+                    exchange_rate=50.0,
                     import_file_id=88888,
                     items=[],
                 )
@@ -387,6 +392,7 @@ class TestPL03PurchaseOrderRegistration:
                     supplier_id=db_session["supplier"].supplier_id,
                     incoterm_id=db_session["incoterm"].incoterm_id,
                     currency_id=db_session["currency"].currency_id,
+                    exchange_rate=50.0,
                     items=[
                         POLineItemCreate(
                             item_code="BAD-HS",
@@ -428,6 +434,7 @@ class TestPL03PurchaseOrderRegistration:
                 supplier_id=db_session["supplier"].supplier_id,
                 incoterm_id=db_session["incoterm"].incoterm_id,
                 currency_id=db_session["currency"].currency_id,
+                exchange_rate=50.0,
                 items=[],
             )
         )
@@ -442,6 +449,7 @@ class TestPL03PurchaseOrderRegistration:
                     supplier_id=db_session["supplier"].supplier_id,
                     incoterm_id=db_session["incoterm"].incoterm_id,
                     currency_id=db_session["currency"].currency_id,
+                    exchange_rate=50.0,
                     items=[],
                 )
             )

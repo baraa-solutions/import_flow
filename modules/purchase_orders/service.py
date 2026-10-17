@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
-from fastapi import Response, status
+from fastapi import HTTPException, Response, status
 from pydantic import ValidationError
 from sqlalchemy import Numeric
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +16,7 @@ from modules.common.pagination import PageParams
 from modules.common.system_messages import SystemMessageItem, render_en, to_item
 from modules.common.system_parameters import air_volumetric_kg_per_cbm
 from modules.common.validators import not_found, require_active
+from modules.currencies.model import Currency
 from modules.import_files.model import ImportFile
 from modules.import_files.repository import codes_by_ids
 from modules.purchase_orders.model import POLineItem, POShipmentAllocation, PackingListItem, PurchaseOrder
@@ -352,7 +353,7 @@ class PurchaseOrderService:
             currency_id=po.currency_id,
             order_date=po.order_date,
             expected_delivery_date=po.expected_delivery_date,
-            exchange_rate=float(po.exchange_rate),
+            exchange_rate=float(po.exchange_rate) if po.exchange_rate is not None else None,
             payment_terms=po.payment_terms,
             total_amount_fob=float(po.total_amount_fob),
             total_cbm=float(po.total_cbm),
@@ -784,6 +785,19 @@ class PurchaseOrderService:
         """
         original = self._get_or_404(po_id, active_only=True, label_ar="أمر الشراء الأصلي")
 
+        rate = float(original.exchange_rate) if original.exchange_rate is not None else None
+        currency_code = original.currency.currency_code if original.currency else None
+        if not currency_code and original.currency_id:
+            c_row = self.db.query(Currency).filter(Currency.currency_id == original.currency_id).first()
+            currency_code = c_row.currency_code if c_row else None
+
+        is_egp = bool(currency_code and currency_code.upper() == "EGP")
+        if (rate is None or rate == 1.0) and not is_egp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="سعر الصرف لأمر الشراء الأصلي غير مسجل. أدخل سعر الصرف قبل النسخ.",
+            )
+
         source_lines = list(original.line_items) if payload.copy_items else []
         source_packing = list(original.packing_list_items) if payload.copy_packing_list else []
         new_items = [
@@ -839,7 +853,7 @@ class PurchaseOrderService:
             currency_id=original.currency_id,
             order_date=datetime.now(timezone.utc),
             expected_delivery_date=None,
-            exchange_rate=float(original.exchange_rate or 1.0),
+            exchange_rate=rate if rate is not None else 1.0,
             payment_terms=original.payment_terms,
             notes=payload.notes or f"Cloned from: {original.po_number}",
             pallet_count=original.pallet_count if payload.copy_pallet_plan else 0,
