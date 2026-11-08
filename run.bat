@@ -11,9 +11,6 @@ echo.
 :: set PORT to another value first, e.g.  set PORT=28090
 if not defined PORT set PORT=28080
 
-:: 0. Auto-sync upstream check (silent & non-blocking)
-call "%~dp0scripts\auto_sync_upstream.bat"
-
 :: 1. Free web port 3000 (the backend port is never killed: it may be the production app)
 echo [1/3] Backend port: %PORT%. Freeing web port 3000...
 for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":3000"') do taskkill /f /pid %%p >nul 2>&1

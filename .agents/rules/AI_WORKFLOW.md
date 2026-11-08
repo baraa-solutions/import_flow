@@ -24,18 +24,18 @@ edit `.env` or any `*.db`; run destructive SQL; `git reset --hard` / `git clean`
 
 ## 2. Git: sync before every task, pull / push rules
 
-Remotes: `company` = https://github.com/ahmedsalahsorour88/Sorour_Logistics (source of truth, PRs and releases);
-`origin` = legacy fork, do not push there.
+Remotes: `origin` = https://github.com/ahmedsalahsorour88/Sorour_Logistics (primary source of truth, standalone repository).
+
 
 **Before starting ANY task (mandatory):**
 ```cmd
 git status                         :: must be clean, or ask the user what to do with local changes
-git fetch company --prune
-git switch main && git pull --ff-only company main
+git fetch origin --prune
+git switch main && git pull --ff-only origin main
 git switch -c <type>/<short-task-name>     :: e.g. fix/po-numeric-inputs, feat/settlement-export
 ```
-If you continue an existing task branch instead: `git fetch company` then `git merge company/main` into it (or
-`git rebase company/main` if the branch was never pushed) and resolve conflicts BEFORE writing new code. Run the
+If you continue an existing task branch instead: `git fetch origin` then `git merge origin/main` into it (or
+`git rebase origin/main` if the branch was never pushed) and resolve conflicts BEFORE writing new code. Run the
 touched tests after merging.
 
 **While working:** small commits per logical change, Conventional Commits in English
@@ -44,11 +44,11 @@ No AI attribution anywhere (no "Co-Authored-By", no "Generated with ..."). Never
 outputs, scratch files (`.tmp_*`, `*.pkg*_files.txt`) or local agent folders.
 
 **Push rules:**
-- Commit / push only when the user asks. Push your own branch: `git push -u company <branch>`.
+- Commit / push only when the user asks. Push your own branch: `git push -u origin <branch>`.
 - Never push to `main` directly, never force-push (`--force` / `--force-with-lease`), never rewrite pushed history,
   never delete remote branches or tags.
-- `main` changes only through a Pull Request on `company` (`gh pr create --base main`), merged after the checks pass.
-- Before opening a PR: `git fetch company && git merge company/main` again, re-run the touched tests.
+- `main` changes only through a Pull Request on `origin` (`gh pr create --base main`), merged after the checks pass.
+- Before opening a PR: `git fetch origin && git merge origin/main` again, re-run the touched tests.
 - Tags (`vX.Y.Z`) are created only during a formal release (Track 2, `docs/UPDATE_DISTRIBUTION_RUNBOOK.md`) on the
   merged `main` commit, after `/release-check` passes.
 - Several sessions/agents may share a worktree: never `git stash`, `git reset --hard` or `git clean`; stage files
