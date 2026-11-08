@@ -11,18 +11,33 @@ class CompanyCertificatesFields extends StatelessWidget {
   final TextEditingController nafezaTokenCtrl;
   final bool obscureToken;
   final VoidCallback onToggleObscure;
+
+  final DateTime? nafezaTokenExpiry;
+  final ValueChanged<DateTime?> onNafezaTokenExpiryChanged;
+
   final bool hasWipo;
   final TextEditingController wipoCtrl;
+  final DateTime? wipoExpiry;
   final ValueChanged<bool?> onWipoChanged;
+  final ValueChanged<DateTime?> onWipoExpiryChanged;
+
   final bool hasEuipo;
   final TextEditingController euipoCtrl;
+  final DateTime? euipoExpiry;
   final ValueChanged<bool?> onEuipoChanged;
+  final ValueChanged<DateTime?> onEuipoExpiryChanged;
+
   final bool hasGlobalBrand;
   final TextEditingController globalBrandCtrl;
+  final DateTime? globalBrandExpiry;
   final ValueChanged<bool?> onGlobalBrandChanged;
+  final ValueChanged<DateTime?> onGlobalBrandExpiryChanged;
+
   final bool hasIso9001;
   final TextEditingController iso9001Ctrl;
+  final DateTime? iso9001Expiry;
   final ValueChanged<bool?> onIso9001Changed;
+  final ValueChanged<DateTime?> onIso9001ExpiryChanged;
 
   const CompanyCertificatesFields({
     super.key,
@@ -30,18 +45,28 @@ class CompanyCertificatesFields extends StatelessWidget {
     required this.nafezaTokenCtrl,
     required this.obscureToken,
     required this.onToggleObscure,
+    this.nafezaTokenExpiry,
+    required this.onNafezaTokenExpiryChanged,
     required this.hasWipo,
     required this.wipoCtrl,
+    this.wipoExpiry,
     required this.onWipoChanged,
+    required this.onWipoExpiryChanged,
     required this.hasEuipo,
     required this.euipoCtrl,
+    this.euipoExpiry,
     required this.onEuipoChanged,
+    required this.onEuipoExpiryChanged,
     required this.hasGlobalBrand,
     required this.globalBrandCtrl,
+    this.globalBrandExpiry,
     required this.onGlobalBrandChanged,
+    required this.onGlobalBrandExpiryChanged,
     required this.hasIso9001,
     required this.iso9001Ctrl,
+    this.iso9001Expiry,
     required this.onIso9001Changed,
+    required this.onIso9001ExpiryChanged,
   });
 
   @override
@@ -52,6 +77,7 @@ class CompanyCertificatesFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Section: Nafeza Token & Expiry
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -108,10 +134,30 @@ class CompanyCertificatesFields extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppDatePickerField(
+                      label: isAr ? 'تاريخ انتهاء رمز نافذة (Nafeza Token)' : 'Nafeza Token Expiry Date',
+                      value: nafezaTokenExpiry,
+                      allowClear: true,
+                      isRequired: false,
+                      onChanged: onNafezaTokenExpiryChanged,
+                    ),
+                  ),
+                  if (nafezaTokenExpiry != null) ...[
+                    const SizedBox(width: 10),
+                    CertificateExpiryBadge(expiryDate: nafezaTokenExpiry),
+                  ],
+                ],
+              ),
             ],
           ),
         ),
         const SizedBox(height: 16),
+
+        // Section: International Certificates & ISO
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -133,6 +179,8 @@ class CompanyCertificatesFields extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
+
+              // 1. WIPO
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -144,14 +192,41 @@ class CompanyCertificatesFields extends StatelessWidget {
               if (hasWipo) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8.0),
-                  child: CustomTextField(
-                    controller: wipoCtrl,
-                    label: l10n.importCompaniesWipoRegLabel,
-                    icon: Icons.numbers,
-                    hint: 'e.g. 1234567',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CustomTextField(
+                              controller: wipoCtrl,
+                              label: l10n.importCompaniesWipoRegLabel,
+                              icon: Icons.numbers,
+                              hint: 'e.g. 1234567',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: AppDatePickerField(
+                              label: isAr ? 'تاريخ انتهاء WIPO' : 'WIPO Expiry Date',
+                              value: wipoExpiry,
+                              allowClear: true,
+                              isRequired: false,
+                              onChanged: onWipoExpiryChanged,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (wipoExpiry != null) ...[
+                        const SizedBox(height: 6),
+                        CertificateExpiryBadge(expiryDate: wipoExpiry),
+                      ],
+                    ],
                   ),
                 ),
               ],
+
+              // 2. EUIPO
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -163,14 +238,41 @@ class CompanyCertificatesFields extends StatelessWidget {
               if (hasEuipo) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8.0),
-                  child: CustomTextField(
-                    controller: euipoCtrl,
-                    label: l10n.importCompaniesEuipoRegLabel,
-                    icon: Icons.numbers,
-                    hint: 'e.g. 018345678',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CustomTextField(
+                              controller: euipoCtrl,
+                              label: l10n.importCompaniesEuipoRegLabel,
+                              icon: Icons.numbers,
+                              hint: 'e.g. 018345678',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: AppDatePickerField(
+                              label: isAr ? 'تاريخ انتهاء EUIPO' : 'EUIPO Expiry Date',
+                              value: euipoExpiry,
+                              allowClear: true,
+                              isRequired: false,
+                              onChanged: onEuipoExpiryChanged,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (euipoExpiry != null) ...[
+                        const SizedBox(height: 6),
+                        CertificateExpiryBadge(expiryDate: euipoExpiry),
+                      ],
+                    ],
                   ),
                 ),
               ],
+
+              // 3. Global Brand Database
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -182,16 +284,43 @@ class CompanyCertificatesFields extends StatelessWidget {
               if (hasGlobalBrand) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8.0),
-                  child: CustomTextField(
-                    controller: globalBrandCtrl,
-                    label: isAr
-                        ? 'معرف العلامة في قاعدة بيانات العلامات العالمية'
-                        : 'Global Brand DB Identifier',
-                    icon: Icons.numbers,
-                    hint: 'e.g. GBD-987654',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CustomTextField(
+                              controller: globalBrandCtrl,
+                              label: isAr
+                                  ? 'معرف العلامة في قاعدة بيانات العلامات العالمية'
+                                  : 'Global Brand DB Identifier',
+                              icon: Icons.numbers,
+                              hint: 'e.g. GBD-987654',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: AppDatePickerField(
+                              label: isAr ? 'تاريخ انتهاء العلامة العالمية' : 'Global Brand Expiry Date',
+                              value: globalBrandExpiry,
+                              allowClear: true,
+                              isRequired: false,
+                              onChanged: onGlobalBrandExpiryChanged,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (globalBrandExpiry != null) ...[
+                        const SizedBox(height: 6),
+                        CertificateExpiryBadge(expiryDate: globalBrandExpiry),
+                      ],
+                    ],
                   ),
                 ),
               ],
+
+              // 4. ISO 9001
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -203,11 +332,36 @@ class CompanyCertificatesFields extends StatelessWidget {
               if (hasIso9001) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8.0),
-                  child: CustomTextField(
-                    controller: iso9001Ctrl,
-                    label: isAr ? 'رقم شهادة ISO 9001' : 'ISO 9001 Certificate No.',
-                    icon: Icons.verified_user_outlined,
-                    hint: 'e.g. ISO-9001-2015-XYZ',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CustomTextField(
+                              controller: iso9001Ctrl,
+                              label: isAr ? 'رقم شهادة ISO 9001' : 'ISO 9001 Certificate No.',
+                              icon: Icons.verified_user_outlined,
+                              hint: 'e.g. ISO-9001-2015-XYZ',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: AppDatePickerField(
+                              label: isAr ? 'تاريخ انتهاء شهادة ISO 9001' : 'ISO 9001 Expiry Date',
+                              value: iso9001Expiry,
+                              allowClear: true,
+                              isRequired: false,
+                              onChanged: onIso9001ExpiryChanged,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (iso9001Expiry != null) ...[
+                        const SizedBox(height: 6),
+                        CertificateExpiryBadge(expiryDate: iso9001Expiry),
+                      ],
+                    ],
                   ),
                 ),
               ],

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
@@ -71,6 +71,12 @@ class SupplierBase(BaseModel):
     global_brand_number: str | None = None
     has_iso_9001: bool = False
     iso_9001_number: str | None = None
+
+    nafeza_token_expiry: date | None = None
+    wipo_expiry: date | None = None
+    euipo_expiry: date | None = None
+    global_brand_expiry: date | None = None
+    iso_9001_expiry: date | None = None
 
     registered_decree_43: bool = False
 
@@ -159,6 +165,12 @@ class SupplierUpdate(BaseModel):
     has_iso_9001: bool | None = None
     iso_9001_number: str | None = None
 
+    nafeza_token_expiry: date | None = None
+    wipo_expiry: date | None = None
+    euipo_expiry: date | None = None
+    global_brand_expiry: date | None = None
+    iso_9001_expiry: date | None = None
+
     registered_decree_43: bool | None = None
 
     white_list_registered: bool | None = None
@@ -200,6 +212,11 @@ class SupplierResponse(SupplierBase):
 
     updated_by: str | None = None
 
+    nafeza_token_days_to_renew: int | None = None
+    wipo_days_to_renew: int | None = None
+    euipo_days_to_renew: int | None = None
+    global_brand_days_to_renew: int | None = None
+    iso_9001_days_to_renew: int | None = None
 
     model_config = ConfigDict(
         from_attributes=True

@@ -34,6 +34,21 @@ def add_days_to_renew(company: ImportCompany) -> ImportCompany:
     if company.registration_expiry:
         company.registration_days_to_renew = calculate_days_to_renew(company.registration_expiry)
 
+    if getattr(company, "nafeza_token_expiry", None):
+        company.nafeza_token_days_to_renew = calculate_days_to_renew(company.nafeza_token_expiry)
+
+    if getattr(company, "wipo_expiry", None):
+        company.wipo_days_to_renew = calculate_days_to_renew(company.wipo_expiry)
+
+    if getattr(company, "euipo_expiry", None):
+        company.euipo_days_to_renew = calculate_days_to_renew(company.euipo_expiry)
+
+    if getattr(company, "global_brand_expiry", None):
+        company.global_brand_days_to_renew = calculate_days_to_renew(company.global_brand_expiry)
+
+    if getattr(company, "iso_9001_expiry", None):
+        company.iso_9001_days_to_renew = calculate_days_to_renew(company.iso_9001_expiry)
+
     return company
 
 

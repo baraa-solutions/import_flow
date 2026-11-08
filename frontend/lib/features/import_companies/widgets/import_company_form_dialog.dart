@@ -65,6 +65,12 @@ class _ImportCompanyFormDialogState extends ConsumerState<ImportCompanyFormDialo
   late DateTime _vatExpiry;
   late DateTime _regExpiry;
 
+  DateTime? _nafezaTokenExpiry;
+  DateTime? _wipoExpiry;
+  DateTime? _euipoExpiry;
+  DateTime? _globalBrandExpiry;
+  DateTime? _iso9001Expiry;
+
   @override
   void initState() {
     super.initState();
@@ -95,6 +101,11 @@ class _ImportCompanyFormDialogState extends ConsumerState<ImportCompanyFormDialo
     _impExpiry = c?.importerIdExpiry ?? DateTime.now().add(const Duration(days: 365));
     _vatExpiry = c?.vatIdExpiry ?? DateTime.now().add(const Duration(days: 365));
     _regExpiry = c?.registrationExpiry ?? DateTime.now().add(const Duration(days: 365));
+    _nafezaTokenExpiry = c?.nafezaTokenExpiry;
+    _wipoExpiry = c?.wipoExpiry;
+    _euipoExpiry = c?.euipoExpiry;
+    _globalBrandExpiry = c?.globalBrandExpiry;
+    _iso9001Expiry = c?.iso9001Expiry;
   }
 
   @override
@@ -147,14 +158,19 @@ class _ImportCompanyFormDialogState extends ConsumerState<ImportCompanyFormDialo
         secondaryEmail: _secondaryEmailCtrl.text.trim().isEmpty ? null : _secondaryEmailCtrl.text.trim(),
         website: _websiteCtrl.text.trim().isEmpty ? null : _websiteCtrl.text.trim(),
         nafezaToken: _nafezaTokenCtrl.text.trim().isEmpty ? null : _nafezaTokenCtrl.text.trim(),
+        nafezaTokenExpiry: _nafezaTokenExpiry,
         hasWipo: _hasWipo,
         wipoNumber: _hasWipo && _wipoCtrl.text.trim().isNotEmpty ? _wipoCtrl.text.trim() : null,
+        wipoExpiry: _hasWipo ? _wipoExpiry : null,
         hasEuipo: _hasEuipo,
         euipoNumber: _hasEuipo && _euipoCtrl.text.trim().isNotEmpty ? _euipoCtrl.text.trim() : null,
+        euipoExpiry: _hasEuipo ? _euipoExpiry : null,
         hasGlobalBrand: _hasGlobalBrand,
         globalBrandNumber: _hasGlobalBrand && _globalBrandCtrl.text.trim().isNotEmpty ? _globalBrandCtrl.text.trim() : null,
+        globalBrandExpiry: _hasGlobalBrand ? _globalBrandExpiry : null,
         hasIso9001: _hasIso9001,
         iso9001Number: _hasIso9001 && _iso9001Ctrl.text.trim().isNotEmpty ? _iso9001Ctrl.text.trim() : null,
+        iso9001Expiry: _hasIso9001 ? _iso9001Expiry : null,
         isActive: companyToEdit?.isActive ?? true,
       );
 
@@ -282,18 +298,28 @@ class _ImportCompanyFormDialogState extends ConsumerState<ImportCompanyFormDialo
                           nafezaTokenCtrl: _nafezaTokenCtrl,
                           obscureToken: _obscureToken,
                           onToggleObscure: () => setState(() => _obscureToken = !_obscureToken),
+                          nafezaTokenExpiry: _nafezaTokenExpiry,
+                          onNafezaTokenExpiryChanged: (d) => setState(() => _nafezaTokenExpiry = d),
                           hasWipo: _hasWipo,
                           wipoCtrl: _wipoCtrl,
+                          wipoExpiry: _wipoExpiry,
                           onWipoChanged: (v) => setState(() => _hasWipo = v ?? false),
+                          onWipoExpiryChanged: (d) => setState(() => _wipoExpiry = d),
                           hasEuipo: _hasEuipo,
                           euipoCtrl: _euipoCtrl,
+                          euipoExpiry: _euipoExpiry,
                           onEuipoChanged: (v) => setState(() => _hasEuipo = v ?? false),
+                          onEuipoExpiryChanged: (d) => setState(() => _euipoExpiry = d),
                           hasGlobalBrand: _hasGlobalBrand,
                           globalBrandCtrl: _globalBrandCtrl,
+                          globalBrandExpiry: _globalBrandExpiry,
                           onGlobalBrandChanged: (v) => setState(() => _hasGlobalBrand = v ?? false),
+                          onGlobalBrandExpiryChanged: (d) => setState(() => _globalBrandExpiry = d),
                           hasIso9001: _hasIso9001,
                           iso9001Ctrl: _iso9001Ctrl,
+                          iso9001Expiry: _iso9001Expiry,
                           onIso9001Changed: (v) => setState(() => _hasIso9001 = v ?? false),
+                          onIso9001ExpiryChanged: (d) => setState(() => _iso9001Expiry = d),
                         ),
                       ],
                     ),

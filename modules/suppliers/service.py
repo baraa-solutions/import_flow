@@ -30,6 +30,26 @@ def generate_supplier_code(db: Session) -> str:
     return next_global_code(db, Supplier.supplier_code, "SUP", pad=6)
 
 
+from datetime import date
+
+def calculate_days_to_renew(expiry_date: date) -> int:
+    return (expiry_date - date.today()).days
+
+def add_days_to_renew(supplier: Supplier) -> Supplier:
+    """Calculates remaining days for certificates."""
+    if getattr(supplier, "nafeza_token_expiry", None):
+        supplier.nafeza_token_days_to_renew = calculate_days_to_renew(supplier.nafeza_token_expiry)
+    if getattr(supplier, "wipo_expiry", None):
+        supplier.wipo_days_to_renew = calculate_days_to_renew(supplier.wipo_expiry)
+    if getattr(supplier, "euipo_expiry", None):
+        supplier.euipo_days_to_renew = calculate_days_to_renew(supplier.euipo_expiry)
+    if getattr(supplier, "global_brand_expiry", None):
+        supplier.global_brand_days_to_renew = calculate_days_to_renew(supplier.global_brand_expiry)
+    if getattr(supplier, "iso_9001_expiry", None):
+        supplier.iso_9001_days_to_renew = calculate_days_to_renew(supplier.iso_9001_expiry)
+    return supplier
+
+
 # ==================================================
 # Create Supplier Service
 # ==================================================
@@ -77,7 +97,10 @@ def create_supplier_service(db: Session, supplier_data: SupplierCreate) -> Suppl
 # ==================================================
 
 def get_all_suppliers_service(db: Session) -> list[Supplier]:
-    return get_active_suppliers(db)
+    suppliers = get_active_suppliers(db)
+    for s in suppliers:
+        add_days_to_renew(s)
+    return suppliers
 
 
 # ==================================================
@@ -85,7 +108,10 @@ def get_all_suppliers_service(db: Session) -> list[Supplier]:
 # ==================================================
 
 def get_all_suppliers_admin_service(db: Session) -> list[Supplier]:
-    return get_all_suppliers_admin(db)
+    suppliers = get_all_suppliers_admin(db)
+    for s in suppliers:
+        add_days_to_renew(s)
+    return suppliers
 
 
 # ==================================================
@@ -99,13 +125,16 @@ def get_paginated_suppliers_service(
     supplier_type: Optional[str] = None,
     country: Optional[str] = None,
 ) -> Dict[str, Any]:
-    return get_paginated_suppliers(
+    result = get_paginated_suppliers(
         db,
         params,
         response=response,
         supplier_type=supplier_type,
         country=country,
     )
+    for s in result.get("items", []):
+        add_days_to_renew(s)
+    return result
 
 
 # ==================================================
@@ -113,7 +142,8 @@ def get_paginated_suppliers_service(
 # ==================================================
 
 def get_supplier_by_id_service(db: Session, supplier_id: int) -> Supplier | None:
-    return get_supplier_by_id(db, supplier_id)
+    s = get_supplier_by_id(db, supplier_id)
+    return add_days_to_renew(s) if s else None
 
 
 # ==================================================
@@ -148,7 +178,7 @@ def update_supplier_service(
         new_data=update_data,
     )
     
-    return updated
+    return add_days_to_renew(updated)
 
 
 # ==================================================

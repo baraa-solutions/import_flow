@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../models/supplier_model.dart';
 
 class SupplierDetailsContactCertsSection extends StatelessWidget {
@@ -79,8 +79,11 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
     required String label,
     required String value,
     required IconData icon,
+    DateTime? expiryDate,
+    int? daysToRenew,
   }) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 18, color: Colors.blueGrey),
         const SizedBox(width: 8),
@@ -94,6 +97,14 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
                 value,
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.charcoal),
               ),
+              if (expiryDate != null) ...[
+                const SizedBox(height: 4),
+                CertificateExpiryBadge(
+                  expiryDate: expiryDate,
+                  daysToRenew: daysToRenew,
+                  compact: true,
+                ),
+              ],
             ],
           ),
         ),
@@ -196,6 +207,8 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
                               ? (isArabic ? 'مسجل (#${supplier.wipoNumber})' : 'Registered (#${supplier.wipoNumber})')
                               : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
                           : (isArabic ? 'غير مسجل' : 'Not Registered'),
+                      expiryDate: supplier.hasWipo ? supplier.wipoExpiry : null,
+                      daysToRenew: supplier.daysUntilWipoExpiry,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -208,6 +221,8 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
                               ? (isArabic ? 'مسجل (#${supplier.euipoNumber})' : 'Registered (#${supplier.euipoNumber})')
                               : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
                           : (isArabic ? 'غير مسجل' : 'Not Registered'),
+                      expiryDate: supplier.hasEuipo ? supplier.euipoExpiry : null,
+                      daysToRenew: supplier.daysUntilEuipoExpiry,
                     ),
                   ),
                 ],
@@ -224,6 +239,8 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
                               ? (isArabic ? 'مسجل (#${supplier.globalBrandNumber})' : 'Registered (#${supplier.globalBrandNumber})')
                               : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
                           : (isArabic ? 'غير مسجل' : 'Not Registered'),
+                      expiryDate: supplier.hasGlobalBrand ? supplier.globalBrandExpiry : null,
+                      daysToRenew: supplier.daysUntilGlobalBrandExpiry,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -236,10 +253,22 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
                               ? (isArabic ? 'معتمد (#${supplier.iso9001Number})' : 'Certified (#${supplier.iso9001Number})')
                               : (isArabic ? 'نعم (معتمد)' : 'Yes (Certified)'))
                           : (isArabic ? 'غير معتمد' : 'Not Certified'),
+                      expiryDate: supplier.hasIso9001 ? supplier.iso9001Expiry : null,
+                      daysToRenew: supplier.daysUntilIso9001Expiry,
                     ),
                   ),
                 ],
               ),
+              if (supplier.nafezaTokenExpiry != null) ...[
+                const Divider(height: 14),
+                _buildSimpleInfoField(
+                  icon: Icons.vpn_key_rounded,
+                  label: isArabic ? 'تاريخ انتهاء رمز نافذة (Nafeza Token)' : 'Nafeza Token Expiry',
+                  value: isArabic ? 'مُفعّل' : 'Active',
+                  expiryDate: supplier.nafezaTokenExpiry,
+                  daysToRenew: supplier.daysUntilNafezaTokenExpiry,
+                ),
+              ],
             ],
           ),
         ),

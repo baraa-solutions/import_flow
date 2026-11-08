@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../models/import_company_model.dart';
 
 class ImportCompanyDetailsSections extends StatelessWidget {
@@ -39,23 +39,6 @@ class ImportCompanyDetailsSections extends StatelessWidget {
     required int daysRemaining,
   }) {
     final l10n = context.l10n;
-    final isExpired = daysRemaining <= 0;
-    final isWarning = daysRemaining > 0 && daysRemaining <= 30;
-
-    Color badgeBg = AppTheme.emerald.withValues(alpha: 0.12);
-    Color badgeColor = AppTheme.emerald;
-    String statusText = l10n.expiryValidDaysRemaining(daysRemaining);
-
-    if (isExpired) {
-      badgeBg = AppTheme.crimson.withValues(alpha: 0.12);
-      badgeColor = AppTheme.crimson;
-      statusText = l10n.expiryExpired;
-    } else if (isWarning) {
-      badgeBg = AppTheme.orange.withValues(alpha: 0.15);
-      badgeColor = AppTheme.orange;
-      statusText = l10n.expiryEndingSoon(daysRemaining);
-    }
-
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -87,34 +70,18 @@ class ImportCompanyDetailsSections extends StatelessWidget {
             ],
           ),
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            SelectableText(
-              l10n.expiryDateLabel(expiryDate.toIso8601String().split('T')[0]),
-              style: const TextStyle(fontSize: 11, color: Colors.grey),
-            ),
-            const SizedBox(height: 2),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: badgeBg,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: SelectableText(
-                statusText,
-                style: TextStyle(color: badgeColor, fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
+        CertificateExpiryBadge(
+          expiryDate: expiryDate,
+          daysToRenew: daysRemaining,
         ),
       ],
     );
   }
 
-  Widget _buildSimpleInfoRow(BuildContext context, IconData icon, String label, String value) {
+  Widget _buildSimpleInfoRow(BuildContext context, IconData icon, String label, String value, {DateTime? expiryDate, int? daysToRenew}) {
     final l10n = context.l10n;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 18, color: Colors.blueGrey),
         const SizedBox(width: 8),
@@ -132,7 +99,7 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.charcoal),
                     ),
                   ),
-                  if (value != '-')
+                  if (value != '-' && value != 'غير مسجل' && value != 'Not Registered')
                     Tooltip(
                       message: '${l10n.importCompaniesCopyFieldTooltip}: $label',
                       child: InkWell(
@@ -142,6 +109,14 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                     ),
                 ],
               ),
+              if (expiryDate != null) ...[
+                const SizedBox(height: 4),
+                CertificateExpiryBadge(
+                  expiryDate: expiryDate,
+                  daysToRenew: daysToRenew,
+                  compact: true,
+                ),
+              ],
             ],
           ),
         ),
@@ -226,7 +201,12 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _buildSimpleInfoRow(context, Icons.phone_outlined, l10n.phoneRowLabel, company.phone ?? '-'),
+                      child: _buildSimpleInfoRow(
+                        context,
+                        Icons.phone_outlined,
+                        l10n.phoneRowLabel,
+                        company.phone ?? '-',
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -237,10 +217,6 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                         company.mobileNumber ?? '-',
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildSimpleInfoRow(context, Icons.print, l10n.importCompaniesFaxLabel, company.faxNumber ?? '-'),
-                    ),
                   ],
                 ),
                 const Divider(height: 14),
@@ -249,18 +225,18 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                     Expanded(
                       child: _buildSimpleInfoRow(
                         context,
-                        Icons.email_outlined,
-                        isArabic ? 'البريد الأساسي' : 'Primary Email',
-                        company.primaryEmail ?? company.email ?? '-',
+                        Icons.print,
+                        l10n.importCompaniesFaxLabel,
+                        company.faxNumber ?? '-',
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildSimpleInfoRow(
                         context,
-                        Icons.mark_email_read_outlined,
-                        isArabic ? 'البريد الثانوي' : 'Secondary Email',
-                        company.secondaryEmail ?? '-',
+                        Icons.email_outlined,
+                        isArabic ? 'البريد الأساسي' : 'Primary Email',
+                        company.primaryEmail ?? company.email ?? '-',
                       ),
                     ),
                   ],
@@ -283,6 +259,8 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                         Icons.vpn_key_rounded,
                         l10n.importCompaniesNafezaTokenLabel,
                         company.maskedNafezaToken ?? (company.hasNafezaToken ? '****' : '-'),
+                        expiryDate: company.nafezaTokenExpiry,
+                        daysToRenew: company.daysUntilNafezaTokenExpiry,
                       ),
                     ),
                   ],
@@ -316,6 +294,8 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                                 ? (isArabic ? 'مسجل (#${company.wipoNumber})' : 'Registered (#${company.wipoNumber})')
                                 : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
                             : (isArabic ? 'غير مسجل' : 'Not Registered'),
+                        expiryDate: company.hasWipo ? company.wipoExpiry : null,
+                        daysToRenew: company.daysUntilWipoExpiry,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -329,6 +309,8 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                                 ? (isArabic ? 'مسجل (#${company.euipoNumber})' : 'Registered (#${company.euipoNumber})')
                                 : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
                             : (isArabic ? 'غير مسجل' : 'Not Registered'),
+                        expiryDate: company.hasEuipo ? company.euipoExpiry : null,
+                        daysToRenew: company.daysUntilEuipoExpiry,
                       ),
                     ),
                   ],
@@ -346,6 +328,8 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                                 ? (isArabic ? 'مسجل (#${company.globalBrandNumber})' : 'Registered (#${company.globalBrandNumber})')
                                 : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
                             : (isArabic ? 'غير مسجل' : 'Not Registered'),
+                        expiryDate: company.hasGlobalBrand ? company.globalBrandExpiry : null,
+                        daysToRenew: company.daysUntilGlobalBrandExpiry,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -359,6 +343,8 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                                 ? (isArabic ? 'معتمد (#${company.iso9001Number})' : 'Certified (#${company.iso9001Number})')
                                 : (isArabic ? 'نعم (معتمد)' : 'Yes (Certified)'))
                             : (isArabic ? 'غير معتمد' : 'Not Certified'),
+                        expiryDate: company.hasIso9001 ? company.iso9001Expiry : null,
+                        daysToRenew: company.daysUntilIso9001Expiry,
                       ),
                     ),
                   ],

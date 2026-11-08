@@ -38,6 +38,11 @@ class SupplierFormControllers {
   final TextEditingController globalBrandCtrl;
   bool hasIso9001;
   final TextEditingController iso9001Ctrl;
+  DateTime? nafezaTokenExpiry;
+  DateTime? wipoExpiry;
+  DateTime? euipoExpiry;
+  DateTime? globalBrandExpiry;
+  DateTime? iso9001Expiry;
 
   SupplierFormControllers._({
     required this.nameCtrl,
@@ -71,6 +76,11 @@ class SupplierFormControllers {
     required this.globalBrandCtrl,
     required this.hasIso9001,
     required this.iso9001Ctrl,
+    this.nafezaTokenExpiry,
+    this.wipoExpiry,
+    this.euipoExpiry,
+    this.globalBrandExpiry,
+    this.iso9001Expiry,
   });
 
   factory SupplierFormControllers.fromSupplier(SupplierModel? s) {
@@ -106,6 +116,11 @@ class SupplierFormControllers {
       globalBrandCtrl: TextEditingController(text: s?.globalBrandNumber ?? ''),
       hasIso9001: s?.hasIso9001 ?? false,
       iso9001Ctrl: TextEditingController(text: s?.iso9001Number ?? ''),
+      nafezaTokenExpiry: s?.nafezaTokenExpiry,
+      wipoExpiry: s?.wipoExpiry,
+      euipoExpiry: s?.euipoExpiry,
+      globalBrandExpiry: s?.globalBrandExpiry,
+      iso9001Expiry: s?.iso9001Expiry,
     );
   }
 
@@ -182,6 +197,11 @@ class SupplierFormControllers {
       globalBrandNumber: hasGlobalBrand && globalBrandCtrl.text.trim().isNotEmpty ? globalBrandCtrl.text.trim() : null,
       hasIso9001: hasIso9001,
       iso9001Number: hasIso9001 && iso9001Ctrl.text.trim().isNotEmpty ? iso9001Ctrl.text.trim() : null,
+      nafezaTokenExpiry: nafezaTokenExpiry,
+      wipoExpiry: hasWipo ? wipoExpiry : null,
+      euipoExpiry: hasEuipo ? euipoExpiry : null,
+      globalBrandExpiry: hasGlobalBrand ? globalBrandExpiry : null,
+      iso9001Expiry: hasIso9001 ? iso9001Expiry : null,
       brands: brandsCtrl.text.trim().isEmpty ? null : brandsCtrl.text.trim(),
       notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
       isActive: supplierToEdit?.isActive ?? true,

@@ -126,6 +126,11 @@ class ImportCompany(Base):
         nullable=True
     )
 
+    nafeza_token_expiry = Column(
+        Date,
+        nullable=True
+    )
+
     # ==================================================
     # Trademark & Quality Certificates
     # ==================================================
@@ -140,6 +145,11 @@ class ImportCompany(Base):
         nullable=True
     )
 
+    wipo_expiry = Column(
+        Date,
+        nullable=True
+    )
+
     has_euipo = Column(
         Boolean,
         default=False,
@@ -148,6 +158,11 @@ class ImportCompany(Base):
 
     euipo_number = Column(
         String(100),
+        nullable=True
+    )
+
+    euipo_expiry = Column(
+        Date,
         nullable=True
     )
 
@@ -162,6 +177,11 @@ class ImportCompany(Base):
         nullable=True
     )
 
+    global_brand_expiry = Column(
+        Date,
+        nullable=True
+    )
+
     has_iso_9001 = Column(
         Boolean,
         default=False,
@@ -170,6 +190,11 @@ class ImportCompany(Base):
 
     iso_9001_number = Column(
         String(100),
+        nullable=True
+    )
+
+    iso_9001_expiry = Column(
+        Date,
         nullable=True
     )
 
@@ -219,4 +244,4 @@ class ImportCompany(Base):
         if not self.has_nafeza_token:
             return None
         from utils.crypto_utils import mask_secret_token
-        return mask_secret_token(self.nafeza_token)
+        return mask_secret_token(self.nafeza_token)

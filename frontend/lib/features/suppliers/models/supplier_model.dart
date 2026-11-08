@@ -41,6 +41,22 @@ class SupplierModel {
   final String? globalBrandNumber;
   final bool hasIso9001;
   final String? iso9001Number;
+  final DateTime? nafezaTokenExpiry;
+  final DateTime? wipoExpiry;
+  final DateTime? euipoExpiry;
+  final DateTime? globalBrandExpiry;
+  final DateTime? iso9001Expiry;
+  final int? nafezaTokenDaysToRenew;
+  final int? wipoDaysToRenew;
+  final int? euipoDaysToRenew;
+  final int? globalBrandDaysToRenew;
+  final int? iso9001DaysToRenew;
+
+  int? get daysUntilNafezaTokenExpiry => nafezaTokenDaysToRenew ?? nafezaTokenExpiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilWipoExpiry => wipoDaysToRenew ?? wipoExpiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilEuipoExpiry => euipoDaysToRenew ?? euipoExpiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilGlobalBrandExpiry => globalBrandDaysToRenew ?? globalBrandExpiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilIso9001Expiry => iso9001DaysToRenew ?? iso9001Expiry?.difference(DateTime.now()).inDays;
 
   String get country => foreignExporterCountry;
 
@@ -87,6 +103,16 @@ class SupplierModel {
     this.globalBrandNumber,
     this.hasIso9001 = false,
     this.iso9001Number,
+    this.nafezaTokenExpiry,
+    this.wipoExpiry,
+    this.euipoExpiry,
+    this.globalBrandExpiry,
+    this.iso9001Expiry,
+    this.nafezaTokenDaysToRenew,
+    this.wipoDaysToRenew,
+    this.euipoDaysToRenew,
+    this.globalBrandDaysToRenew,
+    this.iso9001DaysToRenew,
   });
 
   factory SupplierModel.fromJson(Map<String, dynamic> json) {
@@ -144,6 +170,16 @@ class SupplierModel {
       globalBrandNumber: json['global_brand_number']?.toString(),
       hasIso9001: parseBool(json['has_iso_9001']),
       iso9001Number: json['iso_9001_number']?.toString(),
+      nafezaTokenExpiry: json['nafeza_token_expiry'] != null ? DateTime.tryParse(json['nafeza_token_expiry'].toString()) : null,
+      wipoExpiry: json['wipo_expiry'] != null ? DateTime.tryParse(json['wipo_expiry'].toString()) : null,
+      euipoExpiry: json['euipo_expiry'] != null ? DateTime.tryParse(json['euipo_expiry'].toString()) : null,
+      globalBrandExpiry: json['global_brand_expiry'] != null ? DateTime.tryParse(json['global_brand_expiry'].toString()) : null,
+      iso9001Expiry: json['iso_9001_expiry'] != null ? DateTime.tryParse(json['iso_9001_expiry'].toString()) : null,
+      nafezaTokenDaysToRenew: json['nafeza_token_days_to_renew'] as int?,
+      wipoDaysToRenew: json['wipo_days_to_renew'] as int?,
+      euipoDaysToRenew: json['euipo_days_to_renew'] as int?,
+      globalBrandDaysToRenew: json['global_brand_days_to_renew'] as int?,
+      iso9001DaysToRenew: json['iso_9001_days_to_renew'] as int?,
     );
   }
 
@@ -191,6 +227,11 @@ class SupplierModel {
       'global_brand_number': globalBrandNumber,
       'has_iso_9001': hasIso9001,
       'iso_9001_number': iso9001Number,
+      if (nafezaTokenExpiry != null) 'nafeza_token_expiry': nafezaTokenExpiry!.toIso8601String().split('T')[0],
+      if (wipoExpiry != null) 'wipo_expiry': wipoExpiry!.toIso8601String().split('T')[0],
+      if (euipoExpiry != null) 'euipo_expiry': euipoExpiry!.toIso8601String().split('T')[0],
+      if (globalBrandExpiry != null) 'global_brand_expiry': globalBrandExpiry!.toIso8601String().split('T')[0],
+      if (iso9001Expiry != null) 'iso_9001_expiry': iso9001Expiry!.toIso8601String().split('T')[0],
     };
   }
 }
