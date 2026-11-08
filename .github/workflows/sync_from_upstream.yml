@@ -1,0 +1,60 @@
+name: Auto-Sync From importflow Upstream
+
+on:
+  schedule:
+    # Runs automatically every 3 hours
+    - cron: '0 */3 * * *'
+  workflow_dispatch: # Allows manual trigger anytime by clicking "Run workflow" in GitHub Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync main from baraa-solutions/import_flow
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sorour_logistics
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git Identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Add Upstream Remote and Fetch
+        env:
+          SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SYNC_TOKEN" ]; then
+            UPSTREAM_URL="https://x-access-token:${SYNC_TOKEN}@github.com/baraa-solutions/import_flow.git"
+          else
+            UPSTREAM_URL="https://github.com/baraa-solutions/import_flow.git"
+          fi
+
+          git remote add upstream "$UPSTREAM_URL" || git remote set-url upstream "$UPSTREAM_URL"
+          git fetch upstream main --prune
+
+          LOCAL_SHA=$(git rev-parse HEAD)
+          UPSTREAM_SHA=$(git rev-parse upstream/main)
+
+          echo "Local SHA:    $LOCAL_SHA"
+          echo "Upstream SHA: $UPSTREAM_SHA"
+
+          if [ "$LOCAL_SHA" = "$UPSTREAM_SHA" ]; then
+            echo "Already up to date with upstream."
+            exit 0
+          fi
+
+          echo "Merging upstream/main into main..."
+          git merge upstream/main -m "chore(sync): automated sync from importflow upstream [skip ci]"
+          git push origin main
+          echo "Sync completed successfully."
