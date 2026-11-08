@@ -16,8 +16,8 @@ The review side posts merges, merge commits pushed to your branches, rule change
 (issue #12 and your PRs). Rule files change on `main`. Check both before starting any task:
 
 ```
-gh issue view 12 --repo baraa-solutions/import_flow --comments
-gh search prs --repo baraa-solutions/import_flow --author @me --review changes_requested --state open
+gh issue view 12 --repo ahmedsalahsorour88/Sorour_Logistics --comments
+gh search prs --repo ahmedsalahsorour88/Sorour_Logistics --author @me --review changes_requested --state open
 git fetch origin
 git diff --stat HEAD origin/main -- AGENTS.md .agents/ .antigravityrules .claude/ docs/plans/
 ```

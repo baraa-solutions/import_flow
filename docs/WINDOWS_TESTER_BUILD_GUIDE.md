@@ -41,8 +41,8 @@ If something is missing, install it and re-run the check. Flutter must be on `PA
 ## 2. Get the code (main = v2.4.0)
 
 ```powershell
-git clone https://github.com/baraa-solutions/import_flow.git
-cd import_flow
+git clone https://github.com/ahmedsalahsorour88/Sorour_Logistics.git
+cd Sorour_Logistics
 git checkout main
 git pull
 ```

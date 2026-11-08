@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, TextIO, Tuple
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-COMPANY_REPO = "baraa-solutions/import_flow"
+COMPANY_REPO = "ahmedsalahsorour88/Sorour_Logistics"
 ALLOW_PROTECTED_ENV = "IMPORTFLOW_ALLOW_PROTECTED"
 
 DATABASE_SUFFIXES = (".db", ".db-wal", ".db-shm", ".db-journal", ".sqlite", ".sqlite3")

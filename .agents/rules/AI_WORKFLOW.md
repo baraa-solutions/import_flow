@@ -24,7 +24,7 @@ edit `.env` or any `*.db`; run destructive SQL; `git reset --hard` / `git clean`
 
 ## 2. Git: sync before every task, pull / push rules
 
-Remotes: `company` = https://github.com/baraa-solutions/import_flow (source of truth, PRs and releases);
+Remotes: `company` = https://github.com/ahmedsalahsorour88/Sorour_Logistics (source of truth, PRs and releases);
 `origin` = legacy fork, do not push there.
 
 **Before starting ANY task (mandatory):**
@@ -58,7 +58,7 @@ outputs, scratch files (`.tmp_*`, `*.pkg*_files.txt`) or local agent folders.
 
 **First-time setup**
 ```cmd
-git clone https://github.com/baraa-solutions/import_flow.git
+git clone https://github.com/ahmedsalahsorour88/Sorour_Logistics.git
 cd import_flow
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements.txt

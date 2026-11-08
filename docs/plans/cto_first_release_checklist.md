@@ -85,7 +85,7 @@ Tick each box in order.
 
 ## C. GitHub (repo Settings)
 
-- [x] **8. Environment `production-updates` (already configured).** Repo: https://github.com/baraa-solutions/import_flow (private).
+- [x] **8. Environment `production-updates` (already configured).** Repo: https://github.com/ahmedsalahsorour88/Sorour_Logistics (private).
   Settings -> Environments -> `production-updates`:
   - **No "Required reviewers":** GitHub does not offer them for private repos on Free/Team. The approval is the manual
     **"Publish update"** workflow (step 16): nothing reaches the update host until you run it.
@@ -97,8 +97,8 @@ Tick each box in order.
   jobs in that environment, i.e. "Publish update" and the re-sign job, can read it). Value = the whole content of the `.pem` file, including the `-----BEGIN PRIVATE KEY-----` and
   `-----END PRIVATE KEY-----` lines. From Git Bash, reading straight from the USB so the key never hits the clipboard:
   ```bash
-  gh secret set UPDATE_SIGNING_KEY_ED25519 --repo baraa-solutions/import_flow --env production-updates < /e/importflow-signing/importflow_update_k2026a.pem
-  gh secret list --repo baraa-solutions/import_flow --env production-updates
+  gh secret set UPDATE_SIGNING_KEY_ED25519 --repo ahmedsalahsorour88/Sorour_Logistics --env production-updates < /e/importflow-signing/importflow_update_k2026a.pem
+  gh secret list --repo ahmedsalahsorour88/Sorour_Logistics --env production-updates
   ```
 
 - [x] **10. Hostinger CI access (already done).** Only check that the type and name match what the workflows read:

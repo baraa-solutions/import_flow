@@ -27,7 +27,7 @@ This runbook replaces the old multi-workstation / GitHub-download runbook. The o
 | Pre-install backups | `{app}\backups\pre_install_<old version>_<yyyymmdd_hhnnss>\` | Written by the installer before every install (section 5). |
 | Update data | `C:\Users\Hp\AppData\Local\SorourLogistics\updates\` | `last_manifest.json`, `update_history.jsonl`, `staging\` (downloads). Override: env `UPDATE_DATA_DIR`. |
 | Update host | `https://kamal-sroor.online/importflow/updates/` (Hostinger, static files) | Only allowed host in code (`modules/app_update/validators.py`). No credentials on the laptop. |
-| CI | Private repo `baraa-solutions/import_flow` (https://github.com/baraa-solutions/import_flow). GitHub Actions only build and publish (tests run locally, `scripts/release/run_release_tests.py`): `build_and_release.yml` (build), `publish_update.yml` ("Publish update", manual), `resign_update_manifest.yml` (monthly) | The signing key and SFTP key live only in the secrets of environment `production-updates`. |
+| CI | Private repo `ahmedsalahsorour88/Sorour_Logistics` (https://github.com/ahmedsalahsorour88/Sorour_Logistics). GitHub Actions only build and publish (tests run locally, `scripts/release/run_release_tests.py`): `build_and_release.yml` (build), `publish_update.yml` ("Publish update", manual), `resign_update_manifest.yml` (monthly) | The signing key and SFTP key live only in the secrets of environment `production-updates`. |
 
 Hosted layout (`UPDATE_REMOTE_DIR`, default `domains/kamal-sroor.online/public_html/importflow/updates`):
 

@@ -54,4 +54,4 @@ therefore what keeps the PR green: paste its real numbers in the PR.
 Changing `scripts/ci/`, `.github/` or a guard test to turn a check green is treated as breaking the rules.
 
 Remote names: on a fresh clone the company repo is `origin`. Where `AI_WORKFLOW.md` says `company`, use `origin`
-(or the remote that points to `baraa-solutions/import_flow`, or to your fork if you work from one).
+(or the remote that points to `ahmedsalahsorour88/Sorour_Logistics`, or to your fork if you work from one).
