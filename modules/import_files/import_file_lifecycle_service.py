@@ -983,6 +983,7 @@ def update_import_file_service(
             update_dict["chargeable_divisor"] = 6000
 
     # Dynamic Modality, ACID, and Skipped Stages synchronization
+    effective_req = update_dict.get("acid_requirement", existing.acid_requirement)
     resolved_modality = detect_modality_from_fields(
         shipment_mode=new_mode,
         shipment_sub_mode=new_sub_mode,

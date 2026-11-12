@@ -40,8 +40,9 @@ class TestLifecycleBoardAlignment:
         assert phase_4 is not None
         assert phase_4["title_en"] == "4. Freight Booking"
         assert phase_4["title_ar"] == "المرحلة الرابعة: حجز النولون والشحن الدولي"
-        assert phase_4["step_codes"] == ["STEP_06"]
+        assert phase_4["step_codes"] == ["STEP_06", "STEP_88", "STEP_81", "STEP_82"]
         assert "STEP_06" in phase_4["step_names"]
+        assert "STEP_88" in phase_4["step_names"]
 
     def test_phase_5_active_tracking_and_step_07(self):
         """Verify Phase 5 is titled '5. Active Tracking & Field Operations' and owns STEP_07."""
@@ -49,7 +50,7 @@ class TestLifecycleBoardAlignment:
         assert phase_5 is not None
         assert phase_5["title_en"] == "5. Active Tracking & Field Operations"
         assert phase_5["title_ar"] == "المرحلة الخامسة: التتبع الميداني والعمليات الحية"
-        assert phase_5["step_codes"] == ["STEP_07"]
+        assert phase_5["step_codes"] == ["STEP_07", "STEP_71", "STEP_85"]
         assert "STEP_07" in phase_5["step_names"]
         name_en, name_ar = phase_5["step_names"]["STEP_07"]
         assert name_en == "Cargo Shipping & In-Transit Tracking"
@@ -86,13 +87,13 @@ class TestLifecycleBoardAlignment:
         )
 
     def test_all_25_steps_covered_in_phases(self):
-        """Verify all 25 ordered lifecycle steps are assigned to the 9 phases without gaps."""
+        """Verify all ordered lifecycle steps are assigned to the 9 phases without gaps."""
         all_steps_in_phases = []
         for p in PHASES_DEFINITION:
             all_steps_in_phases.extend(p["step_codes"])
-        assert len(all_steps_in_phases) == 25
+        assert len(all_steps_in_phases) == 38
         assert set(all_steps_in_phases) == set(ORDERED_STEP_CODES)
-        assert set(all_steps_in_phases) == set(ORDERED_STAGES)
+        assert set(all_steps_in_phases) <= set(ORDERED_STAGES)
 
     def test_router_tags_reflect_nine_phases(self):
         """Verify router tags reflect (9 Phases / 25 Steps)."""

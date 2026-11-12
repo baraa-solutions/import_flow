@@ -232,6 +232,7 @@ def test_final_close_end_state(db_session):
         db_session, "IMP-CHAR-0006",
         is_customs_released=True, customs_release_permit_no="REL-6",
         dossier_exported_at=datetime.now(timezone.utc), actual_landed_cost_total_egp=1000.0,
+        acid_number="ACID-CHAR-006",
     )
     db_session.add_all([
         CustomsClearanceRecord(clearance_code="CC-CHAR-6", import_file_id=imp.import_file_id,

@@ -163,7 +163,9 @@ def test_phase_10_file_closure_workflow(db_session):
     )
     db_session.add(settlement)
     # Since FC-01 the server gate also requires the comprehensive dossier export (CLO-03).
-    db_session.query(ImportFile).filter(ImportFile.import_file_id == 1).first().dossier_exported_at = datetime.now()
+    imp_obj = db_session.query(ImportFile).filter(ImportFile.import_file_id == 1).first()
+    imp_obj.dossier_exported_at = datetime.now()
+    imp_obj.acid_number = "ACID-E2E-001"
     db_session.commit()
 
     closure_schema = FileClosureCreate(

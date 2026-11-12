@@ -68,7 +68,9 @@ def _create_prerequisite_records(db, import_file_id: int):
     )
     db.add(settlement)
     # FC-01: the server gate also requires the comprehensive dossier export (CLO-03).
-    db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first().dossier_exported_at = datetime.now()
+    imp = db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
+    imp.dossier_exported_at = datetime.now()
+    imp.acid_number = "ACID-TEST-001"
     db.commit()
 
 
@@ -206,6 +208,7 @@ class TestFileClosureModule(unittest.TestCase):
         # Skip all three required stages on import file (STEP_17=customs, STEP_19=GRN, STEP_20=settlement)
         imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == self.import_file_id).first()
         imp_file.skipped_stages = ["STEP_17", "STEP_19", "STEP_20", "warehouse_received"]
+        imp_file.acid_number = "ACID-SKIP-001"
         self.db.commit()
 
         # Try closing with warehouse_received=False (all three DB checks bypassed via skipped_stages)
@@ -367,6 +370,28 @@ class TestFileClosureModule(unittest.TestCase):
         self.assertIsInstance(dossier.eta_revisions_log, list)
         self.assertIsInstance(dossier.similar_past_shipments, list)
         self.assertIsInstance(dossier.recurring_patterns, list)
+
+    def test_close_with_pending_items_sets_level2_status_and_closed_at(self):
+        """Phase 6 two-level gate: blocking items satisfied + warnings present => Closed With Pending Items."""
+        _create_prerequisite_records(self.db, self.import_file_id)
+        imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == self.import_file_id).first()
+        imp_file.acid_number = None
+        imp_file.empty_containers_return_status = "PENDING_RETURN"
+        self.db.commit()
+
+        schema = FileClosureCreate(
+            import_file_id=self.import_file_id,
+            override_reason="Pending container EIR return & final docs",
+            expected_resolution_date=date(2026, 12, 1),
+        )
+        record = close_import_file_service(self.db, schema, trusted=True)
+        self.assertEqual(record.status, "Closed With Pending Items")
+        self.assertEqual(record.closure_level, "WITH_PENDING_ITEMS")
+        self.assertIsNotNone(record.closed_at)
+        self.assertTrue(len(record.pending_items or []) >= 1)
+        self.assertEqual(record.override_reason, "Pending container EIR return & final docs")
+        self.db.refresh(imp_file)
+        self.assertEqual(imp_file.status, "Closed With Pending Items")
 
 
 if __name__ == "__main__":

@@ -260,7 +260,7 @@ def close_import_file_service(
         imp = db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
         set_file_tracking(imp, stage_code="ARCHIVED_CLOSED", next_action=msg("NA_FILE_ARCHIVED_READ_ONLY"))
         imp.current_module = CLOSURE_MODULE
-        imp.status = FILE_STATUS_CLOSED
+        imp.status = file_target_status
         imp.progress_percent = 100.0
         db.commit()
 
