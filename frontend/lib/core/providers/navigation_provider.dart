@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'ai_assistant_provider.dart';
 import 'workspace_tabs_provider.dart';
+import '../../features/air_freight/providers/air_freight_provider.dart';
 import '../../features/audit_logs/providers/audit_logs_provider.dart';
 
 import '../../features/cargo_insurance/providers/cargo_insurance_provider.dart';
@@ -25,6 +26,7 @@ import '../../features/import_files/providers/import_files_provider.dart';
 import '../../features/import_requirements/providers/import_requirements_provider.dart';
 import '../../features/incoterms/providers/incoterms_provider.dart';
 import '../../features/projects/providers/projects_provider.dart';
+import '../../features/pulse/providers/pulse_provider.dart';
 import '../../features/purchase_orders/providers/purchase_orders_provider.dart';
 import '../../features/shipping_scenarios/providers/shipping_scenarios_provider.dart';
 import '../../features/smart_tasks/providers/smart_tasks_provider.dart';
@@ -107,7 +109,7 @@ import '../../features/comprehensive_report/services/comprehensive_dossier_servi
 
 /// Number of screens in kHomeScreenRegistry (indices 0–87). selectNavigationIndex ignores any
 /// index at or above it, so it must grow with the registry; a unit test keeps the two equal.
-const int kTotalScreens = 88;
+const int kTotalScreens = 90;
 
 
 final navigationIndexProvider = StateProvider<int>((ref) => 0);
@@ -228,6 +230,8 @@ _ScreenTabInfo _getScreenTabInfo(int index) {
     case 85: return const _ScreenTabInfo('استثناءات الشحن ونزاعات التثمين الجمركي', Icons.warning_amber_rounded);
     case 86: return const _ScreenTabInfo('استرداد تأمينات الحاويات والضمانات البنكية', Icons.savings_outlined);
     case 87: return const _ScreenTabInfo('فحص ما قبل الشحن وتقييم أداء الموردين', Icons.rate_review_outlined);
+    case 88: return const _ScreenTabInfo('عمليات الشحن الجوي وبوليصة AWB', Icons.flight_outlined);
+    case 89: return const _ScreenTabInfo('نبضة اليوم', Icons.monitor_heart_outlined);
     default: return _ScreenTabInfo('شاشة $index', Icons.tab_outlined);
   }
 }
@@ -387,6 +391,13 @@ void _liveRefreshScreenData(dynamic ref, int index) {
       break;
     case 71:
       ref.read(vesselTrackingRadarProvider.notifier).fetchRadarOverview();
+      break;
+    case 88:
+      ref.invalidate(airRecordsProvider);
+      ref.invalidate(draftAwbSessionsProvider);
+      break;
+    case 89:
+      ref.invalidate(pulseTodayProvider);
       break;
 
     default:

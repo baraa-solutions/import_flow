@@ -39,9 +39,13 @@ from modules.vessel_tracking.service import (
 )
 from . import repository as repo
 from .validators import (
+    CLOSURE_CLOSED_STATUSES,
     CLOSURE_STATUS_CLOSED,
+    CLOSURE_STATUS_CLOSED_PENDING,
     CLOSURE_STATUS_DRAFT,
+    FILE_CLOSED_STATUSES,
     FILE_STATUS_CLOSED,
+    FILE_STATUS_CLOSED_PENDING,
     SETTLED_SETTLEMENT_STATUSES,
     already_closed_error,
     closed_record_locked_error,
@@ -85,10 +89,10 @@ def _insert_closure(db: Session, values: dict) -> ImportFileClosureRecord:
 
 def _is_locked_closure(db: Session, record: ImportFileClosureRecord) -> bool:
     """A Closed record of a file that is still Closed (FC-09): same rule for PUT and DELETE."""
-    if record.status != CLOSURE_STATUS_CLOSED:
+    if record.status not in CLOSURE_CLOSED_STATUSES:
         return False
     imp = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
-    return imp is not None and imp.status == FILE_STATUS_CLOSED
+    return imp is not None and imp.status in FILE_CLOSED_STATUSES
 
 
 # ==============================================================================
@@ -112,21 +116,33 @@ def close_import_file_service(
         _require_any_permission(db, actor, "import_files.close", trusted=trusted)
 
     # FC-04: a closed file is never closed again (nor moved back to a draft closure) until it is reopened.
-    if imp_file.status == FILE_STATUS_CLOSED:
+    if imp_file.status in FILE_CLOSED_STATUSES:
         raise already_closed_error(imp_file.import_file_code)
 
     auditor = user
-    target_status = CLOSURE_STATUS_DRAFT if schema.is_draft else CLOSURE_STATUS_CLOSED
+    pending_items: list = []
+    override_reason = getattr(schema, "override_reason", None)
+    expected_resolution_date = getattr(schema, "expected_resolution_date", None)
+    closure_level = "FULL"
+    file_target_status = FILE_STATUS_CLOSED
 
     if schema.is_draft:
         # Draft: the client checklist is stored for the record only.
+        target_status = CLOSURE_STATUS_DRAFT
         checklist = {k: v for k, v in schema.closure_checklist.model_dump().items() if v is not None}
     else:
-        # FC-01: the server gate decides; the stored checklist is the server's view at closure time.
+        # FC-01: the server gate decides; Level 1 blocks, Level 2 allows Closed With Pending Items.
         gate = evaluate_file_closure_gate(db, imp_file)
         if not gate.can_close:
             raise closure_blocked_error(gate)
         checklist = gate.checklist
+        if gate.warnings:
+            target_status = CLOSURE_STATUS_CLOSED_PENDING
+            file_target_status = FILE_STATUS_CLOSED_PENDING
+            pending_items = list(gate.warnings)
+            closure_level = "WITH_PENDING_ITEMS"
+        else:
+            target_status = CLOSURE_STATUS_CLOSED
 
     import_file_id = imp_file.import_file_id
     existing_record = repo.get_closure_by_import_file_id(db, import_file_id)
@@ -136,11 +152,16 @@ def close_import_file_service(
         "archive_location": schema.archive_location,
         "archival_notes": schema.archival_notes,
         "status": target_status,
+        "pending_items": pending_items,
+        "override_reason": override_reason,
+        "overridden_by": (user if pending_items else None),
+        "expected_resolution_date": expected_resolution_date,
+        "closure_level": closure_level,
     }
     if existing_record:
         # closed_at moves only when the record becomes Closed (a draft re-save clears it if not Closed)
         if schema.is_draft:
-            extra = {"closed_at": None} if target_status != "Closed" else {}
+            extra = {"closed_at": None} if target_status not in CLOSURE_CLOSED_STATUSES else {}
         else:
             extra = {"closed_at": datetime.now(timezone.utc)}
         record = repo.apply_changes(existing_record, {**values, **extra}, user)
@@ -175,7 +196,7 @@ def close_import_file_service(
     if curr_mod.endswith(" (Draft)"):
         curr_mod = curr_mod[:-len(" (Draft)")]
     imp_file.closed_at_phase = curr_mod
-    imp_file.status = FILE_STATUS_CLOSED
+    imp_file.status = file_target_status
     imp_file.current_module = CLOSURE_MODULE
     imp_file.progress_percent = 100.0
     set_file_tracking(imp_file, stage_code="ARCHIVED_CLOSED", next_action=msg("NA_FILE_ARCHIVED_READ_ONLY"))
@@ -289,7 +310,16 @@ def official_close_import_file_service(
         current_stage=imp.current_stage or "",
         current_module=imp.current_module or CLOSURE_MODULE,
         next_action=imp.next_action or render_en("NA_FILE_ARCHIVED_READ_ONLY", {}, "action"),
-        message=f"تم إغلاق ملف الشحنة {imp.import_file_code} رسمياً بنجاح بنسبة إنجاز 100%، وتم إصدار شهادة الإغلاق والأرشفة الرقمية {record.closure_code}.",
+        pending_items=list(record.pending_items or []),
+        override_reason=record.override_reason,
+        overridden_by=record.overridden_by,
+        expected_resolution_date=record.expected_resolution_date,
+        closure_level=record.closure_level or "FULL",
+        message=(
+            f"تم إغلاق ملف الشحنة {imp.import_file_code} مع وجود بنود معلّقة للمتابعة، وتم إصدار السجل {record.closure_code}."
+            if imp.status == FILE_STATUS_CLOSED_PENDING
+            else f"تم إغلاق ملف الشحنة {imp.import_file_code} رسمياً بنجاح بنسبة إنجاز 100%، وتم إصدار شهادة الإغلاق والأرشفة الرقمية {record.closure_code}."
+        ),
     )
 
 
@@ -1760,7 +1790,7 @@ def confirm_dossier_export_service(
     """
     imp = _get_active_file(db, payload.import_file_id)
     _require_any_permission(db, actor, "import_files.edit", "import_files.close", trusted=trusted)
-    if imp.status == FILE_STATUS_CLOSED:
+    if imp.status in FILE_CLOSED_STATUSES:
         raise already_closed_error(imp.import_file_code)
 
     # BE810-T09 / F18: Check gate preconditions (customs, warehouse, landed cost).

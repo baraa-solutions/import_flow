@@ -90,6 +90,7 @@ class ApiConstants {
   static String get shippingScenarios => '$baseUrl/shipping-scenarios';
   static String get freightQuotations => '$baseUrl/freight-quotations';
   static String get freightBooking => '$baseUrl/freight-booking';
+  static String get airFreight => '$baseUrl/air-freight';
   static String get cargoShipping => '$baseUrl/cargo-shipping';
   static String get cargoInsurance => '$baseUrl/cargo-insurance';
   static String get demurrageDetention => '$baseUrl/demurrage-detention';
@@ -131,6 +132,7 @@ class ApiConstants {
   static String get productionSync => '$baseUrl/production-sync';
   static String get simulation => '$baseUrl/simulation';
   static String get vesselTracking => '$baseUrl/vessel-tracking';
+  static String get pulseToday => '$baseUrl/pulse/today';
   static String get vesselTrackingRadar => '$vesselTracking/radar/overview';
   static String vesselConfirmArrival(int importFileId) => '$vesselTracking/confirm-arrival/$importFileId';
 

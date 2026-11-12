@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../air_freight/screens/air_freight_screen.dart';
 import '../../audit_logs/screens/audit_logs_screen.dart';
 import '../../cargo_insurance/screens/cargo_insurance_screen.dart';
 import '../../cargo_shipping/screens/cargo_shipping_screen.dart';
@@ -44,6 +45,7 @@ import '../../master_items/screens/master_items_screen.dart';
 import '../../operational_dashboard/screens/operational_dashboard_screen.dart';
 import '../../production_sync/screens/production_sync_screen.dart';
 import '../../projects/screens/projects_screen.dart';
+import '../../pulse/screens/pulse_screen.dart';
 import '../../purchase_orders/screens/purchase_orders_screen.dart';
 import '../../shipment_inquiry/screens/shipment_inquiry_screen.dart';
 import '../../shipment_updates/screens/shipment_update_engine_screen.dart';
@@ -58,13 +60,11 @@ import '../../vessel_tracking/screens/vessel_tracking_radar_screen.dart';
 import '../../warehouse_receiving/screens/inbound_warehouse_hub_screen.dart';
 import '../../regulatory_matrix/screens/regulatory_matrix_screen.dart';
 import '../../trade_finance/screens/trade_finance_screen.dart';
-import '../../container_tracking/container_tracking_board_screen.dart';
 import '../../split_shipments/split_shipments_screen.dart';
 import '../../multimodal_freight/multimodal_freight_screen.dart';
 import '../../customs_regimes/customs_regimes_screen.dart';
 import '../../trade_agreements/trade_agreements_screen.dart';
 import '../../logistics_exceptions/logistics_exceptions_screen.dart';
-import '../../deposits_recovery/deposits_recovery_screen.dart';
 import '../../vendor_quality/vendor_quality_screen.dart';
 
 const List<Widget> kHomeScreenRegistry = [
@@ -236,8 +236,8 @@ const List<Widget> kHomeScreenRegistry = [
   // 79: Trade Finance & Letters of Credit Hub (Wave 1)
   TradeFinanceScreen(key: ValueKey('trade_finance_screen')),
 
-  // 80: Container-Level Tracking & Demurrage Board (Wave 2)
-  ContainerTrackingBoardScreen(key: ValueKey('container_tracking_board_screen')),
+  // 80: Container-Level Tracking & Demurrage Board (Merged inside Demurrage Radar Tab 3)
+  DemurrageDetentionScreen(key: ValueKey('demurrage_containers_tab3'), initialSubTab: 3),
 
   // 81: Split Shipments & Partial B/L Allocation Hub (Wave 2)
   SplitShipmentsScreen(key: ValueKey('split_shipments_screen')),
@@ -254,9 +254,15 @@ const List<Widget> kHomeScreenRegistry = [
   // 85: Logistics Exceptions, Roll-overs & Valuation Disputes (Wave 4)
   LogisticsExceptionsScreen(key: ValueKey('logistics_exceptions_screen')),
 
-  // 86: Refundable Container Deposits & Bank Guarantee Recovery (Wave 4)
-  DepositsRecoveryScreen(key: ValueKey('deposits_recovery_screen')),
+  // 86: Refundable Container Deposits & Bank Guarantee Recovery (Merged inside Demurrage Radar Tab 4)
+  DemurrageDetentionScreen(key: ValueKey('demurrage_deposits_tab4'), initialSubTab: 4),
 
   // 87: Pre-Shipment Inspection (PSI) & Vendor Quality Scorecards (Wave 4)
   VendorQualityScreen(key: ValueKey('vendor_quality_screen')),
+
+  // 88: Air Freight Operations & Draft AWB Review
+  AirFreightScreen(key: ValueKey('air_freight_screen')),
+
+  // 89: Today's Operational Pulse & Smart Alerts
+  PulseScreen(key: ValueKey('pulse_screen')),
 ];

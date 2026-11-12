@@ -619,6 +619,28 @@ class CommandPaletteRegistry {
       keywords: ['psi', 'inspection', 'vendor', 'فحص', 'موردين'],
     );
 
+    addScreen(
+      id: 'screen_air_freight',
+      titleAr: 'عمليات الشحن الجوي وبوليصة AWB',
+      titleEn: 'Air Freight & Draft AWB',
+      subtitleAr: 'متابعة الشحنات الجوية ومراجعة مسودات AWB',
+      subtitleEn: 'Air freight records and Draft AWB reviews',
+      icon: Icons.flight_outlined,
+      routeIndex: 88,
+      keywords: ['air', 'awb', 'flight', 'شحن جوي', 'بوليصة جوي'],
+    );
+
+    addScreen(
+      id: 'screen_pulse_today',
+      titleAr: 'نبضة اليوم',
+      titleEn: "Today's Operational Pulse",
+      subtitleAr: 'ملخص التشغيل اليومي والتنبيهات الثلاثة الحرجة',
+      subtitleEn: 'Daily operational summary and 3 critical alerts',
+      icon: Icons.monitor_heart_outlined,
+      routeIndex: 89,
+      keywords: ['pulse', 'today', 'alerts', 'نبضة اليوم', 'تنبيهات'],
+    );
+
     // ── Master Data Screens ──
     addScreen(
       id: 'screen_master_companies',

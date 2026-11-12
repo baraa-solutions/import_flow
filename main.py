@@ -213,6 +213,7 @@ from modules.logistics_exceptions.router import router as logistics_exceptions_r
 from modules.deposits_recovery.router import router as deposits_recovery_router
 from modules.vendor_quality.router import router as vendor_quality_router
 from modules.air_freight.router import router as air_freight_router
+from modules.pulse.router import router as pulse_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -484,6 +485,7 @@ app.include_router(logistics_exceptions_router)
 app.include_router(deposits_recovery_router)
 app.include_router(vendor_quality_router)
 app.include_router(air_freight_router)
+app.include_router(pulse_router)
 
 
 

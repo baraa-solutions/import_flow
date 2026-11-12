@@ -1,5 +1,5 @@
 from typing import Optional, Dict, Any, List
-from datetime import datetime
+from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
 
@@ -21,6 +21,8 @@ class FileClosureCreate(BaseModel):
     archive_location: str = "Digital Archive Vault - 2026"
     archival_notes: Optional[str] = None
     is_draft: bool = False
+    override_reason: Optional[str] = None
+    expected_resolution_date: Optional[date] = None
 
 class FileClosureUpdate(BaseModel):
     closure_checklist: Optional[ClosureChecklistSchema] = None
@@ -39,6 +41,11 @@ class FileClosureResponse(LegacyRowTolerantModel):
     archive_location: Optional[str] = "Digital Archive Vault - 2026"
     archival_notes: Optional[str] = None
     status: Optional[str] = "Closed"
+    pending_items: Optional[List[str]] = Field(default_factory=list)
+    override_reason: Optional[str] = None
+    overridden_by: Optional[str] = None
+    expected_resolution_date: Optional[date] = None
+    closure_level: Optional[str] = "FULL"
     is_active: bool = True
     closed_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
@@ -314,6 +321,8 @@ class ClosurePrecheckResponse(BaseModel):
     dossier_exported_by: Optional[str] = None
     empty_containers_returned_at: Optional[datetime] = None
     certificate_code_preview: str
+    requires_pending_override: bool = False
+    suggested_status: str = "Closed"
 
 
 class OfficialClosureCertificateResponse(BaseModel):
@@ -334,6 +343,11 @@ class OfficialClosureCertificateResponse(BaseModel):
     current_module: str
     next_action: str
     message: str
+    pending_items: List[str] = Field(default_factory=list)
+    override_reason: Optional[str] = None
+    overridden_by: Optional[str] = None
+    expected_resolution_date: Optional[date] = None
+    closure_level: str = "FULL"
 
     model_config = ConfigDict(from_attributes=True)
 

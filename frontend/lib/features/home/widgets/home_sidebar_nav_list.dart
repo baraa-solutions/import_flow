@@ -7,6 +7,7 @@ import 'sidebar/sidebar_dashboard_reports.dart';
 import 'sidebar/sidebar_lifecycle_phases.dart';
 import 'sidebar/sidebar_master_data.dart';
 import 'sidebar/sidebar_shipment_file.dart';
+import 'sidebar/sidebar_soon.dart';
 
 /// Main navigation list orchestrator for the home sidebar.
 ///
@@ -53,6 +54,10 @@ class HomeSidebarNavList extends ConsumerWidget {
           searchQuery: searchQuery,
           selectedIndex: selectedIndex,
           user: user,
+        ),
+        SidebarSoonSection(
+          searchQuery: searchQuery,
+          selectedIndex: selectedIndex,
         ),
       ],
     );

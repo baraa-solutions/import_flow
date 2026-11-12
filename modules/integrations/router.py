@@ -25,42 +25,59 @@ from .goeic_client import GOEICIntegrationClient
 router = APIRouter(prefix="/api/v1/integrations", tags=["Nafeza, CargoX, GOEIC & Customs Integrations"], dependencies=[Depends(get_current_user)])
 
 
+def _annotate_simulated_result(result: dict, mode: str, channel_name: str) -> dict:
+    """Explicitly mark MOCK integration responses so callers never treat simulated payloads as live submissions."""
+    if str(mode or "MOCK").upper() == "MOCK":
+        annotated = dict(result)
+        annotated["is_simulated"] = True
+        annotated["integration_status"] = "SIMULATED_LOCAL_ONLY"
+        annotated["warning"] = (
+            f"{channel_name} is running in MOCK mode; no real external transmission occurred."
+        )
+        return annotated
+    return result
+
+
 @router.post("/nafeza/request-acid")
 def request_acid_from_nafeza(request: ACIDLiveRequest):
     client = NafezaIntegrationClient(mode=request.mode)
-    return client.request_acid_number(
+    res = client.request_acid_number(
         importer_id=request.importer_id,
         exporter_id=request.exporter_id,
         exporter_country_code=request.exporter_country_code,
         tariff_hs_codes=request.tariff_hs_codes,
         invoice_value_usd=request.invoice_value_usd,
     )
+    return _annotate_simulated_result(res, request.mode, "Nafeza ACID")
 
 
 @router.post("/cargox/create-envelope")
 def create_cargox_envelope(request: CargoXEnvelopeLiveRequest):
     client = CargoXIntegrationClient(mode=request.mode)
-    return client.create_envelope(
+    res = client.create_envelope(
         acid_number=request.acid_number,
         importer_company_code=request.importer_company_code,
         foreign_exporter_cargox_id=request.foreign_exporter_cargox_id,
         document_types=request.document_types,
     )
+    return _annotate_simulated_result(res, request.mode, "CargoX Blockchain")
 
 
 @router.post("/cargox/transfer-envelope")
 def transfer_cargox_envelope(request: CargoXTransferLiveRequest):
     client = CargoXIntegrationClient(mode=request.mode)
-    return client.transfer_envelope_to_customs(
+    res = client.transfer_envelope_to_customs(
         envelope_id=request.envelope_id,
         bl_number=request.bl_number,
     )
+    return _annotate_simulated_result(res, request.mode, "CargoX Transfer")
 
 
 @router.post("/pki/sign-payload", dependencies=[Depends(require_admin)])
 def sign_payload_with_pki(request: PKISignPayloadRequest):
     signer = PKISignerService(mode=request.mode)
-    return signer.sign_payload(request.payload_data)
+    res = signer.sign_payload(request.payload_data)
+    return _annotate_simulated_result(res, request.mode, "PKI Signer")
 
 
 # =========================================================================

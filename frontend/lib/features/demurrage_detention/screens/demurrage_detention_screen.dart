@@ -6,7 +6,9 @@ import '../../../core/services/display_name_resolver.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../container_tracking/container_tracking_board_screen.dart';
 import '../../customs_clearance/widgets/customs_ui.dart';
+import '../../deposits_recovery/deposits_recovery_screen.dart';
 import '../l10n/container_eir_l10n.dart';
 import '../providers/demurrage_provider.dart';
 import '../widgets/container_deposit_ledger_dialog.dart';
@@ -21,7 +23,12 @@ import '../widgets/port_terminal_storage_dialog.dart';
 
 class DemurrageDetentionScreen extends ConsumerStatefulWidget {
   final int? initialImportFileId;
-  const DemurrageDetentionScreen({super.key, this.initialImportFileId});
+  final int initialSubTab;
+  const DemurrageDetentionScreen({
+    super.key,
+    this.initialImportFileId,
+    this.initialSubTab = 0,
+  });
 
   @override
   ConsumerState<DemurrageDetentionScreen> createState() => _DemurrageDetentionScreenState();
@@ -36,7 +43,11 @@ class _DemurrageDetentionScreenState extends ConsumerState<DemurrageDetentionScr
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 5,
+      initialIndex: widget.initialSubTab.clamp(0, 4),
+      vsync: this,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!ref.read(demurrageProvider).isLoading) {
         if (widget.initialImportFileId != null) {
@@ -164,6 +175,18 @@ class _DemurrageDetentionScreenState extends ConsumerState<DemurrageDetentionScr
                       icon: Icons.policy_outlined,
                       label: l10n.carrierTariffPoliciesTab,
                       content: const DemurragePoliciesTab(),
+                    ),
+                    AdaptiveTabItem(
+                      icon: Icons.inventory_2_outlined,
+                      label: _isAr ? 'دورة حياة الحاويات' : 'Container Lifecycle',
+                      content: ContainerTrackingBoardScreen(
+                        shipmentId: widget.initialImportFileId,
+                      ),
+                    ),
+                    AdaptiveTabItem(
+                      icon: Icons.savings_outlined,
+                      label: _isAr ? 'استرداد التأمينات' : 'Deposits Recovery',
+                      content: const DepositsRecoveryScreen(),
                     ),
                   ],
                 ),

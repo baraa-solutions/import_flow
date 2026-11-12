@@ -39,7 +39,8 @@ def validate_can_reopen_file(
     """
     _require_any_permission(db, actor, *REOPEN_PERMISSIONS, trusted=trusted)
 
-    if imp.status != "Closed":
+    from .validators import FILE_CLOSED_STATUSES
+    if imp.status not in FILE_CLOSED_STATUSES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"ملف الشحنة {imp.import_file_code} غير مغلق حالياً (الحالة الحالية: {imp.status}). لا يمكن إعادة فتح ملف مفتوح.",

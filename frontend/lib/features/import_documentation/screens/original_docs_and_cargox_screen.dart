@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
+import '../../../core/widgets/integration_pending_banner.dart';
 import '../../../core/widgets/vertical_stage_scaffold.dart';
 import '../../cargox/screens/cargox_hub_screen.dart';
 import '../../import_documentation/providers/import_documentation_provider.dart';
@@ -131,7 +132,19 @@ class _OriginalDocsAndCargoXScreenState
             onPressed: _refreshData,
           ),
         ],
-        body: _buildCurrentTabContent(),
+        body: _selectedSubTab == 1
+            ? Column(
+                children: [
+                  const IntegrationPendingBanner(
+                    messageAr:
+                        'الربط الحي مع منظومة CargoX Blockchain غير مفعّل — البيانات المسجلة هنا للتوثيق والمتابعة الداخلية فقط.',
+                    messageEn:
+                        'Live CargoX Blockchain transmission is disabled — entries here are stored locally for internal tracking only.',
+                  ),
+                  Expanded(child: _buildCurrentTabContent()),
+                ],
+              )
+            : _buildCurrentTabContent(),
       ),
     );
   }

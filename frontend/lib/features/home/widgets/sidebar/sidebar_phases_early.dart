@@ -133,6 +133,14 @@ class SidebarPhasesEarly extends StatelessWidget {
               selectedIndex: selectedIndex,
             ),
             SidebarMenuItem(
+              icon: Icons.flight_outlined,
+              titleEn: 'Air Freight & Draft AWB',
+              titleAr: 'عمليات الشحن الجوي وبوليصة AWB',
+              index: 88,
+              searchQuery: searchQuery,
+              selectedIndex: selectedIndex,
+            ),
+            SidebarMenuItem(
               icon: Icons.call_split_outlined,
               titleEn: 'Split Shipments & Allocations',
               titleAr: 'تجزئة الشحنات وتوزيع بنود أوامر الشراء',

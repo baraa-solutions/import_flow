@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/widgets/app_date_picker_field.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/custom_text_field.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../experience_guide/widgets/add_guide_entry_dialog.dart';
 import '../../import_files/models/import_file_model.dart';
@@ -53,6 +55,8 @@ class _OfficialFileClosureDialogState extends ConsumerState<OfficialFileClosureD
   late final TextEditingController _auditorController;
   late final TextEditingController _archiveLocationController;
   late final TextEditingController _notesController;
+  late final TextEditingController _overrideReasonController;
+  DateTime? _expectedResolutionDate;
 
   bool _isLoading = true;
   bool _isSubmitting = false;
@@ -69,6 +73,7 @@ class _OfficialFileClosureDialogState extends ConsumerState<OfficialFileClosureD
     _auditorController = TextEditingController(text: user?.username ?? '');
     _archiveLocationController = TextEditingController();
     _notesController = TextEditingController();
+    _overrideReasonController = TextEditingController();
     _loadPrecheck();
   }
 
@@ -77,6 +82,7 @@ class _OfficialFileClosureDialogState extends ConsumerState<OfficialFileClosureD
     _auditorController.dispose();
     _archiveLocationController.dispose();
     _notesController.dispose();
+    _overrideReasonController.dispose();
     super.dispose();
   }
 
@@ -135,6 +141,10 @@ class _OfficialFileClosureDialogState extends ConsumerState<OfficialFileClosureD
         'archival_notes': _notesController.text.trim(),
         'closure_checklist': ClosureChecklistModel.fromStatusMap(_precheck?.checklistStatus ?? const {}).toJson(),
         'is_draft': false,
+        if (_overrideReasonController.text.trim().isNotEmpty)
+          'override_reason': _overrideReasonController.text.trim(),
+        if (_expectedResolutionDate != null)
+          'expected_resolution_date': _expectedResolutionDate!.toIso8601String().substring(0, 10),
       };
 
       final certificate = await ref.read(fileClosureProvider.notifier).officialCloseImportFile(payload);
@@ -298,6 +308,30 @@ class _OfficialFileClosureDialogState extends ConsumerState<OfficialFileClosureD
             ],
             if (warnings.isNotEmpty) ...[
               ClosureAlertBox(title: l10n.closureWarningsTitle, items: warnings, isError: false),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: CustomTextField(
+                      controller: _overrideReasonController,
+                      label: Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'سبب الإغلاق مع بنود معلّقة'
+                          : 'Pending Items Override Reason',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: AppDatePickerField(
+                      label: Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'تاريخ التسوية المتوقع'
+                          : 'Expected Resolution Date',
+                      value: _expectedResolutionDate,
+                      onChanged: (d) => setState(() => _expectedResolutionDate = d),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 12),
             ],
             ClosureCertificatePreviewCard(precheck: precheck),
@@ -344,9 +378,15 @@ class _OfficialFileClosureDialogState extends ConsumerState<OfficialFileClosureD
           label: _isSubmitting
               ? l10n.closureSubmittingLabel
               : canClose
-                  ? l10n.closureConfirmBtn
+                  ? ((_precheck?.requiresPendingOverride ?? false)
+                      ? (Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'إغلاق مع بنود معلّقة'
+                          : 'Close With Pending Items')
+                      : l10n.closureConfirmBtn)
                   : l10n.closureUnavailableBtn,
-          variant: AppButtonVariant.success,
+          variant: (_precheck?.requiresPendingOverride ?? false)
+              ? AppButtonVariant.warning
+              : AppButtonVariant.success,
           icon: Icons.lock_person_rounded,
           isLoading: _isSubmitting,
           onPressed: (_isSubmitting || !canClose) ? null : _handleConfirmClosure,

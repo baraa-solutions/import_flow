@@ -20,6 +20,9 @@ from .schemas import (
 from . import repository as repo
 from .validators import (
     BLOCKING_MESSAGES_AR,
+    CLOSURE_STATUS_CLOSED,
+    CLOSURE_STATUS_CLOSED_PENDING,
+    FILE_CLOSED_STATUSES,
     FILE_STATUS_CLOSED,
     SETTLED_SETTLEMENT_STATUSES,
     ClosureFacts,
@@ -133,7 +136,7 @@ def get_closure_precheck_service(db: Session, import_file_id: int) -> ClosurePre
     blocking_keys = list(gate.blocking_keys)
     blocking_reasons = list(gate.blocking_reasons)
     can_close = gate.can_close
-    if imp.status == FILE_STATUS_CLOSED:
+    if imp.status in FILE_CLOSED_STATUSES:
         can_close = False
         if "already_closed" not in blocking_keys:
             blocking_keys.append("already_closed")
@@ -141,6 +144,7 @@ def get_closure_precheck_service(db: Session, import_file_id: int) -> ClosurePre
         if already_closed_msg not in blocking_reasons:
             blocking_reasons.append(already_closed_msg)
 
+    has_warnings = bool(gate.warnings)
     return ClosurePrecheckResponse(
         import_file_id=imp.import_file_id,
         import_file_code=imp.import_file_code or f"IMP-{imp.import_file_id}",
@@ -158,6 +162,10 @@ def get_closure_precheck_service(db: Session, import_file_id: int) -> ClosurePre
         empty_containers_returned_at=imp.empty_containers_returned_at,
         certificate_code_preview=(
             existing.closure_code if existing is not None else repo.generate_closure_code(db)
+        ),
+        requires_pending_override=has_warnings,
+        suggested_status=(
+            CLOSURE_STATUS_CLOSED_PENDING if has_warnings else CLOSURE_STATUS_CLOSED
         ),
     )
 

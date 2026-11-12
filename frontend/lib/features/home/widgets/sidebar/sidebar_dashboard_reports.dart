@@ -37,6 +37,14 @@ class SidebarDashboardReportsSection extends StatelessWidget {
           selectedIndex: selectedIndex,
         ),
         SidebarMenuItem(
+          icon: Icons.monitor_heart_outlined,
+          titleEn: "Today's Operational Pulse",
+          titleAr: 'نبضة اليوم',
+          index: 89,
+          searchQuery: searchQuery,
+          selectedIndex: selectedIndex,
+        ),
+        SidebarMenuItem(
           icon: Icons.view_kanban_outlined,
           titleEn: 'Shipment Lifecycle Operations Board',
           titleAr: 'لوحة تتبع ومراحل الشحنات التفاعلية',

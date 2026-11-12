@@ -4,6 +4,7 @@ from sqlalchemy import (
     Integer,
     String,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     JSON,
@@ -35,7 +36,12 @@ class ImportFileClosureRecord(Base):
     archive_location = Column(String(100), default="Digital Archive Vault - 2026", nullable=False)
     archival_notes = Column(Text, nullable=True)
 
-    status = Column(String(50), default="Closed", index=True) # Closed, Archived
+    status = Column(String(50), default="Closed", index=True) # Closed, Closed With Pending Items, Archived
+    pending_items = Column(JSON, default=list, nullable=True)
+    override_reason = Column(Text, nullable=True)
+    overridden_by = Column(String(100), nullable=True)
+    expected_resolution_date = Column(Date, nullable=True)
+    closure_level = Column(String(30), default="FULL", nullable=True) # FULL, WITH_PENDING_ITEMS
 
     is_active = Column(Boolean, default=True, index=True)
     closed_at = Column(DateTime, nullable=True)
