@@ -566,15 +566,17 @@ def test_transition_stage_activity_service_wrapper(db_session):
 
 
 def test_25_steps_ordered_flow_and_neighbors():
-    """Verify all 25 steps in ORDERED_STEP_CODES and neighbor resolution."""
-    assert len(service.ORDERED_STEP_CODES) == 25
+    """Verify all 38 steps in ORDERED_STEP_CODES and neighbor resolution."""
+    assert len(service.ORDERED_STEP_CODES) == 38
     assert "STEP_08_PO" in service.ORDERED_STEP_CODES
     assert "STEP_08_BL" in service.ORDERED_STEP_CODES
     assert "STEP_08_MATCH" in service.ORDERED_STEP_CODES
     assert "STEP_08_COO" in service.ORDERED_STEP_CODES
     assert "STEP_08_COC" in service.ORDERED_STEP_CODES
-    assert "STEP_15" in service.ORDERED_STEP_CODES
-    assert "STEP_16" in service.ORDERED_STEP_CODES
+    assert "STEP_13" in service.ORDERED_STEP_CODES
+    assert "STEP_14" in service.ORDERED_STEP_CODES
+    assert "STEP_74" in service.ORDERED_STEP_CODES
+    assert "STEP_88" in service.ORDERED_STEP_CODES
     assert "STEP_18" in service.ORDERED_STEP_CODES
 
     # Verify legacy STEP_08 neighbor fallback
@@ -584,7 +586,7 @@ def test_25_steps_ordered_flow_and_neighbors():
 
     # Verify sequential neighbors across sub-steps
     prev_po, next_po = service.get_step_neighbors("STEP_08_PO")
-    assert prev_po == "STEP_07"
+    assert prev_po == "STEP_85"
     assert next_po == "STEP_08_BL"
 
     prev_coc, next_coc = service.get_step_neighbors("STEP_08_COC")
@@ -671,7 +673,7 @@ def test_kpi_engine_and_phase_summary_metrics(db_session):
     alias_summary = service.get_lifecycle_board_summary(db_session)
     assert alias_summary.total_active_files == summary.total_active_files
 
-    # Now let's complete 4 steps and skip 1 step -> 5 / 25 * 100 = 20.0%
+    # Now let's complete 4 steps and skip 1 step -> round(5 / 38 * 100, 1) = 13.2%
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for sc in ["STEP_01", "STEP_02", "STEP_03", "STEP_04"]:
         repo.save_or_update_activity(db_session, "IMP-2026-0001", sc, "Completed", completed_at=now_str)
@@ -681,7 +683,7 @@ def test_kpi_engine_and_phase_summary_metrics(db_session):
 
     summary2 = service.get_board_summary_service(db_session)
     card2 = next(c for c in summary2.all_shipments if c.import_file_code == "IMP-2026-0001")
-    assert card2.kpi_metrics.health_score_pct == 20.0  # (4 + 1) / 25 * 100
+    assert card2.kpi_metrics.health_score_pct == 13.2  # (4 + 1) / 38 * 100
     assert "STEP_05" in card2.skipped_step_codes
     assert "STEP_01" not in card2.pending_step_codes
     assert "STEP_07" in card2.pending_step_codes

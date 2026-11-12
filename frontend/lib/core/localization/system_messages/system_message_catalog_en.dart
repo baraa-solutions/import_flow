@@ -1832,6 +1832,10 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'INVOICES_NOT_SETTLED': {
     'note': 'Actual landed cost cannot be approved before shipment invoices are settled (status: {status}).',
   },
+  'LOG_SITE_DELIVERY_ETA_CHANGED': {
+    'title': 'ETA Update: Site Delivery Scheduled for {site_arrival} - {import_file_code}',
+    'body': 'Vessel {vessel_name} POD ETA updated from {old_eta} to {new_eta}. Estimated On-Site Arrival: {site_arrival} (+{total_buffer_days} days buffer: 5d Form 4, 7d Customs Clearance, 1d Inland Transport).',
+  },
   'LOG_TASK_DELIVERY_ORDER': {
     'title': 'Pay shipping agency charges and collect delivery order (D/O) - {import_file_code}',
     'body': 'Vessel {vessel_name} arrived at {port_name}. Settle container and agency charges to obtain Delivery Order before demurrage incurs.',

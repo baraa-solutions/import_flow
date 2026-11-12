@@ -1832,6 +1832,10 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'INVOICES_NOT_SETTLED': {
     'note': 'لا يمكن اعتماد التكلفة الفعلية قبل تسوية فواتير الشحنة (الحالة: {status}).',
   },
+  'LOG_SITE_DELIVERY_ETA_CHANGED': {
+    'title': 'تحديث موعد الوصول المتوقع للموقع: {site_arrival} - {import_file_code}',
+    'body': 'تم تحديث موعد وصول الباخرة {vessel_name} للميناء من {old_eta} إلى {new_eta}. الوصول المتوقع للموقع: {site_arrival} (+{total_buffer_days} يوم هامش زمني: 5 أيام نموذج 4، 7 أيام تخليص جمركي، 1 يوم نقل داخلي).',
+  },
   'LOG_TASK_DELIVERY_ORDER': {
     'title': 'سداد مصاريف التوكيل الملاحي واستلام إذن التسليم (D/O) - {import_file_code}',
     'body': 'وصلت الباخرة {vessel_name} إلى {port_name}. يرجى سداد مصاريف الحاويات والتوكيل للحصول على إذن التسليم قبل بدء الأرضيات.',
