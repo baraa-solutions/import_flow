@@ -137,6 +137,36 @@ def test_ac1_update_preserves_tracking_fields_and_ignores_status(db: Session, cl
     assert data["status"] == "In Progress"
 
 
+def test_ac1b_update_shipment_mode_recalculates_skipped_and_progress(db: Session):
+    """Changing shipment_mode (e.g. Sea FCL -> Air Courier) still recalculates modality_skipped & progress_percent."""
+    file_obj = ImportFile(
+        import_file_code="IMP-2026-0089",
+        custom_file_number="CF-0089",
+        company_name="Acme Imports",
+        supplier_name="Global Supplier",
+        shipment_mode="Sea",
+        shipment_sub_mode="FCL",
+        progress_percent=15.0,
+        current_step_code="STEP_06",
+        current_module="STEP_06 Freight Booking",
+        current_stage="Phase 4: Freight Booking",
+        status="In Progress",
+        skipped_stages=[],
+        is_active=True,
+    )
+    db.add(file_obj)
+    db.commit()
+    db.refresh(file_obj)
+
+    actor = SimpleNamespace(username="operator_1")
+    update_payload = ImportFileUpdate(shipment_mode="Courier", shipment_sub_mode="Express")
+    updated = imp_service.update_import_file_service(db, file_obj.import_file_id, update_payload, actor=actor)
+
+    assert updated.shipment_mode == "Courier"
+    assert updated.skipped_stages
+    assert updated.progress_percent != 15.0
+
+
 def test_ac2_exact_numeric_id_lookup_does_not_match_custom_file_number(db: Session, client: TestClient, auth_headers: dict):
     """Files id 12 (inactive) and custom number '6701120012': GET /import-files/12 -> 404 (does not return the other file)."""
     # Inactive file with ID 12

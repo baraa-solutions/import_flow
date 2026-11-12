@@ -982,47 +982,67 @@ def update_import_file_service(
         else:
             update_dict["chargeable_divisor"] = 6000
 
-    # Dynamic Modality, ACID, and Skipped Stages synchronization
-    effective_req = update_dict.get("acid_requirement", existing.acid_requirement)
-    resolved_modality = detect_modality_from_fields(
-        shipment_mode=new_mode,
-        shipment_sub_mode=new_sub_mode,
-        courier_operator=payload.courier_operator or existing.courier_operator,
-        total_weight_kg=w,
-        total_fob_usd=v,
-        acid_requirement=effective_req,
-    )
-    modality_skipped = resolve_skipped_stages_for_modality(resolved_modality, acid_requirement=effective_req)
-
-    current_skipped = list(payload.skipped_stages if payload.skipped_stages is not None else (existing.skipped_stages or []))
-    for st in modality_skipped:
-        if st not in current_skipped:
-            current_skipped.append(st)
-    update_dict["skipped_stages"] = current_skipped
-
-    # Check if current_step_code needs to advance because it is now in skipped_stages
-    curr_step = existing.current_step_code or "STEP_01"
-    if curr_step in current_skipped:
-        advanced_step = resolve_unskipped_step(curr_step, current_skipped)
-        from modules.common.file_tracking import step_tracking_columns
-        update_dict.update(step_tracking_columns(advanced_step))
-        next_step = get_next_unskipped_step(advanced_step, current_skipped)
-        if next_step and next_step in STEP_INITIAL_NEXT_ACTION_CODES:
-            next_action_m = msg(STEP_INITIAL_NEXT_ACTION_CODES[next_step])
-        elif advanced_step in STEP_INITIAL_NEXT_ACTION_CODES:
-            next_action_m = msg(STEP_INITIAL_NEXT_ACTION_CODES[advanced_step])
-        else:
-            next_action_m = msg("NA_FILE_CLOSED") if advanced_step == "STEP_21" else msg("NA_FOLLOW_UP_STEP", step_code=advanced_step)
-        update_dict.update(_next_action_fields(next_action_m))
-        curr_step = advanced_step
-
-    # Synchronize progress_percent if skipped_stages changed or mode changed
-    if set(current_skipped) != set(existing.skipped_stages or []):
-        update_dict["progress_percent"] = calculate_progress_percent(
-            current_step=curr_step,
-            skipped_stages=current_skipped,
-            status_str=existing.status,
+    # Dynamic Modality, ACID, and Skipped Stages synchronization:
+    # Only recalculate skipped_stages / progress_percent when shipping mode, modality, ACID requirement,
+    # or explicit skipped_stages actually changed — never on descriptive field updates like notes.
+    mode_or_stage_changed = (
+        any(
+            field in update_dict and update_dict[field] != getattr(existing, field, None)
+            for field in (
+                "shipment_mode",
+                "shipment_sub_mode",
+                "modality",
+                "courier_operator",
+                "acid_requirement",
+            )
         )
+        or (
+            payload.skipped_stages is not None
+            and set(payload.skipped_stages) != set(existing.skipped_stages or [])
+        )
+    )
+    if mode_or_stage_changed:
+        effective_req = update_dict.get("acid_requirement", existing.acid_requirement)
+        resolved_modality = detect_modality_from_fields(
+            shipment_mode=new_mode,
+            shipment_sub_mode=new_sub_mode,
+            courier_operator=payload.courier_operator or existing.courier_operator,
+            total_weight_kg=w,
+            total_fob_usd=v,
+            acid_requirement=effective_req,
+        )
+        modality_skipped = resolve_skipped_stages_for_modality(resolved_modality, acid_requirement=effective_req)
+
+        current_skipped = list(payload.skipped_stages if payload.skipped_stages is not None else (existing.skipped_stages or []))
+        for st in modality_skipped:
+            if st not in current_skipped:
+                current_skipped.append(st)
+        update_dict["skipped_stages"] = current_skipped
+
+        # Check if current_step_code needs to advance because it is now in skipped_stages
+        curr_step = existing.current_step_code or "STEP_01"
+        if curr_step in current_skipped:
+            advanced_step = resolve_unskipped_step(curr_step, current_skipped)
+            from modules.common.file_tracking import step_tracking_columns
+            update_dict.update(step_tracking_columns(advanced_step))
+            next_step = get_next_unskipped_step(advanced_step, current_skipped)
+            if next_step and next_step in STEP_INITIAL_NEXT_ACTION_CODES:
+                next_action_m = msg(STEP_INITIAL_NEXT_ACTION_CODES[next_step])
+            elif advanced_step in STEP_INITIAL_NEXT_ACTION_CODES:
+                next_action_m = msg(STEP_INITIAL_NEXT_ACTION_CODES[advanced_step])
+            else:
+                next_action_m = msg("NA_FILE_CLOSED") if advanced_step == "STEP_21" else msg("NA_FOLLOW_UP_STEP", step_code=advanced_step)
+            update_dict.update(_next_action_fields(next_action_m))
+            curr_step = advanced_step
+
+        # Synchronize progress_percent when skipped_stages or shipment_mode changed
+        mode_changed = "shipment_mode" in update_dict and update_dict["shipment_mode"] != existing.shipment_mode
+        if set(current_skipped) != set(existing.skipped_stages or []) or mode_changed:
+            update_dict["progress_percent"] = calculate_progress_percent(
+                current_step=curr_step,
+                skipped_stages=current_skipped,
+                status_str=existing.status,
+            )
 
     actor_username = getattr(actor, "username", None) or (str(actor) if actor else "System")
     update_dict["updated_by"] = actor_username
