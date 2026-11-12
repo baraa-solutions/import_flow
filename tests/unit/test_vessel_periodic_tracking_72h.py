@@ -282,7 +282,7 @@ def test_confirm_arrival_triggers_demurrage_and_financial_task(in_memory_db):
 
     service.get_or_initialize_tracking_for_file(file_obj.import_file_id)
 
-    arrival_dt = datetime(2026, 11, 5, 10, 0, 0, tzinfo=timezone.utc)
+    arrival_dt = datetime.now(timezone.utc) - timedelta(days=1)
     res = service.confirm_vessel_port_arrival(
         import_file_id=file_obj.import_file_id,
         actual_arrival_date=arrival_dt,
