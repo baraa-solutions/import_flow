@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
@@ -57,7 +58,7 @@ class CBMService:
         computed_items = []
         total_qty = 0
         sum_cbm = 0.0
-        sum_gross_wt = 0.0
+        sum_gross_wt = Decimal("0")
         sum_floor_area = 0.0
         sum_billed_cbm = 0.0
         all_stackable = True
@@ -68,6 +69,7 @@ class CBMService:
             qty = item.quantity
             l_m, w_m, h_m = cargo_math.to_metres(item.length, item.width, item.height, item.unit)
             line_cbm = round(qty * l_m * w_m * h_m, 4)
+            raw_line_gross_wt = Decimal(str(qty)) * Decimal(str(item.gross_weight_per_unit_kg))
             line_gross_wt = round(qty * item.gross_weight_per_unit_kg, 2)
             line_floor_area = cargo_math.floor_area_m2(item.length_cm / 100.0, item.width_cm / 100.0, qty)
 
@@ -96,7 +98,7 @@ class CBMService:
             line_chg_wt = round(max(line_gross_wt, line_vol_wt), 2)
 
             sum_cbm += line_cbm
-            sum_gross_wt += line_gross_wt
+            sum_gross_wt += raw_line_gross_wt
             sum_floor_area += line_floor_area
             sum_billed_cbm += line_billed_cbm
             total_qty += qty
@@ -128,7 +130,9 @@ class CBMService:
         total_billed_cbm = round(sum_billed_cbm, 4)
         total_floor_area_m2 = round(sum_floor_area, 4)
         total_loss_of_height = max(0.0, round(total_billed_cbm - total_cbm, 4))
-        total_gross_weight_kg = round(sum_gross_wt, 2)
+        total_gross_weight_kg = float(
+            sum_gross_wt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        )
 
         if divisor and divisor > 0:
             total_volumetric_weight_kg = round((total_billed_cbm * cargo_math.CM3_PER_M3) / divisor, 2)
