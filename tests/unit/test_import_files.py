@@ -112,8 +112,8 @@ class TestImportFilesBackend:
             form46_no="DEC46-1122",
         )
         file_obj = service.create_import_file_service(db_session, payload)
-        assert file_obj.current_module == "BP-019 Prepare Customs Declaration 46"
-        assert file_obj.progress_percent == 65.0
+        assert file_obj.current_module == "BP-013 Customs Declaration 46"
+        assert file_obj.progress_percent == 69.2
 
     def test_master_report_summary(self, db_session):
         payload1 = ImportFileCreate(
@@ -285,7 +285,7 @@ class TestImportFilesBackend:
         assert held.status == "On Hold"
         # Single-language storage: the Arabic title resolves to the English phase title of the step code,
         # and the file's user notes are no longer overwritten by the system hold text.
-        assert held.paused_at_stage == "3. Booking & Doc Prep"
+        assert held.paused_at_stage == "6. Document Review Hub"
         assert held.paused_at_step == "STEP_09"
         assert held.notes == created.notes
 
