@@ -362,8 +362,10 @@ def calculate_modality_freight_cost(
 def calculate_estimated_freight_by_modality_service(
     db: Session,
     import_file_id: int,
+    *,
+    allow_missing_fx: bool = False,
 ) -> Dict[str, Any]:
-    """Calculates dynamic estimated freight cost for an import file based on its modality and parameters."""
+    """Calculates advisory estimated freight cost for an import file based on its modality and parameters."""
     import_file = repo.get_import_file_by_id(db, import_file_id)
     if not import_file:
         raise HTTPException(status_code=404, detail=f"ملف الاستيراد '{import_file_id}' غير موجود.")
@@ -411,24 +413,25 @@ def calculate_estimated_freight_by_modality_service(
         gross_weight_kg=gross_wt,
     )
 
-    from modules.currencies.service import CurrencyService
+    from modules.financial_settlement.landed_cost_engine_service import SettlementFx
+
     curr = calc["currency"]
-    rate_to_egp = 1.0
+    rate_to_egp: Optional[float] = 1.0
     if curr != "EGP":
-        try:
-            r_val, _, _ = CurrencyService(db)._get_rate_to_egp(curr, rate_type="commercial")
-            rate_to_egp = float(r_val or 50.0)
-        except Exception:
-            rate_to_egp = 50.0
+        fx = SettlementFx(db, "commercial")
+        rate_to_egp = fx.rate_or_none(curr) if allow_missing_fx else fx.rate(curr)
 
     fx_amt = float(calc["freight_cost_fx"])
     local_fees_egp = float(calc["freight_cost_egp_local_fees"])
-    tot_egp = round(fx_amt * rate_to_egp + local_fees_egp, 2)
+    tot_egp: Optional[float] = (
+        round(fx_amt * rate_to_egp + local_fees_egp, 2) if rate_to_egp is not None else None
+    )
 
     return {
         "import_file_id": import_file.import_file_id,
         "import_file_code": import_file.import_file_code,
         "modality": calc["modality"],
+        "is_advisory": True,
         "freight_currency": curr,
         "estimated_freight_fx": fx_amt,
         "local_fees_egp": local_fees_egp,

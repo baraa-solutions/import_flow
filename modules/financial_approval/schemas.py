@@ -275,6 +275,10 @@ class BudgetPrefillResponse(BaseModel):
     estimated_freight_cost: float = 0.0
     freight_currency: Optional[str] = None
     estimated_freight_cost_egp: float = 0.0
+    # Advisory modality estimate only — never enters official budget totals or FA-G1/G2/G3 variance guards
+    advisory_freight_cost: Optional[float] = None
+    advisory_freight_currency: Optional[str] = None
+    advisory_freight_cost_egp: Optional[float] = None
     
     estimated_customs_duties_egp: float = 0.0
     estimated_clearance_fees_egp: float = 0.0
