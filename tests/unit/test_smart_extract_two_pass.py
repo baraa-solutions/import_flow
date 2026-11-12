@@ -1,0 +1,172 @@
+"""
+Unit Test: Smart Extract (PI / PL) Two-Pass & Item Deduplication Engine
+Verifies:
+1. Two-pass segmentation: Commercial Invoice (PI) vs Packing List (PL)
+2. Exact 7-item extraction on combined Chinese Suzhou Yuheng documents (prevents 13-item duplication)
+3. Exact metric parity:
+   - 7 items (YH-652, YH-644, YH-610, YH-612, YH-646, YH-656, YH-658)
+   - 720 PCS total quantity
+   - 43,704.0 USD total amount (60.70 USD unit price)
+   - 144 Cartons total packages
+   - 10,510.0 KG total gross weight
+   - 10,080.0 KG total net weight
+   - 66.0 CBM total volume
+4. Reconciliation of packaging metrics (grossWeightKg, netWeightKg, cbm, cbmPerUnit) into financial items
+5. Strict deduplication by normalized canonical item_code
+"""
+
+import pytest
+from modules.smart_document_upload.extractors.purchase_order import PurchaseOrderExtractor
+
+
+def test_suzhou_yuheng_combined_pi_pl_two_pass_deduplication():
+    """
+    Combined document containing both COMMERCIAL INVOICE and PACKING LIST.
+    Before fix: single pass scanned whole text and extracted 7 items from PI + 6 items from PL = 13 items.
+    After fix: two-pass engine isolates sections and deduplicates by item_code -> EXACTLY 7 items.
+    """
+    combined_ocr_text = """
+Suzhou Yuheng Textile Co., Ltd.
+No. 16 Kangsheng Road, Zhitang Town, Changshu City, Suzhou City China
+Postcode 215500 Tel:+86 15162573310 Fax:+86 512 52558515
+COMMERCIAL INVOICE
+INV. NO. :YH20260730-6
+PO NO.
+INV. DATE:July 30th, 2026
+SOLD TO:
+To:SCAS Construction &Finishing
+Address:42, RD 17, MAADI SARAYAT CAIRO, EGYPT
+FROM SHANGHAI TO EGYPT
+TERMS:EXW
+
+Marks&Nos. Description Quantity(PCS) Unit price (USD) Amount (USD)
+PET Acoustic Panels Thickness:24mm Size:1220*2840mm Density:4000g/m2
+HS CODE:5602290000
+Color numbers
+YH-652 20 100
+YH-644 20 100
+YH-610 24 120
+YH-612 20 100
+YH-646 20 100
+YH-656 20 100
+YH-658 20 100
+
+TOTAL: 144 720 10510 10080 66
+TOTAL 720 43704
+SAY TOTAL USD FORTY-THREE THOUSAND SEVEN HUNDRED AND FOUR ONLY.
+
+PACKING LIST
+INV. NO. :YH20260730-6
+DATE:July 30th, 2026
+SOLD TO:
+To:SCAS Construction &Finishing
+Address:42, RD 17, MAADI SARAYAT CAIRO, EGYPT
+FROM SHANGHAI TO EGYPT
+TERMS:EXW
+
+Marks&Nos. Description Quantity(PCS) CTNS N.W(KGS) G.W(KGS) MEAS(CBM)
+PET Acoustic Panels Thickness:24mm Size:1220*2840mm Density:4000g/m2
+Color numbers
+YH-652 20 100 1400 1459.7 9.17
+YH-644 20 100 1400 1459.7 9.17
+YH-610 24 120 1680 1751.7 11.00
+YH-612 20 100 1400 1459.7 9.17
+YH-646 20 100 1400 1459.7 9.17
+YH-656 20 100 1400 1459.7 9.17
+
+TOTAL: 144 720 10510 10080 66
+"""
+    extractor = PurchaseOrderExtractor()
+    result = extractor.extract(combined_ocr_text, {})
+
+    # 1. Invoice & Supplier Metadata
+    assert result["supplier_name"] == "Suzhou Yuheng Textile Co., Ltd."
+    assert "No. 16 Kangsheng Road" in result["supplier_address"]
+    assert result["supplier_phone"] == "+86 15162573310"
+    assert "SCAS" in result["importer_name"].upper()
+    assert result["po_number"] == "YH20260730-6"
+    assert result["order_date"] == "2026-07-30"
+    assert result["currency"] == "USD"
+    assert result["incoterms"] == "EXW"
+    assert result["country_of_origin"] == "China"
+    assert result["hs_code"] == "5602290000"
+
+    # 2. Strict Item Deduplication: EXACTLY 7 items (NOT 13!)
+    items = result["items"]
+    assert len(items) == 7, f"Expected 7 items, got {len(items)}"
+
+    expected_codes = ["YH-652", "YH-644", "YH-610", "YH-612", "YH-646", "YH-656", "YH-658"]
+    extracted_codes = [it["item_code"] for it in items]
+    assert extracted_codes == expected_codes
+
+    # 3. Exact Financial & Quantity Parity
+    total_qty = sum(it["quantity"] for it in items)
+    assert total_qty == 720.0, f"Expected 720 PCS, got {total_qty}"
+
+    total_amount = sum(it["total_price"] for it in items)
+    assert total_amount == 43704.0, f"Expected 43,704.0 USD, got {total_amount}"
+    assert result["total_amount"] == 43704.0
+
+    for it in items:
+        assert it["unit_price"] == 60.70
+        assert it["total_price"] == it["quantity"] * 60.70
+        assert it["unit"] == "PCS"
+        assert it["hs_code"] == "5602290000"
+
+    # 4. Packaging Totals Parity
+    assert result["total_packages"] == 144.0
+    assert result["total_gross_weight_kg"] == 10510.0
+    assert result["total_net_weight_kg"] == 10080.0
+    assert result["gross_volume_cbm"] == 66.0
+
+    # 5. Reconciliation: Packaging specs injected into financial line items
+    # Check YH-610 (24 cartons, 120 pcs)
+    yh610 = next(it for it in items if it["item_code"] == "YH-610")
+    assert yh610["quantity"] == 120.0
+    assert yh610["packages_count"] == 24.0
+    assert yh610["package_type"] == "Carton"
+    assert yh610["gross_weight_kg"] == 1751.7
+    assert yh610["net_weight_kg"] == 1680.0
+    assert yh610["cbm"] == 11.0
+    assert round(yh610["cbm_per_unit"], 4) == round(11.0 / 120.0, 4)
+
+    # Check YH-652 (20 cartons, 100 pcs)
+    yh652 = next(it for it in items if it["item_code"] == "YH-652")
+    assert yh652["quantity"] == 100.0
+    assert yh652["packages_count"] == 20.0
+    assert yh652["package_type"] == "Carton"
+    assert yh652["gross_weight_kg"] == 1459.7
+    assert yh652["net_weight_kg"] == 1400.0
+    assert yh652["cbm"] == 9.17
+    assert round(yh652["cbm_per_unit"], 4) == round(9.17 / 100.0, 4)
+
+
+def test_segment_document_isolation():
+    """Verifies that _segment_document cleanly splits text by section headers."""
+    text = """
+    COMMERCIAL INVOICE
+    INV. NO. 123
+    ITEM-A 10 PCS 100.0
+    PACKING LIST
+    INV. NO. 123
+    ITEM-A 1 CTN 50 KG
+    """
+    pi_text, pl_text = PurchaseOrderExtractor._segment_document(text)
+    assert "COMMERCIAL INVOICE" in pi_text
+    assert "PACKING LIST" not in pi_text
+    assert "PACKING LIST" in pl_text
+    assert "COMMERCIAL INVOICE" not in pl_text
+
+
+def test_deduplicate_items_by_canonical_code():
+    """Verifies _deduplicate_items drops subsequent entries with identical code."""
+    items = [
+        {"item_code": "yh-652", "quantity": 100.0, "unit_price": 60.7},
+        {"item_code": "YH-652", "quantity": 100.0, "unit_price": 60.7},
+        {"item_code": "YH-644", "quantity": 100.0, "unit_price": 60.7},
+        {"item_code": "item-001", "quantity": 5.0, "unit_price": 10.0},
+        {"item_code": "item-002", "quantity": 8.0, "unit_price": 12.0},
+    ]
+    deduped = PurchaseOrderExtractor._deduplicate_items(items)
+    codes = [it["item_code"] for it in deduped]
+    assert codes == ["YH-652", "YH-644", "item-001", "item-002"]

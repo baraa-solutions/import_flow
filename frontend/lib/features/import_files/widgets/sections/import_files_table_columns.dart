@@ -14,6 +14,7 @@ import '../../models/import_file_model.dart';
 import '../../providers/import_files_provider.dart';
 import '../freight_rfq_dialog.dart';
 import 'import_files_export_helper.dart';
+import 'import_files_tracking_columns.dart';
 
 /// Builds the 13 EnterpriseDataTable columns for the Import Files screen.
 List<EnterpriseColumn<ImportFileModel>> buildImportFilesTableColumns({
@@ -385,6 +386,13 @@ List<EnterpriseColumn<ImportFileModel>> buildImportFilesTableColumns({
       searchValue: (file) => file.requiredEta ?? '',
       exportValue: (file) => file.requiredEta ?? '-',
       cellBuilder: (context, file, index) => Text(file.requiredEta ?? '-'),
+    ),
+    ...buildImportFilesTrackingColumns(
+      ref: ref,
+      isDark: isDark,
+      isAr: isAr,
+      density: density,
+    
     ),
     EnterpriseColumn<ImportFileModel>(
       id: 'stage',

@@ -41,6 +41,23 @@ class CustomsTariffModel {
 
   final DateTime effectiveFrom;
   final DateTime? effectiveTo;
+  final String? decreeReference;
+
+  bool get isExpired {
+    if (effectiveTo == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return effectiveTo!.isBefore(today);
+  }
+
+  bool get isCurrentlyEffective {
+    if (!isActive) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (effectiveFrom.isAfter(today)) return false;
+    if (effectiveTo != null && effectiveTo!.isBefore(today)) return false;
+    return true;
+  }
 
   final String? sourceUrl;
   final DateTime? lastVerifiedDate;
@@ -75,6 +92,7 @@ class CustomsTariffModel {
     this.antiDumpingNotes,
     required this.effectiveFrom,
     this.effectiveTo,
+    this.decreeReference,
     this.sourceUrl,
     this.lastVerifiedDate,
     this.verifiedBy,
@@ -111,6 +129,7 @@ class CustomsTariffModel {
       effectiveTo: json['effective_to'] != null
           ? DateTime.tryParse(json['effective_to'].toString())
           : null,
+      decreeReference: json['decree_reference']?.toString(),
       sourceUrl: json['source_url']?.toString(),
       lastVerifiedDate: json['last_verified_date'] != null
           ? DateTime.tryParse(json['last_verified_date'].toString())
@@ -147,6 +166,7 @@ class CustomsTariffModel {
         if (antiDumpingNotes != null) 'anti_dumping_notes': antiDumpingNotes,
         'effective_from': effectiveFrom.toIso8601String().split('T').first,
         'effective_to': effectiveTo?.toIso8601String().split('T').first,
+        if (decreeReference != null) 'decree_reference': decreeReference,
         'notes': notes,
       };
 

@@ -308,6 +308,29 @@ class DutyCalculatorState extends ChangeNotifier {
     }
   }
 
+  /// Completely resets all form inputs, lines, and calculated outputs
+  /// preventing stale cached data from polluting new calculation sessions (TASK-FORM-001).
+  void clearAllInputs() {
+    exchangeRateCtrl.clear();
+    totalInvoiceFcCtrl.clear();
+    insuranceCtrl.clear();
+    deemedInsuranceCtrl.clear();
+    freightForeignCtrl.clear();
+    freightExchangeRateCtrl.clear();
+    multiFreightCtrl.clear();
+    deemedFreightCtrl.clear();
+    additionalFeesCtrl.clear();
+    declaredCifCtrl.clear();
+    multiResult = null;
+    multiError = null;
+    for (final line in multiLines) {
+      (line['hs'] as TextEditingController?)?.clear();
+      (line['value'] as TextEditingController?)?.clear();
+      (line['inspection'] as TextEditingController?)?.clear();
+    }
+    notifyListeners();
+  }
+
   void loadNafezaSample(WidgetRef ref) {
     final rate = _getCurrencyCustomsRate(ref, 'USD');
     final dynamicRate = rate != null ? rate.toStringAsFixed(4) : '';

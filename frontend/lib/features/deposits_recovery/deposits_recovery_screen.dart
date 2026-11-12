@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_date_picker_field.dart';
 import '../../core/widgets/app_status_badge.dart';
@@ -42,6 +43,7 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
   }
 
   void _showCreateDepositDialog() {
+    final l10n = context.l10n;
     final nameController = TextEditingController();
     final amountController = TextEditingController();
     final containerController = TextEditingController();
@@ -53,11 +55,11 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
     String beneficiaryType = 'CARRIER';
     bool isSaving = false;
 
-    const typeOptions = [
-      SearchableDropdownItem(value: 'SHIPPING_LINE_CONTAINER', label: 'تأمين حاويات توكيل ملاحي'),
-      SearchableDropdownItem(value: 'CUSTOMS_DUTY_SECURITY', label: 'أمانة جمركية مؤقتة'),
-      SearchableDropdownItem(value: 'BANK_LETTER_OF_GUARANTEE', label: 'خطاب ضمان بنكي جمركي'),
-      SearchableDropdownItem(value: 'PORT_AUTHORITY_SECURITY', label: 'تأمين هيئة الميناء'),
+    final typeOptions = [
+      SearchableDropdownItem(value: 'SHIPPING_LINE_CONTAINER', label: l10n.depositsRecoveryTypeShippingLineContainer),
+      SearchableDropdownItem(value: 'CUSTOMS_DUTY_SECURITY', label: l10n.depositsRecoveryTypeCustomsDutySecurity),
+      SearchableDropdownItem(value: 'BANK_LETTER_OF_GUARANTEE', label: l10n.depositsRecoveryTypeBankLg),
+      SearchableDropdownItem(value: 'PORT_AUTHORITY_SECURITY', label: l10n.depositsRecoveryTypePortAuthoritySecurity),
     ];
 
     showDialog(
@@ -74,12 +76,12 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('تسجيل قيد تأمين أو خطاب ضمان جديد', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    Text(l10n.depositsRecoveryCreateDialogTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    const Text('إثبات سداد التأمين أو فتح خطاب الضمان لربطه بدورة الاسترداد', style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                    Text(l10n.depositsRecoveryCreateDialogSubtitle, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                     const Divider(height: 24),
                     SearchableDropdownField<String>(
-                      labelText: 'نوع التأمين أو الضمان',
+                      labelText: l10n.depositsRecoveryTypeLabel,
                       value: depositType,
                       items: typeOptions,
                       onChanged: (v) {
@@ -95,7 +97,7 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
                         Expanded(
                           child: TextField(
                             controller: nameController,
-                            decoration: const InputDecoration(labelText: 'اسم الجهة المستفيدة (التوكيل / الجمرك)'),
+                            decoration: InputDecoration(labelText: l10n.depositsRecoveryBeneficiaryNameLabel),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -103,7 +105,7 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
                           child: TextField(
                             controller: amountController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'مبلغ التأمين بالجنيه'),
+                            decoration: InputDecoration(labelText: l10n.depositsRecoveryDepositAmountLabel),
                           ),
                         ),
                       ],
@@ -112,7 +114,7 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
                     if (depositType == 'SHIPPING_LINE_CONTAINER')
                       TextField(
                         controller: containerController,
-                        decoration: const InputDecoration(labelText: 'رقم الحاوية (إن وجد)'),
+                        decoration: InputDecoration(labelText: l10n.depositsRecoveryContainerNumberOptional),
                       ),
                     if (depositType == 'BANK_LETTER_OF_GUARANTEE') ...[
                       Row(
@@ -120,36 +122,36 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
                           Expanded(
                             child: TextField(
                               controller: lgNumberController,
-                              decoration: const InputDecoration(labelText: 'رقم خطاب الضمان البنكي'),
+                              decoration: InputDecoration(labelText: l10n.depositsRecoveryBankLgNumberLabel),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: TextField(
                               controller: issuingBankController,
-                              decoration: const InputDecoration(labelText: 'البنك المصدر للخطاب'),
+                              decoration: InputDecoration(labelText: l10n.depositsRecoveryIssuingBankLabel),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
                       AppDatePickerField(
-                        label: 'تاريخ انتهاء صلاحية خطاب الضمان',
+                        label: l10n.depositsRecoveryBankLgExpiryLabel,
                         value: lgExpiryDate,
                         onChanged: (d) => setDialogState(() => lgExpiryDate = d),
                       ),
                     ],
                     const SizedBox(height: 12),
                     AppDatePickerField(
-                      label: 'تاريخ السداد أو فتح الضمان',
+                      label: l10n.depositsRecoveryPaidDateLabel,
                       value: paidDate,
                       onChanged: (d) => setDialogState(() => paidDate = d),
                     ),
                     const SizedBox(height: 24),
                     StandardFormActionBar(
                       isSaving: isSaving,
-                      submitLabel: 'حفظ وقيد التأمين',
-                      closeLabel: 'إلغاء',
+                      submitLabel: l10n.depositsRecoverySaveDepositBtn,
+                      closeLabel: l10n.cancel,
                       onSubmit: () async {
                         final amt = double.tryParse(amountController.text.trim()) ?? 0.0;
                         if (nameController.text.trim().isEmpty || amt <= 0) return;
@@ -184,11 +186,13 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
     );
   }
 
-  List<EnterpriseColumn<RefundableDepositModel>> _buildColumns() {
+  List<EnterpriseColumn<RefundableDepositModel>> _buildColumns(BuildContext context) {
+    final l10n = context.l10n;
+
     return [
       EnterpriseColumn<RefundableDepositModel>(
         id: 'code',
-        title: 'كود التأمين',
+        title: l10n.depositsRecoveryColCode,
         width: 140,
         cellBuilder: (ctx, item, _) => InkWell(
           onTap: () => CopyHelper.copy(ctx, item.depositCode),
@@ -197,46 +201,46 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'beneficiary',
-        title: 'الجهة المستفيدة',
+        title: l10n.depositsRecoveryColBeneficiary,
         width: 200,
         cellBuilder: (ctx, item, _) => Text(item.beneficiaryName, style: const TextStyle(fontWeight: FontWeight.w500)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'amount',
-        title: 'المبلغ (جنيه)',
+        title: l10n.depositsRecoveryColAmount,
         width: 130,
         isNumeric: true,
         cellBuilder: (ctx, item, _) => Text(item.depositAmount.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.bold)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'container',
-        title: 'الحاوية / رقم الضمان',
+        title: l10n.depositsRecoveryColContainerOrLg,
         width: 160,
         cellBuilder: (ctx, item, _) => Text(item.containerNumber ?? item.bankLgNumber ?? '-'),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'eir',
-        title: 'إيصال الفارغ',
+        title: l10n.depositsRecoveryColEir,
         width: 140,
-        cellBuilder: (ctx, item, _) => Text(item.eirNumber ?? 'معلق', style: TextStyle(color: item.eirNumber != null ? AppTheme.emerald : AppTheme.crimson)),
+        cellBuilder: (ctx, item, _) => Text(item.eirNumber ?? l10n.depositsRecoveryEirPending, style: TextStyle(color: item.eirNumber != null ? AppTheme.emerald : AppTheme.crimson)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'refunded',
-        title: 'المسترد فعلياً',
+        title: l10n.depositsRecoveryColRefunded,
         width: 130,
         isNumeric: true,
         cellBuilder: (ctx, item, _) => Text(item.refundedAmount.toStringAsFixed(2), style: const TextStyle(color: AppTheme.emerald, fontWeight: FontWeight.bold)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'deduction',
-        title: 'الاستقطاعات',
+        title: l10n.depositsRecoveryColDeductions,
         width: 120,
         isNumeric: true,
         cellBuilder: (ctx, item, _) => Text(item.deductionAmount.toStringAsFixed(2), style: TextStyle(color: item.deductionAmount > 0 ? AppTheme.crimson : AppTheme.textSecondary)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'status',
-        title: 'حالة الاسترداد',
+        title: l10n.depositsRecoveryColStatus,
         width: 140,
         cellBuilder: (ctx, item, _) => AppStatusBadge.fromStatus(status: item.recoveryStatus),
       ),
@@ -245,18 +249,19 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final depositsAsync = ref.watch(depositsRecoveryProvider);
 
     return SelectionArea(
       child: Scaffold(
         backgroundColor: AppTheme.surfaceAlt,
         appBar: PageHeader(
-          title: 'استرداد تأمينات الحاويات وفك الضمانات',
-          subtitle: 'سجل تأمينات التوكيلات الملاحية والأمانات الجمركية وخطابات الضمان البنكية',
+          title: l10n.depositsRecoveryTitle,
+          subtitle: l10n.depositsRecoverySubtitle,
           icon: Icons.account_balance_wallet_rounded,
           actions: [
             AppButton(
-              label: 'تحديث',
+              label: l10n.refresh,
               icon: Icons.refresh,
               variant: AppButtonVariant.ghost,
               onPressed: () {
@@ -266,7 +271,7 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
             ),
             const SizedBox(width: 8),
             AppButton(
-              label: 'تسجيل تأمين أو ضمان',
+              label: l10n.depositsRecoveryNewDepositBtn,
               icon: Icons.add_card_rounded,
               variant: AppButtonVariant.primary,
               onPressed: _showCreateDepositDialog,
@@ -286,7 +291,7 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
               child: MasterDataToolbarWidget(
                 moduleEndpoint: 'api/v1/deposits-recovery',
-                title: 'تأمينات الحاويات والضمانات',
+                title: l10n.depositsRecoveryToolbarTitle,
                 onRefreshNeeded: () {
                   ref.invalidate(depositsRecoveryProvider);
                   ref.invalidate(depositRecoveryMetricsProvider);
@@ -299,17 +304,17 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
                 controller: _tabController,
                 labelColor: AppTheme.cobalt,
                 indicatorColor: AppTheme.cobalt,
-                tabs: const [
-                  Tab(icon: Icon(Icons.table_chart), text: 'الجدول الشامل للضمانات والتأمينات'),
-                  Tab(icon: Icon(Icons.directions_boat), text: 'تأمينات حاويات التوكيلات الملاحية'),
-                  Tab(icon: Icon(Icons.account_balance), text: 'خطابات الضمان البنكية وأمانات الجمارك'),
+                tabs: [
+                  Tab(icon: const Icon(Icons.table_chart), text: l10n.depositsRecoveryTabAll),
+                  Tab(icon: const Icon(Icons.directions_boat), text: l10n.depositsRecoveryTabCarriers),
+                  Tab(icon: const Icon(Icons.account_balance), text: l10n.depositsRecoveryTabBankLg),
                 ],
               ),
             ),
             Expanded(
               child: depositsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('حدث خطأ في تحميل التأمينات: $e')),
+                error: (e, _) => Center(child: Text(l10n.logisticsExceptionsSaveError(e))),
                 data: (items) => TabBarView(
                   controller: _tabController,
                   children: [
@@ -318,9 +323,9 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
                       child: EnterpriseDataTable<RefundableDepositModel>(
                         storageKey: 'deposits_recovery_master_table',
                         data: items,
-                        columns: _buildColumns(),
+                        columns: _buildColumns(context),
                         minWidth: 1160,
-                        emptyMessage: 'لا توجد قيود تأمينات أو خطابات ضمان مسجلة',
+                        emptyMessage: l10n.depositsRecoveryEmptyMasterTable,
                         emptyIcon: Icons.account_balance_wallet_outlined,
                       ),
                     ),

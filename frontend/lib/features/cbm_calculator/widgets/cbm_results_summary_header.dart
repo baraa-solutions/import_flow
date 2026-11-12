@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_localizations.dart';
@@ -6,6 +8,7 @@ import '../../../core/utils/container_requirement_engine.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/cbm_calculator_model.dart';
 
+/// Live results summary metrics header reflecting stacking and loss-of-height penalties.
 class CbmResultsSummaryHeader extends StatelessWidget {
   final List<CBMItemModel> items;
   final String shipmentMode;
@@ -31,11 +34,11 @@ class CbmResultsSummaryHeader extends StatelessWidget {
       elevation: 2,
       color: isDark ? AppTheme.darkCardBackground : AppTheme.white,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsetsDirectional.all(12),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsetsDirectional.all(10),
               decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
               child: Icon(icon, color: color, size: 24),
             ),
@@ -81,167 +84,177 @@ class CbmResultsSummaryHeader extends StatelessWidget {
     final l = context.l10n;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
-    double totalCbm = 0.0;
+    double totalPhysicalCbm = 0.0;
     double totalGrossWt = 0.0;
-    double totalVolumetricWt = 0.0;
     double totalFloorAreaM2 = 0.0;
+    double totalBilledCbm = 0.0;
+    double totalStandardVolumetricWt = 0.0;
+    bool hasNonStackable = !isStackable;
 
-    for (var item in items) {
-      final lM = item.lengthM;
-      final wM = item.widthM;
-      final hM = item.heightM;
-      final cbm = item.quantity * lM * wM * hM;
-      final volWt = item.quantity * lM * wM * hM * kAirVolumetricKgPerCbm;
-      final gross = item.quantity * item.grossWeightPerUnitKg;
-      final floor = item.quantity * lM * wM;
-      totalFloorAreaM2 += floor;
+    for (final item in items) {
+      final effectiveStackable = isStackable ? item.isStackable : false;
+      if (!effectiveStackable) {
+        hasNonStackable = true;
+      }
 
-      totalCbm += cbm;
-      totalVolumetricWt += volWt;
-      totalGrossWt += gross;
+      final out = ContainerRequirementEngine.calculateCargoLineOutputs(
+        lengthM: item.lengthM,
+        widthM: item.widthM,
+        heightM: item.heightM,
+        quantity: item.quantity,
+        grossWeightPerUnitKg: item.grossWeightPerUnitKg,
+        isStackable: effectiveStackable,
+        shipmentMode: shipmentMode,
+      );
+
+      totalPhysicalCbm += out.physicalCbm;
+      totalFloorAreaM2 += out.floorAreaM2;
+      totalGrossWt += out.grossWeight;
+      totalBilledCbm += out.billedCbm;
+      totalStandardVolumetricWt += out.physicalCbm * kAirVolumetricKgPerCbm;
     }
 
-    final chargeableWt = totalGrossWt > totalVolumetricWt ? totalGrossWt : totalVolumetricWt;
+    final double totalLossOfHeightCbm = math.max(0.0, totalBilledCbm - totalPhysicalCbm);
+    final double standardAirChargeableWt = math.max(totalGrossWt, totalStandardVolumetricWt);
+    final double effectiveAirVolumetricWt = totalBilledCbm * kAirVolumetricKgPerCbm;
+    final double effectiveAirChargeableWt = math.max(totalGrossWt, effectiveAirVolumetricWt);
+    final double airPenaltyKg = math.max(0.0, effectiveAirChargeableWt - standardAirChargeableWt);
+
     final totalLdm = ContainerRequirementEngine.calculateLdm(floorAreaM2: totalFloorAreaM2);
-    final totalChargeableCbm = ContainerRequirementEngine.calculateLclChargeableCbm(
-      physicalCbm: totalCbm,
-      floorAreaM2: totalFloorAreaM2,
-      isStackable: isStackable,
-    );
     final totalRevenueTon = ContainerRequirementEngine.calculateOceanRevenueTon(
-      chargeableCbm: totalChargeableCbm,
+      chargeableCbm: totalBilledCbm,
       totalGrossWeightKg: totalGrossWt,
     );
 
-    final dualRec = ContainerRequirementEngine.calculateBoth(totalCbm: totalCbm, totalWeightKg: totalGrossWt);
+    final dualRec = ContainerRequirementEngine.calculateBoth(totalCbm: totalPhysicalCbm, totalWeightKg: totalGrossWt);
     final containerRec = isStackable ? dualRec.stackableResult : dualRec.nonStackableResult;
     final modeRec = dualRec.modeRecommendation;
 
     String recMethod = isArabic ? modeRec.recommendedModeAr : modeRec.recommendedMode;
     String recContainer = isArabic ? modeRec.reasonAr : modeRec.reasonEn;
-    if (totalCbm >= 15.0) {
+    if (totalPhysicalCbm >= 15.0) {
       recContainer = isArabic ? containerRec.recommendationSummary : containerRec.recommendationSummaryEn;
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cards = [
-          _buildResultCardItem(
-            context,
-            l.totalCbmVolumeMetric,
-            '${totalCbm.toStringAsFixed(4)} m³',
-            Icons.view_in_ar,
-            AppTheme.orange,
-            subtitle: '${isArabic ? "المساحة الأرضية" : "Floor Area"}: ${totalFloorAreaM2.toStringAsFixed(2)} m²',
-          ),
-          if (shipmentMode == 'sea') ...[
+    return SelectionArea(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cards = [
             _buildResultCardItem(
               context,
-              isArabic ? 'طن الإيراد (Revenue Ton)' : 'Revenue Ton (W/M)',
-              '${totalRevenueTon.toStringAsFixed(3)} RT',
-              Icons.waves,
-              AppTheme.cobalt,
-              subtitle: totalRevenueTon > totalChargeableCbm
-                  ? (isArabic ? 'محاسبة بالوزن الفعلي' : 'Billed by gross weight')
-                  : (isArabic ? 'محاسبة بالحجم التكعيبي' : 'Billed by volume'),
+              l.totalCbmVolumeMetric,
+              '${totalPhysicalCbm.toStringAsFixed(4)} m³',
+              Icons.view_in_ar,
+              AppTheme.orange,
+              subtitle: '${isArabic ? "المساحة الأرضية" : "Floor Area"}: ${totalFloorAreaM2.toStringAsFixed(2)} m²',
             ),
-            if (!isStackable && totalChargeableCbm > totalCbm)
+            if (hasNonStackable && totalLossOfHeightCbm > 0.0001)
               _buildResultCardItem(
                 context,
-                isArabic ? 'الحجم المحاسبي (فراغ ضائع)' : 'Billed CBM (Loss of Height)',
-                '${totalChargeableCbm.toStringAsFixed(3)} m³',
+                isArabic ? 'الحجم المحاسبي' : 'Billed Volume',
+                '${totalBilledCbm.toStringAsFixed(3)} m³',
                 Icons.vertical_align_top,
                 AppTheme.wcagOrange,
-                subtitle: '+${(totalChargeableCbm - totalCbm).toStringAsFixed(3)} m³ ${isArabic ? "فراغ رأسي محتسب" : "lost height penalty"}',
+                subtitle: '+${totalLossOfHeightCbm.toStringAsFixed(3)} m³ ${isArabic ? "فراغ رأسي غير قابل للرص" : "loss of height penalty"}',
               ),
+            if (shipmentMode == 'sea') ...[
+              _buildResultCardItem(
+                context,
+                isArabic ? 'طن الإيراد' : 'Revenue Ton',
+                '${totalRevenueTon.toStringAsFixed(3)} RT',
+                Icons.waves,
+                AppTheme.cobalt,
+                subtitle: totalRevenueTon > totalBilledCbm
+                    ? (isArabic ? 'محاسبة بالوزن الفعلي' : 'Billed by gross weight')
+                    : (isArabic ? 'محاسبة بالحجم التكعيبي' : 'Billed by volume'),
+              ),
+              _buildResultCardItem(
+                context,
+                l.grossWeightMetric,
+                '${totalGrossWt.toStringAsFixed(1)} KG',
+                Icons.scale,
+                AppTheme.emerald,
+                subtitle: '${(totalGrossWt / 1000.0).toStringAsFixed(3)} ${isArabic ? "طن متري" : "Metric Ton"}',
+              ),
+            ] else if (shipmentMode == 'road') ...[
+              _buildResultCardItem(
+                context,
+                isArabic ? 'أمتار التحميل' : 'Loading Meters',
+                '${totalLdm.toStringAsFixed(2)} LDM',
+                Icons.local_shipping,
+                AppTheme.emerald,
+                subtitle: '${(totalLdm / kStandardTrailerMaxLdm * 100).toStringAsFixed(1)}% ${isArabic ? "من حمولة التريلا القياسية" : "of standard trailer"}',
+              ),
+              _buildResultCardItem(
+                context,
+                isArabic ? 'المساحة الأرضية' : 'Floor Footprint',
+                '${totalFloorAreaM2.toStringAsFixed(2)} m²',
+                Icons.square_foot,
+                AppTheme.cobalt,
+                subtitle: isArabic ? 'عرض التريلا القياسي 2.40م' : 'Based on 2.40m trailer width',
+              ),
+              _buildResultCardItem(
+                context,
+                l.grossWeightMetric,
+                '${totalGrossWt.toStringAsFixed(1)} KG',
+                Icons.scale,
+                AppTheme.orange,
+              ),
+            ] else if (shipmentMode == 'air') ...[
+              _buildResultCardItem(
+                context,
+                l.airChargeableWtMetric,
+                '${effectiveAirChargeableWt.toStringAsFixed(2)} KG',
+                Icons.airplanemode_active,
+                AppTheme.cobalt,
+                subtitle: '${l.volumetricWeight}: ${effectiveAirVolumetricWt.toStringAsFixed(2)} kg',
+              ),
+              if (hasNonStackable && airPenaltyKg > 0.01)
+                _buildResultCardItem(
+                  context,
+                  isArabic ? 'غرامة الارتفاع الجوي' : 'Air Height Penalty',
+                  '+${airPenaltyKg.toStringAsFixed(1)} KG',
+                  Icons.flight_takeoff,
+                  AppTheme.wcagOrange,
+                  subtitle: '+${totalLossOfHeightCbm.toStringAsFixed(3)} m³ ${isArabic ? "خلوص جوي 1.60م" : "1.60m air clearance"}',
+                ),
+              _buildResultCardItem(
+                context,
+                l.grossWeightMetric,
+                '${totalGrossWt.toStringAsFixed(2)} KG',
+                Icons.scale,
+                AppTheme.emerald,
+              ),
+            ],
             _buildResultCardItem(
               context,
-              l.grossWeightMetric,
-              '${totalGrossWt.toStringAsFixed(1)} KG',
-              Icons.scale,
-              AppTheme.emerald,
-              subtitle: '${(totalGrossWt / 1000.0).toStringAsFixed(3)} ${isArabic ? "طن متري" : "Metric Ton"}',
+              l.recommendedShippingMetric,
+              recMethod,
+              Icons.directions_boat,
+              modeRec.isAirSuggested ? AppTheme.cobalt : (modeRec.isLclSuggested ? AppTheme.wcagOrange : AppTheme.cobalt),
+              subtitle: recContainer,
             ),
-          ] else if (shipmentMode == 'road') ...[
-            _buildResultCardItem(
-              context,
-              isArabic ? 'أمتار التحميل (LDM)' : 'Loading Meters (LDM)',
-              '${totalLdm.toStringAsFixed(2)} LDM',
-              Icons.local_shipping,
-              AppTheme.emerald,
-              subtitle: '${(totalLdm / kStandardTrailerMaxLdm * 100).toStringAsFixed(1)}% ${isArabic ? "من تريلا 13.6م" : "of 13.6m trailer"}',
-            ),
-            _buildResultCardItem(
-              context,
-              isArabic ? 'المساحة الأرضية' : 'Floor Footprint',
-              '${totalFloorAreaM2.toStringAsFixed(2)} m²',
-              Icons.square_foot,
-              AppTheme.cobalt,
-              subtitle: isArabic ? 'عرض التريلا القياسي 2.40م' : 'Based on 2.40m trailer width',
-            ),
-            _buildResultCardItem(
-              context,
-              l.grossWeightMetric,
-              '${totalGrossWt.toStringAsFixed(1)} KG',
-              Icons.scale,
-              AppTheme.orange,
-            ),
-          ],
-          if (shipmentMode == 'air') ...[
-            _buildResultCardItem(
-              context,
-              l.airChargeableWtMetric,
-              '${chargeableWt.toStringAsFixed(2)} KG',
-              Icons.airplanemode_active,
-              AppTheme.cobalt,
-              subtitle: '${l.volumetricWeight}: ${totalVolumetricWt.toStringAsFixed(2)} kg',
-            ),
-            _buildResultCardItem(
-              context,
-              l.grossWeightMetric,
-              '${totalGrossWt.toStringAsFixed(2)} KG',
-              Icons.scale,
-              AppTheme.emerald,
-            ),
-          ],
-          _buildResultCardItem(
-            context,
-            l.recommendedShippingMetric,
-            recMethod,
-            Icons.directions_boat,
-            modeRec.isAirSuggested ? AppTheme.cobalt : (modeRec.isLclSuggested ? AppTheme.wcagOrange : AppTheme.cobalt),
-            subtitle: recContainer,
-          ),
-        ];
+          ];
 
-        if (constraints.maxWidth > 950) {
-          return Row(
-            children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: c))).toList(),
-          );
-        } else if (constraints.maxWidth > 550) {
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: cards
-                .map((c) => SizedBox(
-                      width: (constraints.maxWidth - 8) / 2,
-                      child: c,
-                    ))
-                .toList(),
-          );
-        } else {
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: cards
-                .map((c) => SizedBox(
-                      width: constraints.maxWidth,
-                      child: c,
-                    ))
-                .toList(),
-          );
-        }
-      },
+          if (constraints.maxWidth > 950) {
+            return Row(
+              children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: c))).toList(),
+            );
+          } else if (constraints.maxWidth > 550) {
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: cards.map((c) => SizedBox(width: (constraints.maxWidth - 8) / 2, child: c)).toList(),
+            );
+          } else {
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: cards.map((c) => SizedBox(width: constraints.maxWidth, child: c)).toList(),
+            );
+          }
+        },
+      ),
     );
   }
 }

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/localization/app_localizations.dart';
-import '../../../core/theme/app_theme.dart';
+
 import '../../../core/export/widgets/export_language_dialog.dart';
-import '../../../core/widgets/widgets.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/master_data_export_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/widgets.dart';
 import '../../audit_logs/widgets/row_history_dialog.dart';
 import '../models/supplier_model.dart';
 import '../providers/suppliers_provider.dart';
@@ -16,7 +17,7 @@ import '../widgets/supplier_scorecard_dialog.dart';
 import '../widgets/suppliers_data_table.dart';
 import '../widgets/suppliers_filter_toolbar.dart';
 
-/// الشاشة الرئيسية المنسقة للموردين الأجانب
+/// الشاشة الرئيسية المنسقة للموردين الأجانب (Type B Master Data Screen)
 class SuppliersScreen extends ConsumerStatefulWidget {
   const SuppliersScreen({super.key});
 
@@ -65,6 +66,57 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
     }
   }
 
+  List<MetricCardData> _buildMetrics(BuildContext context, List<SupplierModel> suppliers) {
+    final l10n = context.l10n;
+    final total = suppliers.length;
+    final active = suppliers.where((s) => s.isActive).length;
+    final decree43 = suppliers.where((s) => s.registeredDecree43).length;
+
+    final expiringCount = suppliers.where((s) {
+      final List<int?> days = [
+        s.daysUntilIsoExpiry,
+        s.daysUntilDecree43Expiry,
+        s.daysUntilWhiteListExpiry,
+        s.daysUntilWipoExpiry,
+        s.daysUntilEuipoExpiry,
+        s.daysUntilGlobalBrandExpiry,
+        s.daysUntilIso9001Expiry,
+      ];
+      return days.any((d) => d != null && d <= 30);
+    }).length;
+
+    return [
+      MetricCardData(
+        title: l10n.suppliersScreenTitle,
+        shortTitle: 'Suppliers',
+        value: '$total',
+        icon: Icons.local_shipping_outlined,
+        color: AppTheme.cobalt,
+      ),
+      MetricCardData(
+        title: l10n.statusActive,
+        shortTitle: 'Active',
+        value: '$active',
+        icon: Icons.check_circle_outline,
+        color: AppTheme.emerald,
+      ),
+      MetricCardData(
+        title: l10n.decree43Check,
+        shortTitle: 'GOEIC 43',
+        value: '$decree43',
+        icon: Icons.verified_outlined,
+        color: AppTheme.cobalt,
+      ),
+      MetricCardData(
+        title: l10n.expiryDaysLeft(30),
+        shortTitle: 'Cert Expiry',
+        value: '$expiringCount',
+        icon: Icons.timer_outlined,
+        color: expiringCount > 0 ? AppTheme.orange : AppTheme.emerald,
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -84,7 +136,7 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
       ),
       body: SelectionArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 16.0, vertical: 8.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -109,42 +161,22 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
                 onRefresh: () => ref.read(suppliersProvider.notifier).fetchSuppliers(),
               ),
               const SizedBox(height: 8),
+
+              // Metric Card Strip
+              suppliersAsync.maybeWhen(
+                data: (suppliers) => Padding(
+                  padding: const EdgeInsetsDirectional.only(bottom: 8.0),
+                  child: MetricCardStrip(metrics: _buildMetrics(context, suppliers)),
+                ),
+                orElse: () => const SizedBox.shrink(),
+              ),
+
               Expanded(
                 child: suppliersAsync.when(
                   loading: () => const AppLoadingState(),
-                  error: (err, stack) => Center(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.wifi_off_rounded, size: 48, color: AppTheme.crimson),
-                          const SizedBox(height: 12),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                            child: Text(
-                              l10n.suppliersFetchError(err.toString()),
-                              textAlign: TextAlign.center,
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: AppTheme.crimson, fontWeight: FontWeight.bold, fontSize: 13),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.cobalt,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                            ),
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: Text(l10n.retryConnectionBtn, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            onPressed: () {
-                              ref.read(suppliersProvider.notifier).fetchSuppliers();
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
+                  error: (err, stack) => AppErrorState(
+                    message: l10n.suppliersFetchError(err.toString()),
+                    onRetry: () => ref.read(suppliersProvider.notifier).fetchSuppliers(),
                   ),
                   data: (suppliers) {
                     final filtered = suppliers.where((s) {

@@ -123,3 +123,39 @@ class CurrencyRepository:
             .order_by(ExchangeRate.effective_date.desc(), ExchangeRate.created_at.desc())
             .all()
         )
+
+    def upsert_exchange_rates_batch(self, items: List[dict]) -> List[ExchangeRate]:
+        """
+        Atomically inserts exchange rates, replacing any active rows for the same
+        (currency_id, effective_date). Each item dict contains:
+        currency_id, commercial_rate, customs_rate, effective_date, created_by.
+        """
+        if not items:
+            return []
+
+        created_rows: List[ExchangeRate] = []
+        for item in items:
+            (
+                self.db.query(ExchangeRate)
+                .filter(
+                    ExchangeRate.currency_id == item["currency_id"],
+                    ExchangeRate.effective_date == item["effective_date"],
+                    ExchangeRate.is_active.is_(True),
+                )
+                .update({"is_active": False})
+            )
+            row = ExchangeRate(
+                currency_id=item["currency_id"],
+                commercial_rate=item["commercial_rate"],
+                customs_rate=item["customs_rate"],
+                effective_date=item["effective_date"],
+                created_by=item.get("created_by") or "CBE_SYNC",
+                is_active=True,
+            )
+            self.db.add(row)
+            created_rows.append(row)
+
+        self.db.commit()
+        for row in created_rows:
+            self.db.refresh(row)
+        return created_rows

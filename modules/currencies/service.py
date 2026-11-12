@@ -298,3 +298,179 @@ class CurrencyService:
             percentage_change=round(pct_change, 2),
             summary_ar=summary_ar,
         )
+
+    def get_rate_as_of(
+        self,
+        code: str,
+        as_of_date: Optional[date] = None,
+        rate_type: str = "customs",
+    ):
+        from modules.currencies.schemas import HistoricalRateResponse
+
+        clean_code = code.strip().upper()
+        if clean_code == "EGP":
+            target_date = as_of_date or date.today()
+            return HistoricalRateResponse(
+                currency_code="EGP",
+                currency_name="الجنيه المصري",
+                rate_type=rate_type,
+                rate=1.0,
+                effective_date=target_date,
+                as_of_date=target_date,
+                rate_id=None,
+                note_ar="العملة الأساسية (الجنيه المصري = 1.0000 ج.م)",
+            )
+
+        currency = self.repo.get_currency_by_code(clean_code)
+        if not currency:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"العملة '{clean_code}' غير موجودة بالنظام.",
+            )
+
+        target_date = as_of_date or date.today()
+        rate_obj = self.repo.get_latest_rate(currency.currency_id, target_date=target_date)
+        if not rate_obj:
+            # Fallback to absolute latest if no rate recorded prior to target_date
+            rate_obj = self.repo.get_latest_rate(currency.currency_id, target_date=None)
+
+        if not rate_obj:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"لا يوجد سعر صرف مسجل للعملة '{clean_code}' حتى تاريخ {target_date}.",
+            )
+
+        is_customs = rate_type.lower() == "customs"
+        rate_val = float(rate_obj.customs_rate) if is_customs else float(rate_obj.commercial_rate)
+        rate_type_label = "الجمركي الرسمي" if is_customs else "التجاري بالبنك"
+        note_ar = f"السعر {rate_type_label} المعلن بتاريخ {rate_obj.effective_date}: 1 {clean_code} = {rate_val:.4f} ج.م"
+
+        return HistoricalRateResponse(
+            currency_code=currency.currency_code,
+            currency_name=currency.currency_name,
+            rate_type=rate_type.lower(),
+            rate=round(rate_val, 4),
+            effective_date=rate_obj.effective_date,
+            as_of_date=target_date,
+            rate_id=rate_obj.rate_id,
+            note_ar=note_ar,
+        )
+
+    # ─── Central Bank of Egypt (CBE) Live Sync & Excel Import ──────────────────
+
+    def _apply_cbe_fetch_result(self, cbe_result, *, created_by: str, create_missing: bool = False):
+        from decimal import Decimal
+        from modules.currencies.schemas import CbeSyncedRateItem, CbeSyncResponse
+        from modules.integrations.cbe_client import get_currency_spec
+
+        active_currencies = {
+            c.currency_code.upper(): c
+            for c in self.repo.get_all_currencies(include_inactive=False)
+            if not c.is_base_currency
+        }
+
+        batch_items: List[dict] = []
+        synced_items: List[CbeSyncedRateItem] = []
+        skipped_codes: List[str] = []
+
+        for entry in cbe_result.entries:
+            code = entry.currency_code.upper()
+            curr = active_currencies.get(code)
+            if curr is None:
+                if create_missing:
+                    _, name, symbol, decimals, _ = get_currency_spec(code)
+                    curr = self.repo.create_currency(
+                        CurrencyCreate(
+                            currency_code=code,
+                            currency_name=name,
+                            currency_symbol=symbol,
+                            is_base_currency=False,
+                            decimal_places=decimals,
+                        )
+                    )
+                    active_currencies[code] = curr
+                else:
+                    if code not in skipped_codes:
+                        skipped_codes.append(code)
+                    continue
+
+            prev = self.repo.get_latest_rate(curr.currency_id, target_date=entry.effective_date)
+            sell_dec = Decimal(f"{entry.sell_rate:.4f}")
+
+            batch_items.append(
+                {
+                    "currency_id": curr.currency_id,
+                    "commercial_rate": sell_dec,
+                    "customs_rate": sell_dec,
+                    "effective_date": entry.effective_date,
+                    "created_by": created_by,
+                }
+            )
+            synced_items.append(
+                CbeSyncedRateItem(
+                    currency_code=curr.currency_code,
+                    currency_name=curr.currency_name,
+                    sell_rate=entry.sell_rate,
+                    buy_rate=entry.buy_rate,
+                    previous_commercial_rate=float(prev.commercial_rate) if prev else None,
+                    previous_customs_rate=float(prev.customs_rate) if prev else None,
+                    effective_date=entry.effective_date,
+                    unit_divisor=entry.unit_divisor,
+                )
+            )
+
+        if batch_items:
+            self.repo.upsert_exchange_rates_batch(batch_items)
+            clear_currency_cache()
+
+        action_label = "مزامنة" if cbe_result.source == "CBE_LIVE" else "استيراد"
+        message = (
+            f"تم {action_label} {len(synced_items)} سعر صرف (سعر البيع) من البنك المركزي المصري بنجاح."
+            if synced_items
+            else "لم يتم العثور على عملات نشطة مطابقة في النظام لتحديثها."
+        )
+
+        return CbeSyncResponse(
+            status="SUCCESS",
+            source=cbe_result.source,
+            rate_basis="SELL",
+            effective_date=cbe_result.effective_date,
+            synced_count=len(synced_items),
+            skipped_codes=skipped_codes,
+            rates=synced_items,
+            message=message,
+        )
+
+    def sync_from_cbe(self, create_missing: bool = False):
+        from modules.integrations.cbe_client import CbeFetchError, fetch_live_rates
+
+        try:
+            cbe_result = fetch_live_rates()
+        except CbeFetchError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            ) from exc
+
+        return self._apply_cbe_fetch_result(
+            cbe_result,
+            created_by="CBE_AUTO_SYNC",
+            create_missing=create_missing,
+        )
+
+    def import_cbe_excel(self, file_bytes: bytes, filename: str = "", create_missing: bool = False):
+        from modules.integrations.cbe_client import CbeFetchError, parse_cbe_excel
+
+        try:
+            cbe_result = parse_cbe_excel(file_bytes, filename=filename)
+        except CbeFetchError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(exc),
+            ) from exc
+
+        return self._apply_cbe_fetch_result(
+            cbe_result,
+            created_by="CBE_EXCEL_IMPORT",
+            create_missing=create_missing,
+        )

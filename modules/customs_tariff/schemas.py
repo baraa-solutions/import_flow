@@ -43,6 +43,7 @@ class CustomsTariffCreate(BaseModel):
     # Effective dates
     effective_from: date = Field(default_factory=date.today, description="تاريخ بداية السريان")
     effective_to: Optional[date] = Field(None, description="تاريخ انتهاء السريان (None = ساري حتى الآن)")
+    decree_reference: Optional[str] = Field(None, max_length=150, description="رقم وتاريخ القرار الوزاري المرجعي")
 
     # Audit & Verification Metadata (Addendum 3)
     source_url: Optional[str] = Field(None, max_length=500, description="رابط صفحة نافذة الرسمية للتحقق")
@@ -93,6 +94,7 @@ class CustomsTariffUpdate(BaseModel):
 
     effective_from: Optional[date] = None
     effective_to: Optional[date] = None
+    decree_reference: Optional[str] = Field(None, max_length=150)
 
     source_url: Optional[str] = None
     last_verified_date: Optional[date] = None
@@ -136,6 +138,7 @@ class CustomsTariffResponse(BaseModel):
 
     effective_from: date
     effective_to: Optional[date]
+    decree_reference: Optional[str] = None
 
     source_url: Optional[str]
     last_verified_date: Optional[date]

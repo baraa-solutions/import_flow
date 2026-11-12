@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
-
 import '../../../core/widgets/buttons/app_button.dart';
 import '../container_tracking_provider.dart';
 
@@ -17,8 +17,8 @@ class ContainerTimelineDrawer extends StatelessWidget {
     required this.onUpdateMilestone,
   });
 
-  String _formatDate(DateTime? dt) {
-    if (dt == null) return 'لم يحدد بعد';
+  String _formatDate(DateTime? dt, String fallback) {
+    if (dt == null) return fallback;
     return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
   }
 
@@ -28,6 +28,7 @@ class ContainerTimelineDrawer extends StatelessWidget {
     required bool isDone,
     required bool isCurrent,
     required IconData icon,
+    required String setNowLabel,
     VoidCallback? onSetToday,
   }) {
     final color = isDone
@@ -69,7 +70,7 @@ class ContainerTimelineDrawer extends StatelessWidget {
           ),
           if (!isDone && onSetToday != null)
             AppButton(
-              label: 'تسجيل الآن',
+              label: setNowLabel,
               icon: Icons.check,
               variant: AppButtonVariant.secondary,
               onPressed: onSetToday,
@@ -81,6 +82,8 @@ class ContainerTimelineDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Container(
       width: 360,
       color: Colors.white,
@@ -91,12 +94,14 @@ class ContainerTimelineDrawer extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'مسار الحاوية ${container.containerNumber}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: AppTheme.charcoal,
+              Expanded(
+                child: Text(
+                  l10n.containerTrackingTimelineDrawerTitle(container.containerNumber),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: AppTheme.charcoal,
+                  ),
                 ),
               ),
               IconButton(
@@ -121,7 +126,7 @@ class ContainerTimelineDrawer extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('نوع الحاوية:', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+                    Text('${l10n.containerTrackingColType}:', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
                     Text(container.isoType, style: const TextStyle(fontWeight: FontWeight.bold)),
                   ],
                 ),
@@ -129,17 +134,17 @@ class ContainerTimelineDrawer extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('رقم الختم:', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
-                    Text(container.sealNumber ?? 'غير مسجل', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text('${l10n.containerTrackingColSeal}:', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+                    Text(container.sealNumber ?? l10n.logisticsExceptionsNotRegistered, style: const TextStyle(fontWeight: FontWeight.bold)),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('الوزن القائم (VGM):', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+                    Text('${l10n.containerTrackingVgmWeightLabel}:', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
                     Text(
-                      container.vgmWeight != null ? '${container.vgmWeight!.toStringAsFixed(0)} كجم' : '—',
+                      container.vgmWeight != null ? '${container.vgmWeight!.toStringAsFixed(0)} ${l10n.kgUnit}' : '—',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ],
@@ -149,9 +154,9 @@ class ContainerTimelineDrawer extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          const Text(
-            'المحطات الزمنية للحاوية',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.charcoal),
+          Text(
+            l10n.containerTrackingTimelineMilestonesTitle,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.charcoal),
           ),
           const SizedBox(height: 12),
 
@@ -159,18 +164,20 @@ class ContainerTimelineDrawer extends StatelessWidget {
             child: ListView(
               children: [
                 _buildTimelineStep(
-                  title: 'وصول السفينة والشحن البحري',
-                  dateText: 'تم شحن الحاوية بنجاح',
+                  title: l10n.containerTrackingStepVesselDeparture,
+                  dateText: l10n.containerTrackingVesselShipped,
                   isDone: true,
                   isCurrent: container.status == 'ON_VESSEL',
                   icon: Icons.directions_boat,
+                  setNowLabel: l10n.containerTrackingSetNowBtn,
                 ),
                 _buildTimelineStep(
-                  title: 'تفريغ الحاوية في الميناء',
-                  dateText: _formatDate(container.dischargeDate),
+                  title: l10n.containerTrackingStepDischarge,
+                  dateText: _formatDate(container.dischargeDate, l10n.containerTrackingMilestoneNotSet),
                   isDone: container.dischargeDate != null,
                   isCurrent: container.status == 'DISCHARGED',
                   icon: Icons.download,
+                  setNowLabel: l10n.containerTrackingSetNowBtn,
                   onSetToday: () {
                     final now = DateTime.now();
                     onUpdateMilestone({
@@ -179,11 +186,12 @@ class ContainerTimelineDrawer extends StatelessWidget {
                   },
                 ),
                 _buildTimelineStep(
-                  title: 'خروج تحت التحفظ الجمركي',
-                  dateText: _formatDate(container.gateOutHeldDate),
+                  title: l10n.containerTrackingStepGateOut,
+                  dateText: _formatDate(container.gateOutHeldDate, l10n.containerTrackingMilestoneNotSet),
                   isDone: container.gateOutHeldDate != null,
                   isCurrent: container.status == 'GATE_OUT_HELD',
                   icon: Icons.local_shipping,
+                  setNowLabel: l10n.containerTrackingSetNowBtn,
                   onSetToday: () {
                     final now = DateTime.now();
                     onUpdateMilestone({
@@ -192,11 +200,12 @@ class ContainerTimelineDrawer extends StatelessWidget {
                   },
                 ),
                 _buildTimelineStep(
-                  title: 'إرجاع الحاوية الفارغة للمستودع',
-                  dateText: _formatDate(container.emptyReturnedDate),
+                  title: l10n.containerTrackingStepEmptyReturn,
+                  dateText: _formatDate(container.emptyReturnedDate, l10n.containerTrackingMilestoneNotSet),
                   isDone: container.emptyReturnedDate != null,
                   isCurrent: container.status == 'RETURNED_EMPTY',
                   icon: Icons.assignment_return,
+                  setNowLabel: l10n.containerTrackingSetNowBtn,
                   onSetToday: () {
                     final now = DateTime.now();
                     onUpdateMilestone({

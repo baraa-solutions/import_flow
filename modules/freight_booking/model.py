@@ -42,10 +42,32 @@ class ShipmentBooking(Base):
     stripping_fees_egp = Column(Float, nullable=True, default=0.0)
     chargeable_weight_kg = Column(Float, nullable=True, default=0.0)
 
+    # Multi-Leg Transshipment Routing
+    is_direct_route = Column(Boolean, nullable=False, default=True, server_default=text("1"))
+    routing_legs_data = Column(JSON, nullable=True, default=list)
+    total_transit_days = Column(Integer, nullable=True, default=0)
+
+    # Origin Agent Suite
+    origin_agent_name = Column(String(150), nullable=True)
+    origin_agent_contact_person = Column(String(150), nullable=True)
+    origin_agent_email = Column(String(150), nullable=True)
+    origin_agent_phone = Column(String(50), nullable=True)
+    empty_pickup_depot = Column(String(255), nullable=True)
+
+    # Precision Cut-off Suite with Time (HH:mm) and Terminals/Ramps
+    vgm_cutoff_date = Column(DateTime, nullable=True)
+    doc_cutoff_date = Column(DateTime, nullable=True)
+    fcl_cutoff_date = Column(DateTime, nullable=True)
+    dg_cutoff_date = Column(DateTime, nullable=True)
+    earliest_gate_in_date = Column(DateTime, nullable=True)
+
+    # Port & Terminal Details
     pol_location_id = Column(Integer, ForeignKey("transport_locations.location_id"), nullable=True)
     pol_name = Column(String(150), nullable=True)
+    pol_terminal_name = Column(String(150), nullable=True)
     pod_location_id = Column(Integer, ForeignKey("transport_locations.location_id"), nullable=True)
     pod_name = Column(String(150), nullable=True)
+    pod_terminal_name = Column(String(150), nullable=True)
 
     # Schedule & Dates
     booking_request_date = Column(DateTime, nullable=True, default=lambda: datetime.now(timezone.utc))

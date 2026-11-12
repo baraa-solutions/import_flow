@@ -184,7 +184,7 @@ class TestBK01FreightBookingConfirmation:
         assert file_rec.target_free_days == 21
         assert file_rec.required_eta == date(2026, 8, 28)
         assert "Confirmed booking: MSC (MSC OSCAR)" in (file_rec.selected_scenario or "")
-        assert file_rec.current_module == "STEP_07 Freight Allocations"
+        assert file_rec.current_module == "STEP_07 Cargo Shipping & In-Transit Tracking"
         assert file_rec.progress_percent >= 50.0
 
         # 4. Verify prior BK-01 SmartTask was completed

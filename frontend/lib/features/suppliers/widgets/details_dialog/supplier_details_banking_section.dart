@@ -41,13 +41,13 @@ class SupplierDetailsBankingSection extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: highlightColor ?? Colors.blueGrey),
+        Icon(icon, size: 18, color: highlightColor ?? AppTheme.charcoal),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
               const SizedBox(height: 2),
               Row(
                 children: [
@@ -64,7 +64,7 @@ class SupplierDetailsBankingSection extends StatelessWidget {
                   if (value != '-' && value != l10n.notRegisteredCargoX)
                     InkWell(
                       onTap: () => CopyHelper.copy(context, value),
-                      child: const Icon(Icons.copy, size: 13, color: Colors.grey),
+                      child: const Icon(Icons.copy, size: 13, color: AppTheme.textSecondary),
                     ),
                 ],
               ),
@@ -85,11 +85,11 @@ class SupplierDetailsBankingSection extends StatelessWidget {
         _buildSectionHeader(Icons.account_balance_rounded, l10n.bankingSwiftSectionHeader),
         const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsetsDirectional.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFF0FDF4),
+            color: AppTheme.emerald.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFBBF7D0)),
+            border: Border.all(color: AppTheme.emerald.withValues(alpha: 0.25)),
           ),
           child: Column(
             children: [

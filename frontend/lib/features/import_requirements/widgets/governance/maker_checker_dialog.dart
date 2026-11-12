@@ -1,12 +1,15 @@
-import 'package:frontend/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../models/import_requirement_model.dart';
 import '../../providers/import_requirements_provider.dart';
+import 'maker_checker_decision_selector.dart';
+import 'maker_checker_snapshot_card.dart';
 
-enum GovernanceDecision { approve, override, reject }
+export 'maker_checker_decision_selector.dart' show GovernanceDecision;
 
 /// 🛡️ Maker-Checker Governance Dialog — ImportFlow ERP
 ///
@@ -132,22 +135,6 @@ class _MakerCheckerDialogState extends ConsumerState<MakerCheckerDialog> {
     }
   }
 
-  Color _getRiskColor(String risk) {
-    switch (risk) {
-      case 'Low':
-      case 'منخفض':
-        return AppTheme.emerald;
-      case 'Medium':
-      case 'متوسط':
-        return AppTheme.orange;
-      case 'High':
-      case 'مرتفع':
-        return AppTheme.crimson;
-      default:
-        return AppTheme.textMuted;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -178,7 +165,7 @@ class _MakerCheckerDialogState extends ConsumerState<MakerCheckerDialog> {
                         color: AppTheme.cobalt.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(Icons.gavel_rounded, color: AppTheme.white, size: 20),
+                      child: const Icon(Icons.gavel_rounded, color: AppTheme.cloudWhite, size: 20),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -188,7 +175,7 @@ class _MakerCheckerDialogState extends ConsumerState<MakerCheckerDialog> {
                           Text(
                             l10n.makerCheckerDialogTitle,
                             style: const TextStyle(
-                              color: AppTheme.white,
+                              color: AppTheme.cloudWhite,
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
                             ),
@@ -197,7 +184,7 @@ class _MakerCheckerDialogState extends ConsumerState<MakerCheckerDialog> {
                           Text(
                             l10n.makerCheckerDialogSubtitle,
                             style: const TextStyle(
-                              color: AppTheme.cloudWhite,
+                              color: AppTheme.darkTextMuted,
                               fontSize: 11,
                             ),
                           ),
@@ -223,7 +210,7 @@ class _MakerCheckerDialogState extends ConsumerState<MakerCheckerDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // Maker Assessment Snapshot Card
-                        _buildMakerSnapshotCard(context, req, l10n),
+                        MakerCheckerSnapshotCard(req: req),
                         const SizedBox(height: 18),
 
                         // Checker Governance Section
@@ -246,7 +233,10 @@ class _MakerCheckerDialogState extends ConsumerState<MakerCheckerDialog> {
                         const SizedBox(height: 12),
 
                         // Decision Selector (Radio Cards)
-                        _buildDecisionSelector(context, l10n),
+                        MakerCheckerDecisionSelector(
+                          decision: _decision,
+                          onDecisionChanged: (val) => setState(() => _decision = val),
+                        ),
                         const SizedBox(height: 12),
 
                         // Mandatory Override Justification Field
@@ -289,7 +279,7 @@ class _MakerCheckerDialogState extends ConsumerState<MakerCheckerDialog> {
                                     hintText: l10n.checkerOverrideReasonHint,
                                     border: const OutlineInputBorder(),
                                     filled: true,
-                                    fillColor: AppTheme.white,
+                                    fillColor: AppTheme.surface,
                                     contentPadding: const EdgeInsets.all(10),
                                   ),
                                 ),
@@ -348,279 +338,6 @@ class _MakerCheckerDialogState extends ConsumerState<MakerCheckerDialog> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMakerSnapshotCard(BuildContext context, ImportRequirementModel req, AppLocalizations l10n) {
-    final riskColor = _getRiskColor(req.riskLevel);
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppTheme.charcoalSurface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.cloudWhite),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                l10n.makerSectionTitle,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.charcoal,
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () => CopyHelper.copy(context, req.assessmentCode, customMessage: l10n.copyAssessmentCodeTooltip),
-                borderRadius: BorderRadius.circular(4),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cobalt.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.copy, size: 11, color: AppTheme.cobalt),
-                      const SizedBox(width: 4),
-                      Text(
-                        req.assessmentCode,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.cobalt,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Details Grid
-          Row(
-            children: [
-              Expanded(
-                child: _buildMetaItem(l10n.makerAssessedByLabel, req.assessedBy),
-              ),
-              Expanded(
-                child: _buildMetaItem(
-                  l10n.makerRiskLevelLabel,
-                  req.riskLevel,
-                  color: riskColor,
-                  isBadge: true,
-                ),
-              ),
-              Expanded(
-                child: _buildMetaItem(
-                  l10n.makerOverallStatusLabel,
-                  req.overallStatus,
-                  color: AppTheme.cobalt,
-                  isBadge: true,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          // Active Regulatory Safeguards Badges
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              if (req.decree43Applicable)
-                _buildSafeguardBadge(
-                  l10n.pillar1Decree43Tab,
-                  req.whiteListVerified ? AppTheme.emerald : AppTheme.orange,
-                  req.whiteListVerified ? Icons.check_circle_outline : Icons.pending_outlined,
-                ),
-              if (req.cooRequired)
-                _buildSafeguardBadge(
-                  l10n.pillar2CooTab,
-                  req.cooStatus == 'Obtained' ? AppTheme.emerald : AppTheme.orange,
-                  Icons.public,
-                ),
-              if (req.inspectionRequired)
-                _buildSafeguardBadge(
-                  l10n.pillar3InspectionTab,
-                  req.inspectionStatus == 'Completed' ? AppTheme.emerald : AppTheme.orange,
-                  Icons.fact_check_outlined,
-                ),
-              if (req.importPermitRequired)
-                _buildSafeguardBadge(
-                  l10n.pillar4PermitsTab,
-                  req.permitStatus == 'Approved' ? AppTheme.emerald : AppTheme.orange,
-                  Icons.verified_outlined,
-                ),
-              if (req.isHazmat)
-                _buildSafeguardBadge(
-                  l10n.hazardousMaterialsHeader,
-                  AppTheme.crimson,
-                  Icons.warning_rounded,
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMetaItem(String label, String value, {Color? color, bool isBadge = false}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
-        ),
-        const SizedBox(height: 2),
-        if (isBadge)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: (color ?? AppTheme.charcoal).withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: color ?? AppTheme.charcoal,
-              ),
-            ),
-          )
-        else
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.charcoal,
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildSafeguardBadge(String text, Color color, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 10, color: color),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDecisionSelector(BuildContext context, AppLocalizations l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          l10n.checkerDecisionLabel,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Expanded(
-              child: _buildDecisionCard(
-                decision: GovernanceDecision.approve,
-                title: l10n.checkerDecisionApprove,
-                icon: Icons.check_circle_outline,
-                activeColor: AppTheme.emerald,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _buildDecisionCard(
-                decision: GovernanceDecision.override,
-                title: l10n.checkerDecisionOverride,
-                icon: Icons.shield_outlined,
-                activeColor: AppTheme.orange,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _buildDecisionCard(
-                decision: GovernanceDecision.reject,
-                title: l10n.checkerDecisionReject,
-                icon: Icons.cancel_outlined,
-                activeColor: AppTheme.crimson,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDecisionCard({
-    required GovernanceDecision decision,
-    required String title,
-    required IconData icon,
-    required Color activeColor,
-  }) {
-    final isSelected = _decision == decision;
-
-    return InkWell(
-      onTap: () => setState(() => _decision = decision),
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? activeColor.withValues(alpha: 0.1) : AppTheme.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected ? activeColor : AppTheme.cloudWhite,
-            width: isSelected ? 1.5 : 1.0,
-          ),
-        ),
-        child: Column(
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: isSelected ? activeColor : AppTheme.textMuted,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? activeColor : AppTheme.charcoal,
-              ),
-            ),
-          ],
         ),
       ),
     );

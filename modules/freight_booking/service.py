@@ -1,7 +1,7 @@
 from datetime import datetime, timezone, timedelta, date
 import logging
 import re
-from typing import Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple, Union
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -37,31 +37,80 @@ DEPARTURE_TASK_TITLE_KEYS = ("sh-01", "إبحار", "sailing", "departure", "ب�
 
 
 def calculate_transit_time_and_costs(booking: ShipmentBooking, db: Optional[Session] = None):
-    # Calculate transit time in days
-    if booking.etd and booking.eta:
-        validators.validate_booking_dates(booking.etd, booking.eta)
-        etd_comp = booking.etd.replace(tzinfo=None) if hasattr(booking.etd, "tzinfo") and booking.etd.tzinfo else booking.etd
-        eta_comp = booking.eta.replace(tzinfo=None) if hasattr(booking.eta, "tzinfo") and booking.eta.tzinfo else booking.eta
-        delta = eta_comp - etd_comp
-        booking.transit_time_days = max(0, delta.days)
-    else:
-        booking.transit_time_days = 0
+    # Multi-Leg Transshipment Routing
+    if booking.routing_legs_data:
+        legs = booking.routing_legs_data
+        total_days = 0
+        for leg in legs:
+            t_days = leg.get("transit_days", 0) if isinstance(leg, dict) else getattr(leg, "transit_days", 0)
+            d_days = leg.get("dwell_days", 0) if isinstance(leg, dict) else getattr(leg, "dwell_days", 0)
+            total_days += int(t_days or 0) + int(d_days or 0)
+        booking.total_transit_days = total_days
+        booking.transit_time_days = total_days
 
-    # Calculate departure delay days if actual departure (ATD) is recorded
-    if booking.atd and booking.etd:
-        delay = (booking.atd.date() - booking.etd.date()).days
-        booking.departure_delay_days = max(0, delay)
-    else:
-        booking.departure_delay_days = 0
+        sorted_legs = sorted(legs, key=lambda x: x.get("leg_sequence", 0) if isinstance(x, dict) else getattr(x, "leg_sequence", 0))
+        if sorted_legs:
+            last_leg = sorted_legs[-1]
+            last_eta = last_leg.get("planned_eta") if isinstance(last_leg, dict) else getattr(last_leg, "planned_eta", None)
+            if last_eta:
+                if isinstance(last_eta, str):
+                    try:
+                        last_eta = datetime.fromisoformat(last_eta.replace("Z", "+00:00"))
+                    except Exception:
+                        pass
+                if hasattr(last_eta, "tzinfo") and last_eta.tzinfo:
+                    last_eta = last_eta.replace(tzinfo=None)
+                booking.eta = last_eta
 
-    # Calculate expected warehouse arrival date based on ETA + warehouse lead days
-    wh_days = booking.expected_warehouse_days if booking.expected_warehouse_days is not None else 7
-    if booking.eta:
-        # If there was an actual departure delay, adjust ETA if ETA was not already updated
-        adjusted_eta = booking.eta + timedelta(days=booking.departure_delay_days or 0)
-        booking.expected_warehouse_arrival_date = adjusted_eta + timedelta(days=wh_days)
-    elif booking.expected_warehouse_arrival_date is None and booking.etd:
-        booking.expected_warehouse_arrival_date = booking.etd + timedelta(days=booking.transit_time_days + wh_days)
+            first_leg = sorted_legs[0]
+            first_etd = first_leg.get("planned_etd") if isinstance(first_leg, dict) else getattr(first_leg, "planned_etd", None)
+            if first_etd and not booking.etd:
+                if isinstance(first_etd, str):
+                    try:
+                        first_etd = datetime.fromisoformat(first_etd.replace("Z", "+00:00"))
+                    except Exception:
+                        pass
+                if hasattr(first_etd, "tzinfo") and first_etd.tzinfo:
+                    first_etd = first_etd.replace(tzinfo=None)
+                booking.etd = first_etd
+
+        # Egyptian site delivery formula: final POD ETA + 13 days
+        wh_days = 13
+        booking.expected_warehouse_days = 13
+        if booking.eta:
+            eta_comp = booking.eta.replace(tzinfo=None) if hasattr(booking.eta, "tzinfo") and booking.eta.tzinfo else booking.eta
+            booking.expected_warehouse_arrival_date = eta_comp + timedelta(days=wh_days)
+        elif booking.expected_warehouse_arrival_date is None and booking.etd:
+            etd_comp = booking.etd.replace(tzinfo=None) if hasattr(booking.etd, "tzinfo") and booking.etd.tzinfo else booking.etd
+            booking.expected_warehouse_arrival_date = etd_comp + timedelta(days=booking.transit_time_days + wh_days)
+    else:
+        # Calculate transit time in days
+        if booking.etd and booking.eta:
+            validators.validate_booking_dates(booking.etd, booking.eta)
+            etd_comp = booking.etd.replace(tzinfo=None) if hasattr(booking.etd, "tzinfo") and booking.etd.tzinfo else booking.etd
+            eta_comp = booking.eta.replace(tzinfo=None) if hasattr(booking.eta, "tzinfo") and booking.eta.tzinfo else booking.eta
+            delta = eta_comp - etd_comp
+            booking.transit_time_days = max(0, delta.days)
+            booking.total_transit_days = booking.transit_time_days
+        else:
+            booking.transit_time_days = 0
+            booking.total_transit_days = 0
+
+        # Calculate departure delay days if actual departure (ATD) is recorded
+        if booking.atd and booking.etd:
+            delay = (booking.atd.date() - booking.etd.date()).days
+            booking.departure_delay_days = max(0, delay)
+        else:
+            booking.departure_delay_days = 0
+
+        # Calculate expected warehouse arrival date based on ETA + warehouse lead days
+        wh_days = booking.expected_warehouse_days if booking.expected_warehouse_days is not None else 7
+        if booking.eta:
+            # If there was an actual departure delay, adjust ETA if ETA was not already updated
+            adjusted_eta = booking.eta + timedelta(days=booking.departure_delay_days or 0)
+            booking.expected_warehouse_arrival_date = adjusted_eta + timedelta(days=wh_days)
+        elif booking.expected_warehouse_arrival_date is None and booking.etd:
+            booking.expected_warehouse_arrival_date = booking.etd + timedelta(days=booking.transit_time_days + wh_days)
 
     # Calculate container counts by type and total count
     counts_by_type: dict[str, float] = {}
@@ -1098,3 +1147,208 @@ def calculate_air_weight_service(payload: AirWeightCalculationRequest) -> AirWei
         is_higher_volumetric=res["is_higher_volumetric"],
         details=res.get("details"),
     )
+
+
+def confirm_leg_actual_schedule(
+    *args,
+    db: Optional[Session] = None,
+    booking_id: Optional[int] = None,
+    leg_sequence: Optional[int] = None,
+    actual_atd: Optional[datetime] = None,
+    actual_ata: Optional[datetime] = None,
+    status: Optional[str] = None,
+    user: str = "system",
+) -> ShipmentBooking:
+    """
+    Confirms actual ATD / ATA for a specific routing leg in a multi-leg transshipment shipment.
+    When actual dates differ from planned schedule, computes delay_days, cascades the ripple
+    to update subsequent legs and final POD ETA, updates expected warehouse arrival date (+13 days),
+    and if linked to ShipmentVesselTracking, synchronizes new POD ETA and triggers notification
+    LOG_SITE_DELIVERY_ETA_CHANGED.
+    """
+    # Flexible argument parsing supporting (db, booking_id, leg_sequence, ...) or (booking_id, leg_sequence, ...)
+    close_db = False
+    if args:
+        if isinstance(args[0], Session):
+            db = args[0]
+            if len(args) > 1:
+                booking_id = args[1]
+            if len(args) > 2:
+                leg_sequence = args[2]
+            if len(args) > 3:
+                actual_atd = args[3]
+            if len(args) > 4:
+                actual_ata = args[4]
+            if len(args) > 5:
+                status = args[5]
+        elif isinstance(args[0], int):
+            booking_id = args[0]
+            if len(args) > 1:
+                leg_sequence = args[1]
+            if len(args) > 2:
+                actual_atd = args[2]
+            if len(args) > 3:
+                actual_ata = args[3]
+            if len(args) > 4:
+                status = args[4]
+
+    if db is None:
+        from database.database import SessionLocal
+        db = SessionLocal()
+        close_db = True
+
+    try:
+        booking = get_booking_service(db, booking_id)
+        legs = list(booking.routing_legs_data or [])
+        if not legs:
+            raise HTTPException(
+                status_code=400,
+                detail=f"لا توجد مراحل مسار مسجلة للحجز رقم {booking.booking_code} (Multi-Leg Routing is empty).",
+            )
+
+        target_leg_idx = -1
+        for idx, l in enumerate(legs):
+            seq = l.get("leg_sequence") if isinstance(l, dict) else getattr(l, "leg_sequence", None)
+            if seq == leg_sequence:
+                target_leg_idx = idx
+                break
+
+        if target_leg_idx == -1:
+            raise HTTPException(
+                status_code=404,
+                detail=f"المرحلة رقم {leg_sequence} غير موجودة في مسار الحجز {booking.booking_code}.",
+            )
+
+        target_leg = dict(legs[target_leg_idx] if isinstance(legs[target_leg_idx], dict) else legs[target_leg_idx].model_dump())
+
+        def _to_naive_dt(v: Any) -> Optional[datetime]:
+            if v is None:
+                return None
+            if isinstance(v, str):
+                try:
+                    v = datetime.fromisoformat(v.replace("Z", "+00:00"))
+                except Exception:
+                    return None
+            if isinstance(v, datetime):
+                return v.replace(tzinfo=None) if v.tzinfo else v
+            return None
+
+        planned_eta = _to_naive_dt(target_leg.get("planned_eta"))
+        planned_etd = _to_naive_dt(target_leg.get("planned_etd"))
+        act_ata = _to_naive_dt(actual_ata)
+        act_atd = _to_naive_dt(actual_atd)
+
+        delay_days = 0
+        if act_ata and planned_eta:
+            delay_days = (act_ata.date() - planned_eta.date()).days
+        elif act_atd and planned_etd:
+            delay_days = (act_atd.date() - planned_etd.date()).days
+
+        # Update confirmed leg attributes
+        if actual_atd is not None:
+            target_leg["actual_atd"] = act_atd.isoformat() if act_atd else None
+        if actual_ata is not None:
+            target_leg["actual_ata"] = act_ata.isoformat() if act_ata else None
+        if status is not None:
+            target_leg["status"] = status
+        else:
+            sorted_seqs = sorted([l.get("leg_sequence", 0) for l in legs])
+            max_seq = sorted_seqs[-1] if sorted_seqs else leg_sequence
+            if actual_ata is not None:
+                target_leg["status"] = "Completed" if leg_sequence == max_seq else "Discharged"
+            elif actual_atd is not None:
+                target_leg["status"] = "In Transit"
+
+        legs[target_leg_idx] = target_leg
+
+        # Cascade ripple to subsequent legs
+        if delay_days != 0:
+            for idx in range(len(legs)):
+                l = dict(legs[idx] if isinstance(legs[idx], dict) else legs[idx].model_dump())
+                seq = l.get("leg_sequence", 0)
+                if seq > leg_sequence:
+                    for fld in ("planned_etd", "planned_eta"):
+                        dt_val = _to_naive_dt(l.get(fld))
+                        if dt_val:
+                            shifted = dt_val + timedelta(days=delay_days)
+                            l[fld] = shifted.isoformat()
+                legs[idx] = l
+
+        booking.routing_legs_data = [dict(l) for l in legs]
+        calculate_transit_time_and_costs(booking, db=db)
+
+        # If first leg, sync ATD on main booking
+        if leg_sequence == 1 and act_atd and not booking.atd:
+            booking.atd = act_atd
+
+        # If last leg and ATA is set, sync ATA on main booking
+        sorted_legs = sorted(legs, key=lambda x: x.get("leg_sequence", 0))
+        if leg_sequence == sorted_legs[-1].get("leg_sequence") and act_ata:
+            booking.ata = act_ata
+
+        db.commit()
+        db.refresh(booking)
+
+        # Sync with Live Vessel Tracking & Trigger Notification if linked
+        from modules.vessel_tracking.model import ShipmentVesselTracking
+        from modules.notifications.model import SystemNotification
+
+        tracking = db.query(ShipmentVesselTracking).filter(
+            (ShipmentVesselTracking.booking_id == booking.booking_id) |
+            ((ShipmentVesselTracking.import_file_id == booking.import_file_id) & (booking.import_file_id != None))
+        ).first()
+
+        if tracking and booking.eta:
+            old_eta = tracking.estimated_arrival
+            new_eta = booking.eta.replace(tzinfo=None) if hasattr(booking.eta, "tzinfo") and booking.eta.tzinfo else booking.eta
+            tracking.estimated_arrival = new_eta
+            new_site_arrival = new_eta + timedelta(days=13)
+            tracking.estimated_site_arrival = new_site_arrival
+
+            if delay_days > 0:
+                tracking.delay_hours = max(tracking.delay_hours or 0.0, float(delay_days * 24.0))
+                if tracking.delay_hours > 48.0:
+                    tracking.delay_severity = "CRITICAL_DELAY"
+                elif tracking.delay_hours > 4.0:
+                    tracking.delay_severity = "MINOR_DELAY"
+
+            db.commit()
+            db.refresh(tracking)
+
+            # Trigger notification LOG_SITE_DELIVERY_ETA_CHANGED
+            file_rec = _active_import_file(db, booking.import_file_id)
+            file_code = _file_code(file_rec) if file_rec else f"IMP-{booking.import_file_id}"
+            vessel_name = booking.vessel_name or (tracking.vessel.vessel_name if tracking.vessel else "Ocean Vessel")
+            old_str = old_eta.strftime("%Y-%m-%d") if old_eta else "Not Set"
+            new_str = new_eta.strftime("%Y-%m-%d")
+            site_str = new_site_arrival.strftime("%Y-%m-%d")
+
+            notif = SystemNotification(
+                title=f"ETA Update: Site Delivery Scheduled for {site_str} - {file_code}",
+                message=(
+                    f"Vessel {vessel_name} POD ETA updated from {old_str} to {new_str}. "
+                    f"Estimated On-Site Arrival: {site_str} (+13 days buffer: 5d Form 4, 7d Customs Clearance, 1d Inland Transport)."
+                ),
+                severity="WARNING" if delay_days > 0 else "INFO",
+                category="VESSEL_TRACKING",
+                entity_type="ImportFile",
+                entity_id=booking.import_file_id or 0,
+                target_role="ALL",
+                is_read=False,
+                msg_code="LOG_SITE_DELIVERY_ETA_CHANGED",
+                msg_params={
+                    "import_file_code": file_code,
+                    "vessel_name": vessel_name,
+                    "old_eta": old_str,
+                    "new_eta": new_str,
+                    "site_arrival": site_str,
+                    "total_buffer_days": 13,
+                },
+            )
+            db.add(notif)
+            db.commit()
+
+        return booking
+    finally:
+        if close_db:
+            db.close()

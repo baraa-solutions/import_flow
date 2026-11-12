@@ -8,8 +8,6 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/display_name_resolver.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
-import '../../customs_clearance/widgets/customs_ui.dart';
-import '../services/cargo_insurance_export_service.dart';
 import '../../cargo_shipping/providers/cargo_shipping_provider.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../external_service_providers/providers/partners_provider.dart';
@@ -19,9 +17,11 @@ import '../../import_files/providers/import_files_provider.dart';
 import '../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../models/cargo_insurance_model.dart';
 import '../providers/cargo_insurance_provider.dart';
+import '../widgets/cargo_insurance_filter_bar.dart';
+import '../widgets/cargo_insurance_metrics_strip.dart';
+import '../widgets/cargo_insurance_toolbar.dart';
 import '../widgets/insurance_certificates_table.dart';
 import '../widgets/insurance_details_dialog.dart';
-import '../widgets/damage_claim_dialog.dart';
 import '../widgets/insurance_form_dialog.dart';
 import '../widgets/insurance_policy_card.dart';
 
@@ -53,6 +53,7 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedStatusFilter = 'All';
   bool _showInactive = false;
+  bool _isLoadingMore = false;
 
   @override
   void initState() {
@@ -63,30 +64,15 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
   }
 
   void _refreshData() {
-    if (!ref.read(cargoInsuranceProvider).isLoading) {
-      ref.read(cargoInsuranceProvider.notifier).fetchCertificates();
-    }
-    if (!ref.read(importFilesProvider).isLoading) {
-      ref.read(importFilesProvider.notifier).fetchImportFiles();
-    }
-    if (!ref.read(partnersProvider).isLoading) {
-      ref.read(partnersProvider.notifier).fetchPartners();
-    }
-    if (!ref.read(importCompaniesProvider).isLoading) {
-      ref.read(importCompaniesProvider.notifier).fetchCompanies();
-    }
-    if (!ref.read(currenciesProvider).isLoading) {
-      ref.read(currenciesProvider.notifier).fetchCurrencies();
-    }
-    if (!ref.read(freightBookingProvider).isLoading) {
-      ref.read(freightBookingProvider.notifier).fetchBookings();
-    }
-    if (!ref.read(cargoShippingProvider).isLoading) {
-      ref.read(cargoShippingProvider.notifier).fetchRecords();
-    }
-    if (!ref.read(purchaseOrdersProvider).isLoading) {
-      ref.read(purchaseOrdersProvider.notifier).fetchPurchaseOrders();
-    }
+    final notifier = ref.read(cargoInsuranceProvider.notifier);
+    if (!ref.read(cargoInsuranceProvider).isLoading) notifier.fetchCertificates();
+    if (!ref.read(importFilesProvider).isLoading) ref.read(importFilesProvider.notifier).fetchImportFiles();
+    if (!ref.read(partnersProvider).isLoading) ref.read(partnersProvider.notifier).fetchPartners();
+    if (!ref.read(importCompaniesProvider).isLoading) ref.read(importCompaniesProvider.notifier).fetchCompanies();
+    if (!ref.read(currenciesProvider).isLoading) ref.read(currenciesProvider.notifier).fetchCurrencies();
+    if (!ref.read(freightBookingProvider).isLoading) ref.read(freightBookingProvider.notifier).fetchBookings();
+    if (!ref.read(cargoShippingProvider).isLoading) ref.read(cargoShippingProvider.notifier).fetchRecords();
+    if (!ref.read(purchaseOrdersProvider).isLoading) ref.read(purchaseOrdersProvider.notifier).fetchPurchaseOrders();
   }
 
   @override
@@ -116,7 +102,7 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
   void _showPolicyCardDialog(CargoInsuranceModel certificate) {
     showDialog(
       context: context,
-      builder: (context) => Dialog(
+      builder: (dialogCtx) => Dialog(
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: ConstrainedBox(
@@ -124,22 +110,11 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
           child: InsurancePolicyCard(
             policy: certificate,
             onViewDetails: () {
-              Navigator.of(context).pop();
+              Navigator.of(dialogCtx).pop();
               _showViewCertificateDialog(certificate);
             },
-            onFileClaim: () {
-              Navigator.of(context).pop();
-              showDialog(
-                context: context,
-                builder: (ctx) => DamageClaimDialog(
-                  importFileId: certificate.importFileId ?? widget.initialImportFileId,
-                  initialPolicyNumber: certificate.policyNumber ?? certificate.certificateCode,
-                  initialCurrency: certificate.currency,
-                ),
-              );
-            },
             onPrint: () {
-              Navigator.of(context).pop();
+              Navigator.of(dialogCtx).pop();
               _showViewCertificateDialog(certificate);
             },
           ),
@@ -151,7 +126,6 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     final certificatesAsync = ref.watch(cargoInsuranceProvider);
 
     if (widget.isEmbedded) {
@@ -187,17 +161,6 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
       selectedImportFileId: widget.initialImportFileId,
       onShipmentStatusChanged: _refreshData,
       headerActions: [
-        AppButton(
-          label: isAr ? 'مطالبة هوالك' : 'Damage Claim',
-          icon: Icons.assignment_late_outlined,
-          variant: AppButtonVariant.danger,
-          size: AppButtonSize.small,
-          onPressed: () => showDialog(
-            context: context,
-            builder: (ctx) => DamageClaimDialog(importFileId: widget.initialImportFileId),
-          ),
-        ),
-        const SizedBox(width: 8),
         AppButton(
           label: l.insuranceAiExtractorBtn,
           icon: Icons.auto_awesome_rounded,
@@ -235,7 +198,7 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
 
   Widget _buildMainContent(AsyncValue<List<CargoInsuranceModel>> certificatesAsync) {
     final l = context.l10n;
-    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final isAr = l.isArabic;
     final importFiles = ref.watch(importFilesProvider).valueOrNull ?? [];
 
     return certificatesAsync.when(
@@ -245,11 +208,6 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
         onRetry: _refreshData,
       ),
       data: (certificates) {
-        final totalCount = certificates.length;
-        final issuedCount = certificates.where((c) => c.status == 'ISSUED').length;
-        final totalInsuredValue = certificates.fold<double>(0.0, (sum, c) => sum + c.insuredValue);
-        final totalPremiumsPaid = certificates.fold<double>(0.0, (sum, c) => sum + c.totalPayablePremium);
-
         final query = _searchController.text.trim().toLowerCase();
         final filteredCertificates = certificates.where((c) {
           if (!_showInactive && !c.isActive) return false;
@@ -282,133 +240,13 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ─── Metric strip (values already loaded) ─────────────────────────
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: CcUi.metrics([
-                  MetricCardData(
-                    title: l.insuranceKpiTotalPolicies,
-                    value: '$totalCount',
-                    icon: Icons.shield_rounded,
-                    color: AppTheme.cobalt,
-                  ),
-                  MetricCardData(
-                    title: l.insuranceKpiIssuedValid,
-                    value: '$issuedCount',
-                    icon: Icons.check_circle_rounded,
-                    color: AppTheme.emerald,
-                  ),
-                  MetricCardData(
-                    title: l.insuranceKpiTotalInsured,
-                    value: '\$${totalInsuredValue.toStringAsFixed(0)}',
-                    icon: Icons.account_balance_wallet_rounded,
-                    color: AppTheme.orange,
-                  ),
-                  MetricCardData(
-                    title: l.insuranceKpiTotalPremiums,
-                    value: '\$${totalPremiumsPaid.toStringAsFixed(0)}',
-                    icon: Icons.payments_rounded,
-                    color: AppTheme.charcoal,
-                  ),
-                ]),
+              CargoInsuranceMetricsStrip(certificates: certificates),
+              CargoInsuranceToolbar(
+                filteredCertificates: filteredCertificates,
+                importFiles: importFiles,
+                onAddNew: _showAddEditCertificateDialog,
+                onRefresh: _refreshData,
               ),
-
-              // ─── Actions & export toolbar ─────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Container(
-                  padding: const EdgeInsetsDirectional.all(10),
-                  decoration: AppTheme.toolbarDecorationOf(context),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      CcUi.fit(AppButton(
-                        label: isAr ? 'مطالبة هوالك' : 'Damage Claim',
-                        icon: Icons.assignment_late_outlined,
-                        variant: AppButtonVariant.danger,
-                        size: AppButtonSize.small,
-                        onPressed: () => showDialog(
-                          context: context,
-                          builder: (ctx) => DamageClaimDialog(importFileId: widget.initialImportFileId),
-                        ),
-                      )),
-                      CcUi.fit(AppButton(
-                        label: l.insuranceNewCertificateBtn,
-                        icon: Icons.add_moderator_rounded,
-                        size: AppButtonSize.small,
-                        onPressed: () => _showAddEditCertificateDialog(),
-                      )),
-                      CcUi.fit(AppButton(
-                        label: l.insuranceRefreshRegistryBtn,
-                        icon: Icons.refresh_rounded,
-                        variant: AppButtonVariant.ghost,
-                        size: AppButtonSize.small,
-                        onPressed: _refreshData,
-                      )),
-                      CcUi.fit(AppButton(
-                        label: l.insuranceExportTsvBtn,
-                        icon: Icons.table_chart_outlined,
-                        variant: AppButtonVariant.ghost,
-                        size: AppButtonSize.small,
-                        onPressed: () => CargoInsuranceExportService.saveCertificatesTsvToFile(
-                          context,
-                          filteredCertificates,
-                          shipments: importFiles,
-                        ),
-                      )),
-                      CcUi.fit(AppButton(
-                        label: l.insuranceExportExcelBtn,
-                        icon: Icons.table_chart,
-                        variant: AppButtonVariant.success,
-                        size: AppButtonSize.small,
-                        onPressed: () => CargoInsuranceExportService.saveCertificatesCsvToFile(
-                          context,
-                          filteredCertificates,
-                          shipments: importFiles,
-                        ),
-                      )),
-                      CcUi.fit(AppButton(
-                        label: l.insurancePrintPdfBtn,
-                        icon: Icons.picture_as_pdf,
-                        variant: AppButtonVariant.danger,
-                        size: AppButtonSize.small,
-                        onPressed: () => CargoInsuranceExportService.printOrSaveCertificatesPdf(
-                          context,
-                          filteredCertificates,
-                          shipments: importFiles,
-                        ),
-                      )),
-                      CcUi.fit(AppButton(
-                        label: l.shipmentUpdateBtnSavePdf,
-                        icon: Icons.save_alt_rounded,
-                        variant: AppButtonVariant.secondary,
-                        size: AppButtonSize.small,
-                        onPressed: () => CargoInsuranceExportService.printOrSaveCertificatesPdf(
-                          context,
-                          filteredCertificates,
-                          shipments: importFiles,
-                          save: true,
-                        ),
-                      )),
-                      CcUi.fit(AppButton(
-                        label: l.insuranceCopyDossierBtn,
-                        icon: Icons.copy_all_rounded,
-                        variant: AppButtonVariant.secondary,
-                        size: AppButtonSize.small,
-                        onPressed: () => CargoInsuranceExportService.copyDossierToClipboard(
-                          context,
-                          filteredCertificates,
-                          shipments: importFiles,
-                        ),
-                      )),
-                    ],
-                  ),
-                ),
-              ),
-
-              // ─── Data Actions Toolbar ─────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: MasterDataToolbarWidget(
@@ -417,66 +255,15 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
                   onRefreshNeeded: _refreshData,
                 ),
               ),
-
-              // ─── Search & Filter Bar ──────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Container(
-                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 10),
-                  decoration: AppTheme.cardDecorationOf(context),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 260, maxWidth: 420),
-                        child: AppSearchField(
-                          controller: _searchController,
-                          hint: l.insuranceSearchHint,
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          _buildStatusFilterChip('All', l.insuranceFilterAll),
-                          _buildStatusFilterChip('ISSUED', l.insuranceFilterIssued, AppTheme.emerald),
-                          _buildStatusFilterChip('DRAFT', l.insuranceFilterDraft, AppTheme.orange),
-                          _buildStatusFilterChip('CANCELLED', l.insuranceFilterCancelled, AppTheme.crimson),
-                        ],
-                      ),
-                      FilterChip(
-                        avatar: Icon(
-                          _showInactive ? Icons.visibility_off : Icons.visibility,
-                          size: 16,
-                          color: _showInactive ? AppTheme.crimson : AppTheme.textMutedOf(context),
-                        ),
-                        label: Text(
-                          _showInactive ? l.insuranceShowDeleted : l.insuranceHideDeleted,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: _showInactive ? AppTheme.crimson : AppTheme.textSecondaryOf(context),
-                            fontWeight: _showInactive ? FontWeight.bold : FontWeight.normal,
-                          ),
-                        ),
-                        selected: _showInactive,
-                        selectedColor: AppTheme.crimson.withValues(alpha: 0.12),
-                        checkmarkColor: AppTheme.crimson,
-                        onSelected: (val) => setState(() => _showInactive = val),
-                      ),
-                      AppStatusBadge(
-                        label: '${filteredCertificates.length}',
-                        severity: AppSeverity.info,
-                        size: AppStatusBadgeSize.small,
-                      ),
-                    ],
-                  ),
-                ),
+              CargoInsuranceFilterBar(
+                searchController: _searchController,
+                selectedStatusFilter: _selectedStatusFilter,
+                showInactive: _showInactive,
+                count: filteredCertificates.length,
+                onStatusFilterChanged: (val) => setState(() => _selectedStatusFilter = val),
+                onShowInactiveChanged: (val) => setState(() => _showInactive = val),
+                onSearchChanged: () => setState(() {}),
               ),
-
-              // ─── Data Table ───────────────────────────────────────────────────
               Expanded(
                 child: filteredCertificates.isEmpty
                     ? AppEmptyState(
@@ -495,14 +282,6 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
                           isArabic: isAr,
                           onView: _showViewCertificateDialog,
                           onViewPolicyCard: _showPolicyCardDialog,
-                          onFileClaim: (cert) => showDialog(
-                            context: context,
-                            builder: (ctx) => DamageClaimDialog(
-                              importFileId: cert.importFileId ?? widget.initialImportFileId,
-                              initialPolicyNumber: cert.policyNumber ?? cert.certificateCode,
-                              initialCurrency: cert.currency,
-                            ),
-                          ),
                           onEdit: _showAddEditCertificateDialog,
                           onDelete: _confirmDeleteCertificate,
                           onIssue: _confirmIssueCertificate,
@@ -517,10 +296,6 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
     );
   }
 
-
-  bool _isLoadingMore = false;
-
-  /// "Load more" bar shown while the server holds more certificates than loaded (FE-10).
   Widget _buildLoadMoreFooter(int visibleCount) {
     final notifier = ref.read(cargoInsuranceProvider.notifier);
     if (!notifier.hasMore) return const SizedBox.shrink();
@@ -528,7 +303,6 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
     final loaded = ref.read(cargoInsuranceProvider).valueOrNull?.length ?? 0;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: AppTheme.surfaceOf(context),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -553,28 +327,6 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildStatusFilterChip(String status, String label, [Color? activeColor]) {
-    final isSelected = _selectedStatusFilter == status;
-    return FilterChip(
-      label: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-          color: isSelected ? AppTheme.white : AppTheme.textPrimaryOf(context),
-        ),
-      ),
-      selected: isSelected,
-      selectedColor: activeColor ?? AppTheme.cobalt,
-      checkmarkColor: AppTheme.white,
-      onSelected: (val) {
-        if (val) {
-          setState(() => _selectedStatusFilter = status);
-        }
-      },
     );
   }
 

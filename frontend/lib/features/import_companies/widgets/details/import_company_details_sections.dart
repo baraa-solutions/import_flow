@@ -4,6 +4,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../models/import_company_model.dart';
+import 'import_company_details_certs_section.dart';
 
 class ImportCompanyDetailsSections extends StatelessWidget {
   final ImportCompanyModel company;
@@ -42,14 +43,14 @@ class ImportCompanyDetailsSections extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(icon, size: 20, color: Colors.blueGrey),
+        Icon(icon, size: 20, color: AppTheme.charcoal),
         const SizedBox(width: 10),
         Expanded(
           flex: 4,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SelectableText(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              SelectableText(label, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
               const SizedBox(height: 2),
               Row(
                 children: [
@@ -62,7 +63,7 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                     message: '${l10n.importCompaniesCopyFieldTooltip}: $label',
                     child: InkWell(
                       onTap: () => CopyHelper.copy(context, value),
-                      child: const Icon(Icons.copy, size: 14, color: Colors.grey),
+                      child: const Icon(Icons.copy, size: 14, color: AppTheme.textSecondary),
                     ),
                   ),
                 ],
@@ -83,13 +84,13 @@ class ImportCompanyDetailsSections extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: Colors.blueGrey),
+        Icon(icon, size: 18, color: AppTheme.charcoal),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SelectableText(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              SelectableText(label, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
               const SizedBox(height: 1),
               Row(
                 children: [
@@ -104,7 +105,7 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                       message: '${l10n.importCompaniesCopyFieldTooltip}: $label',
                       child: InkWell(
                         onTap: () => CopyHelper.copy(context, value),
-                        child: const Icon(Icons.copy, size: 13, color: Colors.grey),
+                        child: const Icon(Icons.copy, size: 13, color: AppTheme.textSecondary),
                       ),
                     ),
                 ],
@@ -130,7 +131,7 @@ class ImportCompanyDetailsSections extends StatelessWidget {
     final isArabic = l10n.isArabic;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsetsDirectional.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -138,11 +139,11 @@ class ImportCompanyDetailsSections extends StatelessWidget {
           _buildSectionHeader(Icons.verified_user_rounded, l10n.officialRegistrationsHeader),
           const SizedBox(height: 10),
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsetsDirectional.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: AppTheme.cloudWhite,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey.shade200),
+              border: Border.all(color: AppTheme.border),
             ),
             child: Column(
               children: [
@@ -181,11 +182,11 @@ class ImportCompanyDetailsSections extends StatelessWidget {
           _buildSectionHeader(Icons.location_on_outlined, l10n.locationAndContactHeader),
           const SizedBox(height: 10),
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsetsDirectional.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: AppTheme.cloudWhite,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey.shade200),
+              border: Border.all(color: AppTheme.border),
             ),
             child: Column(
               children: [
@@ -225,18 +226,18 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                     Expanded(
                       child: _buildSimpleInfoRow(
                         context,
-                        Icons.print,
-                        l10n.importCompaniesFaxLabel,
-                        company.faxNumber ?? '-',
+                        Icons.email_outlined,
+                        isArabic ? 'البريد الأساسي' : 'Primary Email',
+                        company.primaryEmail ?? company.email ?? '-',
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildSimpleInfoRow(
                         context,
-                        Icons.email_outlined,
-                        isArabic ? 'البريد الأساسي' : 'Primary Email',
-                        company.primaryEmail ?? company.email ?? '-',
+                        Icons.mark_email_read_outlined,
+                        isArabic ? 'البريد الثانوي' : 'Secondary Email',
+                        company.secondaryEmail ?? '-',
                       ),
                     ),
                   ],
@@ -270,88 +271,8 @@ class ImportCompanyDetailsSections extends StatelessWidget {
           ),
           const SizedBox(height: 18),
 
-          // Section 3: Trademark & Quality Certificates
-          _buildSectionHeader(Icons.verified_rounded, l10n.importCompaniesCertificatesSection),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.amber.shade50.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.amber.shade300),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildSimpleInfoRow(
-                        context,
-                        Icons.verified_outlined,
-                        'WIPO Madrid Monitor',
-                        company.hasWipo
-                            ? (company.wipoNumber != null && company.wipoNumber!.isNotEmpty
-                                ? (isArabic ? 'مسجل (#${company.wipoNumber})' : 'Registered (#${company.wipoNumber})')
-                                : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
-                            : (isArabic ? 'غير مسجل' : 'Not Registered'),
-                        expiryDate: company.hasWipo ? company.wipoExpiry : null,
-                        daysToRenew: company.daysUntilWipoExpiry,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildSimpleInfoRow(
-                        context,
-                        Icons.verified_outlined,
-                        isArabic ? 'مكتب الملكية الفكرية الأوروبي (EUIPO)' : 'EUIPO',
-                        company.hasEuipo
-                            ? (company.euipoNumber != null && company.euipoNumber!.isNotEmpty
-                                ? (isArabic ? 'مسجل (#${company.euipoNumber})' : 'Registered (#${company.euipoNumber})')
-                                : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
-                            : (isArabic ? 'غير مسجل' : 'Not Registered'),
-                        expiryDate: company.hasEuipo ? company.euipoExpiry : null,
-                        daysToRenew: company.daysUntilEuipoExpiry,
-                      ),
-                    ),
-                  ],
-                ),
-                const Divider(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildSimpleInfoRow(
-                        context,
-                        Icons.public,
-                        'Global Brand Database',
-                        company.hasGlobalBrand
-                            ? (company.globalBrandNumber != null && company.globalBrandNumber!.isNotEmpty
-                                ? (isArabic ? 'مسجل (#${company.globalBrandNumber})' : 'Registered (#${company.globalBrandNumber})')
-                                : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
-                            : (isArabic ? 'غير مسجل' : 'Not Registered'),
-                        expiryDate: company.hasGlobalBrand ? company.globalBrandExpiry : null,
-                        daysToRenew: company.daysUntilGlobalBrandExpiry,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildSimpleInfoRow(
-                        context,
-                        Icons.workspace_premium_outlined,
-                        isArabic ? 'شهادة آيزو 9001' : 'ISO 9001 Certificate',
-                        company.hasIso9001
-                            ? (company.iso9001Number != null && company.iso9001Number!.isNotEmpty
-                                ? (isArabic ? 'معتمد (#${company.iso9001Number})' : 'Certified (#${company.iso9001Number})')
-                                : (isArabic ? 'نعم (معتمد)' : 'Yes (Certified)'))
-                            : (isArabic ? 'غير معتمد' : 'Not Certified'),
-                        expiryDate: company.hasIso9001 ? company.iso9001Expiry : null,
-                        daysToRenew: company.daysUntilIso9001Expiry,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          // Section 3: Compliance, Trademarks & Quality Certificates
+          ImportCompanyDetailsCertsSection(company: company),
 
           if (company.notes != null && company.notes!.isNotEmpty) ...[
             const SizedBox(height: 18),
@@ -359,11 +280,11 @@ class ImportCompanyDetailsSections extends StatelessWidget {
             const SizedBox(height: 10),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsetsDirectional.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
+                color: AppTheme.orange.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFFDE68A)),
+                border: Border.all(color: AppTheme.orange.withValues(alpha: 0.25)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -371,7 +292,7 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                   Expanded(
                     child: SelectableText(
                       company.notes!,
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF92400E)),
+                      style: const TextStyle(fontSize: 13, color: AppTheme.orange),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -379,7 +300,7 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                     message: l10n.importCompaniesCopyFieldTooltip,
                     child: InkWell(
                       onTap: () => CopyHelper.copy(context, company.notes!),
-                      child: const Icon(Icons.copy_rounded, size: 14, color: Color(0xFF92400E)),
+                      child: const Icon(Icons.copy_rounded, size: 14, color: AppTheme.orange),
                     ),
                   ),
                 ],

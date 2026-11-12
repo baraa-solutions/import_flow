@@ -18,6 +18,7 @@ def create_booking(db: Session, payload: ShipmentBookingCreate, owner: str, user
     code = generate_booking_code(db)
     containers_json = [c.model_dump() for c in payload.containers_data]
     costs_json = [c.model_dump() for c in payload.cost_charges_data]
+    legs_json = [l.model_dump(mode="json") if hasattr(l, "model_dump") else l for l in payload.routing_legs_data] if payload.routing_legs_data else []
     actor = user or owner or "system"
 
     booking = ShipmentBooking(
@@ -45,8 +46,30 @@ def create_booking(db: Session, payload: ShipmentBookingCreate, owner: str, user
         chargeable_weight_kg=payload.chargeable_weight_kg or 0.0,
         pol_location_id=payload.pol_location_id,
         pol_name=payload.pol_name,
+        pol_terminal_name=payload.pol_terminal_name,
         pod_location_id=payload.pod_location_id,
         pod_name=payload.pod_name,
+        pod_terminal_name=payload.pod_terminal_name,
+
+        # Multi-Leg Transshipment Routing
+        is_direct_route=payload.is_direct_route if payload.is_direct_route is not None else True,
+        routing_legs_data=legs_json,
+        total_transit_days=payload.total_transit_days or 0,
+
+        # Origin Agent Suite
+        origin_agent_name=payload.origin_agent_name,
+        origin_agent_contact_person=payload.origin_agent_contact_person,
+        origin_agent_email=payload.origin_agent_email,
+        origin_agent_phone=payload.origin_agent_phone,
+        empty_pickup_depot=payload.empty_pickup_depot,
+
+        # Precision Cut-off Suite with Time (HH:mm) and Terminals/Ramps
+        vgm_cutoff_date=payload.vgm_cutoff_date,
+        doc_cutoff_date=payload.doc_cutoff_date,
+        fcl_cutoff_date=payload.fcl_cutoff_date,
+        dg_cutoff_date=payload.dg_cutoff_date,
+        earliest_gate_in_date=payload.earliest_gate_in_date,
+
         etd=payload.etd,
         eta=payload.eta,
         atd=payload.atd,
@@ -111,6 +134,9 @@ def list_bookings(
             (ShipmentBooking.bill_of_lading_no.like(pattern)) |
             (ShipmentBooking.vessel_name.like(pattern)) |
             (ShipmentBooking.freight_forwarder_name.like(pattern)) |
+            (ShipmentBooking.origin_agent_name.like(pattern)) |
+            (ShipmentBooking.pol_terminal_name.like(pattern)) |
+            (ShipmentBooking.pod_terminal_name.like(pattern)) |
             (ShipmentBooking.master_air_waybill.like(pattern)) |
             (ShipmentBooking.house_air_waybill.like(pattern)) |
             (ShipmentBooking.flight_number.like(pattern)) |
@@ -130,6 +156,8 @@ def apply_booking_update(booking: ShipmentBooking, payload: ShipmentBookingUpdat
         data["containers_data"] = [c.model_dump() if hasattr(c, "model_dump") else c for c in data["containers_data"]]
     if "cost_charges_data" in data and data["cost_charges_data"] is not None:
         data["cost_charges_data"] = [c.model_dump() if hasattr(c, "model_dump") else c for c in data["cost_charges_data"]]
+    if "routing_legs_data" in data and data["routing_legs_data"] is not None:
+        data["routing_legs_data"] = [c.model_dump(mode="json") if hasattr(c, "model_dump") else c for c in data["routing_legs_data"]]
 
     for key, val in data.items():
         setattr(booking, key, val)

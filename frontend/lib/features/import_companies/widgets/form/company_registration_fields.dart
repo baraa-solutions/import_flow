@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 
 /// Core registration fields for ImportCompanyFormDialog
@@ -48,7 +49,7 @@ class CompanyRegistrationFields extends StatelessWidget {
           isRequired: true,
           hint: l10n.companyNameHint,
           suffixIcon: IconButton(
-            icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+            icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
             tooltip: l10n.importCompaniesCopyFieldTooltip,
             onPressed: () => CopyHelper.copy(context, nameCtrl.text),
           ),
@@ -64,7 +65,7 @@ class CompanyRegistrationFields extends StatelessWidget {
                 isRequired: true,
                 hint: l10n.addressHint,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, addressCtrl.text),
                 ),
@@ -78,7 +79,7 @@ class CompanyRegistrationFields extends StatelessWidget {
                 icon: Icons.flag,
                 isRequired: true,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, countryCtrl.text),
                 ),
@@ -97,7 +98,7 @@ class CompanyRegistrationFields extends StatelessWidget {
                 isRequired: true,
                 hint: l10n.importerCardIdHint,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, impIdCtrl.text),
                 ),
@@ -128,7 +129,7 @@ class CompanyRegistrationFields extends StatelessWidget {
                 isRequired: true,
                 hint: l10n.vatRegIdHint,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, vatIdCtrl.text),
                 ),
@@ -159,7 +160,7 @@ class CompanyRegistrationFields extends StatelessWidget {
                 isRequired: true,
                 hint: l10n.commercialRegNumHint,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, regNumCtrl.text),
                 ),

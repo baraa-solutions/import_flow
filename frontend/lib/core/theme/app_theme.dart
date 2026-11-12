@@ -55,6 +55,8 @@ class AppTheme {
   static const Color orange = Color(0xFFE67E22);
   static const Color crimson = Color(0xFFC0392B);
   static const Color cloudWhite = Color(0xFFECF0F1);
+  static const Color transitPurple = Color(0xFF6366F1);
+  static const Color transparent = Color(0x00000000);
 
   // Flat Palette Aliases
   static const Color flatCharcoal = charcoal;

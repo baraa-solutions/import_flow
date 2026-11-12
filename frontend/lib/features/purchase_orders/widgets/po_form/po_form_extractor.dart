@@ -1,11 +1,35 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../currencies/models/currency_model.dart';
 import '../../../customs_tariff/models/customs_tariff_model.dart';
+import '../../../experience_guide/models/guide_entry_model.dart';
+import '../../../experience_guide/providers/experience_guide_provider.dart';
 import '../../../import_companies/models/import_company_model.dart';
+import '../../../import_files/providers/import_files_provider.dart';
 import '../../../incoterms/models/incoterm_model.dart';
+import '../../../incoterms/providers/incoterms_provider.dart';
 import '../../../suppliers/models/supplier_model.dart';
+import '../../../suppliers/providers/suppliers_provider.dart';
 import '../../models/purchase_order_model.dart';
+import '../../utils/po_fx_rate.dart';
 import '../../utils/po_hs_tariff_matcher.dart';
 import '../../utils/po_payment_terms.dart';
+import 'po_entity_matcher.dart';
+
+/// Resolved exchange rate info for the PO form.
+class PoExchangeRateResolution {
+  final String rateText;
+  final bool hasRate;
+  final String? currencyCode;
+  final String? dateStr;
+
+  const PoExchangeRateResolution({
+    required this.rateText,
+    required this.hasRate,
+    this.currencyCode,
+    this.dateStr,
+  });
+}
 
 /// Data class holding extracted fields from invoice / packing list.
 class PoExtractionResult {
@@ -38,57 +62,24 @@ class PoExtractionResult {
 
 /// Helper extraction, normalization, and entity matching methods for the PO Form.
 class PoFormExtractor {
-  static const List<Map<String, String>> countryOptions = [
-    {'code': 'CN', 'nameAr': 'CN - الصين', 'nameEn': 'CN - China', 'name': 'CN - الصين (China)'},
-    {'code': 'DE', 'nameAr': 'DE - ألمانيا', 'nameEn': 'DE - Germany', 'name': 'DE - ألمانيا (Germany)'},
-    {'code': 'IT', 'nameAr': 'IT - إيطاليا', 'nameEn': 'IT - Italy', 'name': 'IT - إيطاليا (Italy)'},
-    {'code': 'LT', 'nameAr': 'LT - ليتوانيا', 'nameEn': 'LT - Lithuania', 'name': 'LT - ليتوانيا (Lithuania)'},
-    {'code': 'TW', 'nameAr': 'TW - تايوان', 'nameEn': 'TW - Taiwan', 'name': 'TW - تايوان (Taiwan)'},
-    {'code': 'TR', 'nameAr': 'TR - تركيا', 'nameEn': 'TR - Turkey', 'name': 'TR - تركيا (Turkey)'},
-    {'code': 'FR', 'nameAr': 'FR - فرنسا', 'nameEn': 'FR - France', 'name': 'FR - فرنسا (France)'},
-    {'code': 'ES', 'nameAr': 'ES - إسبانيا', 'nameEn': 'ES - Spain', 'name': 'ES - إسبانيا (Spain)'},
-    {'code': 'GB', 'nameAr': 'GB - المملكة المتحدة', 'nameEn': 'GB - United Kingdom', 'name': 'GB - المملكة المتحدة (United Kingdom)'},
-    {'code': 'US', 'nameAr': 'US - الولايات المتحدة', 'nameEn': 'US - USA', 'name': 'US - الولايات المتحدة الأمريكية (USA)'},
-    {'code': 'BR', 'nameAr': 'BR - البرازيل', 'nameEn': 'BR - Brazil', 'name': 'BR - البرازيل (Brazil)'},
-    {'code': 'AR', 'nameAr': 'AR - الأرجنتين', 'nameEn': 'AR - Argentina', 'name': 'AR - الأرجنتين (Argentina)'},
-    {'code': 'IN', 'nameAr': 'IN - الهند', 'nameEn': 'IN - India', 'name': 'IN - الهند (India)'},
-    {'code': 'JP', 'nameAr': 'JP - اليابان', 'nameEn': 'JP - Japan', 'name': 'JP - اليابان (Japan)'},
-    {'code': 'KR', 'nameAr': 'KR - كوريا الجنوبية', 'nameEn': 'KR - South Korea', 'name': 'KR - كوريا الجنوبية (South Korea)'},
-    {'code': 'SA', 'nameAr': 'SA - السعودية', 'nameEn': 'SA - Saudi Arabia', 'name': 'SA - المملكة العربية السعودية (Saudi Arabia)'},
-    {'code': 'AE', 'nameAr': 'AE - الإمارات', 'nameEn': 'AE - UAE', 'name': 'AE - الإمارات العربية المتحدة (UAE)'},
-    {'code': 'JO', 'nameAr': 'JO - الأردن', 'nameEn': 'JO - Jordan', 'name': 'JO - الأردن (Jordan)'},
-    {'code': 'MA', 'nameAr': 'MA - المغرب', 'nameEn': 'MA - Morocco', 'name': 'MA - المغرب (Morocco)'},
-    {'code': 'TN', 'nameAr': 'TN - تونس', 'nameEn': 'TN - Tunisia', 'name': 'TN - تونس (Tunisia)'},
-    {'code': 'LB', 'nameAr': 'LB - لبنان', 'nameEn': 'LB - Lebanon', 'name': 'LB - لبنان (Lebanon)'},
-    {'code': 'NL', 'nameAr': 'NL - هولندا', 'nameEn': 'NL - Netherlands', 'name': 'NL - هولندا (Netherlands)'},
-    {'code': 'BE', 'nameAr': 'BE - بلجيكا', 'nameEn': 'BE - Belgium', 'name': 'BE - بلجيكا (Belgium)'},
-    {'code': 'AT', 'nameAr': 'AT - النمسا', 'nameEn': 'AT - Austria', 'name': 'AT - النمسا (Austria)'},
-    {'code': 'PL', 'nameAr': 'PL - بولندا', 'nameEn': 'PL - Poland', 'name': 'PL - بولندا (Poland)'},
-    {'code': 'SE', 'nameAr': 'SE - السويد', 'nameEn': 'SE - Sweden', 'name': 'SE - السويد (Sweden)'},
-    {'code': 'CH', 'nameAr': 'CH - سويسرا', 'nameEn': 'CH - Switzerland', 'name': 'CH - سويسرا (Switzerland)'},
-    {'code': 'RU', 'nameAr': 'RU - روسيا', 'nameEn': 'RU - Russia', 'name': 'RU - روسيا (Russia)'},
-    {'code': 'VN', 'nameAr': 'VN - فيتنام', 'nameEn': 'VN - Vietnam', 'name': 'VN - فيتنام (Vietnam)'},
-    {'code': 'TH', 'nameAr': 'TH - تايلاند', 'nameEn': 'TH - Thailand', 'name': 'TH - تايلاند (Thailand)'},
-    {'code': 'MY', 'nameAr': 'MY - ماليزيا', 'nameEn': 'MY - Malaysia', 'name': 'MY - ماليزيا (Malaysia)'},
-    {'code': 'ID', 'nameAr': 'ID - إندونيسيا', 'nameEn': 'ID - Indonesia', 'name': 'ID - إندونيسيا (Indonesia)'},
-    {'code': 'EG', 'nameAr': 'EG - مصر', 'nameEn': 'EG - Egypt', 'name': 'EG - مصر (Egypt)'},
-  ];
+  static List<Map<String, String>> get countryOptions => PoEntityMatcher.countryOptions;
 
-  static String? normalizeCountryName(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return null;
-    final clean = raw.trim().toUpperCase();
-    final match = countryOptions.where((c) {
-      final code = c['code']!.toUpperCase();
-      final name = c['name']!.toUpperCase();
-      return code == clean ||
-          name.contains(clean) ||
-          clean.contains(code) ||
-          (clean == 'LITHUANIA' && (code == 'LT' || name.contains('LITHUANIA') || name.contains('ليتوانيا'))) ||
-          (clean == 'ITALY' && (code == 'IT' || name.contains('ITALY') || name.contains('إيطاليا'))) ||
-          (clean == 'CHINA' && (code == 'CN' || name.contains('CHINA') || name.contains('الصين')));
-    }).firstOrNull;
-    return match != null ? match['name'] : raw;
-  }
+  static String? normalizeCountryName(String? raw) => PoEntityMatcher.normalizeCountryName(raw);
+
+  static dynamic getExt(Map<String, dynamic> ext, List<String> candidateKeys) =>
+      PoEntityMatcher.getExt(ext, candidateKeys);
+
+  static int? matchCompanyId(Map<String, dynamic> ext, List<ImportCompanyModel> companies) =>
+      PoEntityMatcher.matchCompanyId(ext, companies);
+
+  static int? matchSupplierId(Map<String, dynamic> ext, List<SupplierModel> suppliers) =>
+      PoEntityMatcher.matchSupplierId(ext, suppliers);
+
+  static int? matchIncotermId(dynamic extOrRaw, List<IncotermModel> incoterms) =>
+      PoEntityMatcher.matchIncotermId(extOrRaw, incoterms);
+
+  static int? matchCurrencyId(dynamic extOrRaw, List<CurrencyModel> currencies) =>
+      PoEntityMatcher.matchCurrencyId(extOrRaw, currencies);
 
   static String formatDecimalInput(double val) {
     if (val == val.roundToDouble()) {
@@ -130,127 +121,6 @@ class PoFormExtractor {
       }
     }
     return DateTime.now();
-  }
-
-  static dynamic getExt(Map<String, dynamic> ext, List<String> candidateKeys) {
-    for (final ck in candidateKeys) {
-      if (ext.containsKey(ck) && ext[ck] != null && ext[ck].toString().trim().isNotEmpty) {
-        return ext[ck];
-      }
-    }
-    final normExt = ext.map((k, v) => MapEntry(k.toLowerCase().replaceAll(RegExp(r'[\s_\-]'), ''), v));
-    for (final ck in candidateKeys) {
-      final normCk = ck.toLowerCase().replaceAll(RegExp(r'[\s_\-]'), '');
-      if (normExt.containsKey(normCk) && normExt[normCk] != null && normExt[normCk].toString().trim().isNotEmpty) {
-        return normExt[normCk];
-      }
-    }
-    return null;
-  }
-
-  static int? matchCompanyId(Map<String, dynamic> ext, List<ImportCompanyModel> companies) {
-    final rawComp = getExt(ext, ['importer_name', 'importer name', 'company_name', 'company name', 'importer', 'company', 'consignee', 'client_name'])?.toString().trim().toLowerCase();
-    final rawCompTax = getExt(ext, ['importer_tax_id', 'importer tax id', 'tax_id', 'vat_id'])?.toString().trim();
-    if (rawComp == null || rawComp.isEmpty) return null;
-
-    final matchedComp = companies.where((c) {
-      final cName = c.importerName.toLowerCase();
-      final cTax = c.vatId.trim();
-      if (rawCompTax != null && rawCompTax.isNotEmpty && (cTax == rawCompTax || cTax.replaceAll(RegExp(r'[^\d]'), '') == rawCompTax.replaceAll(RegExp(r'[^\d]'), ''))) return true;
-      if (cName.contains(rawComp) || rawComp.contains(cName)) return true;
-      final noise = {'trading', 'contracting', 'for', 'and', 'co', 'ltd', 'llc', 'corp', 'spa', 'gmbh', 'sae', 's.a.e', 'group', 'the', '&'};
-      final rawTokens = rawComp.toLowerCase().split(RegExp(r'[\s,\.\-_]+')).where((w) => w.length > 2 && !noise.contains(w)).toSet();
-      final cTokens = cName.toLowerCase().split(RegExp(r'[\s,\.\-_]+')).where((w) => w.length > 2 && !noise.contains(w)).toSet();
-      final intersection = rawTokens.intersection(cTokens);
-      return intersection.isNotEmpty && (intersection.length >= 2 || intersection.length == rawTokens.length || intersection.length == cTokens.length);
-    }).firstOrNull;
-
-    return matchedComp?.companyId;
-  }
-
-  static int? matchSupplierId(Map<String, dynamic> ext, List<SupplierModel> suppliers) {
-    final rawSupp = getExt(ext, ['supplier_name', 'supplier name', 'supplier', 'vendor_name', 'vendor name', 'vendor', 'shipper', 'exporter_name', 'exporter name', 'exporter'])?.toString().trim().toLowerCase();
-    final rawSuppTax = getExt(ext, ['supplier_tax_id', 'supplier tax id', 'exporter_id', 'vat_number', 'tax_id'])?.toString().trim();
-    final rawSuppEmail = getExt(ext, ['supplier_email', 'supplier email', 'email'])?.toString().trim().toLowerCase();
-    if (rawSupp == null || rawSupp.length < 3) return null;
-
-    final matchedSupp = suppliers.where((s) {
-      final sName = s.companyName.toLowerCase();
-      final sTax = s.foreignExporterId.trim();
-      final sEmail = s.email?.trim().toLowerCase();
-      if (rawSuppTax != null && rawSuppTax.isNotEmpty && (sTax == rawSuppTax || sTax.replaceAll(RegExp(r'[^\d]'), '') == rawSuppTax.replaceAll(RegExp(r'[^\d]'), ''))) return true;
-      if (rawSuppEmail != null && rawSuppEmail.isNotEmpty && sEmail == rawSuppEmail) return true;
-      if (sName.contains(rawSupp) || rawSupp.contains(sName)) return true;
-      final noise = {'ltd', 'inc', 'corp', 'spa', 'gmbh', 'international', 'co.', 'co', 'the', '&', 'group', 'uab'};
-      final rawTokens = rawSupp.toLowerCase().split(RegExp(r'[\s,\.\-_]+')).where((w) => w.length > 2 && !noise.contains(w)).toSet();
-      final sTokens = sName.toLowerCase().split(RegExp(r'[\s,\.\-_]+')).where((w) => w.length > 2 && !noise.contains(w)).toSet();
-      if (rawTokens.isEmpty || sTokens.isEmpty) return false;
-      final intersection = rawTokens.intersection(sTokens);
-      return intersection.length >= 2 || intersection.length == rawTokens.length || intersection.length == sTokens.length;
-    }).firstOrNull;
-
-    return matchedSupp?.supplierId;
-  }
-
-  static int? matchIncotermId(dynamic extOrRaw, List<IncotermModel> incoterms) {
-    if (incoterms.isEmpty) return null;
-    String raw = '';
-    if (extOrRaw is Map<String, dynamic>) {
-      final val = getExt(extOrRaw, ['incoterms', 'incoterm', 'trade_terms', 'terms', 'delivery_terms', 'shipment_terms']);
-      if (val != null) raw = val.toString().trim().toUpperCase();
-    } else if (extOrRaw != null) {
-      raw = extOrRaw.toString().trim().toUpperCase();
-    }
-    if (raw.isEmpty) return null;
-
-    final numId = int.tryParse(raw);
-    if (numId != null && incoterms.any((i) => i.incotermId == numId)) {
-      return numId;
-    }
-
-    for (final i in incoterms) {
-      final code = i.incotermCode.toUpperCase().trim();
-      if (code == raw) return i.incotermId;
-      if (raw.contains(code) || code.contains(raw)) return i.incotermId;
-    }
-    return null;
-  }
-
-  static int? matchCurrencyId(dynamic extOrRaw, List<CurrencyModel> currencies) {
-    if (currencies.isEmpty) return null;
-    String raw = '';
-    if (extOrRaw is Map<String, dynamic>) {
-      final val = getExt(extOrRaw, ['currency', 'currency_code', 'currency_symbol', 'valuta', 'curr']);
-      if (val != null) raw = val.toString().trim().toUpperCase();
-    } else if (extOrRaw != null) {
-      raw = extOrRaw.toString().trim().toUpperCase();
-    }
-    if (raw.isEmpty) return null;
-
-    final numId = int.tryParse(raw);
-    if (numId != null && currencies.any((c) => c.currencyId == numId)) {
-      return numId;
-    }
-
-    if (raw.contains('\$') || raw == 'USD') {
-      return currencies.where((c) => c.currencyCode.toUpperCase() == 'USD').firstOrNull?.currencyId;
-    }
-    if (raw.contains('€') || raw == 'EUR') {
-      return currencies.where((c) => c.currencyCode.toUpperCase() == 'EUR').firstOrNull?.currencyId;
-    }
-    if (raw.contains('£') || raw == 'GBP') {
-      return currencies.where((c) => c.currencyCode.toUpperCase() == 'GBP').firstOrNull?.currencyId;
-    }
-    if (raw.contains('¥') || raw == 'CNY' || raw == 'RMB') {
-      return currencies.where((c) => c.currencyCode.toUpperCase() == 'CNY').firstOrNull?.currencyId;
-    }
-
-    for (final c in currencies) {
-      final code = c.currencyCode.toUpperCase().trim();
-      if (code == raw) return c.currencyId;
-      if (c.currencySymbol.trim() == raw) return c.currencyId;
-    }
-    return null;
   }
 
   static PoExtractionResult extract({
@@ -295,23 +165,47 @@ class PoFormExtractor {
         lineItems = (ext['items'] as List).asMap().entries.map((e) {
           final rawHs = (e.value['hs_code'] ?? ext['hs_code'])?.toString().trim();
           final matched = matchTariffForPrintedHs(rawHs, tariffs, (t) => t.hsCode);
+          final q = numToDouble(e.value['quantity'], 100.0);
+          final p = numToDouble(e.value['unit_price'], 10.0);
+          final rawTot = numToDouble(e.value['total_price']);
+          final tot = rawTot > 0 ? rawTot : (q * p);
           return POLineItemModel(
             itemCode: (e.value['item_code'] ?? 'ITEM-${(e.key + 1).toString().padLeft(3, "0")}').toString(),
             mainDescription: e.value['main_description']?.toString(),
             descriptionAr: (e.value['description'] ?? e.value['item_name'] ?? 'بند استيرادي').toString(),
+            descriptionEn: e.value['description_en']?.toString(),
             tariffId: matched?.tariffId,
             hsCode: rawHs,
-            quantity: (e.value['quantity'] as num?)?.toDouble() ?? 100.0,
-            unitPrice: (e.value['unit_price'] as num?)?.toDouble() ?? 10.0,
+            quantity: q,
+            unitOfMeasure: (e.value['unit'] ?? e.value['unit_of_measure'] ?? 'PCS').toString(),
+            unitPrice: p,
+            totalPrice: tot,
+            cbmPerUnit: numToDouble(e.value['cbm_per_unit']),
+            totalCbm: numToDouble(e.value['total_cbm'] ?? e.value['cbm']),
+            grossWeightKg: numToDouble(e.value['gross_weight_kg']),
+            netWeightKg: numToDouble(e.value['net_weight_kg']),
           );
         }).toList();
+
+        // Deduplicate line items by canonical item_code
+        final Set<String> seenCodes = {};
+        final List<POLineItemModel> deduplicated = [];
+        for (final item in lineItems) {
+          final code = item.itemCode?.trim().toUpperCase();
+          if (code != null && code.isNotEmpty && !code.startsWith('ITEM-')) {
+            if (seenCodes.contains(code)) continue;
+            seenCodes.add(code);
+          }
+          deduplicated.add(item);
+        }
+        lineItems = deduplicated;
       }
     }
 
     if (targetTab == 'packing' || targetTab == 'all') {
-      final packingList = (ext['packing_items'] is List ? ext['packing_items'] : ext['items']) as List?;
-      if (packingList != null && packingList.isNotEmpty) {
-        packingItems = packingList.asMap().entries.map((e) {
+      final rawPackingList = ext['packing_list_items'] ?? ext['packing_items'] ?? (targetTab == 'packing' ? ext['items'] : null);
+      if (rawPackingList is List && rawPackingList.isNotEmpty) {
+        packingItems = rawPackingList.asMap().entries.map((e) {
           final idx = e.key;
           final p = Map<String, dynamic>.from(e.value as Map);
           return PackingListItemModel(
@@ -319,16 +213,51 @@ class PoFormExtractor {
             itemCode: (p['item_code'] ?? 'ITEM-${(idx + 1).toString().padLeft(3, "0")}').toString(),
             mainDescription: p['main_description']?.toString(),
             description: (p['description'] ?? p['item_name'] ?? (idx < existingItems.length ? existingItems[idx].descriptionAr : "")).toString(),
-            qtyPcs: (p['qty_pcs'] ?? p['quantity'] as num?)?.toDouble() ?? 10.0,
-            qtyPkg: (p['qty_pkg'] as num?)?.toDouble() ?? 1.0,
+            qtyPcs: numToDouble(p['qty_pcs'] ?? p['quantity'], 10.0),
+            qtyPkg: numToDouble(p['qty_pkg'], 1.0),
             packageType: p['package_type']?.toString() ?? 'Carton',
             unit: PackingListItemModel.normalizeLengthUnit(p['unit']?.toString()),
-            lengthCm: (p['length_cm'] as num?)?.toDouble() ?? 50.0,
-            widthCm: (p['width_cm'] as num?)?.toDouble() ?? 40.0,
-            heightCm: (p['height_cm'] as num?)?.toDouble() ?? 30.0,
-            grossWeightUnitKg: (p['gross_weight_unit_kg'] ?? p['gross_weight_kg'] as num?)?.toDouble() ?? 6.0,
+            lengthCm: numToDouble(p['length_cm'], 50.0),
+            widthCm: numToDouble(p['width_cm'], 40.0),
+            heightCm: numToDouble(p['height_cm'], 30.0),
+            grossWeightUnitKg: numToDouble(p['gross_weight_unit_kg'] ?? p['gross_weight_kg'], 6.0),
+            totalGrossWeightKg: numToDouble(p['total_gross_weight_kg']),
+            totalNetWeightKg: numToDouble(p['total_net_weight_kg']),
+            totalCbm: numToDouble(p['total_cbm']),
           );
         }).toList();
+      }
+    }
+
+    // Reconcile packing list metrics into line items by canonical item_code
+    if (packingItems != null && packingItems.isNotEmpty) {
+      final baseItems = lineItems ?? List<POLineItemModel>.from(existingItems);
+      if (baseItems.isNotEmpty) {
+        final reconciled = <POLineItemModel>[];
+        for (final it in baseItems) {
+          final itCode = it.itemCode?.trim().toUpperCase();
+          PackingListItemModel? match;
+          if (itCode != null && itCode.isNotEmpty && !itCode.startsWith('ITEM-')) {
+            match = packingItems.where((p) => p.itemCode.trim().toUpperCase() == itCode).firstOrNull;
+          }
+          if (match != null) {
+            final totCbm = match.totalCbm > 0
+                ? match.totalCbm
+                : (match.lengthCm * match.widthCm * match.heightCm * match.qtyPkg) / 1000000.0;
+            final cbmUnit = it.quantity > 0 ? (totCbm / it.quantity) : 0.0;
+            final gw = match.totalGrossWeightKg > 0 ? match.totalGrossWeightKg : (match.grossWeightUnitKg * match.qtyPkg);
+            final nw = match.totalNetWeightKg > 0 ? match.totalNetWeightKg : gw;
+            reconciled.add(it.copyWith(
+              grossWeightKg: gw,
+              netWeightKg: nw,
+              cbmPerUnit: cbmUnit,
+              totalCbm: totCbm,
+            ));
+          } else {
+            reconciled.add(it);
+          }
+        }
+        lineItems = reconciled;
       }
     }
 
@@ -345,5 +274,100 @@ class PoFormExtractor {
       items: lineItems,
       packingItems: packingItems,
     );
+  }
+
+  /// Reconciles incoming extracted line items into existing items by itemCode without duplicate appending.
+  static List<POLineItemModel> reconcileLineItems({
+    required List<POLineItemModel> existing,
+    required List<POLineItemModel> extracted,
+    required bool isFullInvoice,
+  }) {
+    if (isFullInvoice) {
+      return extracted;
+    }
+
+    final List<POLineItemModel> merged = [];
+    final Set<String> updatedCodes = {};
+
+    for (final ex in existing) {
+      final code = ex.itemCode?.trim().toUpperCase();
+      if (code != null && code.isNotEmpty && !code.startsWith('ITEM-')) {
+        final incoming = extracted.where((it) => it.itemCode?.trim().toUpperCase() == code).firstOrNull;
+        if (incoming != null) {
+          updatedCodes.add(code);
+          merged.add(ex.copyWith(
+            grossWeightKg: incoming.grossWeightKg > 0 ? incoming.grossWeightKg : ex.grossWeightKg,
+            netWeightKg: incoming.netWeightKg > 0 ? incoming.netWeightKg : ex.netWeightKg,
+            cbmPerUnit: incoming.cbmPerUnit > 0 ? incoming.cbmPerUnit : ex.cbmPerUnit,
+            totalCbm: incoming.totalCbm > 0 ? incoming.totalCbm : ex.totalCbm,
+          ));
+          continue;
+        }
+      }
+      merged.add(ex);
+    }
+
+    for (final inc in extracted) {
+      final code = inc.itemCode?.trim().toUpperCase();
+      if (code != null && code.isNotEmpty && !code.startsWith('ITEM-')) {
+        if (!updatedCodes.contains(code) && !existing.any((ex) => ex.itemCode?.trim().toUpperCase() == code)) {
+          merged.add(inc);
+        }
+      }
+    }
+
+    return merged;
+  }
+
+  /// Queries the Experience Guide using Riverpod ref to suggest shipment insights.
+  static Future<GuideMatchResultModel?> queryExperienceGuide({
+    required WidgetRef ref,
+    required int? supplierId,
+    required String? countryOfOrigin,
+    required int? incotermId,
+    required int? importFileId,
+    required String? firstHs,
+  }) async {
+    final suppliers = ref.read(suppliersProvider).valueOrNull ?? [];
+    final supplier = supplierId != null ? suppliers.where((s) => s.supplierId == supplierId).firstOrNull : null;
+    final incoterms = ref.read(incotermsProvider).valueOrNull ?? [];
+    final inco = incotermId != null ? incoterms.where((i) => i.incotermId == incotermId).firstOrNull : null;
+    final files = ref.read(importFilesProvider).valueOrNull ?? [];
+    final file = importFileId != null ? files.where((f) => f.importFileId == importFileId).firstOrNull : null;
+
+    if (supplier == null && countryOfOrigin == null && firstHs == null && file == null) {
+      return null;
+    }
+    try {
+      return await ref.read(experienceGuideProvider.notifier).matchShipment(
+        supplier: supplier?.companyName,
+        countryOfOrigin: countryOfOrigin,
+        incoterm: inco?.incotermCode,
+        hsCode: firstHs,
+        importFileReference: file?.importFileCode,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Resolves exchange rate information for a given currency and order date.
+  static PoExchangeRateResolution resolveExchangeRate({
+    required int? currencyId,
+    required List<CurrencyModel> currencies,
+    required DateTime orderDate,
+  }) {
+    if (currencyId == null) return const PoExchangeRateResolution(rateText: '', hasRate: false);
+    final curr = currencies.where((c) => c.currencyId == currencyId).firstOrNull;
+    if (curr == null) return const PoExchangeRateResolution(rateText: '', hasRate: false);
+    if (curr.isBaseCurrency || curr.currencyCode == 'EGP') {
+      return const PoExchangeRateResolution(rateText: '1.0', hasRate: true);
+    }
+    final foundRate = pickCommercialRate(curr.exchangeRates, orderDate);
+    if (foundRate != null && foundRate > 0) {
+      return PoExchangeRateResolution(rateText: foundRate.toString(), hasRate: true);
+    }
+    final dateStr = '${orderDate.year.toString().padLeft(4, '0')}-${orderDate.month.toString().padLeft(2, '0')}-${orderDate.day.toString().padLeft(2, '0')}';
+    return PoExchangeRateResolution(rateText: '', hasRate: false, currencyCode: curr.currencyCode, dateStr: dateStr);
   }
 }

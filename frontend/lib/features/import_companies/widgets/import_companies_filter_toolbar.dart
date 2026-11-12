@@ -131,34 +131,16 @@ class ImportCompaniesFilterToolbar extends ConsumerWidget {
 
     return ActionToolbar(
       primaryActions: [
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.cobalt,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          icon: Icon(Icons.add_business, size: density.buttonIconSize),
-          label: Text(
-            l10n.addImporterCompanyBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
+        AppButton(
+          label: l10n.addImporterCompanyBtn,
+          icon: Icons.add_business,
+          variant: AppButtonVariant.primary,
           onPressed: onAddCompany,
         ),
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.emerald,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          icon: Icon(Icons.auto_awesome_rounded, size: density.buttonIconSize),
-          label: Text(
-            l10n.aiCodeCompanyBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
+        AppButton(
+          label: l10n.aiCodeCompanyBtn,
+          icon: Icons.auto_awesome_rounded,
+          variant: AppButtonVariant.success,
           onPressed: onExtractAi,
         ),
       ],
@@ -210,7 +192,7 @@ class ImportCompaniesFilterToolbar extends ConsumerWidget {
         IconButton(
           icon: Icon(Icons.refresh, size: density.buttonIconSize + 2),
           tooltip: l10n.liveRefresh,
-          padding: EdgeInsets.zero,
+          padding: EdgeInsetsDirectional.zero,
           constraints: BoxConstraints(
             minWidth: density.buttonHeight,
             minHeight: density.buttonHeight,
@@ -221,7 +203,7 @@ class ImportCompaniesFilterToolbar extends ConsumerWidget {
           IconButton(
             icon: Icon(Icons.copy_rounded, size: density.buttonIconSize + 2, color: AppTheme.cobalt),
             tooltip: l10n.importCompaniesExportTsvBtn,
-            padding: EdgeInsets.zero,
+            padding: EdgeInsetsDirectional.zero,
             constraints: BoxConstraints(
               minWidth: density.buttonHeight,
               minHeight: density.buttonHeight,

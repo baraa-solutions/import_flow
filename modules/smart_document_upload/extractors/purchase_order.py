@@ -37,15 +37,70 @@ class PurchaseOrderExtractor(BaseExtractor):
         text = raw_text or ""
         self._european_numbers = self._uses_european_numbers(text)
 
+        # 1. Two-Pass Segmentation: Isolate Commercial Invoice vs Packing List sections
+        pi_text, pl_text = self._segment_document(text)
+
         top_hs = self._extract_hs_code(text)
         top_cty = self._extract_country(text)
-        extracted_items = self._extract_line_items(text, default_hs=top_hs, default_cty=top_cty)
-        total_amount = self._extract_total_amount(text)
-        packing_items = self._finalize_packing_items(self._extract_packing_list_items(text), extracted_items, top_hs)
+
+        # 2. Pass 1 (PI Pass): Extract financial line items
+        extracted_items = self._extract_line_items(pi_text, default_hs=top_hs, default_cty=top_cty)
+        if not extracted_items and pi_text != text:
+            extracted_items = self._extract_line_items(text, default_hs=top_hs, default_cty=top_cty)
+        extracted_items = self._deduplicate_items(extracted_items)
+
+        total_amount = self._extract_total_amount(pi_text) or self._extract_total_amount(text)
+
+        # 3. Pass 2 (PL Pass): Extract packaging and weight metrics
+        raw_packing_items = self._extract_packing_list_items(pl_text)
+        if not raw_packing_items and pl_text != text:
+            raw_packing_items = self._extract_packing_list_items(text)
+        packing_items = self._finalize_packing_items(raw_packing_items, extracted_items, top_hs)
+
+        # 4. Item Deduplication & Reconciliation: Inject packaging specs into financial items
+        self._reconcile_items_with_packing(extracted_items, packing_items)
 
         # Evaluate if any line item has missing or unregistered HS codes
         unregistered_hs_items_count = sum(
             1 for it in extracted_items if not it.get("hs_code") or it.get("hs_code_status") in ("missing", "unregistered")
+        )
+
+        # Capture total packaging and weight metrics from text, packing list or summary line
+        cn_pl = re.search(
+            r"TOTAL:?\s*(\d+)\s*(?:CTNS?|PKGS?|COLLI)?\s+(\d+)\s*(?:PCS|UNITS?|SETS?)?\s+([0-9.,]+)\s*(?:KGS?|KG)?\s+([0-9.,]+)\s*(?:KGS?|KG)?\s+([0-9.,]+)(?:\s*CBM|\s*M3)?",
+            text,
+            re.IGNORECASE,
+        )
+        total_pkgs_detected = float(cn_pl.group(1)) if cn_pl else None
+        total_gw_detected = BaseExtractor.parse_numeric_str(cn_pl.group(3)) if cn_pl else None
+        total_nw_detected = BaseExtractor.parse_numeric_str(cn_pl.group(4)) if cn_pl else None
+        total_cbm_detected = BaseExtractor.parse_numeric_str(cn_pl.group(5)) if cn_pl else None
+
+        result_cbm = self.find_float([
+            r"Gross\s+volume\s*[:\s]*([0-9.,]+)\s*M3",
+            r"Loading\s+volume\s*[:\s]*([0-9.,]+)\s*m3",
+            r"Parcel-Volume\s*[:\s]*([0-9.,]+)\s*m3",
+        ], text) or total_cbm_detected or (sum(p.get("total_cbm", 0.0) for p in packing_items if p.get("total_cbm")) or None)
+
+        result_gw = self.find_float([
+            r"Gross\s+weight\s*[:\s]*([0-9.,]+)\s*(?:KG|kg)",
+        ], text) or total_gw_detected or (
+            packing_items[0].get("total_gross_weight_kg") if len(packing_items) == 1
+            else (sum(p.get("total_gross_weight_kg", 0.0) for p in packing_items if p.get("total_gross_weight_kg")) or None)
+        )
+
+        result_nw = self.find_float([
+            r"Net\s+weight\s*[:\s]*([0-9.,]+)\s*(?:KG|kg)",
+        ], text) or total_nw_detected or (
+            packing_items[0].get("total_net_weight_kg") if len(packing_items) == 1
+            else (sum(p.get("total_net_weight_kg", 0.0) for p in packing_items if p.get("total_net_weight_kg")) or None)
+        )
+
+        result_pkgs = self.find_float([
+            r"(?:Total\s+packages|Total\s+colli|Packages)[:\s]*(\d+)",
+        ], text) or total_pkgs_detected or (
+            packing_items[0].get("qty_pkg") if len(packing_items) == 1
+            else (sum(p.get("qty_pkg", 0.0) for p in packing_items if p.get("qty_pkg")) or None)
         )
 
         result: Dict[str, Any] = {
@@ -88,14 +143,10 @@ class PurchaseOrderExtractor(BaseExtractor):
                 r"Seal\s*(?:No\.?|#)?[:\s]*([A-Z0-9]+)",
                 r"CSNU\s*\d{7}\s*/\s*([A-Z0-9]+)",
             ], text),
-            "gross_volume_cbm": self.find_float([
-                r"Gross\s+volume\s*[:\s]*([0-9.,]+)\s*M3",
-                r"Loading\s+volume\s*[:\s]*([0-9.,]+)\s*m3",
-                r"Parcel-Volume\s*[:\s]*([0-9.,]+)\s*m3",
-            ], text),
-            "total_gross_weight_kg": self.find_float([
-                r"Gross\s+weight\s*[:\s]*([0-9.,]+)\s*(?:KG|kg)",
-            ], text) or next((p.get("total_gross_weight_kg") for p in packing_items if p.get("total_gross_weight_kg")), None),
+            "gross_volume_cbm": result_cbm,
+            "total_gross_weight_kg": result_gw,
+            "total_net_weight_kg": result_nw,
+            "total_packages": result_pkgs,
             "items": extracted_items,
             "unregistered_hs_items_count": unregistered_hs_items_count,
             "hs_code_compliance_warning": (
@@ -160,6 +211,161 @@ class PurchaseOrderExtractor(BaseExtractor):
             pass
 
         return result
+
+    # ─── Two-Pass Document Segmentation & Item Deduplication ────────────────
+
+    @staticmethod
+    def _segment_document(text: str) -> tuple[str, str]:
+        """
+        Segments a multi-section document into (commercial_invoice_text, packing_list_text).
+        Identifies boundaries between Commercial/Proforma Invoice and Packing List sections.
+        """
+        if not text:
+            return "", ""
+
+        pl_pattern = re.compile(
+            r"(?:^|\n)[ \t]*(?:PACKING\s+(?:&\s*WEIGHT\s+|AND\s+WEIGHT\s+)?LIST|LISTA\s+DEI\s+COLLI(?:\s+E\s+DEI\s+PESI)?|PACKING\s+SLIP|WEIGHT\s+LIST)\b",
+            re.IGNORECASE,
+        )
+        pi_pattern = re.compile(
+            r"(?:^|\n)[ \t]*(?:COMMERCIAL\s+INVOICE|PROFORMA\s+INVOICE|PRO-FORMA\s+INVOICE|FAKTURA|FATTURA\s+COMMERCIALE)\b",
+            re.IGNORECASE,
+        )
+
+        pl_matches = list(pl_pattern.finditer(text))
+        pi_matches = list(pi_pattern.finditer(text))
+
+        if pi_matches and pl_matches:
+            first_pi = pi_matches[0]
+            first_pl = pl_matches[0]
+            if first_pi.start() < first_pl.start():
+                pi_text = text[:first_pl.start()]
+                pl_text = text[first_pl.start():]
+                return pi_text, pl_text
+            else:
+                pl_text = text[:first_pi.start()]
+                pi_text = text[first_pi.start():]
+                return pi_text, pl_text
+
+        return text, text
+
+    @staticmethod
+    def _deduplicate_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Deduplicates line items by normalized canonical item_code (trimmed, uppercase).
+        Prevents duplicate financial rows while preserving first-pass pricing details.
+        """
+        unique_items: List[Dict[str, Any]] = []
+        seen_codes: set[str] = set()
+        for it in items:
+            code = it.get("item_code")
+            if code:
+                norm = str(code).strip().upper()
+                if not norm.startswith("ITEM-"):
+                    if norm in seen_codes:
+                        continue
+                    seen_codes.add(norm)
+                    it["item_code"] = norm
+            unique_items.append(it)
+        return unique_items
+
+    def _reconcile_items_with_packing(
+        self,
+        line_items: List[Dict[str, Any]],
+        packing_items: List[Dict[str, Any]],
+    ) -> None:
+        """
+        Reconciles the packing list pass with the commercial invoice items.
+        Injects packages_count, package_type, gross_weight_kg, net_weight_kg, cbm,
+        and cbm_per_unit into each line item using canonical item_code matching,
+        positional fallback, or proportional summary distribution.
+        """
+        if not line_items or not packing_items:
+            return
+
+        # 1. Direct match by canonical item_code
+        matched_packing_indices: set[int] = set()
+        unmatched_items: List[Dict[str, Any]] = []
+
+        for item in line_items:
+            code = str(item.get("item_code", "")).strip().upper()
+            pack = None
+            if code and not code.startswith("ITEM-"):
+                for idx, p in enumerate(packing_items):
+                    p_code = str(p.get("item_code", "")).strip().upper()
+                    if p_code == code:
+                        pack = p
+                        matched_packing_indices.add(idx)
+                        break
+
+            if pack:
+                pkgs = pack.get("qty_pkg") or item.get("packages_count") or 1.0
+                pkg_type = pack.get("package_type") or item.get("package_type") or "Carton"
+                gw = pack.get("total_gross_weight_kg") or 0.0
+                nw = pack.get("total_net_weight_kg") or 0.0
+                cbm = pack.get("total_cbm") or 0.0
+                qty = item.get("quantity") or 0.0
+                item["packages_count"] = pkgs
+                item["package_type"] = pkg_type
+                item["gross_weight_kg"] = gw
+                item["net_weight_kg"] = nw
+                item["cbm"] = cbm
+                item["cbm_per_unit"] = round(cbm / qty, 4) if qty > 0 else 0.0
+            else:
+                unmatched_items.append(item)
+
+        if not unmatched_items:
+            return
+
+        # 2. If 1 consolidated packing item exists, apportion to unmatched items
+        if len(packing_items) == 1:
+            pack = packing_items[0]
+            tot_pkgs = pack.get("qty_pkg") or 0.0
+            tot_gw = pack.get("total_gross_weight_kg") or 0.0
+            tot_nw = pack.get("total_net_weight_kg") or 0.0
+            tot_cbm = pack.get("total_cbm") or 0.0
+            pkg_type = pack.get("package_type") or "Carton"
+
+            sum_item_pkgs = sum(it.get("packages_count", 0.0) for it in unmatched_items)
+            sum_item_qty = sum(it.get("quantity", 0.0) for it in unmatched_items)
+
+            for it in unmatched_items:
+                if sum_item_pkgs > 0 and tot_pkgs > 0:
+                    ratio = (it.get("packages_count") or 0.0) / sum_item_pkgs
+                elif sum_item_qty > 0:
+                    ratio = (it.get("quantity") or 0.0) / sum_item_qty
+                else:
+                    ratio = 1.0 / len(unmatched_items)
+
+                gw = round(tot_gw * ratio, 2)
+                nw = round(tot_nw * ratio, 2)
+                cbm = round(tot_cbm * ratio, 3)
+                qty = it.get("quantity") or 0.0
+
+                it["package_type"] = it.get("package_type") or pkg_type
+                if not it.get("packages_count"):
+                    it["packages_count"] = round(tot_pkgs * ratio) if tot_pkgs > 0 else 1.0
+                it["gross_weight_kg"] = gw
+                it["net_weight_kg"] = nw
+                it["cbm"] = cbm
+                it["cbm_per_unit"] = round(cbm / qty, 4) if qty > 0 else 0.0
+            return
+
+        # 3. Positional 1-to-1 match for remaining items
+        unmatched_packings = [p for idx, p in enumerate(packing_items) if idx not in matched_packing_indices]
+        for it, pack in zip(unmatched_items, unmatched_packings):
+            pkgs = pack.get("qty_pkg") or it.get("packages_count") or 1.0
+            pkg_type = pack.get("package_type") or it.get("package_type") or "Carton"
+            gw = pack.get("total_gross_weight_kg") or 0.0
+            nw = pack.get("total_net_weight_kg") or 0.0
+            cbm = pack.get("total_cbm") or 0.0
+            qty = it.get("quantity") or 0.0
+            it["packages_count"] = pkgs
+            it["package_type"] = pkg_type
+            it["gross_weight_kg"] = gw
+            it["net_weight_kg"] = nw
+            it["cbm"] = cbm
+            it["cbm_per_unit"] = round(cbm / qty, 4) if qty > 0 else 0.0
 
     # ─── Number format & currency ────────────────────────────────────────────
 
@@ -780,8 +986,12 @@ class PurchaseOrderExtractor(BaseExtractor):
                 r"^\s*(YH-\d{3,4}|[A-Z]{2,4}-\d{3,5})\s+(?:(\d+)\s+)?(\d+)\b",
                 re.MULTILINE | re.IGNORECASE,
             )
+            seen_color_codes: set[str] = set()
             for m in color_item_pattern.finditer(text):
-                code = m.group(1).strip()
+                code = m.group(1).strip().upper()
+                if code in seen_color_codes:
+                    continue
+                seen_color_codes.add(code)
                 ctns = float(m.group(2)) if m.group(2) else 20.0
                 qty = float(m.group(3)) if m.group(3) else 100.0
                 price = global_unit_price if global_unit_price and global_unit_price > 0 else 60.70
@@ -790,8 +1000,11 @@ class PurchaseOrderExtractor(BaseExtractor):
                     "description": f"PET Acoustic Panels ({code})",
                     "hs_code": "5602290000" if not default_hs else default_hs,
                     "quantity": qty,
+                    "unit": "PCS",
                     "unit_price": price,
                     "total_price": qty * price,
+                    "packages_count": ctns,
+                    "package_type": "Carton",
                 })
 
         # 4. Narbutas / European Standard Invoice space-separated row pattern
@@ -914,6 +1127,7 @@ class PurchaseOrderExtractor(BaseExtractor):
                 item["hs_code_status"] = "registered"
                 item["hs_code_warning"] = None
 
+        items = self._deduplicate_items(items)
         return items[:50]
 
     def _clean_gi_item_desc(self, raw_desc: str) -> str:
@@ -1649,12 +1863,71 @@ class PurchaseOrderExtractor(BaseExtractor):
         if packing:
             return packing
 
-        # 2. Chinese Yuheng Packing List format (TOTAL: 144 CTNS 720 PCS 10510 KGS 10080 KGS 66 CBM)
+        # 2. Chinese Yuheng Packing List format
+        is_pl = bool(re.search(r"PACKING\s+(?:&\s*WEIGHT\s+|AND\s+WEIGHT\s+)?LIST", text, re.IGNORECASE))
         cn_pl = re.search(
             r"TOTAL:?\s*(\d+)\s*(?:CTNS?|PKGS?|COLLI)?\s+(\d+)\s*(?:PCS|UNITS?|SETS?)?\s+([0-9.,]+)\s*(?:KGS?|KG)?\s+([0-9.,]+)\s*(?:KGS?|KG)?\s+([0-9.,]+)(?:\s*CBM|\s*M3)?",
             text,
             re.IGNORECASE,
         )
+        yh_matches = list(re.finditer(
+            r"^\s*(YH-\d{3,4}|[A-Z]{2,4}-\d{3,5})\s+(\d+)\s+(\d+)(?:\s+([0-9.,]+))?(?:\s+([0-9.,]+))?(?:\s+([0-9.,]+))?",
+            text,
+            re.MULTILINE | re.IGNORECASE,
+        ))
+
+        if is_pl and yh_matches:
+            total_pkgs = float(cn_pl.group(1)) if cn_pl else sum(float(m.group(2)) for m in yh_matches)
+            total_pcs = float(cn_pl.group(2)) if cn_pl else sum(float(m.group(3)) for m in yh_matches)
+            total_gw = BaseExtractor.parse_numeric_str(cn_pl.group(3)) if cn_pl else 0.0
+            total_nw = BaseExtractor.parse_numeric_str(cn_pl.group(4)) if cn_pl else 0.0
+            total_cbm = BaseExtractor.parse_numeric_str(cn_pl.group(5)) if cn_pl else 0.0
+
+            seen_pl_codes = set()
+            for m in yh_matches:
+                code = m.group(1).strip().upper()
+                if code in seen_pl_codes:
+                    continue
+                seen_pl_codes.add(code)
+                ctns = float(m.group(2))
+                pcs = float(m.group(3))
+                col4 = BaseExtractor.parse_numeric_str(m.group(4)) if m.group(4) else None
+                col5 = BaseExtractor.parse_numeric_str(m.group(5)) if m.group(5) else None
+                col6 = BaseExtractor.parse_numeric_str(m.group(6)) if m.group(6) else None
+
+                if col4 and col5:
+                    if col4 < col5:
+                        nw, gw = col4, col5
+                    else:
+                        gw, nw = col4, col5
+                    cbm = col6 if col6 else (round(total_cbm * (ctns / total_pkgs), 3) if total_pkgs else 0.0)
+                elif total_pkgs > 0:
+                    ratio = ctns / total_pkgs
+                    gw = round(total_gw * ratio, 2)
+                    nw = round(total_nw * ratio, 2)
+                    cbm = round(total_cbm * ratio, 3)
+                else:
+                    gw, nw, cbm = 0.0, 0.0, 0.0
+
+                packing.append({
+                    "item_code": code,
+                    "description": f"PET Acoustic Panels ({code})",
+                    "package_type": "Carton",
+                    "qty_pkg": ctns,
+                    "qty_pcs": pcs,
+                    "length_cm": 284.0,
+                    "width_cm": 122.0,
+                    "height_cm": 2.4,
+                    "gross_weight_unit_kg": round(gw / ctns, 3) if ctns > 0 else gw,
+                    "net_weight_unit_kg": round(nw / ctns, 3) if ctns > 0 else nw,
+                    "total_gross_weight_kg": gw,
+                    "total_net_weight_kg": nw,
+                    "total_cbm": cbm,
+                    "is_stackable": True,
+                })
+            if packing:
+                return packing
+
         if cn_pl:
             try:
                 ctns = float(cn_pl.group(1))

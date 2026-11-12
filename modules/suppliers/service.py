@@ -47,6 +47,12 @@ def add_days_to_renew(supplier: Supplier) -> Supplier:
         supplier.global_brand_days_to_renew = calculate_days_to_renew(supplier.global_brand_expiry)
     if getattr(supplier, "iso_9001_expiry", None):
         supplier.iso_9001_days_to_renew = calculate_days_to_renew(supplier.iso_9001_expiry)
+    if getattr(supplier, "iso_expiry", None):
+        supplier.iso_days_to_renew = calculate_days_to_renew(supplier.iso_expiry)
+    if getattr(supplier, "decree_43_expiry", None):
+        supplier.decree_43_days_to_renew = calculate_days_to_renew(supplier.decree_43_expiry)
+    if getattr(supplier, "white_list_expiry", None):
+        supplier.white_list_days_to_renew = calculate_days_to_renew(supplier.white_list_expiry)
     return supplier
 
 

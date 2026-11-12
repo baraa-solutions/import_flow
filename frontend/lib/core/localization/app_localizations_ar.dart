@@ -251,11 +251,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get createNewLocation => 'إدخال موانئ ومواقع';
   @override String get createNewCurrency => 'إدخال عملة جديدة';
   @override String get createNewExchangeRate => 'تعديل سعر صرف جديد';
-  @override String get interactiveOperationsBoardTitle => 'لوحة تتبع ومراحل الشحنات التفاعلية';
-  @override String get interactiveOperationsBoardDesc => 'لوحة بصرية متكاملة مدمجة داخل البرنامج (6 مراحل كبرى — 25 خطوة تشغيلية) تدعم تتبع وتعدد المراحل النشطة ونقل الشحنات لحظياً.';
+  @override String get interactiveOperationsBoardTitle => 'لوحة العمليات التفاعلية (9 مراحل كبرى)';
+  @override String get interactiveOperationsBoardDesc => 'لوحة مرئية شاملة (9 مراحل كبرى — 25 خطوة إجرائية) لإدارة دورة حياة الشحنة الاستيرادية بالكامل.';
   @override String get openInteractiveBoard => 'فتح لوحة المراحل التفاعلية';
   @override String get lifecycleBoardSummaryTitle => 'ملخص مسار عمليات الشحنات (25 خطوة تشغيلية)';
-  @override String get lifecycleBoardSummaryDesc => 'متابعة حية لتوزيع ملفات الشحنات عبر 6 مراحل رئيسية و 25 خطوة تشغيلية تفصيلية';
+  @override String get lifecycleBoardSummaryDesc => 'تتبع مرئي شامل عبر 9 مراحل كبرى و25 محطة إجرائية للملف الاستيرادي.';
   @override String get fullOperationsBoardButton => 'لوحة مسار العمليات الكاملة (25 خطوة) ↗️';
   @override String get shipmentCountUnit => 'شحنة';
   @override String get tasksCountUnit => 'مهام';
@@ -5187,11 +5187,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get rowHistoryCopySummarySuccess => 'تم نسخ ملخص التغيير للحافظة';
 
   // ── Screen 48: Lifecycle Kanban Board ───────────────────────────────────────
-  @override String get lifecycleBoardTitle => 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (6 مراحل و 25 خطوة)';
+  @override String get lifecycleBoardTitle => 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (9 مراحل و 37 خطوة)';
   @override String get lifecycleBoardSubtitle => 'متابعة مراحل الشحنات التفاعلية المباشرة — اختيار المرحلة لعرض وتحديث جدول الملفات';
   @override String get refreshLiveBoardTooltip => 'تحديث البيانات المباشرة';
   @override String lifecycleBoardError(dynamic error) => 'حدث خطأ أثناء تحميل بيانات اللوحة:\n$error';
-  @override String get majorPhasesHeader => 'المستويات الستة الكبرى — اضغط على أي مرحلة لعرض وتحديث شحناتها بالجدول أدناه:';
+  @override String get majorPhasesHeader => 'المراحل التسع الكبرى — 37 خطوة إجرائية';
   @override String totalActiveShipmentsCount(dynamic files, dynamic stages) => 'إجمالي الشحنات: $files ملف ($stages مرحلة)';
   @override String get showAllPhasesBtn => 'عرض كافة المراحل';
   @override String get allShipmentsAllPhases => 'كافة الشحنات في جميع المراحل';
@@ -5227,7 +5227,7 @@ class AppLocalizationsAr extends AppLocalizations {
       case 'STEP_06':
         return 'تأكيد الحجز';
       case 'STEP_07':
-        return 'تخصيص الحاويات';
+        return 'شحن البضائع وتتبع الإبحار الحي';
       case 'STEP_08':
         return 'مراجعة المسودات';
       case 'STEP_08_PO':
@@ -5273,17 +5273,23 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String lifecyclePhaseName(int phaseId, String fallbackAr, String fallbackEn) {
     switch (phaseId) {
       case 1:
-        return 'دراسات الشحن والجمارك';
+        return 'التخطيط ودراسة الشحن';
       case 2:
-        return 'اعتماد الميزانية وإجراءات التسجيل';
+        return 'الحجز المالي والتعاقد';
       case 3:
-        return 'الحجز الملاحي ومراجعة المسودات';
+        return 'التسجيل المسبق والتصاريح';
       case 4:
-        return 'التحويل الرقمي والإجراءات البنكية';
+        return 'حجز الشحن وتخصيص البضائع';
       case 5:
-        return 'التخليص الجمركي والكشف والتثمين';
+        return 'التتبع الميداني والعمليات الحية';
       case 6:
-        return 'الاستلام المخزني والتكلفة الإجمالية';
+        return 'مراجعة وتدقيق المستندات الواردة';
+      case 7:
+        return 'التوثيق الرقمي والاعتماد البنكي النهائي';
+      case 8:
+        return 'الميناء والتخليص الجمركي';
+      case 9:
+        return 'الاستلام المخزني والتسوية المالية والإغلاق';
       default:
         return fallbackAr.isNotEmpty ? fallbackAr : fallbackEn;
     }
@@ -5393,7 +5399,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   // CL-003 Live Logistics Tracking Radar
-  @override String get viewModeKanbanPhases => 'عرض مراحل العمليات (6 مراحل)';
+  @override String get viewModeKanbanPhases => 'لوحة مراحل العمليات (9 مراحل)';
   @override String get viewModeLiveRadar => 'رادار التتبع اللوجستي الحي';
   @override String get kpiInTransit => 'في الطريق للميناء';
   @override String get kpiInPort => 'في الميناء وقيد التخليص';
@@ -13743,7 +13749,533 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get splitPoolFreightLabel => 'إجمالي تكاليف الشحن للملف';
   // === end import file scope selector keys ===
+
+  // === master items, price trends, and trade agreements ===
+  @override String get masterItemsColCode => 'كود الصنف';
+  @override String get masterItemsColDesc => 'توصيف الصنف المعتمد';
+  @override String get masterItemsColCategory => 'الفئة';
+  @override String get masterItemsColTariff => 'التعريفة والجمارك';
+  @override String get masterItemsColUomPkg => 'الوحدة والتعبئة';
+  @override String get masterItemsColSpecs => 'الحجم والأوزان';
+  @override String get masterItemsColSuppliers => 'الموردون';
+  @override String get masterItemsColStatus => 'الحالة';
+  @override String get masterItemsColActions => 'الإجراءات';
+  @override String get masterItemsExportNoItems => 'لا توجد أصناف مطابقة للتصدير حالياً';
+
+  @override String get priceTrendsScreenTitle => 'رادار اتجاه الأسعار ومقارنة الصفقات';
+  @override String get priceTrendsScreenSubtitle => 'تحليل مقارن لأسعار الشراء ومعدلات الإضافة الجمركية وتكلفة الوصول';
+  @override String get priceTrendsCopyReport => 'نسخ تقرير المقارنة';
+  @override String get priceTrendsEmptyCatalog => 'لا توجد أصناف في الكتالوج المرجعي لبدء التحليل';
+  @override String get priceTrendsEmptyCatalogSub => 'يجب إضافة أصناف أولاً من شاشة دليل الأصناف.';
+  @override String get priceTrendsAnalyzing => 'جاري تحليل اتجاه الأسعار ومقارنة الصفقات...';
+  @override String get priceTrendsColDealDate => 'تاريخ الصفقة';
+  @override String get priceTrendsColPoNumber => 'أمر الشراء';
+  @override String get priceTrendsColImportFile => 'ملف الاستيراد';
+  @override String get priceTrendsColSupplier => 'المورد';
+  @override String get priceTrendsColQuantity => 'الكمية';
+  @override String get priceTrendsColUnitPriceFx => 'سعر الوحدة أجنبي';
+  @override String get priceTrendsColCurrency => 'العملة';
+  @override String get priceTrendsColExchangeRate => 'سعر الصرف';
+  @override String get priceTrendsColPurchasePriceEgp => 'سعر الشراء بالجنيه';
+  @override String get priceTrendsColLandedCostEgp => 'تكلفة الوصول بالجنيه';
+  @override String get priceTrendsColMarkupPct => 'نسبة الإضافة';
+  @override String get priceTrendsBadgeLowest => 'أقل';
+  @override String get priceTrendsBadgeHighest => 'أعلى';
+  @override String get priceTrendsStatusSettling => 'قيد التسوية';
+
+  @override String get tradeAgreementsTitle => 'الاتفاقيات التفضيلية وشهادات المنشأ';
+  @override String get tradeAgreementsSubtitle => 'إدارة شروط اتفاقيات التجارة الحرة وتتبع أمانات تأخر أصل الشهادات';
+  @override String get tradeAgreementsRegisterCert => 'تسجيل شهادة جديدة';
+  @override String get tradeAgreementsToolbarTitle => 'شهادات المنشأ التفضيلية';
+  @override String get tradeAgreementsColCode => 'كود السجل';
+  @override String get tradeAgreementsColAgreement => 'الاتفاقية';
+  @override String get tradeAgreementsColCertNumber => 'رقم الشهادة';
+  @override String get tradeAgreementsColOriginCountry => 'دولة الإصدار';
+  @override String get tradeAgreementsColSubmissionState => 'حالة التقديم';
+  @override String get tradeAgreementsColEscrowAmount => 'الأمانة المؤقتة';
+  @override String get tradeAgreementsColEscrowDeadline => 'مهلة الأمانة';
+  @override String get tradeAgreementsColActions => 'الإجراءات';
+  @override String get tradeAgreementsAuditTooltip => 'فحص الاشتراطات والأمانة';
+  @override String get tradeAgreementsOriginalReceived => 'أصل مستلم';
+  @override String get tradeAgreementsProvisionalCopy => 'صورة مؤقتة';
+  @override String get tradeAgreementsNoEscrow => 'لا يوجد';
+  @override String get tradeAgreementsNotApplicable => 'لا ينطبق';
+  @override String get tradeAgreementEur1 => 'اتفاقية الشراكة المصرية الأوروبية';
+  @override String get tradeAgreementComesa => 'اتفاقية الكوميسا';
+  @override String get tradeAgreementAgadir => 'اتفاقية أغادير';
+  @override String get tradeAgreementMercosur => 'اتفاقية الميركوسور';
+  @override String get tradeAgreementTurkey => 'اتفاقية التجارة الحرة مع تركيا';
+  @override String get tradeAgreementGafta => 'اتفاقية التجارة الحرة العربية الكبرى';
+  @override String get tradeOriginWhollyObtained => 'منتج بالكامل في دولة المنشأ';
+
+  // ── Vendor Quality & PSI ──────────────────────────────────────────────────
+  @override String get vendorQualityTitle => 'فحص ما قبل الشحن وتقييم أداء الموردين';
+  @override String get vendorQualitySubtitle => 'تقارير فحص الجودة الميدانية وبطاقات قياس أداء وتصنيف المصنعين والموردين';
+  @override String get vendorQualityTabScorecards => 'بطاقات تقييم أداء الموردين';
+  @override String get vendorQualityTabPsi => 'تقارير فحص ما قبل الشحن';
+  @override String get vendorQualityTabHistoricalRanking => 'التصنيف التاريخي للموردين';
+  @override String get vendorQualityTabPrecedents => 'سجل السوابق الجمركية والمطابقة';
+  @override String get vendorQualitySelectShipmentLabel => 'اختيار ملف الشحنة أو أمر الشراء';
+  @override String get vendorQualitySelectShipmentHint => 'حدد ملف الشحنة لتشغيل الفحص الذكي لبوابة التفتيش';
+  @override String get vendorQualityGateTitle => 'نتيجة الفحص الآلي لإلزامية التفتيش';
+  @override String get vendorQualityGateEvaluating => 'جارٍ تحليل متطلبات الفحص وسوابق المورد...';
+  @override String get vendorQualitySupplierStatusLabel => 'حالة المورد';
+  @override String get vendorQualityDecree43Registered => 'مسجل رسمياً بالقرار 43 بهيئة الرقابة';
+  @override String get vendorQualityDecree43NotRegistered => 'غير مسجل بالقرار 43';
+  @override String get vendorQualityWhiteListRegistered => 'مسجل بالقائمة البيضاء بهيئة الرقابة';
+  @override String get vendorQualityWhiteListNotRegistered => 'غير مسجل بالقائمة البيضاء';
+  @override String get vendorQualityItemStatusLabel => 'حالة الصنف والرقابة';
+  @override String get vendorQualityRecommendationLabel => 'التوصية الجمركية والتشغيلية';
+  @override String get vendorQualityApproveExemptionBtn => 'اعتماد الإعفاء وتخطي الخطوة في البورد';
+  @override String get vendorQualityViewPrecedentsBtn => 'استعراض سابقة الإفراج السابقة';
+  @override String get vendorQualityPrecedentsFound => 'توجد سوابق إفراج ومطابقة مسجلة';
+  @override String get vendorQualityNoPrecedentsFound => 'لا توجد سوابق إفراج سابقة';
+  @override String get vendorQualityPrecedentsEmptyTitle => 'لا توجد سوابق إفراج أو شهادات فحص مسجلة حالياً';
+  @override String get vendorQualityColFileCode => 'رقم الملف';
+  @override String get vendorQualityColSupplier => 'المورد';
+  @override String get vendorQualityColHsCode => 'البند الجمركي';
+  @override String get vendorQualityColPsiCert => 'شهادة الفحص / الجهة';
+  @override String get vendorQualityColDec46 => 'شهادة 46 وسحب العينات';
+  @override String get vendorQualityColReleaseStatus => 'حالة المطابقة والإفراج';
+  @override String get vendorQualityColDate => 'تاريخ الإفراج';
+  @override String get vendorQualityExemptionSuccessMsg => 'تم اعتماد الإعفاء وتخطي الخطوة بنجاح';
+  @override String get vendorQualityNewAssessmentBtn => 'تسجيل تقرير فحص جديد';
+  @override String get vendorQualityRefreshBtn => 'تحديث';
+  @override String get vendorQualityRegisterCertBtn => 'تسجيل الشهادة';
+  @override String get vendorQualityUpdateInspectionBtn => 'تحديث الفحص';
+  @override String get vendorQualityToolbarTitle => 'تقييم أداء الموردين';
+  @override String vendorQualityLoadError(Object error) => 'حدث خطأ في تحميل تقييمات الموردين: ';
+  @override String get vendorQualityEmptyScorecards => 'لا توجد بطاقات تقييم أداء موردين مسجلة';
+  @override String get vendorQualityEmptyPsi => 'لا توجد شهادات فحص مسجلة';
+
+  // New Vendor Assessment Dialog
+  @override String get vendorAssessmentDialogTitle => 'تسجيل تقييم جودة وفحص ما قبل الشحن';
+  @override String get vendorAssessmentDialogSubtitle => 'احتساب بطاقة الأداء بناءً على ركائز الجودة والالتزام والمستندات';
+  @override String get vendorAssessmentVendorNameLabel => 'اسم المورد أو المصنع الأجنبي';
+  @override String get vendorAssessmentAgencyLabel => 'جهة التفتيش والفحص الفني';
+  @override String get vendorAssessmentAgencySgs => 'إس جي إس العالمية للتفتيش';
+  @override String get vendorAssessmentAgencyBureauVeritas => 'بيرو فيريتاس الدولية';
+  @override String get vendorAssessmentAgencyCotecna => 'كوتكنا لخدمات الفحص';
+  @override String get vendorAssessmentAgencyTuv => 'تي يو في الألمانية';
+  @override String get vendorAssessmentAgencyIntertek => 'إنترتك لضمان الجودة';
+  @override String get vendorAssessmentAgencyInternalQa => 'فحص فني داخلي بالشركة';
+  @override String get vendorAssessmentInspectionDateLabel => 'تاريخ الفحص الفني';
+  @override String get vendorAssessmentQualityScoreLabel => 'درجة جودة المنتج (40%)';
+  @override String get vendorAssessmentTimelinessScoreLabel => 'الالتزام بالمواعيد (25%)';
+  @override String get vendorAssessmentDocsScoreLabel => 'دقة المستندات (20%)';
+  @override String get vendorAssessmentComplianceScoreLabel => 'شروط الامتثال (15%)';
+  @override String get vendorAssessmentSubmitBtn => 'حساب التقييم واعتماد البطاقة';
+  @override String get vendorAssessmentCancelBtn => 'إلغاء';
+
+  // PSI Certificate Uploader Card
+  @override String get psiUploadDialogTitle => 'تسجيل ورفع شهادة الفحص قبل الشحن';
+  @override String psiUploadDialogSubtitle(String vendor, String agency) => 'المورد:  — جهة التفتيش: ';
+  @override String get psiCertNoLabel => 'رقم شهادة الفحص الدولية';
+  @override String get psiInspectionDateLabel => 'تاريخ إجراء التفتيش الميداني';
+  @override String get psiResultLabel => 'نتيجة التفتيش المعتمدة';
+  @override String get psiResultPassed => 'مطابق ومقبول للشحن';
+  @override String get psiResultPassedWithConditions => 'مقبول بملاحظات وشروط استدراكية';
+  @override String get psiResultFailed => 'مرفوض لوجود عيوب غير مطابقة';
+  @override String get psiResultWaived => 'استثناء من الفحص بتفويض إداري';
+  @override String get psiTotalDefectsLabel => 'إجمالي العيوب المرصودة';
+  @override String get psiCriticalDefectsLabel => 'العيوب الحرجة والجوهرية';
+  @override String get psiFilePathLabel => 'مسار أو رابط ملف الشهادة الإلكترونية';
+  @override String get psiInspectorNotesLabel => 'ملاحظات وتوصيات المفتش الفني';
+  @override String get psiSaveAndCertifyBtn => 'حفظ واعتماد التقرير';
+  @override String get psiBadgePassed => 'معتمد ومطابق';
+  @override String get psiBadgeFailed => 'مرفوض الفحص';
+  @override String get psiBadgeConditional => 'مقبول بشروط';
+  @override String get psiBadgePending => 'بانتظار الفحص';
+  @override String psiAgencyLabel(String agency) => 'وكالة التفتيش: ';
+  @override String psiCertNoBadge(String certNo) => 'رقم الشهادة: ';
+  @override String psiInspectionDateBadge(String date) => 'تاريخ الفحص: ';
+  @override String psiTotalDefectsBadge(int count) => 'إجمالي العيوب: ';
+  @override String psiCriticalDefectsBadge(int count) => 'عيوب حرجة: ';
+
+  // Historical Ranking Table
+  @override String get vendorRankingEmpty => 'لا توجد بيانات تصنيف تاريخي للموردين';
+  @override String vendorRankingLoadError(Object error) => 'حدث خطأ في تحميل تصنيف الموردين: ';
+  @override String vendorRankingGradeBadge(String grade, String rating) => 'الفئة  (%)';
+  @override String vendorRankingInspectionsCount(int count) => 'عدد عمليات الفحص: ';
+  @override String vendorRankingPassRate(String rate) => 'نسبة اجتياز الفحص: %';
+  @override String vendorRankingAvgQuality(String score) => 'متوسط الجودة: %';
+  @override String vendorRankingAvgTimeliness(String score) => 'متوسط الالتزام الزمني: %';
+  @override String vendorRankingAvgDocs(String score) => 'متوسط دقة المستندات: %';
+
+  // Scorecard Radar Chart
+  @override String get vendorScorecardPillarQuality => 'جودة البضاعة والمطابقة الفنية';
+  @override String get vendorScorecardPillarTimeliness => 'الالتزام بمواعيد الشحن والتسليم';
+  @override String get vendorScorecardPillarDocs => 'دقة واكتمال المستندات التجارية';
+  @override String get vendorScorecardPillarCompliance => 'الامتثال للشروط واللوائح الجمركية';
+  @override String vendorScorecardWeight(int percent) => 'وزن %';
+  @override String vendorScorecardAssessmentCodePrefix(String code) => 'تقييم: ';
+  @override String vendorScorecardGradePrefix(String grade) => 'الفئة ';
+  @override String get vendorScorecardCorrectiveActionWarning => 'تنبيه: يتطلب المورد خطة عمل تصحيحية فورية بسبب تدني التقييم أو وجود عيوب حرجة.';
+  @override String get vendorScorecardCorrectiveActionBadge => 'إجراء تصحيحي مطلوب';
+  @override String get tradeOriginSufficientWorking => 'تحويل كافٍ وعمليات تصنيعية مؤهلة';
+
+  // ==========================================
+  // Screen 52: Multimodal Freight Management (MultimodalFreightScreen)
+  // ==========================================
+  @override String get multimodalTitle => 'إدارة وسائط الشحن المتعدد';
+  @override String get multimodalSubtitle => 'ضبط مواصفات الشحن غير الحاوي وحساب رسوم المحطات والمناولة';
+  @override String get multimodalSaveSuccess => 'تم حفظ مواصفات وسيط الشحن وتحديث التكاليف بنجاح';
+  @override String get multimodalExportDataTitle => 'بيانات وسائط الشحن المتعدد';
+  @override String get multimodalModeAir => 'الشحن الجوي ومناولة المطار';
+  @override String get multimodalModeLcl => 'شحن الحاويات المشترك';
+  @override String get multimodalModeRoroBulk => 'السيارات المدحرجة والبضائع الصب';
+  @override String get multimodalMetricAirCount => 'شحنات جوية';
+  @override String get multimodalMetricLclCount => 'شحنات مشتركة';
+  @override String get multimodalMetricRoroCount => 'شحنات مدحرجة';
+  @override String get multimodalMetricBulkCount => 'شحنات صب';
+  @override String get multimodalMetricTotalCost => 'إجمالي التكاليف التقديرية';
+  @override String get multimodalAirTitle => 'بيانات الشحن الجوي ومناولة المطار';
+  @override String get multimodalAirCopyAwb => 'نسخ رقم البوليصة الجوية';
+  @override String get multimodalAirAwbLabel => 'رقم بوليصة الشحن الجوي';
+  @override String get multimodalAirAwbRequired => 'مطلوب للشحن الجوي';
+  @override String get multimodalAirAirlineLabel => 'رمز الناقل الجوي';
+  @override String get multimodalAirFlightLabel => 'رقم الرحلة الجوية';
+  @override String get multimodalAirThcLabel => 'رسوم مناولة المحطة بمطار الوصول';
+  @override String get multimodalAirSaveBtn => 'حفظ بيانات الشحن الجوي';
+  @override String get multimodalLclTitle => 'شحن الحاويات المشترك ورسوم محطة الفرز';
+  @override String get multimodalLclCbmLabel => 'حجم الشحنة بالمتر المكعب';
+  @override String get multimodalLclCbmValidation => 'قيمة الحجم مطلوبة وأكبر من صفر';
+  @override String get multimodalLclRateLabel => 'سعر النولون لكل متر مكعب';
+  @override String get multimodalLclRateValidation => 'سعر غير صالح';
+  @override String get multimodalLclCfsFeeLabel => 'رسوم تفريغ محطة الحاويات';
+  @override String get multimodalLclEstimatedTotal => 'إجمالي نولون الشحن المشترك المقدر:';
+  @override String get multimodalLclSaveBtn => 'حفظ بيانات الشحن المشترك';
+  @override String get multimodalRoroTitle => 'مواصفات شحن السيارات والمعدات المدحرجة';
+  @override String get multimodalBulkTitle => 'مواصفات شحن البضائع الصب';
+  @override String get multimodalChipRoro => 'شحن مدحرج';
+  @override String get multimodalChipBulk => 'شحن صب';
+  @override String get multimodalRoroVehicleTypeLabel => 'نوع المركبة أو الآلية';
+  @override String get multimodalFieldRequired => 'مطلوب';
+  @override String get multimodalRoroDimensionsLabel => 'أبعاد المركبة بالمتر المكعب';
+  @override String get multimodalMustBeGreaterThanZero => 'قيمة أكبر من صفر';
+  @override String get multimodalBulkTypeLabel => 'نوع البضاعة الصب';
+  @override String get multimodalBulkTonnageLabel => 'إجمالي الحمولة بالأطنان المترية';
+  @override String get multimodalHandlingNotesLabel => 'تعليمات التخزين، الرفع، والمناولة الخاصة';
+  @override String get multimodalRoroSaveBtn => 'حفظ مواصفات الشحن المدحرج';
+  @override String get multimodalBulkSaveBtn => 'حفظ مواصفات الشحن الصب';
+
+  // ==========================================
+  // Screen 53: Logistics Exceptions & Disruptions (LogisticsExceptionsScreen)
+  // ==========================================
+  @override String get logisticsExceptionsTitle => 'إدارة الاستثناءات والاضطرابات اللوجستية';
+  @override String get logisticsExceptionsSubtitle => 'تتبع أحداث الشحن الطارئة ومواءمة الصلاحيات وتعليق مؤشرات التأخير';
+  @override String get logisticsExceptionsNewBtn => 'تسجيل استثناء جديد';
+  @override String get logisticsExceptionsMetricTotal => 'إجمالي الاستثناءات';
+  @override String get logisticsExceptionsMetricCritical => 'استثناءات حرجة قيد المتابعة';
+  @override String get logisticsExceptionsMetricAcidImpacted => 'شحنات متأثرة بالقيد الجمركي';
+  @override String get logisticsExceptionsMetricKpiSuspended => 'مؤشرات تأخير معلقة';
+  @override String get logisticsExceptionsMetricTotalDispute => 'إجمالي مبالغ النزاع الجمركي';
+  @override String get logisticsExceptionsTabActive => 'سجل الاستثناءات النشطة';
+  @override String get logisticsExceptionsTabAcid => 'مواءمة صلاحية القيد الجمركي المبدئي';
+  @override String get logisticsExceptionsTabValuation => 'نزاعات التثمين والاستئناف الجمركي';
+  @override String get logisticsExceptionsEmptyActive => 'لا توجد استثناءات أو اضطرابات تشغيلية مسجلة حالياً';
+  @override String get logisticsExceptionsEmptyAcid => 'لا توجد شحنات تتطلب تمديد أو مواءمة القيد الجمركي المبدئي';
+  @override String get logisticsExceptionsEmptyValuation => 'لا توجد نزاعات تثمين جمركي مسجلة';
+  @override String get logisticsExceptionsNoDesc => 'لا يوجد وصف تفصيلي';
+  @override String logisticsExceptionsTimeImpact(int days) => 'الأثر الزمني: +$days يوم';
+  @override String get logisticsExceptionsKpiSuspendedLabel => 'مؤشرات التأخير: معلقة تلقائياً';
+  @override String get logisticsExceptionsResolveAndCloseBtn => 'حل وإغلاق';
+  @override String get logisticsExceptionsResolveDialogTitle => 'إغلاق وحل الاستثناء التشغيلي';
+  @override String get logisticsExceptionsExceptionLabel => 'الاستثناء:';
+  @override String get logisticsExceptionsResolutionPlanLabel => 'خطة وإجراءات الحل المطبقة لإغلاق الحدث';
+  @override String get logisticsExceptionsConfirmResolutionBtn => 'اعتماد الحل وإعادة المؤشرات';
+  @override String get logisticsExceptionsAcidResolverTitle => 'مواءمة وتمديد صلاحية القيد الجمركي المبدئي';
+  @override String get logisticsExceptionsAcidNumberLabel => 'رقم القيد الجمركي:';
+  @override String get logisticsExceptionsUnspecified => 'غير محدد';
+  @override String get logisticsExceptionsNewAdjustedExpiryLabel => 'تاريخ الانتهاء الممدد الجديد';
+  @override String get logisticsExceptionsExtensionStatusLabel => 'حالة إجراء التمديد';
+  @override String get logisticsExceptionsOptExtensionRequested => 'تم تقديم طلب التمديد بالنافذة';
+  @override String get logisticsExceptionsOptSuspended => 'معلق لحين البت الجمركي';
+  @override String get logisticsExceptionsOptResolved => 'تم قبول التمديد واعتماد الصلاحية';
+  @override String get logisticsExceptionsNafezaNotesLabel => 'ملاحظات التنسيق مع نافذة';
+  @override String get logisticsExceptionsConfirmValidityBtn => 'تأكيد وحفظ الصلاحية';
+  @override String get logisticsExceptionsAlignValidityBtn => 'مواءمة الصلاحية';
+  @override String get logisticsExceptionsBadgeUrgentExtension => 'مطلوب تمديد عاجل';
+  @override String get logisticsExceptionsBadgeExtensionUnderway => 'جاري التمديد';
+  @override String get logisticsExceptionsBadgeValidityIntact => 'الصلاحية سليمة';
+  @override String get logisticsExceptionsOriginalExpiryLabel => 'تاريخ الانتهاء الأصلي:';
+  @override String get logisticsExceptionsAdjustedExpiryLabel => 'تاريخ الانتهاء الممدد:';
+  @override String get logisticsExceptionsNotRegistered => 'غير مسجل';
+  @override String logisticsExceptionsDeadlineImpact(int days) => 'الأثر على الموعد: +$days يوم تأخير';
+  @override String get logisticsExceptionsLogDialogTitle => 'تسجيل استثناء أو اضطراب لوجستي';
+  @override String get logisticsExceptionsLogDialogSubtitle => 'توثيق أحداث الشحن الطارئة ومواءمة الصلاحيات وتعليق مؤشرات التأخير';
+  @override String get logisticsExceptionsTypeLabel => 'نوع الاستثناء';
+  @override String get logisticsExceptionsSeverityLabel => 'مستوى الأهمية';
+  @override String get logisticsExceptionsTypeVesselRollover => 'تدحرج الشحنة وتأخر الباخرة';
+  @override String get logisticsExceptionsTypeBlankSailing => 'إلغاء رحلة ملاحية مجدولة';
+  @override String get logisticsExceptionsTypePortCongestion => 'ازدحام وتكدس أرصفة الميناء';
+  @override String get logisticsExceptionsTypeValuationDispute => 'نزاع تثمين وقيمة جمركية';
+  @override String get logisticsExceptionsTypeCustomsHold => 'تحفظ وتعليق جمركي';
+  @override String get logisticsExceptionsTypeDemurrageRisk => 'خطر وشيك لغرامات الأرضيات';
+  @override String get logisticsExceptionsTypeOther => 'اضطراب تشغيلي آخر';
+  @override String get logisticsExceptionsSeverityLow => 'منخفض';
+  @override String get logisticsExceptionsSeverityMedium => 'متوسط';
+  @override String get logisticsExceptionsSeverityHigh => 'مرتفع';
+  @override String get logisticsExceptionsSeverityCritical => 'حرج جداً';
+  @override String get logisticsExceptionsTitleFieldLabel => 'عنوان الاستثناء أو الحدث';
+  @override String get logisticsExceptionsTitleFieldHint => 'مثال: تأخر باخرة الخط الملاحي في ميناء الترانزيت';
+  @override String get logisticsExceptionsTitleRequired => 'العنوان مطلوب';
+  @override String get logisticsExceptionsExpectedDelayDays => 'أيام التأخير المتوقعة';
+  @override String get logisticsExceptionsDaysSuffix => 'يوم';
+  @override String get logisticsExceptionsEnterValidInteger => 'أدخل عدداً صحيحاً';
+  @override String get logisticsExceptionsAcidFieldLabel => 'رقم القيد الجمركي المبدئي';
+  @override String get logisticsExceptionsAcidFieldHint => '19 رقماً';
+  @override String get logisticsExceptionsOriginalExpiry => 'تاريخ انتهاء الصلاحية الأصلي';
+  @override String get logisticsExceptionsAdjustedExpiry => 'تاريخ الانتهاء المقترح بعد التمديد';
+  @override String get logisticsExceptionsSuspendKpiSwitchTitle => 'تعليق مؤشرات قياس التأخير لهذه الشحنة';
+  @override String get logisticsExceptionsSuspendKpiSwitchSub => 'إعفاء مسؤولي العمليات من نسب التأخير لاحتسابها كظرف قاهر';
+  @override String get logisticsExceptionsSuspensionReasonLabel => 'سبب التعليق والتوثيق';
+  @override String get logisticsExceptionsDefaultSuspensionReason => 'تعليق مؤشرات التأخير تلقائياً بسبب حدوث اضطراب ملاحي خارج عن الإرادة';
+  @override String get logisticsExceptionsAdditionalDetailsLabel => 'تفاصيل إضافية عن الاستثناء';
+  @override String get logisticsExceptionsSubmitLogBtn => 'تسجيل الاستثناء والتعليق';
+  @override String get logisticsExceptionsSaveSuccess => 'تم تسجيل الاستثناء وتعليق مؤشرات التأخير بنجاح';
+  @override String logisticsExceptionsSaveError(Object error) => 'فشل في حفظ الاستثناء: $error';
+  @override String get logisticsExceptionsAppealDialogTitle => 'تسجيل ومتابعة استئناف نزاع القيمة الجمركية';
+  @override String get logisticsExceptionsDeclaredInvoiceValLabel => 'القيمة المقر عنها بالفاتورة';
+  @override String get logisticsExceptionsAssessedCustomsValLabel => 'القيمة المقدرة من التثمين';
+  @override String get logisticsExceptionsDisputeAmtLabel => 'مبلغ النزاع الجمركي بالجنيه';
+  @override String get logisticsExceptionsAppealStageLabel => 'مرحلة الاستئناف والتظلم';
+  @override String get logisticsExceptionsAppealStatusPending => 'جاري إعداد مذكرة التظلم';
+  @override String get logisticsExceptionsAppealStatusHearing => 'منظور أمام لجنة فض النزاعات الجمركية';
+  @override String get logisticsExceptionsAppealStatusAccepted => 'تم قبول التظلم وتخفيض القيمة';
+  @override String get logisticsExceptionsAppealStatusRejected => 'تم تأييد قرار التثمين';
+  @override String get logisticsExceptionsLegalGroundsLabel => 'أسباب وأسانيد التظلم القانونية';
+  @override String get logisticsExceptionsStrategyLabel => 'خطة التحرك وفض النزاع';
+  @override String get logisticsExceptionsAppealTrackerBtn => 'متابعة التظلم والاستئناف';
+
+  // ==========================================
+  // Screen 54: Suspended Customs Regimes (CustomsRegimesScreen)
+  // ==========================================
+  @override String get customsRegimesTitle => 'النظم الجمركية المعلقة والمناطق الحرة';
+  @override String get customsRegimesSubtitle => 'إدارة الإفراج المؤقت، الدروباك، والمناطق الحرة ومتابعة خطابات الضمان ورد الرسوم';
+  @override String get customsRegimesRefreshBtn => 'تحديث البيانات';
+  @override String get customsRegimesAddNewBtn => 'تسجيل نظام جديد';
+  @override String get customsRegimesTabSuspended => 'الأنظمة المعلقة والضمانات';
+  @override String get customsRegimesTabReExport => 'مهل إعادة التصدير والرد';
+  @override String get customsRegimesAddDialogTitle => 'تسجيل نظام جمركي معلق جديد';
+  @override String get customsRegimesGuaranteeTypeLabel => 'نوع الضمان أو الأمانة';
+  @override String get customsRegimesTypeBankLg => 'خطاب ضمان بنكي';
+  @override String get customsRegimesTypeCashDeposit => 'أمانة نقدية معلقة';
+  @override String get customsRegimesTypeInsurancePolicy => 'وثيقة تأمين';
+  @override String get customsRegimesTypePromissoryNote => 'سند لأمر';
+  @override String get customsRegimesBankNameLabel => 'اسم البنك الضامن';
+  @override String get customsRegimesGuaranteeRefLabel => 'رقم مرجع الضمان أو الإيصال';
+  @override String get customsRegimesGuaranteeAmtLabel => 'قيمة الضمان الجمركي المعلق';
+  @override String get customsRegimesReleaseFormNoLabel => 'رقم نموذج الإفراج المؤقت';
+  @override String get customsRegimesCustomsOfficeLabel => 'المنفذ الجمركي المختص';
+  @override String get customsRegimesSaveAndConfirmBtn => 'حفظ وتثبيت';
+  @override String customsRegimesSettleDialogTitle(String code) => 'تسوية وإغلاق النظام: $code';
+  @override String get customsRegimesExportDeclarationNoLabel => 'رقم شهادة الصادر الجمركية';
+  @override String get customsRegimesDrawbackRefLabel => 'رقم ملف تسوية رد الرسوم';
+  @override String get customsRegimesRefundAmtLabel => 'المبلغ المسترد بالجنيه';
+  @override String get customsRegimesConfirmSettlementBtn => 'تأكيد التسوية';
+  @override String get customsRegimesEmptyRecords => 'لا توجد سجلات نظم معلقة مسجلة حالياً';
+  @override String get customsRegimesColCode => 'كود السجل';
+  @override String get customsRegimesColRegime => 'النظام الجمركي';
+  @override String get customsRegimesColGuaranteeType => 'نوع الضمان';
+  @override String get customsRegimesColBankRef => 'البنك / المرجع';
+  @override String get customsRegimesColAmount => 'قيمة الضمان';
+  @override String get customsRegimesColExpiry => 'تاريخ انتهاء الضمان';
+  @override String get customsRegimesColStatus => 'حالة السجل';
+  @override String get customsRegimesColActions => 'الإجراءات';
+  @override String get customsRegimesStatusSettled => 'تمت التسوية';
+  @override String get customsRegimesStatusActive => 'ساري';
+  @override String get customsRegimesStatusClosed => 'مغلق';
+  @override String get customsRegimesNoBank => 'بدون بنك';
+  @override String get customsRegimesUnspecified => 'غير محدد';
+  @override String get customsRegimesActionViewDetails => 'عرض التفاصيل';
+  @override String get customsRegimesActionSettle => 'تسوية النظام';
+  @override String get customsRegimesStepperTitle => 'اختيار وتصنيف النظام الجمركي المعلق للرسوم';
+  @override String get customsRegimesTypeTempAdmission => 'السماح المؤقت';
+  @override String get customsRegimesTypeTempAdmissionDesc => 'إعفاء مستلزمات الإنتاج مع الالتزام بإعادة التصدير خلال سنة';
+  @override String get customsRegimesTypeDrawback => 'الدروباك';
+  @override String get customsRegimesTypeDrawbackDesc => 'سداد الرسوم مؤقتاً واستردادها بالكامل بعد تصدير المنتجات';
+  @override String get customsRegimesTypeFreeZone => 'المناطق الحرة';
+  @override String get customsRegimesTypeFreeZoneDesc => 'إدخال البضائع إلى مشروعات المناطق الحرة المعفاة من الضرائب';
+  @override String get customsRegimesTypeWarehouse => 'المستودعات الجمركية';
+  @override String get customsRegimesTypeWarehouseDesc => 'تخزين البضائع في مستودع عام أو خاص مع تعليق سداد الرسوم';
+  @override String get customsRegimesTypeTransit => 'الترانزيت المباشر';
+  @override String get customsRegimesTypeTransitDesc => 'عبور البضائع الأجنبية عبر الأراضي المصرية تحت الحراسة الجمركية';
+  @override String get customsRegimesStatusSettledSuccess => 'تمت التسوية وإعادة التصدير بنجاح';
+  @override String get customsRegimesStatusNoDeadline => 'لم تحدد مهلة قانونية لإعادة التصدير';
+  @override String get customsRegimesStatusOverdue => 'تجاوزت المهلة القانونية لإعادة التصدير';
+  @override String get customsRegimesStatusApproachingDeadline => 'اقتراب انتهاء مهلة إعادة التصدير';
+  @override String get customsRegimesStatusDeadlineActive => 'المهلة القانونية سارية';
+  @override String customsRegimesDaysRemaining(int days) => 'متبقي $days يوم';
+  @override String customsRegimesDaysOverdue(int days) => 'متأخر $days يوم';
+  @override String get customsRegimesMaxLegalDeadline => 'المهلة القانونية القصوى';
+  @override String get customsRegimesActualReExportDate => 'تاريخ إعادة التصدير الفعلي';
+  @override String get customsRegimesExportCertNumber => 'رقم شهادة الصادر';
+  @override String get customsRegimesRefundedDrawbackAmount => 'مبالغ رد الرسوم المستردة';
+  @override String get customsRegimesInProgress => 'قيد التنفيذ';
+  @override String get customsRegimesNotAvailable => 'غير متوفر';
+
+  // ==========================================
+  // Screen 55: Container Tracking & Demurrage (ContainerTrackingBoardScreen)
+  // ==========================================
+  @override String get containerTrackingTitle => 'لوحة تتبع دورة حياة الحاويات الفردية وغراماتها';
+  @override String get containerTrackingSubtitle => 'متابعة تفريغ الحاويات، الخروج تحت التحفظ، إرجاع الفارغ، واحتساب فترة السماح';
+  @override String get containerTrackingAddBtn => 'إضافة حاوية';
+  @override String get containerTrackingMetricTotal => 'إجمالي الحاويات';
+  @override String get containerTrackingMetricOnVessel => 'على متن السفينة';
+  @override String get containerTrackingMetricDischarged => 'تم التفريغ';
+  @override String get containerTrackingMetricGateOutHeld => 'خروج تحت التحفظ';
+  @override String get containerTrackingMetricReturnedEmpty => 'تم إرجاع الفارغ';
+  @override String get containerTrackingMetricTotalDemurrage => 'إجمالي الغرامات';
+  @override String get containerTrackingAddDialogTitle => 'إضافة حاوية جديدة للشحنة';
+  @override String get containerTrackingNumberLabel => 'رقم الحاوية';
+  @override String get containerTrackingNumberHint => 'مثال: MSKU1234567';
+  @override String get containerTrackingSealNumberLabel => 'رقم الختم الجمركي';
+  @override String get containerTrackingIsoTypeLabel => 'نوع ومقاس الحاوية';
+  @override String get containerTrackingGrossWeightLabel => 'الوزن القائم بالكيلوجرام';
+  @override String get containerTrackingSaveContainerBtn => 'حفظ الحاوية';
+  @override String get containerTrackingType20Gp => 'حاوية 20 قدم عادية';
+  @override String get containerTrackingType40Gp => 'حاوية 40 قدم عادية';
+  @override String get containerTrackingType40Hc => 'حاوية 40 قدم عالية السقف';
+  @override String get containerTrackingType45Hc => 'حاوية 45 قدم عالية السقف';
+  @override String get containerTrackingType20Rf => 'حاوية 20 قدم مبردة';
+  @override String get containerTrackingType40Rf => 'حاوية 40 قدم مبردة';
+  @override String get containerTrackingEmpty => 'لا توجد حاويات مسجلة لهذه الشحنة حالياً';
+  @override String get containerTrackingColNumber => 'رقم الحاوية';
+  @override String get containerTrackingColType => 'نوع الحاوية';
+  @override String get containerTrackingColSeal => 'رقم الختم';
+  @override String get containerTrackingColStatus => 'الحالة التشغيلية';
+  @override String get containerTrackingColGrossWeight => 'الوزن القائم';
+  @override String get containerTrackingColDischargeDate => 'تاريخ التفريغ';
+  @override String get containerTrackingColDemurrage => 'غرامات متراكمة';
+  @override String get containerTrackingColActions => 'الإجراءات';
+  @override String get containerTrackingStatusOnVessel => 'على متن السفينة';
+  @override String get containerTrackingStatusDischarged => 'تم التفريغ بالميناء';
+  @override String get containerTrackingStatusGateOutHeld => 'خروج تحت التحفظ';
+  @override String get containerTrackingStatusReturnedEmpty => 'تم إرجاع الحاوية الفارغة';
+  @override String get containerTrackingStatusDamaged => 'حاوية متضررة';
+  @override String get containerTrackingNoDemurrage => 'لا توجد غرامة';
+  @override String get containerTrackingTooltipTimeline => 'عرض المسار الزمني';
+  @override String get containerTrackingTooltipDemurrage => 'احتساب الغرامات وفترة السماح';
+  @override String get containerTrackingTooltipCopyContainer => 'نسخ رقم الحاوية';
+  @override String containerTrackingDemurrageCardTitle(String number) => 'غرامات تأخير الحاوية: $number';
+  @override String get containerTrackingOverdueDaysLabel => 'أيام التأخير';
+  @override String get containerTrackingTotalDemurrageLabel => 'إجمالي الغرامة';
+  @override String get containerTrackingFreeTimeGranted => 'فترة السماح الممنوحة:';
+  @override String get containerTrackingFreeTimeEndDate => 'تاريخ نهاية فترة السماح:';
+  @override String get containerTrackingDailyRate => 'المعدل اليومي للغرامة:';
+  @override String get containerTrackingActualEmptyReturn => 'تاريخ إرجاع الفارغ الفعلي:';
+  @override String get containerTrackingNotesExemptions => 'الملاحظات أو الإعفاءات:';
+  @override String get containerTrackingNoExemptions => 'لا توجد إعفاءات مسجلة';
+  @override String containerTrackingDaysCount(int count) => '$count يوماً';
+  @override String get containerTrackingPerDay => 'لكل يوم';
+  @override String get containerTrackingRecalculateDemurrageBtn => 'إعادة احتساب الغرامة';
+  @override String containerTrackingTimelineDrawerTitle(String number) => 'مسار الحاوية $number';
+  @override String get containerTrackingMilestoneNotSet => 'لم يحدد بعد';
+  @override String get containerTrackingSetNowBtn => 'تسجيل الآن';
+  @override String get containerTrackingStepVesselDeparture => 'إبحار السفينة من ميناء الشحن';
+  @override String get containerTrackingStepDischarge => 'تفريغ الحاوية برصيف الميناء';
+  @override String get containerTrackingStepCustomsRelease => 'الإفراج الجمركي وموافقة الخروج';
+  @override String get containerTrackingStepGateOut => 'خروج الحاوية تحت التحفظ للمصنع';
+  @override String get containerTrackingStepEmptyReturn => 'إعادة الحاوية الفارغة لساحة التوكيل';
+  @override String get containerTrackingTimelineMilestonesTitle => 'المحطات الزمنية للحاوية';
+  @override String get containerTrackingVesselShipped => 'تم شحن الحاوية بنجاح';
+  @override String get containerTrackingVgmWeightLabel => 'الوزن القائم المعتمد';
+
+  // ==========================================
+  // Screen 56: Deposits Recovery & Guarantee Releases (DepositsRecoveryScreen)
+  // ==========================================
+  @override String get depositsRecoveryTitle => 'استرداد تأمينات الحاويات وفك الضمانات';
+  @override String get depositsRecoverySubtitle => 'سجل تأمينات التوكيلات الملاحية والأمانات الجمركية وخطابات الضمان البنكية';
+  @override String get depositsRecoveryNewDepositBtn => 'تسجيل تأمين أو ضمان';
+  @override String get depositsRecoveryToolbarTitle => 'تأمينات الحاويات والضمانات';
+  @override String get depositsRecoveryTabAll => 'الجدول الشامل للضمانات والتأمينات';
+  @override String get depositsRecoveryTabCarriers => 'تأمينات حاويات التوكيلات الملاحية';
+  @override String get depositsRecoveryTabBankLg => 'خطابات الضمان البنكية وأمانات الجمارك';
+  @override String get depositsRecoveryMetricTotal => 'إجمالي قيود التأمينات';
+  @override String get depositsRecoveryMetricPendingRecovery => 'مبالغ قيد الاسترداد والمطالبة';
+  @override String get depositsRecoveryMetricRecovered => 'إجمالي المبالغ المستردة';
+  @override String get depositsRecoveryMetricDeductions => 'استقطاعات غسيل وأضرار الحاويات';
+  @override String get depositsRecoveryMetricActiveBankLg => 'خطابات الضمان البنكية السارية';
+  @override String get depositsRecoveryColCode => 'كود التأمين';
+  @override String get depositsRecoveryColBeneficiary => 'الجهة المستفيدة';
+  @override String get depositsRecoveryColAmount => 'المبلغ بالجنيه';
+  @override String get depositsRecoveryColContainerOrLg => 'الحاوية أو رقم الضمان';
+  @override String get depositsRecoveryColEir => 'إيصال الفارغ';
+  @override String get depositsRecoveryColRefunded => 'المسترد فعلياً';
+  @override String get depositsRecoveryColDeductions => 'الاستقطاعات';
+  @override String get depositsRecoveryColStatus => 'حالة الاسترداد';
+  @override String get depositsRecoveryEmptyMasterTable => 'لا توجد قيود تأمينات أو خطابات ضمان مسجلة';
+  @override String get depositsRecoveryEirPending => 'معلق';
+  @override String get depositsRecoveryCreateDialogTitle => 'تسجيل قيد تأمين أو خطاب ضمان جديد';
+  @override String get depositsRecoveryCreateDialogSubtitle => 'إثبات سداد التأمين أو فتح خطاب الضمان لربطه بدورة الاسترداد';
+  @override String get depositsRecoveryTypeLabel => 'نوع التأمين أو الضمان';
+  @override String get depositsRecoveryTypeShippingLineContainer => 'تأمين حاويات توكيل ملاحي';
+  @override String get depositsRecoveryTypeCustomsDutySecurity => 'أمانة جمركية مؤقتة';
+  @override String get depositsRecoveryTypeBankLg => 'خطاب ضمان بنكي جمركي';
+  @override String get depositsRecoveryTypePortAuthoritySecurity => 'تأمين هيئة الميناء';
+  @override String get depositsRecoveryBeneficiaryNameLabel => 'اسم الجهة المستفيدة';
+  @override String get depositsRecoveryDepositAmountLabel => 'مبلغ التأمين بالجنيه';
+  @override String get depositsRecoveryContainerNumberOptional => 'رقم الحاوية (إن وجد)';
+  @override String get depositsRecoveryBankLgNumberLabel => 'رقم خطاب الضمان البنكي';
+  @override String get depositsRecoveryIssuingBankLabel => 'البنك المصدر للخطاب';
+  @override String get depositsRecoveryBankLgExpiryLabel => 'تاريخ انتهاء صلاحية خطاب الضمان';
+  @override String get depositsRecoveryPaidDateLabel => 'تاريخ السداد أو فتح الضمان';
+  @override String get depositsRecoverySaveDepositBtn => 'حفظ وقيد التأمين';
+  @override String get depositsRecoveryCarrierEmpty => 'لا توجد تأمينات حاويات مسجلة للتوكيلات الملاحية';
+  @override String get depositsRecoveryLinkEirDialogTitle => 'ربط إيصال استرجاع الحاوية الفارغة';
+  @override String get depositsRecoveryCarrierLineLabel => 'الخط الملاحي:';
+  @override String get depositsRecoveryEirNumberLabel => 'رقم إيصال تبادل المعدات';
+  @override String get depositsRecoveryEirReturnDateLabel => 'تاريخ إعادة الحاوية الفارغة للمستودع';
+  @override String get depositsRecoveryConditionNotesLabel => 'حالة الحاوية وملاحظات المعاينة';
+  @override String get depositsRecoveryConfirmLinkEirBtn => 'تأكيد وربط الإيصال';
+  @override String get depositsRecoveryLinkEirBtn => 'ربط إيصال الفارغ';
+  @override String get depositsRecoverySettleRefundBtn => 'تسوية الاسترداد';
+  @override String get depositsRecoverySettleDialogTitle => 'تسوية استرداد تأمين الحاوية';
+  @override String depositsRecoveryOriginalDepositAmt(String amount, String currency) => 'قيمة التأمين الأصلية: $amount $currency';
+  @override String get depositsRecoveryRefundedAmtLabel => 'المبلغ المسترد فعلياً';
+  @override String get depositsRecoveryDeductionAmtLabel => 'مبلغ الاستقطاع';
+  @override String get depositsRecoveryRefundDateLabel => 'تاريخ الاسترداد';
+  @override String get depositsRecoveryTransferRefLabel => 'رقم التحويل البنكي أو إشعار الإيداع';
+  @override String get depositsRecoveryDeductionReasonLabel => 'سبب الاستقطاع إن وجد';
+  @override String get depositsRecoveryConfirmSettlementBtn => 'اعتماد التسوية المالية';
+  @override String get depositsRecoveryStatusRefunded => 'تم الاسترداد';
+  @override String get depositsRecoveryStatusSubmitted => 'مرفوع للتوكيل';
+  @override String get depositsRecoveryStatusPending => 'قيد المتابعة';
+  @override String get depositsRecoveryDepositAmtLabel => 'مبلغ التأمين:';
+  @override String get depositsRecoveryContainerLabel => 'الحاوية:';
+  @override String get depositsRecoveryEirLabel => 'إيصال الفارغ:';
+  @override String get depositsRecoveryEirNotRecorded => 'لم يسجل بعد';
+  @override String get depositsRecoveryReturnDateLabel => 'تاريخ الإعادة:';
+  @override String get depositsRecoveryBankLgEmpty => 'لا توجد خطابات ضمان بنكية أو أمانات جمركية مسجلة';
+  @override String get depositsRecoveryReleaseDialogTitle => 'تسجيل فك وإلغاء خطاب الضمان البنكي';
+  @override String get depositsRecoveryLgNumberPrefix => 'رقم خطاب الضمان:';
+  @override String get depositsRecoveryReleaseLetterRefLabel => 'رقم وتاريخ خطاب الإفراج الصادر من الجمارك للبنك';
+  @override String get depositsRecoveryOriginalReturnDateLabel => 'تاريخ رد أصل الخطاب للبنك وتأكيد الفك';
+  @override String get depositsRecoveryReleaseNotesLabel => 'ملاحظات تسليم مخالصة الجمارك';
+  @override String get depositsRecoveryConfirmReleaseBtn => 'تأكيد فك الضمان';
+  @override String get depositsRecoveryReleaseLgBtn => 'تسجيل فك الضمان';
+  @override String get depositsRecoveryStatusLgReleased => 'تم فك الضمان';
+  @override String get depositsRecoveryStatusLgActive => 'ساري ومفتوح';
+  @override String get depositsRecoveryGuaranteeAmtLabel => 'قيمة الضمان:';
+  @override String get depositsRecoveryIssuingBankCol => 'البنك المصدر:';
+  @override String get depositsRecoveryExpiryDateCol => 'تاريخ الانتهاء:';
+  @override String get depositsRecoveryReleaseDateCol => 'تاريخ الفك:';
+  @override String get usdCurrency => 'دولار';
+
+  // CBE Exchange Rate Sync & Excel Import
+  @override String get syncCbeRatesBtn => 'تحديث من البنك المركزي';
+  @override String get importCbeExcelBtn => 'رفع إكسل البنك المركزي';
+  @override String cbeSyncSuccess(int count, String date) => 'تم تحديث $count عملة بسعر البيع من البنك المركزي (تاريخ $date)';
+  @override String cbeExcelImportSuccess(int count, String date) => 'تم استيراد $count سعر بيع من ملف البنك المركزي (تاريخ $date)';
+  @override String get cbeSyncNoMatchedCurrencies => 'لم يتم العثور على عملات نشطة مطابقة لتحديثها';
+  @override String get cbeRateSellBasisNote => 'يتم تثبيت سعر البيع المعلن من البنك المركزي للسعر التجاري والجمركي معاً';
+  @override String get lockCustomsToSellRateLabel => 'تثبيت السعر الجمركي على سعر البيع';
+  @override String get sellRateInputLabel => 'سعر البيع بالبنك (ج.م)';
+  @override String cbeSyncFailed(String error) => 'تعذر التحديث من البنك المركزي: $error';
+  @override String cbeExcelImportFailed(String error) => 'فشل استيراد ملف البنك المركزي: $error';
 }
+
 
 
 

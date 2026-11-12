@@ -1,6 +1,7 @@
+from datetime import date
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from sqlalchemy.orm import Session
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 from database.database import get_db
 from utils.export_import_helper import MasterDataExportImportHelper
 from modules.currencies.schemas import (
+    CbeSyncResponse,
     CurrencyCreate,
     CurrencyResponse,
     CurrencyUpdate,
@@ -17,6 +19,7 @@ from modules.currencies.schemas import (
     CurrencyConversionResponse,
     ExchangeGainLossRequest,
     ExchangeGainLossResponse,
+    HistoricalRateResponse,
 )
 from modules.currencies.service import CurrencyService
 
@@ -53,6 +56,18 @@ def calculate_exchange_gain_loss(
         settlement_date=payload.settlement_date,
     )
 
+
+
+@router.get("/rate", response_model=HistoricalRateResponse, summary="Get historical customs or commercial FX rate as of a specific date")
+def get_historical_exchange_rate(
+    code: str = Query(..., description="Currency ISO code e.g. USD, EUR, GBP"),
+    as_of_date: Optional[date] = Query(None, description="Date for historical rate lookup; defaults to today"),
+    rate_type: str = Query("customs", pattern="^(customs|commercial)$", description="'customs' or 'commercial'"),
+    db: Session = Depends(get_db),
+):
+    from datetime import date as dt_date
+    service = CurrencyService(db)
+    return service.get_rate_as_of(code=code, as_of_date=as_of_date, rate_type=rate_type)
 
 @router.get("", response_model=List[CurrencyResponse])
 def get_all_currencies(
@@ -201,3 +216,43 @@ def add_exchange_rate(
 ):
     service = CurrencyService(db)
     return service.add_exchange_rate(data)
+
+
+@router.post(
+    "/sync-cbe",
+    response_model=CbeSyncResponse,
+    summary="Auto-sync official Sell exchange rates from Central Bank of Egypt (CBE)",
+    dependencies=[Depends(require_permission("master_data.edit"))],
+)
+def sync_rates_from_cbe(
+    create_missing: bool = Query(False, description="Create active currency master rows if missing"),
+    db: Session = Depends(get_db),
+):
+    service = CurrencyService(db)
+    return service.sync_from_cbe(create_missing=create_missing)
+
+
+@router.post(
+    "/import-cbe-excel",
+    response_model=CbeSyncResponse,
+    summary="Import official CBE Sell exchange rates from an exported CBE Excel/HTML/CSV file",
+    dependencies=[Depends(require_permission("master_data.edit"))],
+)
+async def import_rates_from_cbe_excel(
+    file: UploadFile = File(...),
+    create_missing: bool = Query(False, description="Create active currency master rows if missing"),
+    db: Session = Depends(get_db),
+):
+    max_bytes = 10 * 1024 * 1024
+    file_bytes = await file.read(max_bytes + 1)
+    if len(file_bytes) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="حجم الملف يتجاوز الحد الأقصى المسموح به (10 ميجابايت).",
+        )
+    service = CurrencyService(db)
+    return service.import_cbe_excel(
+        file_bytes=file_bytes,
+        filename=file.filename or "",
+        create_missing=create_missing,
+    )

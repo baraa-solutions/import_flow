@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/localization/app_localizations.dart';
+import '../../../core/widgets/widgets.dart';
 
-void showGOEICVerificationDialog(BuildContext context, WidgetRef ref, {
+void showGOEICVerificationDialog(
+  BuildContext context,
+  WidgetRef ref, {
   required int supplierId,
   required String supplierName,
 }) {
@@ -37,8 +41,8 @@ class _GOEICVerificationDialogState extends ConsumerState<GOEICVerificationDialo
   final _coiNumberController = TextEditingController();
   bool _hasCoi = false;
   bool _isChecking = false;
-  String? _error;
   Map<String, dynamic>? _result;
+  String? _error;
 
   @override
   void dispose() {
@@ -51,26 +55,31 @@ class _GOEICVerificationDialogState extends ConsumerState<GOEICVerificationDialo
   Future<void> _checkCompliance() async {
     final hsCode = _hsCodeController.text.trim();
     if (hsCode.isEmpty) {
-      setState(() => _error = context.l10n.goeicHsCodeFieldLabel);
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(context, context.l10n.hsCodeRequiredError, severity: AppSeverity.warning),
+      );
       return;
     }
 
     setState(() {
       _isChecking = true;
       _error = null;
+      _result = null;
     });
 
     try {
       final dio = ref.read(dioProvider);
-      final payload = {
-        'supplier_id': widget.supplierId,
-        'hs_code': _hsCodeController.text.trim(),
-        'has_coi_certificate': _hasCoi,
-        if (_hasCoi) 'coi_agency': _coiAgencyController.text.trim(),
-        if (_hasCoi) 'coi_number': _coiNumberController.text.trim(),
-      };
+      final res = await dio.post(
+        '/goeic/verify-compliance',
+        data: {
+          'supplier_id': widget.supplierId,
+          'hs_code': hsCode,
+          'has_coi_certificate': _hasCoi,
+          'coi_inspection_agency': _hasCoi ? _coiAgencyController.text.trim() : null,
+          'coi_certificate_number': _hasCoi ? _coiNumberController.text.trim() : null,
+        },
+      );
 
-      final res = await dio.post('/integrations/goeic/verify-compliance', data: payload);
       if (mounted) {
         setState(() {
           _result = res.data is Map<String, dynamic> ? res.data : null;
@@ -90,157 +99,148 @@ class _GOEICVerificationDialogState extends ConsumerState<GOEICVerificationDialo
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: SelectionArea(
         child: Container(
-        width: 780,
-        padding: const EdgeInsets.all(24),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Header
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppTheme.emerald.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.verified_user_outlined, color: AppTheme.emerald, size: 28),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.goeicHubDialogTitle,
-                          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
-                        ),
-                        Text(
-                          '${l10n.supplierCompanyNameLabel}: ${widget.supplierName}',
-                          style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-
-              // Inputs Form
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.grey.shade300),
-                ),
-                child: Column(
+          width: 760,
+          padding: const EdgeInsetsDirectional.all(24),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: TextFormField(
-                            controller: _hsCodeController,
-                            textDirection: TextDirection.ltr,
-                            decoration: InputDecoration(
-                              labelText: l10n.goeicHsCodeFieldLabel,
-                              border: const OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Checkbox(
-                              value: _hasCoi,
-                              onChanged: (val) => setState(() => _hasCoi = val ?? false),
-                            ),
-                            Text(l10n.goeicCoiCertificateCheckbox, style: const TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton.icon(
-                          onPressed: _isChecking ? null : _checkCompliance,
-                          icon: _isChecking
-                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : const Icon(Icons.search, size: 18),
-                          label: Text(l10n.goeicCheckComplianceBtn),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.cobalt,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                          ),
-                        ),
-                      ],
+                    Container(
+                      padding: const EdgeInsetsDirectional.all(10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.emerald.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.verified_user_outlined, color: AppTheme.emerald, size: 28),
                     ),
-                    if (_hasCoi) ...[
-                      const SizedBox(height: 12),
-                      Row(
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _coiAgencyController,
-                              decoration: InputDecoration(
-                                labelText: l10n.goeicInspectionAgencyFieldLabel,
-                                border: const OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
+                          Text(
+                            l10n.goeicHubDialogTitle,
+                            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _coiNumberController,
-                              decoration: InputDecoration(
-                                labelText: l10n.goeicCoiNumberFieldLabel,
-                                border: const OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
+                          Text(
+                            '${l10n.supplierCompanyNameLabel}: ${widget.supplierName}',
+                            style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                           ),
                         ],
                       ),
-                    ],
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 20),
+                const SizedBox(height: 18),
 
-              // Results
-              if (_isChecking)
-                const SizedBox(height: 150, child: Center(child: CircularProgressIndicator()))
-              else if (_error != null)
+                // Inputs Form
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsetsDirectional.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.crimson),
+                    color: AppTheme.cloudWhite,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.border),
                   ),
-                  child: Text('خطأ في الفحص: $_error', style: const TextStyle(color: AppTheme.crimson)),
-                )
-              else if (_result != null)
-                _buildVerdictCard(context, _result!),
-            ],
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: CustomTextField(
+                              controller: _hsCodeController,
+                              textDirection: TextDirection.ltr,
+                              label: l10n.goeicHsCodeFieldLabel,
+                              icon: Icons.tag,
+                              hint: 'e.g. 841510',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Checkbox(
+                                value: _hasCoi,
+                                activeColor: AppTheme.cobalt,
+                                onChanged: (val) => setState(() => _hasCoi = val ?? false),
+                              ),
+                              Text(l10n.goeicCoiCertificateCheckbox, style: const TextStyle(fontSize: 13)),
+                            ],
+                          ),
+                          const SizedBox(width: 12),
+                          AppButton(
+                            label: l10n.goeicCheckComplianceBtn,
+                            icon: Icons.search,
+                            variant: AppButtonVariant.primary,
+                            isLoading: _isChecking,
+                            onPressed: _isChecking ? null : _checkCompliance,
+                          ),
+                        ],
+                      ),
+                      if (_hasCoi) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CustomTextField(
+                                controller: _coiAgencyController,
+                                label: l10n.goeicInspectionAgencyFieldLabel,
+                                icon: Icons.business,
+                                hint: 'e.g. SGS / TUV',
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: CustomTextField(
+                                controller: _coiNumberController,
+                                label: l10n.goeicCoiNumberFieldLabel,
+                                icon: Icons.confirmation_number_outlined,
+                                hint: 'e.g. COI-EG-998822',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Results
+                if (_isChecking)
+                  const SizedBox(height: 150, child: Center(child: AppLoadingState()))
+                else if (_error != null)
+                  Container(
+                    padding: const EdgeInsetsDirectional.all(14),
+                    decoration: BoxDecoration(
+                      color: AppTheme.crimson.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.crimson),
+                    ),
+                    child: Text('خطأ في الفحص: $_error', style: const TextStyle(color: AppTheme.crimson)),
+                  )
+                else if (_result != null)
+                  _buildVerdictCard(context, _result!),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildVerdictCard(BuildContext context, Map<String, dynamic> res) {
     final l10n = context.l10n;
@@ -270,7 +270,7 @@ class _GOEICVerificationDialogState extends ConsumerState<GOEICVerificationDialo
     }
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsetsDirectional.all(18),
       decoration: BoxDecoration(
         color: verdictColor.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(12),
@@ -295,21 +295,25 @@ class _GOEICVerificationDialogState extends ConsumerState<GOEICVerificationDialo
           Row(
             children: [
               Expanded(
-                child: Text('${l10n.goeicSubjectToDecree43} ${isDecree43 ? l10n.goeicDecree43MandatoryYes : l10n.goeicDecree43MandatoryNo}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                child: Text(
+                  '${l10n.goeicSubjectToDecree43} ${isDecree43 ? l10n.goeicDecree43MandatoryYes : l10n.goeicDecree43MandatoryNo}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                ),
               ),
               Expanded(
-                child: Text('${l10n.goeicFactoryRegistrationStatus} ${isRegistered ? "${l10n.goeicFactoryRegisteredYes} ($regNo)" : l10n.goeicFactoryRegisteredNo}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                child: Text(
+                  '${l10n.goeicFactoryRegistrationStatus} ${isRegistered ? "${l10n.goeicFactoryRegisteredYes} ($regNo)" : l10n.goeicFactoryRegisteredNo}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                ),
               ),
             ],
           ),
           if (warning != null) ...[
             const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsetsDirectional.all(12),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppTheme.cloudWhite,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: verdictColor.withValues(alpha: 0.4)),
               ),
@@ -317,8 +321,10 @@ class _GOEICVerificationDialogState extends ConsumerState<GOEICVerificationDialo
             ),
           ],
           const SizedBox(height: 12),
-          Text('\${l10n.goeicRecommendedActionLabel} $action',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.grey.shade900)),
+          Text(
+            '${l10n.goeicRecommendedActionLabel} $action',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
+          ),
         ],
       ),
     );

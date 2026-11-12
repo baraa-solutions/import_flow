@@ -352,6 +352,26 @@ void main() {
       expect(latinPattern.hasMatch(ar.currenciesTsvHeaderCustomsRate), isFalse);
       expect(latinPattern.hasMatch(ar.currenciesTsvHeaderStatus), isFalse);
       expect(latinPattern.hasMatch(ar.currenciesTsvHeaderDecimals), isFalse);
+
+      // CBE Sync & Excel Import Arabic purity + non-empty checks
+      expect(ar.syncCbeRatesBtn.isNotEmpty, isTrue);
+      expect(en.syncCbeRatesBtn.isNotEmpty, isTrue);
+      expect(latinPattern.hasMatch(ar.syncCbeRatesBtn), isFalse);
+      expect(ar.importCbeExcelBtn.isNotEmpty, isTrue);
+      expect(en.importCbeExcelBtn.isNotEmpty, isTrue);
+      expect(latinPattern.hasMatch(ar.importCbeExcelBtn), isFalse);
+      expect(ar.cbeSyncSuccess(3, '2026-11-11').contains('3'), isTrue);
+      expect(en.cbeSyncSuccess(3, '2026-11-11').contains('3'), isTrue);
+      expect(latinPattern.hasMatch(ar.cbeSyncSuccess(3, '2026-11-11')), isFalse);
+      expect(ar.cbeExcelImportSuccess(2, '2026-03-12').contains('2'), isTrue);
+      expect(en.cbeExcelImportSuccess(2, '2026-03-12').contains('2'), isTrue);
+      expect(latinPattern.hasMatch(ar.cbeExcelImportSuccess(2, '2026-03-12')), isFalse);
+      expect(latinPattern.hasMatch(ar.cbeSyncNoMatchedCurrencies), isFalse);
+      expect(latinPattern.hasMatch(ar.cbeRateSellBasisNote), isFalse);
+      expect(latinPattern.hasMatch(ar.lockCustomsToSellRateLabel), isFalse);
+      expect(latinPattern.hasMatch(ar.sellRateInputLabel), isFalse);
+      expect(latinPattern.hasMatch(ar.cbeSyncFailed('خطأ')), isFalse);
+      expect(latinPattern.hasMatch(ar.cbeExcelImportFailed('خطأ')), isFalse);
     });
   });
 }

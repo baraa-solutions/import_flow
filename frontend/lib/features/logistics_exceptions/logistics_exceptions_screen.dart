@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_status_badge.dart';
 import '../../core/widgets/back_to_dashboard_button.dart';
@@ -38,6 +39,7 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
   }
 
   void _openResolveDialog(BuildContext context, LogisticsExceptionModel exception) {
+    final l10n = context.l10n;
     final strategyController = TextEditingController();
     showDialog(
       context: context,
@@ -52,23 +54,23 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('إغلاق وحل الاستثناء التشغيلي', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text(l10n.logisticsExceptionsResolveDialogTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
-                  Text('الاستثناء: ${exception.titleAr}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                  Text('${l10n.logisticsExceptionsExceptionLabel} ${exception.titleAr}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                   const Divider(height: 20),
                   TextField(
                     controller: strategyController,
                     maxLines: 3,
-                    decoration: const InputDecoration(labelText: 'خطة وإجراءات الحل المطبقة لإغلاق الحدث'),
+                    decoration: InputDecoration(labelText: l10n.logisticsExceptionsResolutionPlanLabel),
                   ),
                   const SizedBox(height: 20),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      AppButton(label: 'إلغاء', variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
+                      AppButton(label: l10n.cancel, variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
                       const SizedBox(width: 8),
                       AppButton(
-                        label: 'اعتماد الحل وإعادة المؤشرات',
+                        label: l10n.logisticsExceptionsConfirmResolutionBtn,
                         variant: AppButtonVariant.primary,
                         onPressed: () async {
                           if (strategyController.text.trim().isEmpty) return;
@@ -90,35 +92,36 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
     );
   }
 
-  List<MetricCardData> _buildMetricCards(ExceptionMetricsModel m) {
+  List<MetricCardData> _buildMetricCards(BuildContext context, ExceptionMetricsModel m) {
+    final l10n = context.l10n;
     return [
       MetricCardData(
-        title: 'إجمالي الاستثناءات',
+        title: l10n.logisticsExceptionsMetricTotal,
         value: '${m.totalExceptions}',
         icon: Icons.alt_route_rounded,
         color: AppTheme.cobalt,
       ),
       MetricCardData(
-        title: 'استثناءات حرجة قيد المتابعة',
+        title: l10n.logisticsExceptionsMetricCritical,
         value: '${m.criticalExceptions}',
         icon: Icons.report_problem_rounded,
         color: AppTheme.crimson,
       ),
       MetricCardData(
-        title: 'شحنات متأثرة بالقيد الجمركي',
+        title: l10n.logisticsExceptionsMetricAcidImpacted,
         value: '${m.acidImpactedCount}',
         icon: Icons.calendar_month_rounded,
         color: AppTheme.orange,
       ),
       MetricCardData(
-        title: 'مؤشرات تأخير معلقة',
+        title: l10n.logisticsExceptionsMetricKpiSuspended,
         value: '${m.kpiSuspendedCount}',
         icon: Icons.pause_circle_filled_rounded,
         color: AppTheme.orange,
       ),
       MetricCardData(
-        title: 'إجمالي مبالغ النزاع الجمركي',
-        value: '${m.totalDisputeAmountEgp.toStringAsFixed(0)} ج.م',
+        title: l10n.logisticsExceptionsMetricTotalDispute,
+        value: '${m.totalDisputeAmountEgp.toStringAsFixed(0)} ${l10n.egpCurrency}',
         icon: Icons.monetization_on_rounded,
         color: AppTheme.emerald,
       ),
@@ -127,6 +130,7 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final exceptionsAsync = ref.watch(logisticsExceptionsProvider);
     final metricsAsync = ref.watch(exceptionMetricsProvider);
     final metrics = metricsAsync.value ?? ExceptionMetricsModel.empty;
@@ -135,12 +139,12 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
       child: Scaffold(
         backgroundColor: AppTheme.surfaceAlt,
         appBar: PageHeader(
-          title: 'إدارة الاستثناءات والاضطرابات اللوجستية',
-          subtitle: 'تتبع أحداث الشحن الطارئة ومواءمة الصلاحيات وتعليق مؤشرات التأخير',
+          title: l10n.logisticsExceptionsTitle,
+          subtitle: l10n.logisticsExceptionsSubtitle,
           icon: Icons.alt_route_rounded,
           actions: [
             AppButton(
-              label: 'تحديث',
+              label: l10n.refresh,
               icon: Icons.refresh,
               variant: AppButtonVariant.ghost,
               onPressed: () {
@@ -150,7 +154,7 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
             ),
             const SizedBox(width: 8),
             AppButton(
-              label: 'تسجيل استثناء جديد',
+              label: l10n.logisticsExceptionsNewBtn,
               icon: Icons.add_alert_rounded,
               variant: AppButtonVariant.primary,
               onPressed: () => showDialog(
@@ -167,7 +171,7 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-              child: MetricCardStrip(metrics: _buildMetricCards(metrics)),
+              child: MetricCardStrip(metrics: _buildMetricCards(context, metrics)),
             ),
             Container(
               color: AppTheme.surface,
@@ -175,23 +179,23 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
                 controller: _tabController,
                 labelColor: AppTheme.cobalt,
                 indicatorColor: AppTheme.cobalt,
-                tabs: const [
-                  Tab(icon: Icon(Icons.list_alt), text: 'سجل الاستثناءات النشطة'),
-                  Tab(icon: Icon(Icons.security), text: 'مواءمة صلاحية القيد الجمركي المبدئي'),
-                  Tab(icon: Icon(Icons.gavel), text: 'نزاعات التثمين والاستئناف الجمركي'),
+                tabs: [
+                  Tab(icon: const Icon(Icons.list_alt), text: l10n.logisticsExceptionsTabActive),
+                  Tab(icon: const Icon(Icons.security), text: l10n.logisticsExceptionsTabAcid),
+                  Tab(icon: const Icon(Icons.gavel), text: l10n.logisticsExceptionsTabValuation),
                 ],
               ),
             ),
             Expanded(
               child: exceptionsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('حدث خطأ في جلب الاستثناءات: $e')),
+                error: (e, _) => Center(child: Text(l10n.logisticsExceptionsSaveError(e))),
                 data: (items) => TabBarView(
                   controller: _tabController,
                   children: [
-                    _buildAllExceptionsList(items),
-                    _buildAcidResolversList(items.where((x) => x.acidNumber != null || x.delayImpactDays > 0).toList()),
-                    _buildValuationAppealsList(items.where((x) => x.exceptionType == 'VALUATION_DISPUTE' || (x.valuationDisputeAmount != null && x.valuationDisputeAmount! > 0)).toList()),
+                    _buildAllExceptionsList(context, items),
+                    _buildAcidResolversList(context, items.where((x) => x.acidNumber != null || x.delayImpactDays > 0).toList()),
+                    _buildValuationAppealsList(context, items.where((x) => x.exceptionType == 'VALUATION_DISPUTE' || (x.valuationDisputeAmount != null && x.valuationDisputeAmount! > 0)).toList()),
                   ],
                 ),
               ),
@@ -202,9 +206,10 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
     );
   }
 
-  Widget _buildAllExceptionsList(List<LogisticsExceptionModel> items) {
+  Widget _buildAllExceptionsList(BuildContext context, List<LogisticsExceptionModel> items) {
+    final l10n = context.l10n;
     if (items.isEmpty) {
-      return const Center(child: Text('لا توجد استثناءات أو اضطرابات تشغيلية مسجلة حالياً'));
+      return Center(child: Text(l10n.logisticsExceptionsEmptyActive));
     }
     return ListView.builder(
       padding: const EdgeInsets.all(16),
@@ -240,14 +245,14 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text(item.description ?? 'لا يوجد وصف تفصيلي', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                      Text(item.description ?? l10n.logisticsExceptionsNoDesc, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 12,
                         children: [
-                          Text('الأثر الزمني: +${item.delayImpactDays} يوم', style: const TextStyle(fontSize: 11, color: AppTheme.crimson)),
+                          Text(l10n.logisticsExceptionsTimeImpact(item.delayImpactDays), style: const TextStyle(fontSize: 11, color: AppTheme.crimson)),
                           if (item.delayKpiSuspended)
-                            const Text('مؤشرات التأخير: معلقة تلقائياً', style: TextStyle(fontSize: 11, color: AppTheme.orange, fontWeight: FontWeight.bold)),
+                            Text(l10n.logisticsExceptionsKpiSuspendedLabel, style: const TextStyle(fontSize: 11, color: AppTheme.orange, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ],
@@ -256,7 +261,7 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
                 if (item.status != 'RESOLVED' && item.status != 'CLOSED') ...[
                   const SizedBox(width: 12),
                   AppButton(
-                    label: 'حل وإغلاق',
+                    label: l10n.logisticsExceptionsResolveAndCloseBtn,
                     variant: AppButtonVariant.secondary,
                     onPressed: () => _openResolveDialog(ctx, item),
                   ),
@@ -269,9 +274,10 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
     );
   }
 
-  Widget _buildAcidResolversList(List<LogisticsExceptionModel> items) {
+  Widget _buildAcidResolversList(BuildContext context, List<LogisticsExceptionModel> items) {
+    final l10n = context.l10n;
     if (items.isEmpty) {
-      return const Center(child: Text('لا توجد شحنات تتطلب تمديد أو مواءمة القيد الجمركي المبدئي'));
+      return Center(child: Text(l10n.logisticsExceptionsEmptyAcid));
     }
     return ListView.builder(
       padding: const EdgeInsets.all(16),
@@ -280,9 +286,10 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
     );
   }
 
-  Widget _buildValuationAppealsList(List<LogisticsExceptionModel> items) {
+  Widget _buildValuationAppealsList(BuildContext context, List<LogisticsExceptionModel> items) {
+    final l10n = context.l10n;
     if (items.isEmpty) {
-      return const Center(child: Text('لا توجد نزاعات تثمين جمركي مسجلة'));
+      return Center(child: Text(l10n.logisticsExceptionsEmptyValuation));
     }
     return ListView.builder(
       padding: const EdgeInsets.all(16),

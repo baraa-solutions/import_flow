@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../multimodal_freight_provider.dart';
@@ -80,6 +81,8 @@ class _RoroBulkSpecsCardState extends State<RoroBulkSpecsCard> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -106,7 +109,7 @@ class _RoroBulkSpecsCardState extends State<RoroBulkSpecsCard> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        _isRoroMode ? 'مواصفات شحن السيارات والمعدات المدحرجة' : 'مواصفات شحن البضائع الصب',
+                        _isRoroMode ? l10n.multimodalRoroTitle : l10n.multimodalBulkTitle,
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.charcoal),
                       ),
                     ],
@@ -114,13 +117,13 @@ class _RoroBulkSpecsCardState extends State<RoroBulkSpecsCard> {
                   Row(
                     children: [
                       ChoiceChip(
-                        label: const Text('شحن مدحرج'),
+                        label: Text(l10n.multimodalChipRoro),
                         selected: _isRoroMode,
                         onSelected: (sel) => setState(() => _isRoroMode = true),
                       ),
                       const SizedBox(width: 8),
                       ChoiceChip(
-                        label: const Text('شحن صب'),
+                        label: Text(l10n.multimodalChipBulk),
                         selected: !_isRoroMode,
                         onSelected: (sel) => setState(() => _isRoroMode = false),
                       ),
@@ -137,8 +140,8 @@ class _RoroBulkSpecsCardState extends State<RoroBulkSpecsCard> {
                       flex: 2,
                       child: TextFormField(
                         controller: _roroVehicleTypeController,
-                        decoration: const InputDecoration(labelText: 'نوع المركبة أو الآلية (شاحنة، حافلة، معدة ثقيلة)'),
-                        validator: (v) => _isRoroMode && (v == null || v.trim().isEmpty) ? 'مطلوب' : null,
+                        decoration: InputDecoration(labelText: l10n.multimodalRoroVehicleTypeLabel),
+                        validator: (v) => _isRoroMode && (v == null || v.trim().isEmpty) ? l10n.multimodalFieldRequired : null,
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -146,11 +149,11 @@ class _RoroBulkSpecsCardState extends State<RoroBulkSpecsCard> {
                       child: TextFormField(
                         controller: _roroDimensionsController,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'أبعاد المركبة بالمتر المكعب (CBM)'),
+                        decoration: InputDecoration(labelText: l10n.multimodalRoroDimensionsLabel),
                         validator: (v) {
                           if (!_isRoroMode) return null;
                           final val = double.tryParse(v ?? '');
-                          if (val == null || val <= 0) return 'قيمة أكبر من صفر';
+                          if (val == null || val <= 0) return l10n.multimodalMustBeGreaterThanZero;
                           return null;
                         },
                       ),
@@ -164,8 +167,8 @@ class _RoroBulkSpecsCardState extends State<RoroBulkSpecsCard> {
                       flex: 2,
                       child: TextFormField(
                         controller: _bulkCargoTypeController,
-                        decoration: const InputDecoration(labelText: 'نوع البضاعة الصب (حبوب، فحم، حديد، كيماويات)'),
-                        validator: (v) => !_isRoroMode && (v == null || v.trim().isEmpty) ? 'مطلوب' : null,
+                        decoration: InputDecoration(labelText: l10n.multimodalBulkTypeLabel),
+                        validator: (v) => !_isRoroMode && (v == null || v.trim().isEmpty) ? l10n.multimodalFieldRequired : null,
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -173,11 +176,11 @@ class _RoroBulkSpecsCardState extends State<RoroBulkSpecsCard> {
                       child: TextFormField(
                         controller: _bulkTonnageController,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'إجمالي الحمولة بالأطنان المترية'),
+                        decoration: InputDecoration(labelText: l10n.multimodalBulkTonnageLabel),
                         validator: (v) {
                           if (_isRoroMode) return null;
                           final val = double.tryParse(v ?? '');
-                          if (val == null || val <= 0) return 'قيمة أكبر من صفر';
+                          if (val == null || val <= 0) return l10n.multimodalMustBeGreaterThanZero;
                           return null;
                         },
                       ),
@@ -190,14 +193,14 @@ class _RoroBulkSpecsCardState extends State<RoroBulkSpecsCard> {
               TextFormField(
                 controller: _notesController,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'تعليمات التخزين، الرفع، والمناولة الخاصة'),
+                decoration: InputDecoration(labelText: l10n.multimodalHandlingNotesLabel),
               ),
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   AppButton(
-                    label: _isRoroMode ? 'حفظ مواصفات الشحن المدحرج' : 'حفظ مواصفات الشحن الصب',
+                    label: _isRoroMode ? l10n.multimodalRoroSaveBtn : l10n.multimodalBulkSaveBtn,
                     icon: Icons.check,
                     variant: AppButtonVariant.primary,
                     onPressed: _handleSubmit,

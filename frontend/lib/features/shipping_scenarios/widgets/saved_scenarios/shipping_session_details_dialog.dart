@@ -15,6 +15,7 @@ class ShippingSessionDetailsDialog {
     BuildContext context,
     ShippingEvaluationModel sess, [
     List<ImportFileModel>? importFiles,
+    void Function(ShippingEvaluationModel sess)? onEdit,
   ]) {
     final l = context.l10n;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
@@ -116,10 +117,22 @@ class ShippingSessionDetailsDialog {
             ),
           ),
           actions: [
+            if (onEdit != null)
+              AppButton(
+                label: l.edit,
+                icon: Icons.edit_note_rounded,
+                variant: AppButtonVariant.primary,
+                size: AppButtonSize.small,
+                onPressed: () {
+                  Navigator.pop(dialogCtx);
+                  onEdit(sess);
+                },
+              ),
             AppButton(
               label: l.exportExcel,
               icon: Icons.file_download_outlined,
               variant: AppButtonVariant.success,
+              size: AppButtonSize.small,
               onPressed: () => ShippingScenarioExporter.exportScenarioCsv(context, sess, importFiles),
             ),
             AppButton(

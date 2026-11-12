@@ -12,8 +12,17 @@ import '../../smart_tasks/providers/smart_tasks_provider.dart';
 import '../providers/operational_dashboard_provider.dart';
 import 'dashboard_card_drilldown_dialog.dart';
 import 'operational_kpi_card.dart';
+import 'operational_sla_kpi_badge.dart';
 
-/// Responsive KPI Cards section with full drill-down modal integrations.
+export 'operational_sla_kpi_badge.dart';
+
+/// Compact Horizontal KPI Metric Strip with drill-down modal integrations.
+///
+/// Follows Type B Master Data & Dashboard layout taxonomy:
+/// - Single horizontal scrolling metric strip (NEVER a 2x2 or 2x4 grid)
+/// - Height: 78px per card
+/// - Pure single-locale BiDi isolation for metrics
+/// - Zero hardcoded raw color tokens
 class OperationalKpiBarSection extends ConsumerWidget {
   final dynamic data;
   final DisplayDensityMode density;
@@ -56,300 +65,92 @@ class OperationalKpiBarSection extends ConsumerWidget {
       );
     }
 
-    final todaysTasksRecords = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.todaysTasks,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
+    List<DrillDownItem> getRecords(DashboardCardType type) {
+      return DashboardDrillDownHelper.getRecords(
+        type: type,
+        shipments: shipments,
+        tasks: tasks,
+        isArabic: isArabic,
+        l: l,
+        onFocusShipment: onFocusShipment,
+        onCompleteTask: onCompleteTask,
+        onDailyUpdate: onDailyUpdate,
+      );
+    }
 
-    final pendingTasksRecords = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.pendingTasks,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
-
-    final upcomingShipmentsRecords = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.upcomingShipments,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
-
-    final arrivingThisWeekRecords = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.arrivingThisWeek,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
-
-    final etaChangesRecords = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.etaChanges,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
-
-    final waitingForPaymentRecords = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.waitingForPayment,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
-
-    final waitingForForm4Records = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.waitingForForm4,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
-
-    final pendingRequirementsRecords = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.pendingRequirements,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
-
-    final highPriorityAlertsRecords = DashboardDrillDownHelper.getRecords(
-      type: DashboardCardType.highPriorityAlerts,
-      shipments: shipments,
-      tasks: tasks,
-      isArabic: isArabic,
-      l: l,
-      onFocusShipment: onFocusShipment,
-      onCompleteTask: onCompleteTask,
-      onDailyUpdate: onDailyUpdate,
-    );
+    final todaysTasks = getRecords(DashboardCardType.todaysTasks);
+    final pendingTasks = getRecords(DashboardCardType.pendingTasks);
+    final upcomingShipments = getRecords(DashboardCardType.upcomingShipments);
+    final arrivingThisWeek = getRecords(DashboardCardType.arrivingThisWeek);
+    final etaChanges = getRecords(DashboardCardType.etaChanges);
+    final waitingForPayment = getRecords(DashboardCardType.waitingForPayment);
+    final waitingForForm4 = getRecords(DashboardCardType.waitingForForm4);
+    final pendingRequirements = getRecords(DashboardCardType.pendingRequirements);
+    final highPriorityAlerts = getRecords(DashboardCardType.highPriorityAlerts);
 
     return SelectionArea(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final screenWidth = constraints.maxWidth;
-          final double cardWidth;
-          if (screenWidth < 480) {
-            cardWidth = screenWidth; // 1 column on mobile (<480px)
-          } else if (screenWidth < 768) {
-            cardWidth = (screenWidth - 12) / 2; // 2 columns on large phone / small tablet
-          } else if (screenWidth < 1050) {
-            cardWidth = (screenWidth - 24) / 3; // 3 columns on tablet
-          } else if (screenWidth < 1350) {
-            cardWidth = (screenWidth - 36) / 4; // 4 columns on compact desktop
-          } else {
-            cardWidth = (screenWidth - 48) / 5; // 5 columns on wide desktop
-          }
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const OperationalSlaKpiBadge(),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildCard(context, l.kpiTodaysTasks, '\u200E${todaysTasks.length}\u200F ${l.tasksCountUnit}', l.kpiTodaysTasksSub, Icons.today, AppTheme.cobalt, todaysTasks, l, isArabic),
+                const SizedBox(width: 10),
+                _buildCard(context, l.kpiPendingTasks, '\u200E${pendingTasks.length}\u200F ${l.tasksCountUnit}', l.kpiPendingTasksSub, Icons.pending_actions, AppTheme.orange, pendingTasks, l, isArabic),
+                const SizedBox(width: 10),
+                _buildCard(context, l.kpiUpcomingShipments, '\u200E${upcomingShipments.length}\u200F ${l.shipmentCountUnit}', l.kpiUpcomingShipmentsSub, Icons.near_me, AppTheme.emerald, upcomingShipments, l, isArabic),
+                const SizedBox(width: 10),
+                _buildCard(context, l.kpiArrivingThisWeek, '\u200E${arrivingThisWeek.length}\u200F ${l.shipmentCountUnit}', l.kpiArrivingThisWeekSub, Icons.directions_boat, AppTheme.cobalt, arrivingThisWeek, l, isArabic),
+                const SizedBox(width: 10),
+                _buildCard(context, l.kpiEtaChanges, '\u200E${etaChanges.length}\u200F ${l.shipmentCountUnit}', l.kpiEtaChangesSub, Icons.edit_calendar, AppTheme.orange, etaChanges, l, isArabic),
+                const SizedBox(width: 10),
+                _buildCard(context, l.kpiWaitingPayment, '\u200E${waitingForPayment.length}\u200F', l.kpiWaitingPaymentSub, Icons.monetization_on, AppTheme.crimson, waitingForPayment, l, isArabic),
+                const SizedBox(width: 10),
+                _buildCard(context, l.kpiWaitingForm4, '\u200E${waitingForForm4.length}\u200F ${l.shipmentCountUnit}', l.kpiWaitingForm4Sub, Icons.account_balance, AppTheme.orange, waitingForForm4, l, isArabic),
+                const SizedBox(width: 10),
+                _buildCard(context, l.kpiPendingRequirements, '\u200E${pendingRequirements.length}\u200F ${l.shipmentCountUnit}', l.kpiPendingRequirementsSub, Icons.rule, AppTheme.crimson, pendingRequirements, l, isArabic),
+                const SizedBox(width: 10),
+                _buildCard(context, l.kpiHighPriorityAlerts, '\u200E${highPriorityAlerts.length}\u200F', l.kpiHighPriorityAlertsSub, Icons.warning_amber, AppTheme.crimson, highPriorityAlerts, l, isArabic),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-          return Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiTodaysTasks,
-                mainValue: '${todaysTasksRecords.length} ${l.tasksCountUnit}',
-                subtitle: l.kpiTodaysTasksSub,
-                icon: Icons.today,
-                color: AppTheme.wcagCobalt,
-                records: todaysTasksRecords,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiTodaysTasks,
-                  icon: Icons.today,
-                  themeColor: AppTheme.wcagCobalt,
-                  records: todaysTasksRecords,
-                  isArabic: isArabic,
-                ),
-              ),
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiPendingTasks,
-                mainValue: '${pendingTasksRecords.length} ${l.tasksCountUnit}',
-                subtitle: l.kpiPendingTasksSub,
-                icon: Icons.pending_actions,
-                color: AppTheme.wcagOrange,
-                records: pendingTasksRecords,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiPendingTasks,
-                  icon: Icons.pending_actions,
-                  themeColor: AppTheme.wcagOrange,
-                  records: pendingTasksRecords,
-                  isArabic: isArabic,
-                ),
-              ),
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiUpcomingShipments,
-                mainValue: '${upcomingShipmentsRecords.length} ${l.shipmentCountUnit}',
-                subtitle: l.kpiUpcomingShipmentsSub,
-                icon: Icons.near_me,
-                color: AppTheme.wcagEmerald,
-                records: upcomingShipmentsRecords,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiUpcomingShipments,
-                  icon: Icons.near_me,
-                  themeColor: AppTheme.wcagEmerald,
-                  records: upcomingShipmentsRecords,
-                  isArabic: isArabic,
-                ),
-              ),
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiArrivingThisWeek,
-                mainValue: '${arrivingThisWeekRecords.length} ${l.shipmentCountUnit}',
-                subtitle: l.kpiArrivingThisWeekSub,
-                icon: Icons.directions_boat,
-                color: AppTheme.wcagCobalt,
-                records: arrivingThisWeekRecords,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiArrivingThisWeek,
-                  icon: Icons.directions_boat,
-                  themeColor: AppTheme.wcagCobalt,
-                  records: arrivingThisWeekRecords,
-                  isArabic: isArabic,
-                ),
-              ),
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiEtaChanges,
-                mainValue: '${etaChangesRecords.length} ${l.shipmentCountUnit}',
-                subtitle: l.kpiEtaChangesSub,
-                icon: Icons.edit_calendar,
-                color: AppTheme.wcagOrange,
-                records: etaChangesRecords,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiEtaChanges,
-                  icon: Icons.edit_calendar,
-                  themeColor: AppTheme.wcagOrange,
-                  records: etaChangesRecords,
-                  isArabic: isArabic,
-                ),
-              ),
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiWaitingPayment,
-                mainValue: '${waitingForPaymentRecords.length}',
-                subtitle: l.kpiWaitingPaymentSub,
-                icon: Icons.monetization_on,
-                color: AppTheme.wcagCrimson,
-                records: waitingForPaymentRecords,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiWaitingPayment,
-                  icon: Icons.monetization_on,
-                  themeColor: AppTheme.wcagCrimson,
-                  records: waitingForPaymentRecords,
-                  isArabic: isArabic,
-                ),
-              ),
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiWaitingForm4,
-                mainValue: '${waitingForForm4Records.length} ${l.shipmentCountUnit}',
-                subtitle: l.kpiWaitingForm4Sub,
-                icon: Icons.account_balance,
-                color: AppTheme.wcagOrange,
-                records: waitingForForm4Records,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiWaitingForm4,
-                  icon: Icons.account_balance,
-                  themeColor: AppTheme.wcagOrange,
-                  records: waitingForForm4Records,
-                  isArabic: isArabic,
-                ),
-              ),
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiPendingRequirements,
-                mainValue: '${pendingRequirementsRecords.length} ${l.shipmentCountUnit}',
-                subtitle: l.kpiPendingRequirementsSub,
-                icon: Icons.rule,
-                color: AppTheme.wcagCrimson,
-                records: pendingRequirementsRecords,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiPendingRequirements,
-                  icon: Icons.rule,
-                  themeColor: AppTheme.wcagCrimson,
-                  records: pendingRequirementsRecords,
-                  isArabic: isArabic,
-                ),
-              ),
-              OperationalKpiCard(
-                density: density,
-                cardWidth: cardWidth,
-                title: l.kpiHighPriorityAlerts,
-                mainValue: '${highPriorityAlertsRecords.length}',
-                subtitle: l.kpiHighPriorityAlertsSub,
-                icon: Icons.warning_amber,
-                color: AppTheme.isDark(context) ? Colors.red.shade400 : AppTheme.wcagCrimson,
-                records: highPriorityAlertsRecords,
-                clickHint: l.drillDownCardClickHint,
-                onTap: () => DashboardCardDrillDownDialog.show(
-                  context: context,
-                  title: l.kpiHighPriorityAlerts,
-                  icon: Icons.warning_amber,
-                  themeColor: AppTheme.isDark(context) ? Colors.red.shade400 : AppTheme.wcagCrimson,
-                  records: highPriorityAlertsRecords,
-                  isArabic: isArabic,
-                ),
-              ),
-            ],
-          );
-        },
+  Widget _buildCard(
+    BuildContext context,
+    String title,
+    String mainValue,
+    String subtitle,
+    IconData icon,
+    Color color,
+    List<DrillDownItem> records,
+    AppLocalizations l,
+    bool isArabic,
+  ) {
+    return OperationalKpiCard(
+      density: density,
+      cardWidth: 200.0,
+      title: title,
+      mainValue: mainValue,
+      subtitle: subtitle,
+      icon: icon,
+      color: color,
+      records: records,
+      clickHint: l.drillDownCardClickHint,
+      onTap: () => DashboardCardDrillDownDialog.show(
+        context: context,
+        title: title,
+        icon: icon,
+        themeColor: color,
+        records: records,
+        isArabic: isArabic,
       ),
     );
   }

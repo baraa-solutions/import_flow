@@ -7,13 +7,11 @@ import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../currencies/models/currency_model.dart';
 import '../../../customs_tariff/models/customs_tariff_model.dart';
-import '../../../customs_tariff/widgets/tariff_form_dialog.dart';
 import '../../models/purchase_order_model.dart';
 import '../../utils/po_row_list.dart';
-import '../po_decimal_field.dart';
 import '../po_line_item_dialog.dart';
 import 'po_form_extractor.dart';
-import 'po_hs_picker_dialog.dart';
+import 'po_form_line_item_card.dart';
 
 /// Dynamic table / cards for PO line items, unit prices, HS codes, and quantities.
 class POFormItemsTab extends ConsumerWidget {
@@ -69,7 +67,7 @@ class POFormItemsTab extends ConsumerWidget {
     }).toList();
 
     final activeCurrency = currencies.where((c) => c.currencyId == selectedCurrencyId).firstOrNull ??
-        CurrencyModel(currencyId: 0, currencyCode: 'USD', currencyName: 'USD', currencySymbol: '\$');
+        CurrencyModel(currencyId: 0, currencyCode: 'USD', currencyName: 'USD', currencySymbol: r'$');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,314 +136,24 @@ class POFormItemsTab extends ConsumerWidget {
                   : '');
           final isMismatched = itemHs.isNotEmpty && mismatchedHsCodes.contains(itemHs);
 
-          return Card(
-            key: ValueKey('po_line_item_card_${PoRowList.keyOf(item)}'),
-            color: isMismatched ? AppTheme.crimsonLight.withValues(alpha: 0.4) : AppTheme.charcoalSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-              side: BorderSide(
-                color: isMismatched ? AppTheme.crimsonBorder : AppTheme.cloudWhite,
-                width: isMismatched ? 1.5 : 1.0,
-              ),
-            ),
-            margin: const EdgeInsets.only(bottom: 8),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Row 1: Code, Descriptions, HS Tariff, Country, Action Icons
-                  Row(
-                    children: [
-                      Text(
-                        '#${idx + 1}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: TextFormField(
-                          key: ValueKey('po_item_code_${PoRowList.keyOf(item)}'),
-                          initialValue: item.itemCode,
-                          decoration: InputDecoration(
-                            labelText: isArabic ? 'كود البند' : 'Item Code',
-                            isDense: true,
-                          ),
-                          onChanged: (v) => onItemUpdated(
-                            idx,
-                            item.copyWith(itemCode: v.trim().isEmpty ? null : v.trim()),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 3,
-                        child: TextFormField(
-                          key: ValueKey('po_item_main_desc_${PoRowList.keyOf(item)}'),
-                          initialValue: item.mainDescription,
-                          decoration: InputDecoration(
-                            labelText: isArabic ? 'الوصف الرئيسي' : 'Main Description',
-                            isDense: true,
-                          ),
-                          onChanged: (v) => onItemUpdated(
-                            idx,
-                            item.copyWith(mainDescription: v.trim().isEmpty ? null : v.trim()),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 3,
-                        child: TextFormField(
-                          key: ValueKey('po_item_desc_${PoRowList.keyOf(item)}'),
-                          initialValue: item.descriptionAr,
-                          decoration: InputDecoration(
-                            labelText: isArabic ? 'الوصف العربي *' : 'Arabic Description *',
-                            isDense: true,
-                          ),
-                          validator: (v) => v == null || v.trim().isEmpty ? l.requiredField : null,
-                          onChanged: (v) => onItemUpdated(
-                            idx,
-                            item.copyWith(descriptionAr: v),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 3,
-                        child: InkWell(
-                          onTap: () async {
-                            final picked = await PoHsPickerDialog.show(context, tariffs);
-                            onItemUpdated(
-                              idx,
-                              item.copyWith(
-                                tariffId: picked?.tariffId,
-                                hsCode: picked?.hsCode,
-                              ),
-                            );
-                          },
-                          child: InputDecorator(
-                            decoration: InputDecoration(
-                              labelText: isArabic ? 'البند الجمركي' : 'Customs Tariff',
-                              isDense: true,
-                              suffixIcon: isMismatched
-                                  ? const Icon(Icons.warning_amber_rounded, color: AppTheme.crimson, size: 16)
-                                  : null,
-                            ),
-                            child: Text(
-                              item.tariffId != null
-                                  ? (tariffs.any((t) => t.tariffId == item.tariffId)
-                                      ? '${tariffs.firstWhere((t) => t.tariffId == item.tariffId).hsCode} - ${tariffs.firstWhere((t) => t.tariffId == item.tariffId).hsDescription}'
-                                      : (item.hsCode ?? '#${item.tariffId}'))
-                                  : (item.hsCode != null && item.hsCode!.isNotEmpty
-                                      ? item.hsCode!
-                                      : (isArabic ? 'عام أو غير محدد' : 'General / None')),
-                              style: TextStyle(
-                                fontWeight: (item.tariffId != null || (item.hsCode != null && item.hsCode!.isNotEmpty))
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isMismatched
-                                    ? AppTheme.crimson
-                                    : ((item.tariffId != null || (item.hsCode != null && item.hsCode!.isNotEmpty))
-                                        ? AppTheme.cobalt
-                                        : AppTheme.textStrong),
-                                fontSize: 12,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: SearchableDropdownField<String?>(
-                          value: PoFormExtractor.normalizeCountryName(item.countryOfOrigin ?? selectedCountryOfOrigin),
-                          labelText: isArabic ? 'بلد المنشأ للبند' : 'Item Country of Origin',
-                          items: cachedCountryItems,
-                          onChanged: (v) {
-                            onItemUpdated(
-                              idx,
-                              item.copyWith(countryOfOrigin: PoFormExtractor.normalizeCountryName(v)),
-                            );
-                          },
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.edit_note_rounded, color: AppTheme.cobalt, size: 22),
-                        tooltip: l.poEditLineItemWithCatalog,
-                        onPressed: () async {
-                          final updated = await POLineItemDialog.show(
-                            context,
-                            initialItem: item,
-                            tariffs: tariffs,
-                            currencies: currencies,
-                            defaultCurrencyId: selectedCurrencyId,
-                            defaultCountryOfOrigin: selectedCountryOfOrigin,
-                          );
-                          if (updated != null) {
-                            onItemUpdated(idx, updated);
-                          }
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.copy_rounded, color: AppTheme.cobalt, size: 20),
-                        tooltip: isArabic ? 'استنساخ البند' : 'Clone Line Item',
-                        onPressed: () => onItemCloned(idx),
-                      ),
-                      if (items.length > 1)
-                        IconButton(
-                          icon: const Icon(Icons.remove_circle_outline, color: AppTheme.crimson, size: 20),
-                          tooltip: isArabic ? 'حذف البند' : 'Remove Line Item',
-                          onPressed: () => onItemRemoved(idx),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-
-                  // Row 2: Quantity, Unit, Price, Total
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: PoDecimalField(
-                          key: ValueKey('po_item_qty_${PoRowList.keyOf(item)}'),
-                          value: item.quantity,
-                          labelText: isArabic ? 'الكمية' : 'Quantity',
-                          maxDecimals: 2,
-                          emptyValue: 1.0,
-                          onChanged: (q) {
-                            onItemUpdated(
-                              idx,
-                              item.copyWith(quantity: q, totalPrice: q * item.unitPrice),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 3,
-                        child: SearchableDropdownField<String>(
-                          value: item.unitOfMeasure,
-                          labelText: isArabic ? 'الوحدة' : 'Unit',
-                          items: cachedUomItems,
-                          onChanged: (v) {
-                            if (v != null) {
-                              onItemUpdated(idx, item.copyWith(unitOfMeasure: v));
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 3,
-                        child: PoDecimalField(
-                          key: ValueKey('po_item_price_${PoRowList.keyOf(item)}'),
-                          value: item.unitPrice,
-                          labelText: isArabic ? 'سعر الوحدة' : 'Unit Price',
-                          maxDecimals: 4,
-                          onChanged: (p) {
-                            onItemUpdated(
-                              idx,
-                              item.copyWith(unitPrice: p, totalPrice: item.quantity * p),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.emeraldLight,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppTheme.emeraldBorder),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              isArabic ? 'إجمالي البند' : 'Line Total',
-                              style: const TextStyle(fontSize: 10, color: AppTheme.textMuted, fontWeight: FontWeight.bold),
-                            ),
-                            Text(
-                              '${activeCurrency.currencyCode} ${(item.quantity * item.unitPrice).toStringAsFixed(2)}',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.emerald),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // Unregistered HS Code Warning Banner with Smart Nafeza Trigger
-                  if (item.tariffId == null || !tariffs.any((t) => t.tariffId == item.tariffId))
-                    Container(
-                      margin: const EdgeInsets.only(top: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.orangeLight,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppTheme.orange, width: 1.2),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.warning_amber_rounded, color: AppTheme.wcagOrange, size: 18),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  isArabic
-                                      ? 'بند التعريفة الجمركية (${item.hsCode ?? "غير مسجل"}) غير مسجل في جدول التعريفة المعتمد — يرجى تسجيله لحساب الرسوم وضريبة الوارد بدقة.'
-                                      : 'Customs tariff HS code (${item.hsCode ?? "Unregistered"}) is not in the approved database — please register it for accurate duty and VAT.',
-                                  style: const TextStyle(
-                                    color: AppTheme.wcagOrange,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              AppButton(
-                                label: isArabic ? 'تسجيل البند عبر نافذة' : 'Register via Nafeza',
-                                icon: Icons.auto_fix_high,
-                                variant: AppButtonVariant.warning,
-                                size: AppButtonSize.small,
-                                onPressed: () => showTariffDialog(context, ref, initialModeIndex: 0),
-                              ),
-                              AppButton(
-                                label: isArabic ? 'بحث واختيار من التعريفة' : 'Search Tariff',
-                                icon: Icons.search,
-                                variant: AppButtonVariant.secondary,
-                                size: AppButtonSize.small,
-                                onPressed: () async {
-                                  final picked = await PoHsPickerDialog.show(context, tariffs);
-                                  if (picked != null) {
-                                    onItemUpdated(
-                                      idx,
-                                      item.copyWith(
-                                        tariffId: picked.tariffId,
-                                        hsCode: picked.hsCode,
-                                      ),
-                                    );
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          return POFormLineItemCard(
+            idx: idx,
+            item: item,
+            isMismatched: isMismatched,
+            isArabic: isArabic,
+            l: l,
+            tariffs: tariffs,
+            currencies: currencies,
+            selectedCurrencyId: selectedCurrencyId,
+            selectedCountryOfOrigin: selectedCountryOfOrigin,
+            activeCurrency: activeCurrency,
+            cachedCountryItems: cachedCountryItems,
+            cachedUomItems: cachedUomItems,
+            totalItemsCount: items.length,
+            ref: ref,
+            onItemUpdated: onItemUpdated,
+            onItemCloned: onItemCloned,
+            onItemRemoved: onItemRemoved,
           );
         }),
       ],

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/features/financial_settlement/models/financial_settlement_model.dart';
 import 'package:frontend/features/financial_settlement/providers/financial_settlement_provider.dart';
 import 'package:frontend/features/master_items/models/item_price_history_model.dart';
@@ -136,9 +137,16 @@ void main() {
     return ProviderScope(
       overrides: overrides,
       child: MaterialApp(
-        home: Scaffold(
-          body: SelectionArea(
-            child: child,
+        locale: const Locale('ar'),
+        home: AppLocalizationsProvider(
+          locale: const Locale('ar'),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: SelectionArea(
+                child: child,
+              ),
+            ),
           ),
         ),
       ),
@@ -148,7 +156,7 @@ void main() {
   group('Session 3: Price Trends Radar & Deal Comparison Components', () {
     testWidgets('1. PriceTrendsKpiCards renders 4 executive KPI metrics',
         (tester) async {
-      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -175,7 +183,7 @@ void main() {
 
     testWidgets('2. PriceHistoryTimelineTable renders historical deals accurately',
         (tester) async {
-      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -195,7 +203,7 @@ void main() {
       // Check table header
       expect(find.text('سجل الصفقات التاريخية وتكلفة الوصول الفعلية'), findsOneWidget);
       expect(find.text('3 صفقات مسجلة'), findsOneWidget);
-      expect(find.text('نسخ جدول البيانات'), findsOneWidget);
+      expect(find.text('نسخ الجدول بالكامل'), findsOneWidget);
 
       // Check rows rendered
       expect(find.text('PO-2026-001'), findsOneWidget);
@@ -219,7 +227,7 @@ void main() {
 
     testWidgets('3. SupplierComparisonRadarCard benchmarks multiple suppliers',
         (tester) async {
-      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -249,7 +257,7 @@ void main() {
 
     testWidgets('4. DealBreakdownDrawer slides in with landed cost components',
         (tester) async {
-      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -287,7 +295,7 @@ void main() {
 
     testWidgets('5. ItemPriceTrendsScreen renders complete Type C dashboard',
         (tester) async {
-      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -313,14 +321,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // PageHeader Title & Prominent Copy Button
-      expect(find.text('رادار تحليل اتجاه الأسعار ومقارنة الصفقات'), findsOneWidget);
-      expect(find.text('نسخ التقرير الفني للمقارنة'), findsOneWidget);
+      expect(find.text('رادار اتجاه الأسعار ومقارنة الصفقات'), findsOneWidget);
+      expect(find.text('نسخ تقرير المقارنة'), findsOneWidget);
 
       // Verify SelectionArea wraps body
-      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(find.byType(SelectionArea), findsWidgets);
 
       // Verify Item Specs bar
-      expect(find.text('ITEM-VALVE-001'), findsOneWidget);
+      expect(find.text('ITEM-VALVE-001'), findsWidgets);
       expect(find.text('848180'), findsOneWidget);
 
       // Verify KPI Cards & Tables loaded

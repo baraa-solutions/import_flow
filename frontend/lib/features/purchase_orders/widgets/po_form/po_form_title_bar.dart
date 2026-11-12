@@ -26,6 +26,7 @@ class POFormTitleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final white70 = AppTheme.white.withValues(alpha: 0.7);
 
     return Container(
       decoration: const BoxDecoration(
@@ -76,7 +77,7 @@ class POFormTitleBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white70),
+                  icon: Icon(Icons.close, color: white70),
                   tooltip: l.close,
                   onPressed: onClose,
                 ),
@@ -85,7 +86,7 @@ class POFormTitleBar extends StatelessWidget {
           ),
           TabBar(
             labelColor: AppTheme.emerald,
-            unselectedLabelColor: Colors.white70,
+            unselectedLabelColor: white70,
             indicatorColor: AppTheme.emerald,
             indicatorWeight: 3,
             tabs: [

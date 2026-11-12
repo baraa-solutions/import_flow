@@ -23,6 +23,15 @@ class ShippingScenarioItemBase(BaseModel):
     risk_level: str = "Low"
     notes: Optional[str] = None
 
+    # Air & LCL Specific Quotation Fields
+    air_rate_per_kg: Optional[float] = None
+    air_chargeable_weight_kg: Optional[float] = None
+    air_handling_fee: Optional[float] = None
+    air_xray_fee: Optional[float] = None
+    air_free_storage_days: Optional[int] = None
+    lcl_cbm_rate: Optional[float] = None
+    lcl_cfs_stripping_fee: Optional[float] = None
+
     # Quotation fields
     free_time_days: int = 14
     quotation_currency: Optional[str] = None
@@ -178,6 +187,14 @@ class ShippingScenarioItemUpdate(BaseModel):
     risk_level: Optional[str] = None
     notes: Optional[str] = None
 
+    air_rate_per_kg: Optional[float] = None
+    air_chargeable_weight_kg: Optional[float] = None
+    air_handling_fee: Optional[float] = None
+    air_xray_fee: Optional[float] = None
+    air_free_storage_days: Optional[int] = None
+    lcl_cbm_rate: Optional[float] = None
+    lcl_cfs_stripping_fee: Optional[float] = None
+
     free_time_days: Optional[int] = None
     quotation_currency: Optional[str] = None
     total_quotation_amount: Optional[float] = None
@@ -285,6 +302,7 @@ class ShippingScenarioItemCalculated(ShippingScenarioItemBase):
 
 class ShippingEvaluationBase(BaseModel):
     title: Optional[str] = None
+    transport_mode: Optional[str] = None
     cargo_ready_date: date
     pick_up_address: Optional[str] = None
     port_of_loading_id: Optional[int] = None
@@ -303,6 +321,7 @@ class ShippingEvaluationCreate(ShippingEvaluationBase):
 
 class ShippingEvaluationUpdate(BaseModel):
     title: Optional[str] = None
+    transport_mode: Optional[str] = None
     cargo_ready_date: Optional[date] = None
     pick_up_address: Optional[str] = None
     port_of_loading_id: Optional[int] = None

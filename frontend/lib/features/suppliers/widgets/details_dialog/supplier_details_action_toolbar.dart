@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../../../../core/export/widgets/export_language_dialog.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/master_data_export_service.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../models/supplier_model.dart';
 
 class SupplierDetailsActionToolbar extends StatelessWidget {
@@ -28,7 +29,7 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
             child: AlertDialog(
               title: Row(
                 children: [
-                  const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF25D366)),
+                  const Icon(Icons.chat_bubble_outline_rounded, color: AppTheme.emerald),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(l10n.whatsappPreviewTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -55,11 +56,11 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsetsDirectional.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE8F5E9),
+                        color: AppTheme.emerald.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFA5D6A7)),
+                        border: Border.all(color: AppTheme.emerald.withValues(alpha: 0.3)),
                       ),
                       child: SelectableText(
                         text,
@@ -70,11 +71,15 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.close)),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366)),
-                  icon: const Icon(Icons.copy, color: Colors.white, size: 16),
-                  label: Text(l10n.copyWhatsappTextBtn, style: const TextStyle(color: Colors.white)),
+                AppButton(
+                  label: l10n.close,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+                AppButton(
+                  label: l10n.copyWhatsappTextBtn,
+                  icon: Icons.copy,
+                  variant: AppButtonVariant.success,
                   onPressed: () {
                     Navigator.pop(ctx);
                     CopyHelper.copy(context, text, customMessage: l10n.whatsappCopiedSuccess);
@@ -133,11 +138,11 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
                     Text(l10n.emailSubjectPrefix(subject), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.charcoal)),
                     const SizedBox(height: 8),
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsetsDirectional.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: AppTheme.cloudWhite,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.grey.shade300),
+                        border: Border.all(color: AppTheme.border),
                       ),
                       child: SelectableText(
                         body,
@@ -148,11 +153,15 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.close)),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.cobalt),
-                  icon: const Icon(Icons.copy, color: Colors.white, size: 16),
-                  label: Text(l10n.copyEmailTextBtn, style: const TextStyle(color: Colors.white)),
+                AppButton(
+                  label: l10n.close,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+                AppButton(
+                  label: l10n.copyEmailTextBtn,
+                  icon: Icons.copy,
+                  variant: AppButtonVariant.primary,
                   onPressed: () {
                     Navigator.pop(ctx);
                     CopyHelper.copy(context, '${l10n.emailSubjectPrefix(subject)}\n\n$body', customMessage: l10n.emailCopiedSuccess);
@@ -171,11 +180,11 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
     final l10n = context.l10n;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: AppTheme.surfaceOf(context),
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
-        border: Border(top: BorderSide(color: Colors.grey.shade300)),
+        border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
       ),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
@@ -188,14 +197,10 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
             runSpacing: 8,
             children: [
               // 1. Print / Save PDF
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.charcoal,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.print_rounded, size: 16),
-                label: Text(l10n.printSavePdfBtn, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              AppButton(
+                icon: Icons.print_rounded,
+                label: l10n.printSavePdfBtn,
+                variant: AppButtonVariant.secondary,
                 onPressed: () async {
                   final lang = await ExportLanguageDialog.show(context);
                   if (lang == null) return;
@@ -204,14 +209,10 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
               ),
 
               // 2. Export Excel
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1E7E34),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.table_view_rounded, size: 16),
-                label: Text(l10n.downloadExcelBtn, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              AppButton(
+                icon: Icons.table_view_rounded,
+                label: l10n.downloadExcelBtn,
+                variant: AppButtonVariant.success,
                 onPressed: () async {
                   final lang = await ExportLanguageDialog.show(context);
                   if (lang == null) return;
@@ -226,14 +227,10 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
               ),
 
               // 3. Export CSV
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1565C0),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.description_rounded, size: 16),
-                label: Text(l10n.tableExportCsv, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              AppButton(
+                icon: Icons.description_rounded,
+                label: l10n.tableExportCsv,
+                variant: AppButtonVariant.outline,
                 onPressed: () async {
                   final lang = await ExportLanguageDialog.show(context);
                   if (lang == null) return;
@@ -248,26 +245,18 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
               ),
 
               // 4. WhatsApp Share
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF25D366),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                label: Text(l10n.whatsappShareBtn, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              AppButton(
+                icon: Icons.chat_bubble_outline_rounded,
+                label: l10n.whatsappShareBtn,
+                variant: AppButtonVariant.outline,
                 onPressed: () => _showWhatsAppPreviewModal(context),
               ),
 
               // 5. Email Share
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.cobalt,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.mail_outline_rounded, size: 16),
-                label: Text(l10n.emailShareBtn, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              AppButton(
+                icon: Icons.mail_outline_rounded,
+                label: l10n.emailShareBtn,
+                variant: AppButtonVariant.outline,
                 onPressed: () => _showEmailPreviewModal(context),
               ),
             ],
@@ -278,23 +267,20 @@ class SupplierDetailsActionToolbar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (onEdit != null)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.charcoal,
-                    side: const BorderSide(color: AppTheme.charcoal),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  ),
-                  icon: const Icon(Icons.edit, size: 16),
-                  label: Text(l10n.edit, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                AppButton(
+                  icon: Icons.edit,
+                  label: l10n.edit,
+                  variant: AppButtonVariant.outline,
                   onPressed: () {
                     Navigator.pop(context);
                     onEdit!();
                   },
                 ),
               const SizedBox(width: 8),
-              TextButton(
+              AppButton(
+                label: l10n.close,
+                variant: AppButtonVariant.secondary,
                 onPressed: () => Navigator.pop(context),
-                child: Text(l10n.close, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
               ),
             ],
           ),

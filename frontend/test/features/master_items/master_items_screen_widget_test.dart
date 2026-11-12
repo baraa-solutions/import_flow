@@ -102,7 +102,7 @@ void main() {
 
       // 1. Verify PageHeader exists
       expect(find.byType(PageHeader), findsOneWidget);
-      expect(find.text('دليل الأصناف والكتالوج المرجعي'), findsOneWidget);
+      expect(find.text('كاتالوج الأصناف والسلع'), findsOneWidget);
 
       // 2. Strict Type B rule: Exactly 2 top actions
       // Action 1: Add New Item AppButton with primary variant
@@ -142,14 +142,14 @@ void main() {
       expect(find.byType(ActionToolbar), findsOneWidget);
 
       // 2. Search Field exists with correct hint
-      expect(find.widgetWithText(TextField, 'بحث بكود الصنف أو التوصيف...'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'ابحث بكود الصنف أو الوصف بالعربية أو الإنجليزية...'), findsOneWidget);
 
       // 3. Category Filter exists
       expect(find.byType(MasterItemsCategoryFilter), findsOneWidget);
 
       // 4. Quick Actions: Refresh and Excel Export buttons
       expect(find.byTooltip('تحديث فوري'), findsOneWidget);
-      expect(find.byTooltip('تصدير إكسل 📗'), findsOneWidget);
+      expect(find.byTooltip('تصدير إكسل'), findsOneWidget);
     });
 
     testWidgets('Renders EnterpriseDataTable with AppStatusBadge and RowActionsPill', (tester) async {
@@ -226,10 +226,16 @@ void main() {
       expect(find.text('كود الصنف الداخلي'), findsOneWidget);
       expect(find.text('الوصف العربي المعتمد'), findsOneWidget);
       expect(find.text('الوصف الإنجليزي'), findsOneWidget);
-      expect(find.text('الحجم للوحدة (م³)'), findsOneWidget);
 
-      // SearchableDropdownFields for Tariff, UOM, and Package Type
+      // Tab 1: Customs Tariff
+      await tester.tap(find.text('الجمارك والتعريفة'));
+      await tester.pumpAndSettle();
       expect(find.byType(SearchableDropdownField<int>), findsOneWidget);
+
+      // Tab 2: Dimensions & Packaging
+      await tester.tap(find.text('الأبعاد والتعبئة'));
+      await tester.pumpAndSettle();
+      expect(find.text('الحجم للوحدة (م³)'), findsOneWidget);
       expect(find.byType(SearchableDropdownField<String>), findsAtLeastNWidgets(2));
 
       // Buttons

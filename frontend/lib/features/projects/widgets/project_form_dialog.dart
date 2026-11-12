@@ -9,7 +9,8 @@ import '../../incoterms/providers/incoterms_provider.dart';
 import '../../suppliers/providers/suppliers_provider.dart';
 import '../models/project_model.dart';
 import '../providers/projects_provider.dart';
-import 'projects_screen/projects_helpers.dart';
+import 'project_form/project_form_budget_section.dart';
+import 'project_form/project_form_parties_section.dart';
 
 /// Modal dialog for creating or editing a Project & Cost Center record.
 class ProjectFormDialog extends ConsumerStatefulWidget {
@@ -63,8 +64,8 @@ class _ProjectFormDialogState extends ConsumerState<ProjectFormDialog> {
   late final TextEditingController _notesCtrl;
 
   late Set<int> _selectedCompanyIds;
-  late int _selectedSupplierId;
-  late int _selectedIncotermId;
+  int? _selectedSupplierId;
+  int? _selectedIncotermId;
   late String _selectedImportType;
   late String _selectedPriority;
   late String _selectedStatus;
@@ -96,20 +97,12 @@ class _ProjectFormDialogState extends ConsumerState<ProjectFormDialog> {
     _targetEndDateCtrl = TextEditingController(text: p?.targetEndDate ?? '');
     _notesCtrl = TextEditingController(text: p?.notes ?? '');
 
-    final companies = ref.read(importCompaniesProvider).valueOrNull ?? [];
-    final suppliers = ref.read(suppliersProvider).valueOrNull ?? [];
-    final incoterms = ref.read(incotermsProvider).valueOrNull ?? [];
-
     _selectedCompanyIds = p != null && p.companyIds.isNotEmpty
         ? p.companyIds.toSet()
-        : (companies.isNotEmpty && companies.first.companyId != null
-            ? {companies.first.companyId!}
-            : <int>{});
+        : <int>{};
 
-    _selectedSupplierId =
-        p?.supplierId ?? (suppliers.isNotEmpty ? (suppliers.first.supplierId ?? 0) : 0);
-    _selectedIncotermId =
-        p?.incotermId ?? (incoterms.isNotEmpty ? incoterms.first.incotermId : 0);
+    _selectedSupplierId = p?.supplierId;
+    _selectedIncotermId = p?.incotermId;
     _selectedImportType = p?.importType ?? 'Direct Commercial';
     _selectedPriority = p?.priority ?? 'Medium';
     _selectedStatus = p?.status ?? 'Open';
@@ -161,6 +154,22 @@ class _ProjectFormDialogState extends ConsumerState<ProjectFormDialog> {
       );
       return;
     }
+    if (_selectedSupplierId == null) {
+      AppTheme.snackBar(
+        context,
+        l10n.primarySupplierLabel,
+        severity: AppSeverity.warning,
+      );
+      return;
+    }
+    if (_selectedIncotermId == null) {
+      AppTheme.snackBar(
+        context,
+        l10n.defaultIncotermLabel,
+        severity: AppSeverity.warning,
+      );
+      return;
+    }
 
     setState(() => _isSubmitting = true);
     try {
@@ -175,8 +184,8 @@ class _ProjectFormDialogState extends ConsumerState<ProjectFormDialog> {
           projectOwner: _ownerCtrl.text.trim(),
           companyId: companyIdsList.first,
           companyIds: companyIdsList,
-          supplierId: _selectedSupplierId,
-          incotermId: _selectedIncotermId,
+          supplierId: _selectedSupplierId!,
+          incotermId: _selectedIncotermId!,
           importType: _selectedImportType,
           priority: _selectedPriority,
           shipmentCategory: categoryString,
@@ -278,286 +287,74 @@ class _ProjectFormDialogState extends ConsumerState<ProjectFormDialog> {
                   ),
                   const SizedBox(height: 14),
 
-                  // Multi-Select Importing Companies
-                  Text(
-                    l10n.importingCompaniesFieldLabel,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.charcoal,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: companies.map((c) {
-                        final isSelected = c.companyId != null &&
-                            _selectedCompanyIds.contains(c.companyId);
-                        return FilterChip(
-                          label: Text(c.importerName),
-                          selected: isSelected,
-                          selectedColor: AppTheme.cobalt.withValues(alpha: 0.2),
-                          checkmarkColor: AppTheme.cobalt,
-                          labelStyle: TextStyle(
-                            color: isSelected ? AppTheme.cobalt : AppTheme.charcoal,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                            fontSize: 12,
-                          ),
-                          onSelected: (bool selected) {
-                            if (c.companyId == null) return;
-                            setState(() {
-                              if (selected) {
-                                _selectedCompanyIds.add(c.companyId!);
-                              } else {
-                                if (_selectedCompanyIds.length > 1) {
-                                  _selectedCompanyIds.remove(c.companyId);
-                                }
-                              }
-                            });
-                          },
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Supplier & Incoterm
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SearchableDropdownField<int?>(
-                          value: _selectedSupplierId,
-                          labelText: l10n.primarySupplierLabel,
-                          items: suppliers
-                              .map((s) => SearchableDropdownItem<int?>(
-                                    value: s.supplierId,
-                                    label: s.companyName,
-                                  ))
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _selectedSupplierId = v);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: SearchableDropdownField<int?>(
-                          value: _selectedIncotermId,
-                          labelText: l10n.defaultIncotermLabel,
-                          items: incoterms
-                              .map((i) => SearchableDropdownItem<int?>(
-                                    value: i.incotermId,
-                                    label: '${i.incotermCode} (${i.incotermName})',
-                                  ))
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _selectedIncotermId = v);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Import Type & Priority
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SearchableDropdownField<String>(
-                          value: _selectedImportType,
-                          labelText: l10n.importTypeLabel,
-                          items: [
-                            'Direct Commercial',
-                            'Free Zone',
-                            'Temporary Release',
-                            'Drawback',
-                            'Project Equipment',
-                          ]
-                              .map((t) => SearchableDropdownItem<String>(
-                                    value: t,
-                                    label: ProjectsHelpers.getImportTypeLabel(context, t),
-                                  ))
-                              .toList(),
-                          onChanged: (v) => setState(
-                              () => _selectedImportType = v ?? 'Direct Commercial'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: SearchableDropdownField<String>(
-                          value: _selectedPriority,
-                          labelText: l10n.priorityLabel,
-                          items: ['Low', 'Medium', 'High', 'Urgent']
-                              .map((p) => SearchableDropdownItem<String>(
-                                    value: p,
-                                    label: ProjectsHelpers.getPriorityLabel(context, p),
-                                  ))
-                              .toList(),
-                          onChanged: (v) =>
-                              setState(() => _selectedPriority = v ?? 'Medium'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  SearchableDropdownField<String>(
-                    value: _selectedStatus,
-                    labelText: l10n.projectStatusLabel,
-                    items: ['Open', 'Closed', 'On Hold']
-                        .map((s) => SearchableDropdownItem<String>(
-                              value: s,
-                              label: ProjectsHelpers.getStatusLabel(context, s),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setState(() => _selectedStatus = v ?? 'Open'),
+                  // Parties Section
+                  ProjectFormPartiesSection(
+                    companies: companies,
+                    suppliers: suppliers,
+                    incoterms: incoterms,
+                    selectedCompanyIds: _selectedCompanyIds,
+                    onToggleCompanyId: (id) {
+                      setState(() {
+                        if (_selectedCompanyIds.contains(id)) {
+                          if (_selectedCompanyIds.length > 1) {
+                            _selectedCompanyIds.remove(id);
+                          }
+                        } else {
+                          _selectedCompanyIds.add(id);
+                        }
+                      });
+                    },
+                    selectedSupplierId: _selectedSupplierId,
+                    onSupplierChanged: (v) => setState(() => _selectedSupplierId = v),
+                    selectedIncotermId: _selectedIncotermId,
+                    onIncotermChanged: (v) => setState(() => _selectedIncotermId = v),
+                    selectedImportType: _selectedImportType,
+                    onImportTypeChanged: (v) =>
+                        setState(() => _selectedImportType = v ?? 'Direct Commercial'),
+                    selectedPriority: _selectedPriority,
+                    onPriorityChanged: (v) =>
+                        setState(() => _selectedPriority = v ?? 'Medium'),
                   ),
                   const SizedBox(height: 14),
 
-                  // Multi-Select Shipment Categories
-                  Text(
-                    l10n.allowedShipmentCategoriesLabel,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.charcoal,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: _availableCategories.map((cat) {
-                        final isSelected = _selectedCategories.contains(cat);
-                        return FilterChip(
-                          label: Text(ProjectsHelpers.getCategoryLabel(context, cat)),
-                          selected: isSelected,
-                          selectedColor: AppTheme.cobalt.withValues(alpha: 0.2),
-                          checkmarkColor: AppTheme.cobalt,
-                          labelStyle: TextStyle(
-                            color: isSelected ? AppTheme.cobalt : AppTheme.charcoal,
-                            fontWeight:
-                                isSelected ? FontWeight.bold : FontWeight.normal,
-                            fontSize: 12,
-                          ),
-                          onSelected: (bool selected) {
-                            setState(() {
-                              if (selected) {
-                                _selectedCategories.add(cat);
-                              } else {
-                                if (_selectedCategories.length > 1) {
-                                  _selectedCategories.remove(cat);
-                                }
-                              }
-                            });
-                          },
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Budget Amount, Currency, and Target Date
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextFormField(
-                          controller: _budgetCtrl,
-                          keyboardType:
-                              const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(
-                            labelText: l10n.estTotalBudgetUsdLabel,
-                            hintText: l10n.estTotalBudgetUsdHint,
-                            suffixIcon: IconButton(
-                              icon: const Icon(Icons.copy_rounded, size: 16),
-                              tooltip: l10n.projectsCopyFieldTooltip,
-                              onPressed: () =>
-                                  CopyHelper.copy(context, _budgetCtrl.text),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 120,
-                        child: SearchableDropdownField<String>(
-                          value: _selectedCurrency,
-                          labelText: l10n.budgetCurrencyLabel,
-                          items: _availableCurrencies
-                              .map((c) => SearchableDropdownItem<String>(
-                                    value: c,
-                                    label: c,
-                                  ))
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _selectedCurrency = v);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AppDatePickerField(
-                          label: l10n.targetEndDateLabel,
-                          hint: l10n.targetEndDateHint,
-                          value: DateTime.tryParse(_targetEndDateCtrl.text),
-                          onChanged: (d) {
-                            setState(() {
-                              _targetEndDateCtrl.text =
-                                  d != null ? AppDatePickerField.format(d) : '';
-                            });
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Capabilities Checkboxes (Multi-Shipment & Multi-Company)
-                  CheckboxListTile(
-                    title: Text(l10n.allowMultiShipmentTitle),
-                    subtitle: Text(l10n.allowMultiShipmentSubtitle),
-                    value: _allowMultiShipment,
-                    activeColor: AppTheme.cobalt,
-                    onChanged: (val) =>
-                        setState(() => _allowMultiShipment = val ?? true),
-                  ),
-                  CheckboxListTile(
-                    title: Text(l10n.allowMultiCompanyTitle),
-                    subtitle: Text(l10n.allowMultiCompanySubtitle),
-                    value: _allowMultiCompany,
-                    activeColor: AppTheme.cobalt,
-                    onChanged: (val) =>
-                        setState(() => _allowMultiCompany = val ?? true),
-                  ),
-                  const SizedBox(height: 8),
-
-                  TextFormField(
-                    controller: _notesCtrl,
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: l10n.projectNotesLabel,
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.copy_rounded, size: 16),
-                        tooltip: l10n.projectsCopyFieldTooltip,
-                        onPressed: () => CopyHelper.copy(context, _notesCtrl.text),
-                      ),
-                    ),
+                  // Budget & Classification Section
+                  ProjectFormBudgetSection(
+                    selectedStatus: _selectedStatus,
+                    onStatusChanged: (v) =>
+                        setState(() => _selectedStatus = v ?? 'Open'),
+                    availableCategories: _availableCategories,
+                    selectedCategories: _selectedCategories,
+                    onToggleCategory: (cat) {
+                      setState(() {
+                        if (_selectedCategories.contains(cat)) {
+                          if (_selectedCategories.length > 1) {
+                            _selectedCategories.remove(cat);
+                          }
+                        } else {
+                          _selectedCategories.add(cat);
+                        }
+                      });
+                    },
+                    budgetCtrl: _budgetCtrl,
+                    selectedCurrency: _selectedCurrency,
+                    availableCurrencies: _availableCurrencies,
+                    onCurrencyChanged: (v) {
+                      if (v != null) setState(() => _selectedCurrency = v);
+                    },
+                    targetEndDateCtrl: _targetEndDateCtrl,
+                    onTargetEndDateChanged: (d) {
+                      setState(() {
+                        _targetEndDateCtrl.text =
+                            d != null ? AppDatePickerField.format(d) : '';
+                      });
+                    },
+                    allowMultiShipment: _allowMultiShipment,
+                    onAllowMultiShipmentChanged: (v) =>
+                        setState(() => _allowMultiShipment = v ?? true),
+                    allowMultiCompany: _allowMultiCompany,
+                    onAllowMultiCompanyChanged: (v) =>
+                        setState(() => _allowMultiCompany = v ?? true),
+                    notesCtrl: _notesCtrl,
                   ),
                 ],
               ),

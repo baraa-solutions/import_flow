@@ -125,9 +125,11 @@ def _line_values(item: POLineItemCreate) -> Tuple[Dict[str, Any], cargo_math.Lin
 
 
 def _packing_values(item: PackingListItemCreate, kg_per_cbm: float) -> Tuple[Dict[str, Any], cargo_math.PackingRowTotals]:
+    is_stackable = bool(item.is_stackable) if item.is_stackable is not None else True
     totals = cargo_math.packing_row_totals(
         item.qty_pkg, item.net_weight_unit_kg, item.gross_weight_unit_kg,
         item.length_cm, item.width_cm, item.height_cm, item.unit, item.total_cbm, kg_per_cbm,
+        is_stackable=is_stackable,
     )
     values = dict(
         hs_code=item.hs_code.strip(),
@@ -147,9 +149,51 @@ def _packing_values(item: PackingListItemCreate, kg_per_cbm: float) -> Tuple[Dic
         total_gross_weight_kg=totals.total_gross_weight_kg,
         total_cbm=totals.total_cbm,
         chargeable_weight_kg=totals.chargeable_weight_kg,
-        is_stackable=bool(item.is_stackable),
+        is_stackable=is_stackable,
     )
     return values, totals
+
+
+def compute_packing_list_stacking_totals(
+    packing_items: Sequence[Any],
+) -> Dict[str, float]:
+    """Compute total floor area and billed CBM across packing items.
+
+    If any item has is_stackable == False, billed CBM accounts for loss of height.
+    """
+    total_floor_area_m2 = 0.0
+    total_cbm = 0.0
+    total_billed_cbm = 0.0
+    has_non_stackable = False
+
+    for item in packing_items:
+        qty_pkg = float(getattr(item, "qty_pkg", 0.0) or 0.0)
+        l_cm = float(getattr(item, "length_cm", 0.0) or 0.0)
+        w_cm = float(getattr(item, "width_cm", 0.0) or 0.0)
+        h_cm = float(getattr(item, "height_cm", 0.0) or 0.0)
+        cbm = float(getattr(item, "total_cbm", 0.0) or 0.0)
+        if cbm <= 0 and l_cm > 0 and w_cm > 0 and h_cm > 0:
+            cbm = round(qty_pkg * (l_cm / 100.0) * (w_cm / 100.0) * (h_cm / 100.0), 4)
+        is_stk = bool(getattr(item, "is_stackable", True))
+
+        floor_area = cargo_math.floor_area_m2(l_cm / 100.0, w_cm / 100.0, qty_pkg) if (l_cm > 0 and w_cm > 0) else 0.0
+        if not is_stk:
+            has_non_stackable = True
+            billed = cargo_math.lcl_chargeable_cbm(cbm, floor_area, is_stackable=False)
+        else:
+            billed = cbm
+
+        total_floor_area_m2 += floor_area
+        total_cbm += cbm
+        total_billed_cbm += billed
+
+    return {
+        "total_floor_area_m2": round(total_floor_area_m2, 4),
+        "total_cbm": round(total_cbm, 4),
+        "total_billed_cbm": round(total_billed_cbm, 4) if has_non_stackable else round(total_cbm, 4),
+        "loss_of_height_cbm": max(0.0, round(total_billed_cbm - total_cbm, 4)) if has_non_stackable else 0.0,
+        "has_non_stackable": has_non_stackable,
+    }
 
 
 def _pallet_fallback(po: PurchaseOrder) -> cargo_math.PalletFallback:
@@ -179,6 +223,10 @@ def _apply_totals(po: PurchaseOrder, totals: cargo_math.CargoTotals) -> None:
     po.total_packages_count = totals.packages
     if totals.pallet_count is not None:
         po.pallet_count = totals.pallet_count
+    if hasattr(totals, "total_floor_area_m2"):
+        po.total_floor_area_m2 = totals.total_floor_area_m2
+    if hasattr(totals, "total_billed_cbm"):
+        po.total_billed_cbm = totals.total_billed_cbm
 
 
 def _same_value(model: Any, field: str, new: Any, stored: Any) -> bool:
@@ -453,6 +501,9 @@ class PurchaseOrderService:
 
         hs_map: Dict[str, Dict[str, Any]] = {}
         tot_pcs = tot_pkg = tot_net = tot_gross = tot_cbm = tot_chg = 0.0
+        tot_floor_area = 0.0
+        tot_billed_cbm = 0.0
+        has_non_stackable = False
 
         if not po.packing_list_items:
             add("warning", "PO_PL_NO_ITEMS")
@@ -474,6 +525,19 @@ class PurchaseOrderService:
                 t_gross = q_pkg * gross_u
             t_cbm = float(item.total_cbm or 0.0)
             chg_wt = float(item.chargeable_weight_kg or 0.0)
+
+            # Stacking / floor area / billed CBM computation
+            is_stk = bool(item.is_stackable) if item.is_stackable is not None else True
+            l_m = l_cm / 100.0 if l_cm > 0 else 0.0
+            w_m = w_cm / 100.0 if w_cm > 0 else 0.0
+            item_floor = cargo_math.floor_area_m2(l_m, w_m, q_pkg)
+            if not is_stk:
+                has_non_stackable = True
+                item_billed = cargo_math.lcl_chargeable_cbm(t_cbm, item_floor, is_stackable=False)
+            else:
+                item_billed = t_cbm
+            tot_floor_area += item_floor
+            tot_billed_cbm += item_billed
 
             if gross_u < net_u:
                 add("error", "PO_PL_GROSS_BELOW_NET", line_num=idx, item_code=item.item_code, gross_qty=gross_u, net_qty=net_u)
@@ -561,6 +625,10 @@ class PurchaseOrderService:
             total_qty_mismatch = True
             add("warning", "PO_PL_TOTAL_QTY_MISMATCH", packing_qty=tot_pcs, invoice_qty=po_total_pcs,
                 signed_difference=f"{tot_pcs - po_total_pcs:+.2f}")
+
+        if has_non_stackable:
+            po.total_floor_area_m2 = round(tot_floor_area, 4)
+            po.total_billed_cbm = round(tot_billed_cbm, 4)
 
         return PackingListValidationReport(
             is_valid=len(errors) == 0,
@@ -956,6 +1024,8 @@ class PurchaseOrderService:
         packages: Optional[int],
         user: Optional[str],
         commit: bool = True,
+        total_floor_area_m2: Optional[float] = None,
+        total_billed_cbm: Optional[float] = None,
     ) -> PurchaseOrder:
         """Push measured totals (e.g. from a CBM calculation) onto an active PO: ``None`` keeps a value.
         Bumps the version and records who changed it. ``commit=False`` only flushes, so the caller commits its own
@@ -967,12 +1037,49 @@ class PurchaseOrderService:
             po.total_gross_weight_kg = gross_kg
         if packages is not None:
             po.total_packages_count = int(packages)
+        if total_floor_area_m2 is not None:
+            po.total_floor_area_m2 = total_floor_area_m2
+        if total_billed_cbm is not None:
+            po.total_billed_cbm = total_billed_cbm
         self._touch(po, user)
         if commit:
             self._commit(po)
         else:
             self.db.flush()
         return po
+
+    def sync_cbm_to_po(
+        self,
+        po_id: int,
+        cbm: Optional[float] = None,
+        gross_kg: Optional[float] = None,
+        packages: Optional[int] = None,
+        user: Optional[str] = None,
+        total_floor_area_m2: Optional[float] = None,
+        total_billed_cbm: Optional[float] = None,
+        commit: bool = True,
+    ) -> PurchaseOrder:
+        """Synchronize CBM measurements to a PO, computing floor area & billed CBM if any packing item is non-stackable."""
+        po = self._get_or_404(po_id, active_only=True)
+
+        if (total_floor_area_m2 is None or total_billed_cbm is None) and po.packing_list_items:
+            stack_totals = compute_packing_list_stacking_totals(po.packing_list_items)
+            if stack_totals["has_non_stackable"]:
+                if total_floor_area_m2 is None:
+                    total_floor_area_m2 = stack_totals["total_floor_area_m2"]
+                if total_billed_cbm is None:
+                    total_billed_cbm = stack_totals["total_billed_cbm"]
+
+        return self.apply_measurements(
+            po_id=po_id,
+            cbm=cbm,
+            gross_kg=gross_kg,
+            packages=packages,
+            user=user,
+            commit=commit,
+            total_floor_area_m2=total_floor_area_m2,
+            total_billed_cbm=total_billed_cbm,
+        )
 
     def soft_delete(self, po_id: int, current_user_name: Optional[str] = None) -> PurchaseOrderResponse:
         po = self._get_or_404(po_id)

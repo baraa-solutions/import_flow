@@ -18,6 +18,7 @@ from modules.expense_catalog.seed_data import EXPENSE_CATALOG_SEED_DATA
 from modules.expense_catalog.broker_mapping_service import (
     BrokerMappingMemoryService,
     normalize_arabic_for_matching,
+    normalize_arabic_indic_numerals,
 )
 
 
@@ -238,10 +239,14 @@ class CustomsBrokerQuotationExtractor(BaseExtractor):
 
     def _extract_port(self, text: str) -> Optional[str]:
         text_lower = text.lower()
+        has_alex = any(k in text_lower for k in ["alexandria", "alex", "اسكندرية", "الإسكندرية"])
+        has_dekheila = any(k in text_lower for k in ["dekheila", "الدخيلة"])
+        if has_alex and has_dekheila:
+            return "Alexandria and El Dekheila Ports"
         for k, v in PORT_NAME_MAP.items():
             if k in text_lower:
                 return v
-        return "Alexandria Port (ميناء الإسكندرية)"
+        return "Alexandria Port"
 
     def _extract_container_type(self, text: str) -> str:
         t = text.upper()
@@ -865,6 +870,9 @@ class CustomsBrokerQuotationExtractor(BaseExtractor):
         Extracts conditions outside the main table (e.g. 'بخلاف ... من 1000 إلى 5000 جنيه')
         with price_type='range', price_min, price_max, and source_location='outside_table'.
         """
+        if not line:
+            return None
+        line = normalize_arabic_indic_numerals(line)
         m_range = re.search(
             r"(?:من|from)\s*([0-9,]+(?:\.[0-9]+)?)\s*(?:إلى|الي|to|-)\s*([0-9,]+(?:\.[0-9]+)?)",
             line,
@@ -1289,10 +1297,12 @@ class CustomsBrokerQuotationExtractor(BaseExtractor):
                 elif "فرداني" in norm_name or "7 طن" in norm_name or "٧ طن" in norm_name:
                     norm_name = "نقل سيارة فرداني حتى 7 طن (إسكندرية - قاهرة)"
                     unit = "Per Vehicle (لكل سيارة)"
-                elif "20" in norm_name and ("اكبر" in norm_name or "أكبر" in norm_name):
+                is_greater_10t = any(w in norm_name for w in ["اكبر", "أكبر", "اكثر", "أكثر", "زيادة", ">"])
+                is_less_10t = any(w in norm_name for w in ["اقل", "أقل", "حتى", "لغاية", "<"])
+                if "20" in norm_name and is_greater_10t:
                     norm_name = "نقل حاوية 20 قدم أكثر من 10 طن (إسكندرية - قاهرة)"
                     unit = "Per Container (لكل حاوية)"
-                elif "20" in norm_name and ("اقل" in norm_name or "أقل" in norm_name or "10 طن" in norm_name):
+                elif "20" in norm_name and (is_less_10t or "10 طن" in norm_name or "١٠ طن" in norm_name):
                     norm_name = "نقل حاوية 20 قدم حتى 10 طن (إسكندرية - قاهرة)"
                     unit = "Per Container (لكل حاوية)"
                 elif "20*2" in norm_name or "20 * 2" in norm_name:
@@ -1308,7 +1318,7 @@ class CustomsBrokerQuotationExtractor(BaseExtractor):
                 elif "20*1" in norm_name or "20 * 1" in norm_name or ("20" in norm_name and "بياتة" in norm_name):
                     norm_name = "بياتة حاوية 20*1 (Overnight Demurrage)"
                     unit = "Per Night (لكل ليلة)"
-                elif "40" in norm_name and "نقل" in norm_name:
+                elif ("40" in norm_name or "٤٠" in norm_name) and ("نقل" in norm_name or current_section == "TRANSPORT"):
                     norm_name = "نقل حاوية 40 قدم (إسكندرية - قاهرة)"
                     unit = "Per Container (لكل حاوية)"
 

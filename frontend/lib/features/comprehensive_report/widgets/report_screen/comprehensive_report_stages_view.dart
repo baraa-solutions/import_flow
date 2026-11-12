@@ -6,6 +6,7 @@ import '../../../shipment_updates/providers/shipment_updates_provider.dart';
 import '../../../smart_checklists/providers/smart_checklists_provider.dart';
 import '../../../warehouse_receiving/models/warehouse_receiving_model.dart';
 import '../../models/comprehensive_dossier_model.dart';
+import '../carrier_tracking/report_carrier_booking_and_tracking_card.dart';
 import '../report_clearance_section.dart';
 import '../report_command_footer.dart';
 import '../report_interactive_timeline_card.dart';
@@ -63,6 +64,13 @@ class ComprehensiveReportStagesView extends StatelessWidget {
           dossier: dossier,
           updatesState: updatesState,
           onNavigateToStage: onNavigateToStage,
+        ),
+        const SizedBox(height: 16),
+
+        // Section 3B: Confirmed Carrier Booking & Periodic Tracking SLA Hub
+        ReportCarrierBookingAndTrackingCard(
+          file: file,
+          dossier: dossier,
         ),
         const SizedBox(height: 16),
 

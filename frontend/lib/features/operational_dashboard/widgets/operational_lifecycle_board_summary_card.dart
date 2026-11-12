@@ -1,90 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_shimmer_skeleton.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../lifecycle_board/models/lifecycle_board_model.dart';
 import 'operational_format_helper.dart';
+import 'operational_lifecycle_phases_data.dart';
+export 'operational_lifecycle_phases_data.dart';
 
-/// Static definition of the 6 operational lifecycle phases and their sub-steps.
-const List<Map<String, dynamic>> kLifecyclePhases = [
-  {
-    'phase_id': 1,
-    'name_ar': 'المرحلة 1: التخطيط والدراسات',
-    'name_en': 'Phase 1: Planning & Studies',
-    'color': Color(0xFF2980B9),
-    'steps': [
-      {'code': 'STEP_01', 'name_ar': 'دراسات ومفاضلة النولون', 'name_en': 'Freight Studies'},
-      {'code': 'STEP_02', 'name_ar': 'الدراسات والاستشارات الجمركية', 'name_en': 'Customs Studies'},
-      {'code': 'STEP_03', 'name_ar': 'اشتراطات ومتطلبات الاستيراد', 'name_en': 'Import Requirements'},
-    ],
-  },
-  {
-    'phase_id': 2,
-    'name_ar': 'المرحلة 2: الاعتمادات ونافذة التسجيل المسبق',
-    'name_en': 'Phase 2: Approvals & ACID',
-    'color': Color(0xFF27AE60),
-    'steps': [
-      {'code': 'STEP_04', 'name_ar': 'اعتماد الميزانية وصرف الدفعة', 'name_en': 'Budget Approval'},
-      {'code': 'STEP_05', 'name_ar': 'إصدار رقم التسجيل المسبق نافذة', 'name_en': 'Nafeza ACID Issue'},
-    ],
-  },
-  {
-    'phase_id': 3,
-    'name_ar': 'المرحلة 3: الحجز وتدقيق المستندات',
-    'name_en': 'Phase 3: Booking & Docs',
-    'color': Color(0xFFE67E22),
-    'steps': [
-      {'code': 'STEP_06', 'name_ar': 'تأكيد الحجز الملاحي', 'name_en': 'Booking Confirmation'},
-      {'code': 'STEP_07', 'name_ar': 'تخصيص وتوزيع الحاويات والبضائع', 'name_en': 'Container Allocation'},
-      {'code': 'STEP_08_PO', 'name_ar': 'مطابقة الفاتورة وقائمة التعبئة مع أمر الشراء', 'name_en': 'PO & Packing Reconciliation'},
-      {'code': 'STEP_08_BL', 'name_ar': 'مراجعة مسودة بوليصة الشحن (B/L)', 'name_en': 'Draft B/L Review & Approval'},
-      {'code': 'STEP_08_MATCH', 'name_ar': 'المطابقة الذكية بين الفاتورة والبوليصة', 'name_en': 'Smart Invoice vs B/L Match'},
-      {'code': 'STEP_08_COO', 'name_ar': 'مسودة شهادة المنشأ و EUR.1', 'name_en': 'Draft COO & EUR.1 Review'},
-      {'code': 'STEP_08_COC', 'name_ar': 'شهادات الفحص والتفتيش والمطابقة (COC)', 'name_en': 'Inspection Review & COC'},
-      {'code': 'STEP_09', 'name_ar': 'مركز اعتماد المستندات وتعديلات المورد', 'name_en': 'Docs Customs Approval Hub'},
-    ],
-  },
-  {
-    'phase_id': 4,
-    'name_ar': 'المرحلة 4: التوثيق الإلكتروني والنموذج البنكي',
-    'name_en': 'Phase 4: CargoX & Banking',
-    'color': Color(0xFF8E44AD),
-    'steps': [
-      {'code': 'STEP_10', 'name_ar': 'رفع التوثيق الإلكتروني للشاحن', 'name_en': 'CargoX Upload'},
-      {'code': 'STEP_11', 'name_ar': 'استلام وتدقيق أصول المستندات', 'name_en': 'Original Docs'},
-      {'code': 'STEP_12', 'name_ar': 'استخراج نموذج 4 البنكي', 'name_en': 'Bank Form 4'},
-    ],
-  },
-  {
-    'phase_id': 5,
-    'name_ar': 'المرحلة 5: التخليص الجمركي والإفراج',
-    'name_en': 'Phase 5: Clearance & Release',
-    'color': Color(0xFFC0392B),
-    'steps': [
-      {'code': 'STEP_13', 'name_ar': 'قيد إقرار 46 ك.م جمركي', 'name_en': 'Form 46 KM'},
-      {'code': 'STEP_14', 'name_ar': 'الكشف والمعاينة والتثمين', 'name_en': 'Inspection & Valuation'},
-      {'code': 'STEP_15', 'name_ar': 'سحب العينات للجهات الرقابية', 'name_en': 'Sample Drawing'},
-      {'code': 'STEP_16', 'name_ar': 'تحرير محضر المعاينة الجمركية', 'name_en': 'Inspection Report'},
-      {'code': 'STEP_17', 'name_ar': 'سداد الضرائب والرسوم الجمركية', 'name_en': 'Duty Payment'},
-      {'code': 'STEP_18', 'name_ar': 'تسوية الأرضيات والحراسات', 'name_en': 'Demurrage & Guard'},
-    ],
-  },
-  {
-    'phase_id': 6,
-    'name_ar': 'المرحلة 6: المخازن والتسوية النهائية',
-    'name_en': 'Phase 6: Storage & Settlement',
-    'color': Color(0xFF16A085),
-    'steps': [
-      {'code': 'STEP_19', 'name_ar': 'إذن الاستلام وتكليف النقل', 'name_en': 'Delivery Order & Haulage'},
-      {'code': 'STEP_20', 'name_ar': 'الاستلام المخزني وإذن الإضافة GRN', 'name_en': 'Warehouse GRN'},
-      {'code': 'STEP_21', 'name_ar': 'تسوية وحصر فواتير الخدمات', 'name_en': 'Invoices Reconciliation'},
-      {'code': 'STEP_22', 'name_ar': 'حساب التكلفة الاستيرادية النهائية', 'name_en': 'Landed Cost Final'},
-      {'code': 'STEP_23', 'name_ar': 'إغلاق الملف وأرشفة المستندات', 'name_en': 'File Close & Archive'},
-    ],
-  },
-];
-
-/// Standalone Lifecycle Operations Board Summary Card displaying all 6 phases and 25 sub-steps.
+/// Standalone Lifecycle Operations Board Summary Card displaying all 9 canonical phases and 25 sub-steps.
 class OperationalLifecycleBoardSummaryCard extends StatelessWidget {
   final LifecycleBoardSummaryModel? boardData;
   final bool isLoading;
@@ -156,28 +79,20 @@ class OperationalLifecycleBoardSummaryCard extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     if (selectedPhase != null && onClearFilter != null)
-                      OutlinedButton.icon(
+                      AppButton(
                         onPressed: onClearFilter,
-                        icon: const Icon(Icons.clear, size: 14, color: AppTheme.crimson),
-                        label: Text(
-                          '${l.clearFilter} (${OperationalFormatHelper.formatStageName(selectedPhase, isArabic: isArabic)})',
-                          style: const TextStyle(color: AppTheme.crimson, fontSize: 11.5),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppTheme.crimson),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        ),
+                        icon: Icons.clear,
+                        variant: AppButtonVariant.danger,
+                        size: AppButtonSize.small,
+                        label: '${l.clearFilter} (${OperationalFormatHelper.formatStageName(selectedPhase, isArabic: isArabic)})',
                       ),
                     if (onOpenFullBoard != null)
-                      ElevatedButton.icon(
+                      AppButton(
                         onPressed: onOpenFullBoard,
-                        icon: const Icon(Icons.open_in_new, size: 15, color: Colors.white),
-                        label: Text(l.fullOperationsBoardButton, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isDark ? AppTheme.darkElevatedSurface : AppTheme.charcoal,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
+                        icon: Icons.open_in_new,
+                        variant: AppButtonVariant.outline,
+                        size: AppButtonSize.small,
+                        label: l.fullOperationsBoardButton,
                       ),
                   ],
                 );

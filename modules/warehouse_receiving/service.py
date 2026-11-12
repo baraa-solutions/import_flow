@@ -362,6 +362,18 @@ def report_receiving_discrepancy_service(
 
     record = get_warehouse_receiving_service(db, record_id)
     _require_open_file_for_grn(db, record.import_file_id)
+
+    if payload.insurance_claim_filed:
+        from modules.cargo_insurance.service import CargoInsuranceService
+        eligibility = CargoInsuranceService(db).validate_damage_claim_eligibility(record.import_file_id)
+        if not eligibility.eligible:
+            raise HTTPException(
+                status_code=400,
+                detail=eligibility.rejection_reason or "⚠️ لا يمكن تقديم مطالبة تعويض لشركة التأمين: ملف الشحنة غير مرتبط بوثيقة تأمين سارية ومُصدرة (Uninsured Shipment)."
+            )
+        if not payload.insurance_claim_ref and eligibility.policy_number:
+            payload.insurance_claim_ref = eligibility.policy_number
+
     apply_changes(record, {
         "discrepancy_type": payload.discrepancy_type,
         "discrepancy_notes": payload.discrepancy_notes,
@@ -630,6 +642,23 @@ def submit_warehouse_inspection_protocol_service(
     record.inspection_committee = (schema.inspection_committee or "").strip() or DEFAULT_INSPECTION_COMMITTEE
     record.root_cause = schema.root_cause
     record.quarantine_zone_assigned = schema.quarantine_zone_assigned
+    if schema.insurance_claim_filed:
+        from modules.cargo_insurance.service import CargoInsuranceService
+        eligibility = CargoInsuranceService(db).validate_damage_claim_eligibility(record.import_file_id)
+        if not eligibility.eligible:
+            raise HTTPException(
+                status_code=400,
+                detail=eligibility.rejection_reason or "⚠️ لا يمكن تقديم مطالبة تعويض لشركة التأمين: ملف الشحنة غير مرتبط بوثيقة تأمين سارية ومُصدرة (Uninsured Shipment)."
+            )
+        if not schema.insurance_claim_ref and eligibility.policy_number:
+            schema.insurance_claim_ref = eligibility.policy_number
+        if schema.claim_amount_estimated and eligibility.max_claim_limit_egp:
+            if schema.claim_amount_estimated > eligibility.max_claim_limit_egp:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"⚠️ قيمة المطالبة التقديرية ({schema.claim_amount_estimated:,.2f}) تتجاوز الحد الأقصى لمبلغ التأمين المعتمد ({eligibility.max_claim_limit_egp:,.2f} جنيه مصري)."
+                )
+
     record.insurance_claim_filed = schema.insurance_claim_filed
     record.insurance_claim_ref = schema.insurance_claim_ref
     record.supplier_claim_filed = schema.supplier_claim_filed

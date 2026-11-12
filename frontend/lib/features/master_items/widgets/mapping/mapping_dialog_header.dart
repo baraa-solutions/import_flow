@@ -19,7 +19,7 @@ class MappingDialogHeader extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF141A22) : AppTheme.charcoal,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
@@ -61,7 +61,7 @@ class MappingDialogHeader extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: AppTheme.cloudWhite,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
                               ),
@@ -69,21 +69,21 @@ class MappingDialogHeader extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
                               color: AppTheme.cobalt,
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
                               item.defaultUom,
-                              style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold),
+                              style: const TextStyle(color: AppTheme.cloudWhite, fontSize: 10.5, fontWeight: FontWeight.bold),
                             ),
                           ),
                         ],
                       ),
                       Text(
                         item.descriptionAr,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                        style: TextStyle(color: AppTheme.cloudWhite.withValues(alpha: 0.7), fontSize: 11.5),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -95,7 +95,7 @@ class MappingDialogHeader extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(Icons.close, color: Colors.white70, size: 20),
+            icon: Icon(Icons.close, color: AppTheme.cloudWhite.withValues(alpha: 0.7), size: 20),
             tooltip: 'إغلاق',
             onPressed: onClose,
           ),

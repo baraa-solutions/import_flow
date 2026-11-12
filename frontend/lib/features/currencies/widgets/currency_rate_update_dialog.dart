@@ -43,6 +43,7 @@ class _CurrencyRateUpdateDialogState
   int? _selectedCurrencyId;
   DateTime _selectedDate = DateTime.now();
   bool _isSubmitting = false;
+  bool _lockCustomsToSell = true;
 
   @override
   void initState() {
@@ -59,6 +60,12 @@ class _CurrencyRateUpdateDialogState
     super.dispose();
   }
 
+  void _syncCustomsToSellIfLocked() {
+    if (_lockCustomsToSell) {
+      _custCtrl.text = _commCtrl.text;
+    }
+  }
+
   Future<void> _handleSubmit(List<CurrencyModel> nonBaseCurrencies) async {
     final l10n = context.l10n;
     if (!_formKey.currentState!.validate()) return;
@@ -66,10 +73,14 @@ class _CurrencyRateUpdateDialogState
 
     setState(() => _isSubmitting = true);
     try {
+      final sellRateVal = double.parse(_commCtrl.text.trim());
+      final customsRateVal = _lockCustomsToSell
+          ? sellRateVal
+          : double.parse(_custCtrl.text.trim());
       final rateModel = ExchangeRateModel(
         currencyId: _selectedCurrencyId!,
-        commercialRate: double.parse(_commCtrl.text.trim()),
-        customsRate: double.parse(_custCtrl.text.trim()),
+        commercialRate: sellRateVal,
+        customsRate: customsRateVal,
         effectiveDate: _selectedDate.toIso8601String().split('T').first,
       );
 
@@ -188,7 +199,7 @@ class _CurrencyRateUpdateDialogState
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
-                    labelText: l10n.commercialRateInputLabel,
+                    labelText: l10n.sellRateInputLabel,
                     hintText: l10n.rateInputHint,
                     suffixIcon: IconButton(
                       icon: const Icon(Icons.copy, size: 16),
@@ -196,20 +207,42 @@ class _CurrencyRateUpdateDialogState
                       onPressed: () => CopyHelper.copy(context, _commCtrl.text),
                     ),
                   ),
+                  onChanged: (_) => _syncCustomsToSellIfLocked(),
                   validator: (v) {
                     final n = double.tryParse(v ?? '');
                     if (n == null || n <= 0) return l10n.enterValidRateError;
                     return null;
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  value: _lockCustomsToSell,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    l10n.lockCustomsToSellRateLabel,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      _lockCustomsToSell = val ?? true;
+                      if (_lockCustomsToSell) {
+                        _custCtrl.text = _commCtrl.text;
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(height: 6),
                 TextFormField(
                   controller: _custCtrl,
+                  readOnly: _lockCustomsToSell,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
                     labelText: l10n.customsRateInputLabel,
                     hintText: l10n.rateInputHint,
+                    filled: _lockCustomsToSell,
                     suffixIcon: IconButton(
                       icon: const Icon(Icons.copy, size: 16),
                       tooltip: l10n.currencyCopyFieldTooltip,
@@ -217,7 +250,8 @@ class _CurrencyRateUpdateDialogState
                     ),
                   ),
                   validator: (v) {
-                    final n = double.tryParse(v ?? '');
+                    final valueText = _lockCustomsToSell ? _commCtrl.text : (v ?? '');
+                    final n = double.tryParse(valueText);
                     if (n == null || n <= 0) return l10n.enterValidRateError;
                     return null;
                   },

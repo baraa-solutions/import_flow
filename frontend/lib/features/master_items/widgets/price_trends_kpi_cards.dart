@@ -179,7 +179,7 @@ class PriceTrendsKpiCards extends ConsumerWidget {
                   title,
                   style: TextStyle(
                     fontSize: density.tableCellSecondaryFontSize,
-                    color: isDark ? AppTheme.darkTextSecondary : Colors.black87,
+                    color: isDark ? AppTheme.darkTextSecondary : AppTheme.charcoal,
                     fontWeight: FontWeight.w600,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -222,7 +222,7 @@ class PriceTrendsKpiCards extends ConsumerWidget {
             subtitle,
             style: TextStyle(
               fontSize: 11.5,
-              color: isDark ? AppTheme.darkTextSecondary : Colors.black54,
+              color: isDark ? AppTheme.darkTextSecondary : AppTheme.textMuted,
             ),
             overflow: TextOverflow.ellipsis,
           ),

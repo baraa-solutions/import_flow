@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../constants/cargo_constants.dart';
 enum CargoOrientationPreference {
   smartHybrid, // 🌟 Smart Hybrid (Allows flat, 90° rotation, and on-edge vertical standing to fill residual width/height channels)
@@ -223,6 +225,27 @@ class ContainerDualRecommendationResult {
   }
 }
 
+/// Live calculated metrics for a single cargo line item.
+class CargoLineOutputs {
+  final double physicalCbm;
+  final double floorAreaM2;
+  final double billedCbm;
+  final double lossOfHeightPenalty;
+  final double airChargeableWt;
+  final double grossWeight;
+  final double ldm;
+
+  const CargoLineOutputs({
+    required this.physicalCbm,
+    required this.floorAreaM2,
+    required this.billedCbm,
+    required this.lossOfHeightPenalty,
+    required this.airChargeableWt,
+    required this.grossWeight,
+    required this.ldm,
+  });
+}
+
 /// MD-019.1 Container Requirement & Utilization Calculation Engine + Cargo Stacking Skill
 class ContainerRequirementEngine {
   static const List<ContainerSpec> specs = [
@@ -272,6 +295,82 @@ class ContainerRequirementEngine {
   }) {
     final weightTons = totalGrossWeightKg / kOceanRevenueTonKg;
     return chargeableCbm > weightTons ? chargeableCbm : weightTons;
+  }
+
+  /// Calculates Air Chargeable Weight factoring in physical CBM, gross weight, and loss-of-height for non-stackable cargo:
+  /// - If stackable: volWt = physicalCbm * volumetricKgPerCbm.
+  /// - If non-stackable: billedCbm = max(physicalCbm, floorAreaM2 * clearanceHeightM), volWt = billedCbm * volumetricKgPerCbm.
+  /// - Returns max(grossWeightKg, volWt).
+  static double calculateAirChargeableWeight({
+    required double physicalCbm,
+    required double grossWeightKg,
+    required double floorAreaM2,
+    required bool isStackable,
+    double clearanceHeightM = kDefaultAirClearanceHeightM,
+    double volumetricKgPerCbm = kAirVolumetricKgPerCbm,
+  }) {
+    final double volWt;
+    if (isStackable) {
+      volWt = physicalCbm * volumetricKgPerCbm;
+    } else {
+      final double billedCbm = math.max(physicalCbm, floorAreaM2 * clearanceHeightM);
+      volWt = billedCbm * volumetricKgPerCbm;
+    }
+    return math.max(grossWeightKg, volWt);
+  }
+
+  /// Calculates live line outputs for a cargo item.
+  static CargoLineOutputs calculateCargoLineOutputs({
+    required double lengthM,
+    required double widthM,
+    required double heightM,
+    required int quantity,
+    required double grossWeightPerUnitKg,
+    required bool isStackable,
+    required String shipmentMode,
+  }) {
+    final double physicalCbm = quantity * lengthM * widthM * heightM;
+    final double floorAreaM2 = quantity * lengthM * widthM;
+    final double grossWeight = quantity * grossWeightPerUnitKg;
+    final double ldm = calculateLdm(floorAreaM2: floorAreaM2);
+
+    final double clearanceHeightM;
+    final mode = shipmentMode.toLowerCase();
+    if (mode == 'air' || mode == 'express' || mode == 'courier') {
+      clearanceHeightM = kDefaultAirClearanceHeightM;
+    } else if (mode == 'road') {
+      clearanceHeightM = kDefaultRoadClearanceHeightM;
+    } else {
+      clearanceHeightM = kDefaultLclClearanceHeightM;
+    }
+
+    final double billedCbm;
+    final double lossOfHeightPenalty;
+    if (isStackable) {
+      billedCbm = physicalCbm;
+      lossOfHeightPenalty = 0.0;
+    } else {
+      final double heightEquivalentCbm = floorAreaM2 * clearanceHeightM;
+      billedCbm = math.max(physicalCbm, heightEquivalentCbm);
+      lossOfHeightPenalty = math.max(0.0, billedCbm - physicalCbm);
+    }
+
+    final double airChargeableWt = calculateAirChargeableWeight(
+      physicalCbm: physicalCbm,
+      grossWeightKg: grossWeight,
+      floorAreaM2: floorAreaM2,
+      isStackable: isStackable,
+    );
+
+    return CargoLineOutputs(
+      physicalCbm: physicalCbm,
+      floorAreaM2: floorAreaM2,
+      billedCbm: billedCbm,
+      lossOfHeightPenalty: lossOfHeightPenalty,
+      airChargeableWt: airChargeableWt,
+      grossWeight: grossWeight,
+      ldm: ldm,
+    );
   }
 
 

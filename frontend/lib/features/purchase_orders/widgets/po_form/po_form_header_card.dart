@@ -6,20 +6,18 @@ import '../../../../core/localization/domain_enum_labels.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_date_picker_field.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
-import '../../../../core/widgets/smart_upload_button.dart';
-import '../../../../core/widgets/universal_entity_extractor_dialog.dart';
 import '../../../currencies/models/currency_model.dart';
 import '../../../experience_guide/models/guide_entry_model.dart';
 import '../../../experience_guide/widgets/experience_guide_alert_banner.dart';
 import '../../../import_companies/models/import_company_model.dart';
-import '../../../import_companies/providers/import_companies_provider.dart';
 import '../../../import_files/models/import_file_model.dart';
 import '../../../incoterms/models/incoterm_model.dart';
 import '../../../projects/models/project_model.dart';
 import '../../../suppliers/models/supplier_model.dart';
-import '../../../suppliers/providers/suppliers_provider.dart';
 import '../../utils/po_payment_terms.dart';
-import 'po_form_extractor.dart';
+import 'po_entity_matcher.dart';
+import 'po_form_parties_section.dart';
+import 'po_invoice_extractor_banner.dart';
 
 /// Commercial Header card containing PO reference, PI number, project,
 /// importing company, supplier, incoterm, currency, FX rate, and payment terms.
@@ -123,55 +121,9 @@ class POFormHeaderCard extends ConsumerWidget {
           ),
 
         // Commercial Invoice Smart Extractor Banner
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color: AppTheme.cobaltLight,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppTheme.cobaltBorder),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.receipt_long_outlined, color: AppTheme.cobalt, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isArabic ? 'أداة قراءة واستخراج الفاتورة المبدئية' : 'Proforma Invoice Reader',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.charcoal),
-                    ),
-                    Text(
-                      isArabic
-                          ? 'قم برفع الفاتورة المبدئية أو التجارية لاستخراج ترويسة الفاتورة والأسعار والبنود تلقائياً'
-                          : 'Upload proforma/commercial invoice to extract header details, items and prices automatically',
-                      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              SmartUploadButton(
-                module: SmartUploadModule.commercialInvoice,
-                compact: false,
-                label: isArabic ? 'قراءة الفاتورة' : 'Read Invoice',
-                onDataExtracted: (result) {
-                  onInvoiceDataExtracted(result.extractedFields);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    AppTheme.snackBar(
-                      context,
-                      isArabic
-                          ? 'تمت قراءة واستخراج بيانات الفاتورة المبدئية بنجاح'
-                          : 'Proforma invoice extracted successfully',
-                      severity: AppSeverity.success,
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
+        POInvoiceExtractorBanner(
+          isArabic: isArabic,
+          onInvoiceDataExtracted: onInvoiceDataExtracted,
         ),
 
         // Import File Dropdown
@@ -253,99 +205,13 @@ class POFormHeaderCard extends ConsumerWidget {
         const SizedBox(height: 12),
 
         // Company and Supplier
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SearchableDropdownField<int?>(
-                    value: selectedCompanyId,
-                    labelText: isArabic ? 'الشركة المستوردة' : 'Importing Company',
-                    validator: (_) => selectedCompanyId == null ? l.requiredField : null,
-                    items: companies
-                        .map((c) => SearchableDropdownItem<int?>(
-                              value: c.companyId,
-                              label: c.importerName,
-                            ))
-                        .toList(),
-                    onChanged: onCompanyChanged,
-                  ),
-                  const SizedBox(height: 3),
-                  InkWell(
-                    onTap: () => UniversalEntityExtractorDialog.show(
-                      context,
-                      initialTarget: EntityTarget.company,
-                      onSaved: () => ref.read(importCompaniesProvider.notifier).fetchCompanies(),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.domain_add, size: 13, color: AppTheme.cobalt),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              isArabic ? '+ تكويد شركة مستوردة ذكياً' : '+ AI Import Company Coding',
-                              style: const TextStyle(fontSize: 10.5, color: AppTheme.cobalt, fontWeight: FontWeight.bold),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SearchableDropdownField<int?>(
-                    value: selectedSupplierId,
-                    labelText: isArabic ? 'المورد الأجنبي' : 'Supplier',
-                    validator: (_) => selectedSupplierId == null ? l.requiredField : null,
-                    items: suppliers
-                        .map((s) => SearchableDropdownItem<int?>(
-                              value: s.supplierId,
-                              label: s.companyName,
-                            ))
-                        .toList(),
-                    onChanged: onSupplierChanged,
-                  ),
-                  const SizedBox(height: 3),
-                  InkWell(
-                    onTap: () => UniversalEntityExtractorDialog.show(
-                      context,
-                      initialTarget: EntityTarget.supplier,
-                      onSaved: () => ref.read(suppliersProvider.notifier).fetchSuppliers(),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.auto_awesome, size: 13, color: AppTheme.cobalt),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              isArabic ? '+ تكويد مورد جديد ذكياً' : '+ AI Supplier Coding',
-                              style: const TextStyle(fontSize: 10.5, color: AppTheme.cobalt, fontWeight: FontWeight.bold),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        POFormPartiesSection(
+          companies: companies,
+          suppliers: suppliers,
+          selectedCompanyId: selectedCompanyId,
+          onCompanyChanged: onCompanyChanged,
+          selectedSupplierId: selectedSupplierId,
+          onSupplierChanged: onSupplierChanged,
         ),
         const SizedBox(height: 12),
 
@@ -400,7 +266,7 @@ class POFormHeaderCard extends ConsumerWidget {
                       value: null,
                       label: isArabic ? 'غير محدد' : 'Unspecified',
                     ),
-                  ...PoFormExtractor.countryOptions.map((c) => SearchableDropdownItem<String?>(
+                  ...PoEntityMatcher.countryOptions.map((c) => SearchableDropdownItem<String?>(
                         value: c['name'],
                         label: isArabic ? c['nameAr']! : c['nameEn']!,
                       )),

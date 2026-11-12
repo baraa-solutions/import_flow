@@ -19,6 +19,7 @@ class InsuranceCalculationColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final isAr = l.isArabic;
     final currency = controllers.currency;
 
     return Container(
@@ -33,7 +34,7 @@ class InsuranceCalculationColumn extends StatelessWidget {
         children: [
           Text(
             l.insuranceSecBreakdownTitle,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.charcoal),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textPrimaryOf(context)),
           ),
           const SizedBox(height: 12),
 
@@ -43,81 +44,168 @@ class InsuranceCalculationColumn extends StatelessWidget {
               child: Text(calcError!, style: const TextStyle(color: AppTheme.crimson, fontSize: 12)),
             ),
           if (calculationPreview != null) ...[
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceOf(context),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.borderOf(context)),
-                boxShadow: [
-                  BoxShadow(color: AppTheme.black.withValues(alpha: 0.04), blurRadius: 4, offset: const Offset(0, 2)),
-                ],
-              ),
-              child: Column(
-                children: [
-                  _buildBreakdownRow(
-                    l.insuranceBreakdownCifBase,
-                    '${calculationPreview!.cifValue.toStringAsFixed(2)} $currency',
-                    isBold: false,
-                  ),
-                  const Divider(height: 10),
-                  _buildBreakdownRow(
-                    l.insuranceBreakdownInsuredValue,
-                    '${calculationPreview!.insuredValue.toStringAsFixed(2)} $currency',
-                    isBold: true,
-                    valueColor: AppTheme.cobalt,
-                  ),
-                  const Divider(height: 10),
-                  _buildBreakdownRow(
-                    l.insuranceBreakdownBasePremium((calculationPreview!.baseRate * 100).toStringAsFixed(2)),
-                    '${calculationPreview!.basePremium.toStringAsFixed(2)} $currency',
-                    isBold: false,
-                  ),
-                  if (controllers.includeWarAndStrikes) ...[
+            if (calculationPreview!.isUninsured)
+              Container(
+                margin: const EdgeInsetsDirectional.only(bottom: 12),
+                padding: const EdgeInsetsDirectional.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.orange.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.orange),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.info_outline, color: AppTheme.orange, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            isAr
+                                ? 'شحنة بدون وثيقة تأمين تجارية (تأمين حكمي 0.5%)'
+                                : 'Uninsured Shipment (0.5% Deemed Customs Insurance)',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppTheme.orange),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 14),
+                    _buildBreakdownRow(
+                      isAr ? 'قيمة C&F بالجنيه:' : 'C&F Base (EGP):',
+                      '${calculationPreview!.cifValueEgp.toStringAsFixed(2)} جم',
+                    ),
                     const SizedBox(height: 4),
                     _buildBreakdownRow(
-                      l.insuranceBreakdownWarStrikes,
-                      '+ ${calculationPreview!.warStrikesPremium.toStringAsFixed(2)} $currency',
-                      isBold: false,
+                      isAr ? 'نسبة التأمين الحكمي:' : 'Deemed Rate:',
+                      '0.5%',
+                    ),
+                    const SizedBox(height: 4),
+                    _buildBreakdownRow(
+                      isAr ? 'مبلغ التأمين الحكمي الجمركي:' : 'Deemed Insurance (EGP):',
+                      '${calculationPreview!.deemedInsuranceAmountEgp.toStringAsFixed(2)} جم',
+                      isBold: true,
                       valueColor: AppTheme.orange,
                     ),
+                    const Divider(height: 12),
+                    _buildBreakdownRow(
+                      isAr ? 'القسط المسدد لشركة التأمين:' : 'Payable to Insurer:',
+                      '0.00 جم',
+                      isBold: true,
+                      valueColor: AppTheme.emerald,
+                    ),
                   ],
-                  const Divider(height: 10),
-                  _buildBreakdownRow(
-                    l.insuranceBreakdownNetPremium,
-                    '${calculationPreview!.netPremium.toStringAsFixed(2)} $currency',
-                    isBold: false,
-                  ),
-                  const SizedBox(height: 4),
-                  _buildBreakdownRow(
-                    l.insuranceBreakdownIssuanceFee,
-                    '+ ${calculationPreview!.issuanceFee.toStringAsFixed(2)} $currency',
-                    isBold: false,
-                  ),
-                  const SizedBox(height: 4),
-                  _buildBreakdownRow(
-                    l.insuranceBreakdownTaxes,
-                    '+ ${calculationPreview!.taxAmount.toStringAsFixed(2)} $currency',
-                    isBold: false,
-                  ),
-                  const Divider(height: 14, thickness: 1.5),
-                  _buildBreakdownRow(
-                    l.insuranceBreakdownTotalPayable,
-                    '${calculationPreview!.totalPayablePremium.toStringAsFixed(2)} $currency',
-                    isBold: true,
-                    valueColor: AppTheme.emerald,
-                    fontSize: 14,
-                  ),
-                ],
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.borderOf(context)),
+                  boxShadow: [
+                    BoxShadow(color: AppTheme.black.withValues(alpha: 0.04), blurRadius: 4, offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    _buildBreakdownRow(
+                      l.insuranceBreakdownCifBase,
+                      '${calculationPreview!.cifValue.toStringAsFixed(2)} $currency',
+                      isBold: false,
+                    ),
+                    const Divider(height: 10),
+                    _buildBreakdownRow(
+                      l.insuranceBreakdownInsuredValue,
+                      '${calculationPreview!.insuredValue.toStringAsFixed(2)} $currency',
+                      isBold: true,
+                      valueColor: AppTheme.cobalt,
+                    ),
+                    const Divider(height: 10),
+                    _buildBreakdownRow(
+                      l.insuranceBreakdownBasePremium((calculationPreview!.baseRate * 100).toStringAsFixed(2)),
+                      '${calculationPreview!.basePremium.toStringAsFixed(2)} $currency',
+                      isBold: false,
+                    ),
+                    if (controllers.includeWarAndStrikes) ...[
+                      const SizedBox(height: 4),
+                      _buildBreakdownRow(
+                        l.insuranceBreakdownWarStrikes,
+                        '+ ${calculationPreview!.warStrikesPremium.toStringAsFixed(2)} $currency',
+                        isBold: false,
+                        valueColor: AppTheme.orange,
+                      ),
+                    ],
+                    const Divider(height: 10),
+
+                    // Egyptian Statutory Settlement (Delta Blueprint)
+                    Container(
+                      padding: const EdgeInsetsDirectional.all(8),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceAltOf(context),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isAr ? '🏛️ التسوية بالجنيه (نموذج الدلتا للتأمين):' : '🏛️ EGP Settlement (Delta Model):',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.cobalt),
+                          ),
+                          const SizedBox(height: 4),
+                          _buildBreakdownRow(
+                            isAr ? 'المبلغ التأميني بالجنيه:' : 'Insured EGP:',
+                            '${calculationPreview!.insuredValueEgp.toStringAsFixed(2)} جم',
+                            fontSize: 11.5,
+                          ),
+                          _buildBreakdownRow(
+                            isAr ? 'القسط الصافي بالجنيه:' : 'Net Premium EGP:',
+                            '${calculationPreview!.netPremiumEgp.toStringAsFixed(2)} جم',
+                            fontSize: 11.5,
+                          ),
+                          _buildBreakdownRow(
+                            isAr ? 'الدمغة النسبية (~5.5%):' : 'Stamp Duty (~5.5%):',
+                            '+ ${calculationPreview!.stampDutyEgp.toStringAsFixed(2)} جم',
+                            fontSize: 11,
+                          ),
+                          _buildBreakdownRow(
+                            isAr ? 'الضريبة النوعية:' : 'Specific Tax:',
+                            '+ ${calculationPreview!.specificTaxEgp.toStringAsFixed(2)} جم',
+                            fontSize: 11,
+                          ),
+                          _buildBreakdownRow(
+                            isAr ? 'رسوم إشراف ورقابة (0.9%):' : 'Supervisory Fee (0.9%):',
+                            '+ ${calculationPreview!.supervisoryFeesEgp.toStringAsFixed(2)} جم',
+                            fontSize: 11,
+                          ),
+                          _buildBreakdownRow(
+                            isAr ? 'مصاريف إصدار الوثيقة:' : 'Issuance Fee:',
+                            '+ ${calculationPreview!.issuanceFeeEgp.toStringAsFixed(2)} جم',
+                            fontSize: 11,
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const Divider(height: 14, thickness: 1.5),
+                    _buildBreakdownRow(
+                      isAr ? 'إجمالي القسط المسدد بالجنيه:' : 'Total Payable (EGP):',
+                      '${calculationPreview!.totalPremiumEgp.toStringAsFixed(2)} جم',
+                      isBold: true,
+                      valueColor: AppTheme.emerald,
+                      fontSize: 13.5,
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
           const SizedBox(height: 16),
 
           // Cargo Specifications
           Text(
             l.insuranceSecCargoSpecs,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.charcoal),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.textPrimaryOf(context)),
           ),
           const SizedBox(height: 6),
           TextFormField(
@@ -160,7 +248,13 @@ class InsuranceCalculationColumn extends StatelessWidget {
     );
   }
 
-  Widget _buildBreakdownRow(String label, String value, {bool isBold = false, Color? valueColor, double fontSize = 12}) {
+  Widget _buildBreakdownRow(
+    String label,
+    String value, {
+    bool isBold = false,
+    Color? valueColor,
+    double fontSize = 12,
+  }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -170,7 +264,6 @@ class InsuranceCalculationColumn extends StatelessWidget {
             style: TextStyle(
               fontSize: fontSize,
               fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-              color: AppTheme.charcoal,
             ),
           ),
         ),
@@ -180,7 +273,7 @@ class InsuranceCalculationColumn extends StatelessWidget {
           style: TextStyle(
             fontSize: fontSize,
             fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-            color: valueColor ?? AppTheme.charcoal,
+            color: valueColor,
           ),
         ),
       ],

@@ -6,7 +6,7 @@ import '../../import_files/providers/import_files_provider.dart';
 import '../../operational_dashboard/providers/operational_dashboard_provider.dart';
 import '../providers/lifecycle_board_provider.dart';
 
-import 'package:frontend/core/widgets/ltr_text.dart';
+import 'package:frontend/core/widgets/widgets.dart';
 /// Helper to display a unified "Skip Stage" dialog across all screens.
 /// Enforces business rules: mandatory reason (>= 5 chars), policy validation,
 /// loading feedback, and automatic provider invalidation upon completion.
@@ -139,17 +139,18 @@ class SkipStepDialogHelper {
                 ),
               ),
               actions: [
-                TextButton(
+                AppButton(
+                  variant: AppButtonVariant.outline,
+                  size: AppButtonSize.small,
+                  label: l10n.cancel,
                   onPressed: isSubmitting ? null : () => Navigator.of(dialogCtx).pop(false),
-                  child: Text(l10n.cancel),
                 ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.orange,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
+                AppButton(
+                  variant: AppButtonVariant.danger,
+                  size: AppButtonSize.small,
+                  icon: Icons.fast_forward_rounded,
+                  label: isSubmitting ? 'جاري التخطي...' : l10n.confirmSkipAndAdvanceBtn,
+                  isLoading: isSubmitting,
                   onPressed: isSubmitting
                       ? null
                       : () async {
@@ -168,7 +169,6 @@ class SkipStepDialogHelper {
                             if (success) {
                               Navigator.of(dialogCtx).pop(true);
                             } else {
-                              // Display red error SnackBar with backend reason (e.g. policy blocked)
                               final errorMsg = notifier.lastErrorMessage ?? l10n.stepAdvanceErrorSnack;
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -184,16 +184,8 @@ class SkipStepDialogHelper {
                             }
                           }
                         },
-                  icon: isSubmitting
-                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.fast_forward_rounded, size: 16),
-                  label: Text(
-                    isSubmitting ? 'جاري التخطي...' : l10n.confirmSkipAndAdvanceBtn,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
                 ),
-              ],
-              ),
+              ],              ),
             );
           },
         );

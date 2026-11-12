@@ -2,7 +2,7 @@
 FastAPI Router for Pre-Shipment Inspection (PSI) and Vendor Quality Rating
 """
 
-from typing import Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,11 @@ from database.database import get_db
 from modules.auth.permissions import require_permission
 from modules.users.model import User
 from modules.vendor_quality.schemas import (
+    ApplyInspectionDecisionRequest,
+    ApplyInspectionDecisionResponse,
+    CustomsPrecedentItem,
+    InspectionGateEvaluateRequest,
+    InspectionGateResult,
     PsiCertificateUploadRequest,
     VendorHistoricalRankingOut,
     VendorQualityCreate,
@@ -65,6 +70,54 @@ def get_historical_rankings(
 ):
     service = VendorQualityService(db)
     return service.get_rankings()
+
+
+@router.post(
+    "/evaluate-inspection-requirement",
+    response_model=InspectionGateResult,
+    summary="Evaluate pre-shipment inspection requirement gate",
+)
+def evaluate_inspection_requirement(
+    req: InspectionGateEvaluateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    service = VendorQualityService(db)
+    return service.evaluate_inspection_gate(req)
+
+
+@router.post(
+    "/apply-decision",
+    response_model=ApplyInspectionDecisionResponse,
+    summary="Apply inspection gate decision and update lifecycle board",
+)
+def apply_inspection_decision(
+    req: ApplyInspectionDecisionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    service = VendorQualityService(db)
+    return service.apply_inspection_decision(req, current_user_id=current_user.user_id)
+
+
+@router.get(
+    "/precedents",
+    response_model=List[CustomsPrecedentItem],
+    summary="List historical customs clearance and inspection precedents",
+)
+def get_customs_precedents(
+    supplier_id: Optional[int] = Query(None, description="Filter by supplier ID"),
+    hs_code: Optional[str] = Query(None, description="Filter by HS Code"),
+    import_file_id: Optional[int] = Query(None, description="Exclude current import file ID"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    service = VendorQualityService(db)
+    return service.get_customs_precedents(
+        supplier_id=supplier_id,
+        hs_code=hs_code,
+        import_file_id=import_file_id,
+    )
 
 
 @router.get("/{record_id}", response_model=VendorQualityOut, summary="Get assessment details")

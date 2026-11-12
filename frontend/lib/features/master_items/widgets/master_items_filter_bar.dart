@@ -73,12 +73,12 @@ class MasterItemsCategoryFilter extends ConsumerWidget {
     return Container(
       width: width,
       height: density.buttonHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: isDark ? AppTheme.darkCardBackground : Colors.white,
+        color: isDark ? AppTheme.darkCardBackground : AppTheme.cloudWhite,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: isDark ? AppTheme.darkBorder : Colors.black12,
+          color: isDark ? AppTheme.darkBorder : AppTheme.borderOf(context),
           width: 0.8,
         ),
       ),
@@ -97,7 +97,7 @@ class MasterItemsCategoryFilter extends ConsumerWidget {
             color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
             fontFamily: 'Cairo',
           ),
-          dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          dropdownColor: isDark ? AppTheme.darkElevatedSurface : AppTheme.cloudWhite,
           items: allCategories.map((cat) {
             final label = getCategoryLabelAr(cat);
             return DropdownMenuItem<String>(

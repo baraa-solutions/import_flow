@@ -50,6 +50,13 @@ class ImportCompanyBase(BaseModel):
     global_brand_expiry: date | None = None
     iso_9001_expiry: date | None = None
 
+    has_iso: bool = False
+    iso_expiry: date | None = None
+    registered_decree_43: bool = False
+    decree_43_expiry: date | None = None
+    white_list_registered: bool = False
+    white_list_expiry: date | None = None
+
     notes: str | None = None
 
 
@@ -105,6 +112,13 @@ class ImportCompanyUpdate(BaseModel):
     global_brand_expiry: date | None = None
     iso_9001_expiry: date | None = None
 
+    has_iso: bool | None = None
+    iso_expiry: date | None = None
+    registered_decree_43: bool | None = None
+    decree_43_expiry: date | None = None
+    white_list_registered: bool | None = None
+    white_list_expiry: date | None = None
+
     notes: str | None = None
 
     is_active: bool | None = None
@@ -128,6 +142,9 @@ class ImportCompanyResponse(ImportCompanyBase):
     euipo_days_to_renew: int | None = None
     global_brand_days_to_renew: int | None = None
     iso_9001_days_to_renew: int | None = None
+    iso_days_to_renew: int | None = None
+    decree_43_days_to_renew: int | None = None
+    white_list_days_to_renew: int | None = None
 
     is_active: bool
 

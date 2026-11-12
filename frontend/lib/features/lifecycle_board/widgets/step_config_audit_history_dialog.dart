@@ -137,9 +137,11 @@ class StepConfigAuditHistoryDialog extends ConsumerWidget {
           ),
         ),
         actions: [
-          TextButton(
+          AppButton(
+            variant: AppButtonVariant.outline,
+            size: AppButtonSize.small,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.stepConfigAuditCloseBtn),
+            label: l.stepConfigAuditCloseBtn,
           ),
         ],
       ),

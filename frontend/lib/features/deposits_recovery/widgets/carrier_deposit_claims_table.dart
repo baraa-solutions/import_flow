@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_date_picker_field.dart';
 import '../../../core/widgets/app_status_badge.dart';
@@ -13,6 +14,7 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
   const CarrierDepositClaimsTable({super.key, required this.deposits});
 
   void _showLinkEirDialog(BuildContext context, WidgetRef ref, RefundableDepositModel deposit) {
+    final l10n = context.l10n;
     final eirController = TextEditingController(text: deposit.eirNumber ?? '');
     final containerController = TextEditingController(text: deposit.containerNumber ?? '');
     DateTime? returnDate = deposit.eirReturnDate != null ? DateTime.tryParse(deposit.eirReturnDate!) : DateTime.now();
@@ -32,38 +34,38 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('ربط إيصال استرجاع الحاوية الفارغة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(l10n.depositsRecoveryLinkEirDialogTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text('الخط الملاحي: ${deposit.beneficiaryName}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                    Text('${l10n.depositsRecoveryCarrierLineLabel} ${deposit.beneficiaryName}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                     const Divider(height: 20),
                     TextField(
                       controller: containerController,
-                      decoration: const InputDecoration(labelText: 'رقم الحاوية'),
+                      decoration: InputDecoration(labelText: l10n.containerTrackingColNumber),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: eirController,
-                      decoration: const InputDecoration(labelText: 'رقم إيصال تبادل المعدات'),
+                      decoration: InputDecoration(labelText: l10n.depositsRecoveryEirNumberLabel),
                     ),
                     const SizedBox(height: 12),
                     AppDatePickerField(
-                      label: 'تاريخ إعادة الحاوية الفارغة للمستودع',
+                      label: l10n.depositsRecoveryEirReturnDateLabel,
                       value: returnDate,
                       onChanged: (d) => setDialogState(() => returnDate = d),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: notesController,
-                      decoration: const InputDecoration(labelText: 'حالة الحاوية وملاحظات المعاينة'),
+                      decoration: InputDecoration(labelText: l10n.depositsRecoveryConditionNotesLabel),
                     ),
                     const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        AppButton(label: 'إلغاء', variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
+                        AppButton(label: l10n.cancel, variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
                         const SizedBox(width: 8),
                         AppButton(
-                          label: 'تأكيد وربط الإيصال',
+                          label: l10n.depositsRecoveryConfirmLinkEirBtn,
                           variant: AppButtonVariant.primary,
                           onPressed: () async {
                             if (returnDate == null || eirController.text.trim().isEmpty) return;
@@ -90,6 +92,7 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
   }
 
   void _showSettleDialog(BuildContext context, WidgetRef ref, RefundableDepositModel deposit) {
+    final l10n = context.l10n;
     final refundedController = TextEditingController(text: deposit.depositAmount.toStringAsFixed(2));
     final deductionController = TextEditingController(text: '0.00');
     final refController = TextEditingController();
@@ -110,9 +113,9 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('تسوية استرداد تأمين الحاوية', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(l10n.depositsRecoverySettleDialogTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text('قيمة التأمين الأصلية: ${deposit.depositAmount.toStringAsFixed(2)} جنيه', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                    Text(l10n.depositsRecoveryOriginalDepositAmt(deposit.depositAmount.toStringAsFixed(2), l10n.egpCurrency), style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                     const Divider(height: 20),
                     Row(
                       children: [
@@ -120,7 +123,7 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
                           child: TextField(
                             controller: refundedController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'المبلغ المسترد فعلياً'),
+                            decoration: InputDecoration(labelText: l10n.depositsRecoveryRefundedAmtLabel),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -128,35 +131,35 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
                           child: TextField(
                             controller: deductionController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'مبلغ الاستقطاع'),
+                            decoration: InputDecoration(labelText: l10n.depositsRecoveryDeductionAmtLabel),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
                     AppDatePickerField(
-                      label: 'تاريخ الاسترداد',
+                      label: l10n.depositsRecoveryRefundDateLabel,
                       value: refundDate,
                       onChanged: (d) => setDialogState(() => refundDate = d),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: refController,
-                      decoration: const InputDecoration(labelText: 'رقم التحويل البنكي أو إشعار الإيداع'),
+                      decoration: InputDecoration(labelText: l10n.depositsRecoveryTransferRefLabel),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: reasonController,
-                      decoration: const InputDecoration(labelText: 'سبب الاستقطاع إن وجد (نظافة / إصلاح)'),
+                      decoration: InputDecoration(labelText: l10n.depositsRecoveryDeductionReasonLabel),
                     ),
                     const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        AppButton(label: 'إلغاء', variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
+                        AppButton(label: l10n.cancel, variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
                         const SizedBox(width: 8),
                         AppButton(
-                          label: 'اعتماد التسوية المالية',
+                          label: l10n.depositsRecoveryConfirmSettlementBtn,
                           variant: AppButtonVariant.primary,
                           onPressed: () async {
                             final refAmt = double.tryParse(refundedController.text.trim()) ?? 0.0;
@@ -189,8 +192,10 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+
     if (deposits.isEmpty) {
-      return const Center(child: Text('لا توجد تأمينات حاويات مسجلة للتوكيلات الملاحية'));
+      return Center(child: Text(l10n.depositsRecoveryCarrierEmpty));
     }
 
     return SelectionArea(
@@ -229,10 +234,10 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
                             const Spacer(),
                             AppStatusBadge(
                               label: item.recoveryStatus == 'REFUNDED'
-                                  ? 'تم الاسترداد'
+                                  ? l10n.depositsRecoveryStatusRefunded
                                   : item.recoveryStatus == 'SUBMITTED'
-                                      ? 'مرفوع للتوكيل'
-                                      : 'قيد المتابعة',
+                                      ? l10n.depositsRecoveryStatusSubmitted
+                                      : l10n.depositsRecoveryStatusPending,
                               severity: item.recoveryStatus == 'REFUNDED' ? AppSeverity.success : AppSeverity.warning,
                             ),
                           ],
@@ -242,18 +247,18 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
                           spacing: 16,
                           runSpacing: 4,
                           children: [
-                            Text('مبلغ التأمين: ${item.depositAmount.toStringAsFixed(2)} جنيه', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.charcoal)),
+                            Text('${l10n.depositsRecoveryDepositAmtLabel} ${item.depositAmount.toStringAsFixed(2)} ${l10n.egpCurrency}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.charcoal)),
                             if (item.containerNumber != null)
                               InkWell(
                                 onTap: () => CopyHelper.copy(ctx, item.containerNumber!),
-                                child: Text('الحاوية: ${item.containerNumber}', style: const TextStyle(fontSize: 12, color: AppTheme.cobalt)),
+                                child: Text('${l10n.depositsRecoveryContainerLabel} ${item.containerNumber}', style: const TextStyle(fontSize: 12, color: AppTheme.cobalt)),
                               ),
                             if (item.eirNumber != null)
-                              Text('إيصال الفارغ: ${item.eirNumber}', style: const TextStyle(fontSize: 12, color: AppTheme.emerald))
+                              Text('${l10n.depositsRecoveryEirLabel} ${item.eirNumber}', style: const TextStyle(fontSize: 12, color: AppTheme.emerald))
                             else
-                              const Text('إيصال الفارغ: لم يسجل بعد', style: TextStyle(fontSize: 12, color: AppTheme.crimson)),
+                              Text('${l10n.depositsRecoveryEirLabel} ${l10n.depositsRecoveryEirNotRecorded}', style: const TextStyle(fontSize: 12, color: AppTheme.crimson)),
                             if (item.eirReturnDate != null)
-                              Text('تاريخ الإعادة: ${item.eirReturnDate}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                              Text('${l10n.depositsRecoveryReturnDateLabel} ${item.eirReturnDate}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                           ],
                         ),
                       ],
@@ -262,14 +267,14 @@ class CarrierDepositClaimsTable extends ConsumerWidget {
                   const SizedBox(width: 12),
                   if (item.eirNumber == null)
                     AppButton(
-                      label: 'ربط إيصال الفارغ',
+                      label: l10n.depositsRecoveryLinkEirBtn,
                       icon: Icons.receipt_long_rounded,
                       variant: AppButtonVariant.secondary,
                       onPressed: () => _showLinkEirDialog(ctx, ref, item),
                     )
                   else if (item.recoveryStatus != 'REFUNDED')
                     AppButton(
-                      label: 'تسوية الاسترداد',
+                      label: l10n.depositsRecoverySettleRefundBtn,
                       icon: Icons.payments_rounded,
                       variant: AppButtonVariant.primary,
                       onPressed: () => _showSettleDialog(ctx, ref, item),

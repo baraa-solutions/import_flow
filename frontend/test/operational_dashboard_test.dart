@@ -30,6 +30,21 @@ class MockOperationalDashboardNotifier extends StateNotifier<OperationalDashboar
 
   @override
   void togglePhase(String phase) {}
+
+  @override
+  void setScope(DashboardScope newScope) {}
+
+  @override
+  void selectProject(int? projectId) {}
+
+  @override
+  void selectShipment(ImportFileModel? shipment) {}
+
+  @override
+  void clearShipmentFocus() {}
+
+  @override
+  void resetToGlobal() {}
 }
 
 void main() {

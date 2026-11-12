@@ -4,14 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/domain_enum_labels.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/unsaved_changes_guard.dart';
 import '../models/customs_tariff_model.dart';
 import '../providers/customs_tariff_provider.dart';
 import 'tariff_form/tariff_dialog_mode_selector.dart';
 import 'tariff_form/tariff_local_parser.dart';
 import 'tariff_form/tariff_manual_form_mode_view.dart';
+import 'tariff_form/tariff_save_error_dialog.dart';
 import 'tariff_form/tariff_smart_text_mode_view.dart';
 
+/// Modal dialog for adding or editing a customs tariff record (MD-008).
+/// Supports Smart Nafeza Text Parsing and Manual Form with Temporal Validity (TASK-TARIFF-001).
 void showTariffDialog(BuildContext context, WidgetRef ref,
     {CustomsTariffModel? tariff, int initialModeIndex = 0}) {
   final l10n = context.l10n;
@@ -34,6 +38,18 @@ void showTariffDialog(BuildContext context, WidgetRef ref,
       text: tariff?.developmentFeeRate.toString() ?? '0.00');
   final importFeeCtrl =
       TextEditingController(text: tariff?.importFeeRate.toString() ?? '0.00');
+
+  final effectiveFromCtrl = TextEditingController(
+    text: tariff != null
+        ? tariff.effectiveFrom.toIso8601String().split('T').first
+        : DateTime.now().toIso8601String().split('T').first,
+  );
+  final effectiveToCtrl = TextEditingController(
+    text: tariff?.effectiveTo?.toIso8601String().split('T').first ?? '',
+  );
+  final decreeRefCtrl = TextEditingController(
+    text: tariff?.decreeReference ?? '',
+  );
 
   final authCtrl =
       TextEditingController(text: tariff?.regulatoryAuthority ?? '');
@@ -111,6 +127,7 @@ void showTariffDialog(BuildContext context, WidgetRef ref,
     if (descCtrl.text.trim() != (tariff?.hsDescription ?? '')) return true;
     if (catCtrl.text.trim() != initialCategory) return true;
     if (notesCtrl.text.trim() != (tariff?.notes ?? '')) return true;
+    if (decreeRefCtrl.text.trim() != (tariff?.decreeReference ?? '')) return true;
     return false;
   }
 
@@ -139,8 +156,8 @@ void showTariffDialog(BuildContext context, WidgetRef ref,
           ),
           content: SelectionArea(
             child: SizedBox(
-              width: 720,
-              height: 580,
+              width: 760,
+              height: 600,
               child: Column(
                 children: [
                   TariffDialogModeSelector(
@@ -169,6 +186,9 @@ void showTariffDialog(BuildContext context, WidgetRef ref,
                             schedCtrl: schedCtrl,
                             devCtrl: devCtrl,
                             importFeeCtrl: importFeeCtrl,
+                            effectiveFromCtrl: effectiveFromCtrl,
+                            effectiveToCtrl: effectiveToCtrl,
+                            decreeRefCtrl: decreeRefCtrl,
                             authCtrl: authCtrl,
                             priorApprovalCtrl: priorApprovalCtrl,
                             notesCtrl: notesCtrl,
@@ -187,32 +207,16 @@ void showTariffDialog(BuildContext context, WidgetRef ref,
             ),
           ),
           actions: [
-            TextButton(
+            AppButton(
+              label: l10n.cancel,
+              variant: AppButtonVariant.secondary,
               onPressed: () => UnsavedChangesGuard.maybePop(ctx, isDirty: isDirty()),
-              child: Text(l10n.cancel),
             ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.cobalt,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              ),
-              icon: isLoading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.save, color: Colors.white, size: 18),
-              label: Text(
-                isLoading
-                    ? l10n.savingProgress
-                    : (activeModeIndex == 0
-                        ? l10n.saveAllTariffAndAgreementsBtn
-                        : (tariff == null ? l10n.addTariffBtnShort : l10n.saveTariffChangesBtn)),
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
-              ),
+            AppButton(
+              label: tariff == null ? l10n.save : l10n.saveChanges,
+              variant: AppButtonVariant.primary,
+              icon: isLoading ? null : Icons.save_rounded,
+              isLoading: isLoading,
               onPressed: isLoading
                   ? null
                   : () async {
@@ -282,6 +286,9 @@ void showTariffDialog(BuildContext context, WidgetRef ref,
                             'schedule_tax_rate': double.parse(schedCtrl.text.trim()),
                             'development_fee_rate': double.parse(devCtrl.text.trim()),
                             'import_fee_rate': double.parse(importFeeCtrl.text.trim()),
+                            'effective_from': effectiveFromCtrl.text.trim(),
+                            'effective_to': effectiveToCtrl.text.trim().isEmpty ? null : effectiveToCtrl.text.trim(),
+                            'decree_reference': decreeRefCtrl.text.trim().isEmpty ? null : decreeRefCtrl.text.trim(),
                             'requires_coo': requiresCoo,
                             'requires_inspection': requiresInspection,
                             'requires_acid': requiresAcid,
@@ -303,68 +310,12 @@ void showTariffDialog(BuildContext context, WidgetRef ref,
                       setDialogState(() => isLoading = false);
                       if (ctx.mounted) {
                         if (error != null) {
-                          showDialog(
-                            context: context,
-                            builder: (errCtx) => AlertDialog(
-                              title: Row(
-                                children: [
-                                  const Icon(Icons.error_outline, color: AppTheme.crimson),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    l10n.saveFailureTitle,
-                                    style: const TextStyle(
-                                        color: AppTheme.crimson,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15),
-                                  ),
-                                ],
-                              ),
-                              content: SizedBox(
-                                width: 500,
-                                child: SingleChildScrollView(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        l10n.saveFailureIntro,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 13,
-                                            color: AppTheme.charcoal),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: Colors.red.shade50,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: Colors.red.shade200),
-                                        ),
-                                        child: SelectableText(
-                                          error ?? 'Error',
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              height: 1.5,
-                                              color: Colors.red.shade900,
-                                              fontFamily: 'monospace'),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              actions: [
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppTheme.cobalt),
-                                  onPressed: () => Navigator.pop(errCtx),
-                                  child: Text(l10n.adjustInputsBtn,
-                                      style: const TextStyle(color: Colors.white)),
-                                ),
-                              ],
-                            ),
+                          TariffSaveErrorDialog.show(
+                            context,
+                            title: l10n.saveFailureTitle,
+                            intro: l10n.saveFailureIntro,
+                            errorMessage: error,
+                            actionLabel: l10n.adjustInputsBtn,
                           );
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -392,6 +343,9 @@ void showTariffDialog(BuildContext context, WidgetRef ref,
     schedCtrl.dispose();
     devCtrl.dispose();
     importFeeCtrl.dispose();
+    effectiveFromCtrl.dispose();
+    effectiveToCtrl.dispose();
+    decreeRefCtrl.dispose();
     authCtrl.dispose();
     priorApprovalCtrl.dispose();
     notesCtrl.dispose();

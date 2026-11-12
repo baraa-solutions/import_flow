@@ -7,6 +7,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/master_item_model.dart';
 import '../repositories/master_items_repository.dart';
+import 'master_item_suggestion_tile.dart';
 
 /// Reusable Master Item Autocomplete Field (MD-ITEM-001 / Task 14).
 ///
@@ -16,6 +17,8 @@ import '../repositories/master_items_repository.dart';
 /// 2. Backward Compatibility: Fully supports free-text / manual input for legacy
 ///    records not yet linked to the master catalog.
 /// 3. Central Styling & Theme: Uses AppTheme tokens exclusively.
+/// 4. Modular Decomposition: Suggestion tiles and overlay logic are extracted to
+///    [MasterItemSuggestionsOverlay] to keep file size strictly under 350 lines.
 class MasterItemAutocompleteField extends ConsumerStatefulWidget {
   final TextEditingController? controller;
   final String? initialValue;
@@ -77,7 +80,6 @@ class _MasterItemAutocompleteFieldState
     }
 
     _currentSelectedItem = widget.selectedItem;
-
     _focusNode.addListener(_onFocusChanged);
   }
 
@@ -215,51 +217,16 @@ class _MasterItemAutocompleteFieldState
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
 
-    final entry = OverlayEntry(
-      builder: (context) {
-        return Stack(
-          children: [
-            // Click outside overlay dismisser
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _removeOverlay,
-              ),
-            ),
-            Positioned(
-              width: _getRenderBoxWidth(),
-              child: CompositedTransformFollower(
-                link: _layerLink,
-                showWhenUnlinked: false,
-                offset: const Offset(0.0, 48.0),
-                child: Material(
-                  elevation: 8,
-                  borderRadius: BorderRadius.circular(8),
-                  color: Theme.of(context).cardColor,
-                  child: Container(
-                    constraints: const BoxConstraints(maxHeight: 280),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppTheme.cobalt.withValues(alpha: 0.3),
-                        width: 1.2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.08),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: _buildSuggestionsContent(context),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+    final entry = MasterItemSuggestionsOverlay.createEntry(
+      context: context,
+      layerLink: _layerLink,
+      widthProvider: _getRenderBoxWidth,
+      isLoadingProvider: () => _isLoading,
+      hasSearchedProvider: () => _hasSearched,
+      suggestionsProvider: () => _suggestions,
+      selectedItemProvider: () => _currentSelectedItem,
+      onItemSelected: _selectItem,
+      onDismiss: _removeOverlay,
     );
 
     _overlayEntry = entry;
@@ -274,229 +241,6 @@ class _MasterItemAutocompleteFieldState
   double _getRenderBoxWidth() {
     final renderBox = context.findRenderObject() as RenderBox?;
     return renderBox?.size.width ?? 320.0;
-  }
-
-  Widget _buildSuggestionsContent(BuildContext context) {
-    final l = context.l10n;
-
-    if (_isLoading) {
-      return Container(
-        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-        alignment: Alignment.center,
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: AppTheme.cobalt,
-              ),
-            ),
-            SizedBox(width: 12),
-            Text(
-              'جاري البحث في الكاتالوج...',
-              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_hasSearched && _suggestions.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.search_off_rounded,
-              size: 28,
-              color: AppTheme.textMuted,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              l.masterItemNoResults,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.charcoal,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l.masterItemCustomManual,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppTheme.textSecondary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      shrinkWrap: true,
-      itemCount: _suggestions.length,
-      separatorBuilder: (_, __) => const Divider(
-        height: 1,
-        thickness: 0.5,
-        color: AppTheme.cloudWhite,
-      ),
-      itemBuilder: (context, index) {
-        final item = _suggestions[index];
-        final isSelected = _currentSelectedItem?.itemId == item.itemId;
-
-        return InkWell(
-          onTap: () => _selectItem(item),
-          hoverColor: AppTheme.cobaltLight.withValues(alpha: 0.3),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            color: isSelected
-                ? AppTheme.cobaltLight.withValues(alpha: 0.4)
-                : Colors.transparent,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cobalt.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(
-                      color: AppTheme.cobalt.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    item.itemCode,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.cobalt,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.descriptionAr,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.charcoal,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (item.descriptionEn != null &&
-                          item.descriptionEn!.isNotEmpty)
-                        Text(
-                          item.descriptionEn!,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      const SizedBox(height: 2),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 2,
-                        children: [
-                          if (item.hsCode != null && item.hsCode!.isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppTheme.cloudWhite,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                              child: Text(
-                                'HS: ${item.hsCode}',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: AppTheme.textMuted,
-                                ),
-                              ),
-                            ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 4, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: AppTheme.cloudWhite,
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                            child: Text(
-                              'UOM: ${item.defaultUom}',
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: AppTheme.textMuted,
-                              ),
-                            ),
-                          ),
-                          if (item.grossWeightKg > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppTheme.cloudWhite,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                              child: Text(
-                                '${item.grossWeightKg} KG',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: AppTheme.textMuted,
-                                ),
-                              ),
-                            ),
-                          if (item.cbmPerUnit > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppTheme.cloudWhite,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                              child: Text(
-                                '${item.cbmPerUnit} CBM',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: AppTheme.textMuted,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                if (_currentSelectedItem?.itemId == item.itemId)
-                  const Padding(
-                    padding: EdgeInsetsDirectional.only(start: 6, top: 4),
-                    child: Icon(
-                      Icons.check_circle_rounded,
-                      size: 16,
-                      color: AppTheme.emerald,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
   }
 
   @override

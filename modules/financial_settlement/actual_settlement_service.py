@@ -49,6 +49,7 @@ from .model import (
     WHT_CLEARANCE_SERVICES,
     WHT_TRANSPORT_SERVICES,
     CLEARANCE_CATEGORY_BUCKET,
+    SPECIALIZED_AIRPORT_CFS_CATEGORIES,
 )
 from .validators import (
     SETTLEMENT_ACTUAL_FOB_MISSING,
@@ -383,6 +384,96 @@ def aggregate_shipment_invoices_service(
                 source_module="Freight Booking",
                 notes=f"نولون بوليصة {b.bill_of_lading_no or b.booking_code}",
             ))
+
+        # CFS Stripping Fees (SEA_LCL Modalities)
+        strip_fee = float(getattr(b, "stripping_fees_egp", 0.0) or 0.0)
+        if strip_fee > 0:
+            invoices.append(AggregatedInvoiceItemSchema(
+                invoice_id=f"CFS-STRIP-{b.booking_id}",
+                invoice_no=f"CFS-STRIP-{b.booking_code}",
+                invoice_date=str(b.booking_confirmation_date.date()) if b.booking_confirmation_date else str(b.created_at.date()),
+                party_type="CARRIER",
+                party_type_ar="محطة الحاويات / وكيل الشحن",
+                party_name=b.cfs_terminal_name or b.freight_forwarder_name or "محطة فرز وتفريغ الحاويات (CFS)",
+                category="CFS Stripping & Deconsolidation",
+                category_ar="رسوم الفرز بمحطة الحاويات",
+                category_code="CFS_STRIPPING_FEE",
+                currency="EGP",
+                exchange_rate=1.0,
+                amount_fc=strip_fee,
+                amount_egp=strip_fee,
+                paid_amount_egp=strip_fee,
+                remaining_amount_egp=0.0,
+                payment_status="PAID",
+                payment_reference=b.bill_of_lading_no or b.booking_code,
+                withholding_tax_rate=0.0,
+                withholding_tax_amount_egp=0.0,
+                net_payable_egp=strip_fee,
+                source_module="Freight Booking (CFS)",
+                notes=f"رسوم تفريغ وفرز الحاوية المشتركة (LCL CFS) - بوليصة {b.bill_of_lading_no or b.booking_code}",
+            ))
+
+        # Specialized storage charges excluded from freight total (AIRPORT_STORAGE, CFS_STORAGE_FEE)
+        if getattr(b, "cost_charges_data", None):
+            for ch_idx, charge in enumerate(b.cost_charges_data):
+                c_dict = dict(charge if isinstance(charge, dict) else charge.model_dump())
+                c_cat = str(c_dict.get("charge_category") or "").strip().upper()
+                c_type = str(c_dict.get("charge_type") or "").strip()
+                c_type_upper = c_type.upper()
+                c_type_lower = c_type.lower()
+                if c_cat == "STORAGE" or any(s in c_type_upper for s in ["STORAGE", "أرضيات", "تخزين", "قرية البضائع", "مستودع الفرز"]):
+                    ch_amt_usd = float(c_dict.get("amount_usd") or 0.0)
+                    ch_total = float(c_dict.get("total") or 0.0)
+                    ch_ccy = str(c_dict.get("currency") or "USD").upper()
+                    if ch_amt_usd > 0 or ch_total > 0:
+                        frt_rate = fx.rate("USD", cairo_date(b.booking_confirmation_date))
+                        if ch_ccy == "USD":
+                            ch_egp = round(ch_amt_usd * frt_rate, 2)
+                            ch_fc = ch_amt_usd
+                            ch_rate = frt_rate
+                        elif ch_ccy == "EGP":
+                            ch_egp = round(ch_total, 2)
+                            ch_fc = ch_total
+                            ch_rate = 1.0
+                        else:
+                            ch_rate = fx.rate(ch_ccy, cairo_date(b.booking_confirmation_date))
+                            ch_egp = round(ch_total * ch_rate, 2)
+                            ch_fc = ch_total
+
+                        ship_mode = (getattr(imp, "shipment_mode", None) or getattr(imp, "shipping_mode", None) or "").lower()
+                        if any(w in c_type_lower for w in ["airport", "مطار", "قرية البضائع"]) or "air" in ship_mode:
+                            spec_code = "AIRPORT_STORAGE"
+                            spec_cat = "Airport Cargo Storage"
+                            spec_ar = "أرضيات قرية البضائع بالمطار"
+                        else:
+                            spec_code = "CFS_STORAGE_FEE"
+                            spec_cat = "CFS Warehouse Storage"
+                            spec_ar = "أرضيات مستودع الفرز الجمركي"
+
+                        invoices.append(AggregatedInvoiceItemSchema(
+                            invoice_id=f"FRT-STOR-{b.booking_id}-{ch_idx+1}",
+                            invoice_no=f"STOR-{b.booking_confirmation_no or b.booking_code}-{ch_idx+1}",
+                            invoice_date=str(b.booking_confirmation_date.date()) if b.booking_confirmation_date else str(b.created_at.date()),
+                            party_type="CARRIER",
+                            party_type_ar="وكيل الشحن / مستودع التخزين",
+                            party_name=b.freight_forwarder_name or b.shipping_line_name or "مستودع التخزين والأرضيات",
+                            category=spec_cat,
+                            category_ar=spec_ar,
+                            category_code=spec_code,
+                            currency=ch_ccy,
+                            exchange_rate=ch_rate,
+                            amount_fc=ch_fc,
+                            amount_egp=ch_egp,
+                            paid_amount_egp=ch_egp,
+                            remaining_amount_egp=0.0,
+                            payment_status="PAID",
+                            payment_reference=b.bill_of_lading_no or b.booking_code,
+                            withholding_tax_rate=0.0,
+                            withholding_tax_amount_egp=0.0,
+                            net_payable_egp=ch_egp,
+                            source_module="Freight Booking (Storage)",
+                            notes=f"{c_type} - بوليصة {b.bill_of_lading_no or b.booking_code}",
+                        ))
 
     # 3. Cargo Insurance
     certs = db.query(CargoInsuranceCertificate).filter(
@@ -1189,7 +1280,11 @@ def _calculate_actual_landed_cost(
                 cat_expenses[b]["actual"] += float(comp.amount_egp or 0.0)
                 cat_expenses[b]["count"] += 1
         else:
-            bucket = actual_expense_bucket(inv.category, inv.party_type)
+            cat_code = getattr(inv, "category_code", None)
+            if cat_code and cat_code in CLEARANCE_CATEGORY_BUCKET:
+                bucket = CLEARANCE_CATEGORY_BUCKET[cat_code]
+            else:
+                bucket = actual_expense_bucket(inv.category, inv.party_type)
             cat_expenses[bucket]["actual"] += float(inv.amount_egp or 0.0)
             cat_expenses[bucket]["count"] += 1
 
@@ -1548,7 +1643,11 @@ def _calculate_actual_landed_cost(
 def settlement_expense_row(inv: AggregatedInvoiceItemSchema, allocation_rule: str) -> Dict[str, Any]:
     """An aggregated expense invoice stored on the settlement in the ``ExpenseInvoiceSchema`` shape (FS-01),
     plus the additive ``bucket`` (actual landed-cost bucket) and its source fields."""
-    bucket = actual_expense_bucket(inv.category, inv.party_type)
+    cat_code = getattr(inv, "category_code", None)
+    if cat_code and cat_code in CLEARANCE_CATEGORY_BUCKET:
+        bucket = CLEARANCE_CATEGORY_BUCKET[cat_code]
+    else:
+        bucket = actual_expense_bucket(inv.category, inv.party_type)
     return {
         "invoice_no": inv.invoice_no,
         "category": BUCKET_ENGINE_CATEGORY[bucket],
@@ -1686,8 +1785,10 @@ def approve_actual_landed_cost_service(
                     "note": f"Declaration 46 component {comp.component}",
                 })
         else:
+            cat_code = getattr(inv, "category_code", None)
+            bucket = CLEARANCE_CATEGORY_BUCKET.get(cat_code) if (cat_code and cat_code in CLEARANCE_CATEGORY_BUCKET) else actual_expense_bucket(inv.category, inv.party_type)
             expenses_json.append(
-                settlement_expense_row(inv, rules_used.get(actual_expense_bucket(inv.category, inv.party_type), "Value-Based"))
+                settlement_expense_row(inv, rules_used.get(bucket, "Value-Based"))
             )
 
     if not settlement:

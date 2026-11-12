@@ -11,7 +11,7 @@ VALID_STEP_CODES = {
     "STEP_04": "Finance Approvals",
     "STEP_05": "ACID Operations",
     "STEP_06": "Freight Booking",
-    "STEP_07": "Freight Allocations",
+    "STEP_07": "Cargo Shipping & In-Transit Tracking",
     "STEP_08": "Draft Docs Review",
     "STEP_08_PO": "PO & Packing Reconciliation",
     "STEP_08_BL": "Draft B/L Review & Approval",

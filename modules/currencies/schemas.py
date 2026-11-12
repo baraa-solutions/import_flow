@@ -105,3 +105,40 @@ class ExchangeGainLossResponse(BaseModel):
     status_label: str  # "ربح فروق عملة" or "خسارة فروق عملة" or "تعادل"
     percentage_change: float
     summary_ar: str
+
+
+# ─── Historical / Temporal Currency Rate Schemas (TASK-CURR-001) ───────────────
+
+class HistoricalRateResponse(BaseModel):
+    currency_code: str = Field(..., description="ISO 4217 Currency Code e.g. USD")
+    currency_name: str = Field(..., description="Localized currency name")
+    rate_type: str = Field(..., description="'customs' or 'commercial'")
+    rate: float = Field(..., gt=0, description="Rate against EGP")
+    effective_date: Optional[date] = Field(None, description="Official date when rate became effective")
+    as_of_date: Optional[date] = Field(None, description="Target query date requested")
+    rate_id: Optional[int] = Field(None, description="Database exchange_rate_id snapshot")
+    note_ar: str = Field(..., description="Formatted Arabic informational note for UI banners")
+
+
+# ─── Central Bank of Egypt (CBE) Sync & Excel Import Schemas ──────────────────
+
+class CbeSyncedRateItem(BaseModel):
+    currency_code: str
+    currency_name: str
+    sell_rate: float
+    buy_rate: Optional[float] = None
+    previous_commercial_rate: Optional[float] = None
+    previous_customs_rate: Optional[float] = None
+    effective_date: date
+    unit_divisor: int = 1
+
+
+class CbeSyncResponse(BaseModel):
+    status: str = "SUCCESS"
+    source: str  # "CBE_LIVE" or "CBE_EXCEL"
+    rate_basis: str = "SELL"
+    effective_date: date
+    synced_count: int
+    skipped_codes: List[str] = Field(default_factory=list)
+    rates: List[CbeSyncedRateItem] = Field(default_factory=list)
+    message: str

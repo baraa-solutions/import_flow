@@ -350,13 +350,23 @@ class CustomsTariffTable extends StatelessWidget {
                               ),
                             ),
 
-                            // Status
+                            // Status & Temporal Validity
                             _cell(
-                              value: tariff.isActive ? l10n.statusActive : l10n.statusInactive,
+                              value: !tariff.isActive
+                                  ? l10n.statusInactive
+                                  : (tariff.isExpired
+                                      ? (Directionality.of(context) == TextDirection.rtl ? "منتهية الصلاحية" : "Expired")
+                                      : (Directionality.of(context) == TextDirection.rtl ? "سارية" : "Active")),
                               rowSummary: rowSummary,
                               child: AppStatusBadge(
-                                label: tariff.isActive ? l10n.statusActive : l10n.statusInactive,
-                                severity: tariff.isActive ? AppSeverity.success : AppSeverity.danger,
+                                label: !tariff.isActive
+                                    ? l10n.statusInactive
+                                    : (tariff.isExpired
+                                        ? (Directionality.of(context) == TextDirection.rtl ? "منتهية الصلاحية" : "Expired")
+                                        : (Directionality.of(context) == TextDirection.rtl ? "سارية" : "Active")),
+                                severity: (!tariff.isActive || tariff.isExpired)
+                                    ? AppSeverity.danger
+                                    : AppSeverity.success,
                                 size: AppStatusBadgeSize.small,
                               ),
                             ),

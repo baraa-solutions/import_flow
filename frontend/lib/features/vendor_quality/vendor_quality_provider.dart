@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/network/dio_client.dart';
+import 'models/inspection_gate_model.dart';
 
 class VendorQualityModel {
   final int id;
@@ -163,6 +164,40 @@ final vendorRankingsProvider = FutureProvider.autoDispose<List<VendorRankingMode
   return items.map((e) => VendorRankingModel.fromJson(e as Map<String, dynamic>)).toList();
 });
 
+// Currently selected import file ID for Smart Inspection Decision Gate
+final selectedInspectionFileIdProvider = StateProvider<int?>((ref) => null);
+
+// Automated Smart Inspection Decision Gate Evaluation
+final activeInspectionGateProvider =
+    FutureProvider.autoDispose<InspectionGateResultModel?>((ref) async {
+  final fileId = ref.watch(selectedInspectionFileIdProvider);
+  if (fileId == null) return null;
+
+  final dio = ref.watch(dioProvider);
+  final response = await dio.post(
+    '${ApiConstants.baseUrl}/api/v1/vendor-quality/evaluate-inspection-requirement',
+    data: {'import_file_id': fileId},
+  );
+  if (response.data == null) return null;
+  return InspectionGateResultModel.fromJson(response.data as Map<String, dynamic>);
+});
+
+// Precedents List Provider (Customs releases & past PSI records)
+final customsPrecedentsProvider =
+    FutureProvider.autoDispose<List<CustomsPrecedentModel>>((ref) async {
+  final fileId = ref.watch(selectedInspectionFileIdProvider);
+  final dio = ref.watch(dioProvider);
+
+  String url = '${ApiConstants.baseUrl}/api/v1/vendor-quality/precedents';
+  if (fileId != null) {
+    url += '?import_file_id=$fileId';
+  }
+
+  final response = await dio.get(url);
+  final list = (response.data as List<dynamic>?) ?? [];
+  return list.map((e) => CustomsPrecedentModel.fromJson(e as Map<String, dynamic>)).toList();
+});
+
 class VendorQualityActions {
   final Ref ref;
   VendorQualityActions(this.ref);
@@ -182,6 +217,33 @@ class VendorQualityActions {
     );
     ref.invalidate(vendorQualityProvider);
     ref.invalidate(vendorRankingsProvider);
+  }
+
+  Future<ApplyInspectionDecisionResponseModel> applyInspectionDecision({
+    required int importFileId,
+    int? purchaseOrderId,
+    required String decision,
+    required String action,
+    String? notes,
+  }) async {
+    final dio = ref.read(dioProvider);
+    final response = await dio.post(
+      '${ApiConstants.baseUrl}/api/v1/vendor-quality/apply-decision',
+      data: {
+        'import_file_id': importFileId,
+        'purchase_order_id': purchaseOrderId,
+        'decision': decision,
+        'action': action,
+        'notes': notes,
+      },
+    );
+    ref.invalidate(vendorQualityProvider);
+    ref.invalidate(vendorRankingsProvider);
+    ref.invalidate(activeInspectionGateProvider);
+    ref.invalidate(customsPrecedentsProvider);
+    return ApplyInspectionDecisionResponseModel.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 }
 

@@ -30,7 +30,52 @@ class SuppliersDataTable extends StatelessWidget {
     this.onGoeicVerification,
   });
 
+  Widget _buildExpiryBadge(BuildContext context, int daysLeft, String label) {
+    final l10n = context.l10n;
+    Color bg;
+    Color fg;
+    String statusText;
+
+    if (daysLeft < 0) {
+      bg = AppTheme.crimson.withValues(alpha: 0.15);
+      fg = AppTheme.crimson;
+      statusText = l10n.expiryExpired;
+    } else if (daysLeft <= 30) {
+      bg = AppTheme.orange.withValues(alpha: 0.15);
+      fg = AppTheme.orange;
+      statusText = l10n.expiryDaysLeft(daysLeft);
+    } else {
+      bg = AppTheme.emerald.withValues(alpha: 0.15);
+      fg = AppTheme.emerald;
+      statusText = l10n.expiryValidDays(daysLeft);
+    }
+
+    return Container(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(4)),
+      child: Text(
+        '$label: $statusText',
+        style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  Widget _buildActiveNoDateBadge(BuildContext context, String label) {
+    return Container(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppTheme.cobalt.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '$label: ${context.l10n.statusActive}',
+        style: const TextStyle(color: AppTheme.cobalt, fontSize: 11, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
   Widget _buildSupplierRow(BuildContext context, SupplierModel supplier) {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     final l10n = context.l10n;
     final isActive = supplier.isActive;
 
@@ -50,7 +95,7 @@ class SuppliersDataTable extends StatelessWidget {
       child: Opacity(
         opacity: isActive ? 1.0 : 0.6,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12.0),
+          padding: const EdgeInsetsDirectional.symmetric(vertical: 12.0),
           child: Row(
             children: [
               // Standard 4-Action Row Pill: View, Edit, Print, Delete
@@ -82,7 +127,7 @@ class SuppliersDataTable extends StatelessWidget {
                   ),
                 if (onScorecard != null)
                   IconButton(
-                    icon: const Icon(Icons.workspace_premium_outlined, color: Colors.amber, size: 20),
+                    icon: const Icon(Icons.workspace_premium_outlined, color: AppTheme.orange, size: 20),
                     tooltip: l10n.supplierScorecardBtnTooltip,
                     onPressed: () => onScorecard!(supplier),
                   ),
@@ -100,10 +145,10 @@ class SuppliersDataTable extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: (isActive ? AppTheme.cobalt : Colors.grey).withValues(alpha: 0.1),
+                  color: (isActive ? AppTheme.cobalt : AppTheme.textSecondary).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(Icons.factory, color: isActive ? AppTheme.cobalt : Colors.grey),
+                child: Icon(Icons.factory, color: isActive ? AppTheme.cobalt : AppTheme.textSecondary),
               ),
               const SizedBox(width: 16),
 
@@ -121,7 +166,7 @@ class SuppliersDataTable extends StatelessWidget {
                             borderRadius: BorderRadius.circular(4),
                             onTap: () => CopyHelper.copy(context, supplier.supplierCode),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
                                 color: AppTheme.charcoal.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(4),
@@ -147,17 +192,17 @@ class SuppliersDataTable extends StatelessWidget {
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
-                              color: isActive ? AppTheme.charcoal : Colors.grey.shade700,
+                              color: isActive ? AppTheme.charcoal : AppTheme.textStrong,
                               decoration: isActive ? TextDecoration.none : TextDecoration.lineThrough,
                             ),
                           ),
                         ),
                         const SizedBox(width: 4),
                         IconButton(
-                          icon: const Icon(Icons.copy_rounded, size: 14, color: Colors.grey),
+                          icon: const Icon(Icons.copy_rounded, size: 14, color: AppTheme.textSecondary),
                           tooltip: l10n.suppliersCopyFieldTooltip,
                           splashRadius: 16,
-                          padding: EdgeInsets.zero,
+                          padding: EdgeInsetsDirectional.zero,
                           constraints: const BoxConstraints(),
                           onPressed: () => CopyHelper.copy(context, supplier.companyName),
                         ),
@@ -187,7 +232,7 @@ class SuppliersDataTable extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                             color: AppTheme.orange.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(4),
@@ -207,8 +252,71 @@ class SuppliersDataTable extends StatelessWidget {
                         SuppliersFilterToolbar.getSupplierTypeLabel(context, supplier.supplierType),
                         SuppliersFilterToolbar.getRegTypeLabel(context, supplier.registrationType),
                       ),
-                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                     ),
+                  ],
+                ),
+              ),
+
+              // Expiry Cards
+              Expanded(
+                flex: 2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (supplier.daysUntilIsoExpiry != null) ...[
+                      _buildExpiryBadge(context, supplier.daysUntilIsoExpiry!, isAr ? 'آيزو' : 'ISO'),
+                      const SizedBox(height: 4),
+                    ] else if (supplier.hasIso) ...[
+                      _buildActiveNoDateBadge(context, isAr ? 'آيزو' : 'ISO'),
+                      const SizedBox(height: 4),
+                    ],
+                    if (supplier.daysUntilDecree43Expiry != null) ...[
+                      _buildExpiryBadge(context, supplier.daysUntilDecree43Expiry!, isAr ? 'قرار 43' : 'Decree 43'),
+                      const SizedBox(height: 4),
+                    ] else if (supplier.registeredDecree43) ...[
+                      _buildActiveNoDateBadge(context, isAr ? 'قرار 43' : 'Decree 43'),
+                      const SizedBox(height: 4),
+                    ],
+                    if (supplier.daysUntilWhiteListExpiry != null) ...[
+                      _buildExpiryBadge(context, supplier.daysUntilWhiteListExpiry!, isAr ? 'القائمة البيضاء' : 'White List'),
+                      const SizedBox(height: 4),
+                    ] else if (supplier.whiteListRegistered) ...[
+                      _buildActiveNoDateBadge(context, isAr ? 'القائمة البيضاء' : 'White List'),
+                      const SizedBox(height: 4),
+                    ],
+                    if (supplier.daysUntilWipoExpiry != null) ...[
+                      _buildExpiryBadge(context, supplier.daysUntilWipoExpiry!, 'WIPO'),
+                      const SizedBox(height: 4),
+                    ] else if (supplier.hasWipo) ...[
+                      _buildActiveNoDateBadge(context, 'WIPO'),
+                      const SizedBox(height: 4),
+                    ],
+                    if (supplier.daysUntilEuipoExpiry != null) ...[
+                      _buildExpiryBadge(context, supplier.daysUntilEuipoExpiry!, 'EUIPO'),
+                      const SizedBox(height: 4),
+                    ] else if (supplier.hasEuipo) ...[
+                      _buildActiveNoDateBadge(context, 'EUIPO'),
+                      const SizedBox(height: 4),
+                    ],
+                    if (supplier.daysUntilGlobalBrandExpiry != null) ...[
+                      _buildExpiryBadge(context, supplier.daysUntilGlobalBrandExpiry!, isAr ? 'علامة عالمية' : 'Global Brand'),
+                      const SizedBox(height: 4),
+                    ] else if (supplier.hasGlobalBrand) ...[
+                      _buildActiveNoDateBadge(context, isAr ? 'علامة عالمية' : 'Global Brand'),
+                      const SizedBox(height: 4),
+                    ],
+                    if (supplier.daysUntilIso9001Expiry != null) ...[
+                      _buildExpiryBadge(context, supplier.daysUntilIso9001Expiry!, 'ISO 9001'),
+                      const SizedBox(height: 4),
+                    ] else if (supplier.hasIso9001) ...[
+                      _buildActiveNoDateBadge(context, 'ISO 9001'),
+                      const SizedBox(height: 4),
+                    ],
+                    if (supplier.daysUntilNafezaTokenExpiry != null) ...[
+                      _buildExpiryBadge(context, supplier.daysUntilNafezaTokenExpiry!, isAr ? 'نافذة' : 'Nafeza'),
+                      const SizedBox(height: 4),
+                    ],
                   ],
                 ),
               ),
@@ -229,14 +337,14 @@ class SuppliersDataTable extends StatelessWidget {
           border: Border.all(color: AppTheme.borderOf(context)),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.isDark(context) ? Colors.black26 : const Color(0x0A000000),
+              color: AppTheme.isDark(context) ? AppTheme.black.withValues(alpha: 0.26) : AppTheme.black.withValues(alpha: 0.04),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
           ],
         ),
         child: ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsetsDirectional.all(16),
           itemCount: suppliers.length,
           separatorBuilder: (_, __) => const Divider(height: 1),
           itemBuilder: (context, index) {

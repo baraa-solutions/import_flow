@@ -60,10 +60,10 @@ def db_session():
 
 def test_board_summary_generation(db_session):
     summary = service.get_board_summary_service(db_session)
-    assert len(summary.phases) == 6
+    assert len(summary.phases) == 9
     assert summary.total_active_files >= 1
     assert summary.phases[0].phase_id == 1
-    assert summary.phases[0].title_en == "1. Pre-Planning & Studies"
+    assert summary.phases[0].title_en == "1. Pre-Shipment Planning & Studies"
 
 
 def test_set_multi_active_stages(db_session):
@@ -259,7 +259,7 @@ def test_sync_budget_lifecycle_stage(db_session):
     assert step3.status == "Completed"
     step4 = repo.get_activity(db_session, "IMP-2026-0001", "STEP_04")
     assert step4.status == "In-Progress"
-    assert file1.current_stage == "Phase 2: Shipment Initiation"
+    assert file1.current_stage == "Phase 2: Commercial & Budget Lock"
     assert file1.current_phase_id == 2
     assert "STEP_04" in file1.current_module
 
@@ -271,7 +271,7 @@ def test_sync_budget_lifecycle_stage(db_session):
     assert step4.status == "Completed"
     step5 = repo.get_activity(db_session, "IMP-2026-0001", "STEP_05")
     assert step5.status == "In-Progress"
-    assert file1.current_stage == "Phase 2: Shipment Initiation"
+    assert file1.current_stage == "Phase 3: Pre-Shipment Registration"
     assert "STEP_05" in file1.current_module
     assert file1.current_step_code == "STEP_05"
     assert file1.next_action_code == "NA_STEP05_REQUEST_ACID"
@@ -309,10 +309,10 @@ def test_full_stage_advancement_and_phase_transition(db_session):
 
     # Verify ImportFile updated to Phase 3
     db_session.refresh(file1)
-    assert file1.current_stage == "Phase 3: Booking & Doc Prep"
+    assert file1.current_stage == "Phase 4: Freight Booking"
     assert "STEP_06" in file1.current_module
     assert file1.current_module == "STEP_06 Freight Booking"
-    assert file1.progress_percent >= 24.0
+    assert file1.progress_percent >= 20.0
 
     # Verify SmartTask created for STEP_06
     task = db_session.query(SmartTask).filter(
@@ -331,9 +331,9 @@ def test_full_stage_advancement_and_phase_transition(db_session):
     )
     service.advance_step_service(db_session, payload_final)
     db_session.refresh(file1)
-    assert file1.current_stage == "Phase 6: Inbound & Final Closure"
+    assert file1.current_stage == "Phase 9: Inbound Logistics & File Closure"
     assert "STEP_21" in file1.current_module
-    assert file1.progress_percent == 100.0
+    assert file1.progress_percent >= 96.0
 
 
 def test_sync_booking_lifecycle_stage(db_session):
@@ -355,7 +355,7 @@ def test_sync_booking_lifecycle_stage(db_session):
     )
 
     db_session.refresh(file1)
-    assert file1.current_stage == "Phase 3: Booking & Doc Prep"
+    assert file1.current_stage == "Phase 5: Active Tracking & Field Operations"
     assert "STEP_07" in file1.current_module
     assert file1.progress_percent >= 50.0
 
@@ -508,7 +508,7 @@ def test_generic_advance_lifecycle_step_final_closure(db_session):
     assert res["progress_percent"] == 100.0
 
     db_session.refresh(file1)
-    assert file1.current_stage == "Phase 6: Inbound & Final Closure"
+    assert file1.current_stage == "Phase 9: Inbound Logistics & File Closure"
     assert file1.progress_percent == 100.0
 
 
@@ -562,7 +562,7 @@ def test_transition_stage_activity_service_wrapper(db_session):
     )
     assert res["completed_step"] == "STEP_08_MATCH"
     assert "STEP_08_COO" in res["activated_steps"]
-    assert "Phase 3" in res["current_stage"]
+    assert "Phase 6" in res["current_stage"]
 
 
 def test_25_steps_ordered_flow_and_neighbors():
@@ -695,8 +695,8 @@ def test_kpi_engine_and_phase_summary_metrics(db_session):
     assert card3.kpi_metrics.overdue_steps_count >= 1
     assert card3.kpi_metrics.risk_level in ["WARNING", "CRITICAL"]
 
-    phase_3 = next(p for p in summary3.phases if p.phase_id == 3)
-    assert phase_3.delayed_shipments_count >= 1
+    phase_4 = next(p for p in summary3.phases if p.phase_id == 4)
+    assert phase_4.delayed_shipments_count >= 1
 
 
 

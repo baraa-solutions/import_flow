@@ -8,6 +8,7 @@ import '../../../purchase_orders/models/purchase_order_model.dart' hide PackingL
 import '../../../purchase_orders/utils/po_packing_matcher.dart';
 import '../../models/import_file_model.dart';
 import '../../../comprehensive_report/models/comprehensive_dossier_model.dart';
+import 'file_details_booking_tracking_card.dart';
 import 'overview_acid_status_card.dart';
 import 'overview_containers_seal_matrix_card.dart';
 import 'overview_linked_pos_table.dart';
@@ -163,6 +164,14 @@ class FileDetailsOverviewTab extends ConsumerWidget {
                   }(),
                 ],
               ),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Carrier Booking & Periodic Tracking SLA Card ──────────────────
+            FileDetailsBookingTrackingCard(
+              file: file,
+              isDark: isDark,
+              isAr: isAr,
             ),
             const SizedBox(height: 14),
 

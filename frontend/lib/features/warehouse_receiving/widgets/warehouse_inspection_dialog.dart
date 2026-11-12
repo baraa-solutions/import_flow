@@ -6,12 +6,12 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/table_export_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
-import '../../../core/widgets/ltr_text.dart';
-import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../models/warehouse_receiving_model.dart';
 import '../providers/warehouse_receiving_provider.dart';
-import 'ops_ui_kit.dart';
+import 'warehouse_inspection_claims_panel.dart';
+import 'warehouse_inspection_items_table.dart';
+import 'warehouse_inspection_verdict_section.dart';
 
 /// Inspection verdict codes accepted by the backend (`WAREHOUSE_INSPECTION_VERDICT`).
 class InspectionVerdict {
@@ -20,12 +20,9 @@ class InspectionVerdict {
   static const acceptedWithDiscrepancy = 'ACCEPTED_WITH_DISCREPANCY';
   static const rejectedQuarantined = 'REJECTED_QUARANTINED';
 
-  /// Full acceptance contradicts a recorded shortage or damage (plan WR-03 / FE-05).
   static bool isFullAcceptanceAllowed({required int shortageQty, required int damagedQty}) =>
       shortageQty + damagedQty == 0;
 
-  /// The verdict to preselect: the saved one when still consistent, otherwise the one
-  /// implied by the real quantities.
   static String initial({
     required String? saved,
     required int shortageQty,
@@ -94,8 +91,6 @@ class _WarehouseInspectionDialogState extends ConsumerState<WarehouseInspectionD
     final rec = widget.record;
     final hasDiscrepancy = (rec.totalShortageQty + rec.totalDamagedQty) > 0;
 
-    // Nothing is invented: the committee and notes start from what is saved, and the
-    // server fills the standard committee when it is left empty.
     _committeeCtrl = TextEditingController(text: rec.inspectionCommittee ?? '');
     _notesCtrl = TextEditingController(text: rec.discrepancyNotes ?? '');
     _insuranceRefCtrl = TextEditingController(text: rec.insuranceClaimRef ?? '');
@@ -178,7 +173,7 @@ class _WarehouseInspectionDialogState extends ConsumerState<WarehouseInspectionD
       final claimAmountRaw = double.tryParse(_claimAmountCtrl.text.trim());
       final claimAmount = (claimAmountRaw != null && claimAmountRaw > 0) ? claimAmountRaw : null;
       final committee = _committeeCtrl.text.trim();
-      // The server derives the discrepancy type; the verdict is the user's decision.
+
       final payload = {
         'inspection_date': DateTime.now().toIso8601String(),
         if (committee.isNotEmpty) 'inspection_committee': committee,
@@ -284,17 +279,43 @@ class _WarehouseInspectionDialogState extends ConsumerState<WarehouseInspectionD
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildMetricStrip(l10n, isDark, rec, totalDiscrepancy, discrepancyRate),
-                  const SizedBox(height: 16),
-                  if (rec.grnItems.isNotEmpty) ...[
-                    _buildItemsTable(l10n, isDark, rec),
-                    const SizedBox(height: 16),
-                  ],
-                  _buildVerdictRow(l10n),
-                  const SizedBox(height: 12),
-                  _buildRootCauseRow(l10n),
+                  WarehouseInspectionItemsTable(
+                    record: rec,
+                    totalDiscrepancy: totalDiscrepancy,
+                    discrepancyRate: discrepancyRate,
+                  ),
+                  WarehouseInspectionVerdictSection(
+                    committeeCtrl: _committeeCtrl,
+                    notesCtrl: _notesCtrl,
+                    selectedVerdict: _selectedVerdict,
+                    selectedRootCause: _selectedRootCause,
+                    fullAllowed: _fullAllowed,
+                    onVerdictChanged: (v) {
+                      setState(() {
+                        _selectedVerdict = v;
+                        if (v == InspectionVerdict.rejectedQuarantined) {
+                          _quarantineAssigned = true;
+                        }
+                      });
+                    },
+                    onRootCauseChanged: (v) => setState(() => _selectedRootCause = v),
+                  ),
                   const SizedBox(height: 14),
-                  _buildClaimsPanel(l10n, isDark, currencies.map((c) => c.currencyCode).toList()),
+                  WarehouseInspectionClaimsPanel(
+                    isDark: isDark,
+                    insuranceClaimFiled: _insuranceClaimFiled,
+                    supplierClaimFiled: _supplierClaimFiled,
+                    quarantineAssigned: _quarantineAssigned,
+                    insuranceRefCtrl: _insuranceRefCtrl,
+                    supplierRefCtrl: _supplierRefCtrl,
+                    claimAmountCtrl: _claimAmountCtrl,
+                    claimCurrency: _claimCurrency,
+                    currencyCodes: currencies.map((c) => c.currencyCode).toList(),
+                    onInsuranceClaimChanged: (v) => setState(() => _insuranceClaimFiled = v),
+                    onSupplierClaimChanged: (v) => setState(() => _supplierClaimFiled = v),
+                    onQuarantineChanged: (v) => setState(() => _quarantineAssigned = v),
+                    onCurrencyChanged: (v) => setState(() => _claimCurrency = v),
+                  ),
                 ],
               ),
             ),
@@ -315,327 +336,6 @@ class _WarehouseInspectionDialogState extends ConsumerState<WarehouseInspectionD
           onPressed: _isLoading ? null : _submitProtocol,
         ),
       ],
-    );
-  }
-
-  Widget _buildMetricStrip(AppLocalizations l10n, bool isDark, WarehouseReceivingModel rec, int totalDiscrepancy, String rate) {
-    return Container(
-      key: const Key('inspectionMetricStrip'),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceAltOf(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        border: Border.all(color: AppTheme.borderOf(context)),
-      ),
-      child: Row(
-        children: [
-          _buildMetricTile(l10n.warehouseReceivingMetricInvoiced, '${rec.totalInvoicedQty}', AppTheme.charcoal),
-          _buildMetricTile(l10n.warehouseReceivingMetricAccepted, '${rec.totalAcceptedQty}', AppTheme.emerald),
-          _buildMetricTile(l10n.warehouseReceivingMetricShortage, '${rec.totalShortageQty}',
-              totalDiscrepancy > 0 ? AppTheme.orange : AppTheme.charcoal),
-          _buildMetricTile(l10n.warehouseReceivingMetricDamaged, '${rec.totalDamagedQty}',
-              rec.totalDamagedQty > 0 ? AppTheme.crimson : AppTheme.charcoal),
-          _buildMetricTile(l10n.wrInspMetricRate, '$rate%', totalDiscrepancy > 0 ? AppTheme.crimson : AppTheme.emerald),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildItemsTable(AppLocalizations l10n, bool isDark, WarehouseReceivingModel rec) {
-    const headStyle = TextStyle(fontSize: 11, fontWeight: FontWeight.bold);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(l10n.wrInspItemsHeader, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-        const SizedBox(height: 6),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: AppTheme.borderOf(context)),
-            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-          ),
-          constraints: const BoxConstraints(maxHeight: 140),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.vertical,
-            child: DataTable(
-              headingRowHeight: 34,
-              dataRowMinHeight: 32,
-              dataRowMaxHeight: 34,
-              headingRowColor: OpsTableStyle.headingColor(context),
-              columnSpacing: 18,
-              columns: [
-                DataColumn(label: Text(l10n.wrItemCodeLabel, style: headStyle)),
-                DataColumn(label: Text(l10n.wrColItemName, style: headStyle)),
-                DataColumn(label: Text(l10n.wrColInvoiced, style: headStyle), numeric: true),
-                DataColumn(label: Text(l10n.wrColAccepted, style: headStyle), numeric: true),
-                DataColumn(label: Text(l10n.wrColShortage, style: headStyle), numeric: true),
-                DataColumn(label: Text(l10n.wrColDamaged, style: headStyle), numeric: true),
-              ],
-              rows: rec.grnItems.map((item) {
-                return DataRow(cells: [
-                  DataCell(LtrText(item.itemCode, style: const TextStyle(fontSize: 11))),
-                  DataCell(Text(item.itemName, style: const TextStyle(fontSize: 11))),
-                  DataCell(Text('${item.invoicedQty}', style: const TextStyle(fontSize: 11))),
-                  DataCell(Text('${item.acceptedQty}',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.emerald))),
-                  DataCell(Text('${item.shortageQty}',
-                      style: TextStyle(fontSize: 11, color: item.shortageQty > 0 ? AppTheme.orange : null))),
-                  DataCell(Text('${item.damagedQty}',
-                      style: TextStyle(fontSize: 11, color: item.damagedQty > 0 ? AppTheme.crimson : null))),
-                ]);
-              }).toList(),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildVerdictRow(AppLocalizations l10n) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 3,
-          child: TextFormField(
-            controller: _committeeCtrl,
-            decoration: InputDecoration(
-              labelText: l10n.wrInspCommitteeLabel,
-              helperText: l10n.wrInspCommitteeHint,
-              prefixIcon: const Icon(Icons.people_alt_outlined, size: 18),
-              border: const OutlineInputBorder(),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          flex: 2,
-          child: SearchableDropdownField<String>(
-            key: const Key('inspectionVerdictField'),
-            value: _selectedVerdict,
-            labelText: l10n.wrInspVerdictLabel,
-            decoration: InputDecoration(
-              labelText: l10n.wrInspVerdictLabel,
-              helperText: _fullAllowed ? null : l10n.wrInspFullBlockedHint,
-              isDense: true,
-            ),
-            items: [
-              // FE-05: full acceptance is not offered while shortage or damage is recorded.
-              if (_fullAllowed)
-                SearchableDropdownItem(value: InspectionVerdict.acceptedFull, label: l10n.wrInspVerdictFull),
-              SearchableDropdownItem(value: InspectionVerdict.acceptedWithDiscrepancy, label: l10n.wrInspVerdictDiscrepancy),
-              SearchableDropdownItem(value: InspectionVerdict.rejectedQuarantined, label: l10n.wrInspVerdictRejected),
-            ],
-            validator: (v) => (v == null || v.isEmpty) ? l10n.wrInspVerdictRequired : null,
-            onChanged: (v) {
-              if (v != null) {
-                setState(() {
-                  _selectedVerdict = v;
-                  if (v == InspectionVerdict.rejectedQuarantined) {
-                    _quarantineAssigned = true;
-                  }
-                });
-              }
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRootCauseRow(AppLocalizations l10n) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 2,
-          child: SearchableDropdownField<String>(
-            value: _selectedRootCause,
-            labelText: l10n.wrInspRootCauseLabel,
-            items: [
-              SearchableDropdownItem(value: 'None - Clean Delivery', label: l10n.wrRootCauseNone),
-              SearchableDropdownItem(value: 'Port Handling & Rough Unloading', label: l10n.wrRootCausePort),
-              SearchableDropdownItem(value: 'Inland Transit Vibration & Shock', label: l10n.wrRootCauseInland),
-              SearchableDropdownItem(value: 'Supplier Packaging Defect', label: l10n.wrRootCausePackaging),
-              SearchableDropdownItem(value: 'Container Water Ingress & Humidity', label: l10n.wrRootCauseWater),
-              SearchableDropdownItem(value: 'Supplier Factory Shortage', label: l10n.wrRootCauseFactory),
-              SearchableDropdownItem(value: 'Other / Under Investigation', label: l10n.wrRootCauseOther),
-            ],
-            onChanged: (v) {
-              if (v != null) setState(() => _selectedRootCause = v);
-            },
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          flex: 3,
-          child: TextFormField(
-            controller: _notesCtrl,
-            maxLines: 2,
-            decoration: InputDecoration(
-              labelText: l10n.wrInspNotesLabel,
-              border: const OutlineInputBorder(),
-            ),
-            validator: (v) => (v == null || v.trim().isEmpty) ? l10n.wrInspNotesRequired : null,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildClaimsPanel(AppLocalizations l10n, bool isDark, List<String> currencyCodes) {
-    final codes = {...currencyCodes, if (_claimCurrency.isNotEmpty) _claimCurrency}.toList();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? AppTheme.darkElevatedSurface : AppTheme.orange.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.orange.withValues(alpha: 0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.shield_outlined, size: 18, color: AppTheme.orange),
-              const SizedBox(width: 6),
-              Text(
-                l10n.wrInspClaimsHeader,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.orange),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: CheckboxListTile(
-                    title: Text(l10n.wrInspInsuranceClaim, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    value: _insuranceClaimFiled,
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    onChanged: (v) => setState(() => _insuranceClaimFiled = v ?? false),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: CheckboxListTile(
-                    title: Text(l10n.wrInspSupplierCredit, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    value: _supplierClaimFiled,
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    onChanged: (v) => setState(() => _supplierClaimFiled = v ?? false),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: SwitchListTile(
-                    title: Text(l10n.wrInspQuarantine, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    value: _quarantineAssigned,
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    onChanged: (v) => setState(() => _quarantineAssigned = v),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (_insuranceClaimFiled || _supplierClaimFiled) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                if (_insuranceClaimFiled) ...[
-                  Expanded(
-                    child: TextFormField(
-                      controller: _insuranceRefCtrl,
-                      decoration: InputDecoration(
-                        labelText: l10n.wrInspInsuranceRef,
-                        prefixIcon: const Icon(Icons.tag, size: 16),
-                        border: const OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                if (_supplierClaimFiled) ...[
-                  Expanded(
-                    child: TextFormField(
-                      controller: _supplierRefCtrl,
-                      decoration: InputDecoration(
-                        labelText: l10n.wrInspSupplierRef,
-                        prefixIcon: const Icon(Icons.receipt_long, size: 16),
-                        border: const OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextFormField(
-                          controller: _claimAmountCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(
-                            labelText: l10n.wrInspClaimAmount,
-                            prefixIcon: const Icon(Icons.attach_money, size: 16),
-                            border: const OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          validator: (v) {
-                            final t = (v ?? '').trim();
-                            if (t.isEmpty) return null;
-                            final n = double.tryParse(t);
-                            return (n == null || n < 0) ? l10n.wrQtyInvalid : null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        flex: 2,
-                        child: SearchableDropdownField<String>(
-                          key: const Key('inspectionClaimCurrencyField'),
-                          value: _claimCurrency,
-                          labelText: l10n.wrInspClaimCurrency,
-                          searchHintText: l10n.wrInspCurrencySearch,
-                          items: codes.map((c) => SearchableDropdownItem(value: c, label: c)).toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _claimCurrency = v);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMetricTile(String title, String value, Color color) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(title, style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondaryOf(context))),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: color),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -37,17 +37,17 @@ class ImportCompanyDetailsDialog extends StatelessWidget {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppTheme.transparent,
       child: SelectionArea(
         child: Container(
           width: 720,
           constraints: const BoxConstraints(maxHeight: 760),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.white,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.15),
+                color: AppTheme.black.withValues(alpha: 0.15),
                 blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
@@ -59,7 +59,7 @@ class ImportCompanyDetailsDialog extends StatelessWidget {
             children: [
               // ── Top Header Banner ──────────────────────────────────────────
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 16),
                 decoration: const BoxDecoration(
                   color: AppTheme.charcoal,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -67,12 +67,12 @@ class ImportCompanyDetailsDialog extends StatelessWidget {
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsetsDirectional.all(8),
                       decoration: BoxDecoration(
                         color: AppTheme.cobalt.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(Icons.business_rounded, color: Colors.white, size: 24),
+                      child: const Icon(Icons.business_rounded, color: AppTheme.white, size: 24),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -87,7 +87,7 @@ class ImportCompanyDetailsDialog extends StatelessWidget {
                                   style: const TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.white,
+                                    color: AppTheme.white,
                                   ),
                                 ),
                               ),
@@ -98,18 +98,18 @@ class ImportCompanyDetailsDialog extends StatelessWidget {
                                   onTap: () => CopyHelper.copy(context, company.importerName),
                                   borderRadius: BorderRadius.circular(4),
                                   child: Container(
-                                    padding: const EdgeInsets.all(5),
+                                    padding: const EdgeInsetsDirectional.all(5),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.18),
+                                      color: AppTheme.white.withValues(alpha: 0.18),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
-                                    child: const Icon(Icons.copy_rounded, size: 15, color: Colors.white),
+                                    child: const Icon(Icons.copy_rounded, size: 15, color: AppTheme.white),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 10),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
                                   color: (isActive ? AppTheme.emerald : AppTheme.crimson).withValues(alpha: 0.25),
                                   borderRadius: BorderRadius.circular(6),
@@ -121,7 +121,7 @@ class ImportCompanyDetailsDialog extends StatelessWidget {
                                 child: Text(
                                   isActive ? l10n.statusActive : l10n.statusInactive,
                                   style: TextStyle(
-                                    color: isActive ? const Color(0xFF2ECC71) : const Color(0xFFE74C3C),
+                                    color: isActive ? AppTheme.emerald : AppTheme.crimson,
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -132,13 +132,13 @@ class ImportCompanyDetailsDialog extends StatelessWidget {
                           const SizedBox(height: 4),
                           SelectableText(
                             l10n.importerProfileSubtitle,
-                            style: TextStyle(color: Colors.grey.shade300, fontSize: 12),
+                            style: const TextStyle(color: AppTheme.border, fontSize: 12),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white70),
+                      icon: const Icon(Icons.close, color: AppTheme.cloudWhite),
                       onPressed: () => Navigator.pop(context),
                       tooltip: l10n.close,
                     ),

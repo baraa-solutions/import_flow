@@ -127,6 +127,7 @@ from modules.inspection_appeals.model import InspectionAppeal
 from modules.custody_release.model import CustodyReleaseDossier
 from modules.reexport_protocol.model import ReexportDossier
 from modules.container_deposit.model import ContainerDepositLedger
+from modules.air_freight.model import AirShipmentRecord, DraftAwbReviewSession
 
 
 
@@ -211,6 +212,7 @@ from modules.trade_finance.router import router as trade_finance_router
 from modules.logistics_exceptions.router import router as logistics_exceptions_router
 from modules.deposits_recovery.router import router as deposits_recovery_router
 from modules.vendor_quality.router import router as vendor_quality_router
+from modules.air_freight.router import router as air_freight_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -481,6 +483,7 @@ app.include_router(trade_finance_router)
 app.include_router(logistics_exceptions_router)
 app.include_router(deposits_recovery_router)
 app.include_router(vendor_quality_router)
+app.include_router(air_freight_router)
 
 
 

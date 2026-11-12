@@ -45,13 +45,14 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
     if (mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('تم حفظ مواصفات وسيط الشحن وتحديث التكاليف بنجاح')));
+      ).showSnackBar(SnackBar(content: Text(context.l10n.multimodalSaveSuccess)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final fileId = _fileId;
+    final l10n = context.l10n;
 
     return SelectionArea(
       child: Scaffold(
@@ -59,11 +60,11 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
         appBar: PageHeader(
           icon: Icons.alt_route,
           iconColor: AppTheme.cobalt,
-          title: 'إدارة وسائط الشحن المتعدد (جوي، LCL، مدحرج، صب)',
-          subtitle: 'ضبط مواصفات الشحن غير الحاوي وحساب رسوم المحطات والمناولة',
+          title: l10n.multimodalTitle,
+          subtitle: l10n.multimodalSubtitle,
           actions: [
             AppButton(
-              label: 'تحديث',
+              label: l10n.refresh,
               icon: Icons.refresh,
               variant: AppButtonVariant.secondary,
               onPressed: fileId == null ? null : () => ref.invalidate(multimodalFreightListProvider),
@@ -79,7 +80,7 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
             else ...[
               MasterDataToolbarWidget(
                 moduleEndpoint: '/api/v1/multimodal-freight/shipments/$fileId/freight-details',
-                title: 'بيانات_وسائط_الشحن_المتعدد',
+                title: l10n.multimodalExportDataTitle,
                 onRefreshNeeded: () => ref.invalidate(multimodalFreightListProvider),
               ),
               Padding(
@@ -88,21 +89,21 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
                   children: [
                     ChoiceChip(
                       avatar: const Icon(Icons.flight_takeoff, size: 18),
-                      label: const Text('الشحن الجوي ومناولة المطار'),
+                      label: Text(l10n.multimodalModeAir),
                       selected: _selectedModeIndex == 0,
                       onSelected: (sel) => setState(() => _selectedModeIndex = 0),
                     ),
                     const SizedBox(width: 8),
                     ChoiceChip(
                       avatar: const Icon(Icons.inventory_2_outlined, size: 18),
-                      label: const Text('شحن الحاويات المشترك (LCL)'),
+                      label: Text(l10n.multimodalModeLcl),
                       selected: _selectedModeIndex == 1,
                       onSelected: (sel) => setState(() => _selectedModeIndex = 1),
                     ),
                     const SizedBox(width: 8),
                     ChoiceChip(
                       avatar: const Icon(Icons.directions_car, size: 18),
-                      label: const Text('السيارات المدحرجة والبضائع الصب'),
+                      label: Text(l10n.multimodalModeRoroBulk),
                       selected: _selectedModeIndex == 2,
                       onSelected: (sel) => setState(() => _selectedModeIndex = 2),
                     ),
@@ -159,13 +160,13 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                                     children: [
-                                      _buildMetric('شحنات جوية', '${result.airCount}'),
-                                      _buildMetric('شحنات مشتركة (LCL)', '${result.lclCount}'),
-                                      _buildMetric('شحنات مدحرجة (Ro-Ro)', '${result.roroCount}'),
-                                      _buildMetric('شحنات صب (Bulk)', '${result.bulkCount}'),
+                                      _buildMetric(l10n.multimodalMetricAirCount, '${result.airCount}'),
+                                      _buildMetric(l10n.multimodalMetricLclCount, '${result.lclCount}'),
+                                      _buildMetric(l10n.multimodalMetricRoroCount, '${result.roroCount}'),
+                                      _buildMetric(l10n.multimodalMetricBulkCount, '${result.bulkCount}'),
                                       _buildMetric(
-                                        'إجمالي التكاليف التقديرية',
-                                        '${result.totalEstimatedCharges.toStringAsFixed(2)} دولار',
+                                        l10n.multimodalMetricTotalCost,
+                                        '${result.totalEstimatedCharges.toStringAsFixed(2)} ${l10n.usdCurrency}',
                                         isHighlight: true,
                                       ),
                                     ],

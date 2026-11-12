@@ -135,6 +135,7 @@ def archive_and_create_new_tariff_version(
         "requires_acid": new_data.get("requires_acid", current_tariff.requires_acid),
         "regulatory_authority": new_data.get("regulatory_authority", current_tariff.regulatory_authority),
         "prior_approval_note": new_data.get("prior_approval_note", current_tariff.prior_approval_note),
+        "decree_reference": new_data.get("decree_reference", getattr(current_tariff, "decree_reference", None)),
         "effective_from": effective_date,
         "effective_to": new_data.get("effective_to", None),
         "source_url": new_data.get("source_url", current_tariff.source_url),

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Annotated, Any, Iterable, Literal, Optional, Sequence, Tuple
+from typing import Annotated, Any, Dict, Iterable, Literal, Optional, Sequence, Tuple
 
 from pydantic import BeforeValidator
 
@@ -95,6 +95,37 @@ def chargeable_weight_kg(gross_kg: float, cbm: float, kg_per_cbm: float) -> floa
     return max(gross_kg, round(volumetric_weight_kg(cbm, kg_per_cbm), 2))
 
 
+# ── Road Freight & Non-Stackable LCL / Clearance Calculations ─────────────────────
+TRAILER_WIDTH_M = 2.40
+TRAILER_MAX_LDM = 13.6
+LCL_DEFAULT_CLEARANCE_HEIGHT_M = 2.20
+AIR_LOWER_DECK_CLEARANCE_HEIGHT_M = 1.60
+ROAD_CLEARANCE_HEIGHT_M = 2.40
+OCEAN_TON_KG = 1000.0
+
+
+def floor_area_m2(length_m: float, width_m: float, quantity: float = 1.0) -> float:
+    """Floor surface footprint in square meters (m²)."""
+    return round(length_m * width_m * quantity, 4)
+
+
+def ldm(floor_area: float, trailer_width_m: float = TRAILER_WIDTH_M) -> float:
+    """Road Freight / Trucking Loading Meters (LDM) based on standard trailer internal width."""
+    return round(floor_area / trailer_width_m, 2)
+
+
+def lcl_chargeable_cbm(
+    physical_cbm: float,
+    floor_area: float,
+    is_stackable: bool = True,
+    clearance_height_m: float = LCL_DEFAULT_CLEARANCE_HEIGHT_M,
+) -> float:
+    """Ocean LCL Chargeable CBM: applies clearance height factor if cargo is non-stackable."""
+    if is_stackable:
+        return round(physical_cbm, 4)
+    return round(max(physical_cbm, floor_area * clearance_height_m), 4)
+
+
 # ── Line items / packing rows / pallets ──────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -128,6 +159,9 @@ class PackingRowTotals:
     total_gross_weight_kg: float
     total_cbm: float
     chargeable_weight_kg: float
+    floor_area_m2: float = 0.0
+    billed_cbm: float = 0.0
+    is_stackable: bool = True
 
 
 def packing_row_totals(
@@ -140,6 +174,8 @@ def packing_row_totals(
     unit: Optional[str],
     direct_cbm: Optional[float],
     kg_per_cbm: float,
+    is_stackable: bool = True,
+    clearance_height_m: float = LCL_DEFAULT_CLEARANCE_HEIGHT_M,
 ) -> PackingRowTotals:
     """One packing-list row. Dimensions are per package in ``unit``; stored dimensions are cm.
 
@@ -154,6 +190,14 @@ def packing_row_totals(
         tot_cbm = round(qty_pkg * (l_m * w_m * h_m), 4)
     else:
         tot_cbm = float(direct_cbm or 0.0)
+
+    area_m2 = floor_area_m2(l_m, w_m, qty_pkg) if (l_m > 0 and w_m > 0) else 0.0
+    if is_stackable:
+        billed_cbm = tot_cbm
+    else:
+        billed_cbm = lcl_chargeable_cbm(tot_cbm, area_m2, is_stackable=False, clearance_height_m=clearance_height_m)
+
+    effective_cbm = billed_cbm if not is_stackable else tot_cbm
     return PackingRowTotals(
         qty_pkg=qty_pkg,
         length_cm=l_cm,
@@ -162,7 +206,10 @@ def packing_row_totals(
         total_net_weight_kg=tot_net,
         total_gross_weight_kg=tot_gross,
         total_cbm=tot_cbm,
-        chargeable_weight_kg=chargeable_weight_kg(tot_gross, tot_cbm, kg_per_cbm),
+        chargeable_weight_kg=chargeable_weight_kg(tot_gross, effective_cbm, kg_per_cbm),
+        floor_area_m2=area_m2,
+        billed_cbm=billed_cbm,
+        is_stackable=is_stackable,
     )
 
 
@@ -223,6 +270,8 @@ class CargoTotals:
     net_kg: float = 0.0
     packages: int = 0
     pallet_count: Optional[int] = None  # set when the pallet plan defines the pallet count
+    total_floor_area_m2: float = 0.0
+    total_billed_cbm: float = 0.0
 
 
 def compute_po_totals(
@@ -241,6 +290,9 @@ def compute_po_totals(
        overrides CBM and packages.
     """
     fob, cbm, gross, net, pkgs = base.amount_fob, base.cbm, base.gross_kg, base.net_kg, base.packages
+    total_floor_area_m2 = 0.0
+    total_billed_cbm = 0.0
+    has_non_stackable = False
 
     if lines is not None:
         fob = cbm = gross = net = 0.0
@@ -259,6 +311,11 @@ def compute_po_totals(
             pkg_gross += row.total_gross_weight_kg
             pkg_cbm += row.total_cbm
             pkg_count += row.qty_pkg
+            total_floor_area_m2 += getattr(row, "floor_area_m2", 0.0)
+            row_billed = getattr(row, "billed_cbm", row.total_cbm)
+            total_billed_cbm += row_billed
+            if getattr(row, "is_stackable", True) is False:
+                has_non_stackable = True
         if pkg_cbm > 0:
             cbm = pkg_cbm
         if pkg_gross > 0:
@@ -286,7 +343,16 @@ def compute_po_totals(
             cbm = fallback_cbm
             pkgs = pallet_fallback.count
 
-    return CargoTotals(amount_fob=fob, cbm=cbm, gross_kg=gross, net_kg=net, packages=pkgs, pallet_count=pallet_count)
+    return CargoTotals(
+        amount_fob=fob,
+        cbm=cbm,
+        gross_kg=gross,
+        net_kg=net,
+        packages=pkgs,
+        pallet_count=pallet_count,
+        total_floor_area_m2=round(total_floor_area_m2, 4),
+        total_billed_cbm=round(total_billed_cbm, 4) if has_non_stackable else round(cbm, 4),
+    )
 
 
 # ── Shipping mode / container recommendation ─────────────────────────────────────
@@ -318,36 +384,111 @@ def container_counts_40hc(total_cbm: float) -> Tuple[int, int, int]:
     return hybrid, flat, max(0, flat - hybrid)
 
 
-# ── Road Freight & Non-Stackable LCL / Revenue Ton Calculations ───────────────────
-TRAILER_WIDTH_M = 2.40
-TRAILER_MAX_LDM = 13.6
-LCL_DEFAULT_CLEARANCE_HEIGHT_M = 2.20
-OCEAN_TON_KG = 1000.0
-
-
-def floor_area_m2(length_m: float, width_m: float, quantity: float = 1.0) -> float:
-    """Floor surface footprint in square meters (m²)."""
-    return round(length_m * width_m * quantity, 4)
-
-
-def ldm(floor_area: float, trailer_width_m: float = TRAILER_WIDTH_M) -> float:
-    """Road Freight / Trucking Loading Meters (LDM) based on standard trailer internal width."""
-    return round(floor_area / trailer_width_m, 2)
-
-
-def lcl_chargeable_cbm(
-    physical_cbm: float,
-    floor_area: float,
-    is_stackable: bool = True,
-    clearance_height_m: float = LCL_DEFAULT_CLEARANCE_HEIGHT_M,
-) -> float:
-    """Ocean LCL Chargeable CBM: applies clearance height factor if cargo is non-stackable."""
-    if is_stackable:
-        return round(physical_cbm, 4)
-    return round(max(physical_cbm, floor_area * clearance_height_m), 4)
-
-
+# ── Revenue Ton & Advanced Stacking Cargo Outputs ─────────────────────────────
 def ocean_revenue_ton(chargeable_cbm: float, gross_weight_kg: float) -> float:
     """Ocean Freight Revenue Ton (RT): max(Chargeable CBM, Weight in Metric Tons)."""
     weight_tons = gross_weight_kg / OCEAN_TON_KG
     return round(max(chargeable_cbm, weight_tons), 3)
+
+
+def air_chargeable_weight_with_stacking(
+    physical_cbm: float,
+    gross_weight_kg: float,
+    floor_area: float,
+    is_stackable: bool = True,
+    clearance_height_m: float = AIR_LOWER_DECK_CLEARANCE_HEIGHT_M,
+    divisor: float = 6000.0,
+) -> float:
+    """Air freight chargeable weight factoring in vertical clearance for non-stackable cargo.
+
+    If stackable, standard volumetric weight: (physical_cbm * 1,000,000) / divisor.
+    If non-stackable, the minimum height billed is clearance_height_m * 100 cm (160 cm),
+    so billed volume is max(physical_cbm, floor_area * clearance_height_m), and volumetric
+    weight is (billed_cbm * 1,000,000) / divisor.
+    Chargeable weight is max(gross_weight_kg, billed_volumetric_weight).
+    """
+    if is_stackable:
+        billed_cbm = physical_cbm
+    else:
+        billed_cbm = max(physical_cbm, floor_area * clearance_height_m)
+    eff_divisor = divisor if divisor and divisor > 0 else 6000.0
+    billed_volumetric_weight = (billed_cbm * CM3_PER_M3) / eff_divisor
+    return round(max(gross_weight_kg, billed_volumetric_weight), 2)
+
+
+def compute_cargo_line_outputs(
+    length: float = 0.0,
+    width: float = 0.0,
+    height: float = 0.0,
+    quantity: float = 1.0,
+    gross_weight_kg: float = 0.0,
+    unit: Optional[str] = None,
+    is_stackable: bool = True,
+    shipment_mode: Optional[str] = None,
+    divisor: float = 6000.0,
+    clearance_height_m: Optional[float] = None,
+    trailer_width_m: float = TRAILER_WIDTH_M,
+    *,
+    length_m: Optional[float] = None,
+    width_m: Optional[float] = None,
+    height_m: Optional[float] = None,
+    physical_cbm: Optional[float] = None,
+    floor_area: Optional[float] = None,
+    floor_area_m2: Optional[float] = None,
+) -> Dict[str, float]:
+    """Pure cargo line math outputs factoring in stacking, clearance loss of height, and transport mode.
+
+    Returns:
+        dict with: physical_cbm, floor_area_m2, billed_cbm, loss_of_height_cbm, chargeable_weight_kg, ldm.
+    """
+    if length_m is not None and width_m is not None and height_m is not None:
+        l_m, w_m, h_m = length_m, width_m, height_m
+    elif unit is not None:
+        l_m, w_m, h_m = to_metres(length, width, height, unit)
+    elif length > 0 or width > 0 or height > 0:
+        l_m, w_m, h_m = to_metres(length, width, height, DEFAULT_LENGTH_UNIT)
+    else:
+        l_m = w_m = h_m = 0.0
+
+    if physical_cbm is not None:
+        phys_cbm = round(physical_cbm, 4)
+    else:
+        phys_cbm = round(quantity * l_m * w_m * h_m, 4)
+
+    area_input = floor_area_m2 if floor_area_m2 is not None else floor_area
+    if area_input is not None:
+        area = round(area_input, 4)
+    else:
+        area = round(l_m * w_m * quantity, 4)
+
+    mode = (shipment_mode or "").strip().upper()
+    if is_stackable:
+        billed = phys_cbm
+    else:
+        if mode in ("SEA", "LCL", "FCL", "OCEAN"):
+            clearance = clearance_height_m if clearance_height_m is not None else LCL_DEFAULT_CLEARANCE_HEIGHT_M
+            billed = lcl_chargeable_cbm(phys_cbm, area, is_stackable=False, clearance_height_m=clearance)
+        elif mode in ("ROAD", "TRUCK"):
+            clearance = clearance_height_m if clearance_height_m is not None else ROAD_CLEARANCE_HEIGHT_M
+            billed = round(max(phys_cbm, area * clearance), 4)
+        elif mode in ("AIR",):
+            clearance = clearance_height_m if clearance_height_m is not None else AIR_LOWER_DECK_CLEARANCE_HEIGHT_M
+            billed = round(max(phys_cbm, area * clearance), 4)
+        else:
+            clearance = clearance_height_m if clearance_height_m is not None else AIR_LOWER_DECK_CLEARANCE_HEIGHT_M
+            billed = round(max(phys_cbm, area * clearance), 4)
+
+    loss_of_height = max(0.0, round(billed - phys_cbm, 4))
+    eff_divisor = divisor if divisor and divisor > 0 else 6000.0
+    vol_weight = (billed * CM3_PER_M3) / eff_divisor
+    chg_weight = round(max(gross_weight_kg, vol_weight), 2)
+    loading_meters = ldm(area, trailer_width_m)
+
+    return {
+        "physical_cbm": phys_cbm,
+        "floor_area_m2": area,
+        "billed_cbm": billed,
+        "loss_of_height_cbm": loss_of_height,
+        "chargeable_weight_kg": chg_weight,
+        "ldm": loading_meters,
+    }

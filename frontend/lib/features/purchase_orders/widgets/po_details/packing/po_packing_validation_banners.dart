@@ -139,9 +139,9 @@ class PoPackingValidationBanners extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       l.poPackingListValidationErrors,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.redAccent : AppTheme.crimson,
+                        color: AppTheme.crimson,
                       ),
                     ),
                   ],

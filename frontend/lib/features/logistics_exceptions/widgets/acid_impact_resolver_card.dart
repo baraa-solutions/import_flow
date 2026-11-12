@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../core/widgets/app_date_picker_field.dart';
@@ -14,6 +15,7 @@ class AcidImpactResolverCard extends ConsumerWidget {
   const AcidImpactResolverCard({super.key, required this.exception});
 
   void _showResolutionDialog(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     DateTime? adjustedDate = exception.acidAdjustedExpiry != null
         ? DateTime.tryParse(exception.acidAdjustedExpiry!)
         : DateTime.now().add(const Duration(days: 30));
@@ -34,30 +36,30 @@ class AcidImpactResolverCard extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'مواءمة وتمديد صلاحية القيد الجمركي المبدئي',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    Text(
+                      l10n.logisticsExceptionsAcidResolverTitle,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'رقم القيد: ${exception.acidNumber ?? "غير محدد"}',
+                      '${l10n.logisticsExceptionsAcidNumberLabel} ${exception.acidNumber ?? l10n.logisticsExceptionsUnspecified}',
                       style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                     ),
                     const Divider(height: 24),
                     AppDatePickerField(
-                      label: 'تاريخ الانتهاء الممدد الجديد',
+                      label: l10n.logisticsExceptionsNewAdjustedExpiryLabel,
                       value: adjustedDate,
                       onChanged: (d) => setDialogState(() => adjustedDate = d),
                     ),
                     const SizedBox(height: 16),
                     SearchableDropdownField<String>(
-                      labelText: 'حالة إجراء التمديد',
+                      labelText: l10n.logisticsExceptionsExtensionStatusLabel,
                       value: status,
-                      decoration: const InputDecoration(labelText: 'حالة إجراء التمديد'),
-                      items: const [
-                        SearchableDropdownItem(value: 'EXTENSION_REQUESTED', label: 'تم تقديم طلب التمديد بالنافذة'),
-                        SearchableDropdownItem(value: 'SUSPENDED', label: 'معلق لحين البت الجمركي'),
-                        SearchableDropdownItem(value: 'RESOLVED', label: 'تم قبول التمديد واعتماد الصلاحية'),
+                      decoration: InputDecoration(labelText: l10n.logisticsExceptionsExtensionStatusLabel),
+                      items: [
+                        SearchableDropdownItem(value: 'EXTENSION_REQUESTED', label: l10n.logisticsExceptionsOptExtensionRequested),
+                        SearchableDropdownItem(value: 'SUSPENDED', label: l10n.logisticsExceptionsOptSuspended),
+                        SearchableDropdownItem(value: 'RESOLVED', label: l10n.logisticsExceptionsOptResolved),
                       ],
                       onChanged: (v) => setDialogState(() => status = v ?? 'EXTENSION_REQUESTED'),
                     ),
@@ -65,20 +67,20 @@ class AcidImpactResolverCard extends ConsumerWidget {
                     TextField(
                       controller: notesController,
                       maxLines: 2,
-                      decoration: const InputDecoration(labelText: 'ملاحظات التنسيق مع نافذة'),
+                      decoration: InputDecoration(labelText: l10n.logisticsExceptionsNafezaNotesLabel),
                     ),
                     const SizedBox(height: 24),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         AppButton(
-                          label: 'إلغاء',
+                          label: l10n.cancel,
                           variant: AppButtonVariant.ghost,
                           onPressed: () => Navigator.of(ctx).pop(),
                         ),
                         const SizedBox(width: 8),
                         AppButton(
-                          label: 'تأكيد وحفظ الصلاحية',
+                          label: l10n.logisticsExceptionsConfirmValidityBtn,
                           variant: AppButtonVariant.primary,
                           onPressed: () async {
                             if (adjustedDate == null) return;
@@ -106,6 +108,7 @@ class AcidImpactResolverCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final isActionRequired = exception.acidImpactStatus == 'ACTION_REQUIRED';
 
     return SelectionArea(
@@ -158,10 +161,10 @@ class AcidImpactResolverCard extends ConsumerWidget {
                       const Spacer(),
                       AppStatusBadge(
                         label: exception.acidImpactStatus == 'ACTION_REQUIRED'
-                            ? 'مطلوب تمديد عاجل'
+                            ? l10n.logisticsExceptionsBadgeUrgentExtension
                             : exception.acidImpactStatus == 'EXTENSION_REQUESTED'
-                                ? 'جاري التمديد'
-                                : 'الصلاحية سليمة',
+                                ? l10n.logisticsExceptionsBadgeExtensionUnderway
+                                : l10n.logisticsExceptionsBadgeValidityIntact,
                         severity: isActionRequired ? AppSeverity.warning : AppSeverity.success,
                       ),
                     ],
@@ -175,21 +178,21 @@ class AcidImpactResolverCard extends ConsumerWidget {
                         InkWell(
                           onTap: () => CopyHelper.copy(context, exception.acidNumber!),
                           child: Text(
-                            'رقم القيد الجمركي: ${exception.acidNumber}',
+                            '${l10n.logisticsExceptionsAcidNumberLabel} ${exception.acidNumber}',
                             style: const TextStyle(fontSize: 12, color: AppTheme.charcoal),
                           ),
                         ),
                       Text(
-                        'تاريخ الانتهاء الأصلي: ${exception.acidOriginalExpiry ?? "غير مسجل"}',
+                        '${l10n.logisticsExceptionsOriginalExpiryLabel} ${exception.acidOriginalExpiry ?? l10n.logisticsExceptionsNotRegistered}',
                         style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
                       if (exception.acidAdjustedExpiry != null)
                         Text(
-                          'تاريخ الانتهاء الممدد: ${exception.acidAdjustedExpiry}',
+                          '${l10n.logisticsExceptionsAdjustedExpiryLabel} ${exception.acidAdjustedExpiry}',
                           style: const TextStyle(fontSize: 12, color: AppTheme.emerald, fontWeight: FontWeight.bold),
                         ),
                       Text(
-                        'الأثر على الموعد: +${exception.delayImpactDays} يوم تأخير',
+                        l10n.logisticsExceptionsDeadlineImpact(exception.delayImpactDays),
                         style: const TextStyle(fontSize: 12, color: AppTheme.crimson),
                       ),
                     ],
@@ -199,7 +202,7 @@ class AcidImpactResolverCard extends ConsumerWidget {
             ),
             const SizedBox(width: 12),
             AppButton(
-              label: 'مواءمة الصلاحية',
+              label: l10n.logisticsExceptionsAlignValidityBtn,
               icon: Icons.edit_calendar,
               variant: AppButtonVariant.secondary,
               onPressed: () => _showResolutionDialog(context, ref),

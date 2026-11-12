@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/display_name_resolver.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../../shipment_updates/models/shipment_update_model.dart';
 
@@ -30,22 +30,17 @@ class OperationalDailyCheckinsCard extends StatelessWidget {
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsetsDirectional.all(16),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isCompact = constraints.maxWidth < 460;
             final headerButton = onAddDailyUpdate != null
-                ? ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark ? AppTheme.wcagCobalt : AppTheme.cobalt,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    ),
+                ? AppButton(
+                    variant: AppButtonVariant.primary,
+                    size: AppButtonSize.small,
+                    icon: Icons.add,
+                    label: l.addDailyUpdate,
                     onPressed: onAddDailyUpdate,
-                    icon: const Icon(Icons.add, size: 14, color: Colors.white),
-                    label: Text(
-                      l.addDailyUpdate,
-                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                    ),
                   )
                 : const SizedBox.shrink();
 

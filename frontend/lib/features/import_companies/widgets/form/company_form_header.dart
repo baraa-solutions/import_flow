@@ -19,7 +19,7 @@ class CompanyFormHeader extends StatelessWidget {
     final l10n = context.l10n;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 24, vertical: 18),
       decoration: const BoxDecoration(
         color: AppTheme.charcoal,
         borderRadius: BorderRadiusDirectional.only(
@@ -32,16 +32,16 @@ class CompanyFormHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(isEditing ? Icons.edit : Icons.add_business, color: Colors.white, size: 22),
+              Icon(isEditing ? Icons.edit : Icons.add_business, color: AppTheme.white, size: 22),
               const SizedBox(width: 12),
               Text(
                 isEditing ? l10n.editImporterCompanyTitle : l10n.addImporterCompanyTitle,
-                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                style: const TextStyle(color: AppTheme.white, fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ],
           ),
           IconButton(
-            icon: const Icon(Icons.close, color: Colors.white70),
+            icon: const Icon(Icons.close, color: AppTheme.cloudWhite),
             tooltip: l10n.closeDialogTooltip,
             onPressed: onClose,
           ),

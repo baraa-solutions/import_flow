@@ -12,6 +12,12 @@ const double kStandardTrailerMaxLdm = 13.6;
 /// Default container usable vertical clearance height for non-stackable ocean LCL cargo (meters).
 const double kDefaultLclClearanceHeightM = 2.20;
 
+/// Lower-deck aircraft contour clearance height in meters for non-stackable air cargo.
+const double kDefaultAirClearanceHeightM = 1.60;
+
+/// Default road freight clearance height in meters for non-stackable cargo.
+const double kDefaultRoadClearanceHeightM = 2.40;
+
 /// Ocean freight metric ton equivalent in kilograms (1 CBM = 1000 kg).
 const double kOceanRevenueTonKg = 1000.0;
 

@@ -224,6 +224,10 @@ class Supplier(Base):
         default=False,
         nullable=False
     )
+    white_list_expiry = Column(Date, nullable=True)
+
+    decree_43_expiry = Column(Date, nullable=True)
+    iso_expiry = Column(Date, nullable=True)
 
     brands = Column(
         Text,

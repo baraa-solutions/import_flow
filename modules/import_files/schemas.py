@@ -39,13 +39,19 @@ class ImportFileBase(BaseModel):
     packing_lists_data: Optional[List[Dict[str, Any]]] = Field(default_factory=list, description="Multiple Packing Lists")
     project_ids: Optional[List[int]] = Field(default_factory=list, description="List of linked Project IDs")
     project_names: Optional[str] = None
-    shipment_mode: str = Field("Sea FCL", description="Sea FCL, Sea LCL, Air, Courier, Land, Multimodal")
+    shipment_mode: str = Field("Sea FCL", description="Canonical modalities: SEA_FCL, SEA_LCL_COMMERCIAL, SEA_LCL_EXEMPT, AIR_COMMERCIAL, AIR_EXEMPT, COURIER_COMMERCIAL, COURIER_EXEMPT, SEA_BULK, LAND_ROAD, or legacy descriptions")
     shipment_sub_mode: Optional[str] = Field("General Air Cargo", description="General Air Cargo, Express Courier")
+    modality: Optional[str] = Field(None, description="Explicit canonical modality (SEA_FCL, AIR_EXEMPT, etc.)")
     courier_operator: Optional[str] = Field(None, description="DHL, FedEx, UPS, Aramex, etc.")
     chargeable_divisor: Optional[int] = Field(6000, description="5000 or 6000")
     acid_requirement: Optional[str] = Field("MANDATORY", description="MANDATORY, EXEMPT_POSTAL")
     acid_exemption_reason: Optional[str] = Field(None, description="Postal parcel under 50kg and $2000 (Article 1, Customs Law 207/2020) or Exceeds threshold")
     courier_tracking_no: Optional[str] = Field(None, description="Courier tracking number e.g. AWB")
+    awb_number: Optional[str] = Field(None, description="Air Waybill number (MAWB / HAWB)")
+    air_release_no: Optional[str] = Field(None, description="Airport customs release number")
+    airport_storage_start_date: Optional[date] = Field(None, description="Airport storage start date")
+    road_cmr_number: Optional[str] = Field(None, description="Road CMR consignment note number")
+    border_port_name: Optional[str] = Field(None, description="Border port name")
     incoterm_code: str = Field("FOB", description="FOB, CIF, CFR, etc.")
     priority: str = Field("High", description="Low, Medium, High, Critical")
     shipment_category: str = Field("New Purchase", description="New Purchase, Repair, Replacement, Sample")
@@ -198,6 +204,7 @@ class ImportFileUpdate(BaseModel):
     project_names: Optional[str] = None
     shipment_mode: Optional[str] = None
     shipment_sub_mode: Optional[str] = None
+    modality: Optional[str] = None
     courier_operator: Optional[str] = None
     chargeable_divisor: Optional[int] = None
     acid_requirement: Optional[str] = None

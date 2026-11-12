@@ -21,101 +21,150 @@ logger = logging.getLogger(__name__)
 PHASES_DEFINITION = [
     {
         "phase_id": 1,
-        "title_en": "1. Pre-Planning & Studies",
-        "title_ar": "المرحلة الأولى: التخطيط والدراسات المسبقة",
+        "title_en": "1. Pre-Shipment Planning & Studies",
+        "title_ar": "المرحلة الأولى: التخطيط ودراسة الشحن",
         "color_hex": "#D97706",
-        "step_codes": ["STEP_01", "STEP_02", "STEP_03"],
+        "step_codes": ["STEP_01", "STEP_02", "STEP_03", "STEP_65", "STEP_87"],
         "step_names": {
             "STEP_01": ("Freight Studies", "دراسات ومفاضلة نولون الشحن"),
             "STEP_02": ("Customs Studies", "الدراسات والاستشارات الجمركية"),
             "STEP_03": ("Import Regulatory Requirements", "متطلبات واشتراطات الاستيراد للشحنة"),
+            "STEP_65": ("Cargo Insurance Policies", "وثائق وسياسات التأمين البحري"),
+            "STEP_87": ("Pre-Shipment Inspection & Vendor Quality", "فحص ما قبل الشحن وجودة المورد"),
         },
     },
     {
         "phase_id": 2,
-        "title_en": "2. Shipment Initiation",
-        "title_ar": "المرحلة الثانية: بداية الشحنة",
-        "color_hex": "#3498DB",
-        "step_codes": ["STEP_04", "STEP_05"],
+        "title_en": "2. Commercial & Budget Lock",
+        "title_ar": "المرحلة الثانية: الحجز المالي والتعاقد",
+        "color_hex": "#2563EB",
+        "step_codes": ["STEP_04", "STEP_79"],
         "step_names": {
             "STEP_04": ("Finance Approvals & Budget", "اعتمادات الميزانية وسداد الموردين"),
-            "STEP_05": ("ACID Operations", "الرقم التعريفي المبدئي للشحنة ACID"),
+            "STEP_79": ("Trade Finance & Letters of Credit", "تمويل التجارة والاعتمادات المستندية L/C"),
         },
     },
     {
         "phase_id": 3,
-        "title_en": "3. Booking & Doc Prep",
-        "title_ar": "المرحلة الثالثة: حجز الشحن والتدقيق المستندي المبدئي",
-        "color_hex": "#16A085",
+        "title_en": "3. Pre-Shipment Registration",
+        "title_ar": "المرحلة الثالثة: التسجيل المسبق والتصاريح",
+        "color_hex": "#1E3A8A",
+        "step_codes": ["STEP_05"],
+        "step_names": {
+            "STEP_05": ("ACID Operations", "الرقم التعريفي المبدئي للشحنة ACID"),
+        },
+    },
+    {
+        "phase_id": 4,
+        "title_en": "4. Freight Booking",
+        "title_ar": "المرحلة الرابعة: حجز النولون والشحن الدولي",
+        "color_hex": "#0D9488",
+        "step_codes": ["STEP_06", "STEP_81", "STEP_82"],
+        "step_names": {
+            "STEP_06": ("Freight Booking", "حجز النولون وتأكيد الخط الملاحي"),
+            "STEP_81": ("Split Shipments & Allocations", "تجزئة الشحنات وتوزيع الحصص"),
+            "STEP_82": ("Specialized Freight Handling", "الشحن المتخصص والمبرد والمخاطر"),
+        },
+    },
+    {
+        "phase_id": 5,
+        "title_en": "5. Active Tracking & Field Operations",
+        "title_ar": "المرحلة الخامسة: التتبع الميداني والعمليات الحية",
+        "color_hex": "#0284C7",
+        "step_codes": ["STEP_07", "STEP_71", "STEP_85"],
+        "step_names": {
+            "STEP_07": ("Cargo Shipping & In-Transit Tracking", "شحن وتتبع مسار الإبحار الحي"),
+            "STEP_71": ("Live Vessel & Flight Traffic Radar", "رادار AIS للبواخر والرحلات الحية"),
+            "STEP_85": ("Logistics Exceptions & Disputes", "استثناءات الشحن ومنازعات التأخير"),
+        },
+    },
+    {
+        "phase_id": 6,
+        "title_en": "6. Document Review Hub",
+        "title_ar": "المرحلة السادسة: مراجعة وتدقيق المستندات الواردة",
+        "color_hex": "#EA580C",
         "step_codes": [
-            "STEP_06",
-            "STEP_07",
             "STEP_08_PO",
             "STEP_08_BL",
             "STEP_08_MATCH",
             "STEP_08_COO",
             "STEP_08_COC",
             "STEP_09",
+            "STEP_51",
+            "STEP_43",
         ],
         "step_names": {
-            "STEP_06": ("Freight Booking", "حجز النولون وتأكيد الخط الملاحي"),
-            "STEP_07": ("Freight Allocations", "تخصيص وتوزيع الحاويات والبضائع"),
             "STEP_08_PO": ("PO & Packing Reconciliation", "مطابقة الفاتورة وقائمة التعبئة مع أمر الشراء"),
             "STEP_08_BL": ("Draft B/L Review & Approval", "مراجعة واعتماد مسودة بوليصة الشحن"),
             "STEP_08_MATCH": ("Smart Invoice vs B/L Match", "المطابقة الذكية بين الفاتورة والبوليصة"),
             "STEP_08_COO": ("Draft COO & EUR.1 Review", "مسودة شهادة المنشأ و EUR.1"),
             "STEP_08_COC": ("Draft Inspection Review", "شهادات الفحص والتفتيش والمطابقة"),
             "STEP_09": ("Docs Customs Approval", "الاعتماد النهائي للمستندات الجمركية وتعديلات المورد"),
+            "STEP_51": ("Central Docs Archive & Discrepancies", "أرشيف المستندات المركزي وفروقات الوثائق"),
+            "STEP_43": ("AI Document Extraction Hub", "مركز الاستخراج الذكي لمستندات الشحن AI"),
         },
     },
     {
-        "phase_id": 4,
-        "title_en": "4. Digital & Banking",
-        "title_ar": "المرحلة الرابعة: التوثيق الرقمي والاعتماد البنكي",
-        "color_hex": "#C0392B",
-        "step_codes": ["STEP_10", "STEP_11", "STEP_12"],
+        "phase_id": 7,
+        "title_en": "7. Digital & Banking Finalization",
+        "title_ar": "المرحلة السابعة: التوثيق الرقمي والاعتماد البنكي النهائي",
+        "color_hex": "#DC2626",
+        "step_codes": ["STEP_10", "STEP_11", "STEP_12", "STEP_73"],
         "step_names": {
-            "STEP_10": ("CargoX Follow-up / Upload", "رفع ومتابعة مستندات CargoX"),
-            "STEP_11": ("Originals Collection", "تحصيل واستلام أصول المستندات"),
-            "STEP_12": ("Bank Form 4", "استخراج واعتماد نموذج 4 البنكي"),
+            "STEP_10": ("CargoX Follow-up / Upload", "رفع ومتابعة مستندات CargoX الرقمية"),
+            "STEP_11": ("Bank Form 4 Initiation", "استخراج نموذج 4 البنكي المبدئي"),
+            "STEP_12": ("Bank Form 4 Finalization & Swift", "استكمال نموذج 4 البنكي وإشعار السويفت"),
+            "STEP_73": ("Formal Letters Drafting & Approvals", "إصدار الخطابات والمخاطبات الرسمية والبنكية"),
         },
     },
     {
-        "phase_id": 5,
-        "title_en": "5. Port Operations & Clearance",
-        "title_ar": "المرحلة الخامسة: عمليات الميناء والتخليص الجمركي",
-        "color_hex": "#8E44AD",
-        "step_codes": ["STEP_13", "STEP_14", "STEP_15", "STEP_16", "STEP_17", "STEP_18"],
+        "phase_id": 8,
+        "title_en": "8. Port Operations & Customs Clearance",
+        "title_ar": "المرحلة الثامنة: الميناء والتخليص الجمركي",
+        "color_hex": "#7C3AED",
+        "step_codes": [
+            "STEP_13",
+            "STEP_14",
+            "STEP_74",
+            "STEP_18",
+            "STEP_80",
+            "STEP_83",
+        ],
         "step_names": {
             "STEP_13": ("Customs Declaration 46", "قيد ومطابقة إقرار 46 ك.م"),
-            "STEP_14": ("Clearance Follow-up", "متابعة الكشف والتثمين"),
-            "STEP_15": ("Drawing Samples / Shortage", "سحب العينات / محاضر العجز"),
-            "STEP_16": ("Cargo Discrepancy / Damage", "محاضر المعاينة والأضرار"),
-            "STEP_17": ("Final Customs Calculation", "الحساب والسداد الجمركي النهائي"),
-            "STEP_18": ("Demurrage & Detention", "إدارة الغرامات وفترات السماح"),
+            "STEP_14": ("Clearance Follow-up & Inspection", "متابعة الكشف والتثمين ولجان الفحص"),
+            "STEP_74": ("Customs Custody Release", "الإفراج الجمركي تحت التحفظ"),
+            "STEP_18": ("Demurrage & Detention Free Time", "إدارة غرامات الأرضيات وفترات السماح"),
+            "STEP_80": ("Container Lifecycle & Empty Return", "دورة حياة الحاويات وإعادتها فارغة"),
+            "STEP_83": ("Customs Special Regimes", "الأنظمة الجمركية الخاصة والسماح المؤقت"),
         },
     },
     {
-        "phase_id": 6,
-        "title_en": "6. Inbound & Final Closure",
-        "title_ar": "المرحلة السادسة: الاستلام المخزني والتسوية المالية",
-        "color_hex": "#27AE60",
-        "step_codes": ["STEP_19", "STEP_20", "STEP_21"],
+        "phase_id": 9,
+        "title_en": "9. Inbound Logistics & File Closure",
+        "title_ar": "المرحلة التاسعة: الاستلام المخزني والتسوية المالية والإغلاق",
+        "color_hex": "#059669",
+        "step_codes": ["STEP_19", "STEP_70", "STEP_76", "STEP_20", "STEP_21"],
         "step_names": {
-            "STEP_19": ("Warehouse Receiving GRN", "إذن الإضافة والاستلام المخزني"),
+            "STEP_19": ("Inbound Delivery & Warehouse GRN", "إذن التسليم والاستلام المخزني GRN"),
+            "STEP_70": ("Logistics Service Invoices & Payments", "فواتير ومطالبات الخدمات اللوجستية"),
+            "STEP_76": ("Refundable Deposits & Guarantees Return", "استرداد مبالغ التأمين والضمانات الجمركية"),
             "STEP_20": ("Landed Cost Settlement", "تسوية التكلفة الاستيرادية الشاملة"),
-            "STEP_21": ("Import File Final Closure", "الإغلاق النهائي للملف الاستيرادي"),
+            "STEP_21": ("Import File Final Closure", "الإغلاق النهائي الإداري والمالي للملف"),
         },
     },
 ]
 
 ORDERED_STEP_CODES = [
-    "STEP_01", "STEP_02", "STEP_03", "STEP_04", "STEP_05",
-    "STEP_06", "STEP_07",
-    "STEP_08_PO", "STEP_08_BL", "STEP_08_MATCH", "STEP_08_COO", "STEP_08_COC",
-    "STEP_09", "STEP_10",
-    "STEP_11", "STEP_12", "STEP_13", "STEP_14", "STEP_15",
-    "STEP_16", "STEP_17", "STEP_18", "STEP_19", "STEP_20", "STEP_21"
+    "STEP_01", "STEP_02", "STEP_03", "STEP_65", "STEP_87",
+    "STEP_04", "STEP_79",
+    "STEP_05",
+    "STEP_06", "STEP_81", "STEP_82",
+    "STEP_07", "STEP_71", "STEP_85",
+    "STEP_08_PO", "STEP_08_BL", "STEP_08_MATCH", "STEP_08_COO", "STEP_08_COC", "STEP_09", "STEP_51", "STEP_43",
+    "STEP_10", "STEP_11", "STEP_12", "STEP_73",
+    "STEP_13", "STEP_14", "STEP_74", "STEP_18", "STEP_80", "STEP_83",
+    "STEP_19", "STEP_70", "STEP_76", "STEP_20", "STEP_21",
 ]
 
 STEP_TO_PHASE_MAP: Dict[str, int] = {}
@@ -125,8 +174,8 @@ for p in PHASES_DEFINITION:
         STEP_TO_PHASE_MAP[code] = p["phase_id"]
         STEP_NAME_MAP[code] = names
 
-# Legacy fallback for STEP_08
-STEP_TO_PHASE_MAP["STEP_08"] = 3
+# Legacy fallback for STEP_08 (Document Review Hub -> Phase 6)
+STEP_TO_PHASE_MAP["STEP_08"] = 6
 STEP_NAME_MAP["STEP_08"] = ("Draft Docs Review", "مراجعة وتدقيق مسودات الشحن")
 
 
@@ -247,9 +296,9 @@ def get_board_summary_service(db: Session) -> LifecycleBoardSummaryResponse:
                 pending_step_codes.append(ep)
 
         # --- 4 KPIs Calculation ---
-        # KPI 1: Health Score: (Completed + Skipped/Exempted) / 25 * 100
+        # KPI 1: Health Score: (Completed + Skipped/Exempted) / 37 * 100
         total_done = len(completed_step_codes) + len(skipped_set)
-        health_score_pct = round(min(100.0, max(0.0, (total_done / 25.0) * 100.0)), 1)
+        health_score_pct = round(min(100.0, max(0.0, (total_done / float(len(ORDERED_STEP_CODES))) * 100.0)), 1)
 
         # KPI 2: Free Time Burn: demurrage_trackings or discharge date & free days compared to today
         dem = (dem_by_file_id.get(f_id) if f_id else None) or dem_by_file_code.get(f_code)

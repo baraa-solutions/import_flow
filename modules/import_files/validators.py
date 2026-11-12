@@ -133,3 +133,34 @@ def validate_status_transition(current_status: Optional[str], target_status: str
             **{"from": current_status or "", "to": target_status},
         )
 
+
+
+CANONICAL_MODALITIES = {
+    "SEA_FCL",
+    "SEA_LCL",
+    "SEA_LCL_COMMERCIAL",
+    "SEA_LCL_EXEMPT",
+    "AIR_EXEMPT",
+    "AIR_COMMERCIAL",
+    "COURIER_EXEMPT",
+    "COURIER_COMMERCIAL",
+    "SEA_BULK",
+    "LAND_ROAD",
+}
+
+
+def validate_canonical_modality(modality: Optional[str]) -> None:
+    """
+    Validates canonical modality if provided.
+    Accepts standard canonical strings and recognized transport descriptors.
+    """
+    if not modality or not str(modality).strip():
+        return
+    norm = str(modality).strip().upper().replace(" ", "_").replace("-", "_")
+    valid_prefixes = ("SEA", "AIR", "COURIER", "LAND", "ROAD", "BULK", "MULTI", "FCL", "LCL", "EXPRESS")
+    if norm not in CANONICAL_MODALITIES and not any(norm.startswith(p) for p in valid_prefixes):
+        allowed = ", ".join(sorted(CANONICAL_MODALITIES))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"نمط الشحن '{modality}' غير صالح. الأنماط المعتمدة تشمل: {allowed}.",
+        )

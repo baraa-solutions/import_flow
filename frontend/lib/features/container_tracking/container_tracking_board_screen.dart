@@ -55,15 +55,25 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
   }
 
   void _showAddContainerDialog() {
+    final l10n = context.l10n;
     final numController = TextEditingController();
     final sealController = TextEditingController();
     final weightController = TextEditingController();
     String isoType = '40HC';
 
+    final isoTypeOptions = [
+      SearchableDropdownItem(value: '20GP', label: l10n.containerTrackingType20Gp),
+      SearchableDropdownItem(value: '40GP', label: l10n.containerTrackingType40Gp),
+      SearchableDropdownItem(value: '40HC', label: l10n.containerTrackingType40Hc),
+      SearchableDropdownItem(value: '45HC', label: l10n.containerTrackingType45Hc),
+      SearchableDropdownItem(value: '20RF', label: l10n.containerTrackingType20Rf),
+      SearchableDropdownItem(value: '40RF', label: l10n.containerTrackingType40Rf),
+    ];
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('إضافة حاوية جديدة للشحنة', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(l10n.containerTrackingAddDialogTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
         content: SizedBox(
           width: 380,
           child: Column(
@@ -71,43 +81,39 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
             children: [
               TextField(
                 controller: numController,
-                decoration: const InputDecoration(labelText: 'رقم الحاوية (مثال: MSKU1234567)'),
+                decoration: InputDecoration(
+                  labelText: l10n.containerTrackingNumberLabel,
+                  hintText: l10n.containerTrackingNumberHint,
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: sealController,
-                decoration: const InputDecoration(labelText: 'رقم الختم الجمركي'),
+                decoration: InputDecoration(labelText: l10n.containerTrackingSealNumberLabel),
               ),
               const SizedBox(height: 12),
               StatefulBuilder(
                 builder: (context, setFieldState) => SearchableDropdownField<String>(
-                  labelText: 'نوع ومقاس الحاوية',
+                  labelText: l10n.containerTrackingIsoTypeLabel,
                   value: isoType,
-                  items: const [
-                    SearchableDropdownItem(value: '20GP', label: 'حاوية 20 قدم عادية'),
-                    SearchableDropdownItem(value: '40GP', label: 'حاوية 40 قدم عادية'),
-                    SearchableDropdownItem(value: '40HC', label: 'حاوية 40 قدم عالية السقف'),
-                    SearchableDropdownItem(value: '45HC', label: 'حاوية 45 قدم عالية السقف'),
-                    SearchableDropdownItem(value: '20RF', label: 'حاوية 20 قدم مبردة'),
-                    SearchableDropdownItem(value: '40RF', label: 'حاوية 40 قدم مبردة'),
-                  ],
+                  items: isoTypeOptions,
                   onChanged: (v) => setFieldState(() => isoType = v ?? '40HC'),
-                  decoration: const InputDecoration(labelText: 'نوع ومقاس الحاوية'),
+                  decoration: InputDecoration(labelText: l10n.containerTrackingIsoTypeLabel),
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: weightController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'الوزن القائم بالكيلوجرام'),
+                decoration: InputDecoration(labelText: l10n.containerTrackingGrossWeightLabel),
               ),
             ],
           ),
         ),
         actions: [
-          AppButton(label: 'إلغاء', variant: AppButtonVariant.secondary, onPressed: () => Navigator.of(ctx).pop()),
+          AppButton(label: l10n.cancel, variant: AppButtonVariant.secondary, onPressed: () => Navigator.of(ctx).pop()),
           AppButton(
-            label: 'حفظ الحاوية',
+            label: l10n.containerTrackingSaveContainerBtn,
             variant: AppButtonVariant.primary,
             onPressed: () async {
               if (numController.text.trim().isEmpty) return;
@@ -134,6 +140,7 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
   @override
   Widget build(BuildContext context) {
     final fileId = _fileId;
+    final l10n = context.l10n;
 
     return SelectionArea(
       child: Scaffold(
@@ -142,18 +149,18 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
         appBar: PageHeader(
           icon: Icons.view_in_ar,
           iconColor: AppTheme.cobalt,
-          title: 'لوحة تتبع دورة حياة الحاويات الفردية وغراماتها',
-          subtitle: 'متابعة تفريغ الحاويات، الخروج تحت التحفظ، إرجاع الفارغ، واحتساب فترة السماح',
+          title: l10n.containerTrackingTitle,
+          subtitle: l10n.containerTrackingSubtitle,
           actions: [
             AppButton(
-              label: 'تحديث',
+              label: l10n.refresh,
               icon: Icons.refresh,
               variant: AppButtonVariant.secondary,
               onPressed: fileId == null ? null : () => ref.invalidate(containerTrackingListProvider),
             ),
             const SizedBox(width: 8),
             AppButton(
-              label: 'إضافة حاوية',
+              label: l10n.containerTrackingAddBtn,
               icon: Icons.add,
               variant: AppButtonVariant.primary,
               onPressed: fileId == null ? null : _showAddContainerDialog,
@@ -186,6 +193,8 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
   }
 
   Widget _buildBoard(int fileId) {
+    final l10n = context.l10n;
+
     return ref
         .watch(containerTrackingListProvider(fileId))
         .when(
@@ -199,7 +208,7 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
                 Text(ApiErrorText.of(context.l10n, err), style: const TextStyle(color: AppTheme.crimson)),
                 const SizedBox(height: 12),
                 AppButton(
-                  label: 'إعادة المحاولة',
+                  label: l10n.retry,
                   icon: Icons.refresh,
                   variant: AppButtonVariant.primary,
                   onPressed: () => ref.invalidate(containerTrackingListProvider),
@@ -210,38 +219,38 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
           data: (result) {
             final metrics = [
               MetricCardData(
-                title: 'إجمالي الحاويات',
+                title: l10n.containerTrackingMetricTotal,
                 value: '${result.total}',
                 icon: Icons.inventory_2,
                 color: AppTheme.cobalt,
               ),
               MetricCardData(
-                title: 'على متن السفينة',
+                title: l10n.containerTrackingMetricOnVessel,
                 value: '${result.onVesselCount}',
                 icon: Icons.directions_boat,
                 color: AppTheme.textSecondary,
               ),
               MetricCardData(
-                title: 'تم التفريغ',
+                title: l10n.containerTrackingMetricDischarged,
                 value: '${result.dischargedCount}',
                 icon: Icons.download,
                 color: AppTheme.charcoal,
               ),
               MetricCardData(
-                title: 'خروج تحت التحفظ',
+                title: l10n.containerTrackingMetricGateOutHeld,
                 value: '${result.gateOutHeldCount}',
                 icon: Icons.local_shipping,
                 color: AppTheme.orange,
               ),
               MetricCardData(
-                title: 'تم إرجاع الفارغ',
+                title: l10n.containerTrackingMetricReturnedEmpty,
                 value: '${result.returnedEmptyCount}',
                 icon: Icons.check_circle,
                 color: AppTheme.emerald,
               ),
               MetricCardData(
-                title: 'إجمالي الغرامات',
-                value: '${result.totalDemurrageAccrued.toStringAsFixed(0)} \$',
+                title: l10n.containerTrackingMetricTotalDemurrage,
+                value: '${result.totalDemurrageAccrued.toStringAsFixed(0)} ${l10n.usdCurrency}',
                 icon: Icons.warning_amber,
                 color: result.totalDemurrageAccrued > 0 ? AppTheme.crimson : AppTheme.emerald,
               ),

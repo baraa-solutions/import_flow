@@ -108,7 +108,7 @@ class _ImportFilesScreenState extends ConsumerState<ImportFilesScreen> with Disp
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      isArabic ? 'المرجع الذكي للشحنة (Smart Reference)' : 'Shipment Smart Reference',
+                      isArabic ? 'المرجع الذكي للشحنة' : 'Shipment Smart Reference',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.cobalt),
                     ),
                     IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
@@ -224,7 +224,7 @@ class _ImportFilesScreenState extends ConsumerState<ImportFilesScreen> with Disp
                       if (!isNarrow) const SizedBox(width: 8),
                       if (!isNarrow) const BackToDashboardButton(),
                       IconButton(
-                        icon: const Icon(Icons.refresh, color: Colors.white),
+                        icon: const Icon(Icons.refresh, color: AppTheme.cloudWhite),
                         onPressed: () => ref.read(paginatedImportFilesProvider.notifier).fetchPage(1),
                       ),
                       const SizedBox(width: 10),
@@ -291,10 +291,10 @@ class _ImportFilesScreenState extends ConsumerState<ImportFilesScreen> with Disp
                                     : Card(
                                         elevation: isDark ? 0 : 2,
                                         margin: EdgeInsets.zero,
-                                        color: isDark ? AppTheme.darkCardBackground : Colors.white,
+                                        color: isDark ? AppTheme.darkCardBackground : AppTheme.cloudWhite,
                                         shape: RoundedRectangleBorder(
                                           borderRadius: BorderRadius.circular(10),
-                                          side: BorderSide(color: isDark ? AppTheme.darkBorder : Colors.transparent),
+                                          side: isDark ? const BorderSide(color: AppTheme.darkBorder) : BorderSide.none,
                                         ),
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.stretch,

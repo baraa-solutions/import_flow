@@ -107,3 +107,82 @@ class VendorHistoricalRankingItem(BaseModel):
 class VendorHistoricalRankingOut(BaseModel):
     rankings: List[VendorHistoricalRankingItem]
     total_vendors: int
+
+
+# ==============================================================================
+# Smart Inspection Decision Gate & Customs Precedents Schemas
+# ==============================================================================
+
+class InspectionGateEvaluateRequest(BaseModel):
+    import_file_id: Optional[int] = None
+    purchase_order_id: Optional[int] = None
+    vendor_id: Optional[int] = None
+    hs_code: Optional[str] = None
+
+
+class CustomsPrecedentItem(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    supplier_name: str
+    hs_code: Optional[str] = None
+    declaration_46_no: Optional[str] = None
+    declaration_46_date: Optional[str] = None
+    psi_agency: Optional[str] = None
+    psi_certificate_number: Optional[str] = None
+    psi_result: Optional[str] = None
+    is_sample_drawn: bool = False
+    sampling_record_no: Optional[str] = None
+    sample_test_status: Optional[str] = None
+    release_date: Optional[str] = None
+
+
+class InspectionGateResult(BaseModel):
+    decision: str = Field(
+        ...,
+        description="EXEMPT_NON_REGULATED, EXEMPT_WHITE_LIST, VALID_PRECEDENT_EXISTS, MANDATORY_PSI"
+    )
+    decision_badge: str = Field(
+        ...,
+        description="EXEMPT, WHITE_LIST, PRECEDENT, MANDATORY"
+    )
+    action: str = Field(
+        ...,
+        description="AUTO_SKIP, ALLOW_MANUFACTURER_CERT, AUTO_PASS_WITH_REF, REQUIRE_PSI_CERTIFICATE"
+    )
+    reason_ar: str
+    reason_en: str
+    import_file_id: Optional[int] = None
+    import_file_code: Optional[str] = None
+    purchase_order_id: Optional[int] = None
+    po_number: Optional[str] = None
+    supplier_id: Optional[int] = None
+    supplier_name: Optional[str] = None
+    is_decree_43: bool = False
+    is_white_list: bool = False
+    has_iso: bool = False
+    iso_number: Optional[str] = None
+    hs_codes: List[str] = []
+    requires_psi_regulatory: bool = False
+    regulatory_agency: Optional[str] = None
+    regulatory_notes: Optional[str] = None
+    precedent_found: bool = False
+    precedent_details: Optional[CustomsPrecedentItem] = None
+    precedents_count: int = 0
+
+
+class ApplyInspectionDecisionRequest(BaseModel):
+    import_file_id: int
+    purchase_order_id: Optional[int] = None
+    decision: str
+    action: str
+    notes: Optional[str] = None
+
+
+class ApplyInspectionDecisionResponse(BaseModel):
+    success: bool
+    message_ar: str
+    message_en: str
+    assessment_id: Optional[int] = None
+    assessment_code: Optional[str] = None
+    psi_result: str
+    stage_updated: bool

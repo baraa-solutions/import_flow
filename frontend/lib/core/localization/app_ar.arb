@@ -39,5 +39,25 @@
   "phaseDelayedCount": "شحنات متأخرة",
   "@phaseDelayedCount": {
     "description": "عدد الشحنات المتأخرة في المرحلة"
+  },
+  "viewModeKanbanPhases": "لوحة مراحل العمليات (9 مراحل)",
+  "@viewModeKanbanPhases": {
+    "description": "View mode tab label for 9-phase stage board"
+  },
+  "interactiveOperationsBoardTitle": "لوحة العمليات التفاعلية (9 مراحل كبرى)",
+  "@interactiveOperationsBoardTitle": {
+    "description": "Title of interactive operations board"
+  },
+  "interactiveOperationsBoardDesc": "لوحة مرئية شاملة (9 مراحل كبرى — 25 خطوة إجرائية) لإدارة دورة حياة الشحنة الاستيرادية بالكامل.",
+  "@interactiveOperationsBoardDesc": {
+    "description": "Description of interactive operations board"
+  },
+  "lifecycleBoardSummaryDesc": "تتبع مرئي شامل عبر 9 مراحل كبرى و25 محطة إجرائية للملف الاستيرادي.",
+  "@lifecycleBoardSummaryDesc": {
+    "description": "Description of lifecycle board summary"
+  },
+  "majorPhasesHeader": "المراحل التسع الكبرى — 25 خطوة إجرائية",
+  "@majorPhasesHeader": {
+    "description": "Header for the major phases section"
   }
 }

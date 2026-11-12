@@ -73,6 +73,9 @@ class CBMItemResponse(BaseModel):
     is_stackable: bool = True
     freight_type: Optional[str] = None
     divisor: Optional[float] = None
+    billed_cbm: Optional[float] = None
+    loss_of_height_cbm: Optional[float] = None
+    floor_area_m2: Optional[float] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -130,6 +133,9 @@ class CBMCalculationResponse(CBMCalculationBase):
     total_gross_weight_kg: float
     total_volumetric_weight_kg: float
     air_chargeable_weight_kg: float
+    total_floor_area_m2: Optional[float] = None
+    total_billed_cbm: Optional[float] = None
+    loss_of_height_cbm: Optional[float] = None
     recommended_shipping_method: Optional[str] = None
     recommended_container_type: Optional[str] = None
     recommended_container_count: int = 0
@@ -153,6 +159,7 @@ class CBMCalculationResponse(CBMCalculationBase):
 
 class CBMQuickCalcRequest(BaseModel):
     items: List[CBMItemCreate] = Field(..., min_length=1)
+    shipment_mode: Optional[str] = Field(default=None, json_schema_extra={"example": "AIR"})
     freight_type: Optional[str] = Field(default="air_freight", json_schema_extra={"example": "air_freight"})
     divisor: Optional[float] = Field(default=None, json_schema_extra={"example": 6000.0})
 
@@ -163,6 +170,10 @@ class CBMQuickCalcResponse(BaseModel):
     total_gross_weight_kg: float
     total_volumetric_weight_kg: float
     air_chargeable_weight_kg: float
+    total_floor_area_m2: Optional[float] = None
+    total_billed_cbm: Optional[float] = None
+    loss_of_height_cbm: Optional[float] = None
+    is_stackable: Optional[bool] = True
     # SHIPPING_METHOD code (AIR / LCL / FCL); CONTAINER_TYPE code (C20_ST / C40_ST / C40_HC / LCL), None for air
     recommended_shipping_method: str
     recommended_container_type: Optional[str] = None

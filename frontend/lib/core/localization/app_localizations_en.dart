@@ -251,11 +251,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get createNewLocation => 'Add Ports & Locations';
   @override String get createNewCurrency => 'Add New Currency';
   @override String get createNewExchangeRate => 'Update Exchange Rate';
-  @override String get interactiveOperationsBoardTitle => 'Interactive 6-Phase Operations Board';
-  @override String get interactiveOperationsBoardDesc => 'Comprehensive visual board (6 Major Phases — 25 Operational Steps) supporting live multi-phase tracking and instant shipment movement.';
+  @override String get interactiveOperationsBoardTitle => 'Interactive 9-Phase Operations Board';
+  @override String get interactiveOperationsBoardDesc => 'Comprehensive visual board (9 Major Phases — 25 Operational Steps) for end-to-end shipment lifecycle monitoring.';
   @override String get openInteractiveBoard => 'Open Interactive Board';
   @override String get lifecycleBoardSummaryTitle => 'Shipment Operations Lifecycle Summary (25 Steps)';
-  @override String get lifecycleBoardSummaryDesc => 'Live tracking of shipment files across 6 major phases and 25 detailed operational steps.';
+  @override String get lifecycleBoardSummaryDesc => 'Visual tracking across 9 major phases and 25 operational milestones.';
   @override String get fullOperationsBoardButton => 'Full Operations Board (25 Steps) ↗️';
   @override String get shipmentCountUnit => 'Shipments';
   @override String get tasksCountUnit => 'Tasks';
@@ -5187,11 +5187,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get rowHistoryCopySummarySuccess => 'Change summary copied to clipboard';
 
   // ── Screen 48: Lifecycle Kanban Board ───────────────────────────────────────
-  @override String get lifecycleBoardTitle => 'Shipment Lifecycle Operations Board (6 Phases / 25 Steps)';
+  @override String get lifecycleBoardTitle => 'Shipment Lifecycle Operations Board (9 Phases / 37 Steps)';
   @override String get lifecycleBoardSubtitle => 'Live Interactive Shipment Stage Tracker — Select a stage to view and update file registry';
   @override String get refreshLiveBoardTooltip => 'Refresh Live Data';
   @override String lifecycleBoardError(dynamic error) => 'An error occurred while loading board data:\n$error';
-  @override String get majorPhasesHeader => 'The 6 Major Phases — Select any stage to view and update its shipments in the table below:';
+  @override String get majorPhasesHeader => 'The 9 Major Phases — 37 Operational Steps';
   @override String totalActiveShipmentsCount(dynamic files, dynamic stages) => 'Total Active Shipments: $files Files ($stages Stages)';
   @override String get showAllPhasesBtn => 'Show All Phases';
   @override String get allShipmentsAllPhases => 'All Shipments Across All Phases';
@@ -5227,7 +5227,7 @@ class AppLocalizationsEn extends AppLocalizations {
       case 'STEP_06':
         return 'Freight Booking';
       case 'STEP_07':
-        return 'Freight Allocations';
+        return 'Cargo Shipping & In-Transit Tracking';
       case 'STEP_08':
         return 'Draft Docs Review';
       case 'STEP_08_PO':
@@ -5273,17 +5273,23 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String lifecyclePhaseName(int phaseId, String fallbackAr, String fallbackEn) {
     switch (phaseId) {
       case 1:
-        return 'Shipping & Customs Planning';
+        return 'Pre-Shipment Planning & Studies';
       case 2:
-        return 'Budgeting & ACID Operations';
+        return 'Commercial & Budget Lock';
       case 3:
-        return 'Booking & Draft Docs';
+        return 'Pre-Shipment Registration';
       case 4:
-        return 'Digital Transfer & Banking';
+        return 'Freight Booking & Allocations';
       case 5:
-        return 'Customs Clearance & Valuation';
+        return 'Active Tracking & Field Operations';
       case 6:
-        return 'Inbound Logistics & Landed Cost';
+        return 'Document Review Hub';
+      case 7:
+        return 'Digital & Banking Finalization';
+      case 8:
+        return 'Port Operations & Customs Clearance';
+      case 9:
+        return 'Inbound Logistics & File Closure';
       default:
         return fallbackEn.isNotEmpty ? fallbackEn : fallbackAr;
     }
@@ -5393,7 +5399,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   // CL-003 Live Logistics Tracking Radar
-  @override String get viewModeKanbanPhases => '6-Phase Stage Board';
+  @override String get viewModeKanbanPhases => '9-Phase Stage Board';
   @override String get viewModeLiveRadar => 'Live Logistics Radar';
   @override String get kpiInTransit => 'In Transit / Sailing';
   @override String get kpiInPort => 'In Port / Clearing';
@@ -13742,7 +13748,533 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get splitPoolFreightLabel => 'Total freight cost of the file';
   // === end import file scope selector keys ===
+
+  // === master items, price trends, and trade agreements ===
+  @override String get masterItemsColCode => 'Item Code';
+  @override String get masterItemsColDesc => 'Approved Item Description';
+  @override String get masterItemsColCategory => 'Category';
+  @override String get masterItemsColTariff => 'Customs & Tariff';
+  @override String get masterItemsColUomPkg => 'Unit & Packaging';
+  @override String get masterItemsColSpecs => 'Dimensions & Weights';
+  @override String get masterItemsColSuppliers => 'Suppliers';
+  @override String get masterItemsColStatus => 'Status';
+  @override String get masterItemsColActions => 'Actions';
+  @override String get masterItemsExportNoItems => 'No matching items available for export';
+
+  @override String get priceTrendsScreenTitle => 'Price Trends Radar & Deal Comparison';
+  @override String get priceTrendsScreenSubtitle => 'Comparative analysis of purchase prices, customs markups, and landed cost';
+  @override String get priceTrendsCopyReport => 'Copy Comparison Report';
+  @override String get priceTrendsEmptyCatalog => 'No items in the master catalog to start analysis';
+  @override String get priceTrendsEmptyCatalogSub => 'Items must be added from the master items catalog first.';
+  @override String get priceTrendsAnalyzing => 'Analyzing price trends and deal comparisons...';
+  @override String get priceTrendsColDealDate => 'Deal Date';
+  @override String get priceTrendsColPoNumber => 'Purchase Order';
+  @override String get priceTrendsColImportFile => 'Import File';
+  @override String get priceTrendsColSupplier => 'Supplier';
+  @override String get priceTrendsColQuantity => 'Quantity';
+  @override String get priceTrendsColUnitPriceFx => 'Unit Price Foreign';
+  @override String get priceTrendsColCurrency => 'Currency';
+  @override String get priceTrendsColExchangeRate => 'Exchange Rate';
+  @override String get priceTrendsColPurchasePriceEgp => 'Purchase Price (EGP)';
+  @override String get priceTrendsColLandedCostEgp => 'Landed Cost (EGP)';
+  @override String get priceTrendsColMarkupPct => 'Markup Percentage';
+  @override String get priceTrendsBadgeLowest => 'Lowest';
+  @override String get priceTrendsBadgeHighest => 'Highest';
+  @override String get priceTrendsStatusSettling => 'Under Settlement';
+
+  @override String get tradeAgreementsTitle => 'Trade Agreements & Origin Certificates';
+  @override String get tradeAgreementsSubtitle => 'Manage free trade agreements and track provisional customs escrows';
+  @override String get tradeAgreementsRegisterCert => 'Register Certificate';
+  @override String get tradeAgreementsToolbarTitle => 'Preferential Origin Certificates';
+  @override String get tradeAgreementsColCode => 'Record Code';
+  @override String get tradeAgreementsColAgreement => 'Agreement';
+  @override String get tradeAgreementsColCertNumber => 'Certificate Number';
+  @override String get tradeAgreementsColOriginCountry => 'Origin Country';
+  @override String get tradeAgreementsColSubmissionState => 'Submission State';
+  @override String get tradeAgreementsColEscrowAmount => 'Provisional Escrow';
+  @override String get tradeAgreementsColEscrowDeadline => 'Escrow Deadline';
+  @override String get tradeAgreementsColActions => 'Actions';
+  @override String get tradeAgreementsAuditTooltip => 'Audit Requirements & Escrow';
+  @override String get tradeAgreementsOriginalReceived => 'Original Received';
+  @override String get tradeAgreementsProvisionalCopy => 'Provisional Copy';
+  @override String get tradeAgreementsNoEscrow => 'None';
+  @override String get tradeAgreementsNotApplicable => 'N/A';
+  @override String get tradeAgreementEur1 => 'EU-Egypt Association Agreement';
+  @override String get tradeAgreementComesa => 'COMESA Agreement';
+  @override String get tradeAgreementAgadir => 'Agadir Agreement';
+  @override String get tradeAgreementMercosur => 'Mercosur Agreement';
+  @override String get tradeAgreementTurkey => 'Egypt-Turkey Free Trade Agreement';
+  @override String get tradeAgreementGafta => 'Greater Arab Free Trade Agreement';
+  @override String get tradeOriginWhollyObtained => 'Wholly Obtained in Origin Country';
+
+  // ── Vendor Quality & PSI ──────────────────────────────────────────────────
+  @override String get vendorQualityTitle => 'Pre-Shipment Inspection & Vendor Quality';
+  @override String get vendorQualitySubtitle => 'Field inspection reports, vendor scorecard ratings, and manufacturer classifications';
+  @override String get vendorQualityTabScorecards => 'Vendor Scorecards';
+  @override String get vendorQualityTabPsi => 'Pre-Shipment Inspection Reports';
+  @override String get vendorQualityTabHistoricalRanking => 'Historical Vendor Ranking';
+  @override String get vendorQualityTabPrecedents => 'Import Precedents Hub';
+  @override String get vendorQualitySelectShipmentLabel => 'Select Import File / Purchase Order';
+  @override String get vendorQualitySelectShipmentHint => 'Select a shipment to run the Smart Inspection Decision Gate';
+  @override String get vendorQualityGateTitle => 'Automated Inspection Feasibility Gate';
+  @override String get vendorQualityGateEvaluating => 'Evaluating inspection requirement and supplier precedents...';
+  @override String get vendorQualitySupplierStatusLabel => 'Supplier Status';
+  @override String get vendorQualityDecree43Registered => 'Decree 43 Registered';
+  @override String get vendorQualityDecree43NotRegistered => 'Not Registered under Decree 43';
+  @override String get vendorQualityWhiteListRegistered => 'White List Registered';
+  @override String get vendorQualityWhiteListNotRegistered => 'Not in White List';
+  @override String get vendorQualityItemStatusLabel => 'Item & Regulatory Status';
+  @override String get vendorQualityRecommendationLabel => 'Customs Recommendation';
+  @override String get vendorQualityApproveExemptionBtn => 'Approve Exemption & Skip Step';
+  @override String get vendorQualityViewPrecedentsBtn => 'View Historical Precedents';
+  @override String get vendorQualityPrecedentsFound => 'Conformity precedents found';
+  @override String get vendorQualityNoPrecedentsFound => 'No previous precedents found';
+  @override String get vendorQualityPrecedentsEmptyTitle => 'No customs precedents or inspection certificates recorded yet';
+  @override String get vendorQualityColFileCode => 'File Code';
+  @override String get vendorQualityColSupplier => 'Supplier';
+  @override String get vendorQualityColHsCode => 'HS Code';
+  @override String get vendorQualityColPsiCert => 'Inspection / Agency';
+  @override String get vendorQualityColDec46 => 'Dec 46 / Sampling';
+  @override String get vendorQualityColReleaseStatus => 'Conformity Status';
+  @override String get vendorQualityColDate => 'Release Date';
+  @override String get vendorQualityExemptionSuccessMsg => 'Exemption approved and lifecycle step skipped successfully';
+  @override String get vendorQualityNewAssessmentBtn => 'New Assessment Report';
+  @override String get vendorQualityRefreshBtn => 'Refresh';
+  @override String get vendorQualityRegisterCertBtn => 'Register Certificate';
+  @override String get vendorQualityUpdateInspectionBtn => 'Update Inspection';
+  @override String get vendorQualityToolbarTitle => 'Vendor Performance Rating';
+  @override String vendorQualityLoadError(Object error) => 'Error loading vendor assessments: ';
+  @override String get vendorQualityEmptyScorecards => 'No vendor performance scorecards registered';
+  @override String get vendorQualityEmptyPsi => 'No inspection certificates registered';
+
+  // New Vendor Assessment Dialog
+  @override String get vendorAssessmentDialogTitle => 'New Quality Assessment & PSI';
+  @override String get vendorAssessmentDialogSubtitle => 'Calculate scorecard based on quality, timeliness, docs, and compliance';
+  @override String get vendorAssessmentVendorNameLabel => 'Vendor / Foreign Factory Name';
+  @override String get vendorAssessmentAgencyLabel => 'Inspection & Technical Audit Agency';
+  @override String get vendorAssessmentAgencySgs => 'SGS Global Inspection';
+  @override String get vendorAssessmentAgencyBureauVeritas => 'Bureau Veritas International';
+  @override String get vendorAssessmentAgencyCotecna => 'Cotecna Inspection Services';
+  @override String get vendorAssessmentAgencyTuv => 'TÜV Technical Inspection';
+  @override String get vendorAssessmentAgencyIntertek => 'Intertek Quality Assurance';
+  @override String get vendorAssessmentAgencyInternalQa => 'Internal Company Technical Audit';
+  @override String get vendorAssessmentInspectionDateLabel => 'Technical Inspection Date';
+  @override String get vendorAssessmentQualityScoreLabel => 'Product Quality (40%)';
+  @override String get vendorAssessmentTimelinessScoreLabel => 'Delivery Timeliness (25%)';
+  @override String get vendorAssessmentDocsScoreLabel => 'Documentation Accuracy (20%)';
+  @override String get vendorAssessmentComplianceScoreLabel => 'Compliance Terms (15%)';
+  @override String get vendorAssessmentSubmitBtn => 'Calculate & Approve Scorecard';
+  @override String get vendorAssessmentCancelBtn => 'Cancel';
+
+  // PSI Certificate Uploader Card
+  @override String get psiUploadDialogTitle => 'Register & Upload PSI Certificate';
+  @override String psiUploadDialogSubtitle(String vendor, String agency) => 'Vendor:  — Inspection Agency: ';
+  @override String get psiCertNoLabel => 'International Inspection Certificate No.';
+  @override String get psiInspectionDateLabel => 'Field Inspection Date';
+  @override String get psiResultLabel => 'Certified Inspection Result';
+  @override String get psiResultPassed => 'Passed & Approved for Shipment';
+  @override String get psiResultPassedWithConditions => 'Passed with Conditions';
+  @override String get psiResultFailed => 'Failed Due to Non-Conformities';
+  @override String get psiResultWaived => 'Waived by Management Authorization';
+  @override String get psiTotalDefectsLabel => 'Total Observed Defects';
+  @override String get psiCriticalDefectsLabel => 'Critical & Fundamental Defects';
+  @override String get psiFilePathLabel => 'Certificate File Path or URL';
+  @override String get psiInspectorNotesLabel => 'Inspector Notes & Recommendations';
+  @override String get psiSaveAndCertifyBtn => 'Save & Certify Report';
+  @override String get psiBadgePassed => 'Certified & Compliant';
+  @override String get psiBadgeFailed => 'Inspection Failed';
+  @override String get psiBadgeConditional => 'Conditional Pass';
+  @override String get psiBadgePending => 'Pending Inspection';
+  @override String psiAgencyLabel(String agency) => 'Inspection Agency: ';
+  @override String psiCertNoBadge(String certNo) => 'Certificate No.: ';
+  @override String psiInspectionDateBadge(String date) => 'Inspection Date: ';
+  @override String psiTotalDefectsBadge(int count) => 'Total Defects: ';
+  @override String psiCriticalDefectsBadge(int count) => 'Critical Defects: ';
+
+  // Historical Ranking Table
+  @override String get vendorRankingEmpty => 'No historical vendor rankings available';
+  @override String vendorRankingLoadError(Object error) => 'Error loading vendor rankings: ';
+  @override String vendorRankingGradeBadge(String grade, String rating) => 'Grade  (%)';
+  @override String vendorRankingInspectionsCount(int count) => 'Inspections Count: ';
+  @override String vendorRankingPassRate(String rate) => 'Pass Rate: %';
+  @override String vendorRankingAvgQuality(String score) => 'Avg Quality: %';
+  @override String vendorRankingAvgTimeliness(String score) => 'Avg Timeliness: %';
+  @override String vendorRankingAvgDocs(String score) => 'Avg Documentation Accuracy: %';
+
+  // Scorecard Radar Chart
+  @override String get vendorScorecardPillarQuality => 'Product Quality & Technical Conformity';
+  @override String get vendorScorecardPillarTimeliness => 'Shipping & Delivery Timeliness';
+  @override String get vendorScorecardPillarDocs => 'Commercial Document Accuracy';
+  @override String get vendorScorecardPillarCompliance => 'Customs Regulations Compliance';
+  @override String vendorScorecardWeight(int percent) => 'Weight %';
+  @override String vendorScorecardAssessmentCodePrefix(String code) => 'Assessment: ';
+  @override String vendorScorecardGradePrefix(String grade) => 'Grade ';
+  @override String get vendorScorecardCorrectiveActionWarning => 'Warning: Vendor requires immediate corrective action plan due to low rating or critical defects.';
+  @override String get vendorScorecardCorrectiveActionBadge => 'Corrective Action Required';
+  @override String get tradeOriginSufficientWorking => 'Sufficiently Worked or Processed';
+
+  // ==========================================
+  // Screen 52: Multimodal Freight Management (MultimodalFreightScreen)
+  // ==========================================
+  @override String get multimodalTitle => 'Multimodal Freight Management';
+  @override String get multimodalSubtitle => 'Configure non-containerized freight specs and terminal handling fees';
+  @override String get multimodalSaveSuccess => 'Freight specifications saved and charges updated successfully';
+  @override String get multimodalExportDataTitle => 'Multimodal Freight Data';
+  @override String get multimodalModeAir => 'Air Freight & Airport Handling';
+  @override String get multimodalModeLcl => 'LCL Cargo Consolidation';
+  @override String get multimodalModeRoroBulk => 'Ro-Ro Vehicles & Bulk Cargo';
+  @override String get multimodalMetricAirCount => 'Air Shipments';
+  @override String get multimodalMetricLclCount => 'LCL Shipments';
+  @override String get multimodalMetricRoroCount => 'Ro-Ro Shipments';
+  @override String get multimodalMetricBulkCount => 'Bulk Shipments';
+  @override String get multimodalMetricTotalCost => 'Total Estimated Charges';
+  @override String get multimodalAirTitle => 'Air Freight & Airport Handling Particulars';
+  @override String get multimodalAirCopyAwb => 'Copy AWB Number';
+  @override String get multimodalAirAwbLabel => 'Air Waybill Number';
+  @override String get multimodalAirAwbRequired => 'Required for air freight';
+  @override String get multimodalAirAirlineLabel => 'Airline Code';
+  @override String get multimodalAirFlightLabel => 'Flight Number';
+  @override String get multimodalAirThcLabel => 'Destination Terminal Handling Charges (THC)';
+  @override String get multimodalAirSaveBtn => 'Save Air Freight Specs';
+  @override String get multimodalLclTitle => 'LCL Cargo Consolidation & CFS Fees';
+  @override String get multimodalLclCbmLabel => 'Cargo Volume (CBM)';
+  @override String get multimodalLclCbmValidation => 'Volume must be greater than zero';
+  @override String get multimodalLclRateLabel => 'Freight Rate per CBM';
+  @override String get multimodalLclRateValidation => 'Invalid freight rate';
+  @override String get multimodalLclCfsFeeLabel => 'CFS De-stuffing Fee';
+  @override String get multimodalLclEstimatedTotal => 'Total Estimated LCL Freight:';
+  @override String get multimodalLclSaveBtn => 'Save LCL Specs';
+  @override String get multimodalRoroTitle => 'Ro-Ro Vehicle & Heavy Machinery Specs';
+  @override String get multimodalBulkTitle => 'Bulk Cargo Specifications';
+  @override String get multimodalChipRoro => 'Ro-Ro Freight';
+  @override String get multimodalChipBulk => 'Bulk Freight';
+  @override String get multimodalRoroVehicleTypeLabel => 'Vehicle / Equipment Type';
+  @override String get multimodalFieldRequired => 'Required';
+  @override String get multimodalRoroDimensionsLabel => 'Vehicle Volume (CBM)';
+  @override String get multimodalMustBeGreaterThanZero => 'Value must be greater than zero';
+  @override String get multimodalBulkTypeLabel => 'Bulk Cargo Type';
+  @override String get multimodalBulkTonnageLabel => 'Total Tonnage (Metric Tons)';
+  @override String get multimodalHandlingNotesLabel => 'Special Handling, Stowing & Lifting Notes';
+  @override String get multimodalRoroSaveBtn => 'Save Ro-Ro Specs';
+  @override String get multimodalBulkSaveBtn => 'Save Bulk Specs';
+
+  // ==========================================
+  // Screen 53: Logistics Exceptions & Disruptions (LogisticsExceptionsScreen)
+  // ==========================================
+  @override String get logisticsExceptionsTitle => 'Logistics Exceptions & Disruptions Management';
+  @override String get logisticsExceptionsSubtitle => 'Track shipment incidents, reconcile validity, and suspend delay KPIs';
+  @override String get logisticsExceptionsNewBtn => 'Log New Exception';
+  @override String get logisticsExceptionsMetricTotal => 'Total Exceptions';
+  @override String get logisticsExceptionsMetricCritical => 'Active Critical Exceptions';
+  @override String get logisticsExceptionsMetricAcidImpacted => 'Customs Registration Impacted';
+  @override String get logisticsExceptionsMetricKpiSuspended => 'Suspended Delay KPIs';
+  @override String get logisticsExceptionsMetricTotalDispute => 'Total Customs Dispute Amount';
+  @override String get logisticsExceptionsTabActive => 'Active Exceptions Log';
+  @override String get logisticsExceptionsTabAcid => 'Advance Customs Validity Alignment';
+  @override String get logisticsExceptionsTabValuation => 'Valuation Disputes & Appeals';
+  @override String get logisticsExceptionsEmptyActive => 'No operational exceptions or disruptions currently logged';
+  @override String get logisticsExceptionsEmptyAcid => 'No shipments requiring customs validity alignment or extension';
+  @override String get logisticsExceptionsEmptyValuation => 'No customs valuation disputes registered';
+  @override String get logisticsExceptionsNoDesc => 'No detailed description provided';
+  @override String logisticsExceptionsTimeImpact(int days) => 'Time impact: +$days days';
+  @override String get logisticsExceptionsKpiSuspendedLabel => 'Delay KPIs: Automatically Suspended';
+  @override String get logisticsExceptionsResolveAndCloseBtn => 'Resolve & Close';
+  @override String get logisticsExceptionsResolveDialogTitle => 'Resolve & Close Operational Exception';
+  @override String get logisticsExceptionsExceptionLabel => 'Exception:';
+  @override String get logisticsExceptionsResolutionPlanLabel => 'Applied resolution plan and corrective actions';
+  @override String get logisticsExceptionsConfirmResolutionBtn => 'Confirm Resolution & Restore KPIs';
+  @override String get logisticsExceptionsAcidResolverTitle => 'Advance Customs Registration Validity Alignment';
+  @override String get logisticsExceptionsAcidNumberLabel => 'Advance Customs Reg No:';
+  @override String get logisticsExceptionsUnspecified => 'Unspecified';
+  @override String get logisticsExceptionsNewAdjustedExpiryLabel => 'New Adjusted Expiry Date';
+  @override String get logisticsExceptionsExtensionStatusLabel => 'Extension Procedure Status';
+  @override String get logisticsExceptionsOptExtensionRequested => 'Extension request submitted via portal';
+  @override String get logisticsExceptionsOptSuspended => 'Suspended pending customs decision';
+  @override String get logisticsExceptionsOptResolved => 'Extension approved and validity confirmed';
+  @override String get logisticsExceptionsNafezaNotesLabel => 'Portal Coordination Notes';
+  @override String get logisticsExceptionsConfirmValidityBtn => 'Confirm & Save Validity';
+  @override String get logisticsExceptionsAlignValidityBtn => 'Align Validity';
+  @override String get logisticsExceptionsBadgeUrgentExtension => 'Urgent Extension Required';
+  @override String get logisticsExceptionsBadgeExtensionUnderway => 'Extension In Progress';
+  @override String get logisticsExceptionsBadgeValidityIntact => 'Validity Intact';
+  @override String get logisticsExceptionsOriginalExpiryLabel => 'Original Expiry Date:';
+  @override String get logisticsExceptionsAdjustedExpiryLabel => 'Adjusted Expiry Date:';
+  @override String get logisticsExceptionsNotRegistered => 'Not registered';
+  @override String logisticsExceptionsDeadlineImpact(int days) => 'Deadline impact: +$days days delay';
+  @override String get logisticsExceptionsLogDialogTitle => 'Log Logistics Exception or Disruption';
+  @override String get logisticsExceptionsLogDialogSubtitle => 'Document shipment incidents, align validity, and suspend delay KPIs';
+  @override String get logisticsExceptionsTypeLabel => 'Exception Type';
+  @override String get logisticsExceptionsSeverityLabel => 'Severity Level';
+  @override String get logisticsExceptionsTypeVesselRollover => 'Vessel Rollover & Delay';
+  @override String get logisticsExceptionsTypeBlankSailing => 'Blank Sailing';
+  @override String get logisticsExceptionsTypePortCongestion => 'Port Berth Congestion';
+  @override String get logisticsExceptionsTypeValuationDispute => 'Customs Valuation Dispute';
+  @override String get logisticsExceptionsTypeCustomsHold => 'Customs Hold & Suspension';
+  @override String get logisticsExceptionsTypeDemurrageRisk => 'Imminent Demurrage Risk';
+  @override String get logisticsExceptionsTypeOther => 'Other Operational Incident';
+  @override String get logisticsExceptionsSeverityLow => 'Low';
+  @override String get logisticsExceptionsSeverityMedium => 'Medium';
+  @override String get logisticsExceptionsSeverityHigh => 'High';
+  @override String get logisticsExceptionsSeverityCritical => 'Critical';
+  @override String get logisticsExceptionsTitleFieldLabel => 'Incident Title';
+  @override String get logisticsExceptionsTitleFieldHint => 'e.g., Carrier vessel delayed at transit port';
+  @override String get logisticsExceptionsTitleRequired => 'Title is required';
+  @override String get logisticsExceptionsExpectedDelayDays => 'Expected Delay Days';
+  @override String get logisticsExceptionsDaysSuffix => 'days';
+  @override String get logisticsExceptionsEnterValidInteger => 'Enter a valid integer';
+  @override String get logisticsExceptionsAcidFieldLabel => 'Advance Customs Reg No';
+  @override String get logisticsExceptionsAcidFieldHint => '19 digits';
+  @override String get logisticsExceptionsOriginalExpiry => 'Original Expiry Date';
+  @override String get logisticsExceptionsAdjustedExpiry => 'Proposed Extended Expiry Date';
+  @override String get logisticsExceptionsSuspendKpiSwitchTitle => 'Suspend Delay Performance KPIs for This Shipment';
+  @override String get logisticsExceptionsSuspendKpiSwitchSub => 'Exempt operations team from delay penalties under force majeure';
+  @override String get logisticsExceptionsSuspensionReasonLabel => 'Suspension Reason & Justification';
+  @override String get logisticsExceptionsDefaultSuspensionReason => 'Delay KPIs suspended due to operational force majeure';
+  @override String get logisticsExceptionsAdditionalDetailsLabel => 'Additional Incident Details';
+  @override String get logisticsExceptionsSubmitLogBtn => 'Log Exception & Suspend KPIs';
+  @override String get logisticsExceptionsSaveSuccess => 'Exception logged and delay KPIs suspended successfully';
+  @override String logisticsExceptionsSaveError(Object error) => 'Failed to save exception: $error';
+  @override String get logisticsExceptionsAppealDialogTitle => 'Track Customs Valuation Dispute Appeal';
+  @override String get logisticsExceptionsDeclaredInvoiceValLabel => 'Declared Invoice Value';
+  @override String get logisticsExceptionsAssessedCustomsValLabel => 'Customs Assessed Value';
+  @override String get logisticsExceptionsDisputeAmtLabel => 'Dispute Amount in EGP';
+  @override String get logisticsExceptionsAppealStageLabel => 'Appeal & Grievance Stage';
+  @override String get logisticsExceptionsAppealStatusPending => 'Drafting appeal memo';
+  @override String get logisticsExceptionsAppealStatusHearing => 'Before customs dispute committee';
+  @override String get logisticsExceptionsAppealStatusAccepted => 'Appeal accepted & value reduced';
+  @override String get logisticsExceptionsAppealStatusRejected => 'Appeal rejected & assessment upheld';
+  @override String get logisticsExceptionsLegalGroundsLabel => 'Legal Grounds & Evidence';
+  @override String get logisticsExceptionsStrategyLabel => 'Dispute Resolution Action Plan';
+  @override String get logisticsExceptionsAppealTrackerBtn => 'Track Appeal';
+
+  // ==========================================
+  // Screen 54: Suspended Customs Regimes (CustomsRegimesScreen)
+  // ==========================================
+  @override String get customsRegimesTitle => 'Suspended Customs Regimes & Free Zones';
+  @override String get customsRegimesSubtitle => 'Manage temporary admission, drawback, free zones, bank guarantees and duty refunds';
+  @override String get customsRegimesRefreshBtn => 'Refresh Data';
+  @override String get customsRegimesAddNewBtn => 'Register New Regime';
+  @override String get customsRegimesTabSuspended => 'Suspended Regimes & Guarantees';
+  @override String get customsRegimesTabReExport => 'Re-export & Drawback Deadlines';
+  @override String get customsRegimesAddDialogTitle => 'Register Suspended Customs Regime';
+  @override String get customsRegimesGuaranteeTypeLabel => 'Guarantee / Security Type';
+  @override String get customsRegimesTypeBankLg => 'Bank Letter of Guarantee';
+  @override String get customsRegimesTypeCashDeposit => 'Cash Deposit';
+  @override String get customsRegimesTypeInsurancePolicy => 'Insurance Policy';
+  @override String get customsRegimesTypePromissoryNote => 'Promissory Note';
+  @override String get customsRegimesBankNameLabel => 'Guarantor Bank Name';
+  @override String get customsRegimesGuaranteeRefLabel => 'Guarantee / Receipt Reference No';
+  @override String get customsRegimesGuaranteeAmtLabel => 'Suspended Guarantee Amount';
+  @override String get customsRegimesReleaseFormNoLabel => 'Temporary Release Form Number';
+  @override String get customsRegimesCustomsOfficeLabel => 'Competent Customs Port / Office';
+  @override String get customsRegimesSaveAndConfirmBtn => 'Save & Confirm';
+  @override String customsRegimesSettleDialogTitle(String code) => 'Settle & Close Regime: $code';
+  @override String get customsRegimesExportDeclarationNoLabel => 'Customs Export Declaration Number';
+  @override String get customsRegimesDrawbackRefLabel => 'Drawback Settlement Dossier Reference';
+  @override String get customsRegimesRefundAmtLabel => 'Refunded Amount in EGP';
+  @override String get customsRegimesConfirmSettlementBtn => 'Confirm Settlement';
+  @override String get customsRegimesEmptyRecords => 'No suspended customs regime records registered';
+  @override String get customsRegimesColCode => 'Record Code';
+  @override String get customsRegimesColRegime => 'Customs Regime';
+  @override String get customsRegimesColGuaranteeType => 'Guarantee Type';
+  @override String get customsRegimesColBankRef => 'Bank / Reference';
+  @override String get customsRegimesColAmount => 'Guarantee Amount';
+  @override String get customsRegimesColExpiry => 'Guarantee Expiry Date';
+  @override String get customsRegimesColStatus => 'Record Status';
+  @override String get customsRegimesColActions => 'Actions';
+  @override String get customsRegimesStatusSettled => 'Settled';
+  @override String get customsRegimesStatusActive => 'Active';
+  @override String get customsRegimesStatusClosed => 'Closed';
+  @override String get customsRegimesNoBank => 'No bank';
+  @override String get customsRegimesUnspecified => 'Unspecified';
+  @override String get customsRegimesActionViewDetails => 'View Details';
+  @override String get customsRegimesActionSettle => 'Settle Regime';
+  @override String get customsRegimesStepperTitle => 'Select & Categorize Suspended Customs Regime';
+  @override String get customsRegimesTypeTempAdmission => 'Temporary Admission';
+  @override String get customsRegimesTypeTempAdmissionDesc => 'Duty exemption for manufacturing inputs with 1-year re-export commitment';
+  @override String get customsRegimesTypeDrawback => 'Drawback';
+  @override String get customsRegimesTypeDrawbackDesc => 'Temporary duty payment with full refund upon export of finished goods';
+  @override String get customsRegimesTypeFreeZone => 'Free Zones';
+  @override String get customsRegimesTypeFreeZoneDesc => 'Entry into tax-exempt free zone enterprise projects';
+  @override String get customsRegimesTypeWarehouse => 'Customs Warehouses';
+  @override String get customsRegimesTypeWarehouseDesc => 'Bonded warehousing with suspended duty payment';
+  @override String get customsRegimesTypeTransit => 'Direct Transit';
+  @override String get customsRegimesTypeTransitDesc => 'Transit of foreign cargo under customs escort';
+  @override String get customsRegimesStatusSettledSuccess => 'Re-export and settlement successfully completed';
+  @override String get customsRegimesStatusNoDeadline => 'No statutory re-export deadline specified';
+  @override String get customsRegimesStatusOverdue => 'Statutory re-export deadline exceeded';
+  @override String get customsRegimesStatusApproachingDeadline => 'Re-export deadline approaching';
+  @override String get customsRegimesStatusDeadlineActive => 'Statutory deadline active';
+  @override String customsRegimesDaysRemaining(int days) => '$days days remaining';
+  @override String customsRegimesDaysOverdue(int days) => '$days days overdue';
+  @override String get customsRegimesMaxLegalDeadline => 'Maximum Legal Deadline';
+  @override String get customsRegimesActualReExportDate => 'Actual Re-export Date';
+  @override String get customsRegimesExportCertNumber => 'Export Certificate Number';
+  @override String get customsRegimesRefundedDrawbackAmount => 'Refunded Drawback Amounts';
+  @override String get customsRegimesInProgress => 'In Progress';
+  @override String get customsRegimesNotAvailable => 'Not Available';
+
+  // ==========================================
+  // Screen 55: Container Tracking & Demurrage (ContainerTrackingBoardScreen)
+  // ==========================================
+  @override String get containerTrackingTitle => 'Individual Container Lifecycle & Demurrage Tracking Board';
+  @override String get containerTrackingSubtitle => 'Track container discharge, gate-out under seal, empty return, and free time';
+  @override String get containerTrackingAddBtn => 'Add Container';
+  @override String get containerTrackingMetricTotal => 'Total Containers';
+  @override String get containerTrackingMetricOnVessel => 'On Vessel';
+  @override String get containerTrackingMetricDischarged => 'Discharged';
+  @override String get containerTrackingMetricGateOutHeld => 'Gate Out Held';
+  @override String get containerTrackingMetricReturnedEmpty => 'Returned Empty';
+  @override String get containerTrackingMetricTotalDemurrage => 'Total Demurrage Accrued';
+  @override String get containerTrackingAddDialogTitle => 'Add New Container to Shipment';
+  @override String get containerTrackingNumberLabel => 'Container Number';
+  @override String get containerTrackingNumberHint => 'e.g., MSKU1234567';
+  @override String get containerTrackingSealNumberLabel => 'Customs Seal Number';
+  @override String get containerTrackingIsoTypeLabel => 'Container Type & Size';
+  @override String get containerTrackingGrossWeightLabel => 'Gross Weight (KG)';
+  @override String get containerTrackingSaveContainerBtn => 'Save Container';
+  @override String get containerTrackingType20Gp => '20ft General Purpose';
+  @override String get containerTrackingType40Gp => '40ft General Purpose';
+  @override String get containerTrackingType40Hc => '40ft High Cube';
+  @override String get containerTrackingType45Hc => '45ft High Cube';
+  @override String get containerTrackingType20Rf => '20ft Reefer';
+  @override String get containerTrackingType40Rf => '40ft Reefer';
+  @override String get containerTrackingEmpty => 'No containers currently registered for this shipment';
+  @override String get containerTrackingColNumber => 'Container Number';
+  @override String get containerTrackingColType => 'Container Type';
+  @override String get containerTrackingColSeal => 'Seal Number';
+  @override String get containerTrackingColStatus => 'Operational Status';
+  @override String get containerTrackingColGrossWeight => 'Gross Weight';
+  @override String get containerTrackingColDischargeDate => 'Discharge Date';
+  @override String get containerTrackingColDemurrage => 'Accrued Demurrage';
+  @override String get containerTrackingColActions => 'Actions';
+  @override String get containerTrackingStatusOnVessel => 'On Vessel';
+  @override String get containerTrackingStatusDischarged => 'Discharged at Port';
+  @override String get containerTrackingStatusGateOutHeld => 'Gated Out Under Custody';
+  @override String get containerTrackingStatusReturnedEmpty => 'Returned Empty';
+  @override String get containerTrackingStatusDamaged => 'Damaged Container';
+  @override String get containerTrackingNoDemurrage => 'No Demurrage';
+  @override String get containerTrackingTooltipTimeline => 'View Timeline';
+  @override String get containerTrackingTooltipDemurrage => 'Calculate Demurrage & Free Time';
+  @override String get containerTrackingTooltipCopyContainer => 'Copy Container Number';
+  @override String containerTrackingDemurrageCardTitle(String number) => 'Container Demurrage: $number';
+  @override String get containerTrackingOverdueDaysLabel => 'Overdue Days';
+  @override String get containerTrackingTotalDemurrageLabel => 'Total Demurrage';
+  @override String get containerTrackingFreeTimeGranted => 'Granted Free Time:';
+  @override String get containerTrackingFreeTimeEndDate => 'Free Time Expiry Date:';
+  @override String get containerTrackingDailyRate => 'Daily Demurrage Rate:';
+  @override String get containerTrackingActualEmptyReturn => 'Actual Empty Return Date:';
+  @override String get containerTrackingNotesExemptions => 'Notes & Exemptions:';
+  @override String get containerTrackingNoExemptions => 'No exemptions registered';
+  @override String containerTrackingDaysCount(int count) => '$count days';
+  @override String get containerTrackingPerDay => 'per day';
+  @override String get containerTrackingRecalculateDemurrageBtn => 'Recalculate Demurrage';
+  @override String containerTrackingTimelineDrawerTitle(String number) => 'Container Timeline: $number';
+  @override String get containerTrackingMilestoneNotSet => 'Not set yet';
+  @override String get containerTrackingSetNowBtn => 'Record Now';
+  @override String get containerTrackingStepVesselDeparture => 'Vessel Departure from Origin Port';
+  @override String get containerTrackingStepDischarge => 'Discharge at Port Berth';
+  @override String get containerTrackingStepCustomsRelease => 'Customs Clearance & Gate-Pass';
+  @override String get containerTrackingStepGateOut => 'Gate Out Under Seal to Facility';
+  @override String get containerTrackingStepEmptyReturn => 'Empty Container Return to Carrier Yard';
+  @override String get containerTrackingTimelineMilestonesTitle => 'Container Milestones';
+  @override String get containerTrackingVesselShipped => 'Container successfully loaded & shipped';
+  @override String get containerTrackingVgmWeightLabel => 'Verified Gross Mass (VGM)';
+
+  // ==========================================
+  // Screen 56: Deposits Recovery & Guarantee Releases (DepositsRecoveryScreen)
+  // ==========================================
+  @override String get depositsRecoveryTitle => 'Container Deposits Recovery & Guarantee Releases';
+  @override String get depositsRecoverySubtitle => 'Registry for shipping line container deposits, customs securities, and bank guarantees';
+  @override String get depositsRecoveryNewDepositBtn => 'Record Deposit or Guarantee';
+  @override String get depositsRecoveryToolbarTitle => 'Container Deposits & Guarantees';
+  @override String get depositsRecoveryTabAll => 'Comprehensive Guarantees & Deposits Table';
+  @override String get depositsRecoveryTabCarriers => 'Shipping Line Container Deposits';
+  @override String get depositsRecoveryTabBankLg => 'Bank Guarantees & Customs Securities';
+  @override String get depositsRecoveryMetricTotal => 'Total Deposits Count';
+  @override String get depositsRecoveryMetricPendingRecovery => 'Pending Recovery & Claims';
+  @override String get depositsRecoveryMetricRecovered => 'Total Recovered Amounts';
+  @override String get depositsRecoveryMetricDeductions => 'Cleaning & Damage Deductions';
+  @override String get depositsRecoveryMetricActiveBankLg => 'Active Bank Letters of Guarantee';
+  @override String get depositsRecoveryColCode => 'Deposit Code';
+  @override String get depositsRecoveryColBeneficiary => 'Beneficiary';
+  @override String get depositsRecoveryColAmount => 'Amount (EGP)';
+  @override String get depositsRecoveryColContainerOrLg => 'Container / LG Number';
+  @override String get depositsRecoveryColEir => 'Empty EIR';
+  @override String get depositsRecoveryColRefunded => 'Actually Recovered';
+  @override String get depositsRecoveryColDeductions => 'Deductions';
+  @override String get depositsRecoveryColStatus => 'Recovery Status';
+  @override String get depositsRecoveryEmptyMasterTable => 'No deposits or letters of guarantee registered';
+  @override String get depositsRecoveryEirPending => 'Pending';
+  @override String get depositsRecoveryCreateDialogTitle => 'Record New Deposit or Bank Guarantee';
+  @override String get depositsRecoveryCreateDialogSubtitle => 'Record deposit payment or guarantee issuance for the recovery cycle';
+  @override String get depositsRecoveryTypeLabel => 'Deposit / Guarantee Type';
+  @override String get depositsRecoveryTypeShippingLineContainer => 'Shipping Line Container Deposit';
+  @override String get depositsRecoveryTypeCustomsDutySecurity => 'Temporary Customs Duty Security';
+  @override String get depositsRecoveryTypeBankLg => 'Customs Bank Letter of Guarantee';
+  @override String get depositsRecoveryTypePortAuthoritySecurity => 'Port Authority Security';
+  @override String get depositsRecoveryBeneficiaryNameLabel => 'Beneficiary Name';
+  @override String get depositsRecoveryDepositAmountLabel => 'Deposit Amount (EGP)';
+  @override String get depositsRecoveryContainerNumberOptional => 'Container Number (if applicable)';
+  @override String get depositsRecoveryBankLgNumberLabel => 'Bank Letter of Guarantee Number';
+  @override String get depositsRecoveryIssuingBankLabel => 'Issuing Bank';
+  @override String get depositsRecoveryBankLgExpiryLabel => 'Bank Guarantee Expiry Date';
+  @override String get depositsRecoveryPaidDateLabel => 'Payment or Guarantee Issue Date';
+  @override String get depositsRecoverySaveDepositBtn => 'Save & Record Deposit';
+  @override String get depositsRecoveryCarrierEmpty => 'No container deposits registered for shipping lines';
+  @override String get depositsRecoveryLinkEirDialogTitle => 'Link Empty Container Return Receipt (EIR)';
+  @override String get depositsRecoveryCarrierLineLabel => 'Shipping Line:';
+  @override String get depositsRecoveryEirNumberLabel => 'Equipment Interchange Receipt (EIR) No';
+  @override String get depositsRecoveryEirReturnDateLabel => 'Empty Container Depot Return Date';
+  @override String get depositsRecoveryConditionNotesLabel => 'Container Condition & Inspection Notes';
+  @override String get depositsRecoveryConfirmLinkEirBtn => 'Confirm & Link EIR';
+  @override String get depositsRecoveryLinkEirBtn => 'Link EIR';
+  @override String get depositsRecoverySettleRefundBtn => 'Settle Refund';
+  @override String get depositsRecoverySettleDialogTitle => 'Settle Container Deposit Refund';
+  @override String depositsRecoveryOriginalDepositAmt(String amount, String currency) => 'Original Deposit Amount: $amount $currency';
+  @override String get depositsRecoveryRefundedAmtLabel => 'Actually Recovered Amount';
+  @override String get depositsRecoveryDeductionAmtLabel => 'Deduction Amount';
+  @override String get depositsRecoveryRefundDateLabel => 'Refund Date';
+  @override String get depositsRecoveryTransferRefLabel => 'Bank Transfer or Deposit Notice Ref';
+  @override String get depositsRecoveryDeductionReasonLabel => 'Deduction Reason (if any)';
+  @override String get depositsRecoveryConfirmSettlementBtn => 'Confirm Financial Settlement';
+  @override String get depositsRecoveryStatusRefunded => 'Refunded';
+  @override String get depositsRecoveryStatusSubmitted => 'Submitted to Carrier';
+  @override String get depositsRecoveryStatusPending => 'Under Follow-up';
+  @override String get depositsRecoveryDepositAmtLabel => 'Deposit Amount:';
+  @override String get depositsRecoveryContainerLabel => 'Container:';
+  @override String get depositsRecoveryEirLabel => 'Empty EIR:';
+  @override String get depositsRecoveryEirNotRecorded => 'Not recorded yet';
+  @override String get depositsRecoveryReturnDateLabel => 'Return Date:';
+  @override String get depositsRecoveryBankLgEmpty => 'No bank letters of guarantee or customs securities registered';
+  @override String get depositsRecoveryReleaseDialogTitle => 'Record Release & Cancellation of Bank Guarantee';
+  @override String get depositsRecoveryLgNumberPrefix => 'Bank Guarantee No:';
+  @override String get depositsRecoveryReleaseLetterRefLabel => 'Customs Release Letter Reference to Bank';
+  @override String get depositsRecoveryOriginalReturnDateLabel => 'Date Original Letter Returned to Bank';
+  @override String get depositsRecoveryReleaseNotesLabel => 'Customs Clearance Delivery Notes';
+  @override String get depositsRecoveryConfirmReleaseBtn => 'Confirm Guarantee Release';
+  @override String get depositsRecoveryReleaseLgBtn => 'Record Guarantee Release';
+  @override String get depositsRecoveryStatusLgReleased => 'Guarantee Released';
+  @override String get depositsRecoveryStatusLgActive => 'Active & Outstanding';
+  @override String get depositsRecoveryGuaranteeAmtLabel => 'Guarantee Amount:';
+  @override String get depositsRecoveryIssuingBankCol => 'Issuing Bank:';
+  @override String get depositsRecoveryExpiryDateCol => 'Expiry Date:';
+  @override String get depositsRecoveryReleaseDateCol => 'Release Date:';
+  @override String get usdCurrency => 'USD';
+
+  // CBE Exchange Rate Sync & Excel Import
+  @override String get syncCbeRatesBtn => 'Sync CBE Rates';
+  @override String get importCbeExcelBtn => 'Import CBE Excel';
+  @override String cbeSyncSuccess(int count, String date) => 'Updated $count currencies from CBE sell rates (date $date)';
+  @override String cbeExcelImportSuccess(int count, String date) => 'Imported $count CBE sell rates from Excel (date $date)';
+  @override String get cbeSyncNoMatchedCurrencies => 'No matching active currencies found to update';
+  @override String get cbeRateSellBasisNote => 'CBE announced sell rate is applied to both commercial and customs rates';
+  @override String get lockCustomsToSellRateLabel => 'Lock customs rate to sell rate';
+  @override String get sellRateInputLabel => 'Bank Sell Rate (EGP)';
+  @override String cbeSyncFailed(String error) => 'CBE sync failed: $error';
+  @override String cbeExcelImportFailed(String error) => 'CBE Excel import failed: $error';
 }
+
 
 
 

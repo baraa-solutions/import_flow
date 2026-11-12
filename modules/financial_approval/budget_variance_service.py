@@ -602,6 +602,15 @@ def get_budget_prefill_service(db: Session, import_file_id: int) -> BudgetPrefil
             if f_egp > highest_freight_egp:
                 highest_freight, highest_freight_egp, freight_currency = f_amt, f_egp, curr
 
+    # Dynamic modality-based freight calculation fallback (Axis 4) when no quotation is linked
+    if highest_freight_egp <= 0.0:
+        from modules.import_files.import_file_cost_service import calculate_estimated_freight_by_modality_service
+        dyn_frt = calculate_estimated_freight_by_modality_service(db, import_file_id)
+        if dyn_frt and float(dyn_frt.get('estimated_freight_egp', 0.0) or 0.0) > 0:
+            highest_freight = float(dyn_frt.get('estimated_freight_fx', 0.0) or 0.0)
+            highest_freight_egp = float(dyn_frt.get('estimated_freight_egp', 0.0) or 0.0)
+            freight_currency = str(dyn_frt.get('freight_currency', 'USD'))
+
     # 4. Customs duties and broker clearance
     customs_query = db.query(CustomsConsultationSession).filter(CustomsConsultationSession.is_active == True)
     if po_ids:

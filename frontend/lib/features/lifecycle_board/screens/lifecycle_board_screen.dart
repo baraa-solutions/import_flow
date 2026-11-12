@@ -6,12 +6,13 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../notifications/providers/notifications_provider.dart';
+import '../../operational_dashboard/widgets/lifecycle_operations_dashboard_view.dart';
 import '../providers/lifecycle_board_provider.dart';
 import '../providers/live_polling_provider.dart';
-import '../widgets/kanban_phases_view.dart';
 import '../widgets/live_radar_view.dart';
 
 /// Coordinator screen for the Import Lifecycle Operations Board and Live Logistics Radar.
+/// Screen 48: "Shipment Lifecycle Operations Board (9 Phases / 37 Steps)"
 class LifecycleBoardScreen extends ConsumerStatefulWidget {
   const LifecycleBoardScreen({super.key});
 
@@ -20,7 +21,7 @@ class LifecycleBoardScreen extends ConsumerStatefulWidget {
 }
 
 class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
-  int _viewModeIndex = 0; // 0: 6-Phase Kanban Board, 1: Live Logistics Tracking Radar
+  int _viewModeIndex = 0; // 0: 9-Phase Kanban Board, 1: Live Logistics Tracking Radar
 
   @override
   void initState() {
@@ -47,6 +48,7 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
   }) {
     final isSelected = _viewModeIndex == index;
     final density = ref.watch(displayDensityProvider);
+    final textStyleColor = isSelected ? AppTheme.white : AppTheme.white.withValues(alpha: 0.7);
 
     return InkWell(
       onTap: () {
@@ -54,12 +56,12 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
           setState(() => _viewModeIndex = index);
         }
       },
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? AppTheme.cobalt : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
+          color: isSelected ? AppTheme.cobalt : null,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -67,15 +69,16 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
             Icon(
               icon,
               size: density.buttonIconSize - 2,
-              color: isSelected ? Colors.white : Colors.white70,
+              color: textStyleColor,
             ),
             const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
-                color: isSelected ? Colors.white : Colors.white70,
+                color: textStyleColor,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 fontSize: 11.5,
+                letterSpacing: 0,
               ),
             ),
           ],
@@ -89,28 +92,36 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
     final l10n = context.l10n;
     final density = ref.watch(displayDensityProvider);
 
+    final isArabic = Directionality.of(context) == TextDirection.rtl;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: PageHeader(
         icon: _viewModeIndex == 0 ? Icons.view_kanban_outlined : Icons.radar_outlined,
         iconColor: AppTheme.cobalt,
-        title: _viewModeIndex == 0 ? l10n.lifecycleBoardTitle : l10n.viewModeLiveRadar,
+        title: _viewModeIndex == 0
+            ? (isArabic
+                ? 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (9 مراحل و 37 خطوة)'
+                : 'Shipment Lifecycle Operations Board (9 Phases & 37 Steps)')
+            : l10n.viewModeLiveRadar,
         elevation: 2,
         actions: [
           // Dual View Switcher Segmented Control
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 8),
+            margin: const EdgeInsetsDirectional.symmetric(vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.black26,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white24),
+              color: AppTheme.black.withValues(alpha: 0.26),
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              border: Border.all(color: AppTheme.white.withValues(alpha: 0.24)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _buildViewModeTab(
                   index: 0,
-                  label: l10n.viewModeKanbanPhases,
+                  label: isArabic
+                      ? 'لوحة مراحل العمليات (9 مراحل)'
+                      : 'Operations Lifecycle Board (9 Phases)',
                   icon: Icons.view_kanban_outlined,
                 ),
                 _buildViewModeTab(
@@ -126,7 +137,7 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
           if (_viewModeIndex == 1) ...[
             ref.watch(isRefreshingProvider)
                 ? const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6),
+                    padding: EdgeInsetsDirectional.symmetric(horizontal: 6),
                     child: SizedBox(
                       width: 16,
                       height: 16,
@@ -135,17 +146,17 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
                   )
                 : ref.watch(refreshCountdownProvider).when(
                     data: (seconds) => Container(
-                      margin: const EdgeInsets.symmetric(vertical: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      margin: const EdgeInsetsDirectional.symmetric(vertical: 10),
+                      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
                         color: seconds <= 10
                             ? AppTheme.orange.withValues(alpha: 0.3)
-                            : Colors.white12,
-                        borderRadius: BorderRadius.circular(6),
+                            : AppTheme.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                         border: Border.all(
                           color: seconds <= 10
                               ? AppTheme.orange.withValues(alpha: 0.5)
-                              : Colors.white24,
+                              : AppTheme.white.withValues(alpha: 0.24),
                         ),
                       ),
                       child: Row(
@@ -154,14 +165,14 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
                           Icon(
                             Icons.refresh,
                             size: density.buttonIconSize - 4,
-                            color: seconds <= 10 ? AppTheme.orange : Colors.white60,
+                            color: seconds <= 10 ? AppTheme.orange : AppTheme.white.withValues(alpha: 0.6),
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '${seconds}s',
+                            '\u200E${seconds}s\u200E',
                             style: TextStyle(
                               fontSize: 11.0,
-                              color: seconds <= 10 ? AppTheme.orange : Colors.white60,
+                              color: seconds <= 10 ? AppTheme.orange : AppTheme.white.withValues(alpha: 0.6),
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -173,9 +184,11 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
                   ),
             const SizedBox(width: 4),
           ],
-          IconButton(
-            icon: Icon(Icons.refresh, color: Colors.white, size: density.buttonIconSize),
-            tooltip: l10n.refreshLiveBoardTooltip,
+          AppButton(
+            label: l10n.refreshLiveBoardTooltip,
+            icon: Icons.refresh,
+            variant: AppButtonVariant.outline,
+            size: AppButtonSize.small,
             onPressed: _refreshAll,
           ),
           const SizedBox(width: 6),
@@ -185,7 +198,7 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
       ),
       body: SelectionArea(
         child: _viewModeIndex == 0
-            ? KanbanPhasesView(onRefresh: _refreshAll)
+            ? LifecycleOperationsDashboardView(onRefresh: _refreshAll)
             : LiveRadarView(onRefresh: _refreshAll),
       ),
     );

@@ -77,7 +77,7 @@ Future<({int firstFrame, int settled, int disposal})> _measureCycle(
   expect(find.byType(AlertDialog), findsOneWidget);
 
   final t2 = DateTime.now();
-  final cancelBtn = find.widgetWithText(TextButton, 'إلغاء');
+  final cancelBtn = find.text('إلغاء');
   if (cancelBtn.evaluate().isNotEmpty) {
     await tester.tap(cancelBtn);
   } else {
@@ -172,7 +172,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('إضافة بند جمركي'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'إلغاء'), findsOneWidget);
+      expect(find.text('إلغاء'), findsOneWidget);
     });
 
     testWidgets('controllers disposed after close — no leak on reopen', (tester) async {
@@ -184,7 +184,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('open_tariff_dialog')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'إلغاء'));
+      await tester.tap(find.text('إلغاء'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('open_tariff_dialog')));

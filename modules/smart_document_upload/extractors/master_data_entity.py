@@ -549,10 +549,14 @@ class MasterDataEntityExtractor(BaseExtractor):
         return None
 
     def _extract_iban(self, text: str) -> Optional[str]:
-        return self.find_first([
-            r"(?:IBAN|Account\s+No\.?|Account\s+Number|Account|الآيبان|الحساب|رقم\s+الحساب)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Z0-9\s]{10,34})",
-            r"\b(EG\d{27})\b",
-        ], text)
+        m = re.search(r"\b([A-Z]{2}\d{2}[A-Z0-9]{11,30})\b", text.upper())
+        if m:
+            return m.group(1).strip()
+        explicit = self.find_first([
+            r"(?:IBAN|الآيبان)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Z0-9]{15,34})",
+            r"(?:Account\s+No\.?|Account\s+Number|رقم\s+الحساب)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Z0-9]{10,34})",
+        ], text.upper())
+        return explicit.strip() if explicit else None
 
     def _extract_scac_code(self, text: str) -> Optional[str]:
         explicit = self.find_first([
@@ -848,8 +852,8 @@ class MasterDataEntityExtractor(BaseExtractor):
 
     def _extract_wipo_number(self, text: str) -> Optional[str]:
         return self.find_first([
-            r"(?:WIPO\s+Madrid\s+Monitor|WIPO\s+Registration|WIPO\s+No\.?|WIPO\s+ID|WIPO|Madrid\s+Monitor)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Za-z0-9\-_/]{4,30})",
-            r"(?:رقم\s+الويبو|رقم\s+تسجيل\s+ويبو|ويبو)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Za-z0-9\-_/]{4,30})",
+            r"(?:WIPO\s+Madrid\s+Monitor|WIPO\s+Registration|WIPO\s+Trademark|WIPO\s+No\.?|WIPO\s+ID|Madrid\s+Monitor|WIPO)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Za-z0-9\-_/]{4,30})",
+            r"(?:رقم\s+الويبو|رقم\s+تسجيل\s+ويبو|علامة\s+ويبو|ويبو)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Za-z0-9\-_/]{4,30})",
         ], text)
 
     def _extract_has_euipo(self, text: str) -> bool:
@@ -875,7 +879,7 @@ class MasterDataEntityExtractor(BaseExtractor):
 
     def _extract_iso_9001_number(self, text: str) -> Optional[str]:
         return self.find_first([
-            r"(?:ISO\s*9001(?::2015)?\s+Certificate|ISO\s*9001\s+No\.?|ISO\s*9001\s+ID|ISO\s*9001)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Za-z0-9\-_/]{4,30})",
+            r"(?:ISO\s*9001(?::2015)?\s+(?:Certificate|Certified|Cert\.?)|ISO\s*9001\s+No\.?|ISO\s*9001\s+ID|ISO\s*9001)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Za-z0-9\-_/]{4,30})",
             r"(?:شهادة\s+أيزو\s*9001|رقم\s+أيزو\s*9001)[^\S\r\n]*[:=]?[^\S\r\n]*([A-Za-z0-9\-_/]{4,30})",
         ], text)
 

@@ -137,7 +137,24 @@ def actual_expense_bucket(category: Optional[str], party_type: Optional[str] = N
         if enum_codes.is_code(enum_codes.CLEARANCE_EXPENSE_CATEGORY, leg_norm):
             return CLEARANCE_CATEGORY_BUCKET[leg_norm]
 
+    upper_raw = raw.upper()
+    if upper_raw in CLEARANCE_CATEGORY_BUCKET:
+        return CLEARANCE_CATEGORY_BUCKET[upper_raw]
+
     cat_lower = raw.lower()
+    # Specialized Airport & CFS matching (Axis 4)
+    if any(w in cat_lower for w in ["airport handling", "مناولة المطار", "airport_handling", "مناولة مطار"]):
+        return "Clearance & Port"
+    if any(w in cat_lower for w in ["airport xray", "airport_xray", "x-ray", "xray", "أشعة", "فحص وتمرير"]):
+        return "Clearance & Port"
+    if any(w in cat_lower for w in ["air release", "air_release", "إذن تسليم جوي", "اذن تسليم جوي"]):
+        return "Clearance & Port"
+    if any(w in cat_lower for w in ["cfs stripping", "cfs_stripping", "فرز بمحطة", "فك وتفريغ", "تفريغ lcl", "stripping"]):
+        return "Clearance & Port"
+    if any(w in cat_lower for w in ["airport storage", "airport_storage", "قرية البضائع"]):
+        return "Demurrage & Storage"
+    if any(w in cat_lower for w in ["cfs storage", "cfs_storage", "مستودع الفرز"]):
+        return "Demurrage & Storage" 
     if any(w in cat_lower for w in ["freight", "ocean", "air", "نولون", "شحن"]):
         return "Freight"
     if any(w in cat_lower for w in ["insurance", "تأمين"]):
@@ -160,8 +177,20 @@ def actual_expense_bucket(category: Optional[str], party_type: Optional[str] = N
 # ``actual_expense_bucket`` puts it in one of the field's buckets. One classifier for read and write (RC-01).
 ENGINE_FREIGHT_CATEGORIES = ("Freight", "Shipping", "Ocean Freight", "Air Freight")
 ENGINE_CUSTOMS_CATEGORIES = ("Customs Duty", "Customs", "Taxes", "VAT", "Import Duty")
-ENGINE_CLEARANCE_CATEGORIES = ("Brokerage", "Clearance", "Brokerage Fees", "Customs Clearance")
+ENGINE_CLEARANCE_CATEGORIES = (
+    "Brokerage", "Clearance", "Brokerage Fees", "Customs Clearance",
+    "AIRPORT_HANDLING", "AIRPORT_XRAY", "AIR_RELEASE_FEE", "CFS_STRIPPING_FEE",
+    "Airport Handling", "Airport X-Ray", "Air Delivery Order Fee", "CFS Stripping",
+    "رسوم مناولة المطار", "رسوم الفحص وتمرير الأشعة", "مصاريف إذن التسليم الجوي", "رسوم الفرز بمحطة الحاويات",
+)
 ENGINE_TRANSPORT_CATEGORIES = ("Local Transport", "Transport", "Trucking", "Inland Transport")
+ENGINE_DEMURRAGE_CATEGORIES = (
+    "Demurrage", "Storage", "Demurrage & Storage", "Demurrage & Detention",
+    "AIRPORT_STORAGE", "CFS_STORAGE_FEE",
+    "Airport Storage", "CFS Storage",
+    "أرضيات قرية البضائع بالمطار", "أرضيات مستودع الفرز الجمركي",
+    "غرامات التأخير والأرضيات",
+)
 
 SETTLEMENT_RECALC_FIELDS: Dict[str, Dict[str, Any]] = {
     "freight_cost_egp": {
@@ -350,6 +379,7 @@ def calculate_landed_cost_engine(
         item["allocated_customs_egp"] = 0.0
         item["allocated_clearance_egp"] = 0.0
         item["allocated_transport_egp"] = 0.0
+        item["allocated_demurrage_egp"] = 0.0
         item["allocated_other_egp"] = 0.0
 
     total_fob_egp = sum(i["fob_total_egp"] for i in items)
@@ -365,20 +395,31 @@ def calculate_landed_cost_engine(
 
         total_expenses_egp += amount_egp
         category = exp.get("category", "Other")
+        bucket = exp.get("bucket") or actual_expense_bucket(category, exp.get("party_type"))
         rule = exp.get("allocation_rule", "Value-Based")
 
         ratios, actual_rule, _ = allocation_ratios(items, rule)
         for idx, item in enumerate(items):
             allocated_share = amount_egp * ratios[idx]
 
-            if category in ENGINE_FREIGHT_CATEGORIES:
+            if category in ENGINE_FREIGHT_CATEGORIES or bucket == "Freight":
                 item["allocated_freight_egp"] += allocated_share
-            elif category in ENGINE_CUSTOMS_CATEGORIES:
+            elif category in ENGINE_CUSTOMS_CATEGORIES or bucket in ("Customs Duty", "VAT & Taxes"):
                 item["allocated_customs_egp"] += allocated_share
-            elif category in ENGINE_CLEARANCE_CATEGORIES:
+            elif (
+                category in ENGINE_CLEARANCE_CATEGORIES
+                or category in ("AIRPORT_HANDLING", "AIRPORT_XRAY", "AIR_RELEASE_FEE", "CFS_STRIPPING_FEE")
+                or bucket == "Clearance & Port"
+            ):
                 item["allocated_clearance_egp"] += allocated_share
-            elif category in ENGINE_TRANSPORT_CATEGORIES:
+            elif category in ENGINE_TRANSPORT_CATEGORIES or bucket == "Inland Transport":
                 item["allocated_transport_egp"] += allocated_share
+            elif (
+                category in ENGINE_DEMURRAGE_CATEGORIES
+                or category in ("AIRPORT_STORAGE", "CFS_STORAGE_FEE")
+                or bucket == "Demurrage & Storage"
+            ):
+                item["allocated_demurrage_egp"] += allocated_share
             else:
                 item["allocated_other_egp"] += allocated_share
 
@@ -390,6 +431,7 @@ def calculate_landed_cost_engine(
             item["allocated_customs_egp"] +
             item["allocated_clearance_egp"] +
             item["allocated_transport_egp"] +
+            item["allocated_demurrage_egp"] +
             item["allocated_other_egp"]
         )
         item["total_landed_cost_egp"] = item["fob_total_egp"] + tot_alloc

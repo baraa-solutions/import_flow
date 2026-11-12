@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
+import '../../../core/widgets/custom_text_field.dart';
+import 'drilldown/drilldown_empty_state.dart';
 import 'drilldown/drilldown_models.dart';
 import 'drilldown/drilldown_record_card.dart';
 
 export 'drilldown/drilldown_models.dart';
 export 'drilldown/dashboard_drilldown_helper.dart';
 
+/// Modal dialog providing drill-down details for any Operational Dashboard KPI metric.
 class DashboardCardDrillDownDialog extends StatefulWidget {
   final String title;
   final IconData icon;
@@ -73,7 +77,20 @@ class _DashboardCardDrillDownDialogState
   String _searchQuery = '';
 
   @override
+  void initState() {
+    super.initState();
+    _searchController.addListener(_onSearchChanged);
+  }
+
+  void _onSearchChanged() {
+    if (mounted) {
+      setState(() => _searchQuery = _searchController.text);
+    }
+  }
+
+  @override
   void dispose() {
+    _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -159,10 +176,9 @@ class _DashboardCardDrillDownDialogState
     return Dialog(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side:
-            BorderSide(color: isDark ? AppTheme.darkBorder : Colors.transparent),
+        side: BorderSide(color: isDark ? AppTheme.darkBorder : AppTheme.border),
       ),
-      backgroundColor: isDark ? AppTheme.darkSurface : Colors.white,
+      backgroundColor: isDark ? AppTheme.darkSurface : AppTheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 30),
       child: SelectionArea(
         child: Container(
@@ -175,30 +191,21 @@ class _DashboardCardDrillDownDialogState
             children: [
               // ── Dialog Header ──────────────────────────────────────────────
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 20, 16),
                 decoration: BoxDecoration(
-                  color:
-                      widget.themeColor.withValues(alpha: isDark ? 0.15 : 0.06),
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(14)),
-                  border: Border(
-                      bottom: BorderSide(
-                          color: isDark
-                              ? AppTheme.darkBorder
-                              : Colors.grey.shade200)),
+                  color: widget.themeColor.withValues(alpha: isDark ? 0.15 : 0.06),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                  border: Border(bottom: BorderSide(color: isDark ? AppTheme.darkBorder : AppTheme.border)),
                 ),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: widget.themeColor
-                            .withValues(alpha: isDark ? 0.25 : 0.15),
+                        color: widget.themeColor.withValues(alpha: isDark ? 0.25 : 0.15),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Icon(widget.icon,
-                          color: widget.themeColor, size: 22),
+                      child: Icon(widget.icon, color: widget.themeColor, size: 22),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -210,17 +217,14 @@ class _DashboardCardDrillDownDialogState
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? AppTheme.darkTextPrimary
-                                    : AppTheme.charcoal,
+                                color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           const SizedBox(width: 10),
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
+                            padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 10, 4),
                             decoration: BoxDecoration(
                               color: widget.themeColor,
                               borderRadius: BorderRadius.circular(12),
@@ -228,7 +232,7 @@ class _DashboardCardDrillDownDialogState
                             child: Text(
                               '$totalCount ${l.drillDownItemsCountSuffix}',
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: AppTheme.white,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -238,33 +242,20 @@ class _DashboardCardDrillDownDialogState
                       ),
                     ),
                     if (totalCount > 0) ...[
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor:
-                              isDark ? Colors.white : widget.themeColor,
-                          side: BorderSide(
-                              color: widget.themeColor
-                                  .withValues(alpha: isDark ? 0.7 : 0.5)),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
-                        ),
-                        icon: const Icon(Icons.copy_all_rounded, size: 16),
-                        label: Text(
-                          l.drillDownCopyAllBtn,
-                          style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
+                      AppButton(
+                        label: l.drillDownCopyAllBtn,
+                        icon: Icons.copy_all_rounded,
+                        variant: AppButtonVariant.outline,
+                        size: AppButtonSize.small,
                         onPressed: () => _copyAllRecords(context, l),
                       ),
                       const SizedBox(width: 8),
                     ],
-                    IconButton(
-                      icon: Icon(Icons.close,
-                          size: 20,
-                          color: isDark
-                              ? AppTheme.darkTextSecondary
-                              : Colors.grey.shade600),
-                      tooltip: l.drillDownCloseBtn,
+                    AppButton(
+                      label: l.drillDownCloseBtn,
+                      icon: Icons.close,
+                      variant: AppButtonVariant.ghost,
+                      size: AppButtonSize.small,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
@@ -274,67 +265,19 @@ class _DashboardCardDrillDownDialogState
               // ── Search & Filter Bar ────────────────────────────────────────
               if (totalCount > 0)
                 Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 20, 4),
-                  child: TextField(
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 20, 6),
+                  child: CustomTextField(
                     controller: _searchController,
-                    style: TextStyle(
-                        color: isDark
-                            ? AppTheme.darkTextPrimary
-                            : AppTheme.charcoal),
-                    onChanged: (val) => setState(() => _searchQuery = val),
-                    decoration: InputDecoration(
-                      hintText: l.drillDownSearchHint,
-                      hintStyle: TextStyle(
-                          fontSize: 13,
-                          color: isDark
-                              ? AppTheme.darkTextMuted
-                              : Colors.grey.shade500),
-                      prefixIcon: Icon(Icons.search,
-                          size: 20,
-                          color: isDark
-                              ? AppTheme.darkTextSecondary
-                              : Colors.grey),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: Icon(Icons.clear,
-                                  size: 18,
-                                  color: isDark
-                                      ? AppTheme.darkTextSecondary
-                                      : Colors.grey),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: isDark
-                          ? AppTheme.darkCardBackground
-                          : Colors.grey.shade50,
-                      contentPadding: const EdgeInsets.symmetric(
-                          vertical: 10, horizontal: 14),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                            color: isDark
-                                ? AppTheme.darkBorder
-                                : Colors.grey.shade300),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                            color: isDark
-                                ? AppTheme.darkBorder
-                                : Colors.grey.shade300),
-                      ),
-                    ),
+                    label: l.drillDownSearchHint,
+                    hint: l.drillDownSearchHint,
+                    icon: Icons.search,
                   ),
                 ),
 
               // ── Records List or Empty State ────────────────────────────────
               Expanded(
                 child: totalCount == 0
-                    ? _buildEmptyState(context, l, isDark: isDark)
+                    ? DrilldownEmptyState(themeColor: widget.themeColor, isDark: isDark)
                     : displayedList.isEmpty
                         ? Center(
                             child: Text(
@@ -342,17 +285,15 @@ class _DashboardCardDrillDownDialogState
                                   ? 'لا توجد نتائج مطابقة لبحثك'
                                   : 'No items match your search query',
                               style: TextStyle(
-                                  color: isDark
-                                      ? AppTheme.darkTextSecondary
-                                      : Colors.grey.shade600,
-                                  fontSize: 13),
+                                color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary,
+                                fontSize: 13,
+                              ),
                             ),
                           )
                         : ListView.separated(
                             padding: const EdgeInsets.all(20),
                             itemCount: displayedList.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 12),
+                            separatorBuilder: (_, __) => const SizedBox(height: 12),
                             itemBuilder: (ctx, index) {
                               final item = displayedList[index];
                               return DrilldownRecordCard(
@@ -360,11 +301,8 @@ class _DashboardCardDrillDownDialogState
                                 themeColor: widget.themeColor,
                                 isArabic: widget.isArabic,
                                 isDark: isDark,
-                                onCopySingleRecord: (it) =>
-                                    _copySingleRecord(context, it, l),
-                                formatBadgeShipment:
-                                    DashboardCardDrillDownDialog
-                                        .formatBadgeShipment,
+                                onCopySingleRecord: (it) => _copySingleRecord(context, it, l),
+                                formatBadgeShipment: DashboardCardDrillDownDialog.formatBadgeShipment,
                               );
                             },
                           ),
@@ -372,18 +310,11 @@ class _DashboardCardDrillDownDialogState
 
               // ── Dialog Footer ──────────────────────────────────────────────
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 12),
                 decoration: BoxDecoration(
-                  color:
-                      isDark ? AppTheme.darkCardBackground : Colors.grey.shade50,
-                  borderRadius:
-                      const BorderRadius.vertical(bottom: Radius.circular(14)),
-                  border: Border(
-                      top: BorderSide(
-                          color: isDark
-                              ? AppTheme.darkBorder
-                              : Colors.grey.shade200)),
+                  color: isDark ? AppTheme.darkCardBackground : AppTheme.surfaceAlt,
+                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
+                  border: Border(top: BorderSide(color: isDark ? AppTheme.darkBorder : AppTheme.border)),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -391,83 +322,21 @@ class _DashboardCardDrillDownDialogState
                     Text(
                       '${l.drillDownItemsCountSuffix}: ${displayedList.length} / $totalCount',
                       style: TextStyle(
-                          fontSize: 12,
-                          color: isDark
-                              ? AppTheme.darkTextSecondary
-                              : Colors.grey.shade600),
+                        fontSize: 12,
+                        color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary,
+                      ),
                     ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isDark
-                            ? AppTheme.darkElevatedSurface
-                            : AppTheme.charcoal,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 10),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
-                      ),
+                    AppButton(
+                      label: l.drillDownCloseBtn,
+                      variant: AppButtonVariant.primary,
+                      size: AppButtonSize.small,
                       onPressed: () => Navigator.of(context).pop(),
-                      child: Text(
-                        l.drillDownCloseBtn,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold),
-                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(BuildContext context, AppLocalizations l,
-      {bool isDark = false}) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color:
-                    widget.themeColor.withValues(alpha: isDark ? 0.18 : 0.08),
-                shape: BoxShape.circle,
-              ),
-              child:
-                  Icon(Icons.task_alt_rounded, size: 48, color: widget.themeColor),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              l.drillDownEmptyTitle,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
-              ),
-            ),
-            const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Text(
-                l.drillDownEmptyDesc,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: isDark
-                      ? AppTheme.darkTextSecondary
-                      : Colors.grey.shade600,
-                  height: 1.4,
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
