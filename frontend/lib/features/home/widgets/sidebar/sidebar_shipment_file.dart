@@ -19,7 +19,7 @@ class SidebarShipmentFileSection extends StatelessWidget {
     return SidebarHubTile(
       icon: Icons.folder_special_outlined,
       titleEn: 'Shipment Management & Files',
-      titleAr: 'إدارة ملفات الشحن والتوريد',
+      titleAr: 'مركز إدارة الشحنات',
       color: AppTheme.sorourCobalt,
       searchQuery: searchQuery,
       children: [

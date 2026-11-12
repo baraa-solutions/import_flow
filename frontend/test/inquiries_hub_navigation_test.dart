@@ -193,8 +193,8 @@ void main() {
       expect(find.text('ملفات الشحنات الاستيرادية'), findsWidgets);
 
       // Expand Phase 1: المرحلة 1: التخطيط ودراسة الشحن والتخليص
-      await tester.ensureVisible(find.text('المرحلة 1: التخطيط ودراسة الشحن'));
-      await tester.tap(find.text('المرحلة 1: التخطيط ودراسة الشحن'));
+      await tester.ensureVisible(find.text('المرحلة 1: التخطيط ودراسة الشحن').first);
+      await tester.tap(find.text('المرحلة 1: التخطيط ودراسة الشحن').first);
       await tester.pumpAndSettle();
 
       // Phase 1 contains Freight Studies, Customs Studies, Import Regulatory

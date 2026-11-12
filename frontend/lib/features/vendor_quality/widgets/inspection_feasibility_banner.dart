@@ -109,9 +109,9 @@ class _InspectionFeasibilityBannerState
             padding: const EdgeInsetsDirectional.symmetric(horizontal: 16.0, vertical: 10.0),
             decoration: BoxDecoration(
               color: badgeBg,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(7.0),
-                topRight: Radius.circular(7.0),
+              borderRadius: const BorderRadiusDirectional.only(
+                topStart: Radius.circular(7.0),
+                topEnd: Radius.circular(7.0),
               ),
             ),
             child: Row(

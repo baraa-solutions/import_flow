@@ -175,7 +175,7 @@ class CockpitPhaseNodeCard extends StatelessWidget {
 
     return Container(
       width: 142,
-      height: 82,
+      constraints: const BoxConstraints(minHeight: 82),
       padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 6),
       decoration: BoxDecoration(
         color: bgColor,
@@ -184,6 +184,7 @@ class CockpitPhaseNodeCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
@@ -196,18 +197,22 @@ class CockpitPhaseNodeCard extends StatelessWidget {
               Icon(statusIcon, size: 14, color: nodeColor),
             ],
           ),
-          Text(
-            phase.localizedTitle(isArabic),
-            maxLines: 2,
-            softWrap: true,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.0,
-              height: 1.15,
-              fontWeight: isCurrent ? FontWeight.bold : FontWeight.w600,
-              color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary,
+          const SizedBox(height: 3),
+          Flexible(
+            child: Text(
+              phase.localizedTitle(isArabic),
+              maxLines: 2,
+              softWrap: true,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.0,
+                height: 1.15,
+                fontWeight: isCurrent ? FontWeight.bold : FontWeight.w600,
+                color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary,
+              ),
             ),
           ),
+          const SizedBox(height: 3),
           Text(
             statusLabel,
             maxLines: 1,
@@ -235,7 +240,7 @@ class CockpitPhaseNodeCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: Container(
         width: 142,
-        height: 82,
+        constraints: const BoxConstraints(minHeight: 82),
         padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 6),
         decoration: BoxDecoration(
           color: isSelected
@@ -249,6 +254,7 @@ class CockpitPhaseNodeCard extends StatelessWidget {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
@@ -273,18 +279,22 @@ class CockpitPhaseNodeCard extends StatelessWidget {
                 ),
               ],
             ),
-            Text(
-              phase.localizedTitle(isArabic),
-              maxLines: 2,
-              softWrap: true,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.0,
-                height: 1.15,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary,
+            const SizedBox(height: 3),
+            Flexible(
+              child: Text(
+                phase.localizedTitle(isArabic),
+                maxLines: 2,
+                softWrap: true,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.0,
+                  height: 1.15,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary,
+                ),
               ),
             ),
+            const SizedBox(height: 3),
             Container(
               padding: const EdgeInsetsDirectional.fromSTEB(6, 1, 6, 1),
               decoration: BoxDecoration(

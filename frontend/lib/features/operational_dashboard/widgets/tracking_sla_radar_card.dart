@@ -127,63 +127,90 @@ class TrackingSlaRadarCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 1. Header Row
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsetsDirectional.all(8),
-                  decoration: BoxDecoration(
-                    color: overdueCount > 0
-                        ? AppTheme.crimsonLight
-                        : (dueTodayCount > 0 ? AppTheme.orangeLight : AppTheme.cobaltLight),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                  ),
-                  child: Icon(
-                    Icons.track_changes_outlined,
-                    color: overdueCount > 0
-                        ? AppTheme.crimson
-                        : (dueTodayCount > 0 ? AppTheme.orange : AppTheme.cobalt),
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isArabic
-                            ? 'رادار المتابعة البحرية والـ SLA الملاحي'
-                            : 'Ocean Vessel Tracking & 72h SLA Radar',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        isArabic
-                            ? 'متابعة دورية كل 72 ساعة وتتبع مسارات الشحن المباشرة والترانزيت وتقدير التسليم'
-                            : '72h periodic tracking SLA, direct/transit vessel routes, and site delivery formula',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                AppButton(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxWidth < 600;
+                final button = AppButton(
                   label: isArabic ? 'فتح رادار التتبع الملاحي' : 'Open Tracking Radar',
                   icon: Icons.open_in_new,
                   variant: AppButtonVariant.primary,
                   size: AppButtonSize.small,
                   onPressed: () => selectNavigationIndex(ref, 71),
-                ),
-              ],
+                );
+
+                final headerInfo = Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsetsDirectional.all(8),
+                      decoration: BoxDecoration(
+                        color: overdueCount > 0
+                            ? AppTheme.crimsonLight
+                            : (dueTodayCount > 0 ? AppTheme.orangeLight : AppTheme.cobaltLight),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      ),
+                      child: Icon(
+                        Icons.track_changes_outlined,
+                        color: overdueCount > 0
+                            ? AppTheme.crimson
+                            : (dueTodayCount > 0 ? AppTheme.orange : AppTheme.cobalt),
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isArabic
+                                ? 'رادار المتابعة البحرية والـ SLA الملاحي'
+                                : 'Ocean Vessel Tracking & 72h SLA Radar',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isArabic
+                                ? 'متابعة دورية كل 72 ساعة وتتبع مسارات الشحن المباشرة والترانزيت وتقدير التسليم'
+                                : '72h periodic tracking SLA, direct/transit vessel routes, and site delivery formula',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+
+                if (isCompact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      headerInfo,
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: button,
+                      ),
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: headerInfo),
+                    const SizedBox(width: 12),
+                    button,
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 14),
 

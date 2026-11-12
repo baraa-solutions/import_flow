@@ -19,14 +19,14 @@ class SidebarMasterDataSection extends StatelessWidget {
     return SidebarHubTile(
       icon: Icons.table_chart_outlined,
       titleEn: 'Master Data & Tables',
-      titleAr: 'الجداول والبيانات الأساسية',
+      titleAr: 'البيانات والجداول الأساسية',
       color: AppTheme.charcoal,
       searchQuery: searchQuery,
       children: [
         SidebarMenuItem(
           icon: Icons.business_outlined,
           titleEn: 'Import Companies',
-          titleAr: 'الشركات المستوردة والبطاقات الضريبية',
+          titleAr: 'الشركات المستوردة',
           index: 32,
           searchQuery: searchQuery,
           selectedIndex: selectedIndex,

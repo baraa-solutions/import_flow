@@ -93,48 +93,52 @@ class OperationalSlaKpiBadge extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                 border: Border.all(color: border, width: totalAlerts > 0 ? 1.4 : 1.0),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    overdueCount > 0
-                        ? Icons.warning_amber_rounded
-                        : (dueTodayCount > 0 ? Icons.alarm : Icons.check_circle_outline),
-                    size: 16,
-                    color: color,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isArabic ? 'متابعة الـ 72 ساعة' : '72h Tracking SLA',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      overdueCount > 0
+                          ? Icons.warning_amber_rounded
+                          : (dueTodayCount > 0 ? Icons.alarm : Icons.check_circle_outline),
+                      size: 16,
+                      color: color,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 2),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: isDark ? 0.25 : 0.15),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                    ),
-                    child: Text(
-                      statusText,
+                    const SizedBox(width: 8),
+                    Text(
+                      isArabic ? 'متابعة الـ 72 ساعة' : '72h Tracking SLA',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: color,
+                        color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 11,
-                    color: color,
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 2),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: isDark ? 0.25 : 0.15),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      ),
+                      child: Text(
+                        statusText,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 11,
+                      color: color,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

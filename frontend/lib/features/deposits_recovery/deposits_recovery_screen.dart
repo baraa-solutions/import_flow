@@ -290,7 +290,7 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
               child: MasterDataToolbarWidget(
-                moduleEndpoint: 'api/v1/deposits-recovery',
+                moduleEndpoint: 'deposits-recovery',
                 title: l10n.depositsRecoveryToolbarTitle,
                 onRefreshNeeded: () {
                   ref.invalidate(depositsRecoveryProvider);

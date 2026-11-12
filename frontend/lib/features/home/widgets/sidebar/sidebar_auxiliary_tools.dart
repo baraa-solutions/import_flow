@@ -18,8 +18,8 @@ class SidebarInquiriesSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return SidebarHubTile(
       icon: Icons.manage_search_outlined,
-      titleEn: 'Inquiries & Tools',
-      titleAr: 'استعلامات وأدوات',
+      titleEn: 'Inquiries',
+      titleAr: 'استعلامات',
       color: AppTheme.sorourDeepBlue,
       searchQuery: searchQuery,
       children: [

@@ -147,7 +147,7 @@ class DepositRecoveryMetricsModel {
 
 final depositsRecoveryProvider = FutureProvider.autoDispose<List<RefundableDepositModel>>((ref) async {
   final dio = ref.watch(dioProvider);
-  final response = await dio.get('${ApiConstants.baseUrl}/api/v1/deposits-recovery?size=100');
+  final response = await dio.get('${ApiConstants.baseUrl}/deposits-recovery?size=100');
   final data = response.data as Map<String, dynamic>;
   final items = (data['items'] as List<dynamic>?) ?? [];
   return items.map((e) => RefundableDepositModel.fromJson(e as Map<String, dynamic>)).toList();
@@ -155,7 +155,7 @@ final depositsRecoveryProvider = FutureProvider.autoDispose<List<RefundableDepos
 
 final depositRecoveryMetricsProvider = FutureProvider.autoDispose<DepositRecoveryMetricsModel>((ref) async {
   final dio = ref.watch(dioProvider);
-  final response = await dio.get('${ApiConstants.baseUrl}/api/v1/deposits-recovery/metrics');
+  final response = await dio.get('${ApiConstants.baseUrl}/deposits-recovery/metrics');
   return DepositRecoveryMetricsModel.fromJson(response.data as Map<String, dynamic>);
 });
 
@@ -165,7 +165,7 @@ class DepositsRecoveryActions {
 
   Future<void> createDeposit(Map<String, dynamic> payload) async {
     final dio = ref.read(dioProvider);
-    await dio.post('${ApiConstants.baseUrl}/api/v1/deposits-recovery', data: payload);
+    await dio.post('${ApiConstants.baseUrl}/deposits-recovery', data: payload);
     ref.invalidate(depositsRecoveryProvider);
     ref.invalidate(depositRecoveryMetricsProvider);
   }
@@ -173,7 +173,7 @@ class DepositsRecoveryActions {
   Future<void> linkEir(int id, String containerNo, String eirNo, String returnDate, String? notes) async {
     final dio = ref.read(dioProvider);
     await dio.post(
-      '${ApiConstants.baseUrl}/api/v1/deposits-recovery/$id/link-eir',
+      '${ApiConstants.baseUrl}/deposits-recovery/$id/link-eir',
       data: {
         'container_number': containerNo,
         'eir_number': eirNo,
@@ -188,7 +188,7 @@ class DepositsRecoveryActions {
   Future<void> submitClaim(int id, String submissionDate, String? refCode, String? notes) async {
     final dio = ref.read(dioProvider);
     await dio.post(
-      '${ApiConstants.baseUrl}/api/v1/deposits-recovery/$id/submit-claim',
+      '${ApiConstants.baseUrl}/deposits-recovery/$id/submit-claim',
       data: {
         'claim_submission_date': submissionDate,
         'submission_reference': refCode,
@@ -202,7 +202,7 @@ class DepositsRecoveryActions {
   Future<void> settleRefund(int id, Map<String, dynamic> payload) async {
     final dio = ref.read(dioProvider);
     await dio.post(
-      '${ApiConstants.baseUrl}/api/v1/deposits-recovery/$id/settle',
+      '${ApiConstants.baseUrl}/deposits-recovery/$id/settle',
       data: payload,
     );
     ref.invalidate(depositsRecoveryProvider);
@@ -212,7 +212,7 @@ class DepositsRecoveryActions {
   Future<void> releaseBankLg(int id, String letterRef, String releaseDate, String? notes) async {
     final dio = ref.read(dioProvider);
     await dio.post(
-      '${ApiConstants.baseUrl}/api/v1/deposits-recovery/$id/release-lg',
+      '${ApiConstants.baseUrl}/deposits-recovery/$id/release-lg',
       data: {
         'release_letter_reference': letterRef,
         'release_date': releaseDate,

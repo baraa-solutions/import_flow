@@ -97,13 +97,13 @@ void main() {
       final headerDataTable = tester.widget<DataTable>(dataTableFinders.first);
       expect(headerDataTable.headingRowHeight, 46.0);
       expect(headerDataTable.rows.isEmpty, isTrue);
-      expect(headerDataTable.columns.length, 13);
+      expect(headerDataTable.columns.length, 15);
 
       // Second DataTable is the Body
       final bodyDataTable = tester.widget<DataTable>(dataTableFinders.last);
       expect(bodyDataTable.headingRowHeight, 0.0);
       expect(bodyDataTable.rows.length, 25);
-      expect(bodyDataTable.columns.length, 13);
+      expect(bodyDataTable.columns.length, 15);
 
       // Verify no RenderFlex overflows
       expect(tester.takeException(), isNull);

@@ -71,59 +71,90 @@ class ContainerDemurrageRadarCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                ),
-                child: Icon(Icons.radar_rounded, color: iconColor, size: 20),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isCompact = constraints.maxWidth < 600;
+              final buttons = Row(
+                mainAxisSize: isCompact ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: isCompact ? MainAxisAlignment.end : MainAxisAlignment.start,
+                children: [
+                  AppButton(
+                    key: const Key('refreshDemurrageRadarBtn'),
+                    label: l.refresh,
+                    icon: Icons.refresh_rounded,
+                    size: AppButtonSize.small,
+                    variant: AppButtonVariant.secondary,
+                    onPressed: () => ref.invalidate(containerRadarOverviewProvider),
+                  ),
+                  const SizedBox(width: 8),
+                  AppButton(
+                    key: const Key('openDemurrageRadarBtn'),
+                    label: l.demurrageRadarOpenScreenBtn,
+                    icon: Icons.open_in_new_rounded,
+                    size: AppButtonSize.small,
+                    variant: AppButtonVariant.primary,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const DemurrageDetentionScreen()),
+                    ),
+                  ),
+                ],
+              );
+
+              final headerInfo = Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: iconColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    ),
+                    child: Icon(Icons.radar_rounded, color: iconColor, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l.demurrageRadarCardTitle,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l.demurrageRadarCardSubtitle,
+                          style: TextStyle(fontSize: 11, color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+
+              if (isCompact) {
+                return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l.demurrageRadarCardTitle,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l.demurrageRadarCardSubtitle,
-                      style: TextStyle(fontSize: 11, color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    headerInfo,
+                    const SizedBox(height: 10),
+                    buttons,
                   ],
-                ),
-              ),
-              AppButton(
-                key: const Key('refreshDemurrageRadarBtn'),
-                label: l.refresh,
-                icon: Icons.refresh_rounded,
-                size: AppButtonSize.small,
-                variant: AppButtonVariant.secondary,
-                onPressed: () => ref.invalidate(containerRadarOverviewProvider),
-              ),
-              const SizedBox(width: 8),
-              AppButton(
-                key: const Key('openDemurrageRadarBtn'),
-                label: l.demurrageRadarOpenScreenBtn,
-                icon: Icons.open_in_new_rounded,
-                size: AppButtonSize.small,
-                variant: AppButtonVariant.primary,
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const DemurrageDetentionScreen()),
-                ),
-              ),
-            ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: headerInfo),
+                  const SizedBox(width: 8),
+                  buttons,
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           Wrap(

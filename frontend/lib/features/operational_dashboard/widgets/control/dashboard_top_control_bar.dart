@@ -254,46 +254,39 @@ class _DashboardTopControlBarState extends State<DashboardTopControlBar> {
     return SizedBox(
       width: 260,
       height: 38,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.bottomCenter,
-          maxHeight: 62,
-          child: Theme(
-            data: Theme.of(context).copyWith(
-              inputDecorationTheme: InputDecorationTheme(
-                isDense: true,
-                filled: true,
-                fillColor: isDark ? AppTheme.darkInputBackground : AppTheme.surface,
-                contentPadding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 8),
-                hintStyle: TextStyle(
-                  fontSize: 12,
-                  color: isDark ? AppTheme.darkTextMuted : AppTheme.textSecondary,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                  borderSide: BorderSide(
-                    color: isDark ? AppTheme.darkBorder : AppTheme.border,
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                  borderSide: BorderSide(
-                    color: isDark ? AppTheme.darkBorder : AppTheme.border,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                  borderSide: const BorderSide(color: AppTheme.cobalt, width: 1.5),
-                ),
-              ),
+      child: TextField(
+        controller: _internalSearchController,
+        textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+        style: TextStyle(
+          fontSize: 12,
+          color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimaryOf(context),
+        ),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: isDark ? AppTheme.darkInputBackground : AppTheme.surface,
+          contentPadding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 8),
+          hintText: isArabic ? 'بحث برقم B/L أو الملف أو الحاوية' : 'Search by B/L, File or Container',
+          hintStyle: TextStyle(
+            fontSize: 12,
+            color: isDark ? AppTheme.darkTextMuted : AppTheme.textSecondary,
+          ),
+          prefixIcon: const Icon(Icons.search, size: 16, color: AppTheme.cobalt),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+            borderSide: BorderSide(
+              color: isDark ? AppTheme.darkBorder : AppTheme.border,
             ),
-            child: CustomTextField(
-              controller: _internalSearchController,
-              label: '',
-              hint: isArabic ? 'بحث برقم B/L أو الملف أو الحاوية' : 'Search by B/L, File or Container',
-              icon: Icons.search,
-              textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+            borderSide: BorderSide(
+              color: isDark ? AppTheme.darkBorder : AppTheme.border,
             ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+            borderSide: const BorderSide(color: AppTheme.cobalt, width: 1.5),
           ),
         ),
       ),

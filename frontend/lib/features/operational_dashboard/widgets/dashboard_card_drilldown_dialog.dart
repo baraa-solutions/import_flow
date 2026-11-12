@@ -251,11 +251,13 @@ class _DashboardCardDrillDownDialogState
                       ),
                       const SizedBox(width: 8),
                     ],
-                    AppButton(
-                      label: l.drillDownCloseBtn,
-                      icon: Icons.close,
-                      variant: AppButtonVariant.ghost,
-                      size: AppButtonSize.small,
+                    IconButton(
+                      icon: Icon(
+                        Icons.close,
+                        size: 20,
+                        color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary,
+                      ),
+                      tooltip: l.drillDownCloseBtn,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
@@ -271,6 +273,19 @@ class _DashboardCardDrillDownDialogState
                     label: l.drillDownSearchHint,
                     hint: l.drillDownSearchHint,
                     icon: Icons.search,
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: Icon(
+                              Icons.clear,
+                              size: 18,
+                              color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary,
+                            ),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
                   ),
                 ),
 

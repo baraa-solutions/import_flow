@@ -16,7 +16,7 @@ import '../freight_rfq_dialog.dart';
 import 'import_files_export_helper.dart';
 import 'import_files_tracking_columns.dart';
 
-/// Builds the 13 EnterpriseDataTable columns for the Import Files screen.
+/// Builds the 15 EnterpriseDataTable columns for the Import Files screen.
 List<EnterpriseColumn<ImportFileModel>> buildImportFilesTableColumns({
   required BuildContext context,
   required WidgetRef ref,

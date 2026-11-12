@@ -218,9 +218,9 @@ class _ExecutiveKpiCard extends StatelessWidget {
                 height: 3.0,
                 decoration: BoxDecoration(
                   color: item.accentColor,
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(AppTheme.radiusSm),
-                    topRight: Radius.circular(AppTheme.radiusSm),
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(AppTheme.radiusSm),
+                    topEnd: Radius.circular(AppTheme.radiusSm),
                   ),
                 ),
               ),
