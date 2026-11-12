@@ -101,8 +101,8 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
         iconColor: AppTheme.cobalt,
         title: _viewModeIndex == 0
             ? (isArabic
-                ? 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (9 مراحل و 37 خطوة)'
-                : 'Shipment Lifecycle Operations Board (9 Phases & 37 Steps)')
+                ? 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (9 مراحل و 38 خطوة)'
+                : 'Shipment Lifecycle Operations Board (9 Phases & 38 Steps)')
             : l10n.viewModeLiveRadar,
         elevation: 2,
         actions: [

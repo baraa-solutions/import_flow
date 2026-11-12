@@ -24,9 +24,9 @@ class LifecycleConstants {
     },
     {
       'id': '4',
-      'nameAr': 'حجز الشحن',
-      'nameEn': 'Freight Booking',
-      'screen': 'شاشة حجز الشحن والناقل',
+      'nameAr': 'حجز الشحن البحري/الجوي',
+      'nameEn': 'Ocean & Air Freight Booking',
+      'screen': 'شاشة حجز الشحن والعمليات الجوية',
     },
     {
       'id': '5',

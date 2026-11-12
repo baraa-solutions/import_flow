@@ -72,7 +72,11 @@ class ShipmentStageLifecycleControl extends ConsumerWidget {
                 SearchableDropdownField<int>(
                   labelText: l.selectFileToHoldLabel,
                   hintText: l.searchFieldHint,
-                  items: files.where((f) => f.status != 'Closed').map((f) {
+                  items: files
+                      .where((f) =>
+                          f.status != 'Closed' &&
+                          f.status != 'Closed With Pending Items')
+                      .map((f) {
                     return SearchableDropdownItem<int>(
                       value: f.importFileId,
                       label: '${f.primaryNameWithCode} - ${f.companyName}',
@@ -154,7 +158,11 @@ class ShipmentStageLifecycleControl extends ConsumerWidget {
                 SearchableDropdownField<int>(
                   labelText: l.selectFileToHoldLabel,
                   hintText: l.searchFieldHint,
-                  items: files.where((f) => f.status != 'Closed').map((f) {
+                  items: files
+                      .where((f) =>
+                          f.status != 'Closed' &&
+                          f.status != 'Closed With Pending Items')
+                      .map((f) {
                     return SearchableDropdownItem<int>(
                       value: f.importFileId,
                       label: '${f.primaryNameWithCode} - ${f.companyName}',
@@ -257,6 +265,7 @@ class ShipmentStageLifecycleControl extends ConsumerWidget {
 
     final isHeld = currentFile.status == 'On Hold';
     final isClosed = currentFile.status == 'Closed';
+    final isClosedPending = currentFile.status == 'Closed With Pending Items';
 
     if (isHeld) {
       return Row(
@@ -323,22 +332,41 @@ class ShipmentStageLifecycleControl extends ConsumerWidget {
       );
     }
 
-    if (isClosed) {
+    if (isClosed || isClosedPending) {
+      final isAr = Localizations.localeOf(context).languageCode == 'ar';
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: Colors.grey.shade800,
+          color: isClosedPending
+              ? AppTheme.severityBackgroundOf(context, AppSeverity.warning)
+              : AppTheme.charcoal,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: Colors.grey.shade600),
+          border: Border.all(
+            color: isClosedPending ? AppTheme.orange : AppTheme.borderOf(context),
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.lock_outline, color: Colors.white70, size: 13),
+            Icon(
+              isClosedPending ? Icons.pending_actions_outlined : Icons.lock_outline,
+              color: isClosedPending
+                  ? AppTheme.severityForegroundOf(context, AppSeverity.warning)
+                  : AppTheme.cloudWhite,
+              size: 13,
+            ),
             const SizedBox(width: 4),
             Text(
-              l.shipmentClosedArchived,
-              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              isClosedPending
+                  ? (isAr ? 'مغلق مع بنود معلّقة' : 'Closed With Pending Items')
+                  : l.shipmentClosedArchived,
+              style: TextStyle(
+                color: isClosedPending
+                    ? AppTheme.severityForegroundOf(context, AppSeverity.warning)
+                    : AppTheme.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
         ),

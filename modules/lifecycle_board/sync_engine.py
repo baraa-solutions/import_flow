@@ -23,7 +23,7 @@ ORDERED_STAGES = [
     "STEP_01", "STEP_02", "STEP_03", "STEP_65", "STEP_87",
     "STEP_04", "STEP_79",
     "STEP_05",
-    "STEP_06", "STEP_81", "STEP_82",
+    "STEP_06", "STEP_88", "STEP_81", "STEP_82",
     "STEP_07", "STEP_71", "STEP_85",
     "STEP_08_PO", "STEP_08_BL", "STEP_08_MATCH", "STEP_08_COO", "STEP_08_COC", "STEP_09", "STEP_51", "STEP_43",
     "STEP_10", "STEP_11", "STEP_12", "STEP_73",
@@ -84,6 +84,12 @@ STAGE_METADATA = {
         "phase_id": 4,
         "name_en": "Freight Booking",
         "name_ar": "حجز النولون وتأكيد الخط الملاحي",
+        "sla_days": 3,
+    },
+    "STEP_88": {
+        "phase_id": 4,
+        "name_en": "Air Freight & Draft AWB",
+        "name_ar": "عمليات الشحن الجوي وبوليصة AWB",
         "sla_days": 3,
     },
     "STEP_81": {
@@ -232,8 +238,8 @@ STAGE_METADATA = {
     },
     "STEP_80": {
         "phase_id": 8,
-        "name_en": "Container Lifecycle & Empty Return",
-        "name_ar": "دورة حياة الحاويات وإعادتها فارغة",
+        "name_en": "Container Lifecycle (Demurrage Radar)",
+        "name_ar": "دورة حياة الحاويات (ضمن رادار الأرضيات)",
         "sla_days": 4,
     },
     "STEP_83": {
@@ -256,8 +262,8 @@ STAGE_METADATA = {
     },
     "STEP_76": {
         "phase_id": 9,
-        "name_en": "Refundable Deposits & Guarantees Return",
-        "name_ar": "استرداد مبالغ التأمين والضمانات الجمركية",
+        "name_en": "Refundable Deposits (Demurrage Radar)",
+        "name_ar": "استرداد التأمينات والضمانات (ضمن رادار الأرضيات)",
         "sla_days": 5,
     },
     "STEP_20": {
@@ -817,6 +823,16 @@ class LifecycleAutoSyncEngine:
                 status_val = "COMPLETED"
                 actual_dt = _to_dt(getattr(booking, "booking_date", None)) if booking else actual_dt or planned_dt
 
+        elif stage_code == "STEP_88":
+            planned_dt = _to_dt(getattr(imp, "departure_date", None)) or running_planned_date
+            details = {
+                "awb_number": getattr(imp, "awb_number", None),
+                "air_release_no": getattr(imp, "air_release_no", None),
+            }
+            if getattr(imp, "awb_number", None) or getattr(imp, "air_release_no", None):
+                status_val = "COMPLETED"
+                actual_dt = actual_dt or planned_dt
+
         elif stage_code == "STEP_07":
             details = {"container_count": getattr(imp, "invoices_count", 1)}
 
@@ -965,7 +981,11 @@ class LifecycleAutoSyncEngine:
                 "closure_code": getattr(closure, "closure_code", None) if closure else None,
                 "archive_status": imp.status,
             }
-            if (closure and getattr(closure, "is_closed", False)) or imp.status in ("Closed", "Archived"):
+            if (closure and getattr(closure, "is_closed", False)) or imp.status in (
+                "Closed",
+                "Closed With Pending Items",
+                "Archived",
+            ):
                 status_val = "COMPLETED"
                 actual_dt = _to_dt(getattr(closure, "closed_at", None)) or _to_dt(imp.dossier_exported_at) or actual_dt or running_planned_date
 

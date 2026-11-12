@@ -16,6 +16,7 @@ const Map<String, String> kLifecycleStepPhases = {
   'STEP_05': '3',
   // Phase 4: Freight Booking
   'STEP_06': '4',
+  'STEP_88': '4', // Air Freight & Draft AWB
   'STEP_81': '4', // Split Shipments & Allocations
   'STEP_82': '4', // Specialized Freight Handling
   // Phase 5: Active Tracking & Field Operations

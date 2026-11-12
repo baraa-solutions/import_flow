@@ -527,7 +527,7 @@ def _resolve_and_validate_file(
             import_file_code=code_label,
         )
 
-    if file_rec.status in ("Closed", "Archived", "On Hold"):
+    if file_rec.status in ("Closed", "Closed With Pending Items", "Archived", "On Hold"):
         raise CodedHTTPException(
             status_code=status.HTTP_409_CONFLICT,
             code="LC_FILE_NOT_ACTIVE",

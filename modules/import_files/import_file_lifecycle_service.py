@@ -75,6 +75,12 @@ STEP_INITIAL_CONFIG = {
         "progress": 40.0,
         "next_action": "Confirm Shipping Line Booking & Review Draft BL",
     },
+    "STEP_88": {
+        "module": "BP-006.A Air Freight & Draft AWB",
+        "stage": "Phase 3 - Booking & Doc Prep",
+        "progress": 42.0,
+        "next_action": "Confirm Air Freight AWB & Review Draft",
+    },
     "STEP_07": {
         "module": "BP-007 Cargo Shipping & In-Transit Tracking",
         "stage": "Phase 3 - Booking & Doc Prep",
@@ -206,6 +212,7 @@ STEP_INITIAL_NEXT_ACTION_CODES = {
     "STEP_04": "NA_ISSUE_ADVANCE_PAYMENT_REQUEST_ACID",
     "STEP_05": "NA_CONFIRM_ACID_PROCEED_BOOKING",
     "STEP_06": "NA_CONFIRM_BOOKING_REVIEW_DRAFT_BL",
+    "STEP_88": "NA_CONFIRM_BOOKING_REVIEW_DRAFT_BL",
     "STEP_07": "NA_AUDIT_DRAFT_BL_INVOICES",
     "STEP_08": "NA_OBTAIN_CUSTOMS_APPROVAL_DRAFTS",
     "STEP_08_PO": "NA_AUDIT_INVOICE_PACKING_VS_PO",
@@ -371,7 +378,7 @@ MODALITY_SKIPPED_STAGES = {
 
 CANONICAL_STEP_CODES = [
     "STEP_01", "STEP_02", "STEP_03", "STEP_04", "STEP_05",
-    "STEP_06", "STEP_07",
+    "STEP_06", "STEP_88", "STEP_07",
     "STEP_08_PO", "STEP_08_BL", "STEP_08_MATCH", "STEP_08_COO", "STEP_08_COC",
     "STEP_09", "STEP_10",
     "STEP_11", "STEP_12", "STEP_13", "STEP_14", "STEP_15",
