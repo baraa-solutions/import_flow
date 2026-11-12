@@ -1,12 +1,16 @@
 from datetime import date, timedelta
-from typing import Dict, List, Optional
+
 from sqlalchemy.orm import Session
 
 from modules.currencies.model import Currency, ExchangeRate
 from modules.demurrage_detention.model import DemurragePolicy, DemurrageTracking
-from modules.file_closure.validators import FILE_CLOSED_STATUSES, FILE_STATUS_CLOSED_PENDING
+from modules.file_closure.validators import (
+    FILE_CLOSED_STATUSES,
+    FILE_STATUS_CLOSED_PENDING,
+)
 from modules.import_documentation.model import ShipmentDocumentItem
 from modules.import_files.model import ImportFile
+
 from .schemas import (
     CostOverrunAlert,
     DemurrageExpiringAlert,
@@ -18,9 +22,9 @@ from .schemas import (
 )
 
 
-def _latest_commercial_rates(db: Session) -> Dict[str, float]:
+def _latest_commercial_rates(db: Session) -> dict[str, float]:
     """Load latest active commercial exchange rates per currency without inventing defaults."""
-    rates: Dict[str, float] = {"EGP": 1.0}
+    rates: dict[str, float] = {"EGP": 1.0}
     currencies = db.query(Currency).filter(Currency.is_active == True).all()
     for cur in currencies:
         code = (cur.currency_code or "").upper()
@@ -44,7 +48,7 @@ def get_today_pulse_service(db: Session) -> TodayPulseResponse:
     today = date.today()
     inactive_file_statuses = set(FILE_CLOSED_STATUSES) | {"Archived"}
 
-    active_files_orm: List[ImportFile] = (
+    active_files_orm: list[ImportFile] = (
         db.query(ImportFile)
         .filter(
             ImportFile.is_active == True,
@@ -66,8 +70,8 @@ def get_today_pulse_service(db: Session) -> TodayPulseResponse:
     )
 
     # 1. Alert 1: Demurrage free time expiring within <= 48 hours (2 days)
-    demurrage_alerts: List[DemurrageExpiringAlert] = []
-    policies_by_id: Dict[int, DemurragePolicy] = {
+    demurrage_alerts: list[DemurrageExpiringAlert] = []
+    policies_by_id: dict[int, DemurragePolicy] = {
         p.policy_id: p
         for p in db.query(DemurragePolicy).filter(DemurragePolicy.is_active == True).all()
     }
@@ -108,14 +112,14 @@ def get_today_pulse_service(db: Session) -> TodayPulseResponse:
 
     # 2. Alert 2: Cost Overrun >= 10% (using stored variance or real DB FX rate only)
     fx_rates = _latest_commercial_rates(db)
-    cost_overrun_alerts: List[CostOverrunAlert] = []
+    cost_overrun_alerts: list[CostOverrunAlert] = []
     for f in active_files_orm:
         actual_egp = float(f.actual_landed_cost_total_egp or 0.0)
         if actual_egp <= 0:
             continue
         est_raw = float(f.estimated_cost or 0.0)
         ccy = (f.estimated_cost_currency or "USD").upper()
-        rate: Optional[float] = fx_rates.get(ccy)
+        rate: float | None = fx_rates.get(ccy)
         est_egp = round(est_raw * rate, 2) if (est_raw > 0 and rate is not None) else 0.0
         stored_var_pct = float(f.actual_landed_cost_variance_pct or 0.0)
         if est_egp > 0:
@@ -135,7 +139,7 @@ def get_today_pulse_service(db: Session) -> TodayPulseResponse:
             )
 
     # 3. Alert 3: Missing / unreceived documents on unreleased active files
-    missing_doc_alerts: List[MissingDocAlert] = []
+    missing_doc_alerts: list[MissingDocAlert] = []
     unreleased_ids = [f.import_file_id for f in active_files_orm if not f.is_customs_released]
     if unreleased_ids:
         pending_docs = (

@@ -1,11 +1,11 @@
-from typing import List, Optional
+
 from pydantic import BaseModel, Field
 
 
 class DemurrageExpiringAlert(BaseModel):
     tracking_id: int
     tracking_code: str
-    import_file_id: Optional[int] = None
+    import_file_id: int | None = None
     import_file_code: str
     carrier_name: str
     bill_of_lading_no: str
@@ -28,7 +28,7 @@ class CostOverrunAlert(BaseModel):
 class MissingDocAlert(BaseModel):
     document_id: int
     document_code: str
-    import_file_id: Optional[int] = None
+    import_file_id: int | None = None
     import_file_code: str
     doc_name: str
     status: str
@@ -51,14 +51,14 @@ class PulseSummary(BaseModel):
 
 
 class PulseAlertsBundle(BaseModel):
-    demurrage_expiring_48h: List[DemurrageExpiringAlert] = Field(default_factory=list)
-    cost_overruns: List[CostOverrunAlert] = Field(default_factory=list)
-    blocking_missing_docs: List[MissingDocAlert] = Field(default_factory=list)
+    demurrage_expiring_48h: list[DemurrageExpiringAlert] = Field(default_factory=list)
+    cost_overruns: list[CostOverrunAlert] = Field(default_factory=list)
+    blocking_missing_docs: list[MissingDocAlert] = Field(default_factory=list)
 
 
 class TodayPulseResponse(BaseModel):
     date: str
     active_files_count: int
-    active_files: List[PulseActiveFileItem] = Field(default_factory=list)
+    active_files: list[PulseActiveFileItem] = Field(default_factory=list)
     alerts: PulseAlertsBundle
     summary: PulseSummary

@@ -381,17 +381,29 @@ class TestFileClosureModule(unittest.TestCase):
 
         schema = FileClosureCreate(
             import_file_id=self.import_file_id,
-            override_reason="Pending container EIR return & final docs",
+            override_reason="Pending container EIR return & original docs",
             expected_resolution_date=date(2026, 12, 1),
         )
-        record = close_import_file_service(self.db, schema, trusted=True)
+        record = close_import_file_service(self.db, schema, user="auditor_ahmed", trusted=True)
         self.assertEqual(record.status, "Closed With Pending Items")
         self.assertEqual(record.closure_level, "WITH_PENDING_ITEMS")
         self.assertIsNotNone(record.closed_at)
         self.assertTrue(len(record.pending_items or []) >= 1)
-        self.assertEqual(record.override_reason, "Pending container EIR return & final docs")
-        self.db.refresh(imp_file)
-        self.assertEqual(imp_file.status, "Closed With Pending Items")
+        self.assertEqual(record.overridden_by, "auditor_ahmed")
+        self.assertEqual(record.override_reason, "Pending container EIR return & original docs")
+        self.assertEqual(record.expected_resolution_date, date(2026, 12, 1))
+
+        # Simulate reload from DB after _enforce_terminal_state executed during official close
+        closure_id = record.closure_id
+        self.db.expire_all()
+        reloaded_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == self.import_file_id).first()
+        reloaded_closure = get_closure_service(self.db, closure_id)
+        self.assertEqual(reloaded_file.status, "Closed With Pending Items")
+        self.assertEqual(reloaded_closure.status, "Closed With Pending Items")
+        self.assertEqual(reloaded_closure.overridden_by, "auditor_ahmed")
+        self.assertEqual(reloaded_closure.override_reason, "Pending container EIR return & original docs")
+        self.assertEqual(reloaded_closure.expected_resolution_date, date(2026, 12, 1))
+        self.assertTrue(len(reloaded_closure.pending_items or []) >= 1)
 
 
 if __name__ == "__main__":

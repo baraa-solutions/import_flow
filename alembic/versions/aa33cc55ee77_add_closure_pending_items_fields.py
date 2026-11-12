@@ -7,17 +7,17 @@ Create Date: 2026-11-12 16:16:00.000000
 Adds Level-2 closure gate tracking fields:
 - file_closure_records: pending_items, override_reason, overridden_by, expected_resolution_date, closure_level
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = 'aa33cc55ee77'
-down_revision: Union[str, Sequence[str], None] = 'ff22bb33dd44'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = 'ff22bb33dd44'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

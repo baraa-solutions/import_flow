@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.auth.router import get_current_user
+
 from .schemas import TodayPulseResponse
 from .service import get_today_pulse_service
 

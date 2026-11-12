@@ -11,8 +11,6 @@ Verifies:
 - Router tags reflecting (9 Phases / 25 Steps)
 """
 
-import pytest
-
 from modules.lifecycle_board.lifecycle_kanban_service import (
     PHASES_DEFINITION,
     ORDERED_STEP_CODES,

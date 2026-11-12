@@ -366,9 +366,9 @@ class _CargoXCreateEnvelopeViewState extends ConsumerState<CargoXCreateEnvelopeV
         'bl_number': _blNumberCtrl.text.trim().isNotEmpty ? _blNumberCtrl.text.trim() : null,
         'notes': _notesCtrl.text.trim(),
         'documents': _attachedDocs,
-        'mode': 'MOCK',
-        'is_draft': isDraft,
-        'status': isDraft ? 'DRAFT' : null,
+        'mode': 'MANUAL',
+        'is_draft': true,
+        'status': 'DRAFT',
       };
 
       final created = await ref.read(cargoxEnvelopesProvider.notifier).createEnvelope(payload);
@@ -376,18 +376,20 @@ class _CargoXCreateEnvelopeViewState extends ConsumerState<CargoXCreateEnvelopeV
         final isAr = Localizations.localeOf(context).languageCode == 'ar';
         final message = isDraft
             ? (isAr
-                ? 'تم حفظ مسودة المظروف بنجاح (${created.envelopeCode})'
-                : 'Envelope draft saved successfully (${created.envelopeCode})')
-            : context.l10n.cargoxEnvelopeCreatedSuccess(created.envelopeCode);
+                ? 'تم حفظ مسودة المظروف محلياً (${created.envelopeCode}) — التكامل المباشر غير مفعّل'
+                : 'Envelope draft saved locally (${created.envelopeCode}) — direct integration is not enabled.')
+            : (isAr
+                ? 'التكامل المباشر غير مفعّل — أدخل البيانات يدوياً (تم حفظ السجل كمسودة محلية ${created.envelopeCode})'
+                : 'Direct integration is not enabled — enter data manually (saved locally as draft ${created.envelopeCode}).');
 
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(
             context,
             message,
-            severity: isDraft ? AppSeverity.info : AppSeverity.success,
+            severity: AppSeverity.warning,
           ),
         );
-        widget.onEnvelopeCreated(created, isDraft);
+        widget.onEnvelopeCreated(created, true);
       }
     } catch (e) {
       if (mounted) {

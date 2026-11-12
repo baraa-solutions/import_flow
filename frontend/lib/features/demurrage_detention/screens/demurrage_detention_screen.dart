@@ -37,17 +37,25 @@ class DemurrageDetentionScreen extends ConsumerStatefulWidget {
 class _DemurrageDetentionScreenState extends ConsumerState<DemurrageDetentionScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  late final Set<int> _visitedTabs;
 
   bool get _isAr => Localizations.localeOf(context).languageCode == 'ar';
 
   @override
   void initState() {
     super.initState();
+    final initialTab = widget.initialSubTab.clamp(0, 4);
+    _visitedTabs = {initialTab};
     _tabController = TabController(
       length: 5,
-      initialIndex: widget.initialSubTab.clamp(0, 4),
+      initialIndex: initialTab,
       vsync: this,
     );
+    _tabController.addListener(() {
+      if (_visitedTabs.add(_tabController.index) && mounted) {
+        setState(() {});
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!ref.read(demurrageProvider).isLoading) {
         if (widget.initialImportFileId != null) {
@@ -179,14 +187,18 @@ class _DemurrageDetentionScreenState extends ConsumerState<DemurrageDetentionScr
                     AdaptiveTabItem(
                       icon: Icons.inventory_2_outlined,
                       label: _isAr ? 'دورة حياة الحاويات' : 'Container Lifecycle',
-                      content: ContainerTrackingBoardScreen(
-                        shipmentId: widget.initialImportFileId,
-                      ),
+                      content: _visitedTabs.contains(3)
+                          ? ContainerTrackingBoardScreen(
+                              shipmentId: widget.initialImportFileId,
+                            )
+                          : const SizedBox.shrink(),
                     ),
                     AdaptiveTabItem(
                       icon: Icons.savings_outlined,
                       label: _isAr ? 'استرداد التأمينات' : 'Deposits Recovery',
-                      content: const DepositsRecoveryScreen(),
+                      content: _visitedTabs.contains(4)
+                          ? const DepositsRecoveryScreen()
+                          : const SizedBox.shrink(),
                     ),
                   ],
                 ),

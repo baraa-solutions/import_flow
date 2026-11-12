@@ -3,9 +3,9 @@ Sub-service for closure approval, state transition to CLOSED, archive registrati
 final comprehensive dossier generation, and closure records management.
 """
 from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 

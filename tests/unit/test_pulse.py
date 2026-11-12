@@ -1,6 +1,7 @@
 """Unit tests for the Today Operational Pulse endpoint and service."""
 
 from datetime import date, timedelta
+
 from fastapi.testclient import TestClient
 
 import main
