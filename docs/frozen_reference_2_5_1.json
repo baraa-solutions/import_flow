@@ -1,0 +1,419 @@
+{
+  "version": "2.5.1",
+  "phase_count": 6,
+  "step_count": 25,
+  "phases": [
+    {
+      "phase_id": 1,
+      "title_en": "1. Pre-Planning & Studies",
+      "title_ar": "المرحلة الأولى: التخطيط والدراسات المسبقة",
+      "color_hex": "#D97706",
+      "step_codes": [
+        "STEP_01",
+        "STEP_02",
+        "STEP_03"
+      ],
+      "step_names": {
+        "STEP_01": [
+          "Freight Studies",
+          "دراسات ومفاضلة نولون الشحن"
+        ],
+        "STEP_02": [
+          "Customs Studies",
+          "الدراسات والاستشارات الجمركية"
+        ],
+        "STEP_03": [
+          "Import Regulatory Requirements",
+          "متطلبات واشتراطات الاستيراد للشحنة"
+        ]
+      }
+    },
+    {
+      "phase_id": 2,
+      "title_en": "2. Shipment Initiation",
+      "title_ar": "المرحلة الثانية: بداية الشحنة",
+      "color_hex": "#3498DB",
+      "step_codes": [
+        "STEP_04",
+        "STEP_05"
+      ],
+      "step_names": {
+        "STEP_04": [
+          "Finance Approvals & Budget",
+          "اعتمادات الميزانية وسداد الموردين"
+        ],
+        "STEP_05": [
+          "ACID Operations",
+          "الرقم التعريفي المبدئي للشحنة ACID"
+        ]
+      }
+    },
+    {
+      "phase_id": 3,
+      "title_en": "3. Booking & Doc Prep",
+      "title_ar": "المرحلة الثالثة: حجز الشحن والتدقيق المستندي المبدئي",
+      "color_hex": "#16A085",
+      "step_codes": [
+        "STEP_06",
+        "STEP_07",
+        "STEP_08_PO",
+        "STEP_08_BL",
+        "STEP_08_MATCH",
+        "STEP_08_COO",
+        "STEP_08_COC",
+        "STEP_09"
+      ],
+      "step_names": {
+        "STEP_06": [
+          "Freight Booking",
+          "حجز النولون وتأكيد الخط الملاحي"
+        ],
+        "STEP_07": [
+          "Freight Allocations",
+          "تخصيص وتوزيع الحاويات والبضائع"
+        ],
+        "STEP_08_PO": [
+          "PO & Packing Reconciliation",
+          "مطابقة الفاتورة وقائمة التعبئة مع أمر الشراء"
+        ],
+        "STEP_08_BL": [
+          "Draft B/L Review & Approval",
+          "مراجعة واعتماد مسودة بوليصة الشحن"
+        ],
+        "STEP_08_MATCH": [
+          "Smart Invoice vs B/L Match",
+          "المطابقة الذكية بين الفاتورة والبوليصة"
+        ],
+        "STEP_08_COO": [
+          "Draft COO & EUR.1 Review",
+          "مسودة شهادة المنشأ و EUR.1"
+        ],
+        "STEP_08_COC": [
+          "Draft Inspection Review",
+          "شهادات الفحص والتفتيش والمطابقة"
+        ],
+        "STEP_09": [
+          "Docs Customs Approval",
+          "الاعتماد النهائي للمستندات الجمركية وتعديلات المورد"
+        ]
+      }
+    },
+    {
+      "phase_id": 4,
+      "title_en": "4. Digital & Banking",
+      "title_ar": "المرحلة الرابعة: التوثيق الرقمي والاعتماد البنكي",
+      "color_hex": "#C0392B",
+      "step_codes": [
+        "STEP_10",
+        "STEP_11",
+        "STEP_12"
+      ],
+      "step_names": {
+        "STEP_10": [
+          "CargoX Follow-up / Upload",
+          "رفع ومتابعة مستندات CargoX"
+        ],
+        "STEP_11": [
+          "Originals Collection",
+          "تحصيل واستلام أصول المستندات"
+        ],
+        "STEP_12": [
+          "Bank Form 4",
+          "استخراج واعتماد نموذج 4 البنكي"
+        ]
+      }
+    },
+    {
+      "phase_id": 5,
+      "title_en": "5. Port Operations & Clearance",
+      "title_ar": "المرحلة الخامسة: عمليات الميناء والتخليص الجمركي",
+      "color_hex": "#8E44AD",
+      "step_codes": [
+        "STEP_13",
+        "STEP_14",
+        "STEP_15",
+        "STEP_16",
+        "STEP_17",
+        "STEP_18"
+      ],
+      "step_names": {
+        "STEP_13": [
+          "Customs Declaration 46",
+          "قيد ومطابقة إقرار 46 ك.م"
+        ],
+        "STEP_14": [
+          "Clearance Follow-up",
+          "متابعة الكشف والتثمين"
+        ],
+        "STEP_15": [
+          "Drawing Samples / Shortage",
+          "سحب العينات / محاضر العجز"
+        ],
+        "STEP_16": [
+          "Cargo Discrepancy / Damage",
+          "محاضر المعاينة والأضرار"
+        ],
+        "STEP_17": [
+          "Final Customs Calculation",
+          "الحساب والسداد الجمركي النهائي"
+        ],
+        "STEP_18": [
+          "Demurrage & Detention",
+          "إدارة الغرامات وفترات السماح"
+        ]
+      }
+    },
+    {
+      "phase_id": 6,
+      "title_en": "6. Inbound & Final Closure",
+      "title_ar": "المرحلة السادسة: الاستلام المخزني والتسوية المالية",
+      "color_hex": "#27AE60",
+      "step_codes": [
+        "STEP_19",
+        "STEP_20",
+        "STEP_21"
+      ],
+      "step_names": {
+        "STEP_19": [
+          "Warehouse Receiving GRN",
+          "إذن الإضافة والاستلام المخزني"
+        ],
+        "STEP_20": [
+          "Landed Cost Settlement",
+          "تسوية التكلفة الاستيرادية الشاملة"
+        ],
+        "STEP_21": [
+          "Import File Final Closure",
+          "الإغلاق النهائي للملف الاستيرادي"
+        ]
+      }
+    }
+  ],
+  "ordered_step_codes": [
+    "STEP_01",
+    "STEP_02",
+    "STEP_03",
+    "STEP_04",
+    "STEP_05",
+    "STEP_06",
+    "STEP_07",
+    "STEP_08_PO",
+    "STEP_08_BL",
+    "STEP_08_MATCH",
+    "STEP_08_COO",
+    "STEP_08_COC",
+    "STEP_09",
+    "STEP_10",
+    "STEP_11",
+    "STEP_12",
+    "STEP_13",
+    "STEP_14",
+    "STEP_15",
+    "STEP_16",
+    "STEP_17",
+    "STEP_18",
+    "STEP_19",
+    "STEP_20",
+    "STEP_21"
+  ],
+  "step_name_map": {
+    "STEP_01": [
+      "Freight Studies",
+      "دراسات ومفاضلة نولون الشحن"
+    ],
+    "STEP_02": [
+      "Customs Studies",
+      "الدراسات والاستشارات الجمركية"
+    ],
+    "STEP_03": [
+      "Import Regulatory Requirements",
+      "متطلبات واشتراطات الاستيراد للشحنة"
+    ],
+    "STEP_04": [
+      "Finance Approvals & Budget",
+      "اعتمادات الميزانية وسداد الموردين"
+    ],
+    "STEP_05": [
+      "ACID Operations",
+      "الرقم التعريفي المبدئي للشحنة ACID"
+    ],
+    "STEP_06": [
+      "Freight Booking",
+      "حجز النولون وتأكيد الخط الملاحي"
+    ],
+    "STEP_07": [
+      "Freight Allocations",
+      "تخصيص وتوزيع الحاويات والبضائع"
+    ],
+    "STEP_08_PO": [
+      "PO & Packing Reconciliation",
+      "مطابقة الفاتورة وقائمة التعبئة مع أمر الشراء"
+    ],
+    "STEP_08_BL": [
+      "Draft B/L Review & Approval",
+      "مراجعة واعتماد مسودة بوليصة الشحن"
+    ],
+    "STEP_08_MATCH": [
+      "Smart Invoice vs B/L Match",
+      "المطابقة الذكية بين الفاتورة والبوليصة"
+    ],
+    "STEP_08_COO": [
+      "Draft COO & EUR.1 Review",
+      "مسودة شهادة المنشأ و EUR.1"
+    ],
+    "STEP_08_COC": [
+      "Draft Inspection Review",
+      "شهادات الفحص والتفتيش والمطابقة"
+    ],
+    "STEP_09": [
+      "Docs Customs Approval",
+      "الاعتماد النهائي للمستندات الجمركية وتعديلات المورد"
+    ],
+    "STEP_10": [
+      "CargoX Follow-up / Upload",
+      "رفع ومتابعة مستندات CargoX"
+    ],
+    "STEP_11": [
+      "Originals Collection",
+      "تحصيل واستلام أصول المستندات"
+    ],
+    "STEP_12": [
+      "Bank Form 4",
+      "استخراج واعتماد نموذج 4 البنكي"
+    ],
+    "STEP_13": [
+      "Customs Declaration 46",
+      "قيد ومطابقة إقرار 46 ك.م"
+    ],
+    "STEP_14": [
+      "Clearance Follow-up",
+      "متابعة الكشف والتثمين"
+    ],
+    "STEP_15": [
+      "Drawing Samples / Shortage",
+      "سحب العينات / محاضر العجز"
+    ],
+    "STEP_16": [
+      "Cargo Discrepancy / Damage",
+      "محاضر المعاينة والأضرار"
+    ],
+    "STEP_17": [
+      "Final Customs Calculation",
+      "الحساب والسداد الجمركي النهائي"
+    ],
+    "STEP_18": [
+      "Demurrage & Detention",
+      "إدارة الغرامات وفترات السماح"
+    ],
+    "STEP_19": [
+      "Warehouse Receiving GRN",
+      "إذن الإضافة والاستلام المخزني"
+    ],
+    "STEP_20": [
+      "Landed Cost Settlement",
+      "تسوية التكلفة الاستيرادية الشاملة"
+    ],
+    "STEP_21": [
+      "Import File Final Closure",
+      "الإغلاق النهائي للملف الاستيرادي"
+    ],
+    "STEP_08": [
+      "Draft Docs Review",
+      "مراجعة وتدقيق مسودات الشحن"
+    ]
+  },
+  "step_to_phase_map": {
+    "STEP_01": 1,
+    "STEP_02": 1,
+    "STEP_03": 1,
+    "STEP_04": 2,
+    "STEP_05": 2,
+    "STEP_06": 3,
+    "STEP_07": 3,
+    "STEP_08_PO": 3,
+    "STEP_08_BL": 3,
+    "STEP_08_MATCH": 3,
+    "STEP_08_COO": 3,
+    "STEP_08_COC": 3,
+    "STEP_09": 3,
+    "STEP_10": 4,
+    "STEP_11": 4,
+    "STEP_12": 4,
+    "STEP_13": 5,
+    "STEP_14": 5,
+    "STEP_15": 5,
+    "STEP_16": 5,
+    "STEP_17": 5,
+    "STEP_18": 5,
+    "STEP_19": 6,
+    "STEP_20": 6,
+    "STEP_21": 6,
+    "STEP_08": 3
+  },
+  "forbidden_phase_codes": [
+    "PHASE_7",
+    "PHASE_8",
+    "PHASE_9",
+    "PHASE_10"
+  ],
+  "forbidden_canonical_steps": [
+    "STEP_88",
+    "STEP_89",
+    "STEP_70",
+    "STEP_65",
+    "STEP_51",
+    "STEP_71",
+    "STEP_73",
+    "STEP_74",
+    "STEP_79",
+    "STEP_80",
+    "STEP_81",
+    "STEP_82",
+    "STEP_83",
+    "STEP_85",
+    "STEP_86",
+    "STEP_87"
+  ],
+  "sidebar_hubs": [
+    {
+      "title_en": "Master Data & Tables",
+      "title_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "title_en": "Shipment Planning",
+      "title_ar": "تخطيط الشحنة وأوامر الشراء"
+    },
+    {
+      "title_en": "1. Pre-Planning & Studies",
+      "title_ar": "المرحلة 1: التخطيط والدراسات المسبقة"
+    },
+    {
+      "title_en": "2. Shipment Initiation",
+      "title_ar": "المرحلة 2: بداية الشحنة والتسجيل المسبق"
+    },
+    {
+      "title_en": "3. Booking & Doc Prep",
+      "title_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "title_en": "4. Digital & Banking",
+      "title_ar": "المرحلة 4: التوثيق الرقمي والاعتماد البنكي"
+    },
+    {
+      "title_en": "5. Port & Clearance",
+      "title_ar": "المرحلة 5: الميناء والتخليص الجمركي"
+    },
+    {
+      "title_en": "6. Inbound & Closure",
+      "title_ar": "المرحلة 6: الاستلام المخزني والتسوية المالية"
+    },
+    {
+      "title_en": "Inquiries",
+      "title_ar": "استعلامات"
+    },
+    {
+      "title_en": "Dashboard & Reports",
+      "title_ar": "لوحة القيادة والتقارير والرقابة"
+    }
+  ]
+}
