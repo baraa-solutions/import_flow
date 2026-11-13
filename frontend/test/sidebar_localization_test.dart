@@ -39,7 +39,7 @@ void main() {
       await tester.pump();
 
       // Verify Arabic hub titles are displayed
-      expect(find.text('الجداول والبيانات الأساسية'), findsOneWidget);
+      expect(find.text('البيانات والجداول الأساسية'), findsOneWidget);
       expect(find.text('إدارة ملفات الشحن والتوريد'), findsOneWidget);
       expect(find.text('المرحلة 1: التخطيط ودراسة الشحن'), findsOneWidget);
 
@@ -84,7 +84,7 @@ void main() {
       expect(find.text('1. Pre-Shipment Planning & Studies'), findsOneWidget);
 
       // Verify no stacked Arabic subtitles exist
-      expect(find.text('الجداول والبيانات الأساسية'), findsNothing);
+      expect(find.text('البيانات والجداول الأساسية'), findsNothing);
       expect(find.text('إدارة ملفات الشحن والتوريد'), findsNothing);
       expect(find.text('المرحلة 1: التخطيط ودراسة الشحن'), findsNothing);
 

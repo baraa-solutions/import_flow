@@ -185,8 +185,8 @@ void main() {
       await tester.pump();
 
       // Expand Shipment Files: ملفات الشحنات الاستيرادية
-      await tester.ensureVisible(find.text('مركز إدارة الشحنات').first);
-      await tester.tap(find.text('مركز إدارة الشحنات').first);
+      await tester.ensureVisible(find.text('إدارة ملفات الشحن والتوريد').first);
+      await tester.tap(find.text('إدارة ملفات الشحن والتوريد').first);
       await tester.pumpAndSettle();
 
       // Shipment Files contains Import Files

@@ -38,8 +38,8 @@ void main() {
         'step_code': 'STEP_06',
         'phase_id': 3,
       };
-      expect(r('LC_TASK_NEXT_STEP', params, 'body', en), contains('in 3. Booking & Doc Prep.'));
-      expect(r('LC_TASK_NEXT_STEP', params, 'body', ar), contains('ضمن المرحلة الثالثة: حجز الشحن والتدقيق المستندي المبدئي.'));
+      expect(r('LC_TASK_NEXT_STEP', params, 'body', en), contains('in 3. Pre-Shipment Registration.'));
+      expect(r('LC_TASK_NEXT_STEP', params, 'body', ar), contains('ضمن المرحلة الثالثة: التسجيل المسبق والتصاريح.'));
       expect(r('LC_TASK_NEXT_STEP', params, 'title', ar), '[IMP-2026-0001] — تأكيد الحجز الملاحي');
     });
 
@@ -103,9 +103,9 @@ void main() {
     });
 
     test('phase_id uses the backend phase titles, unknown ids are shown as sent', () {
-      expect(r('NA_RESUME_OPERATIONS', {'phase_id': 5}, 'action', en), 'Resume operations at 5. Port Operations & Clearance');
-      expect(r('NA_RESUME_OPERATIONS', {'phase_id': '6'}, 'action', ar), 'استئناف العمل عند المرحلة السادسة: الاستلام المخزني والتسوية المالية');
-      expect(r('NA_RESUME_OPERATIONS', {'phase_id': 9}, 'action', en), 'Resume operations at 9');
+      expect(r('NA_RESUME_OPERATIONS', {'phase_id': 5}, 'action', en), 'Resume operations at 5. Active Tracking & Field Operations');
+      expect(r('NA_RESUME_OPERATIONS', {'phase_id': '6'}, 'action', ar), 'استئناف العمل عند المرحلة السادسة: مراجعة وتدقيق المستندات الواردة');
+      expect(r('NA_RESUME_OPERATIONS', {'phase_id': 99}, 'action', en), 'Resume operations at 99');
     });
 
     test('comma-separated enum lists and the new enum types', () {
@@ -139,7 +139,7 @@ void main() {
 
     test('an empty string param is valid (optional suffix)', () {
       final p = {'import_file_code': 'IMP-2026-0001', 'notes': '', 'phase_id': 2, 'reason_enum_hold_reason': 'OTHER'};
-      expect(r('LC_FILE_ON_HOLD_CODED_WITH_NOTES', p, 'note', en), 'Shipment put on hold at [2. Shipment Initiation]: Other | ');
+      expect(r('LC_FILE_ON_HOLD_CODED_WITH_NOTES', p, 'note', en), 'Shipment put on hold at [2. Commercial & Budget Lock]: Other | ');
     });
   });
 
@@ -236,8 +236,8 @@ void main() {
       expect(f.currentStageCode, 'PHASE_3');
       expect(f.holdReasonCode, 'OTHER');
       expect(f.displayStepKey, 'STEP_06');
-      expect(f.codedStageLabel(en), '3. Booking & Doc Prep');
-      expect(f.codedStageLabel(ar), 'المرحلة الثالثة: حجز الشحن والتدقيق المستندي المبدئي');
+      expect(f.codedStageLabel(en), '3. Pre-Shipment Registration');
+      expect(f.codedStageLabel(ar), 'المرحلة الثالثة: التسجيل المسبق والتصاريح');
       expect(f.displayNextAction(ar), 'متابعة وتنفيذ تأكيد الحجز الملاحي');
 
       final legacy = ImportFileModel.fromJson({
@@ -275,8 +275,8 @@ void main() {
       expect(ImportFileModel.fromJson(json('NEW_STAGE', stage: 'Stored stage')).codedStageLabel(en), 'Stored stage');
       expect(ImportFileModel.fromJson(json('NEW_STAGE', stage: '')).codedStageLabel(en), 'NEW_STAGE');
       // PHASE_n uses the phase title; a string phase id is accepted.
-      expect(ImportFileModel.fromJson(json('PHASE_5', phaseId: '5')).codedStageLabel(en), '5. Port Operations & Clearance');
-      expect(ImportFileModel.fromJson(json('PHASE_6', phaseId: null)).codedStageLabel(en), '6. Inbound & Final Closure');
+      expect(ImportFileModel.fromJson(json('PHASE_5', phaseId: '5')).codedStageLabel(en), '5. Active Tracking & Field Operations');
+      expect(ImportFileModel.fromJson(json('PHASE_6', phaseId: null)).codedStageLabel(en), '6. Document Review Hub');
       expect(ImportFileModel.fromJson(json(null, phaseId: ' 2 ')).currentPhaseId, 2);
     });
 

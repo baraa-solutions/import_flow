@@ -64,8 +64,8 @@ void main() {
       expect(row1.companyName, 'Al-Amal Trading Co');
       expect(row1.supplierName, 'Shenzhen Tech Ltd');
       expect(row1.priority, lAr.priorityHigh);
-      // Coded rows: phase title from the backend 6-phase catalog (SystemMessageRenderer.phaseTitle).
-      expect(row1.currentPhase, 'المرحلة الخامسة: عمليات الميناء والتخليص الجمركي');
+      // Coded rows: phase title from the backend 9-phase catalog (SystemMessageRenderer.phaseTitle).
+      expect(row1.currentPhase, 'المرحلة الخامسة: التتبع الميداني والعمليات الحية');
       expect(row1.operationalStep, 'سداد الضرائب والرسوم الجمركية');
       expect(row1.brokerName, 'Al-Ameen Customs Office');
       expect(row1.poNumber, 'PO-99123');
@@ -92,7 +92,7 @@ void main() {
       expect(row1.shipmentName, 'CUST-8899');
       expect(row1.shipmentTitle, 'CUST-8899 (IMP-2026-0101)');
       expect(row1.priority, 'High');
-      expect(row1.currentPhase, '5. Port Operations & Clearance');
+      expect(row1.currentPhase, '5. Active Tracking & Field Operations');
       expect(row1.operationalStep, 'Duty Payment');
       expect(row1.nextAction, 'Customs valuation, inspection & sampling');
       expect(row1.status, 'Open');

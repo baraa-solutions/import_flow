@@ -137,7 +137,7 @@ void main() {
 
     test('backend keyword aggregation still matches expense category codes', () {
       // modules/customs_clearance/service.py sums by lower-case keywords.
-      bool has(String code, List<String> keys) => keys.any(code.toLowerCase().contains);
+      bool has(String code, List<String> keys) => keys.any((k) => code.toLowerCase().split('_').contains(k));
       const clearance = ['broker', 'أتعاب', 'تخليص', 'clearance'];
       const port = ['port', 'نولون', 'wharfage', 'storage', 'أرضيات', 'موانئ'];
       const handling = ['handling', 'stevedoring', 'عتالة', 'تفريغ', 'حمالة'];
