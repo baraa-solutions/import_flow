@@ -140,7 +140,7 @@ const List<Widget> kHomeScreenRegistry = [
   SwiftReconciliationScreen(),
   ImportFileComprehensiveReportScreen(),
 
-  // 48: Native 9-Phase Lifecycle Operations Board
+  // 48: Native 6-Phase Lifecycle Operations Board
   LifecycleBoardScreen(),
 
   // 49: Freight Quotations Comparison & Fast Awarding (Operational Workspace)
