@@ -4740,14 +4740,11 @@
     ]
   },
   "_phases": {
-    "1": "1. Pre-Shipment Planning & Studies",
-    "2": "2. Commercial & Budget Lock",
-    "3": "3. Pre-Shipment Registration",
-    "4": "4. Freight Booking",
-    "5": "5. Active Tracking & Field Operations",
-    "6": "6. Document Review Hub",
-    "7": "7. Digital & Banking Finalization",
-    "8": "8. Port Operations & Customs Clearance",
-    "9": "9. Inbound Logistics & File Closure"
+    "1": "1. Pre-Planning & Studies",
+    "2": "2. Shipment Initiation",
+    "3": "3. Booking & Doc Prep",
+    "4": "4. Digital & Banking",
+    "5": "5. Port Operations & Clearance",
+    "6": "6. Inbound & Final Closure"
   }
 }

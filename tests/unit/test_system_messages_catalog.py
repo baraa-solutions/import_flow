@@ -80,7 +80,7 @@ def test_phases_metadata_matches_the_lifecycle_catalog():
 
     assert sm.build_contract()["_phases"] == {str(p["phase_id"]): p["title_en"] for p in PHASES_DEFINITION}
     assert sm.render_en("NA_RESUME_OPERATIONS", {"phase_id": 5}, "action") == (
-        "Resume operations at 5. Active Tracking & Field Operations"
+        "Resume operations at 5. Port Operations & Clearance"
     )
     assert sm.render_en("NA_RESUME_OPERATIONS", {"phase_id": 99}, "action") == "Resume operations at 99"
 
