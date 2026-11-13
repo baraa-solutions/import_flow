@@ -12,7 +12,7 @@ import '../providers/live_polling_provider.dart';
 import '../widgets/live_radar_view.dart';
 
 /// Coordinator screen for the Import Lifecycle Operations Board and Live Logistics Radar.
-/// Screen 48: "Shipment Lifecycle Operations Board (9 Phases / 37 Steps)"
+/// Screen 48: "Shipment Lifecycle Operations Board (6 Phases / 25 Steps)"
 class LifecycleBoardScreen extends ConsumerStatefulWidget {
   const LifecycleBoardScreen({super.key});
 
@@ -21,7 +21,7 @@ class LifecycleBoardScreen extends ConsumerStatefulWidget {
 }
 
 class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
-  int _viewModeIndex = 0; // 0: 9-Phase Kanban Board, 1: Live Logistics Tracking Radar
+  int _viewModeIndex = 0; // 0: 6-Phase Kanban Board, 1: Live Logistics Tracking Radar
 
   @override
   void initState() {
@@ -101,8 +101,8 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
         iconColor: AppTheme.cobalt,
         title: _viewModeIndex == 0
             ? (isArabic
-                ? 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (9 مراحل و 38 خطوة)'
-                : 'Shipment Lifecycle Operations Board (9 Phases & 38 Steps)')
+                ? 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (6 مراحل و 25 خطوة)'
+                : 'Shipment Lifecycle Operations Board (6 Phases & 25 Steps)')
             : l10n.viewModeLiveRadar,
         elevation: 2,
         actions: [
@@ -120,8 +120,8 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
                 _buildViewModeTab(
                   index: 0,
                   label: isArabic
-                      ? 'لوحة مراحل العمليات (9 مراحل)'
-                      : 'Operations Lifecycle Board (9 Phases)',
+                      ? 'لوحة مراحل العمليات (6 مراحل)'
+                      : 'Operations Lifecycle Board (6 Phases)',
                   icon: Icons.view_kanban_outlined,
                 ),
                 _buildViewModeTab(

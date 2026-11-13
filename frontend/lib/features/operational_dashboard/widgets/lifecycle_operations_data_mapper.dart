@@ -47,7 +47,7 @@ class LifecycleOperationsDataMapper {
 
     final readyToCloseCount = activeFiles.where((f) =>
         f.currentStage.contains('STEP_21') ||
-        f.currentStage.contains('Phase 9') ||
+        f.currentStage.contains('Phase 6') ||
         f.currentModule.contains('closure')).length;
 
     return ExecutiveKpiData(
@@ -64,8 +64,8 @@ class LifecycleOperationsDataMapper {
       acidExpiringSubtitle: 'خلال \u200E14\u200E يوماً',
       acidExpiringSubtitleEn: 'Within 14 Days',
       waitingStatement46Count: statement46Count,
-      waitingStatement46Subtitle: 'المرحلة \u200E8\u200E',
-      waitingStatement46SubtitleEn: 'Phase 8 Customs',
+      waitingStatement46Subtitle: 'المرحلة \u200E5\u200E',
+      waitingStatement46SubtitleEn: 'Phase 5 Customs',
       openClaimsCount: openClaimsCount,
       openClaimsSubtitle: 'عجز / تلف',
       openClaimsSubtitleEn: 'Shortage / Damage',
@@ -128,7 +128,7 @@ class LifecycleOperationsDataMapper {
     final onHoldCount = activeFiles.where((f) => f.status == 'On Hold' || f.pausedAtStage != null).length;
     final readyToCloseCount = activeFiles.where((f) =>
         f.currentStage.contains('STEP_21') ||
-        f.currentStage.contains('Phase 9') ||
+        f.currentStage.contains('Phase 6') ||
         f.currentModule.contains('closure')).length;
 
     return [

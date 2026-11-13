@@ -11,7 +11,7 @@ import 'cockpit_scope_selector_bar.dart';
 
 export 'cockpit_phase_node_card.dart';
 
-/// Interactive 9-Phase (37 Steps) GPS Ribbon for the Operational Dashboard.
+/// Interactive 6-Phase (25 Steps) GPS Ribbon for the Operational Dashboard.
 class CockpitLifecycleGpsRibbon extends ConsumerWidget {
   const CockpitLifecycleGpsRibbon({super.key});
 
@@ -48,8 +48,8 @@ class CockpitLifecycleGpsRibbon extends ConsumerWidget {
                 Flexible(
                   child: Text(
                     isArabic
-                        ? 'مسار دورة حياة الشحنة (9 مراحل و 37 خطوة)'
-                        : 'Shipment Lifecycle Pipeline (9 Phases & 37 Steps)',
+                        ? 'مسار دورة حياة الشحنة (6 مراحل و 25 خطوة)'
+                        : 'Shipment Lifecycle Pipeline (6 Phases & 25 Steps)',
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,

@@ -100,7 +100,7 @@ class _LifecyclePipelineTrackState extends State<LifecyclePipelineTrack> {
               ),
               const SizedBox(width: 8),
               Text(
-                isArabic ? 'مسار الشحنات عبر المراحل التسع' : 'Shipment Pipeline Across 9 Phases',
+                isArabic ? 'مسار الشحنات عبر المراحل الست' : 'Shipment Pipeline Across 6 Phases',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,

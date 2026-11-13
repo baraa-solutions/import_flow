@@ -13,12 +13,12 @@ import 'split_pane/split_pane.dart';
 import 'stage_execution_section.dart';
 
 /// Full operational dashboard view faithfully implementing:
-/// "داشبورد عمليات الاستيراد \u200F(9 مراحل و 37 خطوة)\u200F"
+/// "داشبورد عمليات الاستيراد \u200F(6 مراحل و 25 خطوة)\u200F"
 ///
 /// Features 4 balanced zones:
 /// - Zone 1: [DashboardTopControlBar]
 /// - Zone 2: [ExecutiveKpiStrip7]
-/// - Zone 3: [LifecyclePipelineTrack] (Interactive 9 phases [37 steps] + Column 10 exceptions)
+/// - Zone 3: [LifecyclePipelineTrack] (Interactive 6 phases [25 steps] + Column 7 exceptions)
 /// - Zone 4: Dual-mode interactive execution area:
 ///     1. Stage Shipments Execution Table with full operational data, timeline dossier, step advance dialog, & export tools.
 ///     2. Focused Shipment Cockpit & Urgent Actions Queue.
@@ -130,7 +130,7 @@ class _LifecycleOperationsDashboardViewState
               ),
               const SizedBox(height: 12),
 
-              // ── Zone 3: Balanced 9-Phase Pipeline Track (37 Steps + Column 10) ──
+              // ── Zone 3: Balanced 6-Phase Pipeline Track (25 Steps + Column 7) ──
               LifecyclePipelineTrack(
                 phases: dynamicPhases,
                 exceptions: dynamicExceptions,

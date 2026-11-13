@@ -5,7 +5,7 @@ import '../../../import_files/models/import_file_model.dart';
 import '../../providers/operational_dashboard_provider.dart';
 import 'cockpit_scope_selector_bar.dart';
 
-/// Phase descriptor for the canonical 9-phase operational lifecycle flowchart.
+/// Phase descriptor for the canonical 6-phase operational lifecycle flowchart.
 class CockpitPhaseItem {
   final int id;
   final String code;
@@ -26,81 +26,59 @@ class CockpitPhaseItem {
   String localizedTitle(bool isArabic) => isArabic ? titleAr : titleEn;
 }
 
-/// Canonical 9 operational phases matching the 37 Egyptian import lifecycle steps.
-const List<CockpitPhaseItem> kCanonical9Phases = [
+/// Canonical 6 operational phases matching the 25 Egyptian import lifecycle steps.
+const List<CockpitPhaseItem> kCanonical6Phases = [
   CockpitPhaseItem(
     id: 1,
     code: 'P1',
-    titleAr: 'التخطيط ودراسة الشحن',
-    titleEn: 'Planning & Freight',
-    stepCount: 4,
+    titleAr: 'التخطيط والدراسات المسبقة',
+    titleEn: '1. Pre-Planning & Studies',
+    stepCount: 3,
     icon: Icons.analytics_outlined,
   ),
   CockpitPhaseItem(
     id: 2,
     code: 'P2',
-    titleAr: 'الاعتماد والتعاقد المالي',
-    titleEn: 'Finance & Contracts',
-    stepCount: 4,
-    icon: Icons.account_balance_wallet_outlined,
+    titleAr: 'بداية الشحنة والتسجيل المسبق',
+    titleEn: '2. Shipment Initiation',
+    stepCount: 2,
+    icon: Icons.app_registration_outlined,
   ),
   CockpitPhaseItem(
     id: 3,
     code: 'P3',
-    titleAr: 'التسجيل المسبق والتصاريح',
-    titleEn: 'Pre-Registration & CargoX',
-    stepCount: 4,
-    icon: Icons.description_outlined,
+    titleAr: 'حجز الشحن والتدقيق المستندي المبدئي',
+    titleEn: '3. Booking & Doc Prep',
+    stepCount: 8,
+    icon: Icons.assignment_turned_in_outlined,
   ),
   CockpitPhaseItem(
     id: 4,
     code: 'P4',
-    titleAr: 'حجز الشحن والخط الملاحي',
-    titleEn: 'Carrier Booking & Freight',
-    stepCount: 4,
-    icon: Icons.directions_boat_outlined,
+    titleAr: 'التوثيق الرقمي والاعتماد البنكي',
+    titleEn: '4. Digital & Banking',
+    stepCount: 3,
+    icon: Icons.verified_user_outlined,
   ),
   CockpitPhaseItem(
     id: 5,
     code: 'P5',
-    titleAr: 'التتبع والإبحار المباشر',
-    titleEn: 'Ocean Tracking & Telemetry',
-    stepCount: 4,
-    icon: Icons.sailing_outlined,
+    titleAr: 'الميناء والتخليص الجمركي',
+    titleEn: '5. Port & Clearance',
+    stepCount: 6,
+    icon: Icons.anchor_outlined,
   ),
   CockpitPhaseItem(
     id: 6,
     code: 'P6',
-    titleAr: 'مراجعة وتدقيق المستندات',
-    titleEn: 'Incoming Document Audit',
-    stepCount: 4,
-    icon: Icons.assignment_outlined,
-  ),
-  CockpitPhaseItem(
-    id: 7,
-    code: 'P7',
-    titleAr: 'التوثيق والاعتماد البنكي',
-    titleEn: 'Bank Endorsement & Form 4',
-    stepCount: 4,
-    icon: Icons.verified_user_outlined,
-  ),
-  CockpitPhaseItem(
-    id: 8,
-    code: 'P8',
-    titleAr: 'العمليات والتخليص الجمركي',
-    titleEn: 'Port Operations & Customs 46',
-    stepCount: 5,
-    icon: Icons.security_outlined,
-  ),
-  CockpitPhaseItem(
-    id: 9,
-    code: 'P9',
-    titleAr: 'النقل الداخلي وإغلاق الملف',
-    titleEn: 'Inland Logistics & Closure',
-    stepCount: 4,
-    icon: Icons.warehouse_outlined,
+    titleAr: 'الاستلام المخزني والتسوية المالية',
+    titleEn: '6. Inbound & Closure',
+    stepCount: 3,
+    icon: Icons.inventory_outlined,
   ),
 ];
+
+const List<CockpitPhaseItem> kCanonical9Phases = kCanonical6Phases;
 
 /// Dedicated modular component rendering a single phase node in the GPS ribbon.
 class CockpitPhaseNodeCard extends StatelessWidget {
@@ -321,7 +299,7 @@ class CockpitPhaseNodeCard extends StatelessWidget {
   }
 
   String? _getPhaseWarning(ImportFileModel shipment, int phaseId) {
-    if (phaseId == 3) {
+    if (phaseId == 2) {
       if (shipment.acidExpiryDate != null) {
         final expiry = DateTime.tryParse(shipment.acidExpiryDate!);
         if (expiry != null && expiry.difference(DateTime.now()).inDays <= 14) {
@@ -333,7 +311,7 @@ class CockpitPhaseNodeCard extends StatelessWidget {
         return isArabic ? 'مطلوب استخراج ACID' : 'ACID Required';
       }
     }
-    if (phaseId == 5 || phaseId == 7 || phaseId == 8) {
+    if (phaseId == 5) {
       if (shipment.targetFreeDays != null && shipment.targetFreeDays! <= 3) {
         return isArabic ? 'تحذير فترة السماح' : 'Free Days Warning';
       }

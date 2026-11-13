@@ -22,7 +22,7 @@ Widget _buildBilingualTestable({required Widget child, required Locale locale}) 
 }
 
 void main() {
-  group('Lifecycle Pipeline 9 Phases & 37 Steps Localization Tests', () {
+  group('Lifecycle Pipeline 6 Phases & 25 Steps Localization Tests', () {
     testWidgets('LifecyclePipelineTrack renders pure English in English locale', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1400, 900));
 
@@ -35,30 +35,29 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Header bar in English
-      expect(find.text('Shipment Pipeline Across 9 Phases'), findsOneWidget);
+      expect(find.text('Shipment Pipeline Across 6 Phases'), findsOneWidget);
       expect(find.text('Normal'), findsOneWidget);
       expect(find.text('Approaching'), findsOneWidget);
       expect(find.text('Delayed / Exceeded'), findsOneWidget);
-      expect(find.text('Show All Steps (37)'), findsOneWidget);
+      expect(find.text('Show All Steps (25)'), findsOneWidget);
 
       // 2. Phase 1 Title & Badge in English
-      expect(find.text('Phase 1: Planning & Studies'), findsOneWidget);
+      expect(find.text('1. Pre-Planning & Studies'), findsOneWidget);
       expect(find.text('\u200E0\u200E Files'), findsWidgets);
 
       // 3. Inactive footer pill in English before expansion
-      expect(find.text('+ \u200E4\u200E Empty Steps'), findsWidgets);
+      expect(find.text('+ \u200E3\u200E Empty Steps'), findsWidgets);
 
-      // 4. Click 'Show All Steps (37)' to expand all 37 steps
-      await tester.tap(find.text('Show All Steps (37)'));
+      // 4. Click 'Show All Steps (25)' to expand all 25 steps
+      await tester.tap(find.text('Show All Steps (25)'));
       await tester.pumpAndSettle();
 
       // 5. Phase 1 Steps in English
-      expect(find.text('Freight Studies & Timeline'), findsOneWidget);
-      expect(find.text('Customs Consultation'), findsOneWidget);
-      expect(find.text('Import Requirements'), findsOneWidget);
-      expect(find.text('Cargo Insurance & Preliminary Docs'), findsOneWidget);
+      expect(find.text('Freight Studies'), findsOneWidget);
+      expect(find.text('Customs Studies'), findsOneWidget);
+      expect(find.text('Import Regulatory Requirements'), findsOneWidget);
 
-      // 6. Column 10 Exceptions in English
+      // 6. Out-of-Track Exceptions in English
       expect(find.text('Out-of-Track Exceptions'), findsOneWidget);
       expect(find.text('Demurrage Exceeded'), findsOneWidget);
       expect(find.text('ACID Expired or Missing'), findsOneWidget);
@@ -67,8 +66,8 @@ void main() {
       expect(find.text('Pending Gate Closure'), findsOneWidget);
 
       // 7. Ensure no Arabic text leaked in the header or titles
-      expect(find.text('مسار الشحنات عبر المراحل التسع'), findsNothing);
-      expect(find.text('المرحلة 1: التخطيط ودراسة الشحن'), findsNothing);
+      expect(find.text('مسار الشحنات عبر المراحل الست'), findsNothing);
+      expect(find.text('المرحلة 1: التخطيط والدراسات المسبقة'), findsNothing);
       expect(find.text('استثناءات خارج المسار'), findsNothing);
     });
 
@@ -84,30 +83,29 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Header bar in Arabic
-      expect(find.text('مسار الشحنات عبر المراحل التسع'), findsOneWidget);
+      expect(find.text('مسار الشحنات عبر المراحل الست'), findsOneWidget);
       expect(find.text('طبيعي'), findsOneWidget);
       expect(find.text('يقترب الموعد'), findsOneWidget);
       expect(find.text('متأخر / متجاوز الحد'), findsOneWidget);
-      expect(find.text('عرض كل الخطوات (37)'), findsOneWidget);
+      expect(find.text('عرض كل الخطوات (25)'), findsOneWidget);
 
       // 2. Phase 1 Title & Badge in Arabic
-      expect(find.text('المرحلة 1: التخطيط ودراسة الشحن'), findsOneWidget);
+      expect(find.text('المرحلة 1: التخطيط والدراسات المسبقة'), findsOneWidget);
       expect(find.text('\u200E0\u200E ملف'), findsWidgets);
 
       // 3. Inactive footer pill in Arabic before expansion
-      expect(find.text('+ \u200E4\u200E خطوات بلا ملفات'), findsWidgets);
+      expect(find.text('+ \u200E3\u200E خطوات بلا ملفات'), findsWidgets);
 
-      // 4. Click 'عرض كل الخطوات (37)' to expand all 37 steps
-      await tester.tap(find.text('عرض كل الخطوات (37)'));
+      // 4. Click 'عرض كل الخطوات (25)' to expand all 25 steps
+      await tester.tap(find.text('عرض كل الخطوات (25)'));
       await tester.pumpAndSettle();
 
       // 5. Phase 1 Steps in Arabic
-      expect(find.text('دراسة النولون والجدول الزمني'), findsOneWidget);
-      expect(find.text('الاستشارات الجمركية'), findsOneWidget);
-      expect(find.text('اشتراطات الاستيراد'), findsOneWidget);
-      expect(find.text('تأمين البضائع والوثائق المبدئية'), findsOneWidget);
+      expect(find.text('دراسات ومفاضلة نولون الشحن'), findsOneWidget);
+      expect(find.text('الدراسات والاستشارات الجمركية'), findsOneWidget);
+      expect(find.text('متطلبات واشتراطات الاستيراد للشحنة'), findsOneWidget);
 
-      // 6. Column 10 Exceptions in Arabic
+      // 6. Out-of-Track Exceptions in Arabic
       expect(find.text('استثناءات خارج المسار'), findsOneWidget);
       expect(find.text('أرضيات تجاوزت الحد'), findsOneWidget);
       expect(find.text('ACID منتهٍ أو غائب'), findsOneWidget);
@@ -116,8 +114,8 @@ void main() {
       expect(find.text('بوابة إغلاق مفتوحة'), findsOneWidget);
 
       // 7. Ensure no English text leaked in the header or titles
-      expect(find.text('Shipment Pipeline Across 9 Phases'), findsNothing);
-      expect(find.text('Phase 1: Planning & Studies'), findsNothing);
+      expect(find.text('Shipment Pipeline Across 6 Phases'), findsNothing);
+      expect(find.text('1. Pre-Planning & Studies'), findsNothing);
       expect(find.text('Out-of-Track Exceptions'), findsNothing);
     });
 

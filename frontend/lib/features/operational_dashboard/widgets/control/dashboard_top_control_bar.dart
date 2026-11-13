@@ -6,7 +6,7 @@ import 'control_bar_models.dart';
 /// Zone 1: Executive Top Control Bar matching the operational dashboard blueprint.
 ///
 /// Features:
-/// - Right: Title "داشبورد عمليات الاستيراد" with badge "(9 مراحل و 37 خطوة)".
+/// - Right: Title "داشبورد عمليات الاستيراد" with badge "(6 مراحل و 25 خطوة)".
 /// - Middle-Right: Scope selector dropdown using canonical [SearchableDropdownField].
 /// - Middle-Left: B/L Search bar using canonical [CustomTextField].
 /// - Reset Button: Canonical [AppButton] (outline variant).
@@ -107,7 +107,7 @@ class _DashboardTopControlBarState extends State<DashboardTopControlBar> {
     final bottomBorderColor = isDark ? AppTheme.darkBorder : AppTheme.border;
 
     final resolvedTitle = widget.title ?? (isArabic ? 'داشبورد عمليات الاستيراد' : 'Import Operations Dashboard');
-    final resolvedSubtitle = widget.subtitle ?? (isArabic ? '(9 مراحل و 37 خطوة)' : '(9 Phases & 37 Steps)');
+    final resolvedSubtitle = widget.subtitle ?? (isArabic ? '(6 مراحل و 25 خطوة)' : '(6 Phases & 25 Steps)');
 
     return SelectionArea(
       child: Container(

@@ -59,29 +59,23 @@ void main() {
       expect(find.byType(AppButton), findsWidgets);
     });
 
-    testWidgets('CockpitLifecycleGpsRibbon renders 9 canonical lifecycle phases', (tester) async {
+    testWidgets('CockpitLifecycleGpsRibbon renders 6 canonical lifecycle phases', (tester) async {
       await tester.pumpWidget(_buildTestable(const CockpitLifecycleGpsRibbon()));
       await tester.pumpAndSettle();
 
-      expect(find.text('مسار دورة حياة الشحنة (9 مراحل و 37 خطوة)'), findsOneWidget);
+      expect(find.text('مسار دورة حياة الشحنة (6 مراحل و 25 خطوة)'), findsOneWidget);
       expect(find.text('P1'), findsOneWidget);
-      expect(find.textContaining('التخطيط ودراسة الشحن'), findsOneWidget);
+      expect(find.textContaining('التخطيط والدراسات المسبقة'), findsOneWidget);
       expect(find.text('P2'), findsOneWidget);
-      expect(find.textContaining('الاعتماد والتعاقد المالي'), findsOneWidget);
+      expect(find.textContaining('بداية الشحنة والتسجيل المسبق'), findsOneWidget);
       expect(find.text('P3'), findsOneWidget);
-      expect(find.textContaining('التسجيل المسبق والتصاريح'), findsOneWidget);
+      expect(find.textContaining('حجز الشحن والتدقيق المستندي'), findsOneWidget);
       expect(find.text('P4'), findsOneWidget);
-      expect(find.textContaining('حجز الشحن والخط الملاحي'), findsOneWidget);
+      expect(find.textContaining('التوثيق الرقمي والاعتماد البنكي'), findsOneWidget);
       expect(find.text('P5'), findsOneWidget);
-      expect(find.textContaining('التتبع والإبحار المباشر'), findsOneWidget);
+      expect(find.textContaining('الميناء والتخليص الجمركي'), findsOneWidget);
       expect(find.text('P6'), findsOneWidget);
-      expect(find.textContaining('مراجعة وتدقيق المستندات'), findsOneWidget);
-      expect(find.text('P7'), findsOneWidget);
-      expect(find.textContaining('التوثيق والاعتماد البنكي'), findsOneWidget);
-      expect(find.text('P8'), findsOneWidget);
-      expect(find.textContaining('العمليات والتخليص الجمركي'), findsOneWidget);
-      expect(find.text('P9'), findsOneWidget);
-      expect(find.textContaining('النقل الداخلي وإغلاق الملف'), findsOneWidget);
+      expect(find.textContaining('الاستلام المخزني والتسوية المالية'), findsOneWidget);
     });
 
     testWidgets('CockpitLifecycleGpsRibbon in focused shipment mode highlights completed, active and upcoming phases', (tester) async {
