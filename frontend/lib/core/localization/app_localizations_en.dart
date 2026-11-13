@@ -251,11 +251,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get createNewLocation => 'Add Ports & Locations';
   @override String get createNewCurrency => 'Add New Currency';
   @override String get createNewExchangeRate => 'Update Exchange Rate';
-  @override String get interactiveOperationsBoardTitle => 'Interactive 9-Phase Operations Board';
-  @override String get interactiveOperationsBoardDesc => 'Comprehensive visual board (9 Major Phases — 25 Operational Steps) for end-to-end shipment lifecycle monitoring.';
+  @override String get interactiveOperationsBoardTitle => 'Interactive 6-Phase Operations Board';
+  @override String get interactiveOperationsBoardDesc => 'Comprehensive visual board (6 Major Phases — 25 Operational Steps) supporting live multi-phase tracking and instant shipment movement.';
   @override String get openInteractiveBoard => 'Open Interactive Board';
   @override String get lifecycleBoardSummaryTitle => 'Shipment Operations Lifecycle Summary (25 Steps)';
-  @override String get lifecycleBoardSummaryDesc => 'Visual tracking across 9 major phases and 25 operational milestones.';
+  @override String get lifecycleBoardSummaryDesc => 'Live tracking of shipment files across 6 major phases and 25 detailed operational steps.';
   @override String get fullOperationsBoardButton => 'Full Operations Board (25 Steps) ↗️';
   @override String get shipmentCountUnit => 'Shipments';
   @override String get tasksCountUnit => 'Tasks';
@@ -5187,11 +5187,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get rowHistoryCopySummarySuccess => 'Change summary copied to clipboard';
 
   // ── Screen 48: Lifecycle Kanban Board ───────────────────────────────────────
-  @override String get lifecycleBoardTitle => 'Shipment Lifecycle Operations Board (9 Phases / 37 Steps)';
+  @override String get lifecycleBoardTitle => 'Shipment Lifecycle Operations Board (6 Phases / 25 Steps)';
   @override String get lifecycleBoardSubtitle => 'Live Interactive Shipment Stage Tracker — Select a stage to view and update file registry';
   @override String get refreshLiveBoardTooltip => 'Refresh Live Data';
   @override String lifecycleBoardError(dynamic error) => 'An error occurred while loading board data:\n$error';
-  @override String get majorPhasesHeader => 'The 9 Major Phases — 37 Operational Steps';
+  @override String get majorPhasesHeader => 'The 6 Major Phases — Select any stage to view and update its shipments in the table below:';
   @override String totalActiveShipmentsCount(dynamic files, dynamic stages) => 'Total Active Shipments: $files Files ($stages Stages)';
   @override String get showAllPhasesBtn => 'Show All Phases';
   @override String get allShipmentsAllPhases => 'All Shipments Across All Phases';
@@ -5227,7 +5227,7 @@ class AppLocalizationsEn extends AppLocalizations {
       case 'STEP_06':
         return 'Freight Booking';
       case 'STEP_07':
-        return 'Cargo Shipping & In-Transit Tracking';
+        return 'Freight Allocations';
       case 'STEP_08':
         return 'Draft Docs Review';
       case 'STEP_08_PO':
@@ -5273,23 +5273,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String lifecyclePhaseName(int phaseId, String fallbackAr, String fallbackEn) {
     switch (phaseId) {
       case 1:
-        return 'Pre-Shipment Planning & Studies';
+        return 'Shipping & Customs Planning';
       case 2:
-        return 'Commercial & Budget Lock';
+        return 'Budgeting & ACID Operations';
       case 3:
-        return 'Pre-Shipment Registration';
+        return 'Booking & Draft Docs';
       case 4:
-        return 'Freight Booking & Allocations';
+        return 'Digital Transfer & Banking';
       case 5:
-        return 'Active Tracking & Field Operations';
+        return 'Customs Clearance & Valuation';
       case 6:
-        return 'Document Review Hub';
-      case 7:
-        return 'Digital & Banking Finalization';
-      case 8:
-        return 'Port Operations & Customs Clearance';
-      case 9:
-        return 'Inbound Logistics & File Closure';
+        return 'Inbound Logistics & Landed Cost';
       default:
         return fallbackEn.isNotEmpty ? fallbackEn : fallbackAr;
     }
@@ -5399,7 +5393,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   // CL-003 Live Logistics Tracking Radar
-  @override String get viewModeKanbanPhases => '9-Phase Stage Board';
+  @override String get viewModeKanbanPhases => '6-Phase Stage Board';
   @override String get viewModeLiveRadar => 'Live Logistics Radar';
   @override String get kpiInTransit => 'In Transit / Sailing';
   @override String get kpiInPort => 'In Port / Clearing';

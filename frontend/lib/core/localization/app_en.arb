@@ -39,25 +39,5 @@
   "phaseDelayedCount": "Delayed Shipments",
   "@phaseDelayedCount": {
     "description": "Count of delayed shipments in phase"
-  },
-  "viewModeKanbanPhases": "9-Phase Stage Board",
-  "@viewModeKanbanPhases": {
-    "description": "View mode tab label for 9-phase stage board"
-  },
-  "interactiveOperationsBoardTitle": "Interactive 9-Phase Operations Board",
-  "@interactiveOperationsBoardTitle": {
-    "description": "Title of interactive operations board"
-  },
-  "interactiveOperationsBoardDesc": "Comprehensive visual board (9 Major Phases — 25 Operational Steps) for end-to-end shipment lifecycle monitoring.",
-  "@interactiveOperationsBoardDesc": {
-    "description": "Description of interactive operations board"
-  },
-  "lifecycleBoardSummaryDesc": "Visual tracking across 9 major phases and 25 operational milestones.",
-  "@lifecycleBoardSummaryDesc": {
-    "description": "Description of lifecycle board summary"
-  },
-  "majorPhasesHeader": "The 9 Major Phases — 25 Operational Steps",
-  "@majorPhasesHeader": {
-    "description": "Header for the major phases section"
   }
 }

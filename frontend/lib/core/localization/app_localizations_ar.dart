@@ -251,11 +251,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get createNewLocation => 'إدخال موانئ ومواقع';
   @override String get createNewCurrency => 'إدخال عملة جديدة';
   @override String get createNewExchangeRate => 'تعديل سعر صرف جديد';
-  @override String get interactiveOperationsBoardTitle => 'لوحة العمليات التفاعلية (9 مراحل كبرى)';
-  @override String get interactiveOperationsBoardDesc => 'لوحة مرئية شاملة (9 مراحل كبرى — 25 خطوة إجرائية) لإدارة دورة حياة الشحنة الاستيرادية بالكامل.';
+  @override String get interactiveOperationsBoardTitle => 'لوحة تتبع ومراحل الشحنات التفاعلية';
+  @override String get interactiveOperationsBoardDesc => 'لوحة بصرية متكاملة مدمجة داخل البرنامج (6 مراحل كبرى — 25 خطوة تشغيلية) تدعم تتبع وتعدد المراحل النشطة ونقل الشحنات لحظياً.';
   @override String get openInteractiveBoard => 'فتح لوحة المراحل التفاعلية';
   @override String get lifecycleBoardSummaryTitle => 'ملخص مسار عمليات الشحنات (25 خطوة تشغيلية)';
-  @override String get lifecycleBoardSummaryDesc => 'تتبع مرئي شامل عبر 9 مراحل كبرى و25 محطة إجرائية للملف الاستيرادي.';
+  @override String get lifecycleBoardSummaryDesc => 'متابعة حية لتوزيع ملفات الشحنات عبر 6 مراحل رئيسية و 25 خطوة تشغيلية تفصيلية';
   @override String get fullOperationsBoardButton => 'لوحة مسار العمليات الكاملة (25 خطوة) ↗️';
   @override String get shipmentCountUnit => 'شحنة';
   @override String get tasksCountUnit => 'مهام';
@@ -5187,11 +5187,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get rowHistoryCopySummarySuccess => 'تم نسخ ملخص التغيير للحافظة';
 
   // ── Screen 48: Lifecycle Kanban Board ───────────────────────────────────────
-  @override String get lifecycleBoardTitle => 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (9 مراحل و 37 خطوة)';
+  @override String get lifecycleBoardTitle => 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (6 مراحل و 25 خطوة)';
   @override String get lifecycleBoardSubtitle => 'متابعة مراحل الشحنات التفاعلية المباشرة — اختيار المرحلة لعرض وتحديث جدول الملفات';
   @override String get refreshLiveBoardTooltip => 'تحديث البيانات المباشرة';
   @override String lifecycleBoardError(dynamic error) => 'حدث خطأ أثناء تحميل بيانات اللوحة:\n$error';
-  @override String get majorPhasesHeader => 'المراحل التسع الكبرى — 37 خطوة إجرائية';
+  @override String get majorPhasesHeader => 'المستويات الستة الكبرى — اضغط على أي مرحلة لعرض وتحديث شحناتها بالجدول أدناه:';
   @override String totalActiveShipmentsCount(dynamic files, dynamic stages) => 'إجمالي الشحنات: $files ملف ($stages مرحلة)';
   @override String get showAllPhasesBtn => 'عرض كافة المراحل';
   @override String get allShipmentsAllPhases => 'كافة الشحنات في جميع المراحل';
@@ -5227,7 +5227,7 @@ class AppLocalizationsAr extends AppLocalizations {
       case 'STEP_06':
         return 'تأكيد الحجز';
       case 'STEP_07':
-        return 'شحن البضائع وتتبع الإبحار الحي';
+        return 'تخصيص الحاويات';
       case 'STEP_08':
         return 'مراجعة المسودات';
       case 'STEP_08_PO':
@@ -5273,23 +5273,17 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String lifecyclePhaseName(int phaseId, String fallbackAr, String fallbackEn) {
     switch (phaseId) {
       case 1:
-        return 'التخطيط ودراسة الشحن';
+        return 'دراسات الشحن والجمارك';
       case 2:
-        return 'الحجز المالي والتعاقد';
+        return 'اعتماد الميزانية وإجراءات التسجيل';
       case 3:
-        return 'التسجيل المسبق والتصاريح';
+        return 'الحجز الملاحي ومراجعة المسودات';
       case 4:
-        return 'حجز الشحن وتخصيص البضائع';
+        return 'التحويل الرقمي والإجراءات البنكية';
       case 5:
-        return 'التتبع الميداني والعمليات الحية';
+        return 'التخليص الجمركي والكشف والتثمين';
       case 6:
-        return 'مراجعة وتدقيق المستندات الواردة';
-      case 7:
-        return 'التوثيق الرقمي والاعتماد البنكي النهائي';
-      case 8:
-        return 'الميناء والتخليص الجمركي';
-      case 9:
-        return 'الاستلام المخزني والتسوية المالية والإغلاق';
+        return 'الاستلام المخزني والتكلفة الإجمالية';
       default:
         return fallbackAr.isNotEmpty ? fallbackAr : fallbackEn;
     }
@@ -5399,7 +5393,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   // CL-003 Live Logistics Tracking Radar
-  @override String get viewModeKanbanPhases => 'لوحة مراحل العمليات (9 مراحل)';
+  @override String get viewModeKanbanPhases => 'عرض مراحل العمليات (6 مراحل)';
   @override String get viewModeLiveRadar => 'رادار التتبع اللوجستي الحي';
   @override String get kpiInTransit => 'في الطريق للميناء';
   @override String get kpiInPort => 'في الميناء وقيد التخليص';

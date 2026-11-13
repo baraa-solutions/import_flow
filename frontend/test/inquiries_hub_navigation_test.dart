@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
@@ -184,17 +184,18 @@ void main() {
       );
       await tester.pump();
 
-      // Expand Shipment Files: ملفات الشحنات الاستيرادية
-      await tester.ensureVisible(find.text('إدارة ملفات الشحن والتوريد').first);
-      await tester.tap(find.text('إدارة ملفات الشحن والتوريد').first);
+      // Expand HUB 2: تخطيط الشحنة وأوامر الشراء
+      await tester.ensureVisible(find.text('تخطيط الشحنة وأوامر الشراء'));
+      await tester.tap(find.text('تخطيط الشحنة وأوامر الشراء'));
       await tester.pumpAndSettle();
 
-      // Shipment Files contains Import Files
-      expect(find.text('ملفات الشحنات الاستيرادية'), findsWidgets);
+      // Hub 2 contains Import Files and POs
+      expect(find.text('ملفات الشحنات الاستيرادية'), findsOneWidget);
+      expect(find.text('أوامر الشراء وإثبات المنشأ'), findsOneWidget);
 
-      // Expand Phase 1: المرحلة 1: التخطيط ودراسة الشحن والتخليص
-      await tester.ensureVisible(find.text('المرحلة 1: التخطيط ودراسة الشحن').first);
-      await tester.tap(find.text('المرحلة 1: التخطيط ودراسة الشحن').first);
+      // Expand Phase 1: المرحلة 1: التخطيط والدراسات المسبقة
+      await tester.ensureVisible(find.text('المرحلة 1: التخطيط والدراسات المسبقة'));
+      await tester.tap(find.text('المرحلة 1: التخطيط والدراسات المسبقة'));
       await tester.pumpAndSettle();
 
       // Phase 1 contains Freight Studies, Customs Studies, Import Regulatory

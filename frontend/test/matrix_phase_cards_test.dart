@@ -46,8 +46,8 @@ Widget _buildTestApp({
 void main() {
   final phase1 = PhaseSummaryModel(
     phaseId: 1,
-    titleEn: 'Pre-Shipment Planning & Studies',
-    titleAr: 'التخطيط ودراسة الشحن',
+    titleEn: '1. Pre-Planning & Studies',
+    titleAr: 'المرحلة الأولى: التخطيط والدراسات المسبقة',
     colorHex: '#3498DB',
     stepCodes: ['STEP_01', 'STEP_02', 'STEP_03'],
     totalActiveShipments: 5,
@@ -56,8 +56,8 @@ void main() {
 
   final phase2 = PhaseSummaryModel(
     phaseId: 2,
-    titleEn: 'Commercial & Budget Lock',
-    titleAr: 'الحجز المالي والتعاقد',
+    titleEn: '2. Shipment Initiation',
+    titleAr: 'المرحلة الثانية: بداية الشحنة',
     colorHex: '#27AE60',
     stepCodes: ['STEP_04'],
     totalActiveShipments: 3,
@@ -66,8 +66,8 @@ void main() {
 
   final phase3 = PhaseSummaryModel(
     phaseId: 3,
-    titleEn: 'Pre-Shipment Registration',
-    titleAr: 'التسجيل المسبق والتصاريح',
+    titleEn: '3. Booking & Doc Prep',
+    titleAr: 'المرحلة الثالثة: حجز الشحن والتدقيق المستندي المبدئي',
     colorHex: '#F39C12',
     stepCodes: ['STEP_05'],
     totalActiveShipments: 2,
@@ -76,8 +76,8 @@ void main() {
 
   final phase6 = PhaseSummaryModel(
     phaseId: 6,
-    titleEn: 'Document Review Hub',
-    titleAr: 'مراجعة وتدقيق المستندات الواردة',
+    titleEn: '6. Inbound & Final Closure',
+    titleAr: 'المرحلة السادسة: الاستلام المخزني والتسوية المالية',
     colorHex: '#9B59B6',
     stepCodes: ['STEP_06', 'STEP_07', 'STEP_08', 'STEP_08_PO', 'STEP_08_BL', 'STEP_09'],
     totalActiveShipments: 8,
@@ -113,11 +113,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify phase title & badge
-      expect(find.text('التخطيط ودراسة الشحن'), findsOneWidget);
+      expect(find.text('دراسات الشحن والجمارك'), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
 
       // Tap on phase header
-      await tester.tap(find.text('التخطيط ودراسة الشحن'));
+      await tester.tap(find.text('دراسات الشحن والجمارك'));
       expect(selectedPhase, equals(1));
 
       // Tap on a step
@@ -146,15 +146,15 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify both phase headers exist
-      expect(find.text('الحجز المالي والتعاقد'), findsOneWidget);
-      expect(find.text('التسجيل المسبق والتصاريح'), findsOneWidget);
+      expect(find.text('اعتماد الميزانية وإجراءات التسجيل'), findsOneWidget);
+      expect(find.text('الحجز الملاحي ومراجعة المسودات'), findsOneWidget);
 
       // Tap top phase header
-      await tester.tap(find.text('الحجز المالي والتعاقد'));
+      await tester.tap(find.text('اعتماد الميزانية وإجراءات التسجيل'));
       expect(selectedPhase, equals(2));
 
       // Tap bottom phase header
-      await tester.tap(find.text('التسجيل المسبق والتصاريح'));
+      await tester.tap(find.text('الحجز الملاحي ومراجعة المسودات'));
       expect(selectedPhase, equals(3));
 
       // Tap top phase step
@@ -189,12 +189,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify unified header & sub-tier labels
-      expect(find.text('مراجعة وتدقيق المستندات الواردة'), findsOneWidget);
+      expect(find.text('الاستلام المخزني والتكلفة الإجمالية'), findsOneWidget);
       expect(find.text('المستوى أ: تجاري'), findsOneWidget);
       expect(find.text('المستوى ب: إجرائي'), findsOneWidget);
 
       // Tap unified header
-      await tester.tap(find.text('مراجعة وتدقيق المستندات الواردة'));
+      await tester.tap(find.text('الاستلام المخزني والتكلفة الإجمالية'));
       expect(selectedPhase, equals(6));
 
       // Tap a sub-column step
