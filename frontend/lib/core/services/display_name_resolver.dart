@@ -16,7 +16,7 @@ class DisplayNameResolver {
     'STEP_04': {'ar': 'اعتماد الميزانية وصرف الدفعة', 'en': 'Budget Approval'},
     'STEP_05': {'ar': 'إصدار رقم التسجيل المسبق نافذة', 'en': 'Nafeza ACID Issue'},
     'STEP_06': {'ar': 'تأكيد الحجز الملاحي', 'en': 'Booking Confirmation'},
-    'STEP_07': {'ar': 'شحن البضائع وتتبع الإبحار الحي', 'en': 'Cargo Shipping & In-Transit Tracking'},
+    'STEP_07': {'ar': 'تخصيص وتوزيع الحاويات والبضائع', 'en': 'Container Allocation'},
     'STEP_08': {'ar': 'مراجعة مسودات المستندات', 'en': 'Draft Review'},
     'STEP_08_PO': {'ar': 'مطابقة الفاتورة وقائمة التعبئة', 'en': 'PO & Packing Reconciliation'},
     'STEP_08_BL': {'ar': 'مراجعة مسودة بوليصة الشحن', 'en': 'Draft B/L Review'},
@@ -156,7 +156,7 @@ class DisplayNameResolver {
     if (lower.contains('booking') || lower.contains('حجز ملاحي')) {
       return isArabic ? _stepMap['STEP_06']!['ar']! : _stepMap['STEP_06']!['en']!;
     }
-    if (lower.contains('container') || lower.contains('تخصيص الحاويات') || lower.contains('in-transit') || lower.contains('إبحار') || lower.contains('شحن البضائع')) {
+    if (lower.contains('container') || lower.contains('تخصيص الحاويات')) {
       return isArabic ? _stepMap['STEP_07']!['ar']! : _stepMap['STEP_07']!['en']!;
     }
     if (lower.contains('draft') || lower.contains('مسودة') || lower.contains('مسودات')) {

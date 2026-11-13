@@ -166,15 +166,12 @@ class SystemMessageRenderer {
   /// Lifecycle phase titles by `phase_id` (`_phases` of docs/system_message_codes.json
   /// for English; the Arabic titles are the backend PHASES_DEFINITION `title_ar`).
   static const Map<int, List<String>> phaseTitles = {
-    1: ['1. Pre-Shipment Planning & Studies', 'المرحلة الأولى: التخطيط ودراسة الشحن'],
-    2: ['2. Commercial & Budget Lock', 'المرحلة الثانية: الحجز المالي والتعاقد'],
-    3: ['3. Pre-Shipment Registration', 'المرحلة الثالثة: التسجيل المسبق والتصاريح'],
-    4: ['4. Freight Booking', 'المرحلة الرابعة: حجز النولون والشحن الدولي'],
-    5: ['5. Active Tracking & Field Operations', 'المرحلة الخامسة: التتبع الميداني والعمليات الحية'],
-    6: ['6. Document Review Hub', 'المرحلة السادسة: مراجعة وتدقيق المستندات الواردة'],
-    7: ['7. Digital & Banking Finalization', 'المرحلة السابعة: التوثيق الرقمي والاعتماد البنكي النهائي'],
-    8: ['8. Port Operations & Customs Clearance', 'المرحلة الثامنة: الميناء والتخليص الجمركي'],
-    9: ['9. Inbound Logistics & File Closure', 'المرحلة التاسعة: الاستلام المخزني والتسوية المالية والإغلاق'],
+    1: ['1. Pre-Planning & Studies', 'المرحلة الأولى: التخطيط والدراسات المسبقة'],
+    2: ['2. Shipment Initiation', 'المرحلة الثانية: بداية الشحنة'],
+    3: ['3. Booking & Doc Prep', 'المرحلة الثالثة: حجز الشحن والتدقيق المستندي المبدئي'],
+    4: ['4. Digital & Banking', 'المرحلة الرابعة: التوثيق الرقمي والاعتماد البنكي'],
+    5: ['5. Port Operations & Clearance', 'المرحلة الخامسة: عمليات الميناء والتخليص الجمركي'],
+    6: ['6. Inbound & Final Closure', 'المرحلة السادسة: الاستلام المخزني والتسوية المالية'],
   };
 
   /// The title of lifecycle phase [id], or null for an unknown id.

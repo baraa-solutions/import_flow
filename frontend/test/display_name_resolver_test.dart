@@ -23,8 +23,8 @@ void main() {
       expect(DisplayNameResolver.resolveStepName('STEP_01', isArabic: false), 'Freight Studies');
       expect(DisplayNameResolver.resolveStepName('STEP_05', isArabic: true), 'إصدار رقم التسجيل المسبق نافذة');
       expect(DisplayNameResolver.resolveStepName('STEP_05', isArabic: false), 'Nafeza ACID Issue');
-      expect(DisplayNameResolver.resolveStepName('STEP_07', isArabic: true), 'شحن البضائع وتتبع الإبحار الحي');
-      expect(DisplayNameResolver.resolveStepName('STEP_07', isArabic: false), 'Cargo Shipping & In-Transit Tracking');
+      expect(DisplayNameResolver.resolveStepName('STEP_07', isArabic: true), 'تخصيص وتوزيع الحاويات والبضائع');
+      expect(DisplayNameResolver.resolveStepName('STEP_07', isArabic: false), 'Container Allocation');
       expect(DisplayNameResolver.resolveStepName('STEP_10', isArabic: true), 'رفع التوثيق الإلكتروني للشاحن');
       expect(DisplayNameResolver.resolveStepName('STEP_10', isArabic: false), 'CargoX Upload');
       expect(DisplayNameResolver.resolveStepName('STEP_13', isArabic: true), 'قيد إقرار 46 ك.م جمركي');
@@ -36,8 +36,8 @@ void main() {
     });
 
     test('Case-insensitivity and formatting variations for step codes', () {
-      expect(DisplayNameResolver.resolveStepName('step_07', isArabic: true), 'شحن البضائع وتتبع الإبحار الحي');
-      expect(DisplayNameResolver.resolveStepName('step_7', isArabic: false), 'Cargo Shipping & In-Transit Tracking');
+      expect(DisplayNameResolver.resolveStepName('step_07', isArabic: true), 'تخصيص وتوزيع الحاويات والبضائع');
+      expect(DisplayNameResolver.resolveStepName('step_7', isArabic: false), 'Container Allocation');
       expect(DisplayNameResolver.resolveStepName('STEP_14', isArabic: true), 'الكشف والمعاينة والتثمين');
     });
 
@@ -195,11 +195,11 @@ void main() {
     test('cleanTaskTitle strips leading dashes, ACID tags, and provides clean English titles', () {
       const rawDashTask = '— تخصيص وتوزيع الحاويات والـ VGM (STEP_07)';
       expect(DisplayNameResolver.cleanTaskTitle(rawDashTask, isArabic: false), 'Container Allocation & VGM Verification');
-      expect(DisplayNameResolver.cleanTaskTitle(rawDashTask, isArabic: true), 'شحن البضائع وتتبع الإبحار الحي');
+      expect(DisplayNameResolver.cleanTaskTitle(rawDashTask, isArabic: true), 'تخصيص وتوزيع الحاويات والتحقق من الأوزان المعتمدة');
 
       const rawCargoTask = '— تخصيص وتوزيع الحاويات والبضائع (STEP_07)';
       expect(DisplayNameResolver.cleanTaskTitle(rawCargoTask, isArabic: false), 'Container Allocation & Cargo Distribution');
-      expect(DisplayNameResolver.cleanTaskTitle(rawCargoTask, isArabic: true), 'شحن البضائع وتتبع الإبحار الحي');
+      expect(DisplayNameResolver.cleanTaskTitle(rawCargoTask, isArabic: true), 'تخصيص وتوزيع الحاويات والبضائع');
 
       const rawAcidTask = '[IMP-2026-0004] [ACID: 5281534391023010013] إصدار شهادة الفحص المسبق قبل الشحن (GOEIC - هيئة الرقابة)';
       expect(DisplayNameResolver.cleanTaskTitle(rawAcidTask, isArabic: false), 'Pre-shipment Inspection Certificate (GOEIC)');
@@ -383,8 +383,8 @@ void main() {
       final actAr = DisplayNameResolver.resolveActionTitle(rawAction, isArabic: true);
       final actEn = DisplayNameResolver.resolveActionTitle(rawAction, isArabic: false);
 
-      expect(stageAr, 'شحن البضائع وتتبع الإبحار الحي');
-      expect(stageEn, 'Cargo Shipping & In-Transit Tracking');
+      expect(stageAr, 'تخصيص وتوزيع الحاويات والبضائع');
+      expect(stageEn, 'Container Allocation');
       expect(actAr, isNot(contains('STEP_07')));
       expect(actEn, isNot(contains('STEP_07')));
       expect(actAr, contains('تخصيص الحاويات'));
@@ -392,7 +392,7 @@ void main() {
 
       final progressSummaryAr = '$stageAr (70%) - $actAr';
       expect(progressSummaryAr, isNot(contains('STEP_')));
-      expect(progressSummaryAr, contains('شحن البضائع وتتبع الإبحار الحي'));
+      expect(progressSummaryAr, contains('تخصيص وتوزيع الحاويات والبضائع'));
     });
 
     test('Smart Tasks row summary and TSV exports produce clean titles and commercial names', () {
