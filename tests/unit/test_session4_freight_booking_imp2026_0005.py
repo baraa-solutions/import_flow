@@ -305,7 +305,7 @@ class TestSession4ShipmentIMP20260005:
         # 5. Verify ImportFile transitioned automatically to STEP_07
         db.refresh(file_rec)
         assert file_rec.current_step_code == "STEP_07"
-        assert file_rec.current_module == "STEP_07 Cargo Shipping & In-Transit Tracking"
+        assert file_rec.current_module == "STEP_07 Freight Allocations"
         assert file_rec.booking_no == "THXJ2609015"
         assert file_rec.vessel_name == "WAN HAI 511"
         assert file_rec.target_free_days == 21

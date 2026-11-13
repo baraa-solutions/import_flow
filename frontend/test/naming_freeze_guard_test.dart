@@ -22,6 +22,9 @@ void main() {
 
   group('Permanent Freeze Guard — 2.5.1 Architecture & Naming', () {
     test('SystemMessageRenderer.phaseTitles is strictly locked to 6 phases', () {
+      expect(frozenRef['phase_count'], equals(6));
+      expect(frozenRef['step_count'], equals(25));
+
       final phaseTitles = SystemMessageRenderer.phaseTitles;
       expect(phaseTitles.length, equals(6), reason: 'Must have exactly 6 phases in phaseTitles');
       expect(phaseTitles.containsKey(7), isFalse);
