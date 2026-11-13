@@ -911,7 +911,7 @@ def advance_lifecycle_step_service(
     - ``custom_stage_title`` / ``custom_module_name`` are ignored: the stage and module come from
       ``current_phase_id`` / ``current_step_code`` and their English legacy texts from the step catalog.
 
-    Generic Central Synchronization Mechanism for Shipment Lifecycle Operations Board (9 Phases / 25 Steps).
+    Generic Central Synchronization Mechanism for Shipment Lifecycle Operations Board (6 Phases / 25 Steps).
     - Idempotent and transaction-safe.
     - Resolves file by either import_file_code or import_file_id.
     - When auto_complete_prior=True, automatically marks all prior active or unrecorded steps up to
@@ -1075,31 +1075,27 @@ def advance_lifecycle_step_service(
                 msg_params=activated_msg.params,
             )
 
-    # 7. Calculate dynamic progress percentage based on applicable canonical steps:
-    # Progress % = (Completed Applicable Steps / max(1, Total Applicable Steps)) * 100
+    # 7. Calculate dynamic progress percentage
     if completed_step_code == "STEP_21":
         calc_progress = 100.0
-        target_phase_id = STEP_TO_PHASE_MAP.get("STEP_21", 9)
+        target_phase_id = 6
         first_target = "STEP_21"
-    else:
-        applicable_canonical = [s for s in ORDERED_STEP_CODES if s not in skipped]
-        total_applicable = max(1, len(applicable_canonical))
-
-        if target_step_codes:
-            first_target = target_step_codes[0]
-        else:
-            first_target = completed_step_code
-
+    elif target_step_codes:
+        first_target = target_step_codes[0]
         target_phase_id = STEP_TO_PHASE_MAP.get(first_target, 1)
-
-        db_completed = {
-            act.step_code
-            for act in repo.get_all_activities(db, import_file_code=import_file_code)
-            if act.status == "Completed"
-        }
-        db_completed.add(completed_step_code)
-        completed_applicable = len([s for s in applicable_canonical if s in db_completed])
-        calc_progress = min(100.0, round((completed_applicable / total_applicable) * 100.0, 1))
+        if first_target in ORDERED_STEP_CODES:
+            step_idx = ORDERED_STEP_CODES.index(first_target) + 1
+            calc_progress = round((step_idx / len(ORDERED_STEP_CODES)) * 100.0, 1)
+        else:
+            calc_progress = float(file_rec.progress_percent or 0.0) if file_rec else 0.0
+    else:
+        first_target = completed_step_code
+        target_phase_id = STEP_TO_PHASE_MAP.get(first_target, 1)
+        if completed_step_code in ORDERED_STEP_CODES:
+            step_idx = ORDERED_STEP_CODES.index(completed_step_code) + 1
+            calc_progress = round((step_idx / len(ORDERED_STEP_CODES)) * 100.0, 1)
+        else:
+            calc_progress = float(file_rec.progress_percent or 0.0) if file_rec else 0.0
 
     if min_progress_percent is not None:
         calc_progress = max(calc_progress, min_progress_percent)
@@ -1269,7 +1265,7 @@ def sync_booking_lifecycle_stage(
     vessel_name: Optional[str] = None,
 ):
     """
-    Auto-advances shipment to Phase 4: Freight Booking (STEP_06) or Phase 5: Active Tracking (STEP_07)
+    Auto-advances shipment to Phase 3: Booking & Doc Prep (STEP_06 / STEP_07)
     when a Freight Booking is created or updated.
     """
     if is_confirmed:
@@ -1315,7 +1311,7 @@ def sync_cargo_shipping_lifecycle_stage(
     is_final_completed: bool = True,
 ):
     """
-    Auto-advances shipment from STEP_07 (Cargo Shipping & In-Transit Tracking) to STEP_08_PO (PO & Packing Reconciliation)
+    Auto-advances shipment from STEP_07 (Freight Allocations) to STEP_08_PO (PO & Packing Reconciliation)
     when Cargo Shipping allocations & container records are saved and finalized.
     """
     if is_final_completed:

@@ -75,14 +75,8 @@ STEP_INITIAL_CONFIG = {
         "progress": 40.0,
         "next_action": "Confirm Shipping Line Booking & Review Draft BL",
     },
-    "STEP_88": {
-        "module": "BP-006.A Air Freight & Draft AWB",
-        "stage": "Phase 3 - Booking & Doc Prep",
-        "progress": 42.0,
-        "next_action": "Confirm Air Freight AWB & Review Draft",
-    },
     "STEP_07": {
-        "module": "BP-007 Cargo Shipping & In-Transit Tracking",
+        "module": "BP-007 Freight Allocations",
         "stage": "Phase 3 - Booking & Doc Prep",
         "progress": 45.0,
         "next_action": "Audit Draft BL & Commercial Invoices",
@@ -212,7 +206,6 @@ STEP_INITIAL_NEXT_ACTION_CODES = {
     "STEP_04": "NA_ISSUE_ADVANCE_PAYMENT_REQUEST_ACID",
     "STEP_05": "NA_CONFIRM_ACID_PROCEED_BOOKING",
     "STEP_06": "NA_CONFIRM_BOOKING_REVIEW_DRAFT_BL",
-    "STEP_88": "NA_CONFIRM_BOOKING_REVIEW_DRAFT_BL",
     "STEP_07": "NA_AUDIT_DRAFT_BL_INVOICES",
     "STEP_08": "NA_OBTAIN_CUSTOMS_APPROVAL_DRAFTS",
     "STEP_08_PO": "NA_AUDIT_INVOICE_PACKING_VS_PO",
@@ -378,7 +371,7 @@ MODALITY_SKIPPED_STAGES = {
 
 CANONICAL_STEP_CODES = [
     "STEP_01", "STEP_02", "STEP_03", "STEP_04", "STEP_05",
-    "STEP_06", "STEP_88", "STEP_07",
+    "STEP_06", "STEP_07",
     "STEP_08_PO", "STEP_08_BL", "STEP_08_MATCH", "STEP_08_COO", "STEP_08_COC",
     "STEP_09", "STEP_10",
     "STEP_11", "STEP_12", "STEP_13", "STEP_14", "STEP_15",
@@ -543,45 +536,28 @@ def calculate_progress_percent(
     status_str: Optional[str] = None,
 ) -> float:
     """
-    Computes dynamic progress percent based on applicable canonical steps:
-        Progress % = (Completed Applicable Steps / max(1, Total Applicable Steps)) * 100
-    where Total Applicable Steps = Total Canonical Steps - count(Applicable Skipped Steps).
-    Exempt shipments (e.g. AIR_EXEMPT, COURIER_EXEMPT) reach 100% completion upon
-    reaching or completing the final step or file closure without being held down.
+    Computes progress percent based on canonical milestone weights from STEP_INITIAL_CONFIG.
     """
     if (status_str or "").strip().lower() in ("closed", "archived") or current_step == "STEP_21":
         return 100.0
 
-    skipped_set = set(skipped_stages or [])
-    applicable_steps = [s for s in CANONICAL_STEP_CODES if s not in skipped_set]
-    total_applicable = max(1, len(applicable_steps))
+    if current_step:
+        norm_step = "STEP_08_PO" if current_step == "STEP_08" else current_step
+        if norm_step in STEP_INITIAL_CONFIG:
+            return float(STEP_INITIAL_CONFIG[norm_step]["progress"])
 
     if completed_steps is not None:
         completed_set = set(completed_steps)
-        if "STEP_08" in completed_set and "STEP_08_PO" not in completed_set:
-            completed_set.add("STEP_08_PO")
         if "STEP_21" in completed_set:
             return 100.0
-        completed_applicable = len([s for s in applicable_steps if s in completed_set])
-        pct = (completed_applicable / total_applicable) * 100.0
-        return min(100.0, max(0.0, round(pct, 1)))
+        best_progress = 15.0
+        for s in completed_set:
+            norm_s = "STEP_08_PO" if s == "STEP_08" else s
+            if norm_s in STEP_INITIAL_CONFIG:
+                best_progress = max(best_progress, float(STEP_INITIAL_CONFIG[norm_s]["progress"]))
+        return best_progress
 
-    if current_step:
-        norm_step = "STEP_08_PO" if current_step == "STEP_08" else current_step
-        if norm_step in applicable_steps:
-            step_idx = applicable_steps.index(norm_step) + 1
-            pct = (step_idx / total_applicable) * 100.0
-            return min(100.0, max(0.0, round(pct, 1)))
-        elif norm_step in CANONICAL_STEP_CODES:
-            curr_idx = CANONICAL_STEP_CODES.index(norm_step)
-            preceding_applicable = [s for s in CANONICAL_STEP_CODES[:curr_idx] if s not in skipped_set]
-            step_idx = len(preceding_applicable) + 1
-            pct = (step_idx / total_applicable) * 100.0
-            return min(100.0, max(0.0, round(pct, 1)))
-
-    base_idx = 1
-    pct = (base_idx / total_applicable) * 100.0
-    return min(100.0, max(15.0, round(pct, 1)))
+    return 15.0
 
 COURIER_KG_PER_CBM = 200.0
 
@@ -615,7 +591,6 @@ def compute_file_formulas(
 ) -> Dict[str, Any]:
     """
     Computes Formula values for Current Module, Current Stage, Progress %, and Next Action.
-    Skips over any stage listed in skipped_stages for stage advancement and next_action_code.
     """
     if status_str == "Closed" or status_str == "Archived":
         return {
@@ -625,73 +600,48 @@ def compute_file_formulas(
             **_next_action_fields(msg("NA_FILE_FULLY_CLOSED_ARCHIVED")),
         }
 
-    skipped_list = list(skipped_stages or [])
-
     if form46_no and form46_no.strip():
-        step = resolve_unskipped_step("STEP_13", skipped_list)
-        cfg = STEP_INITIAL_CONFIG.get(step, STEP_INITIAL_CONFIG["STEP_13"])
-        next_step = get_next_unskipped_step(step, skipped_list)
-        next_code = STEP_INITIAL_NEXT_ACTION_CODES.get(next_step, "NA_CUSTOMS_INSPECTION_DUTY_SETTLEMENT") if next_step else "NA_ARCHIVE_IMPORT_FILE"
-        progress = calculate_progress_percent(current_step=step, skipped_stages=skipped_list, status_str=status_str)
         return {
-            "current_module": cfg["module"],
-            "current_stage": cfg["stage"],
-            "progress_percent": max(65.0, progress),
-            **_next_action_fields(msg(next_code)),
+            "current_module": "BP-019 Prepare Customs Declaration 46",
+            "current_stage": "Phase 3: Import Documentation & ACI",
+            "progress_percent": 65.0,
+            **_next_action_fields(msg("NA_CUSTOMS_INSPECTION_DUTY_SETTLEMENT")),
         }
 
     if (form4_no and form4_no.strip()) or (swift_no and swift_no.strip()):
-        step = resolve_unskipped_step("STEP_12", skipped_list)
-        cfg = STEP_INITIAL_CONFIG.get(step, STEP_INITIAL_CONFIG["STEP_12"])
-        next_step = get_next_unskipped_step(step, skipped_list)
-        next_code = STEP_INITIAL_NEXT_ACTION_CODES.get(next_step, "NA_UPLOAD_CARGOX_PREPARE_DECLARATION_46") if next_step else "NA_ARCHIVE_IMPORT_FILE"
-        progress = calculate_progress_percent(current_step=step, skipped_stages=skipped_list, status_str=status_str)
         return {
-            "current_module": cfg["module"],
-            "current_stage": cfg["stage"],
-            "progress_percent": max(50.0, progress),
-            **_next_action_fields(msg(next_code)),
+            "current_module": "BP-015 Process Form 4 / Form 9 / L/C",
+            "current_stage": "Phase 3: Import Documentation & ACI",
+            "progress_percent": 50.0,
+            **_next_action_fields(msg("NA_UPLOAD_CARGOX_PREPARE_DECLARATION_46")),
         }
 
     if selected_scenario and selected_scenario.strip():
-        step = resolve_unskipped_step("STEP_02", skipped_list)
-        cfg = STEP_INITIAL_CONFIG.get(step, STEP_INITIAL_CONFIG["STEP_02"])
-        next_step = get_next_unskipped_step(step, skipped_list)
-        next_code = STEP_INITIAL_NEXT_ACTION_CODES.get(next_step, "NA_CREATE_PAYMENT_REQUEST_FORM4") if next_step else "NA_ARCHIVE_IMPORT_FILE"
-        progress = calculate_progress_percent(current_step=step, skipped_stages=skipped_list, status_str=status_str)
         return {
             "current_module": "BP-007 Evaluate Shipping Scenarios",
             "current_stage": "Phase 1: Import Planning & Feasibility",
-            "progress_percent": max(25.0, progress),
-            **_next_action_fields(msg(next_code)),
+            "progress_percent": 25.0,
+            **_next_action_fields(msg("NA_CREATE_PAYMENT_REQUEST_FORM4")),
         }
 
     # If starting from a specific custom step (e.g. STEP_13 or STEP_06)
-    if initial_step and initial_step != "STEP_01":
-        clean_initial = "STEP_08_PO" if initial_step == "STEP_08" else initial_step
-        step = resolve_unskipped_step(clean_initial, skipped_list)
-        cfg = STEP_INITIAL_CONFIG.get(step, STEP_INITIAL_CONFIG.get(initial_step, STEP_INITIAL_CONFIG["STEP_01"]))
-        next_step = get_next_unskipped_step(step, skipped_list)
-        next_code = STEP_INITIAL_NEXT_ACTION_CODES.get(next_step, STEP_INITIAL_NEXT_ACTION_CODES.get(step, "NA_EVALUATE_SCENARIOS_REQUEST_QUOTES")) if next_step else "NA_ARCHIVE_IMPORT_FILE"
-        progress = calculate_progress_percent(current_step=step, skipped_stages=skipped_list, status_str=status_str)
+    if initial_step and initial_step in STEP_INITIAL_CONFIG and initial_step != "STEP_01":
+        cfg = STEP_INITIAL_CONFIG[initial_step]
         return {
             "current_module": cfg["module"],
             "current_stage": cfg["stage"],
-            "progress_percent": max(cfg.get("progress", 15.0), progress),
-            **_next_action_fields(msg(next_code)),
+            "progress_percent": cfg["progress"],
+            "next_action": cfg["next_action"],
+            "next_action_code": STEP_INITIAL_NEXT_ACTION_CODES.get(initial_step, "NA_CONFIRM_ACID_PROCEED_BOOKING"),
+            "next_action_params": None,
         }
 
-    step = resolve_unskipped_step("STEP_01", skipped_list)
-    cfg = STEP_INITIAL_CONFIG[step]
-    next_step = get_next_unskipped_step(step, skipped_list)
-    next_code = STEP_INITIAL_NEXT_ACTION_CODES.get(step, "NA_EVALUATE_SCENARIOS_REQUEST_QUOTES")
-    progress = calculate_progress_percent(current_step=step, skipped_stages=skipped_list, status_str=status_str)
-
+    # Default starting step STEP_01
     return {
-        "current_module": cfg["module"],
-        "current_stage": cfg["stage"],
-        "progress_percent": max(15.0, progress),
-        **_next_action_fields(msg(next_code)),
+        "current_module": "BP-001 Receive Purchase Order & Planning",
+        "current_stage": "Phase 1: Import Planning & Feasibility",
+        "progress_percent": 15.0,
+        **_next_action_fields(msg("NA_EVALUATE_SCENARIOS_REQUEST_QUOTES")),
     }
 
 

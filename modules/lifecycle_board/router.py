@@ -1,5 +1,5 @@
 """
-FastAPI Router for 9-Phase Lifecycle Board & Stage Transitions
+FastAPI Router for 6-Phase Lifecycle Board & Stage Transitions
 """
 
 from typing import List, Dict, Any, Optional
@@ -30,7 +30,7 @@ import modules.lifecycle_board.service as service
 
 router = APIRouter(
     prefix="/api/v1/lifecycle-board",
-    tags=["Shipment Lifecycle Board (9 Phases / 25 Steps)"],
+    tags=["Shipment Lifecycle Board (6 Phases / 25 Steps)"],
     dependencies=[Depends(get_current_user)],
 )
 
@@ -121,7 +121,7 @@ def register_pending_reference(
 @router.get(
     "/summary",
     response_model=LifecycleBoardSummaryResponse,
-    summary="Get 9-phase board summary with active shipment cards and phase counts",
+    summary="Get 6-phase board summary with active shipment cards and phase counts",
     dependencies=[Depends(require_permission("lifecycle_board.view"))],
 )
 def get_board_summary(db: Session = Depends(get_db)):

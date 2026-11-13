@@ -7,9 +7,12 @@ Handles:
 - File export rows construction (Excel, CSV, PDF) with language separation
 """
 
+import logging
 from typing import Any, Dict, List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from modules.import_files.schemas import (
     ImportFileResponse,
@@ -281,7 +284,11 @@ def calculate_modality_freight_cost(
     g_weight = max(0.0, float(gross_weight_kg or 0.0))
 
     if norm_mode == MODALITY_SEA_FCL:
-        c_rate = container_rate if container_rate > 0 else DEFAULT_CONTAINER_RATE_USD
+        if container_rate <= 0:
+            logger.warning(f"container_rate is {container_rate} <= 0; falling back to DEFAULT_CONTAINER_RATE_USD ({DEFAULT_CONTAINER_RATE_USD})")
+            c_rate = DEFAULT_CONTAINER_RATE_USD
+        else:
+            c_rate = container_rate
         total_fx = round(c_count * c_rate, 2)
         return {
             "modality": norm_mode,
