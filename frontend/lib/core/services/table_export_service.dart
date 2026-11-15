@@ -121,7 +121,7 @@ class TableExportService {
   }) async {
     ExportLanguage? selectedLang = lang;
     selectedLang ??= await ExportLanguageDialog.show(context);
-    if (selectedLang == null) return null;
+    if (selectedLang == null || !context.mounted) return null;
 
     final content = buildCsvContent(headers, rows, additionalSections: additionalSections);
     final bytes = utf8.encode(content);
@@ -153,7 +153,7 @@ class TableExportService {
   }) async {
     ExportLanguage? selectedLang = lang;
     selectedLang ??= await ExportLanguageDialog.show(context);
-    if (selectedLang == null) return null;
+    if (selectedLang == null || !context.mounted) return null;
 
     final content = asTsv
         ? buildTsvContent(headers, rows, additionalSections: additionalSections)
@@ -501,7 +501,7 @@ class TableExportService {
   }) async {
     ExportLanguage? selectedLang = lang;
     selectedLang ??= await ExportLanguageDialog.show(context);
-    if (selectedLang == null) return null;
+    if (selectedLang == null || !context.mounted) return null;
 
     final pdf = await generatePdfDocument(
       headers: headers,

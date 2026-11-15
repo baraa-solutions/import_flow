@@ -283,10 +283,13 @@ class _ExportLanguageDialogState extends State<ExportLanguageDialog> {
         ),
         child: Row(
           children: [
+            // ignore: deprecated_member_use
             Radio<ExportLanguage>(
               value: lang,
+              // ignore: deprecated_member_use
               groupValue: _selected,
               activeColor: AppTheme.cobalt,
+              // ignore: deprecated_member_use
               onChanged: (val) {
                 if (val != null) setState(() => _selected = val);
               },

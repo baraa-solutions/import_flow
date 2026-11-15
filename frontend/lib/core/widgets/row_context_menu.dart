@@ -163,7 +163,7 @@ class RowContextMenuHelper {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       items: menuItems,
     ).then((value) async {
-      if (value == null) return;
+      if (value == null || !context.mounted) return;
       if (value == '__copy_code__') {
         CopyHelper.copy(context, codeToCopy!);
       } else if (value is RowAction<T>) {
@@ -317,7 +317,7 @@ class RowContextMenuHelper {
         ),
       ],
     ).then((value) {
-      if (value == null) return;
+      if (value == null || !context.mounted) return;
       switch (value) {
         case 'view':
           onView?.call();
