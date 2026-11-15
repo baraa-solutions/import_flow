@@ -316,7 +316,6 @@ class HomeSidebarNavList extends ConsumerWidget {
           children: [
             _buildMenuItem(ref, Icons.description_outlined, 'Customs Declaration 46', 'شهادة الإجراءات الجمركية إقرار 46 ك.م', 23),
             _buildMenuItem(ref, Icons.fact_check_outlined, 'Customs Clearance Hub', 'متابعة التخليص والكشف والعينات والرسوم', 27),
-            _buildMenuItem(ref, Icons.receipt_long_outlined, 'Logistics Invoices & Payments', 'فواتير ومدفوعات الخدمات اللوجستية', 70),
             _buildMenuItem(ref, Icons.account_balance_wallet_outlined, 'Customs Special Regimes', 'النظم الجمركية المعلقة والمناطق الحرة', 83),
             _buildMenuItem(ref, Icons.shield_outlined, 'Customs Custody Release', 'الإفراج تحت التحفظ وتعهدات البضائع', 74),
             _buildMenuItem(ref, Icons.timer_outlined, 'Demurrage & Detention', 'تتبع غرامات الأرضيات وحراسات الحاويات', 44),
@@ -333,6 +332,7 @@ class HomeSidebarNavList extends ConsumerWidget {
           children: [
             _buildMenuItem(ref, Icons.warehouse_outlined, 'Inbound & Warehouse Hub', 'مركز الاستلام والمخازن والبضاعة بالطريق', 28),
             _buildMenuItem(ref, Icons.savings_outlined, 'Deposits & Guarantees Recovery', 'استرداد تأمينات الحاويات والضمانات البنكية', 86),
+            _buildMenuItem(ref, Icons.receipt_long_outlined, 'Logistics Invoices & Payments', 'فواتير ومدفوعات الخدمات اللوجستية', 70),
             _buildMenuItem(ref, Icons.price_check_outlined, 'Landed Cost & Settlement Hub', 'تكلفة الوصول والتسوية المالية ومقارنة الفروق', 29),
             _buildMenuItem(ref, Icons.task_alt_outlined, 'Import File Final Closure', 'الإغلاق المالي والإداري لملف الاستيراد', 30),
           ],
