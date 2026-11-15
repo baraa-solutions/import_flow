@@ -6,6 +6,7 @@ schema migration, and safety backup logic preserving 100% of production user dat
 """
 import json
 import logging
+import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -53,6 +54,14 @@ logger = logging.getLogger("production_sync")
 BACKUP_RETENTION = 50
 
 
+def get_live_db_path() -> Path:
+    env_path = os.getenv("DATABASE_PATH")
+    if env_path:
+        return Path(env_path).resolve()
+    from database.database import DB_PATH as current_db_path
+    return Path(current_db_path).resolve()
+
+
 def _resolve_paths():
     """(root_dir, standalone_dir, dev_db, prod_db, backups_dir).
 
@@ -60,7 +69,7 @@ def _resolve_paths():
     one installed DB, so dev and prod are the same file; the destructive actions are blocked there (R7).
     Backups live next to the live DB.
     """
-    live_db = Path(DB_PATH).resolve()
+    live_db = get_live_db_path()
     root_dir = app_base_dir()
     if is_frozen_build():
         return root_dir, root_dir, live_db, live_db, backups_dir_for(live_db)
@@ -475,6 +484,11 @@ class ProductionSyncService:
         Pushes development updates to production non-destructively.
         """
         validate_not_production_build()
+        if DEV_DB.resolve() == PROD_DB.resolve():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="قاعدة بيانات التطوير وقاعدة بيانات الإنتاج تشيران إلى نفس المسار الفعلي، لا يمكن المزامنة بين الملف ونفسه.",
+            )
         validate_db_exists(DEV_DB, "قاعدة بيانات التطوير")
 
         prod_backup_str = None
@@ -540,6 +554,18 @@ class ProductionSyncService:
         Pulls actual production data into development workspace non-destructively.
         """
         validate_not_production_build()
+        if DEV_DB.resolve() == PROD_DB.resolve():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="قاعدة بيانات التطوير وقاعدة بيانات الإنتاج تشيران إلى نفس المسار الفعلي، لا يمكن المزامنة بين الملف ونفسه.",
+            )
+        if os.getenv("DATABASE_PATH") and not is_frozen_build():
+            default_dev = (ROOT_DIR / "sorour_logistics.db").resolve()
+            if DEV_DB.resolve() != default_dev:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="تم حظر سحب البيانات: قاعدة البيانات الحالية مربوطة بمسار مخصص عبر DATABASE_PATH لمنع استبدال البيانات التشغيلية الحقيقية.",
+                )
         validate_db_exists(PROD_DB, "قاعدة بيانات الإنتاج")
 
         dev_backup = self.create_safety_backup(DEV_DB, "dev_before_pull")
@@ -621,6 +647,11 @@ class ProductionSyncService:
             )
 
         target_db = PROD_DB if target == "prod" else DEV_DB
+        if backup_file.resolve() == target_db.resolve():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="لا يمكن استعادة النسخة الاحتياطية على نفس ملف النسخة.",
+            )
 
         safety_backup: Optional[BackupItemSchema] = None
         if target_db.exists():
@@ -678,7 +709,7 @@ class ProductionSyncService:
                 pass
 
         is_standalone = is_frozen_build() or not (ROOT_DIR / "frontend").exists()
-        active_db = PROD_DB if (is_standalone and PROD_DB.exists()) else DEV_DB
+        active_db = get_live_db_path() if os.getenv("DATABASE_PATH") else (PROD_DB if (is_standalone and PROD_DB.exists()) else DEV_DB)
         db_stats = self._get_db_stats(active_db)
 
         backups_count = 0

@@ -109,8 +109,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  bool get _canShowDemoLogins => widget.showDemoLogins && !kReleaseMode;
+
   void _quickFill(String user) {
-    if (!widget.showDemoLogins) return;
+    if (!_canShowDemoLogins) return;
     _clearError();
     _usernameCtrl.text = user;
     _passwordCtrl.text = LoginQuickDemoChips.demoSecretFor(user);
@@ -360,7 +362,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   onPressed: _handleLogin,
                                 ),
                               ),
-                              if (widget.showDemoLogins)
+                              if (_canShowDemoLogins)
                                 LoginQuickDemoChips(
                                   onQuickFill: _quickFill,
                                 ),
