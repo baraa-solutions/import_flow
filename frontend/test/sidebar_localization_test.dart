@@ -5,6 +5,7 @@ import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/providers/navigation_provider.dart';
 import 'package:frontend/features/home/home_screen.dart';
+import 'package:frontend/features/home/widgets/home_sidebar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -38,15 +39,20 @@ void main() {
       );
       await tester.pump();
 
+      Finder sidebarText(String text) => find.descendant(
+            of: find.byType(HomeSidebar),
+            matching: find.text(text),
+          );
+
       // Verify Arabic hub titles are displayed
-      expect(find.text('البيانات والجداول الأساسية'), findsOneWidget);
-      expect(find.text('تخطيط الشحنة وأوامر الشراء'), findsOneWidget);
-      expect(find.text('المرحلة 1: التخطيط والدراسات المسبقة'), findsOneWidget);
+      expect(sidebarText('البيانات والجداول الأساسية'), findsOneWidget);
+      expect(sidebarText('تخطيط الشحنة وأوامر الشراء'), findsOneWidget);
+      expect(sidebarText('المرحلة 1: التخطيط والدراسات المسبقة'), findsOneWidget);
 
       // Verify no stacked English subtitles exist
-      expect(find.text('Master Data & Tables'), findsNothing);
-      expect(find.text('Shipment Planning'), findsNothing);
-      expect(find.text('1. Pre-Planning & Studies'), findsNothing);
+      expect(sidebarText('Master Data & Tables'), findsNothing);
+      expect(sidebarText('Shipment Planning'), findsNothing);
+      expect(sidebarText('1. Pre-Planning & Studies'), findsNothing);
 
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 200)));
       await tester.pumpAndSettle();
@@ -78,15 +84,20 @@ void main() {
       );
       await tester.pump();
 
+      Finder sidebarText(String text) => find.descendant(
+            of: find.byType(HomeSidebar),
+            matching: find.text(text),
+          );
+
       // Verify English hub titles are displayed
-      expect(find.text('Master Data & Tables'), findsOneWidget);
-      expect(find.text('Shipment Planning'), findsOneWidget);
-      expect(find.text('1. Pre-Planning & Studies'), findsOneWidget);
+      expect(sidebarText('Master Data & Tables'), findsOneWidget);
+      expect(sidebarText('Shipment Planning'), findsOneWidget);
+      expect(sidebarText('1. Pre-Planning & Studies'), findsOneWidget);
 
       // Verify no stacked Arabic subtitles exist
-      expect(find.text('البيانات والجداول الأساسية'), findsNothing);
-      expect(find.text('تخطيط الشحنة وأوامر الشراء'), findsNothing);
-      expect(find.text('المرحلة 1: التخطيط والدراسات المسبقة'), findsNothing);
+      expect(sidebarText('البيانات والجداول الأساسية'), findsNothing);
+      expect(sidebarText('تخطيط الشحنة وأوامر الشراء'), findsNothing);
+      expect(sidebarText('المرحلة 1: التخطيط والدراسات المسبقة'), findsNothing);
 
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 200)));
       await tester.pumpAndSettle();

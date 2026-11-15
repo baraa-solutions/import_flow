@@ -70,12 +70,12 @@ PhaseSummaryModel _p(int id, String en, String ar, String hex, List<String> step
     PhaseSummaryModel(phaseId: id, titleEn: en, titleAr: ar, colorHex: hex, stepCodes: steps, totalActiveShipments: total, stepCounts: counts);
 
 List<PhaseSummaryModel> _createMockPhases() => [
-  _p(1, 'Pre-Shipment Planning', 'التخطيط ودراسة الشحن', '#3498DB', const ['STEP_01', 'STEP_02', 'STEP_03'], 3, const {'STEP_01': 1, 'STEP_02': 1, 'STEP_03': 1}),
-  _p(2, 'Budget Lock', 'الحجز المالي والتعاقد', '#27AE60', const ['STEP_04'], 1, const {'STEP_04': 1}),
-  _p(3, 'Pre-Registration', 'التسجيل المسبق والتصاريح', '#F39C12', const ['STEP_05'], 1, const {'STEP_05': 1}),
-  _p(4, 'Freight Booking', 'حجز الشحن وتخصيص البضائع', '#2980B9', const ['STEP_06'], 1, const {'STEP_06': 1}),
-  _p(5, 'Field Ops', 'التتبع الميداني والعمليات الحية', '#16A085', const ['STEP_07'], 1, const {'STEP_07': 1}),
-  _p(6, 'Review Hub', 'مراجعة وتدقيق المستندات الواردة', '#8E44AD', const ['STEP_08_PO', 'STEP_08_BL', 'STEP_08_MATCH', 'STEP_08_COO', 'STEP_08_COC', 'STEP_09'], 6, const {'STEP_08_PO': 1, 'STEP_08_BL': 1, 'STEP_08_MATCH': 1, 'STEP_08_COO': 1, 'STEP_08_COC': 1, 'STEP_09': 1}),
+  _p(1, 'Shipping & Customs Planning', 'دراسات الشحن والجمارك', '#3498DB', const ['STEP_01', 'STEP_02', 'STEP_03'], 3, const {'STEP_01': 1, 'STEP_02': 1, 'STEP_03': 1}),
+  _p(2, 'Budgeting & ACID Operations', 'اعتماد الميزانية وإجراءات التسجيل', '#27AE60', const ['STEP_04'], 1, const {'STEP_04': 1}),
+  _p(3, 'Booking & Draft Docs', 'الحجز الملاحي ومراجعة المسودات', '#F39C12', const ['STEP_05'], 1, const {'STEP_05': 1}),
+  _p(4, 'Digital Transfer & Banking', 'التحويل الرقمي والإجراءات البنكية', '#2980B9', const ['STEP_06'], 1, const {'STEP_06': 1}),
+  _p(5, 'Customs Clearance & Valuation', 'التخليص الجمركي والكشف والتثمين', '#16A085', const ['STEP_07'], 1, const {'STEP_07': 1}),
+  _p(6, 'Inbound Logistics & Landed Cost', 'الاستلام المخزني والتكلفة الإجمالية', '#8E44AD', const ['STEP_08_PO', 'STEP_08_BL', 'STEP_08_MATCH', 'STEP_08_COO', 'STEP_08_COC', 'STEP_09'], 6, const {'STEP_08_PO': 1, 'STEP_08_BL': 1, 'STEP_08_MATCH': 1, 'STEP_08_COO': 1, 'STEP_08_COC': 1, 'STEP_09': 1}),
   _p(7, 'Digital Finalization', 'التوثيق الرقمي والاعتماد البنكي النهائي', '#D35400', const ['STEP_10', 'STEP_11', 'STEP_12'], 3, const {'STEP_10': 1, 'STEP_11': 1, 'STEP_12': 1}),
   _p(8, 'Customs Clearance', 'الميناء والتخليص الجمركي', '#C0392B', const ['STEP_13', 'STEP_14', 'STEP_15', 'STEP_16', 'STEP_17', 'STEP_18'], 6, const {'STEP_13': 1, 'STEP_14': 1, 'STEP_15': 1, 'STEP_16': 1, 'STEP_17': 1, 'STEP_18': 1}),
   _p(9, 'File Closure', 'الاستلام المخزني والتسوية المالية والإغلاق', '#2C3E50', const ['STEP_19', 'STEP_20', 'STEP_21'], 3, const {'STEP_19': 1, 'STEP_20': 1, 'STEP_21': 1}),
