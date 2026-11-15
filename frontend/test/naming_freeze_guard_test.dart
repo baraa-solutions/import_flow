@@ -7,6 +7,7 @@ import 'package:frontend/core/localization/app_localizations_en.dart';
 import 'package:frontend/core/localization/domain_enum_labels.dart';
 import 'package:frontend/core/localization/system_messages/system_message_renderer.dart';
 import 'package:frontend/core/services/display_name_resolver.dart';
+import 'package:frontend/features/home/widgets/home_screen_registry.dart';
 
 void main() {
   late Map<String, dynamic> frozenRef;
@@ -117,6 +118,38 @@ void main() {
       expect(ar.lifecyclePhaseName(4, '', ''), equals('التحويل الرقمي والإجراءات البنكية'));
       expect(ar.lifecyclePhaseName(5, '', ''), equals('التخليص الجمركي والكشف والتثمين'));
       expect(ar.lifecyclePhaseName(6, '', ''), equals('الاستلام المخزني والتكلفة الإجمالية'));
+    });
+
+    test('kHomeScreenRegistry matches canonical screens 0..87 with allowed additions 88, 89', () {
+      expect(kHomeScreenRegistry.length, equals(90));
+      final List<dynamic> canonicalScreens = frozenRef['screens'] as List<dynamic>;
+      expect(canonicalScreens.length, equals(88));
+
+      // Screen 80 is ContainerTrackingBoardScreen
+      expect(kHomeScreenRegistry[80].runtimeType.toString(), equals('ContainerTrackingBoardScreen'));
+      // Screen 86 is DepositsRecoveryScreen
+      expect(kHomeScreenRegistry[86].runtimeType.toString(), equals('DepositsRecoveryScreen'));
+      // Screen 88 is AirFreightScreen
+      expect(kHomeScreenRegistry[88].runtimeType.toString(), equals('AirFreightScreen'));
+      // Screen 89 is PulseScreen
+      expect(kHomeScreenRegistry[89].runtimeType.toString(), equals('PulseScreen'));
+
+      for (int i = 0; i < 88; i++) {
+        final expectedWidget = canonicalScreens[i]['widget'];
+        expect(
+          kHomeScreenRegistry[i].runtimeType.toString(),
+          equals(expectedWidget),
+          reason: 'Screen index $i must match canonical widget $expectedWidget',
+        );
+      }
+    });
+
+    test('Screen 70 placement enforces agreed deviation to Phase 6', () {
+      final List<dynamic> deviations = frozenRef['agreed_deviations'] as List<dynamic>;
+      expect(deviations.length, equals(1));
+      final dev70 = deviations.firstWhere((d) => d['screen_index'] == 70);
+      expect(dev70['agreed_hub_en'], equals('6. Inbound & Closure'));
+      expect(dev70['base_hub_en'], equals('2. Shipment Initiation'));
     });
   });
 }

@@ -1,7 +1,10 @@
 {
   "version": "2.5.1",
+  "reference_source": "ImportFlow (Project A)",
+  "reference_commit": "57c79415",
   "phase_count": 6,
   "step_count": 25,
+  "screen_count": 88,
   "phases": [
     {
       "phase_id": 1,
@@ -216,6 +219,33 @@
     "STEP_20",
     "STEP_21"
   ],
+  "step_to_phase_map": {
+    "STEP_01": 1,
+    "STEP_02": 1,
+    "STEP_03": 1,
+    "STEP_04": 2,
+    "STEP_05": 2,
+    "STEP_06": 3,
+    "STEP_07": 3,
+    "STEP_08_PO": 3,
+    "STEP_08_BL": 3,
+    "STEP_08_MATCH": 3,
+    "STEP_08_COO": 3,
+    "STEP_08_COC": 3,
+    "STEP_09": 3,
+    "STEP_10": 4,
+    "STEP_11": 4,
+    "STEP_12": 4,
+    "STEP_13": 5,
+    "STEP_14": 5,
+    "STEP_15": 5,
+    "STEP_16": 5,
+    "STEP_17": 5,
+    "STEP_18": 5,
+    "STEP_19": 6,
+    "STEP_20": 6,
+    "STEP_21": 6
+  },
   "step_name_map": {
     "STEP_01": [
       "Freight Studies",
@@ -316,52 +346,12 @@
     "STEP_21": [
       "Import File Final Closure",
       "الإغلاق النهائي للملف الاستيرادي"
-    ],
-    "STEP_08": [
-      "Draft Docs Review",
-      "مراجعة وتدقيق مسودات الشحن"
     ]
   },
-  "step_to_phase_map": {
-    "STEP_01": 1,
-    "STEP_02": 1,
-    "STEP_03": 1,
-    "STEP_04": 2,
-    "STEP_05": 2,
-    "STEP_06": 3,
-    "STEP_07": 3,
-    "STEP_08_PO": 3,
-    "STEP_08_BL": 3,
-    "STEP_08_MATCH": 3,
-    "STEP_08_COO": 3,
-    "STEP_08_COC": 3,
-    "STEP_09": 3,
-    "STEP_10": 4,
-    "STEP_11": 4,
-    "STEP_12": 4,
-    "STEP_13": 5,
-    "STEP_14": 5,
-    "STEP_15": 5,
-    "STEP_16": 5,
-    "STEP_17": 5,
-    "STEP_18": 5,
-    "STEP_19": 6,
-    "STEP_20": 6,
-    "STEP_21": 6,
-    "STEP_08": 3
-  },
-  "forbidden_phase_codes": [
-    "PHASE_7",
-    "PHASE_8",
-    "PHASE_9",
-    "PHASE_10"
-  ],
   "forbidden_canonical_steps": [
-    "STEP_88",
-    "STEP_89",
-    "STEP_70",
-    "STEP_65",
     "STEP_51",
+    "STEP_65",
+    "STEP_70",
     "STEP_71",
     "STEP_73",
     "STEP_74",
@@ -372,48 +362,1188 @@
     "STEP_83",
     "STEP_85",
     "STEP_86",
-    "STEP_87"
+    "STEP_87",
+    "STEP_88",
+    "STEP_89"
+  ],
+  "forbidden_phase_codes": [
+    "PHASE_7",
+    "PHASE_8",
+    "PHASE_9",
+    "PHASE_10"
+  ],
+  "screens": [
+    {
+      "index": 0,
+      "widget": "OperationalDashboardScreen",
+      "key": null,
+      "comment": "0..3: Core Workspace (Phase 1)",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 1,
+      "widget": "ImportFilesScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Shipment Planning",
+      "base_hub_ar": "تخطيط الشحنة وأوامر الشراء"
+    },
+    {
+      "index": 2,
+      "widget": "PurchaseOrdersScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Shipment Planning",
+      "base_hub_ar": "تخطيط الشحنة وأوامر الشراء"
+    },
+    {
+      "index": 3,
+      "widget": "CBMCalculatorScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Inquiries",
+      "base_hub_ar": "استعلامات"
+    },
+    {
+      "index": 4,
+      "widget": "ShippingScenariosScreen",
+      "key": null,
+      "comment": "4..5: Phase 1 Freight Studies, Timeline & Scenarios (Study & Saved Records)",
+      "base_hub_en": "1. Pre-Planning & Studies",
+      "base_hub_ar": "المرحلة 1: التخطيط والدراسات المسبقة"
+    },
+    {
+      "index": 5,
+      "widget": "ShippingScenariosScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 6,
+      "widget": "CustomsConsultationScreen",
+      "key": null,
+      "comment": "6..7: Phase 1 Customs Broker Consultation",
+      "base_hub_en": "1. Pre-Planning & Studies",
+      "base_hub_ar": "المرحلة 1: التخطيط والدراسات المسبقة"
+    },
+    {
+      "index": 7,
+      "widget": "CustomsConsultationScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 8,
+      "widget": "FinancialApprovalScreen",
+      "key": null,
+      "comment": "8..10: Phase 2 Financial Approvals",
+      "base_hub_en": "2. Shipment Initiation",
+      "base_hub_ar": "المرحلة 2: بداية الشحنة والتسجيل المسبق"
+    },
+    {
+      "index": 9,
+      "widget": "FinancialApprovalScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 10,
+      "widget": "FinancialApprovalScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 11,
+      "widget": "NafezaAcidScreen",
+      "key": null,
+      "comment": "11..15: Phase 3 Nafeza & ACID Engine (Dedicated Screen with Vertical Tabs)",
+      "base_hub_en": "2. Shipment Initiation",
+      "base_hub_ar": "المرحلة 2: بداية الشحنة والتسجيل المسبق"
+    },
+    {
+      "index": 12,
+      "widget": "NafezaAcidScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 13,
+      "widget": "NafezaAcidScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 14,
+      "widget": "NafezaAcidScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 15,
+      "widget": "NafezaAcidScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 16,
+      "widget": "BankForm4Screen",
+      "key": null,
+      "comment": "16..17: Bank Form 4 & Endorsement (Dedicated Screen with Vertical Tabs)",
+      "base_hub_en": "4. Digital & Banking",
+      "base_hub_ar": "المرحلة 4: التوثيق الرقمي والاعتماد البنكي"
+    },
+    {
+      "index": 17,
+      "widget": "BankForm4Screen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 18,
+      "widget": "DraftBLReviewScreen",
+      "key": null,
+      "comment": "18..22: Phase 3 Decomposed Draft Document Review Stages (Dedicated Full-Width Screens)",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 19,
+      "widget": "DraftCOOReviewScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 20,
+      "widget": "DocsCustomsApprovalScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 21,
+      "widget": "POPackingReconciliationScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 22,
+      "widget": "SmartInvoiceBLMatchScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 23,
+      "widget": "CustomsDeclaration46Screen",
+      "key": null,
+      "comment": "23..24: Phase 6 Customs Declaration 46 (Dedicated Screen with Vertical Tabs)",
+      "base_hub_en": "5. Port & Clearance",
+      "base_hub_ar": "المرحلة 5: الميناء والتخليص الجمركي"
+    },
+    {
+      "index": 24,
+      "widget": "CustomsDeclaration46Screen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 25,
+      "widget": "FreightBookingScreen",
+      "key": null,
+      "comment": "25..30: Execution Phases (Phases 4 -> 10)",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 26,
+      "widget": "CargoShippingScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 27,
+      "widget": "CustomsClearanceScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "5. Port & Clearance",
+      "base_hub_ar": "المرحلة 5: الميناء والتخليص الجمركي"
+    },
+    {
+      "index": 28,
+      "widget": "InboundWarehouseHubScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "6. Inbound & Closure",
+      "base_hub_ar": "المرحلة 6: الاستلام المخزني والتسوية المالية"
+    },
+    {
+      "index": 29,
+      "widget": "FinancialSettlementScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "6. Inbound & Closure",
+      "base_hub_ar": "المرحلة 6: الاستلام المخزني والتسوية المالية"
+    },
+    {
+      "index": 30,
+      "widget": "FileClosureScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "6. Inbound & Closure",
+      "base_hub_ar": "المرحلة 6: الاستلام المخزني والتسوية المالية"
+    },
+    {
+      "index": 31,
+      "widget": "ProjectsScreen",
+      "key": null,
+      "comment": "31..34: Master Data",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 32,
+      "widget": "ImportCompaniesScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 33,
+      "widget": "SuppliersScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 34,
+      "widget": "PartnersScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 35,
+      "widget": "IncotermsScreen",
+      "key": null,
+      "comment": "35..39: Reference Master Tables & Audit",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 36,
+      "widget": "CustomsTariffScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 37,
+      "widget": "TransportLocationsScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 38,
+      "widget": "CurrenciesScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 39,
+      "widget": "AuditLogsScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 40,
+      "widget": "SmartTasksScreen",
+      "key": null,
+      "comment": "40..47: Smart Engines & Reporting",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 41,
+      "widget": "DynamicReportBuilderScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 42,
+      "widget": "ShipmentUpdateEngineScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 43,
+      "widget": "ImportRequirementsScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "1. Pre-Planning & Studies",
+      "base_hub_ar": "المرحلة 1: التخطيط والدراسات المسبقة"
+    },
+    {
+      "index": 44,
+      "widget": "DemurrageDetentionScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "5. Port & Clearance",
+      "base_hub_ar": "المرحلة 5: الميناء والتخليص الجمركي"
+    },
+    {
+      "index": 45,
+      "widget": "CustomsTariffScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 46,
+      "widget": "SwiftReconciliationScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 47,
+      "widget": "ImportFileComprehensiveReportScreen",
+      "key": null,
+      "comment": "",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 48,
+      "widget": "LifecycleBoardScreen",
+      "key": null,
+      "comment": "48: Native 6-Phase Lifecycle Operations Board",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 49,
+      "widget": "FreightQuotationsScreen",
+      "key": null,
+      "comment": "49: Freight Quotations Comparison & Fast Awarding (Operational Workspace)",
+      "base_hub_en": "Inquiries",
+      "base_hub_ar": "استعلامات"
+    },
+    {
+      "index": 50,
+      "widget": "FinancialSettlementScreen",
+      "key": null,
+      "comment": "50: Landed Cost Comparison (Integrated in Financial Settlement Hub)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 51,
+      "widget": "CentralDocsArchiveScreen",
+      "key": null,
+      "comment": "51: Central Shipment Documents Archive & Discrepancies Summary Hub",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 52,
+      "widget": "CargoShippingScreen",
+      "key": null,
+      "comment": "52: Cargo Shipping Tracking (48h SLA Tracking Subtab)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 53,
+      "widget": "DraftInspectionReviewScreen",
+      "key": null,
+      "comment": "53: Draft Inspection Certificate (Dedicated Full-Width Screen)",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 54,
+      "widget": "OriginalDocsAndCargoXScreen",
+      "key": null,
+      "comment": "54: CargoX Blockchain & ACI Dispatch Hub → Phase 4 Standalone Screen (subTab 1)",
+      "base_hub_en": "4. Digital & Banking",
+      "base_hub_ar": "المرحلة 4: التوثيق الرقمي والاعتماد البنكي"
+    },
+    {
+      "index": 55,
+      "widget": "FinancialSettlementScreen",
+      "key": null,
+      "comment": "55: Landed Cost Calculation Engine (Direct Access via Route Index 55)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 56,
+      "widget": "ShippingScenariosScreen",
+      "key": null,
+      "comment": "56: Shipping Scenarios Evaluator (Route Index 56)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 57,
+      "widget": "InboundWarehouseHubScreen",
+      "key": null,
+      "comment": "57: Inbound Delivery & Warehouse Hub (Direct Access via Route Index 57)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 58,
+      "widget": "CustomsClearanceScreen",
+      "key": null,
+      "comment": "58: Customs Clearance Direct Execution Hub (Route Index 58)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 59,
+      "widget": "ProductionSyncScreen",
+      "key": null,
+      "comment": "59: Production Database Synchronization Hub (Route Index 59)",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 60,
+      "widget": "DynamicReportBuilderScreen",
+      "key": null,
+      "comment": "60: Dynamic Report Builder Direct View (Route Index 60)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 61,
+      "widget": "FreightQuotationsScreen",
+      "key": null,
+      "comment": "61: Freight Quotations Comparison (Route Index 61)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 62,
+      "widget": "SwiftReconciliationScreen",
+      "key": null,
+      "comment": "62: Swift Extraction & Bank Reconciliation Hub (Route Index 62)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 63,
+      "widget": "ImportRequirementsScreen",
+      "key": null,
+      "comment": "63: Import Requirements Compliance Matrix (Route Index 63)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 64,
+      "widget": "DemurrageDetentionScreen",
+      "key": null,
+      "comment": "64: Demurrage & Detention Free Time Tracking (Route Index 64)",
+      "base_hub_en": null,
+      "base_hub_ar": null
+    },
+    {
+      "index": 65,
+      "widget": "CargoInsuranceScreen",
+      "key": null,
+      "comment": "65: Cargo Insurance Policies & Declarations",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 66,
+      "widget": "UsersManagementScreen",
+      "key": null,
+      "comment": "66: System Users Management & Role Based Access Control (RBAC)",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 67,
+      "widget": "StepConfigManagementScreen",
+      "key": null,
+      "comment": "67: Step Skip-Risk Classification & Governance Settings Screen",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 68,
+      "widget": "ShipmentInquiryScreen",
+      "key": null,
+      "comment": "68: Unified Shipment History, Inquiry & Intelligent Multi-Dimension Search",
+      "base_hub_en": "Inquiries",
+      "base_hub_ar": "استعلامات"
+    },
+    {
+      "index": 69,
+      "widget": "SystemObservabilityScreen",
+      "key": null,
+      "comment": "69: System Observability, Health Metrics & Telemetry Center",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 70,
+      "widget": "LogisticsInvoicesScreen",
+      "key": null,
+      "comment": "70: Logistics Service Invoices & Accounting Center",
+      "base_hub_en": "2. Shipment Initiation",
+      "base_hub_ar": "المرحلة 2: بداية الشحنة والتسجيل المسبق"
+    },
+    {
+      "index": 71,
+      "widget": "VesselTrackingRadarScreen",
+      "key": null,
+      "comment": "71: Live Vessel & Port Traffic Radar Tracker",
+      "base_hub_en": "Dashboard & Reports",
+      "base_hub_ar": "لوحة القيادة والتقارير والرقابة"
+    },
+    {
+      "index": 72,
+      "widget": "ExpenseCatalogScreen",
+      "key": null,
+      "comment": "72: Standard Customs & Logistics Expense Catalog",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 73,
+      "widget": "FormalLettersScreen",
+      "key": null,
+      "comment": "73: Formal Letters Drafting & Approvals",
+      "base_hub_en": "4. Digital & Banking",
+      "base_hub_ar": "المرحلة 4: التوثيق الرقمي والاعتماد البنكي"
+    },
+    {
+      "index": 74,
+      "widget": "CustodyReleaseScreen",
+      "key": null,
+      "comment": "74: Customs Custody Release",
+      "base_hub_en": "5. Port & Clearance",
+      "base_hub_ar": "المرحلة 5: الميناء والتخليص الجمركي"
+    },
+    {
+      "index": 75,
+      "widget": "SmartDocumentUploadHubScreen",
+      "key": null,
+      "comment": "75: Smart Multi-File AI Document Upload Hub",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 76,
+      "widget": "MasterItemsScreen",
+      "key": null,
+      "comment": "76: Master Items Catalog",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 77,
+      "widget": "ItemPriceTrendsScreen",
+      "key": null,
+      "comment": "77: Item Price Trends Radar",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 78,
+      "widget": "RegulatoryMatrixScreen",
+      "key": null,
+      "comment": "78: Regulatory Requirements Compliance Matrix (Wave 1)",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 79,
+      "widget": "TradeFinanceScreen",
+      "key": null,
+      "comment": "79: Trade Finance & Letters of Credit Hub (Wave 1)",
+      "base_hub_en": "2. Shipment Initiation",
+      "base_hub_ar": "المرحلة 2: بداية الشحنة والتسجيل المسبق"
+    },
+    {
+      "index": 80,
+      "widget": "ContainerTrackingBoardScreen",
+      "key": null,
+      "comment": "80: Container-Level Tracking & Demurrage Board (Wave 2)",
+      "base_hub_en": "5. Port & Clearance",
+      "base_hub_ar": "المرحلة 5: الميناء والتخليص الجمركي"
+    },
+    {
+      "index": 81,
+      "widget": "SplitShipmentsScreen",
+      "key": null,
+      "comment": "81: Split Shipments & Partial B/L Allocation Hub (Wave 2)",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 82,
+      "widget": "MultimodalFreightScreen",
+      "key": null,
+      "comment": "82: Multimodal Freight Operations (Air, LCL, Ro-Ro, Bulk) (Wave 2)",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 83,
+      "widget": "CustomsRegimesScreen",
+      "key": null,
+      "comment": "83: Complete Customs Special Regimes (Drawback, Free Zones, Under-Bond) (Wave 3)",
+      "base_hub_en": "5. Port & Clearance",
+      "base_hub_ar": "المرحلة 5: الميناء والتخليص الجمركي"
+    },
+    {
+      "index": 84,
+      "widget": "TradeAgreementsScreen",
+      "key": null,
+      "comment": "84: Preferential Trade Agreements & Origin Verification (Wave 3)",
+      "base_hub_en": "Master Data & Tables",
+      "base_hub_ar": "البيانات والجداول الأساسية"
+    },
+    {
+      "index": 85,
+      "widget": "LogisticsExceptionsScreen",
+      "key": null,
+      "comment": "85: Logistics Exceptions, Roll-overs & Valuation Disputes (Wave 4)",
+      "base_hub_en": "3. Booking & Doc Prep",
+      "base_hub_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+    },
+    {
+      "index": 86,
+      "widget": "DepositsRecoveryScreen",
+      "key": null,
+      "comment": "86: Refundable Container Deposits & Bank Guarantee Recovery (Wave 4)",
+      "base_hub_en": "6. Inbound & Closure",
+      "base_hub_ar": "المرحلة 6: الاستلام المخزني والتسوية المالية"
+    },
+    {
+      "index": 87,
+      "widget": "VendorQualityScreen",
+      "key": null,
+      "comment": "87: Pre-Shipment Inspection (PSI) & Vendor Quality Scorecards (Wave 4)",
+      "base_hub_en": "1. Pre-Planning & Studies",
+      "base_hub_ar": "المرحلة 1: التخطيط والدراسات المسبقة"
+    }
   ],
   "sidebar_hubs": [
     {
       "title_en": "Master Data & Tables",
-      "title_ar": "البيانات والجداول الأساسية"
+      "title_ar": "البيانات والجداول الأساسية",
+      "items": [
+        {
+          "icon": "domain_outlined",
+          "title_en": "Import Companies",
+          "title_ar": "الشركات المستوردة",
+          "screen_index": 32
+        },
+        {
+          "icon": "business_outlined",
+          "title_en": "Foreign Suppliers",
+          "title_ar": "دليل الموردين الأجانب",
+          "screen_index": 33
+        },
+        {
+          "icon": "category_outlined",
+          "title_en": "Master Items Catalog",
+          "title_ar": "كاتالوج الأصناف والسلع",
+          "screen_index": 76
+        },
+        {
+          "icon": "trending_up_outlined",
+          "title_en": "Item Price Trends Radar",
+          "title_ar": "رادار اتجاه الأسعار ومقارنة الصفقات",
+          "screen_index": 77
+        },
+        {
+          "icon": "account_balance_outlined",
+          "title_en": "Partners & Banks",
+          "title_ar": "الشركاء والبنوك ومقدمو الخدمات",
+          "screen_index": 34
+        },
+        {
+          "icon": "assignment_outlined",
+          "title_en": "Projects & Cost Centers",
+          "title_ar": "المشاريع ومراكز التكلفة",
+          "screen_index": 31
+        },
+        {
+          "icon": "location_on_outlined",
+          "title_en": "Ports & Locations",
+          "title_ar": "الموانئ والمنافذ الجمركية",
+          "screen_index": 37
+        },
+        {
+          "icon": "handshake_outlined",
+          "title_en": "Incoterms Rules",
+          "title_ar": "الشروط التجارية الدولية",
+          "screen_index": 35
+        },
+        {
+          "icon": "description_outlined",
+          "title_en": "Customs Tariff & HS Explorer",
+          "title_ar": "جدول ومستكشف التعريفة الجمركية",
+          "screen_index": 36
+        },
+        {
+          "icon": "currency_exchange_outlined",
+          "title_en": "Currencies & Rates",
+          "title_ar": "العملات وأسعار الصرف",
+          "screen_index": 38
+        },
+        {
+          "icon": "receipt_long_outlined",
+          "title_en": "Expense Catalog & Codes",
+          "title_ar": "كتالوج المصروفات الجمركية القياسي",
+          "screen_index": 72
+        },
+        {
+          "icon": "rule_outlined",
+          "title_en": "Regulatory Requirements Matrix",
+          "title_ar": "مصفوفة المتطلبات الرقابية",
+          "screen_index": 78
+        },
+        {
+          "icon": "policy_outlined",
+          "title_en": "Preferential Trade Agreements",
+          "title_ar": "الاتفاقيات التفضيلية وشهادات المنشأ",
+          "screen_index": 84
+        }
+      ]
     },
     {
       "title_en": "Shipment Planning",
-      "title_ar": "تخطيط الشحنة وأوامر الشراء"
+      "title_ar": "تخطيط الشحنة وأوامر الشراء",
+      "items": [
+        {
+          "icon": "folder_special_outlined",
+          "title_en": "Import Files",
+          "title_ar": "ملفات الشحنات الاستيرادية",
+          "screen_index": 1
+        },
+        {
+          "icon": "shopping_cart_outlined",
+          "title_en": "Purchase Orders & Origin",
+          "title_ar": "أوامر الشراء وإثبات المنشأ",
+          "screen_index": 2
+        }
+      ]
     },
     {
       "title_en": "1. Pre-Planning & Studies",
-      "title_ar": "المرحلة 1: التخطيط والدراسات المسبقة"
+      "title_ar": "المرحلة 1: التخطيط والدراسات المسبقة",
+      "items": [
+        {
+          "icon": "analytics_outlined",
+          "title_en": "Freight Studies & Saved Log",
+          "title_ar": "دراسة النولون والجدول الزمني والسجلات المحفوظة",
+          "screen_index": 4
+        },
+        {
+          "icon": "gavel_outlined",
+          "title_en": "Customs Studies & Clearance RFQ",
+          "title_ar": "الدراسات الجمركية وعروض التخليص ومراجعة الضرائب",
+          "screen_index": 6
+        },
+        {
+          "icon": "verified_outlined",
+          "title_en": "Import Regulatory Requirements",
+          "title_ar": "متطلبات واشتراطات الاستيراد للشحنة",
+          "screen_index": 43
+        },
+        {
+          "icon": "rate_review_outlined",
+          "title_en": "Pre-Shipment Inspection & Vendor Rating",
+          "title_ar": "فحص ما قبل الشحن وتقييم أداء الموردين",
+          "screen_index": 87
+        }
+      ]
     },
     {
       "title_en": "2. Shipment Initiation",
-      "title_ar": "المرحلة 2: بداية الشحنة والتسجيل المسبق"
+      "title_ar": "المرحلة 2: بداية الشحنة والتسجيل المسبق",
+      "items": [
+        {
+          "icon": "account_balance_wallet_outlined",
+          "title_en": "Finance Approvals & Budget",
+          "title_ar": "اعتمادات الميزانية وسداد الموردين",
+          "screen_index": 8
+        },
+        {
+          "icon": "receipt_long_outlined",
+          "title_en": "Logistics Invoices & Payments",
+          "title_ar": "فواتير ومدفوعات الخدمات اللوجستية",
+          "screen_index": 70
+        },
+        {
+          "icon": "account_balance_outlined",
+          "title_en": "Trade Finance & Letters of Credit",
+          "title_ar": "اعتمادات وتمويل الاستيراد وفروق العملة",
+          "screen_index": 79
+        },
+        {
+          "icon": "qr_code_2_outlined",
+          "title_en": "ACID Operations",
+          "title_ar": "الرقم التعريفي المبدئي للشحنة ACID",
+          "screen_index": 11
+        }
+      ]
     },
     {
       "title_en": "3. Booking & Doc Prep",
-      "title_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي"
+      "title_ar": "المرحلة 3: حجز الشحن والتدقيق المستندي المبدئي",
+      "items": [
+        {
+          "icon": "bookmark_added_outlined",
+          "title_en": "Freight Booking",
+          "title_ar": "حجز النولون وتأكيد الخط الملاحي",
+          "screen_index": 25
+        },
+        {
+          "icon": "directions_boat_outlined",
+          "title_en": "Cargo Shipping & Tracking",
+          "title_ar": "حركة وتتبع الشحن وتوزيع الحاويات",
+          "screen_index": 26
+        },
+        {
+          "icon": "call_split_outlined",
+          "title_en": "Split Shipments & Allocations",
+          "title_ar": "تجزئة الشحنات وتوزيع بنود أوامر الشراء",
+          "screen_index": 81
+        },
+        {
+          "icon": "flight_takeoff_outlined",
+          "title_en": "Multimodal Freight Operations",
+          "title_ar": "عمليات الشحن متعدد الوسائط",
+          "screen_index": 82
+        },
+        {
+          "icon": "warning_amber_rounded",
+          "title_en": "Logistics Exceptions & Disputes",
+          "title_ar": "استثناءات الشحن ونزاعات التثمين الجمركي",
+          "screen_index": 85
+        },
+        {
+          "icon": "shield_outlined",
+          "title_en": "Cargo Insurance",
+          "title_ar": "شهادات ووثائق التأمين على البضائع",
+          "screen_index": 65
+        },
+        {
+          "icon": "fact_check_outlined",
+          "title_en": "1. PO & Packing Reconciliation",
+          "title_ar": "1. مطابقة الفاتورة والباكينج مع أمر الشراء",
+          "screen_index": 21
+        },
+        {
+          "icon": "assignment_turned_in_outlined",
+          "title_en": "2. Draft B/L Review & Approval",
+          "title_ar": "2. مراجعة واعتماد مسودة بوليصة الشحن",
+          "screen_index": 18
+        },
+        {
+          "icon": "auto_awesome",
+          "title_en": "3. Smart Invoice vs B/L Match",
+          "title_ar": "3. المطابقة الذكية بين الفاتورة والبوليصة",
+          "screen_index": 22
+        },
+        {
+          "icon": "flag_circle_outlined",
+          "title_en": "4. Draft COO & EUR.1 Review",
+          "title_ar": "4. مسودة شهادة المنشأ و EUR.1",
+          "screen_index": 19
+        },
+        {
+          "icon": "security_outlined",
+          "title_en": "5. Inspection Review (COC)",
+          "title_ar": "5. شهادات الفحص والتفتيش والمطابقة",
+          "screen_index": 53
+        },
+        {
+          "icon": "verified_user_outlined",
+          "title_en": "6. Docs Customs Approval Hub",
+          "title_ar": "6. مركز اعتماد المستندات وتعديلات المورد",
+          "screen_index": 20
+        },
+        {
+          "icon": "document_scanner_outlined",
+          "title_en": "AI Document Extraction Hub",
+          "title_ar": "مركز الاستخراج والتدقيق الذكي للمستندات",
+          "screen_index": 75
+        },
+        {
+          "icon": "inventory_2_outlined",
+          "title_en": "Central Docs & Rectifications Hub",
+          "title_ar": "الأرشيف المركزي لمستندات وتعديلات الشحنة",
+          "screen_index": 51
+        }
+      ]
     },
     {
       "title_en": "4. Digital & Banking",
-      "title_ar": "المرحلة 4: التوثيق الرقمي والاعتماد البنكي"
+      "title_ar": "المرحلة 4: التوثيق الرقمي والاعتماد البنكي",
+      "items": [
+        {
+          "icon": "cloud_upload_outlined",
+          "title_en": "Original Docs & CargoX Hub",
+          "title_ar": "أصول المستندات ومنظومة CargoX الرقمية",
+          "screen_index": 54
+        },
+        {
+          "icon": "account_balance_outlined",
+          "title_en": "Bank Form 4",
+          "title_ar": "النموذج الإحصائي والتحويل البنكي نموذج 4",
+          "screen_index": 16
+        },
+        {
+          "icon": "mark_email_read_outlined",
+          "title_en": "Formal Letters Drafting",
+          "title_ar": "محرر ومولد الخطابات الرسمية المعتمدة",
+          "screen_index": 73
+        }
+      ]
     },
     {
       "title_en": "5. Port & Clearance",
-      "title_ar": "المرحلة 5: الميناء والتخليص الجمركي"
+      "title_ar": "المرحلة 5: الميناء والتخليص الجمركي",
+      "items": [
+        {
+          "icon": "description_outlined",
+          "title_en": "Customs Declaration 46",
+          "title_ar": "شهادة الإجراءات الجمركية إقرار 46 ك.م",
+          "screen_index": 23
+        },
+        {
+          "icon": "fact_check_outlined",
+          "title_en": "Customs Clearance Hub",
+          "title_ar": "متابعة التخليص والكشف والعينات والرسوم",
+          "screen_index": 27
+        },
+        {
+          "icon": "account_balance_wallet_outlined",
+          "title_en": "Customs Special Regimes",
+          "title_ar": "النظم الجمركية المعلقة والمناطق الحرة",
+          "screen_index": 83
+        },
+        {
+          "icon": "shield_outlined",
+          "title_en": "Customs Custody Release",
+          "title_ar": "الإفراج تحت التحفظ وتعهدات البضائع",
+          "screen_index": 74
+        },
+        {
+          "icon": "timer_outlined",
+          "title_en": "Demurrage & Detention",
+          "title_ar": "تتبع غرامات الأرضيات وحراسات الحاويات",
+          "screen_index": 44
+        },
+        {
+          "icon": "inventory_2_outlined",
+          "title_en": "Container Lifecycle & Demurrage",
+          "title_ar": "دورة حياة الحاويات الفردية وغرامات التأخير",
+          "screen_index": 80
+        }
+      ]
     },
     {
       "title_en": "6. Inbound & Closure",
-      "title_ar": "المرحلة 6: الاستلام المخزني والتسوية المالية"
+      "title_ar": "المرحلة 6: الاستلام المخزني والتسوية المالية",
+      "items": [
+        {
+          "icon": "warehouse_outlined",
+          "title_en": "Inbound & Warehouse Hub",
+          "title_ar": "مركز الاستلام والمخازن والبضاعة بالطريق",
+          "screen_index": 28
+        },
+        {
+          "icon": "savings_outlined",
+          "title_en": "Deposits & Guarantees Recovery",
+          "title_ar": "استرداد تأمينات الحاويات والضمانات البنكية",
+          "screen_index": 86
+        },
+        {
+          "icon": "price_check_outlined",
+          "title_en": "Landed Cost & Settlement Hub",
+          "title_ar": "تكلفة الوصول والتسوية المالية ومقارنة الفروق",
+          "screen_index": 29
+        },
+        {
+          "icon": "task_alt_outlined",
+          "title_en": "Import File Final Closure",
+          "title_ar": "الإغلاق المالي والإداري لملف الاستيراد",
+          "screen_index": 30
+        }
+      ]
     },
     {
       "title_en": "Inquiries",
-      "title_ar": "استعلامات"
+      "title_ar": "استعلامات",
+      "items": [
+        {
+          "icon": "travel_explore_rounded",
+          "title_en": "Shipment History & Inquiry",
+          "title_ar": "استعلام وسجل الشحنات والتكاليف التاريخية",
+          "screen_index": 68
+        },
+        {
+          "icon": "request_quote_outlined",
+          "title_en": "Freight RFQ & Quotations Comparison",
+          "title_ar": "طلب ومقارنة عروض النولون والترسية",
+          "screen_index": 49
+        },
+        {
+          "icon": "calculate_outlined",
+          "title_en": "Cargo Measurement Engine",
+          "title_ar": "حاسبة الأحجام وتوزيع الحاويات",
+          "screen_index": 3
+        }
+      ]
     },
     {
       "title_en": "Dashboard & Reports",
-      "title_ar": "لوحة القيادة والتقارير والرقابة"
+      "title_ar": "لوحة القيادة والتقارير والرقابة",
+      "items": [
+        {
+          "icon": "dashboard_customize_outlined",
+          "title_en": "Operational Dashboard",
+          "title_ar": "لوحة التحكم ومؤشرات الأداء",
+          "screen_index": 0
+        },
+        {
+          "icon": "view_kanban_outlined",
+          "title_en": "Lifecycle Operations Board",
+          "title_ar": "لوحة تتبع ومراحل الشحنات التفاعلية",
+          "screen_index": 48
+        },
+        {
+          "icon": "summarize_outlined",
+          "title_en": "Master Shipment Report",
+          "title_ar": "تقرير الشحنة الشامل المدمج",
+          "screen_index": 47
+        },
+        {
+          "icon": "radar_outlined",
+          "title_en": "SOON - Live Vessel Tracking Radar",
+          "title_ar": "SOON - رادار التتبع الحي لخطوط الملاحة والسفن",
+          "screen_index": 71
+        },
+        {
+          "icon": "assessment_outlined",
+          "title_en": "Dynamic Report Builder",
+          "title_ar": "مُنشئ التقارير المخصصة",
+          "screen_index": 41
+        },
+        {
+          "icon": "published_with_changes_outlined",
+          "title_en": "Quick Update Engine",
+          "title_ar": "محرك التحديث السريع",
+          "screen_index": 42
+        },
+        {
+          "icon": "task_alt_outlined",
+          "title_en": "Smart Tasks & Alerts",
+          "title_ar": "المهام والتنبيهات الذكية",
+          "screen_index": 40
+        },
+        {
+          "icon": "history_edu_outlined",
+          "title_en": "System Audit Logs",
+          "title_ar": "سجل التدقيق والرقابة",
+          "screen_index": 39
+        },
+        {
+          "icon": "sync_alt_rounded",
+          "title_en": "Production Sync Hub",
+          "title_ar": "مركز مزامنة وتحديث الإنتاج",
+          "screen_index": 59
+        },
+        {
+          "icon": "manage_accounts_rounded",
+          "title_en": "Users & Permissions",
+          "title_ar": "إدارة المستخدمين والصلاحيات",
+          "screen_index": 66
+        },
+        {
+          "icon": "admin_panel_settings_rounded",
+          "title_en": "Step Risk & Skip Config",
+          "title_ar": "إعدادات تصنيف مخاطر المراحل وحوكمة التخطي",
+          "screen_index": 67
+        },
+        {
+          "icon": "monitor_heart_outlined",
+          "title_en": "System Observability & Health",
+          "title_ar": "مركز مراقبة وصحة النظام",
+          "screen_index": 69
+        }
+      ]
     }
+  ],
+  "agreed_deviations": [
+    {
+      "screen_index": 70,
+      "screen_name": "LogisticsInvoicesScreen",
+      "agreed_hub_en": "6. Inbound & Closure",
+      "agreed_hub_ar": "المرحلة 6: الاستلام المخزني والتسوية المالية",
+      "base_hub_en": "2. Shipment Initiation",
+      "base_hub_ar": "المرحلة 2: بداية الشحنة والتسجيل المسبق",
+      "reason": "اتفاق مع صاحب A",
+      "date": "2026-11-15"
+    }
+  ],
+  "allowed_b_additional_screens": [
+    88,
+    89
   ]
 }

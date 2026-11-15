@@ -113,3 +113,93 @@ def test_freeze_compute_file_formulas_preserves_main_behavior():
     res = compute_file_formulas(form46_no="46/12345")
     assert res["progress_percent"] == 65.0
     assert res["current_module"] == "BP-019 Prepare Customs Declaration 46"
+
+
+def test_freeze_screens_registry_against_reference(frozen_ref):
+    """Enforces that screens 0..87 in kHomeScreenRegistry match canonical A reference."""
+    import re
+    reg_file = Path("frontend/lib/features/home/widgets/home_screen_registry.dart")
+    assert reg_file.exists(), "home_screen_registry.dart must exist"
+    with open(reg_file, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    match = re.search(r"const List<Widget> kHomeScreenRegistry = \[(.*?)\];", content, re.DOTALL)
+    assert match, "Could not find kHomeScreenRegistry in home_screen_registry.dart"
+
+    screens = []
+    for line in match.group(1).splitlines():
+        line = line.strip()
+        if not line or line.startswith("//"):
+            continue
+        w_match = re.match(r"([A-Za-z0-9_]+)\((.*?)\),?", line)
+        if w_match:
+            screens.append(w_match.group(1))
+
+    canonical_screens = frozen_ref["screens"]
+    assert len(canonical_screens) == 88, f"Expected 88 canonical screens, got {len(canonical_screens)}"
+
+    # Check screens 0..87
+    for idx, expected in enumerate(canonical_screens):
+        assert idx < len(screens), f"Screen {idx} missing from kHomeScreenRegistry"
+        assert screens[idx] == expected["widget"], (
+            f"Screen {idx} mismatch: expected {expected['widget']}, got {screens[idx]}"
+        )
+
+    # Check allowed additions in B
+    allowed_additions = frozen_ref.get("allowed_b_additional_screens", [88, 89])
+    if len(screens) > 88:
+        for extra_idx in range(88, len(screens)):
+            assert extra_idx in allowed_additions, (
+                f"Unauthorized additional screen {extra_idx} ({screens[extra_idx]}). "
+                f"Only {allowed_additions} are permitted as B additions."
+            )
+        assert screens[88] == "AirFreightScreen"
+        assert screens[89] == "PulseScreen"
+
+
+def test_freeze_sidebar_screen_placements_and_agreed_deviations(frozen_ref):
+    """Enforces sidebar hub placements and validates agreed deviations."""
+    import re
+    side_file = Path("frontend/lib/features/home/widgets/home_sidebar_nav_list.dart")
+    assert side_file.exists(), "home_sidebar_nav_list.dart must exist"
+    with open(side_file, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    # Parse hubs and their screen indices
+    tiles = content.split("_buildHubTile(")[1:]
+    b_screen_to_hub = {}
+    for tile in tiles:
+        ten = re.search(r"titleEn:\s*'([^']+)'", tile)
+        if not ten:
+            continue
+        hub_en = ten.group(1)
+        item_matches = re.finditer(
+            r"_buildMenuItem\(\s*ref\s*,\s*Icons\.[a-zA-Z0-9_]+\s*,\s*'[^']+'\s*,\s*'[^']+'\s*,\s*(\d+)\s*\)",
+            tile,
+        )
+        for im in item_matches:
+            b_screen_to_hub[int(im.group(1))] = hub_en
+
+    # Validate agreed deviations
+    deviations = {d["screen_index"]: d for d in frozen_ref.get("agreed_deviations", [])}
+    assert 70 in deviations, "Screen 70 must be recorded in agreed_deviations"
+    assert deviations[70]["agreed_hub_en"] == "6. Inbound & Closure"
+    assert b_screen_to_hub.get(70) == "6. Inbound & Closure", (
+        f"Screen 70 must be placed under '6. Inbound & Closure', got '{b_screen_to_hub.get(70)}'"
+    )
+
+    # Validate all canonical screens in sidebar match base hub unless agreed deviation
+    for s in frozen_ref["screens"]:
+        s_idx = s["index"]
+        if s_idx in b_screen_to_hub:
+            actual_hub = b_screen_to_hub[s_idx]
+            if s_idx in deviations:
+                assert actual_hub == deviations[s_idx]["agreed_hub_en"], (
+                    f"Screen {s_idx} placed in '{actual_hub}', expected agreed deviation '{deviations[s_idx]['agreed_hub_en']}'"
+                )
+            else:
+                expected_hub = s["base_hub_en"]
+                assert actual_hub == expected_hub, (
+                    f"Screen {s_idx} placed in '{actual_hub}', expected canonical '{expected_hub}'"
+                )
+
