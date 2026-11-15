@@ -218,17 +218,18 @@ class PurchaseOrderExtractor(BaseExtractor):
     def _segment_document(text: str) -> tuple[str, str]:
         """
         Segments a multi-section document into (commercial_invoice_text, packing_list_text).
-        Identifies boundaries between Commercial/Proforma Invoice and Packing List sections.
+        Identifies boundaries between Commercial/Proforma Invoice and Packing List sections
+        across English, Arabic, Italian, French, German, Spanish, and Turkish document headers.
         """
         if not text:
             return "", ""
 
         pl_pattern = re.compile(
-            r"(?:^|\n)[ \t]*(?:PACKING\s+(?:&\s*WEIGHT\s+|AND\s+WEIGHT\s+)?LIST|LISTA\s+DEI\s+COLLI(?:\s+E\s+DEI\s+PESI)?|PACKING\s+SLIP|WEIGHT\s+LIST)\b",
+            r"(?:^|\n)[ \t]*(?:PACKING\s+(?:&\s*WEIGHT\s+|AND\s+WEIGHT\s+)?LIST|LISTA\s+DEI\s+COLLI(?:\s+E\s+DEI\s+PESI)?|PACKING\s+SLIP|WEIGHT\s+LIST|LISTE\s+DE\s+COLISAGE|LISTA\s+DE\s+EMPAQUE|PACKLISTE|LIEFERSCHEIN|ÇEKİ\s+LİSTESİ|CEKI\s+LISTESI|قائمة\s*(?:التعبئة|العبوات|الأوزان|المحتويات|الشحن)|بيان\s*(?:العبوات|التعبئة|الأوزان|المحتويات)|كشف\s*(?:التعبئة|العبوات|الأوزان))\b",
             re.IGNORECASE,
         )
         pi_pattern = re.compile(
-            r"(?:^|\n)[ \t]*(?:COMMERCIAL\s+INVOICE|PROFORMA\s+INVOICE|PRO-FORMA\s+INVOICE|FAKTURA|FATTURA\s+COMMERCIALE)\b",
+            r"(?:^|\n)[ \t]*(?:COMMERCIAL\s+INVOICE|PROFORMA\s+INVOICE|PRO-FORMA\s+INVOICE|FAKTURA|FATTURA\s+COMMERCIALE|FACTURE\s+COMMERCIALE|FACTURE\s+PRO\s*FORMA|FACTURA\s+COMERCIAL|FACTURA\s+PROFORMA|HANDELSRECHNUNG|TİCARİ\s+FATURA|TICARI\s+FATURA|فاتورة\s*(?:تجارية|مبدئية|أولية|نهائية|شراء|استيرادية))\b",
             re.IGNORECASE,
         )
 
@@ -260,14 +261,36 @@ class PurchaseOrderExtractor(BaseExtractor):
         seen: set[tuple] = set()
         for it in items:
             code = it.get("item_code")
+            qty = it.get("quantity")
+            price = it.get("unit_price")
+            total = it.get("total_price")
+            desc = (it.get("description") or "").strip().upper()
+
             if code:
                 norm = str(code).strip().upper()
                 if not norm.startswith("ITEM-"):
-                    key = (norm, it.get("quantity"), it.get("unit_price"))
+                    clean_norm = re.sub(r"[^A-Z0-9]", "", norm)
+                    key = (norm, qty, price)
                     if key in seen:
                         continue
+
+                    # Suppress non-priced packing duplicate when a priced item already exists
+                    has_price = (price is not None and price > 0) or (total is not None and total > 0)
+                    if not has_price:
+                        if any(
+                            re.sub(r"[^A-Z0-9]", "", str(u.get("item_code", "")).strip().upper()) == clean_norm
+                            and ((u.get("unit_price") or 0) > 0 or (u.get("total_price") or 0) > 0)
+                            for u in unique_items
+                        ):
+                            continue
+
                     seen.add(key)
                     it["item_code"] = norm
+                else:
+                    ph_key = ("ITEM-PLACEHOLDER", desc, qty, price)
+                    if ph_key in seen:
+                        continue
+                    seen.add(ph_key)
             unique_items.append(it)
         return unique_items
 
@@ -280,22 +303,26 @@ class PurchaseOrderExtractor(BaseExtractor):
         Reconciles the packing list pass with the commercial invoice items.
         Injects packages_count, package_type, gross_weight_kg, net_weight_kg, cbm,
         and cbm_per_unit into each line item using canonical item_code matching,
-        positional fallback, or proportional summary distribution.
+        alphanumeric normalized matching, positional fallback, or proportional summary distribution.
         """
         if not line_items or not packing_items:
             return
 
-        # 1. Direct match by canonical item_code
+        # 1. Direct & Alphanumeric Normalized match by canonical item_code
         matched_packing_indices: set[int] = set()
         unmatched_items: List[Dict[str, Any]] = []
 
         for item in line_items:
             code = str(item.get("item_code", "")).strip().upper()
+            clean_code = re.sub(r"[^A-Z0-9]", "", code)
             pack = None
             if code and not code.startswith("ITEM-"):
                 for idx, p in enumerate(packing_items):
+                    if idx in matched_packing_indices:
+                        continue
                     p_code = str(p.get("item_code", "")).strip().upper()
-                    if p_code == code:
+                    clean_p_code = re.sub(r"[^A-Z0-9]", "", p_code)
+                    if p_code == code or (clean_code and clean_code == clean_p_code):
                         pack = p
                         matched_packing_indices.add(idx)
                         break
