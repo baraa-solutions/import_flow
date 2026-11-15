@@ -1,6 +1,39 @@
 from datetime import datetime
+from enum import Enum
 from typing import Optional, Any, List, Dict
 from pydantic import BaseModel, Field, ConfigDict
+
+
+class PartnerType(str, Enum):
+    BANK = "Bank"
+    SHIPPING_LINE = "Shipping Line"
+    CUSTOMS_BROKER = "Customs Broker"
+    FREIGHT_FORWARDER = "Freight Forwarder"
+    INLAND_TRANSPORT = "Inland Transport"
+    INSPECTION_AGENCY = "Inspection Agency"
+    INSURANCE_COMPANY = "Insurance Company"
+
+
+def normalize_partner_type(raw_type: Optional[str]) -> Optional[str]:
+    """Normalize partner type string or legacy Arabic label to canonical English PartnerType value."""
+    if not raw_type:
+        return None
+    cleaned = raw_type.strip().lower()
+    if "customs broker" in cleaned or "broker" in cleaned or "تخليص" in cleaned or "مستخلص" in cleaned or "مخلص" in cleaned:
+        return PartnerType.CUSTOMS_BROKER.value
+    if "shipping line" in cleaned or "carrier" in cleaned or "خط ملاحي" in cleaned:
+        return PartnerType.SHIPPING_LINE.value
+    if "freight forwarder" in cleaned or "forwarder" in cleaned or "وكيل شحن" in cleaned or "شحن" in cleaned:
+        return PartnerType.FREIGHT_FORWARDER.value
+    if "inland transport" in cleaned or "truck" in cleaned or "نقل" in cleaned or "بري" in cleaned:
+        return PartnerType.INLAND_TRANSPORT.value
+    if "inspection" in cleaned or "معاينة" in cleaned or "فحص" in cleaned:
+        return PartnerType.INSPECTION_AGENCY.value
+    if "insurance" in cleaned or "تأمين" in cleaned:
+        return PartnerType.INSURANCE_COMPANY.value
+    if "bank" in cleaned or "بنك" in cleaned:
+        return PartnerType.BANK.value
+    return raw_type.strip()
 
 
 class PartnerBase(BaseModel):

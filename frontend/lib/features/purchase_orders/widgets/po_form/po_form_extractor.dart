@@ -11,25 +11,12 @@ import '../../../incoterms/providers/incoterms_provider.dart';
 import '../../../suppliers/models/supplier_model.dart';
 import '../../../suppliers/providers/suppliers_provider.dart';
 import '../../models/purchase_order_model.dart';
-import '../../utils/po_fx_rate.dart';
 import '../../utils/po_hs_tariff_matcher.dart';
 import '../../utils/po_payment_terms.dart';
 import 'po_entity_matcher.dart';
+import 'po_form_rate_resolver.dart';
 
-/// Resolved exchange rate info for the PO form.
-class PoExchangeRateResolution {
-  final String rateText;
-  final bool hasRate;
-  final String? currencyCode;
-  final String? dateStr;
-
-  const PoExchangeRateResolution({
-    required this.rateText,
-    required this.hasRate,
-    this.currencyCode,
-    this.dateStr,
-  });
-}
+export 'po_form_rate_resolver.dart';
 
 /// Data class holding extracted fields from invoice / packing list.
 class PoExtractionResult {
@@ -356,18 +343,24 @@ class PoFormExtractor {
     required int? currencyId,
     required List<CurrencyModel> currencies,
     required DateTime orderDate,
-  }) {
-    if (currencyId == null) return const PoExchangeRateResolution(rateText: '', hasRate: false);
-    final curr = currencies.where((c) => c.currencyId == currencyId).firstOrNull;
-    if (curr == null) return const PoExchangeRateResolution(rateText: '', hasRate: false);
-    if (curr.isBaseCurrency || curr.currencyCode == 'EGP') {
-      return const PoExchangeRateResolution(rateText: '1.0', hasRate: true);
-    }
-    final foundRate = pickCommercialRate(curr.exchangeRates, orderDate);
-    if (foundRate != null && foundRate > 0) {
-      return PoExchangeRateResolution(rateText: foundRate.toString(), hasRate: true);
-    }
-    final dateStr = '${orderDate.year.toString().padLeft(4, '0')}-${orderDate.month.toString().padLeft(2, '0')}-${orderDate.day.toString().padLeft(2, '0')}';
-    return PoExchangeRateResolution(rateText: '', hasRate: false, currencyCode: curr.currencyCode, dateStr: dateStr);
-  }
+  }) =>
+      PoFormRateResolver.resolveExchangeRate(
+        currencyId: currencyId,
+        currencies: currencies,
+        orderDate: orderDate,
+      );
+
+  /// Asynchronously resolves exchange rate, querying the backend historical rate if absent locally.
+  static Future<PoExchangeRateResolution> resolveExchangeRateAsync({
+    required WidgetRef ref,
+    required int? currencyId,
+    required List<CurrencyModel> currencies,
+    required DateTime orderDate,
+  }) =>
+      PoFormRateResolver.resolveExchangeRateAsync(
+        ref: ref,
+        currencyId: currencyId,
+        currencies: currencies,
+        orderDate: orderDate,
+      );
 }

@@ -338,8 +338,8 @@ class Form46Calculator {
     final dutyRate = dutyRateOverride ?? tariff?.customsDutyRate ?? 0.0;
     final importDutyEgp = rnd(cifEgp * (dutyRate / 100.0));
 
-    // أ.ت.ص = 1% on CIF
-    final atsRate = atsRateOverride ?? 1.0;
+    // أ.ت.ص = Service / Commercial & Industrial profit fee rate from tariff or override
+    final atsRate = atsRateOverride ?? tariff?.customsServiceFeeRate ?? 1.0;
     final atsEgp = rnd(cifEgp * (atsRate / 100.0));
 
     // VAT Base = CIF + Import Duty + أ.ت.ص

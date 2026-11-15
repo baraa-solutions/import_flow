@@ -1498,8 +1498,8 @@ def _calculate_actual_landed_cost(
     total_items_cbm = sum(i["cbm"] for i in items_raw)
     n_items = len(items_raw)
 
-    ship_mode = (getattr(imp, "shipment_mode", None) or getattr(imp, "shipping_mode", None) or "").lower()
-    is_air = "air" in ship_mode or "طيران" in ship_mode or "جوي" in ship_mode
+    raw_ship_mode = (getattr(imp, "shipment_mode", None) or getattr(imp, "shipping_mode", None) or "").strip()
+    is_air = raw_ship_mode.upper() == "AIR" or "AIR" in raw_ship_mode.upper() or "طيران" in raw_ship_mode or "جوي" in raw_ship_mode
     default_freight_rule = "Weight-Based" if is_air else "Volume-Based"
 
     intended_rules = {

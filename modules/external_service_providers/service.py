@@ -398,8 +398,10 @@ class ExternalServiceProviderService:
         and overall reliability rating for external logistics partners across
         all 6 recognized partner categories.
         """
+        from modules.external_service_providers.schemas import PartnerType, normalize_partner_type
+
         partner = self.get_partner_by_id(provider_id)
-        ptype = (partner.partner_type or "").lower()
+        ptype = normalize_partner_type(partner.partner_type) or ""
         pname = partner.partner_name or ""
 
         total_jobs = 0
@@ -409,7 +411,7 @@ class ExternalServiceProviderService:
         green_channel_rate = None
         criteria_breakdown: list[dict[str, Any]] = []
 
-        if "customs broker" in ptype or "تخليص" in ptype or "مستخلص" in ptype:
+        if ptype == PartnerType.CUSTOMS_BROKER.value:
             from modules.customs_clearance.model import CustomsClearanceRecord
             from modules.import_files.model import ImportFile
 
@@ -480,7 +482,7 @@ class ExternalServiceProviderService:
                 },
             ]
 
-        elif "shipping line" in ptype or "خط ملاحي" in ptype:
+        elif ptype == PartnerType.SHIPPING_LINE.value:
             from modules.freight_booking.model import ShipmentBooking
             sl_filters = [ShipmentBooking.shipping_line_id == provider_id]
             if pname.strip():
@@ -542,7 +544,7 @@ class ExternalServiceProviderService:
                 },
             ]
 
-        elif "freight forwarder" in ptype or "وكيل شحن" in ptype or "شحن" in ptype:
+        elif ptype == PartnerType.FREIGHT_FORWARDER.value:
             from modules.freight_booking.model import ShipmentBooking
             ff_filters = [ShipmentBooking.freight_forwarder_id == provider_id]
             if pname.strip():
@@ -604,7 +606,7 @@ class ExternalServiceProviderService:
                 },
             ]
 
-        elif "inland transport" in ptype or "نقل" in ptype:
+        elif ptype == PartnerType.INLAND_TRANSPORT.value:
             total_jobs = max(1, int(partner.rating or 5))
             on_time_count = total_jobs
             rating_score = float(partner.rating or 5.0) * 20.0
@@ -640,7 +642,7 @@ class ExternalServiceProviderService:
                 },
             ]
 
-        elif "inspection agency" in ptype or "فحص" in ptype:
+        elif ptype == PartnerType.INSPECTION_AGENCY.value:
             total_jobs = max(1, int(partner.rating or 5))
             on_time_count = total_jobs
             rating_score = float(partner.rating or 5.0) * 20.0
@@ -669,7 +671,7 @@ class ExternalServiceProviderService:
                 },
             ]
 
-        elif "insurance" in ptype or "تأمين" in ptype:
+        elif ptype == PartnerType.INSURANCE_COMPANY.value:
             total_jobs = max(1, int(partner.rating or 5))
             on_time_count = total_jobs
             rating_score = float(partner.rating or 5.0) * 20.0

@@ -31,8 +31,11 @@ class ExternalServiceProviderValidator:
                 detail=f"عفواً! الشريك / مقدم الخدمة / البنك '{p_name}' مسجل بالفعل بالنظام من قبل باسم متطابق أو تشابه كبير: '{matched_name}'{code_info}. لا يمكن تكرار التسجيل."
             )
 
+        from modules.external_service_providers.schemas import PartnerType, normalize_partner_type
+        norm_type = normalize_partner_type(data.partner_type)
+
         # If partner is a Commercial Bank and SWIFT Code is provided, ensure unique SWIFT Code
-        if data.partner_type and ("bank" in data.partner_type.lower()) and data.swift_code:
+        if norm_type == PartnerType.BANK.value and data.swift_code:
             swift_clean = data.swift_code.strip().upper()
             duplicate_swift = next(
                 (p for p in all_partners if p.swift_code and p.swift_code.strip().upper() == swift_clean),
@@ -45,7 +48,7 @@ class ExternalServiceProviderValidator:
                 )
 
         # If partner is a Shipping Line and SCAC Code is provided, ensure unique SCAC Code
-        if data.partner_type and ("shipping line" in data.partner_type.lower() or "carrier" in data.partner_type.lower()) and data.scac_code:
+        if norm_type == PartnerType.SHIPPING_LINE.value and data.scac_code:
             scac_clean = data.scac_code.strip().upper()
             duplicate_scac = next(
                 (p for p in all_partners if p.scac_code and p.scac_code.strip().upper() == scac_clean),
@@ -58,7 +61,7 @@ class ExternalServiceProviderValidator:
                 )
 
         # If partner is a Freight Forwarder and FIATA ID is provided, ensure unique FIATA ID
-        if data.partner_type and ("freight forwarder" in data.partner_type.lower() or "forwarder" in data.partner_type.lower()) and data.fiata_id:
+        if norm_type == PartnerType.FREIGHT_FORWARDER.value and data.fiata_id:
             fiata_clean = data.fiata_id.strip().upper()
             duplicate_fiata = next(
                 (p for p in all_partners if p.fiata_id and p.fiata_id.strip().upper() == fiata_clean),
@@ -71,7 +74,7 @@ class ExternalServiceProviderValidator:
                 )
 
         # If partner is an Inspection Agency and Accreditation Number is provided, ensure uniqueness
-        if data.partner_type and ("inspection" in data.partner_type.lower() or "معاينة" in data.partner_type.lower() or "فحص" in data.partner_type.lower()) and data.inspection_accreditation_number:
+        if norm_type == PartnerType.INSPECTION_AGENCY.value and data.inspection_accreditation_number:
             acc_clean = data.inspection_accreditation_number.strip().upper()
             duplicate_acc = next(
                 (p for p in all_partners if p.inspection_accreditation_number and p.inspection_accreditation_number.strip().upper() == acc_clean),
@@ -84,7 +87,7 @@ class ExternalServiceProviderValidator:
                 )
 
         # If partner is a Customs Broker and Clearance License Number is provided, ensure uniqueness
-        if data.partner_type and ("broker" in data.partner_type.lower() or "مخلص" in data.partner_type.lower() or "تخليص" in data.partner_type.lower()) and data.clearance_license_number:
+        if norm_type == PartnerType.CUSTOMS_BROKER.value and data.clearance_license_number:
             lic_clean = data.clearance_license_number.strip().upper()
             duplicate_lic = next(
                 (p for p in all_partners if p.clearance_license_number and p.clearance_license_number.strip().upper() == lic_clean),
@@ -97,7 +100,7 @@ class ExternalServiceProviderValidator:
                 )
 
         # If partner is Inland Transport and Transport License Number is provided, ensure uniqueness
-        if data.partner_type and ("inland transport" in data.partner_type.lower() or "نقل" in data.partner_type.lower() or "بري" in data.partner_type.lower()) and data.transport_license_number:
+        if norm_type == PartnerType.INLAND_TRANSPORT.value and data.transport_license_number:
             t_lic_clean = data.transport_license_number.strip().upper()
             duplicate_t_lic = next(
                 (p for p in all_partners if p.transport_license_number and p.transport_license_number.strip().upper() == t_lic_clean),
@@ -110,7 +113,7 @@ class ExternalServiceProviderValidator:
                 )
 
         # If partner is an Insurance Company and Insurance License Number is provided, ensure uniqueness
-        if data.partner_type and ("insurance" in data.partner_type.lower() or "تأمين" in data.partner_type.lower()) and data.insurance_license_number:
+        if norm_type == PartnerType.INSURANCE_COMPANY.value and data.insurance_license_number:
             ins_clean = data.insurance_license_number.strip().upper()
             duplicate_ins = next(
                 (p for p in all_partners if p.insurance_license_number and p.insurance_license_number.strip().upper() == ins_clean),

@@ -4,6 +4,41 @@ import '../../../core/constants/api_constants.dart';
 import '../models/currency_model.dart';
 import '../../../core/network/api_client.dart';
 
+/// Data class holding historical exchange rate lookup result with localized audit note.
+class HistoricalExchangeRateResult {
+  final String currencyCode;
+  final String currencyName;
+  final String rateType;
+  final double rate;
+  final String effectiveDate;
+  final String asOfDate;
+  final int? rateId;
+  final String noteAr;
+
+  const HistoricalExchangeRateResult({
+    required this.currencyCode,
+    required this.currencyName,
+    required this.rateType,
+    required this.rate,
+    required this.effectiveDate,
+    required this.asOfDate,
+    this.rateId,
+    required this.noteAr,
+  });
+
+  factory HistoricalExchangeRateResult.fromJson(Map<String, dynamic> json) {
+    return HistoricalExchangeRateResult(
+      currencyCode: json['currency_code']?.toString() ?? '',
+      currencyName: json['currency_name']?.toString() ?? '',
+      rateType: json['rate_type']?.toString() ?? 'customs',
+      rate: (json['rate'] as num?)?.toDouble() ?? 1.0,
+      effectiveDate: json['effective_date']?.toString() ?? '',
+      asOfDate: json['as_of_date']?.toString() ?? '',
+      rateId: json['rate_id'] as int?,
+      noteAr: json['note_ar']?.toString() ?? '',
+    );
+  }
+}
 
 final currenciesProvider =
     StateNotifierProvider<CurrenciesNotifier, AsyncValue<List<CurrencyModel>>>((ref) {
@@ -139,6 +174,15 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
     final code = currencyCode.trim().toUpperCase();
     if (code == 'EGP' || code.isEmpty) return 1.0;
 
+    final hist = await fetchHistoricalRate(
+      currencyCode: code,
+      asOfDate: onDate,
+      rateType: 'customs',
+    );
+    if (hist != null && hist.rate > 0) {
+      return hist.rate;
+    }
+
     final dateStr = onDate?.toIso8601String().substring(0, 10);
     final res = await convertCurrency(
       amount: 1.0,
@@ -158,6 +202,71 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
       final match = list.where((c) => c.currencyCode.toUpperCase() == code).firstOrNull;
       if (match?.latestCustomsRate != null && match!.latestCustomsRate! > 0) {
         return match.latestCustomsRate!;
+      }
+    }
+    return null;
+  }
+
+  /// Get official historical customs or commercial FX rate as of a specific date from GET /api/v1/currencies/rate
+  Future<HistoricalExchangeRateResult?> fetchHistoricalRate({
+    required String currencyCode,
+    DateTime? asOfDate,
+    String rateType = 'customs',
+  }) async {
+    final code = currencyCode.trim().toUpperCase();
+    if (code.isEmpty) return null;
+
+    final targetDate = asOfDate ?? DateTime.now();
+    final dateStr =
+        '${targetDate.year.toString().padLeft(4, '0')}-${targetDate.month.toString().padLeft(2, '0')}-${targetDate.day.toString().padLeft(2, '0')}';
+
+    if (code == 'EGP') {
+      return HistoricalExchangeRateResult(
+        currencyCode: 'EGP',
+        currencyName: 'الجنيه المصري',
+        rateType: rateType,
+        rate: 1.0,
+        effectiveDate: dateStr,
+        asOfDate: dateStr,
+        rateId: null,
+        noteAr: 'العملة الأساسية (الجنيه المصري = 1.0000 ج.م)',
+      );
+    }
+
+    try {
+      final response = await _dio.get(
+        '${ApiConstants.baseUrl}/currencies/rate',
+        queryParameters: {
+          'code': code,
+          'rate_type': rateType,
+          'as_of_date': dateStr,
+        },
+      );
+      if (response.data is Map<String, dynamic>) {
+        return HistoricalExchangeRateResult.fromJson(
+            response.data as Map<String, dynamic>);
+      }
+    } catch (_) {
+      // Fallback using local list state if available
+      final list = state.valueOrNull ?? [];
+      final match =
+          list.where((c) => c.currencyCode.toUpperCase() == code).firstOrNull;
+      final fallbackRate = rateType == 'commercial'
+          ? (match?.latestCommercialRate ?? match?.latestCustomsRate)
+          : (match?.latestCustomsRate ?? match?.latestCommercialRate);
+      if (fallbackRate != null && fallbackRate > 0) {
+        final label = rateType == 'customs' ? 'الجمركي' : 'التجاري';
+        return HistoricalExchangeRateResult(
+          currencyCode: code,
+          currencyName: match?.currencyName ?? code,
+          rateType: rateType,
+          rate: fallbackRate,
+          effectiveDate: dateStr,
+          asOfDate: dateStr,
+          rateId: null,
+          noteAr:
+              'السعر $label المسجل: 1 $code = ${fallbackRate.toStringAsFixed(4)} ج.م',
+        );
       }
     }
     return null;

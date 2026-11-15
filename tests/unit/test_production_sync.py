@@ -342,5 +342,83 @@ class TestProductionSyncBackend(unittest.TestCase):
         self.assertGreaterEqual(result.current_build, 1)
         self.assertIn(result.check_status, ["success", "no_update", "offline", "error"])
 
+    def test_sync_dev_to_prod_blocks_identical_db_paths(self):
+        """sync_dev_to_prod must raise 400 when DEV_DB and PROD_DB resolve to the same file."""
+        from fastapi import HTTPException
+        original_prod = sync_service.PROD_DB
+        sync_service.PROD_DB = self.dev_db
+        try:
+            with self.assertRaises(HTTPException) as cm:
+                self.service.sync_dev_to_prod()
+            self.assertEqual(cm.exception.status_code, 400)
+            self.assertIn("نفس المسار", cm.exception.detail)
+        finally:
+            sync_service.PROD_DB = original_prod
+
+    def test_pull_prod_to_dev_blocks_identical_db_paths(self):
+        """pull_prod_to_dev must raise 400 when DEV_DB and PROD_DB resolve to the same file."""
+        from fastapi import HTTPException
+        original_prod = sync_service.PROD_DB
+        sync_service.PROD_DB = self.dev_db
+        try:
+            with self.assertRaises(HTTPException) as cm:
+                self.service.pull_prod_to_dev()
+            self.assertEqual(cm.exception.status_code, 400)
+            self.assertIn("نفس المسار", cm.exception.detail)
+        finally:
+            sync_service.PROD_DB = original_prod
+
+    def test_pull_prod_to_dev_blocks_overwriting_custom_database_path(self):
+        """pull_prod_to_dev must raise 403 when DATABASE_PATH points to a custom live DB."""
+        import os
+        from fastapi import HTTPException
+        custom_db = self.tmp_root / "custom_prod.db"
+        sqlite3.connect(custom_db).close()
+        original_dev = sync_service.DEV_DB
+        sync_service.DEV_DB = custom_db
+        old_env = os.environ.get("DATABASE_PATH")
+        os.environ["DATABASE_PATH"] = str(custom_db)
+        try:
+            with self.assertRaises(HTTPException) as cm:
+                self.service.pull_prod_to_dev()
+            self.assertEqual(cm.exception.status_code, 403)
+            self.assertIn("DATABASE_PATH", cm.exception.detail)
+        finally:
+            sync_service.DEV_DB = original_dev
+            if old_env is None:
+                os.environ.pop("DATABASE_PATH", None)
+            else:
+                os.environ["DATABASE_PATH"] = old_env
+
+    def test_restore_backup_blocks_restoring_onto_backup_file_itself(self):
+        """restore_backup must raise 400 when target database is identical to the backup file."""
+        from fastapi import HTTPException
+        backup = self.service.create_safety_backup(self.dev_db, tag="test_self_restore")
+        original_dev = sync_service.DEV_DB
+        sync_service.DEV_DB = Path(backup.filepath)
+        try:
+            with self.assertRaises(HTTPException) as cm:
+                self.service.restore_backup(filename=backup.filename, target="dev")
+            self.assertEqual(cm.exception.status_code, 400)
+            self.assertIn("نفس ملف النسخة", cm.exception.detail)
+        finally:
+            sync_service.DEV_DB = original_dev
+
+    def test_system_version_info_honors_custom_database_path(self):
+        """get_system_version_info reports the active database matching DATABASE_PATH."""
+        import os
+        custom_db = self.tmp_root / "custom_live.db"
+        sqlite3.connect(custom_db).close()
+        old_env = os.environ.get("DATABASE_PATH")
+        os.environ["DATABASE_PATH"] = str(custom_db)
+        try:
+            info = self.service.get_system_version_info()
+            self.assertEqual(info.database_path, "custom_live.db")
+        finally:
+            if old_env is None:
+                os.environ.pop("DATABASE_PATH", None)
+            else:
+                os.environ["DATABASE_PATH"] = old_env
+
 
 

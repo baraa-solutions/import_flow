@@ -26,7 +26,7 @@ from utils.migration_linter import MigrationLinter
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PREVIOUS_HEAD = "d3e4f5a6b7c8"
-HEAD_REVISION = "ff11aa22bb33"
+HEAD_REVISION = "aa33cc55ee77"
 
 
 class _SpyMasterData:
@@ -387,7 +387,14 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> d4e5f6a7b8c9 (logistics service invoices and insurance policies)
     # -> e4f5a6b7c8d9 (pre-Form 4 readiness pipeline)
     # -> a1b2c3d4e5f6 (budget_currency in projects)
-    assert script.get_revision(HEAD_REVISION).down_revision == "ee66aa77bb88"
+    assert script.get_revision(HEAD_REVISION).down_revision == "ff22bb33dd44"
+    assert script.get_revision("ff22bb33dd44").down_revision == "ee33aa44cc55"
+    assert script.get_revision("ee33aa44cc55").down_revision == "dd22aa33cc44"
+    assert script.get_revision("dd22aa33cc44").down_revision == "cc11aa22bb33"
+    assert script.get_revision("cc11aa22bb33").down_revision == "bb11aa22cc44"
+    assert script.get_revision("bb11aa22cc44").down_revision == "aa11bb22cc33"
+    assert script.get_revision("aa11bb22cc33").down_revision == "ff11aa22bb33"
+    assert script.get_revision("ff11aa22bb33").down_revision == "ee66aa77bb88"
     assert script.get_revision("ee66aa77bb88").down_revision == "ee55aa66bb77"
     assert script.get_revision("ee55aa66bb77").down_revision == "ee44aa55bb66"
     assert script.get_revision("ee44aa55bb66").down_revision == "ee33aa44bb55"

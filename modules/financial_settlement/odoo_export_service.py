@@ -28,6 +28,21 @@ def _is_seller_paid(exp: Dict[str, Any]) -> bool:
 CLEARANCE_PREFIX = "Clearance / "
 
 
+# Legacy Arabic label fallback mapping for historical unmigrated clearance rows
+_LEGACY_ARABIC_CATEGORY_MAP: Dict[str, str] = {
+    "جمارك": "Customs",
+    "ضرائب": "Customs",
+    "نولون": "Freight",
+    "تخليص": "Clearance",
+    "نقل": "Transport",
+    "ارضيات": "Demurrage",
+    "أرضيات": "Demurrage",
+    "غرامات": "Demurrage",
+    "تعديل": "Price_Adjustment",
+    "فرق": "Price_Adjustment",
+}
+
+
 def classify_odoo_cost_category(category: str) -> str:
     """Odoo cost bucket of an expense category. Code-first classification for broker categories (ACC2-T02):
     CLEARANCE_EXPENSE_CATEGORY codes or labels map to Clearance / Demurrage; any Clearance / <body not a code>
@@ -49,18 +64,24 @@ def classify_odoo_cost_category(category: str) -> str:
         return CLEARANCE_CATEGORY_ODOO[upper_text]
 
     cat_lower = text.lower()
-    if "customs" in cat_lower or "duty" in cat_lower or "جمارك" in cat_lower or "ضرائب" in cat_lower or "vat" in cat_lower:
+    if "customs" in cat_lower or "duty" in cat_lower or "vat" in cat_lower:
         return "Customs"
-    if "freight" in cat_lower or "shipping" in cat_lower or "نولون" in cat_lower:
+    if "freight" in cat_lower or "shipping" in cat_lower:
         return "Freight"
-    if "broker" in cat_lower or "clearance" in cat_lower or "تخليص" in cat_lower:
+    if "broker" in cat_lower or "clearance" in cat_lower:
         return "Clearance"
-    if "transport" in cat_lower or "truck" in cat_lower or "نقل" in cat_lower:
+    if "transport" in cat_lower or "truck" in cat_lower:
         return "Transport"
-    if "demurrage" in cat_lower or "storage" in cat_lower or "ارضيات" in cat_lower or "أرضيات" in cat_lower or "غرامات" in cat_lower:
+    if "demurrage" in cat_lower or "storage" in cat_lower:
         return "Demurrage"
-    if "adjustment" in cat_lower or "price" in cat_lower or "تعديل" in cat_lower or "فرق" in cat_lower:
+    if "adjustment" in cat_lower or "price" in cat_lower:
         return "Price_Adjustment"
+
+    # Backward compatibility: check isolated legacy Arabic dictionary
+    for ar_key, mapped_cat in _LEGACY_ARABIC_CATEGORY_MAP.items():
+        if ar_key in cat_lower:
+            return mapped_cat
+
     return "Other"
 
 def generate_odoo_journal_entry_service(

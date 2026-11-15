@@ -4,38 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../models/financial_settlement_model.dart';
 import '../providers/financial_settlement_provider.dart';
+import 'settlement_form_actions_bar.dart';
+import 'settlement_form_item_section.dart';
+import 'settlement_form_payload_helper.dart';
 import 'settlement_ui.dart';
 
-/// Parses a user-entered decimal (accepts a comma separator). Null when empty or invalid.
-double? parseSettlementNumber(String? raw) {
-  final text = (raw ?? '').trim().replaceAll(',', '.');
-  if (text.isEmpty) return null;
-  return double.tryParse(text);
-}
-
-/// Builds the create payload from user-entered values only.
-///
-/// No money math happens here: `amount_egp`, totals and allocations are computed
-/// by the backend. Optional weight / CBM stay 0 when left empty, and the exchange
-/// rate is sent only when the user typed one.
-Map<String, dynamic> buildSettlementCreatePayload({
-  required int importFileId,
-  required ExpenseInvoiceModel invoice,
-  required ItemLandedCostModel item,
-}) {
-  return {
-    'import_file_id': importFileId,
-    'expense_invoices': [invoice.toCreateJson()],
-    'item_landed_costs': [item.toCreateJson()],
-  };
-}
+export 'settlement_form_payload_helper.dart';
 
 /// Add / clone dialog for a landed-cost settlement. A clone copies the source
 /// lines but must target a different import file (one active settlement per file).
@@ -73,6 +53,7 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
   late final TextEditingController _cbmCtrl;
   late final TextEditingController _fobUnitCtrl;
 
+  String? _rateNotice;
   bool _isLoading = false;
 
   @override
@@ -118,9 +99,10 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
     super.dispose();
   }
 
-  InputDecoration _decoration(String label, TextEditingController controller) {
+  InputDecoration _decoration(String label, TextEditingController controller, {String? helperText}) {
     return InputDecoration(
       labelText: label,
+      helperText: helperText,
       border: const OutlineInputBorder(),
       suffixIcon: IconButton(
         icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
@@ -181,13 +163,13 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
   }
 
   Widget _text(String label, TextEditingController c,
-      {String? Function(String?)? validator, bool numeric = false, Key? key}) {
+      {String? Function(String?)? validator, bool numeric = false, Key? key, String? helperText}) {
     return TextFormField(
       key: key,
       controller: c,
       validator: validator,
       keyboardType: numeric ? const TextInputType.numberWithOptions(decimal: true) : null,
-      decoration: _decoration(label, c),
+      decoration: _decoration(label, c, helperText: helperText),
       autovalidateMode: AutovalidateMode.onUserInteraction,
     );
   }
@@ -331,7 +313,27 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
                                 label: '${c.currencyCode} - ${c.currencyName}',
                               ))
                           .toList(),
-                      onChanged: (v) => setState(() => _currency = v),
+                      onChanged: (v) async {
+                        setState(() {
+                          _currency = v;
+                          if (v == 'EGP') {
+                            _rateCtrl.text = '1.0';
+                            _rateNotice = null;
+                          }
+                        });
+                        if (v != null && v.isNotEmpty && v != 'EGP') {
+                          final res = await ref.read(currenciesProvider.notifier).fetchHistoricalRate(
+                            currencyCode: v,
+                            rateType: 'commercial',
+                          );
+                          if (res != null && res.rate > 0 && mounted) {
+                            setState(() {
+                              _rateCtrl.text = res.rate.toString();
+                              _rateNotice = res.noteAr;
+                            });
+                          }
+                        }
+                      },
                       validator: (v) => (v == null || v.isEmpty) ? l10n.settlementCurrencyRequired : null,
                     ),
                   ]),
@@ -340,7 +342,8 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
                     _text(l10n.financialSettlementAmountFxLabel, _amountFxCtrl,
                         validator: _positive, numeric: true, key: const Key('settlementAmountFxField')),
                     _text(l10n.financialSettlementExchangeRateLabel, _rateCtrl,
-                        validator: _rateValidator, numeric: true, key: const Key('settlementRateField')),
+                        validator: _rateValidator, numeric: true, key: const Key('settlementRateField'),
+                        helperText: _rateNotice),
                   ]),
                   const SizedBox(height: 8),
                   SearchableDropdownField<String>(
@@ -352,27 +355,15 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
                       if (v != null) setState(() => _allocationRule = v);
                     },
                   ),
-                  const SizedBox(height: 16),
-                  header(l10n.financialSettlementItemSectionHeader, AppTheme.emerald),
-                  const SizedBox(height: 8),
-                  _row(compact, [
-                    _text(l10n.financialSettlementItemCodeLabel, _itemCodeCtrl, validator: _required),
-                    _text(l10n.financialSettlementItemNameLabel, _itemNameCtrl, validator: _required),
-                  ], flex: const [1, 2]),
-                  const SizedBox(height: 8),
-                  _row(compact, [
-                    _text(l10n.financialSettlementQtyReceivedLabel, _qtyCtrl,
-                        validator: _positive, numeric: true, key: const Key('settlementQtyField')),
-                    _text(l10n.financialSettlementFobUnitPriceLabel, _fobUnitCtrl,
-                        validator: _positive, numeric: true, key: const Key('settlementFobUnitField')),
-                  ]),
-                  const SizedBox(height: 8),
-                  _row(compact, [
-                    _text(l10n.settlementGrossWeightLabel, _weightCtrl,
-                        validator: _optionalNonNegative, numeric: true, key: const Key('settlementWeightField')),
-                    _text(l10n.settlementCbmLabel, _cbmCtrl,
-                        validator: _optionalNonNegative, numeric: true, key: const Key('settlementCbmField')),
-                  ]),
+                  SettlementFormItemSection(
+                    compact: compact,
+                    itemCodeCtrl: _itemCodeCtrl,
+                    itemNameCtrl: _itemNameCtrl,
+                    qtyCtrl: _qtyCtrl,
+                    fobUnitCtrl: _fobUnitCtrl,
+                    weightCtrl: _weightCtrl,
+                    cbmCtrl: _cbmCtrl,
+                  ),
                 ],
               ),
             ),
@@ -380,48 +371,25 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
         ),
       ),
       actions: [
-        AppButton(
-          label: l10n.financialSettlementLiveReloadBtn,
-          variant: AppButtonVariant.ghost,
-          size: AppButtonSize.small,
-          icon: Icons.refresh,
-          onPressed: _isLoading
-              ? null
-              : () {
-                  ref.read(financialSettlementProvider.notifier).fetchSettlements();
-                  ref.read(importFilesProvider.notifier).fetchImportFiles();
-                  ref.read(currenciesProvider.notifier).fetchCurrencies(includeInactive: false);
-                },
-        ),
-        AppButton(
-          label: l10n.financialSettlementResetFormBtn,
-          variant: AppButtonVariant.secondary,
-          size: AppButtonSize.small,
-          icon: Icons.cleaning_services_outlined,
-          onPressed: _isLoading
-              ? null
-              : () {
-                  setState(() {
-                    _invNoCtrl.clear();
-                    _providerCtrl.clear();
-                    _amountFxCtrl.clear();
-                    _rateCtrl.clear();
-                    _currency = null;
-                  });
-                },
-        ),
-        AppButton(
-          label: l10n.cancel,
-          variant: AppButtonVariant.secondary,
-          onPressed: _isLoading ? null : () => Navigator.pop(context),
-        ),
-        AppButton(
-          key: const Key('settlementSaveButton'),
-          label: l10n.financialSettlementSaveAndAllocateBtn,
-          variant: AppButtonVariant.success,
-          icon: Icons.check_circle_outline,
+        SettlementFormActionsBar(
           isLoading: _isLoading,
-          onPressed: _isLoading ? null : _save,
+          onLiveReload: () {
+            ref.read(financialSettlementProvider.notifier).fetchSettlements();
+            ref.read(importFilesProvider.notifier).fetchImportFiles();
+            ref.read(currenciesProvider.notifier).fetchCurrencies(includeInactive: false);
+          },
+          onReset: () {
+            setState(() {
+              _invNoCtrl.clear();
+              _providerCtrl.clear();
+              _amountFxCtrl.clear();
+              _rateCtrl.clear();
+              _currency = null;
+              _rateNotice = null;
+            });
+          },
+          onCancel: () => Navigator.pop(context),
+          onSave: _save,
         ),
       ],
     );

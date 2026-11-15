@@ -79,10 +79,21 @@ def test_be01_t22_rfq_award_and_clear_on_delete(db_session):
     db_session.commit()
     db_session.refresh(file)
 
-    from modules.currencies.model import Currency
+    from decimal import Decimal
+    from modules.currencies.model import Currency, ExchangeRate
+    from modules.currencies.service import clear_currency_cache
     usd = Currency(currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True)
     db_session.add(usd)
+    db_session.flush()
+    db_session.add(ExchangeRate(
+        currency_id=usd.currency_id,
+        commercial_rate=Decimal("50.0"),
+        customs_rate=Decimal("50.0"),
+        effective_date=date(2020, 1, 1),
+        is_active=True,
+    ))
     db_session.commit()
+    clear_currency_cache()
 
     crd = date.today()
     rfq_in = FreightRFQRequestCreate(

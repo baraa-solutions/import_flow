@@ -22,7 +22,9 @@ from modules.freight_quotations.schemas import (
     FreightRFQRequestUpdate,
 )
 from modules.freight_quotations.service import FreightQuotationService
-from modules.currencies.model import Currency
+from decimal import Decimal
+from modules.currencies.model import Currency, ExchangeRate
+from modules.currencies.service import clear_currency_cache
 from modules.users.model import User
 
 
@@ -39,7 +41,17 @@ def db():
         Currency(currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True),
         Currency(currency_code="EGP", currency_name="Egyptian Pound", currency_symbol="E£", is_active=True),
     ])
+    session.flush()
+    usd = session.query(Currency).filter(Currency.currency_code == "USD").first()
+    session.add(ExchangeRate(
+        currency_id=usd.currency_id,
+        commercial_rate=Decimal("50.0"),
+        customs_rate=Decimal("50.0"),
+        effective_date=date(2020, 1, 1),
+        is_active=True,
+    ))
     session.commit()
+    clear_currency_cache()
     yield session
     session.close()
     engine.dispose()

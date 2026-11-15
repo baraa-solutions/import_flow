@@ -170,3 +170,85 @@ def test_deduplicate_items_by_canonical_code():
     deduped = PurchaseOrderExtractor._deduplicate_items(items)
     codes = [it["item_code"] for it in deduped]
     assert codes == ["YH-652", "YH-644", "item-001", "item-002"]
+
+
+def test_arabic_and_multilingual_segment_document_isolation():
+    """Verifies that _segment_document isolates Arabic, French, and German document headers."""
+    arabic_text = """
+    فاتورة تجارية رقم INV-AR-2026
+    المصدر: شركة النيل للتجارة
+    بند 1: كراسي مكتبية 50 قطعة بسعر 100 دولار
+    قائمة التعبئة
+    رقم الشحنة: SHIP-001
+    10 كرتونة بوزن إجمالي 500 كجم
+    """
+    pi_text, pl_text = PurchaseOrderExtractor._segment_document(arabic_text)
+    assert "فاتورة تجارية" in pi_text
+    assert "قائمة التعبئة" not in pi_text
+    assert "قائمة التعبئة" in pl_text
+    assert "فاتورة تجارية" not in pl_text
+
+    french_text = """
+    FACTURE COMMERCIALE N° 98765
+    Article A 20 PCS 45 EUR
+    LISTE DE COLISAGE
+    Colis 1 100 KG
+    """
+    pi_fr, pl_fr = PurchaseOrderExtractor._segment_document(french_text)
+    assert "FACTURE COMMERCIALE" in pi_fr
+    assert "LISTE DE COLISAGE" in pl_fr
+
+
+def test_reconcile_alphanumeric_normalized_code_match():
+    """Verifies that _reconcile_items_with_packing matches items across punctuation variations."""
+    extractor = PurchaseOrderExtractor()
+    line_items = [
+        {"item_code": "YH-652", "quantity": 100.0, "unit_price": 60.70},
+        {"item_code": "VALVE.100-A", "quantity": 10.0, "unit_price": 250.0},
+    ]
+    packing_items = [
+        {
+            "item_code": "YH 652",
+            "qty_pkg": 20.0,
+            "package_type": "Carton",
+            "total_gross_weight_kg": 1459.7,
+            "total_net_weight_kg": 1400.0,
+            "total_cbm": 9.17,
+        },
+        {
+            "item_code": "VALVE 100 A",
+            "qty_pkg": 2.0,
+            "package_type": "Crate",
+            "total_gross_weight_kg": 350.0,
+            "total_net_weight_kg": 320.0,
+            "total_cbm": 1.25,
+        },
+    ]
+    extractor._reconcile_items_with_packing(line_items, packing_items)
+
+    assert line_items[0]["packages_count"] == 20.0
+    assert line_items[0]["package_type"] == "Carton"
+    assert line_items[0]["gross_weight_kg"] == 1459.7
+    assert line_items[0]["cbm"] == 9.17
+
+    assert line_items[1]["packages_count"] == 2.0
+    assert line_items[1]["package_type"] == "Crate"
+    assert line_items[1]["gross_weight_kg"] == 350.0
+    assert line_items[1]["cbm"] == 1.25
+
+
+def test_deduplicate_suppresses_non_priced_duplicates():
+    """Verifies that non-priced duplicates of an existing item code are dropped."""
+    items = [
+        {"item_code": "YH-652", "quantity": 100.0, "unit_price": 60.70, "total_price": 6070.0},
+        {"item_code": "YH-652", "quantity": 100.0, "unit_price": 0.0, "total_price": 0.0},
+        {"item_code": "YH 652", "quantity": 100.0, "unit_price": None, "total_price": None},
+        {"item_code": "ITEM-001", "description": "Desk", "quantity": 5.0, "unit_price": 50.0},
+        {"item_code": "ITEM-001", "description": "Desk", "quantity": 5.0, "unit_price": 50.0},
+    ]
+    deduped = PurchaseOrderExtractor._deduplicate_items(items)
+    assert len(deduped) == 2
+    assert deduped[0]["item_code"] == "YH-652"
+    assert deduped[0]["unit_price"] == 60.70
+    assert deduped[1]["item_code"] == "ITEM-001"
+

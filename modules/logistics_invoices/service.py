@@ -318,6 +318,9 @@ class LogisticsInvoicesService:
         cbe_rate = self.get_cbe_exchange_rate("USD")
         lines: List[PrefillLineItem] = []
 
+        from modules.common.system_parameters import get_float_parameter
+        std_vat_rate = get_float_parameter(self.db, "VAT_STANDARD_RATE", 0.14)
+
         ptype = partner_type.lower()
         if ptype == "freight":
             # 21 Standard Items
@@ -360,7 +363,7 @@ class LogisticsInvoicesService:
                         exchange_rate=cbe_rate,
                         amount_egp=0.0,
                         tax_type=ttype,
-                        vat_rate=0.14 if ttype == "professional_fee" else 0.0,
+                        vat_rate=std_vat_rate if ttype == "professional_fee" else 0.0,
                         wht_rate=wht,
                         is_from_quotation=True,
                     )
@@ -391,7 +394,7 @@ class LogisticsInvoicesService:
                         exchange_rate=1.0,
                         amount_egp=0.0,
                         tax_type=ttype,
-                        vat_rate=0.14 if ttype == "professional_fee" else 0.0,
+                        vat_rate=std_vat_rate if ttype == "professional_fee" else 0.0,
                         wht_rate=wht,
                         is_from_quotation=True,
                     )

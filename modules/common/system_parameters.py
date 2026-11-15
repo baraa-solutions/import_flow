@@ -83,6 +83,9 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     ),
     "settlement.default_clearance_egp": ("4500", "Default clearance fees (EGP) in the estimated landed cost"),
     "settlement.default_port_handling_egp": ("5000", "Default port handling charges (EGP) in the estimated landed cost"),
+    # ── Taxes & VAT defaults ──
+    "VAT_STANDARD_RATE": ("0.14", "Standard Egyptian VAT rate on professional/clearance services (0.14 = 14%)"),
+    "DEFAULT_TARIFF_VAT_RATE": ("14.0", "Default tariff VAT rate percent for Nafeza text parsing fallback"),
     "settlement.default_inland_transport_egp": ("7500", "Default inland transport cost (EGP) in the estimated landed cost"),
     "settlement.default_bank_fees_egp": ("2500", "Default bank fees (EGP) in the estimated landed cost"),
     "settlement.default_other_expenses_egp": ("2000", "Default other expenses (EGP) in the estimated landed cost"),

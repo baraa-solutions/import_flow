@@ -18,7 +18,8 @@ from sqlalchemy.pool import StaticPool
 
 from main import app
 from database.database import Base, get_db
-from modules.currencies.model import Currency
+from modules.currencies.model import Currency, ExchangeRate
+from modules.currencies.service import clear_currency_cache
 from modules.customs_consultation.model import (
     BrokerPriceList,
     BrokerPriceListItem,
@@ -148,7 +149,16 @@ def db_session():
     )
 
     db.add_all([company, supplier, incoterm, currency, project, tariff, broker, carrier])
+    db.flush()
+    db.add(ExchangeRate(
+        currency_id=currency.currency_id,
+        commercial_rate=Decimal("50.0"),
+        customs_rate=Decimal("50.0"),
+        effective_date=date(2020, 1, 1),
+        is_active=True,
+    ))
     db.commit()
+    clear_currency_cache()
 
     try:
         yield db

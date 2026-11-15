@@ -536,8 +536,11 @@ class AuthService:
                 )
                 self.db.add(up)
 
+        removed_pids: list[int] = []
         for pid, up in existing_ups.items():
             if pid not in new_requested_pids:
+                # Safe cleanup: UserPermission is an override link table; revocation audited below
+                removed_pids.append(pid)
                 self.db.delete(up)
 
         self.db.commit()
@@ -550,7 +553,11 @@ class AuthService:
             entity_code=user.username,
             action="UPDATE",
             performed_by=actor.username if actor else "SYSTEM",
-            old_data={"role_id": old_role_id, "role": old_role_code},
+            old_data={
+                "role_id": old_role_id,
+                "role": old_role_code,
+                "revoked_override_pids": removed_pids,
+            },
             new_data={
                 "role_id": user.role_id,
                 "role": user.role,

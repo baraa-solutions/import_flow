@@ -272,6 +272,12 @@ CATEGORY_BUCKET = {
     "STEVEDORING_HANDLING": "handling",
     "INSPECTION_WEIGHING": "other",
     "LABORATORY_TESTING": "other",
+    "AIRPORT_HANDLING": "other",
+    "AIRPORT_XRAY": "other",
+    "AIRPORT_STORAGE": "other",
+    "AIR_RELEASE_FEE": "other",
+    "CFS_STRIPPING_FEE": "other",
+    "CFS_STORAGE_FEE": "other",
 }
 
 
@@ -332,7 +338,7 @@ def test_t6_record_aggregates_split(db):
         )
     db.refresh(rec)
     amounts = {code: 100.0 * (i + 1) for i, code in enumerate(sorted(CATEGORY_BUCKET))}
-    assert rec.clearance_invoices_count == 7
+    assert rec.clearance_invoices_count == len(CATEGORY_BUCKET)
     assert rec.total_clearance_expenses_egp == round(sum(amounts.values()), 2)
     assert rec.total_port_expenses_egp == amounts["PORT_DUES_WHARFAGE"] + amounts["STORAGE_DEMURRAGE"]
     assert rec.total_handling_expenses_egp == amounts["STEVEDORING_HANDLING"]

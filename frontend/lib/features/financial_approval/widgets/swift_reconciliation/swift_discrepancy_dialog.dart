@@ -1,6 +1,4 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/app_localizations_ar.dart';
@@ -12,7 +10,8 @@ import '../../models/financial_approval_model.dart';
 import '../../providers/financial_approval_provider.dart';
 import '../../../currencies/providers/currencies_provider.dart';
 import '../../../import_files/providers/import_files_provider.dart';
-import 'swift_reconciliation_common.dart';
+import 'dialog/swift_discrepancy_extract_helper.dart';
+import 'dialog/swift_discrepancy_inputs_card.dart';
 import 'dialog/swift_extract_actions_bar.dart';
 import 'dialog/swift_matching_matrix_box.dart';
 import 'dialog/swift_payment_summary_banner.dart';
@@ -67,6 +66,7 @@ class _SwiftDiscrepancyDialogState
   DateTime? _receiptDate;
   late final DateTime _requestDate;
   bool _isProcessing = false;
+  String? _fxRateNotice;
 
   @override
   void initState() {
@@ -95,6 +95,7 @@ class _SwiftDiscrepancyDialogState
     } else {
       _requestDate = DateTime.now();
     }
+    Future.microtask(() => _fetchRateNotice());
   }
 
   @override
@@ -103,6 +104,23 @@ class _SwiftDiscrepancyDialogState
     _transferredAmountController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  Future<void> _fetchRateNotice() async {
+    final curr = _selectedCurrency;
+    final date = _receiptDate ?? _requestDate;
+    if (curr == null || curr.isEmpty || curr == 'EGP') {
+      if (mounted) setState(() => _fxRateNotice = null);
+      return;
+    }
+    final res = await ref.read(currenciesProvider.notifier).fetchHistoricalRate(
+          currencyCode: curr,
+          asOfDate: date,
+          rateType: 'commercial',
+        );
+    if (mounted) {
+      setState(() => _fxRateNotice = res?.noteAr);
+    }
   }
 
   void _applyExtractedData(Map<String, dynamic> p) {
@@ -121,66 +139,29 @@ class _SwiftDiscrepancyDialogState
             DateTime.tryParse(p['value_date'].toString()) ?? _receiptDate;
       }
     });
+    _fetchRateNotice();
   }
 
-  Future<void> _handleSampleExtract() async {
-    final res = await ref.read(paymentRequestsProvider.notifier).smartExtractSwift(
-          rawText: kSampleSwiftMT103,
-          targetPaymentId: widget.pay.paymentId,
-        );
-    if (res['success'] == true && res['parsed_swift'] != null) {
-      _applyExtractedData(res['parsed_swift'] as Map<String, dynamic>);
-    }
-  }
+  Future<void> _handleSampleExtract() =>
+      SwiftDiscrepancyExtractHelper.handleSampleExtract(
+        ref: ref,
+        targetPaymentId: widget.pay.paymentId,
+        onExtracted: _applyExtractedData,
+      );
 
-  Future<void> _handlePasteExtract() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (data != null && data.text != null && data.text!.isNotEmpty) {
-      final res = await ref.read(paymentRequestsProvider.notifier).smartExtractSwift(
-            rawText: data.text!,
-            targetPaymentId: widget.pay.paymentId,
-          );
-      if (res['success'] == true && res['parsed_swift'] != null) {
-        _applyExtractedData(res['parsed_swift'] as Map<String, dynamic>);
-      }
-    }
-  }
+  Future<void> _handlePasteExtract() =>
+      SwiftDiscrepancyExtractHelper.handlePasteExtract(
+        ref: ref,
+        targetPaymentId: widget.pay.paymentId,
+        onExtracted: _applyExtractedData,
+      );
 
-  Future<void> _handleUploadExtract() async {
-    final result = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: [
-        'pdf',
-        'docx',
-        'doc',
-        'xlsx',
-        'xls',
-        'csv',
-        'jpg',
-        'jpeg',
-        'png',
-        'webp',
-        'bmp',
-        'txt'
-      ],
-      withData: true,
-    );
-    if (result != null && result.files.isNotEmpty) {
-      final f = result.files.first;
-      if (f.bytes != null) {
-        final res = await ref
-            .read(paymentRequestsProvider.notifier)
-            .smartExtractSwiftFromFile(
-              fileBytes: f.bytes!,
-              filename: f.name,
-              targetPaymentId: widget.pay.paymentId,
-            );
-        if (res['success'] == true && res['parsed_swift'] != null) {
-          _applyExtractedData(res['parsed_swift'] as Map<String, dynamic>);
-        }
-      }
-    }
-  }
+  Future<void> _handleUploadExtract() =>
+      SwiftDiscrepancyExtractHelper.handleUploadExtract(
+        ref: ref,
+        targetPaymentId: widget.pay.paymentId,
+        onExtracted: _applyExtractedData,
+      );
 
   Future<void> _handleSaveAndSync() async {
     final l10n = context.l10n;
@@ -274,137 +255,21 @@ class _SwiftDiscrepancyDialogState
                     onUploadExtract: _handleUploadExtract,
                   ),
                   const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppDatePickerField(
-                          key: const Key('swiftReceiptDateField'),
-                          label: l10n.swiftReceiptDateLabel,
-                          value: _receiptDate,
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2030),
-                          isRequired: true,
-                          validator: (v) =>
-                              (_receiptDate == null && v == null)
-                                  ? l10n.requiredField
-                                  : null,
-                          onChanged: (picked) {
-                            setState(() {
-                              _receiptDate = picked;
-                            });
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _swiftRefController,
-                          textDirection: TextDirection.ltr,
-                          decoration: InputDecoration(
-                            labelText: '${l10n.swiftColSwiftRef} *',
-                            border: const OutlineInputBorder(),
-                            prefixIcon: const Icon(Icons.tag,
-                                color: AppTheme.cobalt),
-                            suffixIcon: IconButton(
-                              icon: const Icon(Icons.copy_rounded, size: 18),
-                              tooltip: l10n.swiftCopyFieldTooltip,
-                              onPressed: () => CopyHelper.copy(
-                                context,
-                                _swiftRefController.text,
-                              ),
-                            ),
-                          ),
-                          validator: (v) =>
-                              (v == null || v.trim().isEmpty)
-                                  ? l10n.swiftEnterSwiftRefError
-                                  : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: TextFormField(
-                          controller: _transferredAmountController,
-                          keyboardType:
-                              const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(
-                            labelText:
-                                '${l10n.swiftTransferredAmountLabel} *',
-                            border: const OutlineInputBorder(),
-                            prefixIcon: const Icon(Icons.attach_money,
-                                color: AppTheme.emerald),
-                            suffixIcon: IconButton(
-                              icon: const Icon(Icons.copy_rounded, size: 18),
-                              tooltip: l10n.swiftCopyFieldTooltip,
-                              onPressed: () => CopyHelper.copy(
-                                context,
-                                _transferredAmountController.text,
-                              ),
-                            ),
-                          ),
-                          onChanged: (v) => setState(() {}),
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) {
-                              return l10n.swiftEnterAmountError;
-                            }
-                            final num = double.tryParse(v.trim());
-                            if (num == null || num <= 0) {
-                              return l10n.swiftAmountGreaterThanZeroError;
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 1,
-                        child: Consumer(
-                          builder: (context, ref, _) {
-                            final currs =
-                                ref.watch(currenciesProvider).valueOrNull ?? [];
-                            final items = currs
-                                .map((c) => SearchableDropdownItem<String>(
-                                      value: c.currencyCode,
-                                      label:
-                                          '${c.currencyCode} (${c.currencyName})',
-                                      searchValue:
-                                          '${c.currencyCode} ${c.currencyName}',
-                                    ))
-                                .toList();
-                            if (_selectedCurrency != null &&
-                                _selectedCurrency!.isNotEmpty &&
-                                !items.any((i) => i.value == _selectedCurrency)) {
-                              items.insert(
-                                0,
-                                SearchableDropdownItem<String>(
-                                  value: _selectedCurrency!,
-                                  label: _selectedCurrency!,
-                                ),
-                              );
-                            }
-                            return SearchableDropdownField<String>(
-                              value: _selectedCurrency,
-                              labelText: '${l10n.swiftCurrencyLabel} *',
-                              isRequired: true,
-                              items: items,
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty)
-                                      ? l10n.swiftCurrencyRequiredError
-                                      : null,
-                              onChanged: (val) {
-                                setState(() {
-                                  _selectedCurrency = val;
-                                });
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                  SwiftDiscrepancyInputsCard(
+                    receiptDate: _receiptDate,
+                    onReceiptDateChanged: (picked) {
+                      setState(() => _receiptDate = picked);
+                      _fetchRateNotice();
+                    },
+                    swiftRefController: _swiftRefController,
+                    transferredAmountController: _transferredAmountController,
+                    selectedCurrency: _selectedCurrency,
+                    onCurrencyChanged: (val) {
+                      setState(() => _selectedCurrency = val);
+                      _fetchRateNotice();
+                    },
+                    fxRateNotice: _fxRateNotice,
+                    onTransferredAmountChanged: (v) => setState(() {}),
                   ),
                   const SizedBox(height: 14),
                   SwiftMatchingMatrixBox(

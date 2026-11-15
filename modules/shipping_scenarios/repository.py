@@ -159,6 +159,7 @@ class ShippingScenarioRepository:
                     db.add(_item_row(session_obj.session_id, item))
 
             for removed_id in (set(stored_by_id.keys()) - sent_ids):
+                # Safe cleanup: child draft scenario alternative dropped during evaluation session update
                 db.delete(stored_by_id[removed_id])
 
         # An edited and saved study is reactivated unless the client says otherwise.

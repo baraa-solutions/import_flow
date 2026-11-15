@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_localizations.dart';
@@ -15,12 +16,14 @@ class LoginQuickDemoChips extends StatelessWidget {
   });
 
   static String demoSecretFor(String user) {
+    if (kReleaseMode) return '';
     final base = user == 'operator1' ? 'operator' : user;
     return '$base' '123';
   }
 
   @override
   Widget build(BuildContext context) {
+    if (kReleaseMode) return const SizedBox.shrink();
     final l = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
