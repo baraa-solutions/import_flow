@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 class ApiConstants {
-  static const String clientVersion = '2.5.8';
-  static const int clientBuildNumber = 220;
+  static const String clientVersion = '2.5.2';
+  static const int clientBuildNumber = 214;
 
   // ── Server & Base ─────────────────────────────────────────
   static String customServerUrl = '';
