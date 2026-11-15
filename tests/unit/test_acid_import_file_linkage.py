@@ -161,9 +161,9 @@ def test_acid_tracker_service_reports_linked_file_and_execution_days(db_session)
     """
     Test that get_acid_tracker_service returns the linked import file, execution days, and expiry dates.
     """
-    req_date = date(2026, 8, 1)
-    gen_date = date(2026, 8, 3) # 2 days execution
-    exp_date = date(2026, 11, 29)
+    req_date = date.today() - timedelta(days=10)
+    gen_date = date.today() - timedelta(days=8)  # 2 days execution
+    exp_date = date.today() + timedelta(days=60)  # > 14 days -> Valid
 
     schema = AcidRegistrationCreate(
         import_file_id=1,
