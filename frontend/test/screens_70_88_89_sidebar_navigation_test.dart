@@ -10,6 +10,8 @@ import 'package:frontend/features/home/widgets/home_screen_registry.dart';
 import 'package:frontend/features/air_freight/screens/air_freight_screen.dart';
 import 'package:frontend/features/pulse/screens/pulse_screen.dart';
 import 'package:frontend/features/logistics_invoices/screens/logistics_invoices_screen.dart';
+import 'package:frontend/features/container_tracking/container_tracking_board_screen.dart';
+import 'package:frontend/features/deposits_recovery/deposits_recovery_screen.dart';
 
 Widget _buildTestWrapper({required ProviderContainer container, required Locale locale}) {
   return UncontrolledProviderScope(
@@ -226,6 +228,126 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(container.read(navigationIndexProvider), 89);
+    });
+
+    testWidgets('Screen 80 (Container Tracking) opens from Phase 5 in Sidebar (EN)', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [navigationIndexProvider.overrideWith((ref) => 0)],
+      );
+      container.read(localeProvider.notifier).setLocale(const Locale('en'));
+
+      await tester.pumpWidget(_buildTestWrapper(container: container, locale: const Locale('en')));
+      await tester.pumpAndSettle();
+
+      final phase5Hub = find.text('5. Port & Clearance');
+      expect(phase5Hub, findsOneWidget);
+      await tester.ensureVisible(phase5Hub);
+      await tester.tap(phase5Hub);
+      await tester.pumpAndSettle();
+
+      final screen80Item = find.text('Container Lifecycle & Demurrage');
+      expect(screen80Item, findsOneWidget);
+      await tester.ensureVisible(screen80Item);
+      await tester.tap(screen80Item);
+      await tester.pumpAndSettle();
+
+      expect(container.read(navigationIndexProvider), 80);
+      expect(kHomeScreenRegistry[80], isA<ContainerTrackingBoardScreen>());
+    });
+
+    testWidgets('Screen 80 (Container Tracking) opens in Arabic mode', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [navigationIndexProvider.overrideWith((ref) => 0)],
+      );
+      container.read(localeProvider.notifier).setLocale(const Locale('ar'));
+
+      await tester.pumpWidget(_buildTestWrapper(container: container, locale: const Locale('ar')));
+      await tester.pumpAndSettle();
+
+      final p5HubAr = find.text('المرحلة 5: الميناء والتخليص الجمركي');
+      expect(p5HubAr, findsOneWidget);
+      await tester.ensureVisible(p5HubAr);
+      await tester.tap(p5HubAr);
+      await tester.pumpAndSettle();
+
+      final s80Ar = find.text('دورة حياة الحاويات الفردية وغرامات التأخير');
+      expect(s80Ar, findsOneWidget);
+      await tester.ensureVisible(s80Ar);
+      await tester.tap(s80Ar);
+      await tester.pumpAndSettle();
+
+      expect(container.read(navigationIndexProvider), 80);
+      expect(kHomeScreenRegistry[80], isA<ContainerTrackingBoardScreen>());
+    });
+
+    testWidgets('Screen 86 (Deposits Recovery) opens from Phase 6 in Sidebar (EN)', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [navigationIndexProvider.overrideWith((ref) => 0)],
+      );
+      container.read(localeProvider.notifier).setLocale(const Locale('en'));
+
+      await tester.pumpWidget(_buildTestWrapper(container: container, locale: const Locale('en')));
+      await tester.pumpAndSettle();
+
+      final phase6Hub = find.text('6. Inbound & Closure');
+      expect(phase6Hub, findsOneWidget);
+      await tester.ensureVisible(phase6Hub);
+      await tester.tap(phase6Hub);
+      await tester.pumpAndSettle();
+
+      final screen86Item = find.text('Deposits & Guarantees Recovery');
+      expect(screen86Item, findsOneWidget);
+      await tester.ensureVisible(screen86Item);
+      await tester.tap(screen86Item);
+      await tester.pumpAndSettle();
+
+      expect(container.read(navigationIndexProvider), 86);
+      expect(kHomeScreenRegistry[86], isA<DepositsRecoveryScreen>());
+    });
+
+    testWidgets('Screen 86 (Deposits Recovery) opens in Arabic mode', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [navigationIndexProvider.overrideWith((ref) => 0)],
+      );
+      container.read(localeProvider.notifier).setLocale(const Locale('ar'));
+
+      await tester.pumpWidget(_buildTestWrapper(container: container, locale: const Locale('ar')));
+      await tester.pumpAndSettle();
+
+      final p6HubAr = find.text('المرحلة 6: الاستلام المخزني والتسوية المالية');
+      expect(p6HubAr, findsOneWidget);
+      await tester.ensureVisible(p6HubAr);
+      await tester.tap(p6HubAr);
+      await tester.pumpAndSettle();
+
+      final s86Ar = find.text('استرداد تأمينات الحاويات والضمانات البنكية');
+      expect(s86Ar, findsOneWidget);
+      await tester.ensureVisible(s86Ar);
+      await tester.tap(s86Ar);
+      await tester.pumpAndSettle();
+
+      expect(container.read(navigationIndexProvider), 86);
+      expect(kHomeScreenRegistry[86], isA<DepositsRecoveryScreen>());
     });
   });
 }
