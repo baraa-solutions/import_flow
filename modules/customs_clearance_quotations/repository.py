@@ -130,14 +130,12 @@ def delete_rfq(db: Session, rfq_id: int, soft: bool = True, user: str = "System"
     rfq = get_rfq_by_id(db, rfq_id)
     if not rfq:
         return False
-    if soft:
-        rfq.is_active = False
-        rfq.updated_by = user
-        for q in rfq.quotations:
-            q.is_active = False
-            q.updated_by = user
-    else:
-        db.delete(rfq)
+    # Enforce soft delete unconditionally to uphold the zero-data-loss audit policy
+    rfq.is_active = False
+    rfq.updated_by = user
+    for q in rfq.quotations:
+        q.is_active = False
+        q.updated_by = user
     db.flush()
     return True
 

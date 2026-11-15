@@ -436,14 +436,22 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
                           onVatChanged: (val) {
                             setState(() {
                               _vatIncluded = val;
-                              _vatAmount = _vatIncluded ? (_subtotalEgp * 0.14) : 0.0;
+                              if (!_vatIncluded) {
+                                _vatAmount = 0.0;
+                              } else {
+                                _recalculateTotals();
+                              }
                             });
                           },
                           whtDeducted: _whtDeducted,
                           onWhtChanged: (val) {
                             setState(() {
                               _whtDeducted = val;
-                              _whtAmount = _whtDeducted ? (_subtotalEgp * 0.01) : 0.0;
+                              if (!_whtDeducted) {
+                                _whtAmount = 0.0;
+                              } else {
+                                _recalculateTotals();
+                              }
                             });
                           },
                           subtotalFx: _subtotalFx,

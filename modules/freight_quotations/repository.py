@@ -209,7 +209,11 @@ class FreightQuotationRepository:
 
             quotes_to_delete = set(existing_by_id.keys()) - sent_quote_ids
             for del_id in quotes_to_delete:
-                db.delete(existing_by_id[del_id])
+                quote_to_del = existing_by_id[del_id]
+                if getattr(quote_to_del, "is_awarded", False):
+                    raise ValueError(f"Cannot delete awarded quotation item id {del_id}")
+                # Safe cleanup: child unawarded draft quotation dropped during RFQ update
+                db.delete(quote_to_del)
 
         db_rfq.updated_at = datetime.now(timezone.utc)
         db.flush()

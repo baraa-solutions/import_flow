@@ -57,7 +57,10 @@ def import_duty_rates(text: str) -> List[Decimal]:
     ]
 
 
-def parse_nafeza_tariff_text(raw_text: str) -> Tuple[CustomsTariffCreate, List[PreferentialAgreementCreate]]:
+def parse_nafeza_tariff_text(
+    raw_text: str,
+    default_vat_rate: Optional[Decimal] = None,
+) -> Tuple[CustomsTariffCreate, List[PreferentialAgreementCreate]]:
     """
     محلل وصائغ النصوص الجمركية الذكي (Nafeza Smart Tariff Parser).
     يقوم بتحليل نص البند المجمع من نافذة واستخراج:
@@ -100,10 +103,11 @@ def parse_nafeza_tariff_text(raw_text: str) -> Tuple[CustomsTariffCreate, List[P
             customs_duty_rate = page_rates[0]
 
     # 4. Extract VAT Rate
-    vat_rate = Decimal("14.00")
     vat_match = re.search(r"(?:ضريبة\s*قيمه\s*مضافه|ضريبة\s*القيمة\s*المضافة|ض\.ق\.م|VAT)[\s:\n]*([\d\.]+)\s*%", text, re.IGNORECASE)
     if vat_match:
         vat_rate = Decimal(vat_match.group(1))
+    else:
+        vat_rate = default_vat_rate if default_vat_rate is not None else Decimal("14.00")
 
     # 5. Extract Schedule Tax Rate (ضريبة الجدول)
     schedule_tax_rate = Decimal("0.00")

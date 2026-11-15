@@ -391,7 +391,11 @@ def create_fee_code_service(
 
 def parse_smart_nafeza_tariff_text_service(raw_text: str, db: Optional[Session] = None) -> SmartTariffParseResponse:
     """Service to parse raw Nafeza tariff sheet text into tariff master record + agreements, with optional diff comparison."""
-    tariff, agreements = parse_nafeza_tariff_text(raw_text)
+    default_vat: Optional[Decimal] = None
+    if db is not None:
+        from modules.common.system_parameters import get_float_parameter
+        default_vat = Decimal(str(get_float_parameter(db, "DEFAULT_TARIFF_VAT_RATE", 14.0)))
+    tariff, agreements = parse_nafeza_tariff_text(raw_text, default_vat_rate=default_vat)
     summary_ar = (
         f"تم تحليل نص البند الجمركي {tariff.hs_code} بنجاح: "
         f"ضريبة الوارد الأساسية {tariff.customs_duty_rate}%، القيمة المضافة {tariff.vat_rate}%، "

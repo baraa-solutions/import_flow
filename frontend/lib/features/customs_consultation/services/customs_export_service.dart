@@ -50,6 +50,7 @@ class CustomsExportService {
     required double totalServiceFeeEgp,
     required double totalScheduleTaxEgp,
     double extraAdminFeesEgp = 750.0,
+    double nafezaServiceVatRate = 0.14,
   }) {
     final List<NafezaFeeGroup> groups = [];
 
@@ -91,7 +92,7 @@ class CustomsExportService {
     // 5. تحصيل رسوم النافذة الموحدة
     const fee390 = 1081.0;
     const fee392 = 3457.0;
-    const fee394 = (fee390 + fee392) * 0.14; // 14% VAT on Nafeza Services = 635.32 EGP
+    final fee394 = (fee390 + fee392) * nafezaServiceVatRate;
     final group5Items = [
       NafezaFeeItem(code: '397', nameAr: 'صندوق تكريم الشهداء', calculationType: 'flat', calculatedAmount: 5.0),
       NafezaFeeItem(code: '390', nameAr: 'خدمات جمركية', calculationType: 'flat', calculatedAmount: fee390),
