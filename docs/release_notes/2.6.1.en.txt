@@ -1,0 +1,7 @@
+Release Notice: Version v2.6.1 (Build 222) officially supersedes v2.6.0 (which was built but not published to the update server), bundling all recent architectural, security, currency, and extraction fixes.
+Clean Architecture Anti-Pollution: Decoupled hardcoded 14% VAT into dynamic system parameters, enforced soft-delete with awarded quote protection, and canonicalized partner/expense enums.
+Test Suite Remediation: Aligned Alembic head revision to aa33cc55ee77, expanded logistics and port fee categories, enforced cargo insurance guards on discrepancy claims, and seeded official FX rates in RFQ tests.
+Two-Pass Smart Document Extraction: Multilingual invoice and packing list regex segmentation (Arabic, French, German, Spanish, Turkish, Italian), alphanumeric code reconciliation, and non-priced duplicate suppression (preventing 13 items vs 7 items duplication).
+Historical Exchange Rates Auto-Fetch: Automated lookup and freezing of official customs and commercial exchange rates by transaction date across POs, SWIFT, Duty Calculator, Declaration 46, and Landed Cost settlement with visual Arabic audit notice.
+Production Sync & Credentials Security: Dynamic DATABASE_PATH resolution preventing self-sync or overwriting live databases, with full suppression of demo login credentials and chips in Release mode.
+Frontend Quality & Lints: Resolved Flutter analyze asynchronous gap warnings (use_build_context_synchronously) and migrated deprecated UI properties across core widgets.
