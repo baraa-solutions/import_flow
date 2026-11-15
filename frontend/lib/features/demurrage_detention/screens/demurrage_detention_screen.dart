@@ -184,6 +184,9 @@ class _DemurrageDetentionScreenState extends ConsumerState<DemurrageDetentionScr
                       label: l10n.carrierTariffPoliciesTab,
                       content: const DemurragePoliciesTab(),
                     ),
+                    // Note: Tabs 3 and 4 are retained for in-screen demurrage operations.
+                    // Screens 80 (ContainerTrackingBoardScreen) and 86 (DepositsRecoveryScreen)
+                    // are restored as independent screens in kHomeScreenRegistry per canonical A reference.
                     AdaptiveTabItem(
                       icon: Icons.inventory_2_outlined,
                       label: _isAr ? 'دورة حياة الحاويات' : 'Container Lifecycle',

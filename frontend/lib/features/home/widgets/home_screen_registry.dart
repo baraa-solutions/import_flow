@@ -60,11 +60,13 @@ import '../../vessel_tracking/screens/vessel_tracking_radar_screen.dart';
 import '../../warehouse_receiving/screens/inbound_warehouse_hub_screen.dart';
 import '../../regulatory_matrix/screens/regulatory_matrix_screen.dart';
 import '../../trade_finance/screens/trade_finance_screen.dart';
+import '../../container_tracking/container_tracking_board_screen.dart';
 import '../../split_shipments/split_shipments_screen.dart';
 import '../../multimodal_freight/multimodal_freight_screen.dart';
 import '../../customs_regimes/customs_regimes_screen.dart';
 import '../../trade_agreements/trade_agreements_screen.dart';
 import '../../logistics_exceptions/logistics_exceptions_screen.dart';
+import '../../deposits_recovery/deposits_recovery_screen.dart';
 import '../../vendor_quality/vendor_quality_screen.dart';
 
 const List<Widget> kHomeScreenRegistry = [
@@ -236,8 +238,8 @@ const List<Widget> kHomeScreenRegistry = [
   // 79: Trade Finance & Letters of Credit Hub (Wave 1)
   TradeFinanceScreen(key: ValueKey('trade_finance_screen')),
 
-  // 80: Container-Level Tracking & Demurrage Board (Merged inside Demurrage Radar Tab 3)
-  DemurrageDetentionScreen(key: ValueKey('demurrage_containers_tab3'), initialSubTab: 3),
+  // 80: Container-Level Tracking & Demurrage Board (Wave 2)
+  ContainerTrackingBoardScreen(key: ValueKey('container_tracking_board_screen')),
 
   // 81: Split Shipments & Partial B/L Allocation Hub (Wave 2)
   SplitShipmentsScreen(key: ValueKey('split_shipments_screen')),
@@ -254,8 +256,8 @@ const List<Widget> kHomeScreenRegistry = [
   // 85: Logistics Exceptions, Roll-overs & Valuation Disputes (Wave 4)
   LogisticsExceptionsScreen(key: ValueKey('logistics_exceptions_screen')),
 
-  // 86: Refundable Container Deposits & Bank Guarantee Recovery (Merged inside Demurrage Radar Tab 4)
-  DemurrageDetentionScreen(key: ValueKey('demurrage_deposits_tab4'), initialSubTab: 4),
+  // 86: Refundable Container Deposits & Bank Guarantee Recovery (Wave 4)
+  DepositsRecoveryScreen(key: ValueKey('deposits_recovery_screen')),
 
   // 87: Pre-Shipment Inspection (PSI) & Vendor Quality Scorecards (Wave 4)
   VendorQualityScreen(key: ValueKey('vendor_quality_screen')),
