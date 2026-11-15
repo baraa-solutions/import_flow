@@ -202,17 +202,18 @@ class POFormDialogState extends ConsumerState<POFormDialog> {
     }
   }
 
-  void updateExchangeRate(int? currencyId, List<CurrencyModel> currencies) {
-    final res = PoFormExtractor.resolveExchangeRate(
+  Future<void> updateExchangeRate(int? currencyId, List<CurrencyModel> currencies) async {
+    final res = await PoFormExtractor.resolveExchangeRateAsync(
+      ref: ref,
       currencyId: currencyId,
       currencies: currencies,
       orderDate: selectedOrderDate,
     );
     rateCtrl.text = res.rateText;
     if (mounted) {
-      setState(() => rateHelperText = res.hasRate || res.currencyCode == null
+      setState(() => rateHelperText = res.noticeAr ?? (res.hasRate || res.currencyCode == null
           ? null
-          : context.l10n.poNoExchangeRateForDate(res.currencyCode!, res.dateStr!));
+          : context.l10n.poNoExchangeRateForDate(res.currencyCode!, res.dateStr!)));
     }
   }
 

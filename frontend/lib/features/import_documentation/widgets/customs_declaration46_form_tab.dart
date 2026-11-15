@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/stored_text.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../currencies/providers/currencies_provider.dart';
 import '../../customs_tariff/models/customs_tariff_model.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../models/customs_declaration_assessment.dart';
@@ -33,13 +33,9 @@ class CustomsDeclaration46FormTab extends ConsumerStatefulWidget {
   final ValueChanged<bool>? onDirtyChanged;
 
   const CustomsDeclaration46FormTab({
-    super.key,
-    this.initialImportFileId,
-    this.clonedAssessment,
-    required this.onSaved,
-    required this.onSwitchToRegistry,
-    required this.onOpenSearchAndClone,
-    required this.onRefresh,
+    super.key, this.initialImportFileId, this.clonedAssessment,
+    required this.onSaved, required this.onSwitchToRegistry,
+    required this.onOpenSearchAndClone, required this.onRefresh,
     this.onDirtyChanged,
   });
 
@@ -138,16 +134,11 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       _declarationDate = DateTime.now();
       _c.clearForEmptyFile(_declarationDate);
       setState(() {
-        _studyFigures = null;
-        _matchedTariffs = [];
-        _regulatoryApprovals = [];
-        _hasExemption = false;
-        _appliedDutyRate = null;
-        _figuresMissing = const [];
+        _studyFigures = null; _matchedTariffs = []; _regulatoryApprovals = [];
+        _hasExemption = false; _appliedDutyRate = null; _figuresMissing = const [];
       });
       return;
     }
-
     final data = CustomsDeclaration46FormService.loadForFile(ref, fileId);
     setState(() => _applyFormData(data));
   }
@@ -209,11 +200,24 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
     await Declaration46SaveDelegate.selectSubmissionDate(
       context: context,
       currentDate: _declarationDate,
-      onDatePicked: (picked) {
+      onDatePicked: (picked) async {
         setState(() {
           _declarationDate = picked;
           _c.submissionDateCtrl.text = picked.toIso8601String().substring(0, 10);
         });
+        final files = ref.read(importFilesProvider).valueOrNull ?? [];
+        final matchedFile = _selectedImportFileId != null
+            ? files.where((f) => f.importFileId == _selectedImportFileId).firstOrNull
+            : null;
+        final curr = matchedFile?.estimatedCostCurrency ?? 'USD';
+        final res = await ref.read(currenciesProvider.notifier).fetchHistoricalRate(
+            currencyCode: curr, asOfDate: picked, rateType: 'customs');
+        if (res != null && res.rate > 0 && mounted) {
+          setState(() {
+            _c.revisedFxRateCtrl.text = res.rate.toStringAsFixed(4);
+            _recalculateRevisedEstimate();
+          });
+        }
       },
     );
   }

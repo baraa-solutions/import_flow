@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_date_picker_field.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
 import 'duty_calculator_state.dart';
@@ -71,8 +72,9 @@ class DutyCalcHeader extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
-        // Row 1: Invoice Currency + Exchange Rate + Total FC
+        // Row 1: Invoice Currency + Declaration Date + Exchange Rate + Total FC
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               flex: 2,
@@ -114,6 +116,17 @@ class DutyCalcHeader extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               flex: 2,
+              child: AppDatePickerField(
+                label: isArabic ? 'تاريخ البيان الجمركي' : 'Declaration Date',
+                value: state.declarationDate,
+                onChanged: (d) {
+                  if (d != null) state.setDeclarationDate(d, ref);
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 3,
               child: TextField(
                 controller: state.exchangeRateCtrl,
                 keyboardType: TextInputType.number,
@@ -123,6 +136,22 @@ class DutyCalcHeader extends StatelessWidget {
                       ? 'سعر التحويل (ج.م/${state.selectedCurrency}) *'
                       : 'Exchange Rate (EGP/${state.selectedCurrency}) *',
                   hintText: isArabic ? 'سعر الصرف الجمركي' : 'Customs Rate',
+                  helperText: state.exchangeRateNotice,
+                  helperMaxLines: 2,
+                  helperStyle: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: state.exchangeRateNotice?.startsWith('⚠️') == true
+                        ? AppTheme.crimson
+                        : AppTheme.emerald,
+                  ),
+                  suffixIcon: state.isLoadingRate
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
                   isDense: true,
                 ),
               ),
