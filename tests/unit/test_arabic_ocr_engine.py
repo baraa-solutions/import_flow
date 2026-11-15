@@ -38,11 +38,12 @@ def test_arabic_ocr_engine_initialization():
     """Verifies that get_arabic_ocr_engine successfully initializes RapidOCR with the Arabic model."""
     engine = get_arabic_ocr_engine()
     assert engine is not None
-    assert hasattr(engine, "text_recognizer")
-    # Verify Arabic vocabulary is loaded
-    dict_chars = engine.text_recognizer.character_dict_path
-    assert dict_chars is not None
-    assert len(dict_chars) > 0
+    # rapidocr_onnxruntime >= 1.3 exposes the recognizer as text_rec; older releases as text_recognizer
+    recognizer = getattr(engine, "text_rec", None) or getattr(engine, "text_recognizer", None)
+    assert recognizer is not None
+    # Verify the Arabic vocabulary (dict.txt) is loaded, not the default Chinese/English one
+    characters = recognizer.postprocess_op.character
+    assert "ب" in characters and "A" in characters
 
 
 def test_normalize_ocr_text():
@@ -79,6 +80,7 @@ def test_process_image_boxes_to_lines():
     assert lines[0].index("اتعاب تخليص") < lines[0].index("EGP 2,500.00")
 
 
+@requires_rapidocr
 def test_scanned_pdf_arabic_extraction_accuracy():
     """
     Tests end-to-end OCR and quotation extraction on the actual physical scanned PDF.
