@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 
@@ -14,41 +15,43 @@ class RegimeSelectionStepper extends StatelessWidget {
     required this.onAddNew,
   });
 
-  static const List<Map<String, dynamic>> _regimes = [
-    {
-      'type': 'TEMPORARY_ADMISSION',
-      'title': 'السماح المؤقت',
-      'icon': Icons.factory_outlined,
-      'desc': 'إعفاء مستلزمات الإنتاج مع الالتزام بإعادة التصدير خلال سنة',
-    },
-    {
-      'type': 'DRAWBACK',
-      'title': 'الدروباك',
-      'icon': Icons.assignment_return_outlined,
-      'desc': 'سداد الرسوم مؤقتاً واستردادها بالكامل بعد تصدير المنتجات',
-    },
-    {
-      'type': 'FREE_ZONE',
-      'title': 'المناطق الحرة',
-      'icon': Icons.domain_outlined,
-      'desc': 'إدخال البضائع إلى مشروعات المناطق الحرة المعفاة من الضرائب',
-    },
-    {
-      'type': 'CUSTOMS_WAREHOUSE',
-      'title': 'المستودعات الجمركية',
-      'icon': Icons.warehouse_outlined,
-      'desc': 'تخزين البضائع في مستودع عام أو خاص مع تعليق سداد الرسوم',
-    },
-    {
-      'type': 'TRANSIT',
-      'title': 'الترانزيت المباشر',
-      'icon': Icons.alt_route_outlined,
-      'desc': 'عبور البضائع الأجنبية عبر الأراضي المصرية تحت الحراسة الجمركية',
-    },
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
+    final regimes = [
+      {
+        'type': 'TEMPORARY_ADMISSION',
+        'title': l10n.customsRegimesTypeTempAdmission,
+        'icon': Icons.factory_outlined,
+        'desc': l10n.customsRegimesTypeTempAdmissionDesc,
+      },
+      {
+        'type': 'DRAWBACK',
+        'title': l10n.customsRegimesTypeDrawback,
+        'icon': Icons.assignment_return_outlined,
+        'desc': l10n.customsRegimesTypeDrawbackDesc,
+      },
+      {
+        'type': 'FREE_ZONE',
+        'title': l10n.customsRegimesTypeFreeZone,
+        'icon': Icons.domain_outlined,
+        'desc': l10n.customsRegimesTypeFreeZoneDesc,
+      },
+      {
+        'type': 'CUSTOMS_WAREHOUSE',
+        'title': l10n.customsRegimesTypeWarehouse,
+        'icon': Icons.warehouse_outlined,
+        'desc': l10n.customsRegimesTypeWarehouseDesc,
+      },
+      {
+        'type': 'TRANSIT',
+        'title': l10n.customsRegimesTypeTransit,
+        'icon': Icons.alt_route_outlined,
+        'desc': l10n.customsRegimesTypeTransitDesc,
+      },
+    ];
+
     return Card(
       elevation: 0,
       margin: const EdgeInsets.all(12),
@@ -65,13 +68,13 @@ class RegimeSelectionStepper extends StatelessWidget {
               children: [
                 const Icon(Icons.account_balance_outlined, color: AppTheme.cobalt, size: 22),
                 const SizedBox(width: 8),
-                const Text(
-                  'اختيار وتصنيف النظام الجمركي المعلق للرسوم',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
+                Text(
+                  l10n.customsRegimesStepperTitle,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
                 ),
                 const Spacer(),
                 AppButton(
-                  label: 'تسجيل نظام جديد',
+                  label: l10n.customsRegimesAddNewBtn,
                   icon: Icons.add,
                   variant: AppButtonVariant.primary,
                   onPressed: onAddNew,
@@ -82,7 +85,7 @@ class RegimeSelectionStepper extends StatelessWidget {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: _regimes.map((regime) {
+              children: regimes.map((regime) {
                 final isSelected = regime['type'] == selectedType;
                 return InkWell(
                   onTap: () => onTypeChanged(regime['type'] as String),

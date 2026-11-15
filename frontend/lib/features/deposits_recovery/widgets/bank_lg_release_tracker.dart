@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_date_picker_field.dart';
 import '../../../core/widgets/app_status_badge.dart';
@@ -13,6 +14,7 @@ class BankLgReleaseTracker extends ConsumerWidget {
   const BankLgReleaseTracker({super.key, required this.lgDeposits});
 
   void _showReleaseDialog(BuildContext context, WidgetRef ref, RefundableDepositModel deposit) {
+    final l10n = context.l10n;
     final refController = TextEditingController();
     DateTime? releaseDate = DateTime.now();
     final notesController = TextEditingController();
@@ -31,33 +33,33 @@ class BankLgReleaseTracker extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('تسجيل فك وإلغاء خطاب الضمان البنكي', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(l10n.depositsRecoveryReleaseDialogTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text('رقم خطاب الضمان: ${deposit.bankLgNumber ?? "غير محدد"}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                    Text('${l10n.depositsRecoveryLgNumberPrefix} ${deposit.bankLgNumber ?? l10n.logisticsExceptionsUnspecified}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                     const Divider(height: 20),
                     TextField(
                       controller: refController,
-                      decoration: const InputDecoration(labelText: 'رقم وتاريخ خطاب الإفراج الصادر من الجمارك للبنك'),
+                      decoration: InputDecoration(labelText: l10n.depositsRecoveryReleaseLetterRefLabel),
                     ),
                     const SizedBox(height: 12),
                     AppDatePickerField(
-                      label: 'تاريخ رد أصل الخطاب للبنك وتأكيد الفك',
+                      label: l10n.depositsRecoveryOriginalReturnDateLabel,
                       value: releaseDate,
                       onChanged: (d) => setDialogState(() => releaseDate = d),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: notesController,
-                      decoration: const InputDecoration(labelText: 'ملاحظات تسليم مخالصة الجمارك'),
+                      decoration: InputDecoration(labelText: l10n.depositsRecoveryReleaseNotesLabel),
                     ),
                     const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        AppButton(label: 'إلغاء', variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
+                        AppButton(label: l10n.cancel, variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
                         const SizedBox(width: 8),
                         AppButton(
-                          label: 'تأكيد فك الضمان',
+                          label: l10n.depositsRecoveryConfirmReleaseBtn,
                           variant: AppButtonVariant.primary,
                           onPressed: () async {
                             if (releaseDate == null || refController.text.trim().isEmpty) return;
@@ -84,8 +86,10 @@ class BankLgReleaseTracker extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+
     if (lgDeposits.isEmpty) {
-      return const Center(child: Text('لا توجد خطابات ضمان بنكية أو أمانات جمركية مسجلة'));
+      return Center(child: Text(l10n.depositsRecoveryBankLgEmpty));
     }
 
     return SelectionArea(
@@ -128,11 +132,11 @@ class BankLgReleaseTracker extends ConsumerWidget {
                             if (item.bankLgNumber != null)
                               InkWell(
                                 onTap: () => CopyHelper.copy(ctx, item.bankLgNumber!),
-                                child: Text('رقم الخطاب: ${item.bankLgNumber}', style: const TextStyle(color: AppTheme.cobalt, fontSize: 12)),
+                                child: Text('${l10n.depositsRecoveryLgNumberPrefix} ${item.bankLgNumber}', style: const TextStyle(color: AppTheme.cobalt, fontSize: 12)),
                               ),
                             const Spacer(),
                             AppStatusBadge(
-                              label: isReleased ? 'تم فك الضمان' : 'خطاب ساري',
+                              label: isReleased ? l10n.depositsRecoveryStatusLgReleased : l10n.depositsRecoveryStatusLgActive,
                               severity: isReleased ? AppSeverity.success : AppSeverity.warning,
                             ),
                           ],
@@ -142,12 +146,12 @@ class BankLgReleaseTracker extends ConsumerWidget {
                           spacing: 16,
                           runSpacing: 4,
                           children: [
-                            Text('البنك المصدر: ${item.bankLgIssuingBank ?? "غير محدد"}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                            Text('قيمة الضمان: ${item.depositAmount.toStringAsFixed(2)} جنيه', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.charcoal)),
+                            Text('${l10n.depositsRecoveryIssuingBankCol} ${item.bankLgIssuingBank ?? l10n.logisticsExceptionsUnspecified}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                            Text('${l10n.depositsRecoveryGuaranteeAmtLabel} ${item.depositAmount.toStringAsFixed(2)} ${l10n.egpCurrency}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.charcoal)),
                             if (item.bankLgExpiryDate != null)
-                              Text('تاريخ الانتهاء: ${item.bankLgExpiryDate}', style: const TextStyle(fontSize: 12, color: AppTheme.crimson)),
+                              Text('${l10n.depositsRecoveryExpiryDateCol} ${item.bankLgExpiryDate}', style: const TextStyle(fontSize: 12, color: AppTheme.crimson)),
                             if (isReleased && item.refundReference != null)
-                              Text('رقم مخالصة الفك: ${item.refundReference}', style: const TextStyle(fontSize: 12, color: AppTheme.emerald, fontWeight: FontWeight.bold)),
+                              Text('${l10n.depositsRecoveryReleaseDateCol} ${item.refundReference}', style: const TextStyle(fontSize: 12, color: AppTheme.emerald, fontWeight: FontWeight.bold)),
                           ],
                         ),
                       ],
@@ -156,7 +160,7 @@ class BankLgReleaseTracker extends ConsumerWidget {
                   if (!isReleased) ...[
                     const SizedBox(width: 12),
                     AppButton(
-                      label: 'تسجيل فك الضمان',
+                      label: l10n.depositsRecoveryReleaseLgBtn,
                       icon: Icons.lock_open_rounded,
                       variant: AppButtonVariant.primary,
                       onPressed: () => _showReleaseDialog(ctx, ref, item),

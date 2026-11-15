@@ -56,7 +56,13 @@
   },
   "CLEARANCE_EXPENSE_CATEGORY": {
     "codes": {
+      "AIRPORT_HANDLING": "Airport Handling Fees",
+      "AIRPORT_STORAGE": "Airport Cargo Storage",
+      "AIRPORT_XRAY": "Airport X-Ray & Inspection",
+      "AIR_RELEASE_FEE": "Air Delivery Order Fee",
       "BROKER_FEES": "Customs Broker Fees",
+      "CFS_STORAGE_FEE": "CFS Warehouse Storage",
+      "CFS_STRIPPING_FEE": "CFS Stripping & Deconsolidation",
       "INSPECTION_WEIGHING": "Inspection & Weighing",
       "LABORATORY_TESTING": "Laboratory & Testing Fees",
       "OTHER_CLEARANCE": "Other Clearance Expenses",
@@ -65,6 +71,12 @@
       "STORAGE_DEMURRAGE": "Storage & Demurrage"
     },
     "legacy": {
+      "Air Delivery Order Fee (مصاريف إذن التسليم الجوي)": "AIR_RELEASE_FEE",
+      "Airport Cargo Storage (أرضيات قرية البضائع بالمطار)": "AIRPORT_STORAGE",
+      "Airport Handling Fees (رسوم مناولة المطار)": "AIRPORT_HANDLING",
+      "Airport X-Ray & Inspection (رسوم الفحص وتمرير الأشعة)": "AIRPORT_XRAY",
+      "CFS Stripping & Deconsolidation (رسوم الفرز بمحطة الحاويات)": "CFS_STRIPPING_FEE",
+      "CFS Warehouse Storage (أرضيات مستودع الفرز الجمركي)": "CFS_STORAGE_FEE",
       "Customs Broker Fees (أتعاب التخليص الجمركي)": "BROKER_FEES",
       "Inspection & Weighing (رسوم الفحص والوزن والمعاينة)": "INSPECTION_WEIGHING",
       "Laboratory & Testing Fees (مصاريف التحاليل والمعامل)": "LABORATORY_TESTING",

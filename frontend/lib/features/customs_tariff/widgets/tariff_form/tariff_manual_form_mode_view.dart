@@ -5,6 +5,7 @@ import '../../../../core/localization/domain_enum_labels.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
+import 'tariff_validity_section.dart';
 
 class TariffManualFormModeView extends StatelessWidget {
   final GlobalKey<FormState> formKey;
@@ -19,6 +20,9 @@ class TariffManualFormModeView extends StatelessWidget {
   final TextEditingController authCtrl;
   final TextEditingController priorApprovalCtrl;
   final TextEditingController notesCtrl;
+  final TextEditingController? effectiveFromCtrl;
+  final TextEditingController? effectiveToCtrl;
+  final TextEditingController? decreeRefCtrl;
   final bool isNewTariff;
   final bool requiresAcid;
   final bool requiresCoo;
@@ -42,6 +46,9 @@ class TariffManualFormModeView extends StatelessWidget {
     required this.authCtrl,
     required this.priorApprovalCtrl,
     required this.notesCtrl,
+    this.effectiveFromCtrl,
+    this.effectiveToCtrl,
+    this.decreeRefCtrl,
     required this.isNewTariff,
     required this.requiresAcid,
     required this.requiresCoo,
@@ -244,6 +251,12 @@ class TariffManualFormModeView extends StatelessWidget {
                 Text(l10n.requiresInspectionCheckbox, style: const TextStyle(fontSize: 12)),
               ],
             ),
+            if (effectiveFromCtrl != null && effectiveToCtrl != null && decreeRefCtrl != null)
+              TariffValiditySection(
+                effectiveFromCtrl: effectiveFromCtrl!,
+                effectiveToCtrl: effectiveToCtrl!,
+                decreeRefCtrl: decreeRefCtrl!,
+              ),
             const SizedBox(height: 8),
             TextFormField(
               controller: authCtrl,

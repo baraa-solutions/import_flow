@@ -1781,6 +1781,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'RECALC_RATE_MISSING': {
     'note': 'تعذرت مقارنة بعض البنود: لا يوجد سعر صرف لعملتها ({fields}).',
   },
+  'RECALC_FREIGHT_MISSING': {
+    'note': 'لم يتم تحديد قيمة النولون في طلب إعادة الاحتساب؛ تم احتساب القيمة سيف (CIF) بنولون صفري.',
+  },
   'CT_SIMULATION_NO_LINES': {
     'note': 'لا توجد أصناف بها بند جمركي وقيمة لاحتساب الرسوم التقديرية.',
   },
@@ -1828,6 +1831,10 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   },
   'INVOICES_NOT_SETTLED': {
     'note': 'لا يمكن اعتماد التكلفة الفعلية قبل تسوية فواتير الشحنة (الحالة: {status}).',
+  },
+  'LOG_SITE_DELIVERY_ETA_CHANGED': {
+    'title': 'تحديث موعد الوصول المتوقع للموقع: {site_arrival} - {import_file_code}',
+    'body': 'تم تحديث موعد وصول الباخرة {vessel_name} للميناء من {old_eta} إلى {new_eta}. الوصول المتوقع للموقع: {site_arrival} (+{total_buffer_days} يوم هامش زمني: 5 أيام نموذج 4، 7 أيام تخليص جمركي، 1 يوم نقل داخلي).',
   },
   'LOG_TASK_DELIVERY_ORDER': {
     'title': 'سداد مصاريف التوكيل الملاحي واستلام إذن التسليم (D/O) - {import_file_code}',

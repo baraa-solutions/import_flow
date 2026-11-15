@@ -2988,6 +2988,20 @@
       "note"
     ]
   },
+  "LOG_SITE_DELIVERY_ETA_CHANGED": {
+    "params": [
+      "import_file_code",
+      "new_eta",
+      "old_eta",
+      "site_arrival",
+      "total_buffer_days",
+      "vessel_name"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "LOG_TASK_DELIVERY_ORDER": {
     "params": [
       "import_file_code",
@@ -3955,6 +3969,12 @@
     "params": [
       "action_taken"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "RECALC_FREIGHT_MISSING": {
+    "params": [],
     "parts": [
       "note"
     ]

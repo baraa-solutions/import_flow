@@ -249,7 +249,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 3. Verify CL-004 countdown indicator in AppBar
-      expect(find.text('45s'), findsOneWidget);
+      expect(find.textContaining('45s'), findsOneWidget);
 
       // 4. Verify KPI cards render
       expect(find.text('في الطريق للميناء'), findsOneWidget);

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from modules.common.sequence_generator import next_yearly_code
 
 from .model import ImportFileClosureRecord
+from .validators import CLOSURE_CLOSED_STATUSES
 
 
 def generate_closure_code(db: Session) -> str:
@@ -60,9 +61,9 @@ def add_closure(db: Session, values: Dict[str, Any]) -> ImportFileClosureRecord:
     values = dict(values)
     status = values.get("status")
     closed_at = values.pop("closed_at", None)
-    if closed_at is None and status == "Closed":
+    if closed_at is None and status in CLOSURE_CLOSED_STATUSES:
         closed_at = now
-    elif status != "Closed":
+    elif status not in CLOSURE_CLOSED_STATUSES:
         closed_at = None
     db_obj = ImportFileClosureRecord(created_at=now, updated_at=now, closed_at=closed_at, **values)
     db.add(db_obj)

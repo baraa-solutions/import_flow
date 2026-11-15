@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import 'drilldown_models.dart';
 
 class DrilldownRecordCard extends StatelessWidget {
@@ -208,17 +208,11 @@ class DrilldownRecordCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   if (item.onSecondaryAction != null && item.secondaryActionLabel != null) ...[
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: isDark ? Colors.lightBlueAccent : AppTheme.cobalt,
-                        side: BorderSide(color: isDark ? Colors.lightBlueAccent : AppTheme.cobalt),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      ),
-                      icon: const Icon(Icons.touch_app_rounded, size: 14),
-                      label: Text(
-                        item.secondaryActionLabel!,
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                      ),
+                    AppButton(
+                      variant: AppButtonVariant.outline,
+                      size: AppButtonSize.small,
+                      icon: Icons.touch_app_rounded,
+                      label: item.secondaryActionLabel!,
                       onPressed: () {
                         Navigator.of(context).pop();
                         item.onSecondaryAction!();
@@ -227,16 +221,11 @@ class DrilldownRecordCard extends StatelessWidget {
                     const SizedBox(width: 8),
                   ],
                   if (item.onAction != null && item.actionLabel != null) ...[
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: themeColor,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      ),
-                      icon: const Icon(Icons.arrow_forward_rounded, size: 14, color: Colors.white),
-                      label: Text(
-                        item.actionLabel!,
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
+                    AppButton(
+                      variant: AppButtonVariant.primary,
+                      size: AppButtonSize.small,
+                      icon: Icons.arrow_forward_rounded,
+                      label: item.actionLabel!,
                       onPressed: () {
                         Navigator.of(context).pop();
                         item.onAction!();

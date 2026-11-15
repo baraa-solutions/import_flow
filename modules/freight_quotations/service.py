@@ -3,7 +3,7 @@ Freight Quotations Calculation & Business Service Engine (BP-008)
 """
 
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Dict
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
@@ -26,18 +26,51 @@ from modules.freight_quotations.validators import (
 )
 from modules.common.validators import get_or_404, not_null_columns
 from modules.import_files.repository import codes_by_ids
+from modules.financial_settlement.service import SettlementFx, _as_date
+
+# Multi-Factor Weighted Scoring & Ranking Engine Constants (BP-008 & AI-BENCH-007)
+COST_WEIGHT = 50.0
+FREE_DAYS_WEIGHT = 25.0
+FREE_DAYS_CAP = 28
+TRANSIT_WEIGHT = 15.0
+RELIABILITY_WEIGHT = 10.0
 
 
 class FreightQuotationService:
+
+    @staticmethod
+    def _egp_totals(
+        db: Session,
+        rfq: FreightRFQRequest,
+        fx: Optional[SettlementFx] = None,
+    ) -> Dict[int, float]:
+        """
+        Calculates EGP equivalent total_cost for each quotation in the RFQ.
+        Uses SettlementFx(db, "commercial").rate(q.currency_code, rfq.crd_date).
+        A missing exchange rate raises HTTP 409 SETTLEMENT_FX_RATE_MISSING.
+        Returns a dict mapping quotation_id -> total_cost_egp.
+        """
+        quotes = rfq.quotations or []
+        if not quotes:
+            return {}
+        fx_engine = fx or SettlementFx(db, "commercial")
+        rfq_date = _as_date(rfq.crd_date)
+        res: Dict[int, float] = {}
+        for q in quotes:
+            rate = fx_engine.rate(q.currency_code, rfq_date)
+            res[q.quotation_id] = round(float(q.total_cost or 0.0) * rate, 2)
+        return res
 
     @staticmethod
     def _compute_rfq_metrics(
         db: Session,
         db_rfq: FreightRFQRequest,
         import_file_code: Optional[str] = None,
+        fx: Optional[SettlementFx] = None,
     ) -> FreightRFQRequestResponse:
         """
         Calculates summary metrics: lowest freight cost, avg freight cost, fastest transit days, avg transit days, awarded provider name.
+        Uses EGP totals converted via SettlementFx commercial rate on CRD date.
         Pure read computation: never mutates quotation or RFQ state.
         """
         quotes = db_rfq.quotations or []
@@ -50,10 +83,13 @@ class FreightQuotationService:
         fastest_transit = 0
         avg_transit = 0.0
         awarded_name: Optional[str] = None
+        egp_by_id: Dict[int, float] = {}
 
         if quotes:
-            costs = [q.total_cost for q in quotes]
-            lowest_cost = round(min(costs), 2)
+            egp_by_id = FreightQuotationService._egp_totals(db, db_rfq, fx=fx)
+            egp_costs = [egp_by_id[q.quotation_id] for q in quotes if q.quotation_id in egp_by_id]
+            if egp_costs:
+                lowest_cost = round(min(egp_costs), 2)
 
             if db_rfq.selected_quotation_id:
                 for q in quotes:
@@ -62,8 +98,11 @@ class FreightQuotationService:
                         break
 
         if included_quotes:
-            inc_costs = [q.total_cost for q in included_quotes]
-            avg_cost = round(sum(inc_costs) / len(inc_costs), 2)
+            inc_egp_costs = [
+                egp_by_id[q.quotation_id] for q in included_quotes if q.quotation_id in egp_by_id
+            ]
+            if inc_egp_costs:
+                avg_cost = round(sum(inc_egp_costs) / len(inc_egp_costs), 2)
 
             transits = [q.transit_days for q in included_quotes]
             fastest_transit = min(transits)
@@ -73,6 +112,9 @@ class FreightQuotationService:
             import_file_code = codes_by_ids(db, [db_rfq.import_file_id]).get(db_rfq.import_file_id)
 
         res = FreightRFQRequestResponse.model_validate(db_rfq)
+        for q_resp in res.quotations:
+            q_resp.total_cost_egp = egp_by_id.get(q_resp.quotation_id)
+
         res.total_quotations_count = total_count
         res.lowest_freight_cost = lowest_cost
         res.average_freight_cost = avg_cost
@@ -80,6 +122,7 @@ class FreightQuotationService:
         res.average_transit_days = avg_transit
         res.awarded_provider_name = awarded_name
         res.import_file_code = import_file_code
+        res.comparison_currency = "EGP"
         return res
 
     @staticmethod
@@ -148,9 +191,10 @@ class FreightQuotationService:
         )
         file_ids = [r.import_file_id for r in rfqs if r.import_file_id]
         codes_map = codes_by_ids(db, file_ids) if file_ids else {}
+        fx = SettlementFx(db, "commercial")
         return [
             FreightQuotationService._compute_rfq_metrics(
-                db, r, import_file_code=codes_map.get(r.import_file_id)
+                db, r, import_file_code=codes_map.get(r.import_file_id), fx=fx
             )
             for r in rfqs
         ]
@@ -305,6 +349,7 @@ class FreightQuotationService:
         """
         AI-BENCH-007: Multi-Factor Weighted Scoring & Ranking Engine for Competing Freight Quotes.
         Weights: Cost (50%), Free Days (25%), Transit Time (15%), Partner Reliability (10%).
+        All cost evaluations are performed in EGP equivalent using SettlementFx commercial rate on CRD date.
         """
         db_rfq = get_or_404(db, FreightRFQRequest, rfq_id, "طلب عروض الأسعار")
 
@@ -315,13 +360,16 @@ class FreightQuotationService:
                 detail="لا توجد عروض أسعار مسجلة في هذا الطلب لإجراء المقارنة والمفاضلة.",
             )
 
-        costs = [q.total_cost for q in quotes]
+        fx = SettlementFx(db, "commercial")
+        egp_by_id = FreightQuotationService._egp_totals(db, db_rfq, fx=fx)
+
+        egp_costs = [egp_by_id[q.quotation_id] for q in quotes]
         transits = [q.transit_days for q in quotes]
         free_days_list = [q.free_days_at_pod for q in quotes]
 
-        min_cost = min(costs)
-        max_cost = max(costs)
-        avg_cost = sum(costs) / len(costs)
+        min_cost = min(egp_costs)
+        max_cost = max(egp_costs)
+        avg_cost_egp = sum(egp_costs) / len(egp_costs)
 
         min_transit = min(transits)
         max_transit = max(transits)
@@ -329,34 +377,36 @@ class FreightQuotationService:
         scored_quotes = []
 
         for q in quotes:
+            q_egp = egp_by_id[q.quotation_id]
+
             # 1. Cost Score (50 points max)
             if max_cost == min_cost:
-                cost_score = 50.0
+                cost_score = COST_WEIGHT
             else:
-                cost_score = 50.0 * (1.0 - (q.total_cost - min_cost) / (max_cost - min_cost))
+                cost_score = COST_WEIGHT * (1.0 - (q_egp - min_cost) / (max_cost - min_cost))
 
             # 2. Free Days Score (25 points max, baseline 14 days, max 28 days)
-            free_days_score = 25.0 * (min(28, max(0, q.free_days_at_pod)) / 28.0)
+            free_days_score = FREE_DAYS_WEIGHT * (min(FREE_DAYS_CAP, max(0, q.free_days_at_pod)) / float(FREE_DAYS_CAP))
 
             # 3. Transit Score (15 points max)
             if max_transit == min_transit:
-                transit_score = 15.0
+                transit_score = TRANSIT_WEIGHT
             else:
-                transit_score = 15.0 * (1.0 - (q.transit_days - min_transit) / (max_transit - min_transit))
+                transit_score = TRANSIT_WEIGHT * (1.0 - (q.transit_days - min_transit) / (max_transit - min_transit))
 
-            # 4. Partner Reliability (10 points)
-            partner_score = 10.0 if q.is_awarded else 8.5
+            # 4. Partner Reliability (10 points) - constant for all until a provider rating exists (CTO Q5)
+            partner_score = RELIABILITY_WEIGHT
 
             cost_score = round(cost_score, 1)
             free_days_score = round(free_days_score, 1)
             transit_score = round(transit_score, 1)
             partner_score = round(partner_score, 1)
             composite_score = round(cost_score + free_days_score + transit_score + partner_score, 1)
-            cost_saving = round(avg_cost - q.total_cost, 2)
+            cost_saving = round(avg_cost_egp - q_egp, 2)
 
             # Key Advantages
             advantages = []
-            if q.total_cost == min_cost:
+            if q_egp == min_cost:
                 advantages.append("أقل سعر إجمالي شامل")
             if q.free_days_at_pod >= 21:
                 advantages.append(f"فترة سماح ممتازة بالميناء ({q.free_days_at_pod} يوماً)")
@@ -365,21 +415,22 @@ class FreightQuotationService:
             if q.transit_days == min_transit:
                 advantages.append(f"أسرع زمن ترانزيت ({q.transit_days} يوماً)")
             if cost_saving > 0:
-                advantages.append(f"وفر مالي بقيمة ${cost_saving:,.2f} مقارنة بالمتوسط")
+                advantages.append(f"وفر مالي بقيمة {cost_saving:,.2f} EGP مقارنة بالمتوسط")
 
             scored_quotes.append({
                 "quote": q,
-                "cost_score": round(cost_score, 1),
-                "free_days_score": round(free_days_score, 1),
-                "transit_score": round(transit_score, 1),
-                "reliability_score": round(partner_score, 1),
+                "total_cost_egp": q_egp,
+                "cost_score": cost_score,
+                "free_days_score": free_days_score,
+                "transit_score": transit_score,
+                "reliability_score": partner_score,
                 "composite_score": composite_score,
                 "cost_saving": cost_saving,
                 "advantages": advantages,
             })
 
-        # Rank descending by composite score, then by total cost ascending
-        scored_quotes.sort(key=lambda x: (-x["composite_score"], x["quote"].total_cost))
+        # Rank descending by composite score, then by total_cost_egp ascending
+        scored_quotes.sort(key=lambda x: (-x["composite_score"], x["total_cost_egp"]))
 
         ranked_list: List[RankedForwarderQuote] = []
         for idx, item in enumerate(scored_quotes, start=1):
@@ -392,6 +443,7 @@ class FreightQuotationService:
                     provider_name=q_entity.provider_name,
                     vessel_name=q_entity.vessel_name,
                     total_cost=q_entity.total_cost,
+                    total_cost_egp=item["total_cost_egp"],
                     currency_code=q_entity.currency_code,
                     transit_days=q_entity.transit_days,
                     free_days_at_pod=q_entity.free_days_at_pod,
@@ -413,9 +465,13 @@ class FreightQuotationService:
         adv_text = "، ".join(winner.key_advantages) if winner.key_advantages else "توازن ممتاز بين السعر والشروط"
         recommendation = (
             f"التوصية التنفيذية للاعتماد: يوصى بحجز الشحنة على العرض التنافسي الأول [{winner.provider_name}] "
-            f"بإجمالي تكلفة ${winner.total_cost:,.2f} {winner.currency_code}، وبزمن ترانزيت {winner.transit_days} يوماً وسماح {winner.free_days_at_pod} يوماً. "
-            f"حقق العرض أعلى درجة تقييم موزونة ({winner.composite_score:.1f}/100) ويوفر ${winner.cost_saving_vs_average:,.2f} مقارنة بمتوسط عروض المسار ({adv_text})."
+            f"بإجمالي تكلفة {winner.total_cost:,.2f} {winner.currency_code}، وبزمن ترانزيت {winner.transit_days} يوماً وسماح {winner.free_days_at_pod} يوماً. "
+            f"حقق العرض أعلى درجة تقييم موزونة ({winner.composite_score:.1f}/100) ويوفر {winner.cost_saving_vs_average:,.2f} EGP مقارنة بمتوسط عروض المسار ({adv_text})."
         )
+
+        rfq_date = _as_date(db_rfq.crd_date)
+        usd_rate = fx.rate_or_none("USD", rfq_date)
+        avg_cost_usd = round(avg_cost_egp / usd_rate, 2) if (usd_rate and usd_rate > 0) else None
 
         return RFQBenchmarkResponse(
             rfq_id=db_rfq.rfq_id,
@@ -423,7 +479,8 @@ class FreightQuotationService:
             title=db_rfq.title,
             route=route_str,
             total_quotes_analyzed=len(quotes),
-            average_cost_usd=round(avg_cost, 2),
+            average_cost_egp=round(avg_cost_egp, 2),
+            average_cost_usd=avg_cost_usd,
             top_three_quotes=top_three,
             all_ranked_quotes=ranked_list,
             executive_recommendation_ar=recommendation,

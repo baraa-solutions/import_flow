@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/directional_icon.dart';
-import '../../../../core/widgets/universal_entity_extractor_dialog.dart';
+import '../../../../core/widgets/widgets.dart';
 
 /// Single interactive action button inside the operational quick shortcuts bar.
 class OperationalQuickActionButton extends StatelessWidget {
@@ -74,24 +73,24 @@ class OperationalQuickActionsBar extends StatelessWidget {
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsetsDirectional.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // AI Smart Extractor Header & Launch Buttons
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsetsDirectional.all(12),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF2E2419) : Colors.amber.shade50,
+                color: isDark ? const Color(0xFF2E2419) : AppTheme.orange.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: isDark ? Colors.amber.shade700.withValues(alpha: 0.5) : Colors.amber.shade300),
+                border: Border.all(color: isDark ? AppTheme.orange.withValues(alpha: 0.5) : AppTheme.orange.withValues(alpha: 0.3)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.auto_awesome, color: Colors.amber, size: 20),
+                      const Icon(Icons.auto_awesome, color: AppTheme.orange, size: 20),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -106,10 +105,11 @@ class OperationalQuickActionsBar extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: isDark ? AppTheme.darkElevatedSurface : AppTheme.charcoal, foregroundColor: Colors.white),
-                        icon: const Icon(Icons.public, size: 16),
-                        label: Text(l.smartExtractSupplier),
+                      AppButton(
+                        size: AppButtonSize.small,
+                        variant: AppButtonVariant.outline,
+                        icon: Icons.public,
+                        label: l.smartExtractSupplier,
                         onPressed: () {
                           if (onExtractEntity != null) {
                             onExtractEntity!(EntityTarget.supplier);
@@ -118,10 +118,11 @@ class OperationalQuickActionsBar extends StatelessWidget {
                           }
                         },
                       ),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppTheme.cobalt, foregroundColor: Colors.white),
-                        icon: const Icon(Icons.domain, size: 16),
-                        label: Text(l.smartExtractCompany),
+                      AppButton(
+                        size: AppButtonSize.small,
+                        variant: AppButtonVariant.primary,
+                        icon: Icons.domain,
+                        label: l.smartExtractCompany,
                         onPressed: () {
                           if (onExtractEntity != null) {
                             onExtractEntity!(EntityTarget.company);
@@ -130,10 +131,11 @@ class OperationalQuickActionsBar extends StatelessWidget {
                           }
                         },
                       ),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.purple.shade700, foregroundColor: Colors.white),
-                        icon: const Icon(Icons.handshake, size: 16),
-                        label: Text(l.smartExtractPartner),
+                      AppButton(
+                        size: AppButtonSize.small,
+                        variant: AppButtonVariant.secondary,
+                        icon: Icons.handshake,
+                        label: l.smartExtractPartner,
                         onPressed: () {
                           if (onExtractEntity != null) {
                             onExtractEntity!(EntityTarget.partner);
@@ -142,10 +144,11 @@ class OperationalQuickActionsBar extends StatelessWidget {
                           }
                         },
                       ),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppTheme.emerald, foregroundColor: Colors.white),
-                        icon: const Icon(Icons.account_balance, size: 16),
-                        label: Text(l.smartExtractBank),
+                      AppButton(
+                        size: AppButtonSize.small,
+                        variant: AppButtonVariant.success,
+                        icon: Icons.account_balance,
+                        label: l.smartExtractBank,
                         onPressed: () {
                           if (onExtractEntity != null) {
                             onExtractEntity!(EntityTarget.bank);

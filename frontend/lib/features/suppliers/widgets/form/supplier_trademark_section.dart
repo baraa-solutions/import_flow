@@ -14,238 +14,186 @@ class SupplierTrademarkSection extends StatelessWidget {
     required this.onStateChanged,
   });
 
+  Widget _buildCertCard({
+    required BuildContext context,
+    required String title,
+    required String activeSubtitle,
+    required String inactiveSubtitle,
+    required bool isChecked,
+    required ValueChanged<bool?> onToggle,
+    required TextEditingController regNumCtrl,
+    required String regNumLabel,
+    required String regNumHint,
+    required DateTime? expiryDate,
+    required String expiryLabel,
+    required ValueChanged<DateTime?> onExpiryChanged,
+  }) {
+    return Container(
+      margin: const EdgeInsetsDirectional.only(bottom: 12),
+      padding: const EdgeInsetsDirectional.all(10),
+      decoration: BoxDecoration(
+        color: isChecked ? AppTheme.cobalt.withValues(alpha: 0.03) : AppTheme.cloudWhite,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isChecked ? AppTheme.cobalt.withValues(alpha: 0.3) : AppTheme.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsetsDirectional.zero,
+            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            subtitle: Text(
+              isChecked ? activeSubtitle : inactiveSubtitle,
+              style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+            ),
+            value: isChecked,
+            activeColor: AppTheme.cobalt,
+            onChanged: onToggle,
+          ),
+          if (isChecked) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: CustomTextField(
+                    controller: regNumCtrl,
+                    suffixIcon: controllers.buildCopySuffix(context, regNumCtrl),
+                    label: regNumLabel,
+                    icon: Icons.numbers,
+                    hint: regNumHint,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 3,
+                  child: AppDatePickerField(
+                    label: expiryLabel,
+                    value: expiryDate,
+                    allowClear: true,
+                    isRequired: false,
+                    onChanged: onExpiryChanged,
+                  ),
+                ),
+                if (expiryDate != null) ...[
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 14),
+                    child: CertificateExpiryBadge(expiryDate: expiryDate),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsetsDirectional.all(14),
       decoration: BoxDecoration(
-        color: Colors.amber.shade50.withValues(alpha: 0.4),
+        color: AppTheme.orange.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.amber.shade300),
+        border: Border.all(color: AppTheme.orange.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.verified_rounded, size: 18, color: Colors.amber.shade900),
+              const Icon(Icons.verified_rounded, size: 18, color: AppTheme.orange),
               const SizedBox(width: 8),
               Text(
                 isAr ? 'شهادات العلامة التجارية والجودة' : 'Trademark Certificates & ISO',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.amber.shade900),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.orange),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
 
-          // 1. WIPO
-          CheckboxListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(isAr ? 'شهادة وايپو مدريد (WIPO)' : 'WIPO Madrid Monitor Certificate'),
-            value: controllers.hasWipo,
-            activeColor: AppTheme.cobalt,
-            onChanged: (val) => onStateChanged(() => controllers.hasWipo = val ?? false),
+          // 1. WIPO Madrid
+          _buildCertCard(
+            context: context,
+            title: isAr ? 'شهادة وايپو مدريد' : 'WIPO Madrid Monitor Certificate',
+            activeSubtitle: isAr ? 'شهادة وايپو مفعلة' : 'WIPO Madrid certificate active',
+            inactiveSubtitle: isAr ? 'حدد لتسجيل رقم وتاريخ انتهاء وايپو' : 'Select to enter registration number and expiry date',
+            isChecked: controllers.hasWipo,
+            onToggle: (v) => onStateChanged(() => controllers.hasWipo = v ?? false),
+            regNumCtrl: controllers.wipoCtrl,
+            regNumLabel: isAr ? 'رقم تسجيل وايپو مدريد' : 'WIPO Madrid Registration No.',
+            regNumHint: 'e.g. 1234567',
+            expiryDate: controllers.wipoExpiry,
+            expiryLabel: isAr ? 'تاريخ انتهاء وايپو' : 'WIPO Expiry Date',
+            onExpiryChanged: (d) => onStateChanged(() {
+              controllers.hasWipo = true;
+              controllers.wipoExpiry = d;
+            }),
           ),
-          if (controllers.hasWipo) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CustomTextField(
-                          controller: controllers.wipoCtrl,
-                          suffixIcon: controllers.buildCopySuffix(context, controllers.wipoCtrl),
-                          label: isAr ? 'رقم تسجيل WIPO Madrid' : 'WIPO Madrid Registration No.',
-                          icon: Icons.numbers,
-                          hint: 'e.g. 1234567',
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AppDatePickerField(
-                          label: isAr ? 'تاريخ انتهاء WIPO' : 'WIPO Expiry Date',
-                          value: controllers.wipoExpiry,
-                          allowClear: true,
-                          isRequired: false,
-                          onChanged: (d) => onStateChanged(() => controllers.wipoExpiry = d),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (controllers.wipoExpiry != null) ...[
-                    const SizedBox(height: 6),
-                    CertificateExpiryBadge(expiryDate: controllers.wipoExpiry),
-                  ],
-                ],
-              ),
-            ),
-          ],
 
           // 2. EUIPO
-          CheckboxListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(isAr ? 'شهادة العلامة الأوروبية (EUIPO)' : 'EUIPO Certificate'),
-            value: controllers.hasEuipo,
-            activeColor: AppTheme.cobalt,
-            onChanged: (val) => onStateChanged(() => controllers.hasEuipo = val ?? false),
+          _buildCertCard(
+            context: context,
+            title: isAr ? 'شهادة مكتب الاتحاد الأوروبي للملكية الفكرية' : 'EUIPO Certificate',
+            activeSubtitle: isAr ? 'شهادة EUIPO مفعلة' : 'EUIPO certificate active',
+            inactiveSubtitle: isAr ? 'حدد لتسجيل رقم وتاريخ انتهاء EUIPO' : 'Select to enter registration number and expiry date',
+            isChecked: controllers.hasEuipo,
+            onToggle: (v) => onStateChanged(() => controllers.hasEuipo = v ?? false),
+            regNumCtrl: controllers.euipoCtrl,
+            regNumLabel: isAr ? 'رقم تسجيل EUIPO' : 'EUIPO Registration No.',
+            regNumHint: 'e.g. 018123456',
+            expiryDate: controllers.euipoExpiry,
+            expiryLabel: isAr ? 'تاريخ انتهاء EUIPO' : 'EUIPO Expiry Date',
+            onExpiryChanged: (d) => onStateChanged(() {
+              controllers.hasEuipo = true;
+              controllers.euipoExpiry = d;
+            }),
           ),
-          if (controllers.hasEuipo) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CustomTextField(
-                          controller: controllers.euipoCtrl,
-                          suffixIcon: controllers.buildCopySuffix(context, controllers.euipoCtrl),
-                          label: isAr ? 'رقم تسجيل EUIPO' : 'EUIPO Registration No.',
-                          icon: Icons.numbers,
-                          hint: 'e.g. 018345678',
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AppDatePickerField(
-                          label: isAr ? 'تاريخ انتهاء EUIPO' : 'EUIPO Expiry Date',
-                          value: controllers.euipoExpiry,
-                          allowClear: true,
-                          isRequired: false,
-                          onChanged: (d) => onStateChanged(() => controllers.euipoExpiry = d),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (controllers.euipoExpiry != null) ...[
-                    const SizedBox(height: 6),
-                    CertificateExpiryBadge(expiryDate: controllers.euipoExpiry),
-                  ],
-                ],
-              ),
-            ),
-          ],
 
           // 3. Global Brand Database
-          CheckboxListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(isAr ? 'قاعدة بيانات العلامات العالمية' : 'Global Brand Database'),
-            value: controllers.hasGlobalBrand,
-            activeColor: AppTheme.cobalt,
-            onChanged: (val) => onStateChanged(() => controllers.hasGlobalBrand = val ?? false),
+          _buildCertCard(
+            context: context,
+            title: isAr ? 'قاعدة بيانات العلامات التجارية العالمية' : 'Global Brand Database',
+            activeSubtitle: isAr ? 'قاعدة بيانات العلامات مفعلة' : 'Global Brand record active',
+            inactiveSubtitle: isAr ? 'حدد لتسجيل رقم وتاريخ انتهاء العلامة' : 'Select to enter brand registration number and expiry date',
+            isChecked: controllers.hasGlobalBrand,
+            onToggle: (v) => onStateChanged(() => controllers.hasGlobalBrand = v ?? false),
+            regNumCtrl: controllers.globalBrandCtrl,
+            regNumLabel: isAr ? 'رقم تسجيل العلامة التجارية' : 'Global Brand Reference No.',
+            regNumHint: 'e.g. GB-998877',
+            expiryDate: controllers.globalBrandExpiry,
+            expiryLabel: isAr ? 'تاريخ انتهاء العلامة التجارية' : 'Brand Expiry Date',
+            onExpiryChanged: (d) => onStateChanged(() {
+              controllers.hasGlobalBrand = true;
+              controllers.globalBrandExpiry = d;
+            }),
           ),
-          if (controllers.hasGlobalBrand) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CustomTextField(
-                          controller: controllers.globalBrandCtrl,
-                          suffixIcon: controllers.buildCopySuffix(context, controllers.globalBrandCtrl),
-                          label: isAr ? 'معرف العلامة في قاعدة بيانات العلامات العالمية' : 'Global Brand DB Identifier',
-                          icon: Icons.numbers,
-                          hint: 'e.g. GBD-987654',
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AppDatePickerField(
-                          label: isAr ? 'تاريخ انتهاء العلامة العالمية' : 'Global Brand Expiry Date',
-                          value: controllers.globalBrandExpiry,
-                          allowClear: true,
-                          isRequired: false,
-                          onChanged: (d) => onStateChanged(() => controllers.globalBrandExpiry = d),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (controllers.globalBrandExpiry != null) ...[
-                    const SizedBox(height: 6),
-                    CertificateExpiryBadge(expiryDate: controllers.globalBrandExpiry),
-                  ],
-                ],
-              ),
-            ),
-          ],
 
           // 4. ISO 9001
-          CheckboxListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(isAr ? 'شهادة نظام إدارة الجودة (ISO 9001)' : 'ISO 9001 Certificate'),
-            value: controllers.hasIso9001,
-            activeColor: AppTheme.cobalt,
-            onChanged: (val) => onStateChanged(() => controllers.hasIso9001 = val ?? false),
-          ),
-          if (controllers.hasIso9001) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CustomTextField(
-                          controller: controllers.iso9001Ctrl,
-                          suffixIcon: controllers.buildCopySuffix(context, controllers.iso9001Ctrl),
-                          label: isAr ? 'رقم شهادة ISO 9001' : 'ISO 9001 Certificate No.',
-                          icon: Icons.verified_user_outlined,
-                          hint: 'e.g. ISO-9001-2015-XYZ',
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AppDatePickerField(
-                          label: isAr ? 'تاريخ انتهاء شهادة ISO 9001' : 'ISO 9001 Expiry Date',
-                          value: controllers.iso9001Expiry,
-                          allowClear: true,
-                          isRequired: false,
-                          onChanged: (d) => onStateChanged(() => controllers.iso9001Expiry = d),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (controllers.iso9001Expiry != null) ...[
-                    const SizedBox(height: 6),
-                    CertificateExpiryBadge(expiryDate: controllers.iso9001Expiry),
-                  ],
-                ],
-              ),
-            ),
-          ],
-
-          // 5. Nafeza Token Expiry (Optional)
-          const Divider(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: AppDatePickerField(
-                  label: isAr ? 'تاريخ انتهاء رمز نافذة (Nafeza Token)' : 'Nafeza Token Expiry Date',
-                  value: controllers.nafezaTokenExpiry,
-                  allowClear: true,
-                  isRequired: false,
-                  onChanged: (d) => onStateChanged(() => controllers.nafezaTokenExpiry = d),
-                ),
-              ),
-              if (controllers.nafezaTokenExpiry != null) ...[
-                const SizedBox(width: 10),
-                CertificateExpiryBadge(expiryDate: controllers.nafezaTokenExpiry),
-              ],
-            ],
+          _buildCertCard(
+            context: context,
+            title: isAr ? 'شهادة آيزو 9001 لنظم إدارة الجودة' : 'ISO 9001 Certificate',
+            activeSubtitle: isAr ? 'شهادة آيزو 9001 مفعلة' : 'ISO 9001 certificate active',
+            inactiveSubtitle: isAr ? 'حدد لتسجيل رقم وتاريخ انتهاء آيزو 9001' : 'Select to enter certificate number and expiry date',
+            isChecked: controllers.hasIso9001,
+            onToggle: (v) => onStateChanged(() => controllers.hasIso9001 = v ?? false),
+            regNumCtrl: controllers.iso9001Ctrl,
+            regNumLabel: isAr ? 'رقم شهادة آيزو 9001' : 'ISO 9001 Certificate No.',
+            regNumHint: 'e.g. ISO-9001-2025-01',
+            expiryDate: controllers.iso9001Expiry,
+            expiryLabel: isAr ? 'تاريخ انتهاء آيزو 9001' : 'ISO 9001 Expiry Date',
+            onExpiryChanged: (d) => onStateChanged(() {
+              controllers.hasIso9001 = true;
+              controllers.iso9001Expiry = d;
+            }),
           ),
         ],
       ),

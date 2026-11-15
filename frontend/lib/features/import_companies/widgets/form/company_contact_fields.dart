@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 
 /// Contact information fields for ImportCompanyFormDialog
@@ -38,7 +39,7 @@ class CompanyContactFields extends StatelessWidget {
                 icon: Icons.phone,
                 hint: l10n.phoneNumberHint,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, phoneCtrl.text),
                 ),
@@ -52,7 +53,7 @@ class CompanyContactFields extends StatelessWidget {
                 icon: Icons.smartphone,
                 hint: 'e.g. +20 100 123 4567',
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, mobileCtrl.text),
                 ),
@@ -69,7 +70,7 @@ class CompanyContactFields extends StatelessWidget {
                 label: l10n.importCompaniesFaxLabel,
                 icon: Icons.print,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, faxCtrl.text),
                 ),
@@ -82,7 +83,7 @@ class CompanyContactFields extends StatelessWidget {
                 label: l10n.importCompaniesPrimaryEmailLabel,
                 icon: Icons.email,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, emailCtrl.text),
                 ),
@@ -99,7 +100,7 @@ class CompanyContactFields extends StatelessWidget {
                 label: l10n.importCompaniesSecondaryEmailLabel,
                 icon: Icons.mark_email_read_outlined,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, secondaryEmailCtrl.text),
                 ),
@@ -112,7 +113,7 @@ class CompanyContactFields extends StatelessWidget {
                 label: l10n.importCompaniesWebsiteLabel,
                 icon: Icons.language,
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
                   tooltip: l10n.importCompaniesCopyFieldTooltip,
                   onPressed: () => CopyHelper.copy(context, websiteCtrl.text),
                 ),

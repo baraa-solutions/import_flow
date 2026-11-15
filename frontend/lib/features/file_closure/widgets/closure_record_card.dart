@@ -58,6 +58,69 @@ class ClosureRecordCard extends StatelessWidget {
                 _header(context, l, archived),
                 const SizedBox(height: 14),
                 _checklist(context, l, chk, done),
+                if (r.isClosedWithPending && r.pendingItems.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsetsDirectional.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.severityBackgroundOf(context, AppSeverity.warning),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      border: Border.all(color: AppTheme.orange.withValues(alpha: 0.45)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.pending_actions_outlined, size: 16, color: AppTheme.orange),
+                            const SizedBox(width: 6),
+                            Text(
+                              Localizations.localeOf(context).languageCode == 'ar'
+                                  ? 'بنود معلّقة للمتابعة (${r.pendingItems.length})'
+                                  : 'Pending Items (${r.pendingItems.length})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.severityForegroundOf(context, AppSeverity.warning),
+                              ),
+                            ),
+                            if (r.expectedResolutionDate != null) ...[
+                              const Spacer(),
+                              Text(
+                                r.expectedResolutionDate!,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppTheme.severityForegroundOf(context, AppSeverity.warning),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        ...r.pendingItems.map(
+                          (item) => Text(
+                            '• $item',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textPrimaryOf(context),
+                            ),
+                          ),
+                        ),
+                        if (r.overrideReason != null && r.overrideReason!.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            r.overrideReason!,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                              color: AppTheme.textSecondaryOf(context),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
                 if (r.archivalNotes != null && r.archivalNotes!.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Container(
@@ -125,9 +188,17 @@ class ClosureRecordCard extends StatelessWidget {
               ),
               OpsTagChip(label: rawFileCode, icon: Icons.folder_open_outlined),
               OpsStatusChip(
-                label: archived ? l.fileClosureStatusBadgeClosed : l.closureStatusDraft,
-                severity: archived ? AppSeverity.success : AppSeverity.warning,
-                icon: archived ? Icons.verified_outlined : Icons.edit_note,
+                label: r.isClosedWithPending
+                    ? (Localizations.localeOf(context).languageCode == 'ar'
+                        ? 'مغلق مع بنود معلّقة'
+                        : 'Closed With Pending')
+                    : (archived ? l.fileClosureStatusBadgeClosed : l.closureStatusDraft),
+                severity: r.isClosedWithPending
+                    ? AppSeverity.warning
+                    : (archived ? AppSeverity.success : AppSeverity.warning),
+                icon: r.isClosedWithPending
+                    ? Icons.pending_actions_outlined
+                    : (archived ? Icons.verified_outlined : Icons.edit_note),
               ),
             ],
           ),

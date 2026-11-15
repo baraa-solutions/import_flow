@@ -44,6 +44,10 @@ def classify_odoo_cost_category(category: str) -> str:
     if enum_codes.is_code(enum_codes.CLEARANCE_EXPENSE_CATEGORY, norm):
         return CLEARANCE_CATEGORY_ODOO[norm]
 
+    upper_text = text.upper()
+    if upper_text in CLEARANCE_CATEGORY_ODOO:
+        return CLEARANCE_CATEGORY_ODOO[upper_text]
+
     cat_lower = text.lower()
     if "customs" in cat_lower or "duty" in cat_lower or "جمارك" in cat_lower or "ضرائب" in cat_lower or "vat" in cat_lower:
         return "Customs"

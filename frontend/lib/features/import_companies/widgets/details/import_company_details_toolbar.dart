@@ -4,10 +4,11 @@ import '../../../../core/export/widgets/export_language_dialog.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/master_data_export_service.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../models/import_company_model.dart';
 import 'import_company_share_modals.dart';
 
+/// شريط إجراءات تفاصيل الشركة المستوردة (طباعة، تصدير، مشاركة وتعديل)
 class ImportCompanyDetailsToolbar extends StatelessWidget {
   final ImportCompanyModel company;
   final VoidCallback? onEdit;
@@ -23,11 +24,11 @@ class ImportCompanyDetailsToolbar extends StatelessWidget {
     final l10n = context.l10n;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: AppTheme.surfaceOf(context),
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
-        border: Border(top: BorderSide(color: Colors.grey.shade300)),
+        border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
       ),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
@@ -40,17 +41,10 @@ class ImportCompanyDetailsToolbar extends StatelessWidget {
             runSpacing: 8,
             children: [
               // 1. Copy All Info
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blueGrey.shade800,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.copy_all_rounded, size: 16),
-                label: Text(
-                  l10n.importCompanyCopySummaryBtn,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
+              AppButton(
+                icon: Icons.copy_all_rounded,
+                label: l10n.importCompanyCopySummaryBtn,
+                variant: AppButtonVariant.secondary,
                 onPressed: () {
                   final fullText = MasterDataExportService.generateImporterWhatsAppText(
                     company,
@@ -61,17 +55,10 @@ class ImportCompanyDetailsToolbar extends StatelessWidget {
               ),
 
               // 2. Print / Save PDF
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.charcoal,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.print_rounded, size: 16),
-                label: Text(
-                  l10n.printSavePdfBtn,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
+              AppButton(
+                icon: Icons.print_rounded,
+                label: l10n.printSavePdfBtn,
+                variant: AppButtonVariant.secondary,
                 onPressed: () async {
                   final lang = await ExportLanguageDialog.show(context);
                   if (lang == null) return;
@@ -80,17 +67,10 @@ class ImportCompanyDetailsToolbar extends StatelessWidget {
               ),
 
               // 3. Export Excel
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1E7E34),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.table_view_rounded, size: 16),
-                label: Text(
-                  l10n.downloadExcelBtn,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
+              AppButton(
+                icon: Icons.table_view_rounded,
+                label: l10n.downloadExcelBtn,
+                variant: AppButtonVariant.success,
                 onPressed: () async {
                   final lang = await ExportLanguageDialog.show(context);
                   if (lang == null) return;
@@ -105,17 +85,10 @@ class ImportCompanyDetailsToolbar extends StatelessWidget {
               ),
 
               // 4. Export CSV
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1565C0),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.description_rounded, size: 16),
-                label: Text(
-                  l10n.tableExportCsv,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
+              AppButton(
+                icon: Icons.description_rounded,
+                label: l10n.tableExportCsv,
+                variant: AppButtonVariant.outline,
                 onPressed: () async {
                   final lang = await ExportLanguageDialog.show(context);
                   if (lang == null) return;
@@ -130,59 +103,42 @@ class ImportCompanyDetailsToolbar extends StatelessWidget {
               ),
 
               // 5. WhatsApp Share
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF25D366),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                label: Text(
-                  l10n.whatsappShareBtn,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-                onPressed: () => ImportCompanyShareModals.showWhatsAppPreview(context, company),
+              AppButton(
+                icon: Icons.chat_bubble_outline_rounded,
+                label: l10n.whatsappShareBtn,
+                variant: AppButtonVariant.outline,
+                onPressed: () => ImportCompanyShareModals.showWhatsApp(context, company),
               ),
 
               // 6. Email Share
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.cobalt,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-                icon: const Icon(Icons.mail_outline_rounded, size: 16),
-                label: Text(
-                  l10n.emailShareBtn,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-                onPressed: () => ImportCompanyShareModals.showEmailPreview(context, company),
+              AppButton(
+                icon: Icons.mail_outline_rounded,
+                label: l10n.emailShareBtn,
+                variant: AppButtonVariant.outline,
+                onPressed: () => ImportCompanyShareModals.showEmail(context, company),
               ),
             ],
           ),
 
-          // Right Buttons: Edit & Close
+          // Right Action Buttons: Edit & Close
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (onEdit != null)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.charcoal,
-                    side: const BorderSide(color: AppTheme.charcoal),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  ),
-                  icon: const Icon(Icons.edit, size: 16),
-                  label: Text(l10n.edit, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                AppButton(
+                  icon: Icons.edit,
+                  label: l10n.edit,
+                  variant: AppButtonVariant.outline,
                   onPressed: () {
                     Navigator.pop(context);
                     onEdit!();
                   },
                 ),
               const SizedBox(width: 8),
-              TextButton(
+              AppButton(
+                label: l10n.close,
+                variant: AppButtonVariant.secondary,
                 onPressed: () => Navigator.pop(context),
-                child: Text(l10n.close, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
               ),
             ],
           ),

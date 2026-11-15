@@ -98,7 +98,6 @@ class CargoInsuranceNotifier extends StateNotifier<AsyncValue<List<CargoInsuranc
       final more = items.map((json) => CargoInsuranceModel.fromJson(json)).toList();
       _total = (response.data['total'] as num?)?.toInt() ?? _total;
       if (more.isEmpty) {
-        // Server returned nothing new: stop asking for more.
         _total = current.length;
       }
       state = AsyncValue.data([...current, ...more]);
@@ -167,6 +166,18 @@ class CargoInsuranceNotifier extends StateNotifier<AsyncValue<List<CargoInsuranc
     try {
       await _dio.delete(
         '${ApiConstants.baseUrl}/cargo-insurance/certificates/$certificateId',
+      );
+      await fetchCertificates();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> setUninsured(int importFileId, bool isUninsured) async {
+    try {
+      await _dio.post(
+        '${ApiConstants.baseUrl}/cargo-insurance/set-uninsured/$importFileId',
+        data: {'is_uninsured': isUninsured},
       );
       await fetchCertificates();
     } catch (e) {

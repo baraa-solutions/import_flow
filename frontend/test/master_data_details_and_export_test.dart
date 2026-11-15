@@ -325,7 +325,8 @@ void main() {
       // Must NOT find bilingual parenthesis strings
       expect(find.text('شهادات العلامة التجارية والجودة (Trademark Certificates)'), findsNothing);
       expect(find.text('EUIPO (أوروبا)'), findsNothing);
-      expect(find.text('مكتب الملكية الفكرية الأوروبي (EUIPO)'), findsOneWidget);
+      expect(find.text('مكتب الملكية الفكرية الأوروبي (EUIPO)'), findsNothing);
+      expect(find.text('مكتب الملكية الفكرية الأوروبي'), findsOneWidget);
     });
 
     testWidgets('ImportCompanyDetailsDialog respects English mode without Arabic text in email labels', (tester) async {

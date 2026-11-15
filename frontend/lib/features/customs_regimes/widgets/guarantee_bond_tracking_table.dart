@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_status_badge.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
@@ -16,40 +17,42 @@ class GuaranteeBondTrackingTable extends StatelessWidget {
     required this.onSettle,
   });
 
-  String _formatRegimeType(String type) {
+  String _formatRegimeType(AppLocalizations l10n, String type) {
     switch (type) {
       case 'TEMPORARY_ADMISSION':
-        return 'السماح المؤقت';
+        return l10n.customsRegimesTypeTempAdmission;
       case 'DRAWBACK':
-        return 'الدروباك';
+        return l10n.customsRegimesTypeDrawback;
       case 'FREE_ZONE':
-        return 'المناطق الحرة';
+        return l10n.customsRegimesTypeFreeZone;
       case 'CUSTOMS_WAREHOUSE':
-        return 'المستودعات الجمركية';
+        return l10n.customsRegimesTypeWarehouse;
       case 'TRANSIT':
-        return 'الترانزيت';
+        return l10n.customsRegimesTypeTransit;
       default:
         return type;
     }
   }
 
-  String _formatGuaranteeType(String? type) {
+  String _formatGuaranteeType(AppLocalizations l10n, String? type) {
     switch (type) {
       case 'LETTER_OF_GUARANTEE':
-        return 'خطاب ضمان بنكي';
+        return l10n.customsRegimesTypeBankLg;
       case 'CASH_DEPOSIT':
-        return 'أمانة نقدية معلقة';
+        return l10n.customsRegimesTypeCashDeposit;
       case 'INSURANCE_POLICY':
-        return 'وثيقة تأمين';
+        return l10n.customsRegimesTypeInsurancePolicy;
       case 'PROMISSORY_NOTE':
-        return 'سند لأمر';
+        return l10n.customsRegimesTypePromissoryNote;
       default:
-        return 'غير محدد';
+        return l10n.customsRegimesUnspecified;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     if (items.isEmpty) {
       return Card(
         elevation: 0,
@@ -58,12 +61,12 @@ class GuaranteeBondTrackingTable extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           side: const BorderSide(color: AppTheme.border),
         ),
-        child: const Padding(
-          padding: EdgeInsets.all(32),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
           child: Center(
             child: Text(
-              'لا توجد سجلات نظم معلقة مسجلة حالياً',
-              style: TextStyle(color: AppTheme.textMuted, fontSize: 14),
+              l10n.customsRegimesEmptyRecords,
+              style: const TextStyle(color: AppTheme.textMuted, fontSize: 14),
             ),
           ),
         ),
@@ -83,15 +86,15 @@ class GuaranteeBondTrackingTable extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: DataTable(
             headingRowColor: WidgetStateProperty.all(AppTheme.sorourSurfaceTint),
-            columns: const [
-              DataColumn(label: Text('كود السجل')),
-              DataColumn(label: Text('النظام الجمركي')),
-              DataColumn(label: Text('نوع الضمان')),
-              DataColumn(label: Text('البنك / المرجع')),
-              DataColumn(label: Text('قيمة الضمان')),
-              DataColumn(label: Text('تاريخ انتهاء الضمان')),
-              DataColumn(label: Text('حالة السجل')),
-              DataColumn(label: Text('الإجراءات')),
+            columns: [
+              DataColumn(label: Text(l10n.customsRegimesColCode)),
+              DataColumn(label: Text(l10n.customsRegimesColRegime)),
+              DataColumn(label: Text(l10n.customsRegimesColGuaranteeType)),
+              DataColumn(label: Text(l10n.customsRegimesColBankRef)),
+              DataColumn(label: Text(l10n.customsRegimesColAmount)),
+              DataColumn(label: Text(l10n.customsRegimesColExpiry)),
+              DataColumn(label: Text(l10n.customsRegimesColStatus)),
+              DataColumn(label: Text(l10n.customsRegimesColActions)),
             ],
             rows: items.map((item) {
               return DataRow(
@@ -112,14 +115,14 @@ class GuaranteeBondTrackingTable extends StatelessWidget {
                       ),
                     ),
                   ),
-                  DataCell(Text(_formatRegimeType(item.regimeType))),
-                  DataCell(Text(_formatGuaranteeType(item.guaranteeType))),
+                  DataCell(Text(_formatRegimeType(l10n, item.regimeType))),
+                  DataCell(Text(_formatGuaranteeType(l10n, item.guaranteeType))),
                   DataCell(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(item.guaranteeBank ?? 'بدون بنك', style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(item.guaranteeBank ?? l10n.customsRegimesNoBank, style: const TextStyle(fontWeight: FontWeight.w600)),
                         if (item.guaranteeReference != null)
                           Text(item.guaranteeReference!, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
                       ],
@@ -135,7 +138,7 @@ class GuaranteeBondTrackingTable extends StatelessWidget {
                     Text(
                       item.guaranteeExpiryDate != null
                           ? item.guaranteeExpiryDate!.toIso8601String().substring(0, 10)
-                          : 'غير محدد',
+                          : l10n.customsRegimesUnspecified,
                       style: TextStyle(
                         color: item.guaranteeActive ? AppTheme.emerald : AppTheme.crimson,
                         fontWeight: FontWeight.bold,
@@ -146,10 +149,10 @@ class GuaranteeBondTrackingTable extends StatelessWidget {
                     AppStatusBadge.fromStatus(
                       status: item.status,
                       label: item.status == 'SETTLED'
-                          ? 'تمت التسوية'
+                          ? l10n.customsRegimesStatusSettled
                           : item.status == 'ACTIVE'
-                              ? 'ساري'
-                              : 'مغلق',
+                              ? l10n.customsRegimesStatusActive
+                              : l10n.customsRegimesStatusClosed,
                     ),
                   ),
                   DataCell(
@@ -158,13 +161,13 @@ class GuaranteeBondTrackingTable extends StatelessWidget {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.visibility_outlined, size: 18, color: AppTheme.cobalt),
-                          tooltip: 'عرض التفاصيل',
+                          tooltip: l10n.customsRegimesActionViewDetails,
                           onPressed: () => onSelect(item),
                         ),
                         if (item.status == 'ACTIVE')
                           IconButton(
                             icon: const Icon(Icons.check_circle_outline, size: 18, color: AppTheme.emerald),
-                            tooltip: 'تسوية النظام',
+                            tooltip: l10n.customsRegimesActionSettle,
                             onPressed: () => onSettle(item),
                           ),
                       ],

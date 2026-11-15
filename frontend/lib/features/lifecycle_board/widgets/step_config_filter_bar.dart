@@ -163,32 +163,26 @@ class StepConfigFilterBar extends StatelessWidget {
                     side: const BorderSide(color: Color(0xFFCBD5E1)),
                   ),
                 ),
-                ElevatedButton.icon(
+                AppButton(
+                  variant: AppButtonVariant.primary,
+                  size: AppButtonSize.small,
+                  icon: Icons.picture_as_pdf_rounded,
+                  label: l.stepConfigPrintPdfBtn,
                   onPressed: () => StepConfigExportService.printOrSavePdf(
                     context,
                     state.filteredConfigs,
                     isArabic: isAr,
                   ),
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                  label: Text(l.stepConfigPrintPdfBtn, style: const TextStyle(fontSize: 12)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.flatCobalt,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  ),
                 ),
-                ElevatedButton.icon(
+                AppButton(
+                  variant: AppButtonVariant.secondary,
+                  size: AppButtonSize.small,
+                  icon: Icons.copy_all_rounded,
+                  label: l.stepConfigCopyDossierBtn,
                   onPressed: () => StepConfigExportService.copyDossierToClipboard(
                     context,
                     state.filteredConfigs,
                     isArabic: isAr,
-                  ),
-                  icon: const Icon(Icons.copy_all_rounded, size: 16),
-                  label: Text(l.stepConfigCopyDossierBtn, style: const TextStyle(fontSize: 12)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2C3E50),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   ),
                 ),
               ],

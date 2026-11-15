@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
 import '../../models/supplier_model.dart';
 
@@ -43,6 +44,9 @@ class SupplierFormControllers {
   DateTime? euipoExpiry;
   DateTime? globalBrandExpiry;
   DateTime? iso9001Expiry;
+  DateTime? isoExpiry;
+  DateTime? decree43Expiry;
+  DateTime? whiteListExpiry;
 
   SupplierFormControllers._({
     required this.nameCtrl,
@@ -81,6 +85,9 @@ class SupplierFormControllers {
     this.euipoExpiry,
     this.globalBrandExpiry,
     this.iso9001Expiry,
+    this.isoExpiry,
+    this.decree43Expiry,
+    this.whiteListExpiry,
   });
 
   factory SupplierFormControllers.fromSupplier(SupplierModel? s) {
@@ -105,22 +112,25 @@ class SupplierFormControllers {
       ibanCtrl: TextEditingController(text: s?.iban ?? ''),
       brandsCtrl: TextEditingController(text: s?.brands ?? ''),
       notesCtrl: TextEditingController(text: s?.notes ?? ''),
-      hasIso: s?.hasIso ?? false,
-      registeredDecree43: s?.registeredDecree43 ?? false,
-      whiteListRegistered: s?.whiteListRegistered ?? false,
-      hasWipo: s?.hasWipo ?? false,
+      hasIso: (s?.hasIso ?? false) || s?.isoExpiry != null,
+      registeredDecree43: (s?.registeredDecree43 ?? false) || s?.decree43Expiry != null,
+      whiteListRegistered: (s?.whiteListRegistered ?? false) || s?.whiteListExpiry != null,
+      hasWipo: (s?.hasWipo ?? false) || s?.wipoExpiry != null || (s?.wipoNumber?.isNotEmpty ?? false),
       wipoCtrl: TextEditingController(text: s?.wipoNumber ?? ''),
-      hasEuipo: s?.hasEuipo ?? false,
+      hasEuipo: (s?.hasEuipo ?? false) || s?.euipoExpiry != null || (s?.euipoNumber?.isNotEmpty ?? false),
       euipoCtrl: TextEditingController(text: s?.euipoNumber ?? ''),
-      hasGlobalBrand: s?.hasGlobalBrand ?? false,
+      hasGlobalBrand: (s?.hasGlobalBrand ?? false) || s?.globalBrandExpiry != null || (s?.globalBrandNumber?.isNotEmpty ?? false),
       globalBrandCtrl: TextEditingController(text: s?.globalBrandNumber ?? ''),
-      hasIso9001: s?.hasIso9001 ?? false,
+      hasIso9001: (s?.hasIso9001 ?? false) || s?.iso9001Expiry != null || (s?.iso9001Number?.isNotEmpty ?? false),
       iso9001Ctrl: TextEditingController(text: s?.iso9001Number ?? ''),
       nafezaTokenExpiry: s?.nafezaTokenExpiry,
       wipoExpiry: s?.wipoExpiry,
       euipoExpiry: s?.euipoExpiry,
       globalBrandExpiry: s?.globalBrandExpiry,
       iso9001Expiry: s?.iso9001Expiry,
+      isoExpiry: s?.isoExpiry,
+      decree43Expiry: s?.decree43Expiry,
+      whiteListExpiry: s?.whiteListExpiry,
     );
   }
 
@@ -155,7 +165,7 @@ class SupplierFormControllers {
       builder: (_, val, __) {
         if (val.text.trim().isEmpty) return const SizedBox.shrink();
         return IconButton(
-          icon: const Icon(Icons.copy_rounded, size: 16, color: Colors.grey),
+          icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondary),
           tooltip: context.l10n.suppliersCopyFieldTooltip,
           splashRadius: 16,
           onPressed: () => CopyHelper.copy(context, val.text),
@@ -202,6 +212,9 @@ class SupplierFormControllers {
       euipoExpiry: hasEuipo ? euipoExpiry : null,
       globalBrandExpiry: hasGlobalBrand ? globalBrandExpiry : null,
       iso9001Expiry: hasIso9001 ? iso9001Expiry : null,
+      isoExpiry: hasIso ? isoExpiry : null,
+      decree43Expiry: registeredDecree43 ? decree43Expiry : null,
+      whiteListExpiry: whiteListRegistered ? whiteListExpiry : null,
       brands: brandsCtrl.text.trim().isEmpty ? null : brandsCtrl.text.trim(),
       notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
       isActive: supplierToEdit?.isActive ?? true,

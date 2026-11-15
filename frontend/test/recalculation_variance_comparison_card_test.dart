@@ -105,4 +105,50 @@ void main() {
     await tester.tap(find.byIcon(Icons.close));
     expect(closed, isTrue);
   });
+
+  testWidgets('RecalculationVarianceComparisonCard renders message banner when messages exist', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final recalculationResult = CustomsRecalculationResponseModel(
+      importFileId: 10,
+      importFileCode: 'IMP-2026-001',
+      sourceDescription: 'أمر الشراء التقديري (مبدئي)',
+      estimateDate: '2026-08-21',
+      freightProvided: false,
+      messages: const [
+        CustomsRecalculationMessage(
+          code: 'RECALC_FREIGHT_MISSING',
+          params: {},
+          severity: 'warning',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppLocalizationsProvider(
+          locale: const Locale('ar'),
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: RecalculationVarianceComparisonCard(
+                recalculationResult: recalculationResult,
+                onApplyNewFees: () {},
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.info_outline), findsOneWidget);
+    expect(find.textContaining('النولون'), findsOneWidget);
+  });
 }

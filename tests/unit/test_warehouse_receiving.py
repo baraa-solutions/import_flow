@@ -16,6 +16,7 @@ from modules.freight_quotations.model import FreightRFQRequest
 from modules.purchase_orders.model import PurchaseOrder
 from modules.freight_booking.model import ShipmentBooking
 from modules.import_files.model import ImportFile
+from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.warehouse_receiving.model import WarehouseReceivingRecord
 from modules.warehouse_receiving.schemas import (
     WarehouseReceivingCreate,
@@ -117,6 +118,31 @@ class TestWarehouseReceivingModule(unittest.TestCase):
             insurance_claim_ref="CLAIM-INS-99001",
         )
 
+        # Gate check: filing claim without issued policy must fail
+        with self.assertRaises(HTTPException):
+            report_receiving_discrepancy_service(self.db, record.receiving_id, payload)
+
+        # Attach issued policy to shipment file
+        policy = CargoInsuranceCertificate(
+            certificate_code="INS-CERT-2026-TEST",
+            import_file_id=self.import_file_id,
+            insured_entity_name="Al Sorour Trading",
+            insurance_company_name="Delta Insurance",
+            policy_number="DELTA-POL-99001",
+            policy_type="SPECIFIC",
+            coverage_clause="ICC_A",
+            insured_value=100000.0,
+            insured_value_egp=5000000.0,
+            port_of_loading="Shanghai, China",
+            port_of_discharge="Alexandria Port, Egypt",
+            currency="USD",
+            status="ISSUED",
+            is_active=True,
+        )
+        self.db.add(policy)
+        self.db.commit()
+
+        # Filing claim with issued policy must succeed
         record = report_receiving_discrepancy_service(self.db, record.receiving_id, payload)
         self.assertEqual(record.discrepancy_type, "Damage")
         self.assertTrue(record.quarantine_zone_assigned)

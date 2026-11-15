@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Dict
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -83,29 +83,37 @@ class ShipmentTrackingCreate(BaseModel):
     notes: Optional[str] = None
 
 
+class SiteDeliveryBreakdown(BaseModel):
+    bank_form4_days: int = 5
+    customs_clearance_days: int = 7
+    inland_transport_days: int = 1
+    total_buffer_days: int = 13
+    formula: str = "POD ETA + 5 (Form 4) + 7 (Customs Clearance) + 1 (Inland Transport) = POD ETA + 13 days"
+
+
 class ShipmentTrackingResponse(BaseModel):
     tracking_id: int
     tracking_code: str
     import_file_id: int
-    booking_id: Optional[int]
+    booking_id: Optional[int] = None
     vessel_id: int
-    voyage_number: Optional[str]
+    voyage_number: Optional[str] = None
     pol_port_code: str
     pol_port_name: str
     pod_port_code: str
     pod_port_name: str
-    scheduled_departure: Optional[datetime]
-    actual_departure: Optional[datetime]
-    scheduled_arrival: Optional[datetime]
-    estimated_arrival: Optional[datetime]
-    actual_arrival: Optional[datetime]
+    scheduled_departure: Optional[datetime] = None
+    actual_departure: Optional[datetime] = None
+    scheduled_arrival: Optional[datetime] = None
+    estimated_arrival: Optional[datetime] = None
+    actual_arrival: Optional[datetime] = None
     tracking_milestone: str
     voyage_progress_pct: float
     delay_hours: float
     delay_severity: str
     last_polled_at: datetime
-    route_waypoints: List[Any]
-    notes: Optional[str]
+    route_waypoints: List[Any] = Field(default_factory=list)
+    notes: Optional[str] = None
     is_active: bool
     created_at: datetime
 
@@ -128,6 +136,27 @@ class ShipmentTrackingResponse(BaseModel):
     demurrage_discharge_date: Optional[str] = None
     demurrage_clock_started: bool = False
 
+    # Pragmatic 72-Hour Periodic Review SLA
+    last_follow_up_at: Optional[datetime] = None
+    next_follow_up_due: Optional[datetime] = None
+    follow_up_sla_status: Optional[str] = None  # UP_TO_DATE, DUE_TODAY, OVERDUE
+    follow_up_sla_badge: Optional[str] = None   # 🟢, 🟡, 🔴
+    hours_since_follow_up: Optional[float] = None
+
+    # Container Track & Trace Timeline
+    current_location_status: Optional[str] = None
+    equipment_handling_facility: Optional[str] = None
+    latest_move: Optional[str] = None
+    iso_type: Optional[str] = None
+    carrier_deep_link: Optional[str] = None
+    timeline_events: List[Dict[str, Any]] = Field(default_factory=list)
+
+    # Egyptian Site Delivery Formula
+    estimated_site_arrival: Optional[datetime] = None
+    site_delivery_breakdown: Optional[SiteDeliveryBreakdown] = None
+    is_direct_route: bool = True
+    routing_legs_data: List[Dict[str, Any]] = Field(default_factory=list)
+
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -142,5 +171,22 @@ class LiveRadarOverviewResponse(BaseModel):
 
 
 class VesselArrivalConfirmRequest(BaseModel):
+    import_file_id: Optional[int] = None
     actual_arrival_date: Optional[datetime] = None
     notes: Optional[str] = None
+
+
+class ConfirmOnScheduleRequest(BaseModel):
+    import_file_id: int
+
+
+class RecordFollowUpRequest(BaseModel):
+    import_file_id: int
+    current_location_status: Optional[str] = Field(None, max_length=120)
+    remarks: Optional[str] = None
+    latest_move: Optional[str] = Field(None, max_length=120)
+    equipment_handling_facility: Optional[str] = Field(None, max_length=150)
+    iso_type: Optional[str] = Field(None, max_length=50)
+    carrier_deep_link: Optional[str] = Field(None, max_length=500)
+    new_eta: Optional[datetime] = None
+    timeline_event: Optional[Dict[str, Any]] = None

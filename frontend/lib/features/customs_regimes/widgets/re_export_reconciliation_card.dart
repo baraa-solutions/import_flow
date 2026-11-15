@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../customs_regimes_provider.dart';
@@ -15,25 +16,26 @@ class ReExportReconciliationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final days = item.daysUntilReExport;
     Color statusColor;
     String statusTitle;
 
     if (item.isSettled) {
       statusColor = AppTheme.emerald;
-      statusTitle = 'تمت التسوية وإعادة التصدير بنجاح';
+      statusTitle = l10n.customsRegimesStatusSettledSuccess;
     } else if (days == null) {
       statusColor = AppTheme.textMuted;
-      statusTitle = 'لم تحدد مهلة قانونية لإعادة التصدير';
+      statusTitle = l10n.customsRegimesStatusNoDeadline;
     } else if (days < 0) {
       statusColor = AppTheme.crimson;
-      statusTitle = 'تجاوزت المهلة القانونية لإعادة التصدير (متأخر $days- يوم)';
+      statusTitle = '${l10n.customsRegimesStatusOverdue} (${l10n.customsRegimesDaysOverdue(days.abs())})';
     } else if (days <= 30) {
       statusColor = AppTheme.orange;
-      statusTitle = 'اقتراب انتهاء مهلة إعادة التصدير (متبقي $days يوم)';
+      statusTitle = '${l10n.customsRegimesStatusApproachingDeadline} (${l10n.customsRegimesDaysRemaining(days)})';
     } else {
       statusColor = AppTheme.emerald;
-      statusTitle = 'المهلة القانونية سارية (متبقي $days يوم)';
+      statusTitle = '${l10n.customsRegimesStatusDeadlineActive} (${l10n.customsRegimesDaysRemaining(days)})';
     }
 
     return Card(
@@ -68,7 +70,7 @@ class ReExportReconciliationCard extends StatelessWidget {
                 ),
                 if (!item.isSettled)
                   AppButton(
-                    label: 'تسوية وإغلاق النظام',
+                    label: l10n.customsRegimesActionSettle,
                     icon: Icons.check,
                     variant: AppButtonVariant.success,
                     onPressed: onSettlePressed,
@@ -80,29 +82,29 @@ class ReExportReconciliationCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _buildInfoTile(
-                    'المهلة القانونية القصوى',
+                    l10n.customsRegimesMaxLegalDeadline,
                     item.reExportDeadline != null
                         ? item.reExportDeadline!.toIso8601String().substring(0, 10)
-                        : 'غير مسجل',
+                        : l10n.customsRegimesUnspecified,
                   ),
                 ),
                 Expanded(
                   child: _buildInfoTile(
-                    'تاريخ إعادة التصدير الفعلي',
+                    l10n.customsRegimesActualReExportDate,
                     item.actualReExportDate != null
                         ? item.actualReExportDate!.toIso8601String().substring(0, 10)
-                        : 'قيد التنفيذ',
+                        : l10n.customsRegimesInProgress,
                   ),
                 ),
                 Expanded(
                   child: _buildInfoTile(
-                    'رقم شهادة الصادر',
-                    item.reExportExportDeclarationNo ?? 'غير متوفر',
+                    l10n.customsRegimesExportCertNumber,
+                    item.reExportExportDeclarationNo ?? l10n.customsRegimesNotAvailable,
                   ),
                 ),
                 Expanded(
                   child: _buildInfoTile(
-                    'مبالغ رد الرسوم المستردة',
+                    l10n.customsRegimesRefundedDrawbackAmount,
                     '${item.drawbackRefundAmount.toStringAsFixed(2)} ${item.guaranteeCurrency}',
                   ),
                 ),

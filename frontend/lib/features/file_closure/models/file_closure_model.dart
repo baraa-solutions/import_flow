@@ -84,6 +84,11 @@ class ImportFileClosureModel {
   final String archiveLocation;
   final String? archivalNotes;
   final String status;
+  final List<String> pendingItems;
+  final String? overrideReason;
+  final String? overriddenBy;
+  final String? expectedResolutionDate;
+  final String closureLevel;
   final bool isActive;
   final String closedAt;
   final String createdAt;
@@ -98,12 +103,18 @@ class ImportFileClosureModel {
     this.archiveLocation = '',
     this.archivalNotes,
     this.status = 'Closed',
+    this.pendingItems = const [],
+    this.overrideReason,
+    this.overriddenBy,
+    this.expectedResolutionDate,
+    this.closureLevel = 'FULL',
     this.isActive = true,
     required this.closedAt,
     required this.createdAt,
     required this.updatedAt,
   });
 
+  bool get isClosedWithPending => status == 'Closed With Pending Items';
   bool get isFullyVerified => closureChecklist.isAllCompleted && status == 'Closed';
 
   factory ImportFileClosureModel.fromJson(Map<String, dynamic> json) {
@@ -116,6 +127,14 @@ class ImportFileClosureModel {
       archiveLocation: json['archive_location'] ?? '',
       archivalNotes: json['archival_notes'],
       status: json['status'] ?? 'Closed',
+      pendingItems: (json['pending_items'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      overrideReason: json['override_reason']?.toString(),
+      overriddenBy: json['overridden_by']?.toString(),
+      expectedResolutionDate: json['expected_resolution_date']?.toString(),
+      closureLevel: json['closure_level']?.toString() ?? 'FULL',
       isActive: json['is_active'] ?? true,
       closedAt: json['closed_at']?.toString() ?? '',
       createdAt: json['created_at'] ?? '',
@@ -183,6 +202,8 @@ class ClosurePrecheckResponseModel {
   final String? dossierExportedBy;
   final String? emptyContainersReturnedAt;
   final String certificateCodePreview;
+  final bool requiresPendingOverride;
+  final String suggestedStatus;
 
   ClosurePrecheckResponseModel({
     required this.importFileId,
@@ -201,6 +222,8 @@ class ClosurePrecheckResponseModel {
     this.dossierExportedBy,
     this.emptyContainersReturnedAt,
     required this.certificateCodePreview,
+    this.requiresPendingOverride = false,
+    this.suggestedStatus = 'Closed',
   });
 
   /// Blocking reasons for display: coded messages when the server sent them, else the legacy text.
@@ -239,6 +262,8 @@ class ClosurePrecheckResponseModel {
       emptyContainersReturnedAt:
           json['empty_containers_returned_at']?.toString(),
       certificateCodePreview: json['certificate_code_preview'] ?? '',
+      requiresPendingOverride: json['requires_pending_override'] == true,
+      suggestedStatus: json['suggested_status']?.toString() ?? 'Closed',
     );
   }
 }

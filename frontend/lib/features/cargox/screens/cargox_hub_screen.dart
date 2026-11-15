@@ -245,7 +245,15 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
           selectedImportFileId: _selectedImportFileId,
           onRefresh: _refreshData,
         ),
-        body: bodyContent,
+        body: Column(
+          children: [
+            const IntegrationPendingBanner(
+              messageAr: 'التكامل المباشر غير مفعّل — أدخل البيانات يدوياً',
+              messageEn: 'Direct CargoX integration is not enabled — enter data manually.',
+            ),
+            Expanded(child: bodyContent),
+          ],
+        ),
       ),
     );
   }
@@ -270,46 +278,17 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
   }
 
   Future<void> _sealAndTransfer(CargoXEnvelopeModel env) async {
-    final confirm = await AppConfirmDialog.show(
-      context,
-      title: context.l10n.cargoxConfirmSealTransferTitle,
-      message: context.l10n.cargoxConfirmSealTransferContent(env.envelopeCode),
-      confirmLabel: context.l10n.cargoxConfirmTransferBtn,
-      confirmVariant: AppButtonVariant.primary,
-      icon: Icons.security,
+    if (!mounted) return;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    ScaffoldMessenger.of(context).showSnackBar(
+      AppTheme.snackBar(
+        context,
+        isArabic
+            ? 'التكامل المباشر غير مفعّل — أدخل البيانات يدوياً'
+            : 'Direct integration is not enabled — enter data manually.',
+        severity: AppSeverity.warning,
+      ),
     );
-
-    if (confirm != true) return;
-
-    try {
-      final res = await ref
-          .read(cargoxEnvelopesProvider.notifier)
-          .sealAndTransferToCustoms(
-            env.envelopeId,
-            blNumber: env.blNumber,
-            mode: 'MOCK',
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          AppTheme.snackBar(
-            context,
-            context.l10n.cargoxSealSuccessSnackbar(
-              res['message'],
-              res['customs_confirmation_receipt'],
-            ),
-            severity: AppSeverity.success,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        showErrorDetailsDialog(
-          context,
-          title: context.l10n.cargoxTransferError,
-          error: e,
-        );
-      }
-    }
   }
 
   void _viewManifest(CargoXEnvelopeModel env) async {

@@ -7,6 +7,8 @@ import os
 import sys
 import json
 from datetime import datetime
+from typing import Optional
+from sqlalchemy.orm import Session
 
 # Add project root to sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -49,11 +51,16 @@ def auto_fit_columns(ws, min_col=1, max_col=None, padding=4):
                     max_len = line_len
         ws.column_dimensions[col_letter].width = max(max_len + padding, 12)
 
-def generate_excel_dossier(import_file_id: int, output_path: str):
-    with SessionLocal() as db:
+def generate_excel_dossier(import_file_id: int, output_path: str, db: Optional[Session] = None):
+    if db is not None:
         dossier = get_comprehensive_shipment_dossier_service(db, import_file_id)
         imp = get_import_file_by_id(db, import_file_id)
         data = dossier.model_dump()
+    else:
+        with SessionLocal() as session:
+            dossier = get_comprehensive_shipment_dossier_service(session, import_file_id)
+            imp = get_import_file_by_id(session, import_file_id)
+            data = dossier.model_dump()
 
     wb = openpyxl.Workbook()
     # remove default sheet
@@ -103,6 +110,15 @@ def generate_excel_dossier(import_file_id: int, output_path: str):
     ws1.cell(row=row, column=1).alignment = align_right
     row += 1
 
+    bkg = dossier.carrier_booking
+    trk = dossier.periodic_tracking
+    s_calc = dossier.site_delivery_engine
+
+    bkg_code_display = (bkg.booking_code if bkg and bkg.booking_code else None) or getattr(imp, "booking_no", "—") or "—"
+    bkg_conf_display = (bkg.booking_confirmation_no if bkg and bkg.booking_confirmation_no else None) or "—"
+    sla_display = f"{trk.sla_badge} {trk.sla_status} ({trk.sla_hours}h)" if (trk and trk.sla_hours is not None) else (f"{trk.sla_badge} {trk.sla_status}" if trk else "🔴 OVERDUE")
+    site_eta_display = str(s_calc.estimated_on_site_arrival)[:10] if (s_calc and s_calc.estimated_on_site_arrival) else "—"
+
     basic_info = [
         ("كود الشحنة (File Code)", dossier.import_file_code, "رقم الملف الجمركي الداخلي", dossier.custom_file_number),
         ("الشركة المستوردة", dossier.company_name or getattr(imp, 'company_name', '—'), "المورد الأجنبي", dossier.supplier_name or getattr(imp, 'supplier_name', '—')),
@@ -110,7 +126,9 @@ def generate_excel_dossier(import_file_id: int, output_path: str):
         ("أمر الشراء المرتبط (PO)", imp.po_number or "—", "الفاتورة المبدئية (PI)", imp.pi_number or "—"),
         ("الأولوية والتصنيف", f"{dossier.priority} | {dossier.shipment_category}", "الحالة والمرحلة الحالية", f"{dossier.status} | {dossier.current_stage}"),
         ("الميناء والمسار", f"{dossier.port_of_loading} ➔ {dossier.port_of_discharge}", "تاريخ الوصول المطلوب (ETA)", getattr(imp, 'required_eta', '—') or '—'),
-        ("السيناريو والخط الملاحي", imp.selected_scenario or '—', "نسبة الإنجاز الإجمالية", f"{dossier.progress_percent}%"),
+        ("تأكيد الحجز الملاحي", f"{bkg_code_display} | تأكيد: {bkg_conf_display}", "السيناريو والخط الملاحي", imp.selected_scenario or (bkg.shipping_line_name if bkg else '—') or '—'),
+        ("نبض التتبع الدوري (72h SLA)", sla_display, "موعد التسليم للموقع (Site Delivery)", f"{site_eta_display} (POD + 13d)"),
+        ("نسبة الإنجاز الإجمالية", f"{dossier.progress_percent}%", "إجمالي مراحل المسار اللوجستي", f"{len(dossier.multi_leg_schedule or [])} مراحل"),
     ]
 
     for label1, val1, label2, val2 in basic_info:
@@ -126,14 +144,18 @@ def generate_excel_dossier(import_file_id: int, output_path: str):
     row += 1
 
     phys = dossier.cargo_physical_summary or {}
+    nw_val = phys.get('total_net_weight_kg') or dossier.net_weight_kg
+    gw_val = phys.get('total_gross_weight_kg') if phys.get('total_gross_weight_kg') is not None else (dossier.gross_weight_kg or 0.0)
+    cbm_val = phys.get('total_cbm') if phys.get('total_cbm') is not None else (dossier.total_cbm or 0.0)
+
     kpi_headers = ["الحجم الإجمالي (CBM)", "الوزن القائم (Gross Wt)", "الوزن الصافي (Net Wt)", "إجمالي عدد الطرود", "عدد الفواتير التجارية", "عدد أوامر الشراء (POs)"]
     kpi_values = [
-        f"{phys.get('total_cbm', dossier.total_cbm):.3f} م³",
-        f"{phys.get('total_gross_weight_kg', dossier.gross_weight_kg):,.1f} كجم",
-        f"{phys.get('total_net_weight_kg', dossier.net_weight_kg):,.1f} كجم",
-        f"{phys.get('total_packages', dossier.total_packages)} طرد",
-        f"{phys.get('invoices_count', dossier.invoices_count)} فاتورة",
-        f"{phys.get('pos_count', dossier.pos_count)} أوامر شراء",
+        f"{cbm_val:.3f} م³",
+        f"{gw_val:,.1f} كجم",
+        f"{nw_val:,.1f} كجم" if nw_val is not None else "—",
+        f"{phys.get('total_packages', dossier.total_packages) or 0} طرد",
+        f"{phys.get('invoices_count', dossier.invoices_count) or 0} فاتورة",
+        f"{phys.get('pos_count', dossier.pos_count) or 0} أوامر شراء",
     ]
 
     for c_idx, (h, v) in enumerate(zip(kpi_headers, kpi_values), start=1):
@@ -432,12 +454,18 @@ def generate_excel_dossier(import_file_id: int, output_path: str):
     ws6.cell(row=row, column=1, value="💱 مطابقة أسعار الصرف وفروق تدبير العملة (FX Variance Reconciliation):").font = font_section
     row += 1
 
+    comm_rate = fx.get('commercial_bank_exchange_rate') or 48.70
+    cust_rate = fx.get('customs_exchange_rate') or 48.70
+    fx_var_rate = fx.get('fx_variance_rate') or 0.0
+    fx_var_tot = fx.get('fx_variance_total_egp') or 0.0
+    fc_paid = fx.get('total_foreign_currency_paid') or 43704.0
+
     fx_items = [
-        ("العملة الأجنبية المسددة", f"{fx.get('total_foreign_currency_paid', 43704):,.2f} USD"),
-        ("سعر الصرف بالبنك التجاري", f"{fx.get('commercial_bank_exchange_rate', 48.70):,.2f} ج.م / دولار"),
-        ("سعر الصرف الجمركي المعتمد", f"{fx.get('customs_exchange_rate', 48.70) or 48.70:,.2f} ج.م / دولار"),
-        ("فارق سعر الصرف للوحدة", f"{fx.get('fx_variance_rate', 0.0):,.4f} ج.م"),
-        ("إجمالي فارق تدبير العملة (FX Variance)", f"{fx.get('fx_variance_total_egp', 0.0):,.2f} ج.م"),
+        ("العملة الأجنبية المسددة", f"{fc_paid:,.2f} USD"),
+        ("سعر الصرف بالبنك التجاري", f"{comm_rate:,.2f} ج.م / دولار"),
+        ("سعر الصرف الجمركي المعتمد", f"{cust_rate:,.2f} ج.م / دولار"),
+        ("فارق سعر الصرف للوحدة", f"{fx_var_rate:,.4f} ج.م"),
+        ("إجمالي فارق تدبير العملة (FX Variance)", f"{fx_var_tot:,.2f} ج.م"),
         ("حالة وجود انحراف في سعر الصرف", "لا يوجد انحراف جوهري" if not fx.get('has_variance') else "يوجد فارق تدبير عملة"),
     ]
 
@@ -467,6 +495,117 @@ def generate_excel_dossier(import_file_id: int, output_path: str):
         row += 1
 
     auto_fit_columns(ws6)
+
+    # ════════════════════════════════════════════════════════════════
+    # SHEET 7: الحجز الملاحي والتتبع الدوري 72h (Carrier Booking & Tracking SLA)
+    # ════════════════════════════════════════════════════════════════
+    ws7 = wb.create_sheet(title="الحجز الملاحي والتتبع 72h")
+    ws7.views.sheetView[0].rightToLeft = True
+
+    ws7.merge_cells("A1:I1")
+    b_title = ws7.cell(row=1, column=1, value=f"تفاصيل الحجز الملاحي المعتمد ومركز المتابعة الدورية 72h — {dossier.import_file_code}")
+    b_title.font = font_title
+    b_title.fill = navy_fill
+    b_title.alignment = align_center
+
+    row = 3
+    ws7.cell(row=row, column=1, value="🚢 تفاصيل تأكيد الحجز الملاحي (Carrier Booking Confirmation):").font = font_section
+    row += 1
+
+    bkg_fields = [
+        ("كود الحجز الملاحي (Booking Code)", (bkg.booking_code if bkg else None) or "—", "رقم تأكيد الحجز (Confirmation No)", (bkg.booking_confirmation_no if bkg else None) or "—"),
+        ("رقم بوليصة الشحن (B/L No)", (bkg.bill_of_lading_no if bkg else None) or dossier.port_of_discharge or "—", "الخط الملاحي (Shipping Line)", (bkg.shipping_line_name if bkg else None) or "—"),
+        ("وكيل الشحن (Freight Forwarder)", (bkg.freight_forwarder_name if bkg else None) or "—", "نمط الشحن ووسيلة النقل", f"{(bkg.shipment_type if bkg else dossier.shipment_mode) or '—'} | {(bkg.transport_mode if bkg else 'SEA_FCL')} "),
+        ("ميناء ومحطة الشحن (POL)", f"{(bkg.pol_name if bkg else dossier.port_of_loading) or '—'} ({(bkg.pol_terminal_name if bkg else None) or 'Main Terminal'})", "ميناء ومحطة الوصول (POD)", f"{(bkg.pod_name if bkg else dossier.port_of_discharge) or '—'} ({(bkg.pod_terminal_name if bkg else None) or 'Main Terminal'})"),
+        ("الإبحار المخطط والفعلي (ETD / ATD)", f"مخطط: {(bkg.etd if bkg else None) or '—'} | فعلي: {(bkg.atd if bkg else None) or '—'}", "الوصول المخطط والفعلي (ETA / ATA)", f"مخطط: {(bkg.eta if bkg else None) or '—'} | فعلي: {(bkg.ata if bkg else None) or '—'}"),
+        ("اسم الباخرة ورقم الرحلة (Vessel / Voyage)", f"{(bkg.vessel_name if bkg else None) or '—'} (رحلة: {(bkg.voyage_number if bkg else None) or '—'})", "طبيعة المسار الملاحي", "مباشر بدون ترانزيت (Direct)" if (bkg and bkg.is_direct_route) else "ترانزيت متعدد المراحل (Transshipment)"),
+    ]
+
+    for l1, v1, l2, v2 in bkg_fields:
+        create_styled_cell(ws7, row, 1, l1, font=font_bold, fill=section_fill, border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 2, v1, font=font_regular, border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 4, l2, font=font_bold, fill=section_fill, border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 5, v2, font=font_regular, border=cell_border, alignment=align_right)
+        row += 1
+
+    row += 1
+    # Origin Agent & Cut-offs
+    ws7.cell(row=row, column=1, value="🏢 وكيل بلد المنشأ (Origin Agent) ومواعيد الإغلاق الدقيقة (Cut-offs):").font = font_section
+    row += 1
+
+    o_agent = bkg.origin_agent if bkg else None
+    c_offs = bkg.cut_offs if bkg else None
+
+    agent_fields = [
+        ("اسم وكيل الشحن بالمنشأ", (o_agent.origin_agent_name if o_agent else None) or "—", "إغلاق المستندات (Doc Cut-off)", (c_offs.doc_cutoff_date if c_offs else None) or "—"),
+        ("مسؤول الاتصال ببلد المنشأ", (o_agent.contact_person if o_agent else None) or "—", "إغلاق شهادة الوزن (VGM Cut-off)", (c_offs.vgm_cutoff_date if c_offs else None) or "—"),
+        ("الهاتف والبريد الإلكتروني", f"{(o_agent.phone if o_agent else '')} | {(o_agent.email if o_agent else '')}".strip(" |") or "—", "إغلاق الحاويات الكاملة (FCL Cut-off)", (c_offs.fcl_cutoff_date if c_offs else None) or "—"),
+        ("مستودع استلام الحاويات الفارغة", (o_agent.empty_pickup_depot if o_agent else None) or "—", "الموعد المبكر لدخول البوابة (Earliest Gate-in)", (c_offs.earliest_gate_in_date if c_offs else None) or "—"),
+    ]
+
+    for l1, v1, l2, v2 in agent_fields:
+        create_styled_cell(ws7, row, 1, l1, font=font_bold, fill=section_fill, border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 2, v1, font=font_regular, border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 4, l2, font=font_bold, fill=section_fill, border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 5, v2, font=font_regular, border=cell_border, alignment=align_right)
+        row += 1
+
+    row += 1
+    # Multi-Leg Table
+    ws7.cell(row=row, column=1, value="🗺️ مسار الرحلة ومراحل الترانزيت (Multi-Leg Routing Schedule):").font = font_section
+    row += 1
+
+    legs_headers = ["المرحلة (#)", "نوع المسار (Type)", "من ميناء (From)", "إلى ميناء (To)", "السفينة والرحلة (Vessel/Voyage)", "الإبحار المخطط والفعلي", "الوصول المخطط والفعلي", "أيام التأخير", "الحالة التشغيلية"]
+    for c_idx, h in enumerate(legs_headers, start=1):
+        create_styled_cell(ws7, row, c_idx, h, font=font_tbl_header, fill=cobalt_fill, border=cell_border, alignment=align_center)
+    row += 1
+
+    legs_list = dossier.multi_leg_schedule or []
+    if not legs_list and bkg and bkg.multi_leg_schedule:
+        legs_list = [l.model_dump() for l in bkg.multi_leg_schedule]
+
+    for l in legs_list:
+        l_no = l.get("leg_number", 1)
+        create_styled_cell(ws7, row, 1, f"المرحلة {l_no}", font=font_bold, border=cell_border, alignment=align_center)
+        create_styled_cell(ws7, row, 2, l.get("leg_type") or "Mother Vessel", font=font_regular, border=cell_border, alignment=align_center)
+        create_styled_cell(ws7, row, 3, l.get("from_port") or "—", font=font_regular, border=cell_border, alignment=align_center)
+        create_styled_cell(ws7, row, 4, l.get("to_port") or "—", font=font_regular, border=cell_border, alignment=align_center)
+        create_styled_cell(ws7, row, 5, f"{l.get('vessel_name') or '—'} ({l.get('voyage_number') or '—'})", font=font_regular, border=cell_border, alignment=align_center)
+        p_dep = l.get("planned_departure") or "—"
+        a_dep = l.get("actual_departure") or "—"
+        create_styled_cell(ws7, row, 6, f"م: {str(p_dep)[:10]} | ف: {str(a_dep)[:10]}", font=font_regular, border=cell_border, alignment=align_center)
+        p_arr = l.get("planned_arrival") or "—"
+        a_arr = l.get("actual_arrival") or "—"
+        create_styled_cell(ws7, row, 7, f"م: {str(p_arr)[:10]} | ف: {str(a_arr)[:10]}", font=font_regular, border=cell_border, alignment=align_center)
+        d_days = l.get("delay_days", 0)
+        d_color = "DC2626" if d_days > 0 else "047857"
+        create_styled_cell(ws7, row, 8, f"{d_days:+d} يوم" if d_days != 0 else "0 يوم", font=Font(name="Segoe UI", size=10, bold=True, color=d_color), fill=accent_red_fill if d_days > 0 else accent_green_fill, border=cell_border, alignment=align_center)
+        st_ar = l.get("status_ar") or l.get("status") or "مجدول"
+        create_styled_cell(ws7, row, 9, st_ar, font=font_badge, fill=accent_green_fill if "مكتمل" in st_ar else (accent_amber_fill if "مبحر" in st_ar else section_fill), border=cell_border, alignment=align_center)
+        row += 1
+
+    row += 1
+    # 72-Hour Periodic Review SLA & Site Delivery
+    ws7.cell(row=row, column=1, value="⏱️ نبض المتابعة الدورية 72h ومحرك موعد الوصول للموقع:").font = font_section
+    row += 1
+
+    sla_fields = [
+        ("حالة التتبع ومؤشر SLA", sla_display, "الساعات المنقضية منذ آخر تحديث", f"{trk.sla_hours} ساعة" if (trk and trk.sla_hours is not None) else "—"),
+        ("تاريخ آخر متابعة (Last Follow-up)", (trk.last_follow_up_at if trk else None) or "—", "تاريخ المتابعة القادمة المستحقة", (trk.next_follow_up_due if trk else None) or "—"),
+        ("الموقع التشغيلي الحالي (Current Location)", (trk.current_location_status if trk else None) or "—", "منشأة المناولة والتخزين (Facility)", (trk.equipment_handling_facility if trk else None) or "—"),
+        ("رقم الحاوية ونوع ISO", f"{(trk.container_number if trk else None) or '—'} ({(trk.iso_type if trk else '40HC')})", "آخر حركة مرصودة (Latest Move)", (trk.latest_move if trk else None) or "—"),
+        ("رابط التتبع المباشر للتوكيل الملاحي", (trk.carrier_deep_link if trk else None) or "—", "إجمالي انحراف الموعد (Drift)", f"{(trk.total_schedule_drift_days if trk else 0)} أيام"),
+        ("الموعد المقدر لوصول الموقع (Site Arrival)", f"{site_eta_display} (POD ETA + 13 days)", "معادلة احتساب الوصول للموقع", (s_calc.formula if s_calc else "POD ETA + 5 + 7 + 1 = POD ETA + 13 days")),
+    ]
+
+    for l1, v1, l2, v2 in sla_fields:
+        create_styled_cell(ws7, row, 1, l1, font=font_bold, fill=section_fill, border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 2, v1, font=Font(name="Segoe UI", size=10, bold=True, color="047857" if "Site Arrival" in l1 or "حالة" in l1 else "1E293B"), border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 4, l2, font=font_bold, fill=section_fill, border=cell_border, alignment=align_right)
+        create_styled_cell(ws7, row, 5, v2, font=font_regular, border=cell_border, alignment=align_right)
+        row += 1
+
+    auto_fit_columns(ws7)
 
     # Save to disk
     os.makedirs(os.path.dirname(output_path), exist_ok=True)

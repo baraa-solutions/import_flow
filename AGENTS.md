@@ -6,6 +6,7 @@
 
 | File | Loaded | Owns |
 |---|---|---|
+| [`.agents/rules.md`](.agents/rules.md) | single source | Master unified rules (Zero-Trust, Flutter standards, Pre-Build, Testing) |
 | [`.agents/rules/GUARDRAILS.md`](.agents/rules/GUARDRAILS.md) | read first | Hard limits (never / ask first), local git hooks, pre-PR gate |
 | [`.agents/rules/AI_WORKFLOW.md`](.agents/rules/AI_WORKFLOW.md) | read first | Task loop, run locally, tests, how to write the code, self-review |
 | [`.agents/rules/CORE_RULES.md`](.agents/rules/CORE_RULES.md) | every session | Stack, architecture, testing, security, forbidden practices |
@@ -16,7 +17,7 @@
 
 ## Skills (source: `.claude/skills/`, copies in `.agents/skills/`)
 
-`ui-screen-standards` · `widget-unification` · `screen-audit` · `erp-module-generator` · `customs-landed-cost-engine` · `cbm-calculator` ·
+`task-kickoff` (`/roll`) · `production-gate` (`/انتاج`) · `ui-screen-standards` · `widget-unification` · `screen-audit` · `erp-module-generator` · `customs-landed-cost-engine` · `cbm-calculator` ·
 `acid-expiry-tracker` · `smart-nafeza-parser` · `history-logger` · `spec` · `release-check` · `ci-status` · `git-sync`
 
 ## System context

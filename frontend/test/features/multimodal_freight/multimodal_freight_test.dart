@@ -70,7 +70,7 @@ void main() {
         ),
       );
 
-      expect(find.text('شحن الحاويات المشترك (LCL) ورسوم محطة الفرز'), findsOneWidget);
+      expect(find.text('شحن الحاويات المشترك ورسوم محطة الفرز'), findsOneWidget);
 
       // Enter 10 CBM, rate 80, cfs 200 -> total = 1000
       final textFields = find.byType(TextFormField);

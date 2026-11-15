@@ -44,7 +44,7 @@ class _CustomsDeclaration46ScreenState
   double _commercialCifEgp = 0.0;
   double _assessedCifEgp = 0.0;
   double _customsExchangeRate = 50.0;
-  bool _isSaving = false;
+  final bool _isSaving = false;
 
   @override
   void initState() {
@@ -95,26 +95,17 @@ class _CustomsDeclaration46ScreenState
   }
 
   Future<void> _saveDeclaration() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    setState(() => _isSaving = true);
-    try {
-      final l = context.l10n;
-      await Future.delayed(const Duration(milliseconds: 400));
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          AppTheme.snackBar(
-            context,
-            l.saveDeclarationBtn,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
+    if (!mounted) return;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    ScaffoldMessenger.of(context).showSnackBar(
+      AppTheme.snackBar(
+        context,
+        isArabic
+            ? 'هذه نسخة أرشيفية للمعاينة فقط ولا تحفظ بيانات — استخدم شاشة إقرار 46 الرسمية بالمرحلة 8'
+            : 'Archived preview screen only — no data is persisted. Use Phase 8 Customs Declaration 46 screen.',
+        severity: AppSeverity.warning,
+      ),
+    );
   }
 
   @override
@@ -145,13 +136,22 @@ class _CustomsDeclaration46ScreenState
             ),
           ],
         ),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+        body: Column(
+          children: [
+            const IntegrationPendingBanner(
+              messageAr:
+                  'نسخة أرشيفية للمعاينة فقط — هذا النموذج لا يحفظ بيانات في قاعدة البيانات. استخدم شاشة إقرار 46 الرسمية في المرحلة 8.',
+              messageEn:
+                  'Archived preview only — this form does not persist to the database. Use the official Phase 8 Declaration 46 screen.',
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsetsDirectional.all(24),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                 // Integrated Valuation Uplift Comparison Card
                 ValuationUpliftCard(
                   commercialCifEgp: _commercialCifEgp,
@@ -331,9 +331,12 @@ class _CustomsDeclaration46ScreenState
                     ],
                   ),
                 ),
-              ],
+                ],
+              ),
             ),
           ),
+        ),
+          ],
         ),
       ),
     );

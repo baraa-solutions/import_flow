@@ -7,12 +7,14 @@ from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.cargo_insurance.schemas import (
+    DamageClaimEligibilityResponse,
     InsuranceCalculationInput,
     InsuranceCalculationResult,
     CargoInsuranceCertificateCreate,
     CargoInsuranceCertificateUpdate,
     CargoInsuranceCertificateResponse,
     CargoInsuranceCertificateListResponse,
+    SetUninsuredRequest,
 )
 from modules.cargo_insurance.service import CargoInsuranceService
 
@@ -35,6 +37,36 @@ def calculate_insurance(
     Rates come from the system parameters (INSURANCE_*).
     """
     return CargoInsuranceService(db).calculate_insurance(payload)
+
+
+@router.get(
+    "/validate-damage-claim-eligibility/{import_file_id}",
+    response_model=DamageClaimEligibilityResponse,
+    summary="Validate whether shipment is eligible for Cargo Damage Claim",
+)
+def validate_damage_claim_eligibility(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_permission("cargo_insurance.view")),
+):
+    return CargoInsuranceService(db).validate_damage_claim_eligibility(import_file_id)
+
+
+@router.post(
+    "/set-uninsured/{import_file_id}",
+    summary="Toggle uninsured status for a shipment (applying statutory 0.5% deemed customs insurance)",
+)
+def set_uninsured(
+    import_file_id: int,
+    payload: SetUninsuredRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargo_insurance.manage")),
+):
+    return CargoInsuranceService(db).set_uninsured(
+        import_file_id=import_file_id,
+        is_uninsured=payload.is_uninsured,
+        current_user=current_user.username,
+    )
 
 
 @router.post(
@@ -143,4 +175,3 @@ def restore_certificate(
     current_user: User = Depends(require_permission("cargo_insurance.manage")),
 ):
     return CargoInsuranceService(db).restore_certificate(certificate_id, current_user=current_user.username)
-

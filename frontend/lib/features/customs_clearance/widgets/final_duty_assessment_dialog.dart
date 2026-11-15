@@ -4,12 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/ltr_text.dart';
+import '../../../core/widgets/widgets.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../models/customs_clearance_model.dart';
 import '../providers/customs_clearance_provider.dart';
 import 'cc_dialog_shell.dart';
 import 'customs_ui.dart';
+import 'final_duty_assessment_variance_card.dart';
 
 /// Modal dialog for CL-02: Final Duty & Tax Assessment
 /// احتساب الرسوم والضرائب الجمركية النهائية ومطابقة مطالبة نافذة MTS
@@ -114,8 +115,6 @@ class _FinalDutyAssessmentDialogState
           : '',
     );
     _exchangeRateController = TextEditingController(
-      // No hard-coded rate (DOMAIN_RULES section 2): empty until the user enters the official customs rate.
-      // Null (unknown) and the legacy 1.0 placeholder are never pre-filled.
       text: (rec != null &&
               (rec.cifBaseAmount ?? 0) > 0 &&
               (rec.customsExchangeRate ?? 0) > 0 &&
@@ -308,332 +307,198 @@ class _FinalDutyAssessmentDialogState
         ),
         overflow: TextOverflow.ellipsis,
       ),
-      body: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l.ccAssessSubtitle,
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context)),
-            ),
-            const SizedBox(height: 14),
-            CcFormSection(
-              title: l.ccAssessClaimSection,
-              icon: Icons.receipt_long_rounded,
-              child: Column(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: TextFormField(
-                          controller: _claimNumberController,
-                          textDirection: TextDirection.ltr,
-                          decoration: _dec(
-                            l.ccAssessClaimNoLabel,
-                            hint: l.ccAssessClaimNoHint,
-                            icon: Icons.confirmation_number_outlined,
-                          ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) return l.ccAssessClaimNoRequired;
-                            if (val.trim().length < 3) return l.ccAssessClaimNoTooShort;
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () async {
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: _claimDate,
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime(2030),
-                            );
-                            if (picked != null) {
-                              setState(() => _claimDate = picked);
-                            }
-                          },
-                          child: InputDecorator(
-                            decoration: _dec(l.ccAssessClaimDateLabel, icon: Icons.calendar_today_outlined),
-                            child: Text(CcFormat.date(_claimDate),
-                                textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 13)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _moneyField(
-                          _cifBaseController,
-                          l.ccAssessCifLabel,
-                          Icons.account_balance_wallet_outlined,
-                          cur,
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) return l.ccAssessCifRequired;
-                            final parsed = double.tryParse(val.trim());
-                            if (parsed == null || parsed <= 0) return l.ccAssessPositiveValue;
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _exchangeRateController,
-                          textDirection: TextDirection.ltr,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: _dec(
-                            l.ccAssessFxLabel,
-                            hint: l.ccCustomsFxRateHint,
-                            icon: Icons.currency_exchange_rounded,
-                            suffixText: 'EGP/USD',
-                          ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) return l.ccAssessFxRequired;
-                            final parsed = double.tryParse(val.trim());
-                            if (parsed == null || parsed <= 0) return l.ccAssessFxPositive;
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+      body: SelectionArea(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l.ccAssessSubtitle,
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context)),
               ),
-            ),
-            const SizedBox(height: 20),
-            CcFormSection(
-              title: l.ccAssessBreakdownSection,
-              icon: Icons.pie_chart_outline_rounded,
-              child: Column(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _moneyField(
-                          _importDutyController,
-                          l.ccAssessImportDuty,
-                          Icons.payments_outlined,
-                          cur,
-                          validator: _nonNegative(l.ccAssessImportDutyRequired, l.ccAssessInvalidValue),
+              const SizedBox(height: 14),
+              CcFormSection(
+                title: l.ccAssessClaimSection,
+                icon: Icons.receipt_long_rounded,
+                child: Column(
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextFormField(
+                            controller: _claimNumberController,
+                            textDirection: TextDirection.ltr,
+                            decoration: _dec(
+                              l.ccAssessClaimNoLabel,
+                              hint: l.ccAssessClaimNoHint,
+                              icon: Icons.confirmation_number_outlined,
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) return l.ccAssessClaimNoRequired;
+                              if (val.trim().length < 3) return l.ccAssessClaimNoTooShort;
+                              return null;
+                            },
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _moneyField(
-                          _vatController,
-                          l.ccAssessVat,
-                          Icons.price_change_outlined,
-                          cur,
-                          validator: _nonNegative(l.ccAssessVatRequired, l.ccAssessInvalidValue),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: AppDatePickerField(
+                            label: l.ccAssessClaimDateLabel,
+                            value: _claimDate,
+                            onChanged: (d) {
+                              if (d != null) setState(() => _claimDate = d);
+                            },
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _moneyField(
-                            _scheduleTaxController, l.ccAssessScheduleTax, Icons.table_chart_outlined, cur),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _moneyField(
-                            _devFeeController, l.ccAssessDevFee, Icons.trending_up_rounded, cur),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _moneyField(_serviceFeesController, l.ccAssessServiceFees,
-                            Icons.miscellaneous_services_outlined, cur),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _moneyField(
-                            _whtController, l.ccAssessWht, Icons.corporate_fare_outlined, cur),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _moneyField(
-                            _labFeesController, l.ccAssessLabFees, Icons.biotech_outlined, cur),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            _buildVarianceComparisonCard(l, cur),
-            const SizedBox(height: 20),
-            CcFormSection(
-              title: l.ccAssessNotesSection,
-              icon: Icons.note_alt_outlined,
-              accent: AppTheme.charcoal,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if ((widget.clearanceRecord?.notes ?? '').trim().isNotEmpty)
-                    CcPreviousNotesBox(notes: widget.clearanceRecord!.notes!),
-                  TextFormField(
-                    key: const Key('assessmentNotesField'),
-                    controller: _assessmentNotesController,
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: l.ccStepNotesLabel,
-                      hintText: l.ccAssessNotesHint,
-                      border: const OutlineInputBorder(),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _moneyField(
+                            _cifBaseController,
+                            l.ccAssessCifLabel,
+                            Icons.account_balance_wallet_outlined,
+                            cur,
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) return l.ccAssessCifRequired;
+                              final parsed = double.tryParse(val.trim());
+                              if (parsed == null || parsed <= 0) return l.ccAssessPositiveValue;
+                              return null;
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _exchangeRateController,
+                            textDirection: TextDirection.ltr,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: _dec(
+                              l.ccAssessFxLabel,
+                              hint: l.ccCustomsFxRateHint,
+                              icon: Icons.currency_exchange_rounded,
+                              suffixText: 'EGP/USD',
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) return l.ccAssessFxRequired;
+                              final parsed = double.tryParse(val.trim());
+                              if (parsed == null || parsed <= 0) return l.ccAssessFxPositive;
+                              return null;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 20),
+              CcFormSection(
+                title: l.ccAssessBreakdownSection,
+                icon: Icons.pie_chart_outline_rounded,
+                child: Column(
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _moneyField(
+                            _importDutyController,
+                            l.ccAssessImportDuty,
+                            Icons.payments_outlined,
+                            cur,
+                            validator: _nonNegative(l.ccAssessImportDutyRequired, l.ccAssessInvalidValue),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _moneyField(
+                            _vatController,
+                            l.ccAssessVat,
+                            Icons.price_change_outlined,
+                            cur,
+                            validator: _nonNegative(l.ccAssessVatRequired, l.ccAssessInvalidValue),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _moneyField(
+                              _scheduleTaxController, l.ccAssessScheduleTax, Icons.table_chart_outlined, cur),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _moneyField(
+                              _devFeeController, l.ccAssessDevFee, Icons.trending_up_rounded, cur),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _moneyField(_serviceFeesController, l.ccAssessServiceFees,
+                              Icons.miscellaneous_services_outlined, cur),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _moneyField(
+                              _whtController, l.ccAssessWht, Icons.corporate_fare_outlined, cur),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _moneyField(
+                              _labFeesController, l.ccAssessLabFees, Icons.biotech_outlined, cur),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              FinalDutyAssessmentVarianceCard(
+                estimatedTotal: _estimatedTotal,
+                calculatedTotal: _calculatedTotal,
+                varianceAmount: _varianceAmount,
+                variancePercentage: _variancePercentage,
+                currency: cur,
+                varianceReasonController: _varianceReasonController,
+              ),
+              const SizedBox(height: 20),
+              CcFormSection(
+                title: l.ccAssessNotesSection,
+                icon: Icons.note_alt_outlined,
+                accent: AppTheme.charcoal,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if ((widget.clearanceRecord?.notes ?? '').trim().isNotEmpty)
+                      CcPreviousNotesBox(notes: widget.clearanceRecord!.notes!),
+                    TextFormField(
+                      key: const Key('assessmentNotesField'),
+                      controller: _assessmentNotesController,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        labelText: l.ccStepNotesLabel,
+                        hintText: l.ccAssessNotesHint,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildVarianceComparisonCard(AppLocalizations l, String cur) {
-    final est = _estimatedTotal;
-    final act = _calculatedTotal;
-    final diff = _varianceAmount;
-    final pct = _variancePercentage;
-
-    AppSeverity severity;
-    String badgeText;
-    IconData badgeIcon;
-
-    if (est == 0) {
-      severity = AppSeverity.info;
-      badgeText = l.ccAssessBadgeInitial;
-      badgeIcon = Icons.info_outline;
-    } else if (diff <= 0) {
-      severity = AppSeverity.success;
-      badgeText = l.ccAssessBadgeSaving((-pct).toStringAsFixed(1));
-      badgeIcon = Icons.arrow_downward_rounded;
-    } else if (pct <= 10) {
-      severity = AppSeverity.warning;
-      badgeText = l.ccAssessBadgeMinor(pct.toStringAsFixed(1));
-      badgeIcon = Icons.arrow_upward_rounded;
-    } else {
-      severity = AppSeverity.danger;
-      badgeText = l.ccAssessBadgeMajor(pct.toStringAsFixed(1));
-      badgeIcon = Icons.warning_amber_rounded;
-    }
-    final badgeColor = AppTheme.severityForegroundOf(context, severity);
-
-    return Container(
-      padding: const EdgeInsetsDirectional.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.severityBackgroundOf(context, severity),
-        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-        border: Border.all(color: badgeColor.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(badgeIcon, color: badgeColor, size: 22),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l.ccAssessVarianceTitle,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textPrimaryOf(context),
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              CcStatusChip(label: badgeText, severity: severity),
-            ],
-          ),
-          const SizedBox(height: 14),
-          CcFieldRow(
-            gap: 12,
-            children: [
-              _buildMetricTile(
-                l.ccAssessEstimatedTile,
-                est > 0 ? '${CcFormat.money(est)} $cur' : l.ccAssessNotSet,
-                Icons.receipt_outlined,
-                AppTheme.textSecondaryOf(context),
-              ),
-              _buildMetricTile(
-                l.ccAssessActualTile,
-                '${CcFormat.money(act)} $cur',
-                Icons.account_balance_outlined,
-                AppTheme.cobalt,
-              ),
-              _buildMetricTile(
-                l.ccAssessVarianceTile,
-                est > 0 ? '${CcFormat.signedMoney(diff)} $cur' : '---',
-                Icons.compare_arrows_rounded,
-                badgeColor,
-              ),
-            ],
-          ),
-          if (est > 0 && pct.abs() > 5) ...[
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _varianceReasonController,
-              decoration: _dec(
-                l.ccAssessVarianceReason,
-                hint: l.ccAssessVarianceReasonHint,
-                icon: Icons.help_outline_rounded,
-              ).copyWith(filled: true, fillColor: AppTheme.surfaceOf(context)),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMetricTile(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsetsDirectional.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceOf(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        border: Border.all(color: AppTheme.borderOf(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryOf(context)),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          LtrText(
-            value,
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
-          ),
-        ],
       ),
     );
   }

@@ -3,13 +3,15 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/master_data_export_service.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../models/import_company_model.dart';
 
+/// Modal dialogs for sharing Import Company dossiers via WhatsApp and Email
 class ImportCompanyShareModals {
-  static void showWhatsAppPreview(BuildContext context, ImportCompanyModel company) {
+  static void showWhatsApp(BuildContext context, ImportCompanyModel company) {
     final l10n = context.l10n;
     bool isArabic = l10n.isArabic;
+
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -19,7 +21,7 @@ class ImportCompanyShareModals {
             child: AlertDialog(
               title: Row(
                 children: [
-                  const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF25D366)),
+                  const Icon(Icons.chat_bubble_outline_rounded, color: AppTheme.emerald),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -49,11 +51,11 @@ class ImportCompanyShareModals {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsetsDirectional.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE8F5E9),
+                        color: AppTheme.emerald.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFA5D6A7)),
+                        border: Border.all(color: AppTheme.emerald.withValues(alpha: 0.3)),
                       ),
                       child: SelectableText(
                         text,
@@ -64,11 +66,15 @@ class ImportCompanyShareModals {
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.close)),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366)),
-                  icon: const Icon(Icons.copy, color: Colors.white, size: 16),
-                  label: Text(l10n.copyWhatsappTextBtn, style: const TextStyle(color: Colors.white)),
+                AppButton(
+                  label: l10n.close,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+                AppButton(
+                  label: l10n.copyWhatsappTextBtn,
+                  icon: Icons.copy,
+                  variant: AppButtonVariant.success,
                   onPressed: () {
                     Navigator.pop(ctx);
                     CopyHelper.copy(context, text, customMessage: l10n.whatsappCopiedSuccess);
@@ -82,7 +88,7 @@ class ImportCompanyShareModals {
     );
   }
 
-  static void showEmailPreview(BuildContext context, ImportCompanyModel company) {
+  static void showEmail(BuildContext context, ImportCompanyModel company) {
     final l10n = context.l10n;
     bool isArabic = l10n.isArabic;
 
@@ -133,11 +139,11 @@ class ImportCompanyShareModals {
                     ),
                     const SizedBox(height: 8),
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsetsDirectional.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: AppTheme.cloudWhite,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.grey.shade300),
+                        border: Border.all(color: AppTheme.border),
                       ),
                       child: SelectableText(
                         body,
@@ -148,14 +154,22 @@ class ImportCompanyShareModals {
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.close)),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.cobalt),
-                  icon: const Icon(Icons.copy, color: Colors.white, size: 16),
-                  label: Text(l10n.copyEmailTextBtn, style: const TextStyle(color: Colors.white)),
+                AppButton(
+                  label: l10n.close,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+                AppButton(
+                  label: l10n.copyEmailTextBtn,
+                  icon: Icons.copy,
+                  variant: AppButtonVariant.primary,
                   onPressed: () {
                     Navigator.pop(ctx);
-                    CopyHelper.copy(context, '$subject\n\n$body', customMessage: l10n.emailCopiedSuccess);
+                    CopyHelper.copy(
+                      context,
+                      '${l10n.emailSubjectPrefix(subject)}\n\n$body',
+                      customMessage: l10n.emailCopiedSuccess,
+                    );
                   },
                 ),
               ],

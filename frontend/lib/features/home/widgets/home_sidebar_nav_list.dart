@@ -264,7 +264,6 @@ class HomeSidebarNavList extends ConsumerWidget {
           color: AppTheme.cobalt,
           children: [
             _buildMenuItem(ref, Icons.account_balance_wallet_outlined, 'Finance Approvals & Budget', 'اعتمادات الميزانية وسداد الموردين', 8),
-            _buildMenuItem(ref, Icons.receipt_long_outlined, 'Logistics Invoices & Payments', 'فواتير ومدفوعات الخدمات اللوجستية', 70),
             _buildMenuItem(ref, Icons.account_balance_outlined, 'Trade Finance & Letters of Credit', 'اعتمادات وتمويل الاستيراد وفروق العملة', 79),
             _buildMenuItem(ref, Icons.qr_code_2_outlined, 'ACID Operations', 'الرقم التعريفي المبدئي للشحنة ACID', 11),
           ],
@@ -278,6 +277,7 @@ class HomeSidebarNavList extends ConsumerWidget {
           color: Colors.teal,
           children: [
             _buildMenuItem(ref, Icons.bookmark_added_outlined, 'Freight Booking', 'حجز النولون وتأكيد الخط الملاحي', 25),
+            _buildMenuItem(ref, Icons.airplanemode_active_outlined, 'Air Freight & Draft AWB', 'عمليات الشحن الجوي وبوليصة AWB', 88),
             _buildMenuItem(ref, Icons.directions_boat_outlined, 'Cargo Shipping & Tracking', 'حركة وتتبع الشحن وتوزيع الحاويات', 26),
             _buildMenuItem(ref, Icons.call_split_outlined, 'Split Shipments & Allocations', 'تجزئة الشحنات وتوزيع بنود أوامر الشراء', 81),
             _buildMenuItem(ref, Icons.flight_takeoff_outlined, 'Multimodal Freight Operations', 'عمليات الشحن متعدد الوسائط', 82),
@@ -332,6 +332,7 @@ class HomeSidebarNavList extends ConsumerWidget {
           children: [
             _buildMenuItem(ref, Icons.warehouse_outlined, 'Inbound & Warehouse Hub', 'مركز الاستلام والمخازن والبضاعة بالطريق', 28),
             _buildMenuItem(ref, Icons.savings_outlined, 'Deposits & Guarantees Recovery', 'استرداد تأمينات الحاويات والضمانات البنكية', 86),
+            _buildMenuItem(ref, Icons.receipt_long_outlined, 'Logistics Invoices & Payments', 'فواتير ومدفوعات الخدمات اللوجستية', 70),
             _buildMenuItem(ref, Icons.price_check_outlined, 'Landed Cost & Settlement Hub', 'تكلفة الوصول والتسوية المالية ومقارنة الفروق', 29),
             _buildMenuItem(ref, Icons.task_alt_outlined, 'Import File Final Closure', 'الإغلاق المالي والإداري لملف الاستيراد', 30),
           ],
@@ -358,6 +359,7 @@ class HomeSidebarNavList extends ConsumerWidget {
           color: Colors.blueGrey,
           children: [
             _buildMenuItem(ref, Icons.dashboard_customize_outlined, 'Operational Dashboard', 'لوحة التحكم ومؤشرات الأداء', 0),
+            _buildMenuItem(ref, Icons.monitor_heart_outlined, "Today's Pulse", 'نبضة اليوم', 89),
             _buildMenuItem(ref, Icons.view_kanban_outlined, 'Lifecycle Operations Board', 'لوحة تتبع ومراحل الشحنات التفاعلية', 48),
             _buildMenuItem(ref, Icons.summarize_outlined, 'Master Shipment Report', 'تقرير الشحنة الشامل المدمج', 47),
             _buildMenuItem(ref, Icons.radar_outlined, 'SOON - Live Vessel Tracking Radar', 'SOON - رادار التتبع الحي لخطوط الملاحة والسفن', 71),

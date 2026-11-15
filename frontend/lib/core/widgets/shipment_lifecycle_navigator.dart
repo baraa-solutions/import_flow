@@ -7,6 +7,7 @@ import '../localization/app_localizations.dart';
 import '../providers/ai_assistant_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/shipment_task_formatter.dart';
+import 'buttons/app_button.dart';
 import 'lifecycle_navigator/lifecycle_completion_bar.dart';
 import 'lifecycle_navigator/lifecycle_constants.dart';
 import 'lifecycle_navigator/lifecycle_header_row.dart';
@@ -49,35 +50,27 @@ class _ShipmentLifecycleNavigatorState
   Widget _buildEmptyState(
       BuildContext context, bool isAr, AppLocalizations l) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+      padding: const EdgeInsetsDirectional.symmetric(vertical: 20, horizontal: 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.inventory_2_outlined,
-              size: 36, color: Colors.grey.shade400),
+              size: 36, color: AppTheme.textMutedOf(context)),
           const SizedBox(height: 8),
           Text(
             isAr ? l.aiLifecycleNoShipments : 'No shipments registered yet',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.grey.shade700,
+              color: AppTheme.textSecondaryOf(context),
             ),
           ),
           const SizedBox(height: 10),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.cobalt,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              textStyle:
-                  const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-            ),
-            icon: const Icon(Icons.add_rounded, size: 16),
-            label: Text(
-                isAr ? l.aiLifecycleStartNewShipment : 'Start New Shipment'),
+          AppButton(
+            icon: Icons.add_rounded,
+            label: isAr ? l.aiLifecycleStartNewShipment : 'Start New Shipment',
+            variant: AppButtonVariant.primary,
+            size: AppButtonSize.small,
             onPressed: () => widget.onSendMessage?.call(
               isAr
                   ? 'كيف أبدأ إنشاء شحنة استيراد جديدة في النظام؟'
@@ -95,7 +88,7 @@ class _ShipmentLifecycleNavigatorState
     required AppLocalizations l,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsetsDirectional.only(top: 4),
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
         onTap: () {
@@ -104,12 +97,12 @@ class _ShipmentLifecycleNavigatorState
           });
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+          padding: const EdgeInsetsDirectional.symmetric(vertical: 5, horizontal: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.surfaceOf(context),
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: Colors.grey.shade300),
+            border: Border.all(color: AppTheme.borderOf(context)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,

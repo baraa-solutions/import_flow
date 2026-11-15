@@ -408,9 +408,9 @@ class MasterDataExportService {
       buffer.writeln('${resolver.tr('notes')},${ExportLanguageResolver.cleanExcelCell(company.notes)}');
     }
 
-    final filename = resolver.buildFileName(
-      prefixKey: 'importer_file_name_prefix',
-      identifier: company.importerId,
+    final filename = resolver.buildDynamicFileName(
+      companyOrEntityName: company.importerName.isNotEmpty ? company.importerName : company.importerId,
+      docType: resolver.isArabic ? 'ملف_الشركة' : 'Profile',
       extension: 'xlsx',
     );
 
@@ -464,9 +464,9 @@ class MasterDataExportService {
       buffer.writeln('${resolver.tr('notes')},${ExportLanguageResolver.cleanExcelCell(company.notes)}');
     }
 
-    final filename = resolver.buildFileName(
-      prefixKey: 'importer_file_name_prefix',
-      identifier: company.importerId,
+    final filename = resolver.buildDynamicFileName(
+      companyOrEntityName: company.importerName.isNotEmpty ? company.importerName : company.importerId,
+      docType: resolver.isArabic ? 'ملف_الشركة' : 'Profile',
       extension: 'csv',
     );
 
@@ -917,9 +917,9 @@ Sorour Logistics ERP
   }) async {
     final resolver = ExportLanguageResolver(lang: lang);
     final text = _buildSupplierCsvContent(supplier, resolver, lang);
-    final filename = resolver.buildFileName(
-      prefixKey: 'supplier_file_name_prefix',
-      identifier: supplier.supplierCode,
+    final filename = resolver.buildDynamicFileName(
+      companyOrEntityName: supplier.companyName.isNotEmpty ? supplier.companyName : supplier.supplierCode,
+      docType: resolver.isArabic ? 'ملف_المورد' : 'Profile',
       extension: 'xlsx',
     );
 
@@ -939,9 +939,9 @@ Sorour Logistics ERP
   }) async {
     final resolver = ExportLanguageResolver(lang: lang);
     final text = _buildSupplierCsvContent(supplier, resolver, lang);
-    final filename = resolver.buildFileName(
-      prefixKey: 'supplier_file_name_prefix',
-      identifier: supplier.supplierCode,
+    final filename = resolver.buildDynamicFileName(
+      companyOrEntityName: supplier.companyName.isNotEmpty ? supplier.companyName : supplier.supplierCode,
+      docType: resolver.isArabic ? 'ملف_المورد' : 'Profile',
       extension: 'csv',
     );
 
@@ -1364,9 +1364,9 @@ Sorour Logistics ERP
   }) async {
     final resolver = ExportLanguageResolver(lang: lang);
     final text = _buildPartnerCsvContent(partner, resolver, lang);
-    final filename = resolver.buildFileName(
-      prefixKey: 'partner_file_name_prefix',
-      identifier: partner.partnerCode,
+    final filename = resolver.buildDynamicFileName(
+      companyOrEntityName: partner.partnerName.isNotEmpty ? partner.partnerName : partner.partnerCode,
+      docType: resolver.isArabic ? 'ملف_الشريك' : 'Profile',
       extension: 'xlsx',
     );
 
@@ -1386,9 +1386,9 @@ Sorour Logistics ERP
   }) async {
     final resolver = ExportLanguageResolver(lang: lang);
     final text = _buildPartnerCsvContent(partner, resolver, lang);
-    final filename = resolver.buildFileName(
-      prefixKey: 'partner_file_name_prefix',
-      identifier: partner.partnerCode,
+    final filename = resolver.buildDynamicFileName(
+      companyOrEntityName: partner.partnerName.isNotEmpty ? partner.partnerName : partner.partnerCode,
+      docType: resolver.isArabic ? 'ملف_الشريك' : 'Profile',
       extension: 'csv',
     );
 

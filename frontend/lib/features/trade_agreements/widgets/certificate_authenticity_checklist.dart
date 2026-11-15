@@ -14,51 +14,53 @@ class CertificateAuthenticityChecklist extends StatelessWidget {
     required this.onVerifyOriginal,
   });
 
-  String _formatAgreement(String name) {
-    switch (name) {
+  String _formatAgreement(String name, bool isArabic) {
+    switch (name.toUpperCase()) {
       case 'EUR1':
-        return 'اتفاقية الشراكة المصرية الأوروبية';
+        return isArabic ? 'اتفاقية الشراكة المصرية الأوروبية' : 'EU-Egypt Association Agreement';
       case 'GAFTA':
-        return 'منطقة التجارة الحرة العربية الكبرى';
+        return isArabic ? 'منطقة التجارة الحرة العربية الكبرى' : 'Greater Arab Free Trade Area';
       case 'AGADIR':
-        return 'اتفاقية أغادير العربية المتوسطية';
+        return isArabic ? 'اتفاقية أغادير العربية المتوسطية' : 'Agadir Agreement';
       case 'COMESA':
-        return 'السوق المشتركة لشرق وجنوب إفريقيا';
+        return isArabic ? 'اتفاقية الكوميسا' : 'COMESA Agreement';
       case 'EFTA':
-        return 'اتفاقية التجارة الحرة مع دول إفتا';
+        return isArabic ? 'اتفاقية التجارة الحرة مع دول إفتا' : 'EFTA Free Trade Agreement';
       case 'TURKEY':
-        return 'اتفاقية التجارة الحرة المصرية التركية';
+        return isArabic ? 'اتفاقية التجارة الحرة المصرية التركية' : 'Egypt-Turkey Free Trade Agreement';
       case 'MERCOSUR':
-        return 'اتفاقية التجارة الحرة مع الميركوسور';
+        return isArabic ? 'اتفاقية التجارة الحرة مع الميركوسور' : 'Mercosur Free Trade Agreement';
       default:
-        return 'اتفاقية تفضيلية أخرى';
+        return isArabic ? 'اتفاقية تفضيلية أخرى' : 'Preferential Trade Agreement';
     }
   }
 
-  String _formatCriterion(String? criterion) {
+  String _formatCriterion(String? criterion, bool isArabic) {
     switch (criterion) {
       case 'WHOLLY_OBTAINED':
-        return 'منتجات تم الحصول عليها بالكامل';
+        return isArabic ? 'منتجات تم الحصول عليها بالكامل' : 'Wholly Obtained Products';
       case 'VALUE_ADDED':
-        return 'نسبة قيمة مضافة محلية مطابقة';
+        return isArabic ? 'نسبة قيمة مضافة محلية مطابقة' : 'Value-Added Criterion Met';
       case 'SUFFICIENT_PROCESSING':
-        return 'عمليات تصنيع وتشغيل كافية ومحددة';
+        return isArabic ? 'عمليات تصنيع وتشغيل كافية ومحددة' : 'Sufficient Working or Processing';
       default:
-        return 'غير محدد';
+        return isArabic ? 'غير محدد' : 'Not Specified';
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isArabic = Directionality.of(context) == TextDirection.rtl;
+
     return Card(
       elevation: 0,
-      margin: const EdgeInsets.all(12),
+      margin: const EdgeInsetsDirectional.all(12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppTheme.border),
+        side: BorderSide(color: AppTheme.borderOf(context)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsetsDirectional.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -68,31 +70,35 @@ class CertificateAuthenticityChecklist extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'التحقق من صحة واشتراطات شهادة المنشأ: ${item.certificateNumber}',
+                    isArabic
+                        ? 'التحقق من صحة واشتراطات شهادة المنشأ: ${item.certificateNumber}'
+                        : 'Verify Certificate Authenticity: ${item.certificateNumber}',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppTheme.charcoal),
                   ),
                 ),
                 AppStatusBadge.fromStatus(
                   status: item.submissionStatus,
-                  label: item.hasOriginalReceived ? 'أصل مستلم' : 'صورة معلقة',
+                  label: item.hasOriginalReceived
+                      ? (isArabic ? 'أصل مستلم' : 'Original Received')
+                      : (isArabic ? 'صورة معلقة' : 'Provisional Copy'),
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              _formatAgreement(item.agreementName),
+              _formatAgreement(item.agreementName, isArabic),
               style: const TextStyle(fontSize: 13, color: AppTheme.cobalt, fontWeight: FontWeight.w600),
             ),
             const Divider(height: 24),
             _buildCheckItem(
-              title: 'تقديم أصل الشهادة الجمركية',
+              title: isArabic ? 'تقديم أصل الشهادة الجمركية' : 'Customs Original Certificate Submission',
               subtitle: item.hasOriginalReceived
-                  ? 'تم استلام وفحص أصل الشهادة وتوثيقه'
-                  : 'مقدم صورة ضوئية فقط لحين إحضار الأصل',
+                  ? (isArabic ? 'تم استلام وفحص أصل الشهادة وتوثيقه' : 'Original certificate verified and documented')
+                  : (isArabic ? 'مقدم صورة ضوئية فقط لحين إحضار الأصل' : 'Provisional copy submitted pending original'),
               isChecked: item.hasOriginalReceived,
               trailing: !item.hasOriginalReceived
                   ? AppButton(
-                      label: 'إثبات استلام الأصل',
+                      label: isArabic ? 'إثبات استلام الأصل' : 'Verify Original',
                       icon: Icons.check,
                       variant: AppButtonVariant.primary,
                       size: AppButtonSize.small,
@@ -102,24 +108,26 @@ class CertificateAuthenticityChecklist extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              title: 'استيفاء شرط الشحن المباشر',
+              title: isArabic ? 'استيفاء شرط الشحن المباشر' : 'Direct Transport Rule Compliance',
               subtitle: item.directTransportCompliant
-                  ? 'تم الشحن مباشرة من بلد المنشأ دون عبور وسيط مخل'
-                  : 'مخالف لشرط الشحن المباشر أو يستلزم إثبات عدم التلاعب',
+                  ? (isArabic ? 'تم الشحن مباشرة من بلد المنشأ دون عبور وسيط مخل' : 'Direct transport compliant')
+                  : (isArabic ? 'مخالف لشرط الشحن المباشر أو يستلزم إثبات عدم التلاعب' : 'Non-compliant or requires non-manipulation certificate'),
               isChecked: item.directTransportCompliant,
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              title: 'معيار قواعد المنشأ التفضيلية',
-              subtitle: _formatCriterion(item.rulesOfOriginCriterion),
+              title: isArabic ? 'معيار قواعد المنشأ التفضيلية' : 'Preferential Origin Rule Criterion',
+              subtitle: _formatCriterion(item.rulesOfOriginCriterion, isArabic),
               isChecked: item.rulesOfOriginCriterion != null,
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              title: 'سريان الصلاحية الزمنية للشهادة',
+              title: isArabic ? 'سريان الصلاحية الزمنية للشهادة' : 'Certificate Temporal Validity',
               subtitle: item.expiryDate != null
-                  ? 'تاريخ الانتهاء المحدد: ${item.expiryDate!.toIso8601String().substring(0, 10)} (متبقي ${item.daysUntilExpiry ?? 0} يوم)'
-                  : 'صلاحية الشهادة غير محددة',
+                  ? (isArabic
+                      ? 'تاريخ الانتهاء المحدد: ${item.expiryDate!.toIso8601String().substring(0, 10)} (متبقي ${item.daysUntilExpiry ?? 0} يوم)'
+                      : 'Expiry date: ${item.expiryDate!.toIso8601String().substring(0, 10)} (${item.daysUntilExpiry ?? 0} days remaining)')
+                  : (isArabic ? 'صلاحية الشهادة غير محددة' : 'Validity period unspecified'),
               isChecked: !item.isCertExpired,
             ),
           ],
@@ -135,7 +143,7 @@ class CertificateAuthenticityChecklist extends StatelessWidget {
     Widget? trailing,
   }) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsetsDirectional.all(10),
       decoration: BoxDecoration(
         color: isChecked ? AppTheme.emerald.withValues(alpha: 0.05) : AppTheme.orange.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(8),

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../shipping_scenarios/models/shipping_scenario_model.dart';
+import '../../models/transshipment_leg_model.dart';
 import 'booking_form_containers_tab.dart';
 import 'booking_form_controller.dart';
 import 'booking_form_general_tab.dart';
+import 'booking_form_origin_agent_card.dart';
+import 'booking_form_precision_cutoffs_card.dart';
 import 'booking_form_routing_tab.dart';
 
-/// Details tab assembling general info, carrier routing, and container equipment.
+/// Details tab assembling general info, carrier routing, precision cut-offs, origin agent, and containers.
 class BookingFormDetailsTab extends StatelessWidget {
   final BookingFormController ctrl;
   final List<dynamic> importFiles;
@@ -30,6 +33,15 @@ class BookingFormDetailsTab extends StatelessWidget {
   final ValueChanged<String>? onExpectedWhDaysChanged;
   final ValueChanged<String> onContainerTypeChanged;
   final ValueChanged<int> onContainerQtyChanged;
+
+  final ValueChanged<bool> onRouteTypeChanged;
+  final ValueChanged<List<TransshipmentLegModel>> onTransshipmentLegsChanged;
+  final ValueChanged<DateTime?> onAgentDataSentDateChanged;
+  final ValueChanged<DateTime?> onDocCutoffDateChanged;
+  final ValueChanged<DateTime?> onVgmCutoffDateChanged;
+  final ValueChanged<DateTime?> onFclCutoffDateChanged;
+  final ValueChanged<DateTime?> onDgCutoffDateChanged;
+  final ValueChanged<DateTime?> onEarliestGateInDateChanged;
 
   const BookingFormDetailsTab({
     super.key,
@@ -55,6 +67,14 @@ class BookingFormDetailsTab extends StatelessWidget {
     required this.onExpectedWhDaysChanged,
     required this.onContainerTypeChanged,
     required this.onContainerQtyChanged,
+    required this.onRouteTypeChanged,
+    required this.onTransshipmentLegsChanged,
+    required this.onAgentDataSentDateChanged,
+    required this.onDocCutoffDateChanged,
+    required this.onVgmCutoffDateChanged,
+    required this.onFclCutoffDateChanged,
+    required this.onDgCutoffDateChanged,
+    required this.onEarliestGateInDateChanged,
   });
 
   @override
@@ -101,6 +121,39 @@ class BookingFormDetailsTab extends StatelessWidget {
           vesselNameController: ctrl.vesselName,
           voyageNoController: ctrl.voyageNo,
           releaseOrderNoController: ctrl.releaseOrderNo,
+          isDirectRoute: ctrl.isDirectRoute,
+          onRouteTypeChanged: onRouteTypeChanged,
+          transshipmentLegs: ctrl.transshipmentLegs,
+          onTransshipmentLegsChanged: onTransshipmentLegsChanged,
+        ),
+        const SizedBox(height: 12),
+        BookingFormPrecisionCutoffsCard(
+          docCutoffDate: ctrl.docCutoffDate,
+          onDocCutoffDateChanged: onDocCutoffDateChanged,
+          docCutoffTimeController: ctrl.docCutoffTime,
+          vgmCutoffDate: ctrl.vgmCutoffDate,
+          onVgmCutoffDateChanged: onVgmCutoffDateChanged,
+          vgmCutoffTimeController: ctrl.vgmCutoffTime,
+          fclCutoffDate: ctrl.fclCutoffDate,
+          onFclCutoffDateChanged: onFclCutoffDateChanged,
+          fclCutoffTimeController: ctrl.fclCutoffTime,
+          dgCutoffDate: ctrl.dgCutoffDate,
+          onDgCutoffDateChanged: onDgCutoffDateChanged,
+          dgCutoffTimeController: ctrl.dgCutoffTime,
+          earliestGateInDate: ctrl.earliestGateInDate,
+          onEarliestGateInDateChanged: onEarliestGateInDateChanged,
+          polTerminalController: ctrl.polTerminalName,
+          podTerminalController: ctrl.podTerminalName,
+        ),
+        const SizedBox(height: 12),
+        BookingFormOriginAgentCard(
+          agentNameController: ctrl.originAgentName,
+          agentContactController: ctrl.originAgentContact,
+          agentEmailController: ctrl.originAgentEmail,
+          agentPhoneController: ctrl.originAgentPhone,
+          emptyPickupDepotController: ctrl.emptyPickupDepot,
+          agentDataSentDate: ctrl.agentDataSentToSupplierDate,
+          onAgentDataSentDateChanged: onAgentDataSentDateChanged,
         ),
         const SizedBox(height: 12),
         BookingFormContainersTab(

@@ -10,6 +10,11 @@ from sqlalchemy.orm import Session
 from modules.vendor_quality.model import VendorQualityAndPSI
 from modules.vendor_quality.repository import VendorQualityRepository
 from modules.vendor_quality.schemas import (
+    ApplyInspectionDecisionRequest,
+    ApplyInspectionDecisionResponse,
+    CustomsPrecedentItem,
+    InspectionGateEvaluateRequest,
+    InspectionGateResult,
     PsiCertificateUploadRequest,
     VendorHistoricalRankingItem,
     VendorHistoricalRankingOut,
@@ -235,3 +240,32 @@ class VendorQualityService:
         rankings_data = self.repo.get_historical_rankings()
         items = [VendorHistoricalRankingItem(**r) for r in rankings_data]
         return VendorHistoricalRankingOut(rankings=items, total_vendors=len(items))
+
+    def evaluate_inspection_gate(
+        self, req: InspectionGateEvaluateRequest
+    ) -> InspectionGateResult:
+        from modules.vendor_quality.inspection_gate import evaluate_inspection_gate
+
+        return evaluate_inspection_gate(self.db, req)
+
+    def apply_inspection_decision(
+        self, req: ApplyInspectionDecisionRequest, current_user_id: Optional[int] = None
+    ) -> ApplyInspectionDecisionResponse:
+        from modules.vendor_quality.inspection_gate import apply_inspection_decision
+
+        return apply_inspection_decision(self.db, req, current_user_id=current_user_id)
+
+    def get_customs_precedents(
+        self,
+        supplier_id: Optional[int] = None,
+        hs_code: Optional[str] = None,
+        import_file_id: Optional[int] = None,
+    ) -> List[CustomsPrecedentItem]:
+        from modules.vendor_quality.inspection_gate import get_customs_precedents
+
+        return get_customs_precedents(
+            self.db,
+            supplier_id=supplier_id,
+            hs_code=hs_code,
+            import_file_id=import_file_id,
+        )

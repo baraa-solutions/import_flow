@@ -112,17 +112,19 @@ class _StepConfigManagementScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline_rounded, size: 48, color: Colors.red),
+            const Icon(Icons.error_outline_rounded, size: 48, color: AppTheme.crimson),
             const SizedBox(height: 12),
             Text(
               state.errorMessage!,
-              style: const TextStyle(color: Colors.red, fontSize: 14),
+              style: const TextStyle(color: AppTheme.crimson, fontSize: 14),
             ),
             const SizedBox(height: 16),
-            ElevatedButton.icon(
+            AppButton(
+              variant: AppButtonVariant.primary,
+              size: AppButtonSize.small,
               onPressed: () => notifier.fetchConfigs(),
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text(l.retry),
+              icon: Icons.refresh_rounded,
+              label: l.retry,
             ),
           ],
         ),
@@ -162,7 +164,7 @@ class _StepConfigManagementScreenState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.white,
         border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
       ),
       child: Row(
@@ -220,7 +222,7 @@ class _StepConfigManagementScreenState
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.filter_list_off_rounded, size: 48, color: Colors.grey),
+          const Icon(Icons.filter_list_off_rounded, size: 48, color: AppTheme.textMuted),
           const SizedBox(height: 12),
           Text(
             l.stepConfigEmptySearch,

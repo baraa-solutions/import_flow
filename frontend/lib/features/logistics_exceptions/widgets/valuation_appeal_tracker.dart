@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../core/widgets/app_status_badge.dart';
@@ -13,6 +14,7 @@ class ValuationAppealTracker extends ConsumerWidget {
   const ValuationAppealTracker({super.key, required this.exception});
 
   void _showAppealDialog(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final customsValController = TextEditingController(
       text: exception.valuationOriginalCustomsVal?.toString() ?? '',
     );
@@ -28,6 +30,13 @@ class ValuationAppealTracker extends ConsumerWidget {
     );
     String appealStatus = exception.appealStatus ?? 'PENDING_APPEAL';
 
+    final appealStatusOptions = [
+      SearchableDropdownItem(value: 'PENDING_APPEAL', label: l10n.logisticsExceptionsAppealStatusPending),
+      SearchableDropdownItem(value: 'COMMITTEE_HEARING', label: l10n.logisticsExceptionsAppealStatusHearing),
+      SearchableDropdownItem(value: 'APPEAL_ACCEPTED', label: l10n.logisticsExceptionsAppealStatusAccepted),
+      SearchableDropdownItem(value: 'APPEAL_REJECTED', label: l10n.logisticsExceptionsAppealStatusRejected),
+    ];
+
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -42,9 +51,9 @@ class ValuationAppealTracker extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'تسجيل ومتابعة استئناف نزاع القيمة الجمركية',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    Text(
+                      l10n.logisticsExceptionsAppealDialogTitle,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                     const Divider(height: 20),
                     Row(
@@ -53,7 +62,7 @@ class ValuationAppealTracker extends ConsumerWidget {
                           child: TextField(
                             controller: declaredValController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'القيمة المقر عنها بالفاتورة'),
+                            decoration: InputDecoration(labelText: l10n.logisticsExceptionsDeclaredInvoiceValLabel),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -61,7 +70,7 @@ class ValuationAppealTracker extends ConsumerWidget {
                           child: TextField(
                             controller: customsValController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'القيمة المقدرة من التثمين'),
+                            decoration: InputDecoration(labelText: l10n.logisticsExceptionsAssessedCustomsValLabel),
                           ),
                         ),
                       ],
@@ -70,45 +79,40 @@ class ValuationAppealTracker extends ConsumerWidget {
                     TextField(
                       controller: disputeAmtController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'مبلغ النزاع الجمركي بالجنيه'),
+                      decoration: InputDecoration(labelText: l10n.logisticsExceptionsDisputeAmtLabel),
                     ),
                     const SizedBox(height: 12),
                     SearchableDropdownField<String>(
-                      labelText: 'مرحلة الاستئناف والتظلم',
+                      labelText: l10n.logisticsExceptionsAppealStageLabel,
                       value: appealStatus,
-                      decoration: const InputDecoration(labelText: 'مرحلة الاستئناف والتظلم'),
-                      items: const [
-                        SearchableDropdownItem(value: 'PENDING_APPEAL', label: 'جاري إعداد مذكرة التظلم'),
-                        SearchableDropdownItem(value: 'COMMITTEE_HEARING', label: 'منظور أمام لجنة فض النزاعات الجمركية'),
-                        SearchableDropdownItem(value: 'APPEAL_ACCEPTED', label: 'تم قبول التظلم وتخفيض القيمة'),
-                        SearchableDropdownItem(value: 'APPEAL_REJECTED', label: 'تم تأييد قرار التثمين'),
-                      ],
+                      decoration: InputDecoration(labelText: l10n.logisticsExceptionsAppealStageLabel),
+                      items: appealStatusOptions,
                       onChanged: (v) => setDialogState(() => appealStatus = v ?? 'PENDING_APPEAL'),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: groundsController,
                       maxLines: 2,
-                      decoration: const InputDecoration(labelText: 'أسباب وأسانيد التظلم القانونية'),
+                      decoration: InputDecoration(labelText: l10n.logisticsExceptionsLegalGroundsLabel),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: strategyController,
                       maxLines: 2,
-                      decoration: const InputDecoration(labelText: 'خطة التحرك وفض النزاع'),
+                      decoration: InputDecoration(labelText: l10n.logisticsExceptionsStrategyLabel),
                     ),
                     const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         AppButton(
-                          label: 'إلغاء',
+                          label: l10n.cancel,
                           variant: AppButtonVariant.ghost,
                           onPressed: () => Navigator.of(ctx).pop(),
                         ),
                         const SizedBox(width: 8),
                         AppButton(
-                          label: 'حفظ وتحديث التظلم',
+                          label: l10n.logisticsExceptionsConfirmResolutionBtn,
                           variant: AppButtonVariant.primary,
                           onPressed: () async {
                             final cVal = double.tryParse(customsValController.text.trim()) ?? 0.0;
@@ -143,6 +147,7 @@ class ValuationAppealTracker extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final disputeAmt = exception.valuationDisputeAmount ?? 0.0;
 
     return SelectionArea(
@@ -187,10 +192,10 @@ class ValuationAppealTracker extends ConsumerWidget {
                       const Spacer(),
                       AppStatusBadge(
                         label: exception.appealStatus == 'COMMITTEE_HEARING'
-                            ? 'جلسة فض النزاع'
+                            ? l10n.logisticsExceptionsAppealStatusHearing
                             : exception.appealStatus == 'APPEAL_ACCEPTED'
-                                ? 'تم قبول التظلم'
-                                : 'نزاع قيد الإجراء',
+                                ? l10n.logisticsExceptionsAppealStatusAccepted
+                                : l10n.logisticsExceptionsAppealStatusPending,
                         severity: exception.appealStatus == 'APPEAL_ACCEPTED'
                             ? AppSeverity.success
                             : AppSeverity.warning,
@@ -203,17 +208,17 @@ class ValuationAppealTracker extends ConsumerWidget {
                     runSpacing: 4,
                     children: [
                       Text(
-                        'مبلغ النزاع: ${disputeAmt.toStringAsFixed(2)} جنيه',
+                        '${l10n.logisticsExceptionsDisputeAmtLabel}: ${disputeAmt.toStringAsFixed(2)} ${l10n.egpCurrency}',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.crimson),
                       ),
                       if (exception.valuationDeclaredVal != null)
                         Text(
-                          'القيمة المصرح بها: ${exception.valuationDeclaredVal!.toStringAsFixed(2)}',
+                          '${l10n.logisticsExceptionsDeclaredInvoiceValLabel}: ${exception.valuationDeclaredVal!.toStringAsFixed(2)}',
                           style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                         ),
                       if (exception.valuationOriginalCustomsVal != null)
                         Text(
-                          'القيمة المقدرة: ${exception.valuationOriginalCustomsVal!.toStringAsFixed(2)}',
+                          '${l10n.logisticsExceptionsAssessedCustomsValLabel}: ${exception.valuationOriginalCustomsVal!.toStringAsFixed(2)}',
                           style: const TextStyle(fontSize: 12, color: AppTheme.charcoal),
                         ),
                     ],
@@ -221,7 +226,7 @@ class ValuationAppealTracker extends ConsumerWidget {
                   if (exception.resolutionStrategy != null && exception.resolutionStrategy!.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      'خطة الحل: ${exception.resolutionStrategy}',
+                      '${l10n.logisticsExceptionsStrategyLabel}: ${exception.resolutionStrategy}',
                       style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontStyle: FontStyle.italic),
                     ),
                   ],
@@ -230,7 +235,7 @@ class ValuationAppealTracker extends ConsumerWidget {
             ),
             const SizedBox(width: 12),
             AppButton(
-              label: 'متابعة التظلم',
+              label: l10n.logisticsExceptionsAppealTrackerBtn,
               icon: Icons.assignment_turned_in,
               variant: AppButtonVariant.secondary,
               onPressed: () => _showAppealDialog(context, ref),

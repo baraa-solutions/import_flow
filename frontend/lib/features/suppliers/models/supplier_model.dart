@@ -46,12 +46,21 @@ class SupplierModel {
   final DateTime? euipoExpiry;
   final DateTime? globalBrandExpiry;
   final DateTime? iso9001Expiry;
+  final DateTime? isoExpiry;
+  final DateTime? decree43Expiry;
+  final DateTime? whiteListExpiry;
   final int? nafezaTokenDaysToRenew;
   final int? wipoDaysToRenew;
   final int? euipoDaysToRenew;
   final int? globalBrandDaysToRenew;
   final int? iso9001DaysToRenew;
+  final int? isoDaysToRenew;
+  final int? decree43DaysToRenew;
+  final int? whiteListDaysToRenew;
 
+  int? get daysUntilIsoExpiry => isoDaysToRenew ?? isoExpiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilDecree43Expiry => decree43DaysToRenew ?? decree43Expiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilWhiteListExpiry => whiteListDaysToRenew ?? whiteListExpiry?.difference(DateTime.now()).inDays;
   int? get daysUntilNafezaTokenExpiry => nafezaTokenDaysToRenew ?? nafezaTokenExpiry?.difference(DateTime.now()).inDays;
   int? get daysUntilWipoExpiry => wipoDaysToRenew ?? wipoExpiry?.difference(DateTime.now()).inDays;
   int? get daysUntilEuipoExpiry => euipoDaysToRenew ?? euipoExpiry?.difference(DateTime.now()).inDays;
@@ -113,6 +122,12 @@ class SupplierModel {
     this.euipoDaysToRenew,
     this.globalBrandDaysToRenew,
     this.iso9001DaysToRenew,
+    this.isoExpiry,
+    this.decree43Expiry,
+    this.whiteListExpiry,
+    this.isoDaysToRenew,
+    this.decree43DaysToRenew,
+    this.whiteListDaysToRenew,
   });
 
   factory SupplierModel.fromJson(Map<String, dynamic> json) {
@@ -180,6 +195,12 @@ class SupplierModel {
       euipoDaysToRenew: json['euipo_days_to_renew'] as int?,
       globalBrandDaysToRenew: json['global_brand_days_to_renew'] as int?,
       iso9001DaysToRenew: json['iso_9001_days_to_renew'] as int?,
+      isoExpiry: json['iso_expiry'] != null ? DateTime.tryParse(json['iso_expiry'].toString()) : null,
+      decree43Expiry: json['decree_43_expiry'] != null ? DateTime.tryParse(json['decree_43_expiry'].toString()) : null,
+      whiteListExpiry: json['white_list_expiry'] != null ? DateTime.tryParse(json['white_list_expiry'].toString()) : null,
+      isoDaysToRenew: json['iso_days_to_renew'] as int?,
+      decree43DaysToRenew: json['decree_43_days_to_renew'] as int?,
+      whiteListDaysToRenew: json['white_list_days_to_renew'] as int?,
     );
   }
 
@@ -232,6 +253,9 @@ class SupplierModel {
       if (euipoExpiry != null) 'euipo_expiry': euipoExpiry!.toIso8601String().split('T')[0],
       if (globalBrandExpiry != null) 'global_brand_expiry': globalBrandExpiry!.toIso8601String().split('T')[0],
       if (iso9001Expiry != null) 'iso_9001_expiry': iso9001Expiry!.toIso8601String().split('T')[0],
+      if (isoExpiry != null) 'iso_expiry': isoExpiry!.toIso8601String().split('T')[0],
+      if (decree43Expiry != null) 'decree_43_expiry': decree43Expiry!.toIso8601String().split('T')[0],
+      if (whiteListExpiry != null) 'white_list_expiry': whiteListExpiry!.toIso8601String().split('T')[0],
     };
   }
 }

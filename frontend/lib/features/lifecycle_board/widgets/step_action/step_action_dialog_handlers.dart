@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../models/lifecycle_board_model.dart';
 import '../../providers/lifecycle_board_provider.dart';
 
@@ -68,16 +68,22 @@ class StepActionDialogHandlers {
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.orange),
+              AppButton(
+                variant: AppButtonVariant.outline,
+                size: AppButtonSize.small,
+                onPressed: () => Navigator.pop(ctx, false),
+                label: l10n.cancel,
+              ),
+              AppButton(
+                variant: AppButtonVariant.outline,
+                size: AppButtonSize.small,
+                icon: Icons.fast_forward_rounded,
                 onPressed: () {
                   if (formKey.currentState!.validate()) {
                     Navigator.pop(ctx, true);
                   }
                 },
-                icon: const Icon(Icons.fast_forward_rounded, color: Colors.white, size: 18),
-                label: Text(l10n.confirmSkipAndAdvanceBtn, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                label: l10n.confirmSkipAndAdvanceBtn,
               ),
             ],
           ),
@@ -203,16 +209,22 @@ class StepActionDialogHandlers {
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.crimson),
+                AppButton(
+                  variant: AppButtonVariant.outline,
+                  size: AppButtonSize.small,
+                  onPressed: () => Navigator.pop(ctx, false),
+                  label: l10n.cancel,
+                ),
+                AppButton(
+                  variant: AppButtonVariant.danger,
+                  size: AppButtonSize.small,
+                  icon: Icons.pause_circle_filled_rounded,
                   onPressed: () {
                     if (formKey.currentState!.validate()) {
                       Navigator.pop(ctx, true);
                     }
                   },
-                  icon: const Icon(Icons.pause_circle_filled_rounded, color: Colors.white, size: 18),
-                  label: Text(l10n.confirmHoldBtn, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  label: l10n.confirmHoldBtn,
                 ),
               ],
             ),

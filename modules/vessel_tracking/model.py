@@ -113,6 +113,17 @@ class ShipmentVesselTracking(Base):
     notes = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, index=True, nullable=False)
 
+    # 72-Hour Periodic Review SLA & Container Track & Trace
+    last_follow_up_at = Column(DateTime, nullable=True)
+    next_follow_up_due = Column(DateTime, nullable=True)
+    current_location_status = Column(String(120), nullable=True)
+    equipment_handling_facility = Column(String(150), nullable=True)
+    estimated_site_arrival = Column(DateTime, nullable=True)
+    timeline_events = Column(JSON, default=list, nullable=True)
+    latest_move = Column(String(120), nullable=True)
+    iso_type = Column(String(50), nullable=True)
+    carrier_deep_link = Column(String(500), nullable=True)
+
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_by = Column(String(100), default="System", nullable=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)

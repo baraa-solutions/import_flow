@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
@@ -43,7 +44,13 @@ def _container_code(value: Optional[str]) -> Optional[str]:
 class CBMService:
 
     @staticmethod
-    def compute_items_and_totals(items: List[CBMItemCreate], kg_per_cbm: float) -> Tuple[List[dict], dict]:
+    def compute_items_and_totals(
+        items: List[CBMItemCreate],
+        kg_per_cbm: float = DEFAULT_AIR_VOLUMETRIC_KG_PER_CBM,
+        shipment_mode: Optional[str] = None,
+        divisor: Optional[float] = None,
+        freight_type: Optional[str] = None,
+    ) -> Tuple[List[dict], dict]:
         """Line measurements, volumetric / chargeable weight (``kg_per_cbm`` = configurable air factor),
         and the shipping-method / container recommendation as codes."""
         CBMValidator.validate_items(items)
@@ -51,15 +58,49 @@ class CBMService:
         computed_items = []
         total_qty = 0
         sum_cbm = 0.0
-        sum_gross_wt = 0.0
+        sum_gross_wt = Decimal("0")
+        sum_floor_area = 0.0
+        sum_billed_cbm = 0.0
+        all_stackable = True
+
+        mode = (shipment_mode or "").strip().upper()
 
         for item in items:
             qty = item.quantity
             l_m, w_m, h_m = cargo_math.to_metres(item.length, item.width, item.height, item.unit)
-            line_cbm = qty * l_m * w_m * h_m
-            line_gross_wt = qty * item.gross_weight_per_unit_kg
+            line_cbm = round(qty * l_m * w_m * h_m, 4)
+            raw_line_gross_wt = Decimal(str(qty)) * Decimal(str(item.gross_weight_per_unit_kg))
+            line_gross_wt = round(qty * item.gross_weight_per_unit_kg, 2)
+            line_floor_area = cargo_math.floor_area_m2(item.length_cm / 100.0, item.width_cm / 100.0, qty)
+
+            item_stackable = item.is_stackable if item.is_stackable is not None else True
+            if not item_stackable:
+                all_stackable = False
+
+            if mode in ("SEA", "LCL", "FCL", "OCEAN"):
+                line_billed_cbm = cargo_math.lcl_chargeable_cbm(line_cbm, line_floor_area, item_stackable)
+            elif mode in ("ROAD", "TRUCK"):
+                line_billed_cbm = round(max(line_cbm, line_floor_area * cargo_math.ROAD_CLEARANCE_HEIGHT_M) if not item_stackable else line_cbm, 4)
+            elif mode in ("AIR",):
+                line_billed_cbm = round(max(line_cbm, line_floor_area * cargo_math.AIR_LOWER_DECK_CLEARANCE_HEIGHT_M) if not item_stackable else line_cbm, 4)
+            else:
+                line_billed_cbm = round(max(line_cbm, line_floor_area * cargo_math.AIR_LOWER_DECK_CLEARANCE_HEIGHT_M) if not item_stackable else line_cbm, 4)
+
+            line_loss_of_height = max(0.0, round(line_billed_cbm - line_cbm, 4))
+
+            # Volumetric & chargeable weight factoring in is_stackable
+            item_divisor = item.divisor or divisor
+            if item_divisor and item_divisor > 0:
+                line_vol_wt = round((line_billed_cbm * cargo_math.CM3_PER_M3) / item_divisor, 2)
+            else:
+                line_vol_wt = round(cargo_math.volumetric_weight_kg(line_billed_cbm, kg_per_cbm), 2)
+
+            line_chg_wt = round(max(line_gross_wt, line_vol_wt), 2)
+
             sum_cbm += line_cbm
-            sum_gross_wt += line_gross_wt
+            sum_gross_wt += raw_line_gross_wt
+            sum_floor_area += line_floor_area
+            sum_billed_cbm += line_billed_cbm
             total_qty += qty
 
             computed_items.append({
@@ -73,25 +114,46 @@ class CBMService:
                 "width_cm": round(w_m * 100.0, 2),
                 "height_cm": round(h_m * 100.0, 2),
                 "gross_weight_per_unit_kg": item.gross_weight_per_unit_kg,
-                "total_cbm": round(line_cbm, 4),
-                "volumetric_weight_kg": round(cargo_math.volumetric_weight_kg(line_cbm, kg_per_cbm), 2),
-                "total_gross_weight_kg": round(line_gross_wt, 2),
-                "is_stackable": item.is_stackable,
+                "total_cbm": line_cbm,
+                "floor_area_m2": line_floor_area,
+                "billed_cbm": line_billed_cbm,
+                "loss_of_height_cbm": line_loss_of_height,
+                "volumetric_weight_kg": line_vol_wt,
+                "total_gross_weight_kg": line_gross_wt,
+                "chargeable_weight_kg": line_chg_wt,
+                "is_stackable": item_stackable,
+                "freight_type": item.freight_type or freight_type,
+                "divisor": item.divisor or divisor,
             })
 
         total_cbm = round(sum_cbm, 4)
-        total_gross_weight_kg = round(sum_gross_wt, 2)
+        total_billed_cbm = round(sum_billed_cbm, 4)
+        total_floor_area_m2 = round(sum_floor_area, 4)
+        total_loss_of_height = max(0.0, round(total_billed_cbm - total_cbm, 4))
+        total_gross_weight_kg = float(
+            sum_gross_wt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        )
+
+        if divisor and divisor > 0:
+            total_volumetric_weight_kg = round((total_billed_cbm * cargo_math.CM3_PER_M3) / divisor, 2)
+        else:
+            total_volumetric_weight_kg = round(cargo_math.volumetric_weight_kg(total_billed_cbm, kg_per_cbm), 2)
+
+        air_chargeable_weight_kg = round(max(total_gross_weight_kg, total_volumetric_weight_kg), 2)
+
         rec = cargo_math.recommend_container(total_cbm, total_gross_weight_kg)
         hybrid, flat, savings = cargo_math.container_counts_40hc(total_cbm)
 
         summary_totals = {
             "total_qty": total_qty,
             "total_cbm": total_cbm,
+            "total_floor_area_m2": total_floor_area_m2,
+            "total_billed_cbm": total_billed_cbm,
+            "loss_of_height_cbm": total_loss_of_height,
             "total_gross_weight_kg": total_gross_weight_kg,
-            "total_volumetric_weight_kg": round(cargo_math.volumetric_weight_kg(sum_cbm, kg_per_cbm), 2),
-            "air_chargeable_weight_kg": round(
-                cargo_math.chargeable_weight_kg(total_gross_weight_kg, sum_cbm, kg_per_cbm), 2
-            ),
+            "total_volumetric_weight_kg": total_volumetric_weight_kg,
+            "air_chargeable_weight_kg": air_chargeable_weight_kg,
+            "is_stackable": all_stackable,
             "recommended_shipping_method": rec.shipping_method,
             "recommended_container_type": rec.container_type,
             "recommended_container_count": rec.container_count,
@@ -100,6 +162,8 @@ class CBMService:
             "hybrid_savings_count": savings,
             "smart_hybrid_containers_count": hybrid,
             "flat_only_containers_count": flat,
+            "freight_type": freight_type,
+            "divisor": divisor,
         }
         return computed_items, summary_totals
 
@@ -107,7 +171,13 @@ class CBMService:
     def quick_calculate(
         request: CBMQuickCalcRequest, kg_per_cbm: float = DEFAULT_AIR_VOLUMETRIC_KG_PER_CBM
     ) -> CBMQuickCalcResponse:
-        computed_items, summary = CBMService.compute_items_and_totals(request.items, kg_per_cbm)
+        computed_items, summary = CBMService.compute_items_and_totals(
+            request.items,
+            kg_per_cbm=kg_per_cbm,
+            shipment_mode=getattr(request, "shipment_mode", None),
+            divisor=request.divisor,
+            freight_type=request.freight_type,
+        )
         return CBMQuickCalcResponse(**summary, items=computed_items)
 
     @staticmethod
@@ -121,8 +191,15 @@ class CBMService:
         """CBM totals onto the linked PO through the PO service (version bump + audit user, no commit)."""
         from modules.purchase_orders.service import PurchaseOrderService
 
-        PurchaseOrderService(db).apply_measurements(
-            calc.po_id, calc.total_cbm, calc.total_gross_weight_kg, calc.total_qty, user, commit=False
+        PurchaseOrderService(db).sync_cbm_to_po(
+            calc.po_id,
+            calc.total_cbm,
+            calc.total_gross_weight_kg,
+            calc.total_qty,
+            user,
+            total_floor_area_m2=getattr(calc, "total_floor_area_m2", None),
+            total_billed_cbm=getattr(calc, "total_billed_cbm", None),
+            commit=False,
         )
 
     @staticmethod
@@ -138,14 +215,20 @@ class CBMService:
         CBMValidator.validate_fk_references(
             db, project_id=payload.project_id, po_id=payload.po_id, import_file_id=payload.import_file_id
         )
-        computed_items, summary = CBMService.compute_items_and_totals(payload.items, air_volumetric_kg_per_cbm(db))
+        computed_items, summary = CBMService.compute_items_and_totals(
+            payload.items,
+            air_volumetric_kg_per_cbm(db),
+            shipment_mode=payload.shipment_mode,
+            divisor=payload.divisor,
+            freight_type=payload.freight_type,
+        )
         calc_data = {
             "title": payload.title,
             "import_file_id": payload.import_file_id,
             "project_id": payload.project_id,
             "po_id": payload.po_id,
             "notes": payload.notes,
-            "is_stackable": payload.is_stackable if payload.is_stackable is not None else True,
+            "is_stackable": payload.is_stackable if payload.is_stackable is not None else summary["is_stackable"],
             "shipment_mode": payload.shipment_mode,
             "created_by": user,
             "updated_by": user,
@@ -222,7 +305,16 @@ class CBMService:
         calc_data["updated_by"] = user
         computed_items = None
         if payload.items is not None:
-            computed_items, summary = CBMService.compute_items_and_totals(payload.items, air_volumetric_kg_per_cbm(db))
+            ship_mode = payload.shipment_mode if payload.shipment_mode is not None else calc.shipment_mode
+            div = payload.divisor if payload.divisor is not None else getattr(calc, "divisor", None)
+            f_type = payload.freight_type if payload.freight_type is not None else getattr(calc, "freight_type", None)
+            computed_items, summary = CBMService.compute_items_and_totals(
+                payload.items,
+                air_volumetric_kg_per_cbm(db),
+                shipment_mode=ship_mode,
+                divisor=div,
+                freight_type=f_type,
+            )
             calc_data.update(summary)
 
         updated_calc = CBMRepository.update(db, calc, calc_data, computed_items)
@@ -366,4 +458,32 @@ class CBMService:
         # Legacy rows hold bilingual labels: answer codes.
         resp.recommended_shipping_method = _method_code(calc.recommended_shipping_method)
         resp.recommended_container_type = _container_code(calc.recommended_container_type)
+
+        tot_floor = 0.0
+        tot_billed = 0.0
+        mode = (calc.shipment_mode or "").upper().strip()
+        for item in resp.items:
+            if item.floor_area_m2 is None:
+                item.floor_area_m2 = cargo_math.floor_area_m2(item.length_cm / 100.0, item.width_cm / 100.0, item.quantity)
+            if item.billed_cbm is None:
+                if item.is_stackable:
+                    item.billed_cbm = item.total_cbm
+                elif mode in ("SEA", "LCL", "FCL", "OCEAN"):
+                    item.billed_cbm = cargo_math.lcl_chargeable_cbm(item.total_cbm, item.floor_area_m2, False)
+                elif mode in ("ROAD", "TRUCK"):
+                    item.billed_cbm = round(max(item.total_cbm, item.floor_area_m2 * cargo_math.ROAD_CLEARANCE_HEIGHT_M), 4)
+                else:
+                    item.billed_cbm = round(max(item.total_cbm, item.floor_area_m2 * cargo_math.AIR_LOWER_DECK_CLEARANCE_HEIGHT_M), 4)
+            if item.loss_of_height_cbm is None:
+                item.loss_of_height_cbm = max(0.0, round(item.billed_cbm - item.total_cbm, 4))
+            tot_floor += item.floor_area_m2
+            tot_billed += item.billed_cbm
+
+        if resp.total_floor_area_m2 is None:
+            resp.total_floor_area_m2 = round(tot_floor, 4)
+        if resp.total_billed_cbm is None:
+            resp.total_billed_cbm = round(tot_billed, 4)
+        if resp.loss_of_height_cbm is None:
+            resp.loss_of_height_cbm = max(0.0, round(tot_billed - resp.total_cbm, 4))
+
         return resp

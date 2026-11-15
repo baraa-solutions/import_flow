@@ -79,6 +79,9 @@ class CustomsTariff(Base):
     effective_to = Column(Date, nullable=True, default=None)
     """تاريخ انتهاء سريان التعريفة. NULL يعني ساري حتى الآن."""
 
+    decree_reference = Column(String(150), nullable=True)
+    """القرار الوزاري أو المرجعي المنظم للتعريفة (e.g. القرار الجمهوري رقم 218 لسنة 2022)"""
+
     # ==================================================
     # Manual Verification & Audit Trail (Addendum 3)
     # ==================================================

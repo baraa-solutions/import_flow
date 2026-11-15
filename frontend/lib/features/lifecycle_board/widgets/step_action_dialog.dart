@@ -290,18 +290,17 @@ class _StepActionDialogState extends ConsumerState<StepActionDialog> {
                       runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        TextButton.icon(
+                        AppButton(
+                          variant: AppButtonVariant.outline,
+                          size: AppButtonSize.small,
                           onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.cancel_outlined, size: 16),
-                          label: Text(l10n.close),
+                          icon: Icons.cancel_outlined,
+                          label: l10n.close,
                         ),
                         // Skip Step Button
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.orange,
-                            side: const BorderSide(color: AppTheme.orange),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          ),
+                        AppButton(
+                          variant: AppButtonVariant.outline,
+                          size: AppButtonSize.small,
                           onPressed: _isSaving
                               ? null
                               : () => StepActionDialogHandlers.handleSkipStep(
@@ -311,16 +310,13 @@ class _StepActionDialogState extends ConsumerState<StepActionDialog> {
                                     selectedNextSteps: _selectedNextSteps,
                                     setSaving: (val) => setState(() => _isSaving = val),
                                   ),
-                          icon: const Icon(Icons.fast_forward_rounded, size: 16),
-                          label: Text(l10n.skipStepBtn, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          icon: Icons.fast_forward_rounded,
+                          label: l10n.skipStepBtn,
                         ),
                         // Hold / Resume Button
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: isOnHold ? AppTheme.emerald : AppTheme.crimson,
-                            side: BorderSide(color: isOnHold ? AppTheme.emerald : AppTheme.crimson),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          ),
+                        AppButton(
+                          variant: isOnHold ? AppButtonVariant.success : AppButtonVariant.danger,
+                          size: AppButtonSize.small,
                           onPressed: _isSaving
                               ? null
                               : () => StepActionDialogHandlers.handleHoldOrResume(
@@ -329,25 +325,18 @@ class _StepActionDialogState extends ConsumerState<StepActionDialog> {
                                     shipment: widget.shipment,
                                     setSaving: (val) => setState(() => _isSaving = val),
                                   ),
-                          icon: Icon(isOnHold ? Icons.play_arrow_rounded : Icons.pause_circle_outline_rounded, size: 16),
-                          label: Text(isOnHold ? l10n.resumeShipmentBtn : l10n.holdShipmentBtn, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          icon: isOnHold ? Icons.play_arrow_rounded : Icons.pause_circle_outline_rounded,
+                          label: isOnHold ? l10n.resumeShipmentBtn : l10n.holdShipmentBtn,
                         ),
                       ],
                     ),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.emerald,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                      ),
+                    AppButton(
+                      variant: AppButtonVariant.primary,
+                      size: AppButtonSize.medium,
+                      isLoading: _isSaving,
                       onPressed: _isSaving ? null : _handleSaveAndAdvance,
-                      icon: _isSaving
-                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.check_circle_outline, size: 18, color: Colors.white),
-                      label: Text(
-                        _isSaving ? l10n.savingAndAdvancing : l10n.completeAndAdvanceBtn,
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 13),
-                      ),
+                      icon: Icons.check_circle_outline,
+                      label: _isSaving ? l10n.savingAndAdvancing : l10n.completeAndAdvanceBtn,
                     ),
                   ],
                 ),

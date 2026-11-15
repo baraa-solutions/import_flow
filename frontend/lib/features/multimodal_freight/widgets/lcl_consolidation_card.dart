@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../multimodal_freight_provider.dart';
@@ -80,6 +81,8 @@ class _LclConsolidationCardState extends State<LclConsolidationCard> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -94,13 +97,13 @@ class _LclConsolidationCardState extends State<LclConsolidationCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.inventory_2_outlined, color: AppTheme.cobalt, size: 24),
-                  SizedBox(width: 8),
+                  const Icon(Icons.inventory_2_outlined, color: AppTheme.cobalt, size: 24),
+                  const SizedBox(width: 8),
                   Text(
-                    'شحن الحاويات المشترك (LCL) ورسوم محطة الفرز',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.charcoal),
+                    l10n.multimodalLclTitle,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.charcoal),
                   ),
                 ],
               ),
@@ -111,10 +114,10 @@ class _LclConsolidationCardState extends State<LclConsolidationCard> {
                     child: TextFormField(
                       controller: _cbmController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'حجم الشحنة (CBM) بالمتر المكعب'),
+                      decoration: InputDecoration(labelText: l10n.multimodalLclCbmLabel),
                       validator: (v) {
                         final val = double.tryParse(v ?? '');
-                        if (val == null || val <= 0) return 'قيمة CBM مطلوبة وأكبر من صفر';
+                        if (val == null || val <= 0) return l10n.multimodalLclCbmValidation;
                         return null;
                       },
                     ),
@@ -124,10 +127,10 @@ class _LclConsolidationCardState extends State<LclConsolidationCard> {
                     child: TextFormField(
                       controller: _rateController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'سعر النولون لكل متر مكعب'),
+                      decoration: InputDecoration(labelText: l10n.multimodalLclRateLabel),
                       validator: (v) {
                         final val = double.tryParse(v ?? '');
-                        if (val == null || val < 0) return 'سعر غير صالح';
+                        if (val == null || val < 0) return l10n.multimodalLclRateValidation;
                         return null;
                       },
                     ),
@@ -137,7 +140,7 @@ class _LclConsolidationCardState extends State<LclConsolidationCard> {
                     child: TextFormField(
                       controller: _cfsController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'رسوم تفريغ محطة الحاويات (CFS)'),
+                      decoration: InputDecoration(labelText: l10n.multimodalLclCfsFeeLabel),
                     ),
                   ),
                 ],
@@ -155,12 +158,12 @@ class _LclConsolidationCardState extends State<LclConsolidationCard> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'إجمالي نولون الشحن المشترك المقدر:',
-                      style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.charcoal),
+                    Text(
+                      l10n.multimodalLclEstimatedTotal,
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.charcoal),
                     ),
                     Text(
-                      '${_calculatedSubtotal.toStringAsFixed(2)} دولار',
+                      '${_calculatedSubtotal.toStringAsFixed(2)} ${l10n.usdCurrency}',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -175,7 +178,7 @@ class _LclConsolidationCardState extends State<LclConsolidationCard> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   AppButton(
-                    label: 'حفظ بيانات الشحن المشترك',
+                    label: l10n.multimodalLclSaveBtn,
                     icon: Icons.check,
                     variant: AppButtonVariant.primary,
                     onPressed: _handleSubmit,

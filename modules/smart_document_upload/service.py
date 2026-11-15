@@ -130,6 +130,72 @@ def extract_raw_text_and_boxes(filename: str, content_bytes: bytes) -> Tuple[str
         return _fallback_text_extraction(filename, content_bytes), {}
 
 
+def _ocr_image_object(img) -> str:
+    """Preprocess PIL image and run pytesseract if available."""
+    try:
+        from PIL import ImageOps, ImageEnhance
+        if img.mode != 'L':
+            img = ImageOps.grayscale(img)
+        img = ImageOps.autocontrast(img)
+        enhancer = ImageEnhance.Sharpness(img)
+        img = enhancer.enhance(1.5)
+
+        import pytesseract
+        try:
+            return pytesseract.image_to_string(img, lang='ara+eng')
+        except Exception:
+            try:
+                return pytesseract.image_to_string(img, lang='eng')
+            except Exception:
+                return pytesseract.image_to_string(img)
+    except Exception as exc:
+        logger.debug(f'Image object OCR processing skipped or unavailable: {exc}')
+        return ''
+
+
+def _ocr_pdf_or_image(filename: str, content_bytes: bytes) -> str:
+    """
+    Enhanced OCR pipeline for images and scanned PDFs.
+    1. For PDFs: render pages to pixmaps via PyMuPDF (fitz) and process images.
+    2. For Images: preprocess via PIL (grayscale, autocontrast, resize) and attempt OCR.
+    """
+    lower = filename.lower()
+    text_chunks = []
+
+    if lower.endswith('.pdf'):
+        try:
+            import fitz
+            from PIL import Image
+            doc = fitz.open(stream=content_bytes, filetype='pdf')
+            for page_idx, page in enumerate(doc):
+                ptxt = page.get_text('text', sort=True) or ''
+                if ptxt.strip():
+                    text_chunks.append(ptxt.strip())
+                    continue
+                try:
+                    pix = page.get_pixmap(dpi=200)
+                    img = Image.open(io.BytesIO(pix.tobytes('png')))
+                    txt = _ocr_image_object(img)
+                    if txt.strip():
+                        text_chunks.append(txt.strip())
+                except Exception as pix_err:
+                    logger.debug(f'Pixmap OCR failed for page {page_idx}: {pix_err}')
+            if text_chunks:
+                return '\n\n'.join(text_chunks)
+        except Exception as e:
+            logger.debug(f'PDF OCR failed: {e}')
+
+    elif lower.endswith(('.png', '.jpg', '.jpeg', '.tiff', '.bmp', '.webp')):
+        try:
+            from PIL import Image
+            img = Image.open(io.BytesIO(content_bytes))
+            return _ocr_image_object(img)
+        except Exception as e:
+            logger.debug(f'Image OCR failed: {e}')
+
+    return ''
+
+
 def _fallback_text_extraction(filename: str, content_bytes: bytes) -> str:
     """Minimal text extraction fallback."""
     lower = filename.lower()
@@ -152,13 +218,9 @@ def _fallback_text_extraction(filename: str, content_bytes: bytes) -> str:
             pdf_text = "\n".join(p.extract_text() or "" for p in reader.pages)
             if pdf_text and len(pdf_text.strip()) >= 20:
                 return pdf_text
-            try:
-                from modules.import_documentation.service import _ocr_pdf_or_image
-                ocr_text = _ocr_pdf_or_image(filename, content_bytes)
-                if ocr_text and len(ocr_text.strip()) > len(pdf_text.strip()):
-                    return ocr_text
-            except Exception:
-                pass
+            ocr_text = _ocr_pdf_or_image(filename, content_bytes)
+            if ocr_text and len(ocr_text.strip()) > len(pdf_text.strip()):
+                return ocr_text
             return pdf_text
         elif lower.endswith((".docx", ".doc")):
             import docx
@@ -182,11 +244,7 @@ def _fallback_text_extraction(filename: str, content_bytes: bytes) -> str:
                         parts.append(" | ".join(row_vals))
             return "\n".join(parts)
         elif lower.endswith((".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp")):
-            try:
-                from modules.import_documentation.service import _ocr_pdf_or_image
-                return _ocr_pdf_or_image(filename, content_bytes)
-            except Exception:
-                return ""
+            return _ocr_pdf_or_image(filename, content_bytes)
         else:
             return content_bytes.decode("utf-8", errors="ignore")
     except Exception:

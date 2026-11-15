@@ -527,7 +527,7 @@ def _resolve_and_validate_file(
             import_file_code=code_label,
         )
 
-    if file_rec.status in ("Closed", "Archived", "On Hold"):
+    if file_rec.status in ("Closed", "Closed With Pending Items", "Archived", "On Hold"):
         raise CodedHTTPException(
             status_code=status.HTTP_409_CONFLICT,
             code="LC_FILE_NOT_ACTIVE",
@@ -657,11 +657,17 @@ def _sync_import_file_and_tasks_on_advance(
 
     if activated_step_codes:
         first_next = activated_step_codes[0]
+        skipped = set(file_rec.skipped_stages or [])
+        while first_next and first_next in skipped:
+            _, first_next = get_step_neighbors(first_next)
+
+        applicable_canonical = [s for s in ORDERED_STEP_CODES if s not in skipped]
+        total_applicable = max(1, len(applicable_canonical))
         phase_id = STEP_TO_PHASE_MAP.get(first_next, 1)
 
-        if first_next in ORDERED_STEP_CODES:
-            step_idx = ORDERED_STEP_CODES.index(first_next) + 1
-            calc_progress = round((step_idx / len(ORDERED_STEP_CODES)) * 100.0, 1)
+        if first_next in applicable_canonical:
+            step_idx = applicable_canonical.index(first_next) + 1
+            calc_progress = min(100.0, round((step_idx / total_applicable) * 100.0, 1))
         else:
             calc_progress = float(file_rec.progress_percent or 0.0)
 
@@ -809,19 +815,25 @@ def initialize_file_lifecycle_service(db: Session, import_file_code: str, starti
             completion_type="bypassed",
         )
 
-    # Pre-mark postal exempt stages as Skipped if file has EXEMPT_POSTAL
+    # Pre-mark modality skipped stages and postal exempt stages as Skipped in lifecycle board
     file_rec = db.query(ImportFile).filter(ImportFile.import_file_code == import_file_code).first()
-    if file_rec and getattr(file_rec, "acid_requirement", None) == "EXEMPT_POSTAL":
-        for exempt_step in ["STEP_05", "STEP_10", "STEP_12"]:
-            repo.save_or_update_activity(
-                db,
-                import_file_code=import_file_code,
-                step_code=exempt_step,
-                status="Skipped",
-                completed_at=now_str,
-                notes="Postal exemption under Customs Law 207/2020: Bypassed cleanly",
-                completion_type="skipped",
-            )
+    if file_rec:
+        skipped_list = list(file_rec.skipped_stages or [])
+        if getattr(file_rec, "acid_requirement", None) == "EXEMPT_POSTAL":
+            for exempt_step in ["STEP_05", "STEP_10", "STEP_12"]:
+                if exempt_step not in skipped_list:
+                    skipped_list.append(exempt_step)
+        for sk_step in skipped_list:
+            if sk_step in ORDERED_STEP_CODES:
+                repo.save_or_update_activity(
+                    db,
+                    import_file_code=import_file_code,
+                    step_code=sk_step,
+                    status="Skipped",
+                    completed_at=now_str,
+                    notes=f"Modality lifecycle rules: {sk_step} bypassed cleanly under Egyptian Customs regulations",
+                    completion_type="skipped",
+                )
 
     # Activate starting step
     start_msg = msg("LC_STARTING_POINT_SET", step_code=normalized_starting_step)
@@ -949,16 +961,24 @@ def advance_lifecycle_step_service(
         validate_acid_stage_gate(file_rec, completed_step_code)
 
     # 3. Resolve target step(s)
+    skipped = set(getattr(file_rec, "skipped_stages", None) or [])
     if target_step_codes is None:
         if completed_step_code == "STEP_21":
             target_step_codes = []
         else:
             _, natural_next = get_step_neighbors(completed_step_code)
-            skipped = set(getattr(file_rec, "skipped_stages", None) or [])
             while natural_next and natural_next in skipped:
                 _, natural_next = get_step_neighbors(natural_next)
             target_step_codes = [natural_next] if natural_next else []
     else:
+        unskipped_targets = []
+        for t_code in target_step_codes:
+            curr_target = t_code
+            while curr_target and curr_target in skipped:
+                _, curr_target = get_step_neighbors(curr_target)
+            if curr_target and curr_target not in unskipped_targets:
+                unskipped_targets.append(curr_target)
+        target_step_codes = unskipped_targets
         validators.validate_multi_step_codes(target_step_codes)
 
     # Gatekeeper check (Checklist Enforcement)
@@ -1086,7 +1106,12 @@ def advance_lifecycle_step_service(
             default_next = msg("NA_FILE_CLOSED")
             file_rec.progress_percent = 100.0
         else:
-            default_next = msg("NA_FOLLOW_UP_STEP", step_code=first_target)
+            while first_target and first_target in skipped:
+                _, first_target = get_step_neighbors(first_target)
+            if not first_target or first_target == "STEP_21":
+                default_next = msg("NA_FILE_CLOSED")
+            else:
+                default_next = msg("NA_FOLLOW_UP_STEP", step_code=first_target)
             file_rec.progress_percent = max(float(file_rec.progress_percent or 0.0), calc_progress)
         _apply_file_tracking(
             file_rec,

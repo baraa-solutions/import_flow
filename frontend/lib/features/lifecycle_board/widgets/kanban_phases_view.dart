@@ -12,9 +12,9 @@ import '../providers/live_polling_provider.dart';
 import 'kanban_shipments_table.dart';
 import 'kanban_table_top_bar.dart';
 import 'lifecycle_board_helpers.dart';
-import 'lifecycle_phase_card.dart';
+import 'lifecycle_compact_matrix.dart';
 
-/// 6-Phase Kanban Board view of the Lifecycle Board.
+/// 9-Phase Kanban Board view of the Lifecycle Board.
 class KanbanPhasesView extends ConsumerStatefulWidget {
   final VoidCallback onRefresh;
 
@@ -62,10 +62,11 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
-              ElevatedButton.icon(
+              AppButton(
                 onPressed: widget.onRefresh,
-                icon: const Icon(Icons.refresh),
-                label: Text(l10n.retry),
+                icon: Icons.refresh,
+                label: l10n.retry,
+                variant: AppButtonVariant.primary,
               ),
             ],
           ),
@@ -111,102 +112,38 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
 
           return Column(
             children: [
-              // UPPER 1/3: Compact 6 Phase Overview Cards
+              // UPPER 1/3: 7-Column Capped 3-Step Symmetrical Lifecycle Matrix
               Container(
-                color: isDark ? AppTheme.darkCardBackground : Colors.white,
+                color: isDark ? AppTheme.darkCardBackground : AppTheme.white,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SingleChildScrollView(
-                      controller: _topPhasesScrollController,
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          ...boardData.phases.map(
-                            (phase) => LifecyclePhaseCard(
-                              phase: phase,
-                              width: 195,
-                              isPhaseSelected: _selectedPhaseId == phase.phaseId && _selectedStepCode == null,
-                              selectedStepCode: _selectedPhaseId == phase.phaseId ? _selectedStepCode : null,
-                              onSelectPhase: (phaseId) {
-                                setState(() {
-                                  _selectedPhaseId = phaseId;
-                                  _selectedStepCode = null;
-                                });
-                              },
-                              onSelectStep: (phaseId, stepCode) {
-                                setState(() {
-                                  _selectedPhaseId = phaseId;
-                                  _selectedStepCode = stepCode;
-                                });
-                              },
-                            ),
-                          ),
-                          // "All Shipments" Reset Card
-                          Container(
-                            width: 130,
-                            margin: const EdgeInsetsDirectional.only(end: 8),
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                                side: BorderSide(
-                                  color: (_selectedPhaseId == null && _selectedStepCode == null)
-                                      ? AppTheme.cobalt
-                                      : (isDark ? AppTheme.darkBorder : Colors.grey.shade300),
-                                  width: (_selectedPhaseId == null && _selectedStepCode == null) ? 2 : 1,
-                                ),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                backgroundColor: (_selectedPhaseId == null && _selectedStepCode == null)
-                                    ? AppTheme.cobalt.withValues(alpha: 0.08)
-                                    : (isDark ? AppTheme.darkSurface : Colors.white),
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _selectedPhaseId = null;
-                                  _selectedStepCode = null;
-                                });
-                              },
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.all_inclusive,
-                                    size: 20,
-                                    color: (_selectedPhaseId == null && _selectedStepCode == null)
-                                        ? AppTheme.cobalt
-                                        : Colors.grey,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    l10n.allShipmentsAllPhases,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: (_selectedPhaseId == null && _selectedStepCode == null)
-                                          ? AppTheme.cobalt
-                                          : (isDark ? AppTheme.darkTextPrimary : Colors.black87),
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  AppStatusBadge(
-                                    label: '${boardData.totalActiveFiles}',
-                                    severity: AppSeverity.info,
-                                    size: AppStatusBadgeSize.small,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                child: LifecycleCompactMatrix(
+                  phases: boardData.phases,
+                  totalActiveFiles: boardData.totalActiveFiles,
+                  selectedPhaseId: _selectedPhaseId,
+                  selectedStepCode: _selectedStepCode,
+                  scrollController: _topPhasesScrollController,
+                  onSelectPhase: (phaseId) {
+                    setState(() {
+                      _selectedPhaseId = phaseId;
+                      _selectedStepCode = null;
+                    });
+                  },
+                  onSelectStep: (phaseId, stepCode) {
+                    setState(() {
+                      _selectedPhaseId = phaseId;
+                      _selectedStepCode = stepCode;
+                    });
+                  },
+                  onSelectAll: () {
+                    setState(() {
+                      _selectedPhaseId = null;
+                      _selectedStepCode = null;
+                    });
+                  },
                 ),
               ),
 
-              const Divider(height: 1, color: Colors.black12),
+              Divider(height: 1, color: AppTheme.border.withValues(alpha: 0.5)),
 
               // LOWER 2/3: Shipment Stage Execution Table
               Expanded(
@@ -248,16 +185,16 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.folder_open_outlined, size: 44, color: Colors.grey.shade300),
+            const Icon(Icons.folder_open_outlined, size: 44, color: AppTheme.border),
             const SizedBox(height: 8),
             Text(
               l10n.noShipmentsInStage,
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.grey.shade600),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
             ),
             const SizedBox(height: 3),
             Text(
               l10n.noShipmentsInStageDesc,
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+              style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
             ),
           ],
         ),

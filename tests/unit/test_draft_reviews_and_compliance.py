@@ -512,6 +512,7 @@ class TestDraftReviewsAndCompliance(unittest.TestCase):
             project_id=self.project.project_id,
             incoterm_id=self.incoterm.incoterm_id,
             currency_id=self.currency.currency_id,
+            exchange_rate=48.5,
             packing_list_items=[
                 PackingListItemCreate(
                     hs_code="8471.30.00",

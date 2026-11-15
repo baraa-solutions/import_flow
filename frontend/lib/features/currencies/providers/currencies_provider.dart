@@ -194,3 +194,73 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
     }
   }
 }
+
+class CbeSyncResult {
+  final String status;
+  final String source;
+  final String rateBasis;
+  final String effectiveDate;
+  final int syncedCount;
+  final List<String> skippedCodes;
+  final String message;
+
+  const CbeSyncResult({
+    required this.status,
+    required this.source,
+    required this.rateBasis,
+    required this.effectiveDate,
+    required this.syncedCount,
+    required this.skippedCodes,
+    required this.message,
+  });
+
+  factory CbeSyncResult.fromJson(Map<String, dynamic> json) {
+    return CbeSyncResult(
+      status: json['status']?.toString() ?? 'SUCCESS',
+      source: json['source']?.toString() ?? 'CBE_LIVE',
+      rateBasis: json['rate_basis']?.toString() ?? 'SELL',
+      effectiveDate: json['effective_date']?.toString() ?? '',
+      syncedCount: (json['synced_count'] as num?)?.toInt() ?? 0,
+      skippedCodes: (json['skipped_codes'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      message: json['message']?.toString() ?? '',
+    );
+  }
+}
+
+final cbeRateSyncServiceProvider = Provider<CbeRateSyncService>((ref) {
+  return CbeRateSyncService(ref);
+});
+
+class CbeRateSyncService {
+  final Ref _ref;
+
+  CbeRateSyncService(this._ref);
+
+  Future<CbeSyncResult> syncFromCbe({bool createMissing = false}) async {
+    final dio = _ref.read(dioProvider);
+    final response = await dio.post(
+      '${ApiConstants.baseUrl}/currencies/sync-cbe',
+      queryParameters: {'create_missing': createMissing},
+    );
+    await _ref.read(currenciesProvider.notifier).fetchCurrencies();
+    return CbeSyncResult.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<CbeSyncResult> importCbeExcel({
+    required List<int> bytes,
+    required String filename,
+    bool createMissing = false,
+  }) async {
+    final dio = _ref.read(dioProvider);
+    final formData = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
+    });
+    final response = await dio.post(
+      '${ApiConstants.baseUrl}/currencies/import-cbe-excel',
+      queryParameters: {'create_missing': createMissing},
+      data: formData,
+    );
+    await _ref.read(currenciesProvider.notifier).fetchCurrencies();
+    return CbeSyncResult.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+}

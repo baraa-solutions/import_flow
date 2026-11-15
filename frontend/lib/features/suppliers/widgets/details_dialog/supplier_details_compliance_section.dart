@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../models/supplier_model.dart';
 
 class SupplierDetailsComplianceSection extends StatelessWidget {
@@ -30,27 +30,41 @@ class SupplierDetailsComplianceSection extends StatelessWidget {
     );
   }
 
-  Widget _buildComplianceTag(String label, bool isCompliant, IconData icon) {
+  Widget _buildComplianceTag(
+    String label,
+    bool isCompliant,
+    IconData icon, {
+    DateTime? expiryDate,
+    int? daysToRenew,
+  }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: (isCompliant ? AppTheme.emerald : Colors.grey).withValues(alpha: 0.12),
+        color: (isCompliant ? AppTheme.emerald : AppTheme.textSecondary).withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: (isCompliant ? AppTheme.emerald : Colors.grey).withValues(alpha: 0.4)),
+        border: Border.all(color: (isCompliant ? AppTheme.emerald : AppTheme.textSecondary).withValues(alpha: 0.4)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: isCompliant ? AppTheme.emerald : Colors.grey),
+          Icon(icon, size: 13, color: isCompliant ? AppTheme.emerald : AppTheme.textSecondary),
           const SizedBox(width: 4),
           Text(
             label,
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.bold,
-              color: isCompliant ? AppTheme.emerald : Colors.grey.shade600,
+              color: isCompliant ? AppTheme.emerald : AppTheme.textSecondary,
             ),
           ),
+          if (isCompliant && expiryDate != null) ...[
+            const SizedBox(width: 6),
+            CertificateExpiryBadge(
+              expiryDate: expiryDate,
+              daysToRenew: daysToRenew,
+              compact: true,
+            ),
+          ],
         ],
       ),
     );
@@ -67,13 +81,13 @@ class SupplierDetailsComplianceSection extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: highlightColor ?? Colors.blueGrey),
+        Icon(icon, size: 18, color: highlightColor ?? AppTheme.charcoal),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
               const SizedBox(height: 2),
               Row(
                 children: [
@@ -90,7 +104,7 @@ class SupplierDetailsComplianceSection extends StatelessWidget {
                   if (value != '-' && value != l10n.notRegisteredCargoX)
                     InkWell(
                       onTap: () => CopyHelper.copy(context, value),
-                      child: const Icon(Icons.copy, size: 13, color: Colors.grey),
+                      child: const Icon(Icons.copy, size: 13, color: AppTheme.textSecondary),
                     ),
                 ],
               ),
@@ -108,13 +122,13 @@ class SupplierDetailsComplianceSection extends StatelessWidget {
   }) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: Colors.blueGrey),
+        Icon(icon, size: 18, color: AppTheme.charcoal),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
               const SizedBox(height: 2),
               SelectableText(
                 value,
@@ -137,11 +151,11 @@ class SupplierDetailsComplianceSection extends StatelessWidget {
         _buildSectionHeader(Icons.hub_outlined, l10n.nafezaCargoXComplianceHeader),
         const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsetsDirectional.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: AppTheme.cloudWhite,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey.shade200),
+            border: Border.all(color: AppTheme.border),
           ),
           child: Column(
             children: [
@@ -194,9 +208,27 @@ class SupplierDetailsComplianceSection extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   Text(l10n.complianceCertificatesLabel, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.charcoal)),
-                  _buildComplianceTag(l10n.isoCertifiedTag, supplier.hasIso, Icons.verified_outlined),
-                  _buildComplianceTag(l10n.decree43Tag, supplier.registeredDecree43, Icons.policy_outlined),
-                  _buildComplianceTag(l10n.whiteListTag, supplier.whiteListRegistered, Icons.shield_outlined),
+                  _buildComplianceTag(
+                    l10n.isoCertifiedTag,
+                    supplier.hasIso,
+                    Icons.verified_outlined,
+                    expiryDate: supplier.isoExpiry,
+                    daysToRenew: supplier.daysUntilIsoExpiry,
+                  ),
+                  _buildComplianceTag(
+                    l10n.decree43Tag,
+                    supplier.registeredDecree43,
+                    Icons.policy_outlined,
+                    expiryDate: supplier.decree43Expiry,
+                    daysToRenew: supplier.daysUntilDecree43Expiry,
+                  ),
+                  _buildComplianceTag(
+                    l10n.whiteListTag,
+                    supplier.whiteListRegistered,
+                    Icons.shield_outlined,
+                    expiryDate: supplier.whiteListExpiry,
+                    daysToRenew: supplier.daysUntilWhiteListExpiry,
+                  ),
                 ],
               ),
             ],

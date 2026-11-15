@@ -224,6 +224,7 @@ class ImportFileModel {
   final int? parentImportFileId;
   final String? parentFileCode;
   final bool isPartialShipment;
+  final bool isUninsured;
   final String createdAt;
   final String updatedAt;
 
@@ -392,6 +393,7 @@ class ImportFileModel {
     this.parentImportFileId,
     this.parentFileCode,
     this.isPartialShipment = false,
+    this.isUninsured = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -578,6 +580,7 @@ class ImportFileModel {
       parentImportFileId: json['parent_import_file_id'] as int?,
       parentFileCode: json['parent_file_code'] as String?,
       isPartialShipment: json['is_partial_shipment'] as bool? ?? false,
+      isUninsured: json['is_uninsured'] as bool? ?? false,
       createdAt: json['created_at'] ?? '',
       updatedAt: json['updated_at'] ?? '',
     );
@@ -592,6 +595,7 @@ class ImportFileModel {
       if (parentImportFileId != null) 'parent_import_file_id': parentImportFileId,
       if (parentFileCode != null) 'parent_file_code': parentFileCode,
       'is_partial_shipment': isPartialShipment,
+      'is_uninsured': isUninsured,
       if (hsCode != null) 'hs_code': hsCode,
       if (productCategory != null) 'product_category': productCategory,
       'custom_file_number': customFileNumber,

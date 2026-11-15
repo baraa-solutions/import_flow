@@ -258,24 +258,19 @@ class _StepConfigEditDialogState extends ConsumerState<StepConfigEditDialog> {
           ),
         ),
         actions: [
-          TextButton(
+          AppButton(
+            variant: AppButtonVariant.outline,
+            size: AppButtonSize.small,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.stepConfigCancelBtn),
+            label: l.stepConfigCancelBtn,
           ),
-          ElevatedButton.icon(
+          AppButton(
+            variant: AppButtonVariant.primary,
+            size: AppButtonSize.small,
+            isLoading: state.isSaving,
+            icon: Icons.check_rounded,
             onPressed: state.isSaving ? null : _handleSave,
-            icon: state.isSaving
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: AppLoadingState.inline(),
-                  )
-                : const Icon(Icons.check_rounded, size: 18),
-            label: Text(l.stepConfigSaveBtn),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.flatCobalt,
-              foregroundColor: Colors.white,
-            ),
+            label: l.stepConfigSaveBtn,
           ),
         ],
       ),

@@ -198,6 +198,39 @@ class ImportCompany(Base):
         nullable=True
     )
 
+    has_iso = Column(
+        Boolean,
+        default=False,
+        nullable=False
+    )
+
+    iso_expiry = Column(
+        Date,
+        nullable=True
+    )
+
+    registered_decree_43 = Column(
+        Boolean,
+        default=False,
+        nullable=False
+    )
+
+    decree_43_expiry = Column(
+        Date,
+        nullable=True
+    )
+
+    white_list_registered = Column(
+        Boolean,
+        default=False,
+        nullable=False
+    )
+
+    white_list_expiry = Column(
+        Date,
+        nullable=True
+    )
+
     # ==================================================
     # System Fields
     # ==================================================

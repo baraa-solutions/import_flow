@@ -24,15 +24,21 @@ def db_session():
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     db = TestingSessionLocal()
 
-    # Seed active currency
-    from modules.currencies.model import Currency
-    usd = Currency(
-        currency_code="USD",
-        currency_name="US Dollar",
-        currency_symbol="$",
-        is_active=True,
-    )
-    db.add(usd)
+    # Seed currencies (get-or-create without hardcoded primary keys)
+    from decimal import Decimal
+    from modules.currencies.model import Currency, ExchangeRate
+
+    def _get_or_create_currency(code: str, name: str, symbol: str) -> Currency:
+        existing = db.query(Currency).filter_by(currency_code=code).first()
+        if existing:
+            return existing
+        cur = Currency(currency_code=code, currency_name=name, currency_symbol=symbol, is_active=True)
+        db.add(cur)
+        db.flush()
+        return cur
+
+    _get_or_create_currency("EGP", "Egyptian Pound", "EGP")
+    usd = _get_or_create_currency("USD", "US Dollar", "$")
 
     # Seed carrier partners
     c1 = ExternalServiceProvider(
@@ -47,7 +53,14 @@ def db_session():
         partner_type="Shipping Line",
         is_active=True,
     )
-    db.add_all([c1, c2])
+    rate = ExchangeRate(
+        currency_id=usd.currency_id,
+        commercial_rate=Decimal("1.0"),
+        customs_rate=Decimal("1.0"),
+        effective_date=date(2020, 1, 1),
+        is_active=True,
+    )
+    db.add_all([c1, c2, rate])
     db.commit()
 
     yield db

@@ -1,58 +1,20 @@
+export 'dossier_section_summary_model.dart';
+export 'dossier_export_confirm_model.dart';
+export 'carrier_booking_dossier_model.dart';
+
+import 'dossier_section_summary_model.dart';
+import 'carrier_booking_dossier_model.dart';
+
 /// Models for CLO-03 Comprehensive Shipment Dossier Export
-class DossierSectionSummaryModel {
-  final String sectionCode;
-  final String sectionNameEn;
-  final String sectionNameAr;
-  final String status;
-  final String statusAr;
-  final Map<String, dynamic> details;
-
-  DossierSectionSummaryModel({
-    required this.sectionCode,
-    required this.sectionNameEn,
-    required this.sectionNameAr,
-    required this.status,
-    required this.statusAr,
-    this.details = const {},
-  });
-
-  factory DossierSectionSummaryModel.fromJson(Map<String, dynamic> json) {
-    return DossierSectionSummaryModel(
-      sectionCode: json['section_code'] ?? '',
-      sectionNameEn: json['section_name_en'] ?? '',
-      sectionNameAr: json['section_name_ar'] ?? '',
-      status: json['status'] ?? 'PENDING',
-      statusAr: json['status_ar'] ?? '',
-      details: json['details'] as Map<String, dynamic>? ?? {},
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'section_code': sectionCode,
-      'section_name_en': sectionNameEn,
-      'section_name_ar': sectionNameAr,
-      'status': status,
-      'status_ar': statusAr,
-      'details': details,
-    };
-  }
-}
-
 class ComprehensiveShipmentDossierModel {
   final int importFileId;
   final String importFileCode;
   final String? customFileNumber;
-  final String status;
-  final String currentStage;
-  final String currentModule;
+  final String status, currentStage, currentModule, nextAction;
   final double progressPercent;
-  final String nextAction;
   final String? owner;
-  final String createdAt;
-  final String updatedAt;
-  final String? dossierExportedAt;
-  final String? dossierExportedBy;
+  final String createdAt, updatedAt;
+  final String? dossierExportedAt, dossierExportedBy;
 
   final int? companyId;
   final String companyName;
@@ -61,13 +23,8 @@ class ComprehensiveShipmentDossierModel {
   final int? brokerId;
   final String? brokerName;
 
-  final String shipmentMode;
-  final String incotermCode;
-  final String shipmentCategory;
-  final String priority;
-  final String? commodity;
-  final String? portOfLoading;
-  final String? portOfDischarge;
+  final String shipmentMode, incotermCode, shipmentCategory, priority;
+  final String? commodity, portOfLoading, portOfDischarge;
   final int totalPackages;
   final double grossWeightKg;
   final double? netWeightKg;
@@ -75,58 +32,31 @@ class ComprehensiveShipmentDossierModel {
   final int targetFreeDays;
 
   final List<Map<String, dynamic>> purchaseOrders;
-  final int posCount;
-  final int invoicesCount;
+  final int posCount, invoicesCount, itemsCount;
   final Map<String, double> fobByCurrency;
-  final double? totalFobFc;
-  /// Null when the backend has no customs rate for the FOB currency (no fabricated conversion).
-  final double? totalFobEgp;
-  final String? fobCurrency;
-  final String? fobSource;
-  final int itemsCount;
+  final double? totalFobFc, totalFobEgp;
+  final String? fobCurrency, fobSource;
   final List<Map<String, dynamic>> itemsDetail;
 
-  final String? acidNumber;
-  final String? acidIssueDate;
-  final String? acidExpiryDate;
-  final String? form4No;
-  final String? form4Date;
-  final String? swiftNo;
-  final String? form46No;
-  final String? form46Date;
-  final String? form46Status;
-  final String? cargoxEnvelopeId;
-  final String? cargoxTransferredAt;
+  final String? acidNumber, acidIssueDate, acidExpiryDate;
+  final String? form4No, form4Date, swiftNo;
+  final String? form46No, form46Date, form46Status;
+  final String? cargoxEnvelopeId, cargoxTransferredAt;
 
-  final String? customsDeclarationNo;
-  final String? customsChannel;
-  final String? customsOffice;
-  final double customsDutyAmount;
-  final double vatAmount;
-  final double scheduleTaxAmount;
-  final double totalCustomsPaid;
-  final String? customsReleasePermitNo;
-  final String? customsReleasedAt;
+  final String? customsDeclarationNo, customsChannel, customsOffice;
+  final double customsDutyAmount, vatAmount, scheduleTaxAmount, totalCustomsPaid;
+  final String? customsReleasePermitNo, customsReleasedAt;
 
-  final String? inlandCarrierName;
-  final String? inlandTruckPlateNo;
-  final String? inlandDriverName;
-  final String? inlandActualArrivalDate;
-  final String? warehouseGrnCode;
-  final String? warehouseName;
-  final int warehouseAcceptedQty;
-  final int warehouseShortageQty;
-  final int warehouseDamagedQty;
-  final String? emptyContainersReturnedAt;
-  final String? emptyContainersEirNumbers;
+  final String? inlandCarrierName, inlandTruckPlateNo, inlandDriverName, inlandActualArrivalDate;
+  final String? warehouseGrnCode, warehouseName;
+  final int warehouseAcceptedQty, warehouseShortageQty, warehouseDamagedQty;
+  final String? emptyContainersReturnedAt, emptyContainersEirNumbers;
 
   final String? financialSettlementStatus;
   final int financialSettlementInvoicesCount;
-  final double financialSettlementTotalEgp;
-  final double actualLandedCostTotalEgp;
+  final double financialSettlementTotalEgp, actualLandedCostTotalEgp;
   final double? actualLandedCostMarkupFactor;
-  final double actualLandedCostVarianceEgp;
-  final double actualLandedCostVariancePct;
+  final double actualLandedCostVarianceEgp, actualLandedCostVariancePct;
   final String? actualLandedCostCalculatedAt;
 
   final List<DossierSectionSummaryModel> sections;
@@ -135,15 +65,19 @@ class ComprehensiveShipmentDossierModel {
 
   final List<Map<String, dynamic>> containers;
   final Map<String, dynamic>? fxReconciliation;
-  final List<Map<String, dynamic>> timelineEvents;
-  final List<Map<String, dynamic>> etaRevisionsLog;
+  final List<Map<String, dynamic>> timelineEvents, etaRevisionsLog;
   final Map<String, dynamic>? cargoPhysicalSummary;
-  final List<Map<String, dynamic>> similarPastShipments;
-  final List<Map<String, dynamic>> recurringPatterns;
-  final Map<String, dynamic>? institutionalKnowledge;
-  final Map<String, dynamic>? smartReferenceCard;
+  final List<Map<String, dynamic>> similarPastShipments, recurringPatterns;
+  final Map<String, dynamic>? institutionalKnowledge, smartReferenceCard;
   final String? smartRecommendation;
   final List<Map<String, dynamic>> packingLists;
+
+  // Confirmed Carrier Booking & Periodic Tracking SLA Hub properties
+  final CarrierBookingDossierModel? carrierBooking;
+  final Map<String, dynamic>? carrierBookingDetails;
+  final PeriodicTrackingSummaryModel? periodicTrackingSummary;
+  final List<MultiLegScheduleItemModel> multiLegSchedule;
+  final SiteDeliveryEngineModel? siteDeliveryCalculation;
 
   ComprehensiveShipmentDossierModel({
     required this.importFileId,
@@ -172,74 +106,36 @@ class ComprehensiveShipmentDossierModel {
     this.commodity,
     this.portOfLoading,
     this.portOfDischarge,
-    this.totalPackages = 0,
-    this.grossWeightKg = 0.0,
-    this.netWeightKg,
-    this.totalCbm = 0.0,
-    this.targetFreeDays = 21,
-    this.purchaseOrders = const [],
-    this.posCount = 0,
-    this.invoicesCount = 0,
-    this.fobByCurrency = const {},
-    this.totalFobFc,
-    this.totalFobEgp,
-    this.fobCurrency,
-    this.fobSource,
-    this.itemsCount = 0,
-    this.itemsDetail = const [],
-    this.acidNumber,
-    this.acidIssueDate,
-    this.acidExpiryDate,
-    this.form4No,
-    this.form4Date,
-    this.swiftNo,
-    this.form46No,
-    this.form46Date,
-    this.form46Status,
-    this.cargoxEnvelopeId,
-    this.cargoxTransferredAt,
-    this.customsDeclarationNo,
-    this.customsChannel,
-    this.customsOffice,
-    this.customsDutyAmount = 0.0,
-    this.vatAmount = 0.0,
-    this.scheduleTaxAmount = 0.0,
-    this.totalCustomsPaid = 0.0,
-    this.customsReleasePermitNo,
-    this.customsReleasedAt,
-    this.inlandCarrierName,
-    this.inlandTruckPlateNo,
-    this.inlandDriverName,
-    this.inlandActualArrivalDate,
-    this.warehouseGrnCode,
-    this.warehouseName,
-    this.warehouseAcceptedQty = 0,
-    this.warehouseShortageQty = 0,
-    this.warehouseDamagedQty = 0,
-    this.emptyContainersReturnedAt,
-    this.emptyContainersEirNumbers,
-    this.financialSettlementStatus,
-    this.financialSettlementInvoicesCount = 0,
-    this.financialSettlementTotalEgp = 0.0,
-    this.actualLandedCostTotalEgp = 0.0,
-    this.actualLandedCostMarkupFactor,
-    this.actualLandedCostVarianceEgp = 0.0,
-    this.actualLandedCostVariancePct = 0.0,
-    this.actualLandedCostCalculatedAt,
-    this.sections = const [],
-    this.closureReadiness = const {},
-    this.summaryNotes,
-    this.containers = const [],
-    this.fxReconciliation,
-    this.timelineEvents = const [],
-    this.etaRevisionsLog = const [],
-    this.cargoPhysicalSummary,
-    this.similarPastShipments = const [],
-    this.recurringPatterns = const [],
-    this.institutionalKnowledge,
-    this.smartReferenceCard,
-    this.smartRecommendation,
-    this.packingLists = const [],
+    this.totalPackages = 0, this.grossWeightKg = 0.0, this.netWeightKg,
+    this.totalCbm = 0.0, this.targetFreeDays = 21,
+    this.purchaseOrders = const [], this.posCount = 0, this.invoicesCount = 0,
+    this.fobByCurrency = const {}, this.totalFobFc, this.totalFobEgp,
+    this.fobCurrency, this.fobSource, this.itemsCount = 0, this.itemsDetail = const [],
+    this.acidNumber, this.acidIssueDate, this.acidExpiryDate,
+    this.form4No, this.form4Date, this.swiftNo,
+    this.form46No, this.form46Date, this.form46Status,
+    this.cargoxEnvelopeId, this.cargoxTransferredAt,
+    this.customsDeclarationNo, this.customsChannel, this.customsOffice,
+    this.customsDutyAmount = 0.0, this.vatAmount = 0.0,
+    this.scheduleTaxAmount = 0.0, this.totalCustomsPaid = 0.0,
+    this.customsReleasePermitNo, this.customsReleasedAt,
+    this.inlandCarrierName, this.inlandTruckPlateNo, this.inlandDriverName, this.inlandActualArrivalDate,
+    this.warehouseGrnCode, this.warehouseName,
+    this.warehouseAcceptedQty = 0, this.warehouseShortageQty = 0, this.warehouseDamagedQty = 0,
+    this.emptyContainersReturnedAt, this.emptyContainersEirNumbers,
+    this.financialSettlementStatus, this.financialSettlementInvoicesCount = 0,
+    this.financialSettlementTotalEgp = 0.0, this.actualLandedCostTotalEgp = 0.0,
+    this.actualLandedCostMarkupFactor, this.actualLandedCostVarianceEgp = 0.0,
+    this.actualLandedCostVariancePct = 0.0, this.actualLandedCostCalculatedAt,
+    this.sections = const [], this.closureReadiness = const {}, this.summaryNotes,
+    this.containers = const [], this.fxReconciliation,
+    this.timelineEvents = const [], this.etaRevisionsLog = const [],
+    this.cargoPhysicalSummary, this.similarPastShipments = const [],
+    this.recurringPatterns = const [], this.institutionalKnowledge,
+    this.smartReferenceCard, this.smartRecommendation, this.packingLists = const [],
+    this.carrierBooking, this.carrierBookingDetails,
+    this.periodicTrackingSummary, this.multiLegSchedule = const [],
+    this.siteDeliveryCalculation,
   });
 
   factory ComprehensiveShipmentDossierModel.fromJson(Map<String, dynamic> json) {
@@ -258,6 +154,37 @@ class ComprehensiveShipmentDossierModel {
     Map<String, double> parsedFobByCurrency = rawFobByCurrency.map(
       (k, v) => MapEntry(k, (v as num?)?.toDouble() ?? 0.0),
     );
+
+    // Parse Carrier Booking & Tracking Hub
+    CarrierBookingDossierModel? parsedCarrierBooking;
+    if (json['carrier_booking'] != null && json['carrier_booking'] is Map<String, dynamic>) {
+      parsedCarrierBooking = CarrierBookingDossierModel.fromJson(json['carrier_booking'] as Map<String, dynamic>);
+    } else if (json['carrier_booking_details'] != null && json['carrier_booking_details'] is Map<String, dynamic>) {
+      parsedCarrierBooking = CarrierBookingDossierModel.fromJson(json['carrier_booking_details'] as Map<String, dynamic>);
+    } else if (json['booking_confirmation_no'] != null || json['booking_no'] != null || json['shipping_line_name'] != null || json['carrier_name'] != null) {
+      parsedCarrierBooking = CarrierBookingDossierModel.fromJson(json);
+    }
+
+    PeriodicTrackingSummaryModel? parsedTracking = parsedCarrierBooking?.periodicTracking;
+    if (parsedTracking == null && json['periodic_tracking'] != null && json['periodic_tracking'] is Map<String, dynamic>) {
+      parsedTracking = PeriodicTrackingSummaryModel.fromJson(json['periodic_tracking'] as Map<String, dynamic>);
+    } else if (parsedTracking == null && json['periodic_tracking_summary'] != null && json['periodic_tracking_summary'] is Map<String, dynamic>) {
+      parsedTracking = PeriodicTrackingSummaryModel.fromJson(json['periodic_tracking_summary'] as Map<String, dynamic>);
+    }
+
+    List<MultiLegScheduleItemModel> parsedLegs = parsedCarrierBooking?.multiLegSchedule ?? const [];
+    if (parsedLegs.isEmpty && json['multi_leg_schedule'] is List<dynamic>) {
+      parsedLegs = (json['multi_leg_schedule'] as List<dynamic>)
+          .map((l) => MultiLegScheduleItemModel.fromJson(l as Map<String, dynamic>))
+          .toList();
+    }
+
+    SiteDeliveryEngineModel? parsedDelivery = parsedCarrierBooking?.siteDelivery;
+    if (parsedDelivery == null && json['site_delivery'] != null && json['site_delivery'] is Map<String, dynamic>) {
+      parsedDelivery = SiteDeliveryEngineModel.fromJson(json['site_delivery'] as Map<String, dynamic>);
+    } else if (parsedDelivery == null && json['site_delivery_calculation'] != null && json['site_delivery_calculation'] is Map<String, dynamic>) {
+      parsedDelivery = SiteDeliveryEngineModel.fromJson(json['site_delivery_calculation'] as Map<String, dynamic>);
+    }
 
     return ComprehensiveShipmentDossierModel(
       importFileId: json['import_file_id'] ?? 0,
@@ -354,6 +281,11 @@ class ComprehensiveShipmentDossierModel {
       smartReferenceCard: json['smart_reference_card'] as Map<String, dynamic>?,
       smartRecommendation: json['smart_recommendation'] as String?,
       packingLists: rawPackingLists.map((p) => p as Map<String, dynamic>).toList(),
+      carrierBooking: parsedCarrierBooking,
+      carrierBookingDetails: json['carrier_booking_details'] as Map<String, dynamic>? ?? parsedCarrierBooking?.toJson(),
+      periodicTrackingSummary: parsedTracking,
+      multiLegSchedule: parsedLegs,
+      siteDeliveryCalculation: parsedDelivery,
     );
   }
 
@@ -424,89 +356,11 @@ class ComprehensiveShipmentDossierModel {
       if (smartReferenceCard != null) 'smart_reference_card': smartReferenceCard,
       if (smartRecommendation != null) 'smart_recommendation': smartRecommendation,
       'packing_lists': packingLists,
-    };
-  }
-}
-
-class DossierExportConfirmRequestModel {
-  final int importFileId;
-  final String exportedBy;
-  final String exportFormat;
-  final String? notes;
-
-  DossierExportConfirmRequestModel({
-    required this.importFileId,
-    this.exportedBy = 'Finance & Logistics Controller',
-    this.exportFormat = 'PDF & Excel Full Bundle',
-    this.notes,
-  });
-
-  Map<String, dynamic> toJson() {
-    return {
-      'import_file_id': importFileId,
-      'exported_by': exportedBy,
-      'export_format': exportFormat,
-      if (notes != null) 'notes': notes,
-    };
-  }
-}
-
-class DossierExportConfirmResponseModel {
-  final bool success;
-  final int importFileId;
-  final String importFileCode;
-  final String dossierExportedAt;
-  final String dossierExportedBy;
-  final double progressPercent;
-  final String currentStage;
-  final String currentModule;
-  final String nextTaskCode;
-  final String nextTaskTitle;
-  final String message;
-
-  DossierExportConfirmResponseModel({
-    required this.success,
-    required this.importFileId,
-    required this.importFileCode,
-    required this.dossierExportedAt,
-    required this.dossierExportedBy,
-    required this.progressPercent,
-    required this.currentStage,
-    required this.currentModule,
-    required this.nextTaskCode,
-    required this.nextTaskTitle,
-    required this.message,
-  });
-
-  factory DossierExportConfirmResponseModel.fromJson(Map<String, dynamic> json) {
-    return DossierExportConfirmResponseModel(
-      success: json['success'] ?? false,
-      importFileId: json['import_file_id'] ?? 0,
-      importFileCode: json['import_file_code'] ?? '',
-      dossierExportedAt: json['dossier_exported_at'] ?? '',
-      dossierExportedBy: json['dossier_exported_by'] ?? '',
-      progressPercent: (json['progress_percent'] as num?)?.toDouble() ?? 0.0,
-      currentStage: json['current_stage'] ?? '',
-      currentModule: json['current_module'] ?? '',
-      nextTaskCode: json['next_task_code'] ?? '',
-      nextTaskTitle: json['next_task_title'] ?? '',
-      message: json['message'] ?? '',
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'success': success,
-      'import_file_id': importFileId,
-      'import_file_code': importFileCode,
-      'dossier_exported_at': dossierExportedAt,
-      'dossier_exported_by': dossierExportedBy,
-      'progress_percent': progressPercent,
-      'current_stage': currentStage,
-      'current_module': currentModule,
-      'next_task_code': nextTaskCode,
-      'next_task_title': nextTaskTitle,
-      'message': message,
+      if (carrierBooking != null) 'carrier_booking': carrierBooking!.toJson(),
+      if (carrierBookingDetails != null) 'carrier_booking_details': carrierBookingDetails,
+      if (periodicTrackingSummary != null) 'periodic_tracking_summary': periodicTrackingSummary!.toJson(),
+      'multi_leg_schedule': multiLegSchedule.map((l) => l.toJson()).toList(),
+      if (siteDeliveryCalculation != null) 'site_delivery_calculation': siteDeliveryCalculation!.toJson(),
     };
   }
 }

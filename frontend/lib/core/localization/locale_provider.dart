@@ -15,18 +15,20 @@ class LocaleNotifier extends StateNotifier<Locale> {
   static const _storageKey = 'importflow_locale';
   static const _storage = FlutterSecureStorage();
 
-  LocaleNotifier() : super(const Locale('en')) {
+  LocaleNotifier() : super(const Locale('ar')) {
     _loadSavedLocale();
   }
 
   Future<void> _loadSavedLocale() async {
     try {
       final saved = await _storage.read(key: _storageKey);
-      if (saved == 'ar') {
+      if (saved == 'en') {
+        state = const Locale('en');
+      } else {
         state = const Locale('ar');
       }
     } catch (_) {
-      // fallback to English
+      // fallback to Arabic
     }
   }
 

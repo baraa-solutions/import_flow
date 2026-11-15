@@ -156,6 +156,7 @@ def _header(db, **overrides) -> dict:
         supplier_id=db.query(Supplier).first().supplier_id,
         incoterm_id=db.query(Incoterm).first().incoterm_id,
         currency_id=db.query(Currency).first().currency_id,
+        exchange_rate=48.5,
     )
     data.update(overrides)
     return data

@@ -49,6 +49,15 @@ def add_days_to_renew(company: ImportCompany) -> ImportCompany:
     if getattr(company, "iso_9001_expiry", None):
         company.iso_9001_days_to_renew = calculate_days_to_renew(company.iso_9001_expiry)
 
+    if getattr(company, "iso_expiry", None):
+        company.iso_days_to_renew = calculate_days_to_renew(company.iso_expiry)
+
+    if getattr(company, "decree_43_expiry", None):
+        company.decree_43_days_to_renew = calculate_days_to_renew(company.decree_43_expiry)
+
+    if getattr(company, "white_list_expiry", None):
+        company.white_list_days_to_renew = calculate_days_to_renew(company.white_list_expiry)
+
     return company
 
 

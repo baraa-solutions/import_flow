@@ -15,7 +15,7 @@ class SupplierDetailsHeader extends StatelessWidget {
     final isActive = supplier.isActive;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 16),
       decoration: const BoxDecoration(
         color: AppTheme.charcoal,
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -23,7 +23,7 @@ class SupplierDetailsHeader extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsetsDirectional.all(8),
             decoration: BoxDecoration(
               color: AppTheme.orange.withValues(alpha: 0.25),
               borderRadius: BorderRadius.circular(8),
@@ -38,14 +38,14 @@ class SupplierDetailsHeader extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: Colors.white24,
+                        color: AppTheme.white.withValues(alpha: 0.24),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: SelectableText(
                         supplier.supplierCode,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                        style: const TextStyle(color: AppTheme.white, fontWeight: FontWeight.bold, fontSize: 12),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -55,7 +55,7 @@ class SupplierDetailsHeader extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                          color: AppTheme.white,
                         ),
                       ),
                     ),
@@ -66,12 +66,12 @@ class SupplierDetailsHeader extends StatelessWidget {
                         onTap: () => CopyHelper.copy(context, supplier.companyName),
                         borderRadius: BorderRadius.circular(4),
                         child: Container(
-                          padding: const EdgeInsets.all(5),
+                          padding: const EdgeInsetsDirectional.all(5),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
+                            color: AppTheme.white.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: const Icon(Icons.copy_rounded, size: 15, color: Colors.white),
+                          child: const Icon(Icons.copy_rounded, size: 15, color: AppTheme.white),
                         ),
                       ),
                     ),
@@ -98,18 +98,18 @@ Global Brand: ${supplier.hasGlobalBrand ? (supplier.globalBrandNumber ?? 'Yes') 
                         },
                         borderRadius: BorderRadius.circular(4),
                         child: Container(
-                          padding: const EdgeInsets.all(5),
+                          padding: const EdgeInsetsDirectional.all(5),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
+                            color: AppTheme.white.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: const Icon(Icons.copy_all_rounded, size: 15, color: Colors.white),
+                          child: const Icon(Icons.copy_all_rounded, size: 15, color: AppTheme.white),
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: (isActive ? AppTheme.emerald : AppTheme.crimson).withValues(alpha: 0.25),
                         borderRadius: BorderRadius.circular(6),
@@ -121,7 +121,7 @@ Global Brand: ${supplier.hasGlobalBrand ? (supplier.globalBrandNumber ?? 'Yes') 
                       child: Text(
                         isActive ? l10n.statusActive : l10n.statusInactive,
                         style: TextStyle(
-                          color: isActive ? const Color(0xFF2ECC71) : const Color(0xFFE74C3C),
+                          color: isActive ? AppTheme.emerald : AppTheme.crimson,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
@@ -132,13 +132,13 @@ Global Brand: ${supplier.hasGlobalBrand ? (supplier.globalBrandNumber ?? 'Yes') 
                 const SizedBox(height: 4),
                 SelectableText(
                   l10n.supplierProfileSubtitle,
-                  style: TextStyle(color: Colors.grey.shade300, fontSize: 12),
+                  style: const TextStyle(color: AppTheme.border, fontSize: 12),
                 ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close, color: Colors.white70),
+            icon: const Icon(Icons.close, color: AppTheme.cloudWhite),
             onPressed: () => Navigator.pop(context),
             tooltip: l10n.close,
           ),

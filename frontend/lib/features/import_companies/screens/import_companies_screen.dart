@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/export/widgets/export_language_dialog.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/master_data_export_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
-import '../../../core/export/widgets/export_language_dialog.dart';
-import '../../../core/services/master_data_export_service.dart';
 import '../../audit_logs/widgets/row_history_dialog.dart';
 import '../models/import_company_model.dart';
 import '../providers/import_companies_provider.dart';
@@ -13,7 +14,7 @@ import '../widgets/import_companies_filter_toolbar.dart';
 import '../widgets/import_company_details_dialog.dart';
 import '../widgets/import_company_form_dialog.dart';
 
-/// الشاشة الرئيسية المنسقة للشركات المستوردة المصرية
+/// الشاشة الرئيسية المنسقة للشركات المستوردة المصرية (Type B Master Data Screen)
 class ImportCompaniesScreen extends ConsumerStatefulWidget {
   const ImportCompaniesScreen({super.key});
 
@@ -65,6 +66,61 @@ class _ImportCompaniesScreenState extends ConsumerState<ImportCompaniesScreen> {
     }
   }
 
+  List<MetricCardData> _buildMetrics(BuildContext context, List<ImportCompanyModel> companies) {
+    final l10n = context.l10n;
+    final total = companies.length;
+    final active = companies.where((c) => c.isActive).length;
+    final compliant = companies.where((c) => c.hasIso || c.registeredDecree43 || c.whiteListRegistered).length;
+
+    final expiringCount = companies.where((c) {
+      final List<int?> days = [
+        c.daysUntilImporterIdExpiry,
+        c.daysUntilVatExpiry,
+        c.daysUntilRegExpiry,
+        c.daysUntilNafezaTokenExpiry,
+        c.daysUntilIsoExpiry,
+        c.daysUntilDecree43Expiry,
+        c.daysUntilWhiteListExpiry,
+        c.daysUntilWipoExpiry,
+        c.daysUntilEuipoExpiry,
+        c.daysUntilGlobalBrandExpiry,
+        c.daysUntilIso9001Expiry,
+      ];
+      return days.any((d) => d != null && d <= 30);
+    }).length;
+
+    return [
+      MetricCardData(
+        title: l10n.importCompaniesScreenTitle,
+        shortTitle: 'Importers',
+        value: '$total',
+        icon: Icons.business,
+        color: AppTheme.cobalt,
+      ),
+      MetricCardData(
+        title: l10n.statusActive,
+        shortTitle: 'Active',
+        value: '$active',
+        icon: Icons.check_circle_outline,
+        color: AppTheme.emerald,
+      ),
+      MetricCardData(
+        title: l10n.complianceAndCertsHeader,
+        shortTitle: 'Compliant',
+        value: '$compliant',
+        icon: Icons.verified_outlined,
+        color: AppTheme.cobalt,
+      ),
+      MetricCardData(
+        title: l10n.expiryDaysLeft(30),
+        shortTitle: 'Cert Expiry',
+        value: '$expiringCount',
+        icon: Icons.timer_outlined,
+        color: expiringCount > 0 ? AppTheme.orange : AppTheme.emerald,
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -84,7 +140,7 @@ class _ImportCompaniesScreenState extends ConsumerState<ImportCompaniesScreen> {
       ),
       body: SelectionArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 16.0, vertical: 8.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -109,6 +165,16 @@ class _ImportCompaniesScreenState extends ConsumerState<ImportCompaniesScreen> {
                 onRefresh: () => ref.read(importCompaniesProvider.notifier).fetchCompanies(),
               ),
               const SizedBox(height: 8),
+
+              // Metric Card Strip
+              companiesAsync.maybeWhen(
+                data: (companies) => Padding(
+                  padding: const EdgeInsetsDirectional.only(bottom: 8.0),
+                  child: MetricCardStrip(metrics: _buildMetrics(context, companies)),
+                ),
+                orElse: () => const SizedBox.shrink(),
+              ),
+
               Expanded(
                 child: companiesAsync.when(
                   loading: () => const AppLoadingState(),

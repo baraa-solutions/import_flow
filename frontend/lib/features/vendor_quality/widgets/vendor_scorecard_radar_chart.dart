@@ -1,25 +1,43 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/app_status_badge.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../vendor_quality_provider.dart';
 
-class VendorScorecardRadarChart extends StatelessWidget {
+class VendorScorecardRadarChart extends ConsumerWidget {
   final VendorQualityModel assessment;
 
   const VendorScorecardRadarChart({super.key, required this.assessment});
 
   Widget _buildPillarBar(BuildContext context, String title, double score, double weight, Color color) {
+    final l10n = context.l10n;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6.0),
+      padding: const EdgeInsetsDirectional.symmetric(vertical: 6.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-              Text('${score.toStringAsFixed(1)}% (وزن ${(weight * 100).toInt()}%)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color)),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: DisplayDensityMode.clampFontSize(12),
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textPrimaryOf(context),
+                ),
+              ),
+              Text(
+                '${score.toStringAsFixed(1)}% (${l10n.vendorScorecardWeight((weight * 100).toInt())})',
+                style: TextStyle(
+                  fontSize: DisplayDensityMode.clampFontSize(12),
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 4),
@@ -38,7 +56,9 @@ class VendorScorecardRadarChart extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(displayDensityProvider);
+    final l10n = context.l10n;
     final grade = assessment.ratingGrade;
     final rating = assessment.overallVendorRating;
 
@@ -59,8 +79,8 @@ class VendorScorecardRadarChart extends StatelessWidget {
 
     return SelectionArea(
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
+        margin: const EdgeInsetsDirectional.only(bottom: 12),
+        padding: const EdgeInsetsDirectional.all(16),
         decoration: BoxDecoration(
           color: AppTheme.surface,
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -75,20 +95,30 @@ class VendorScorecardRadarChart extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(assessment.vendorName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                      Text(
+                        assessment.vendorName,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: DisplayDensityMode.clampFontSize(15),
+                          color: AppTheme.textPrimaryOf(context),
+                        ),
+                      ),
                       const SizedBox(height: 2),
                       InkWell(
                         onTap: () => CopyHelper.copy(context, assessment.assessmentCode),
                         child: Text(
-                          'تقييم: ${assessment.assessmentCode}',
-                          style: const TextStyle(color: AppTheme.cobalt, fontSize: 12),
+                          l10n.vendorScorecardAssessmentCodePrefix(assessment.assessmentCode),
+                          style: TextStyle(
+                            color: AppTheme.cobalt,
+                            fontSize: DisplayDensityMode.clampFontSize(12),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: gradeColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -97,13 +127,21 @@ class VendorScorecardRadarChart extends StatelessWidget {
                   child: Row(
                     children: [
                       Text(
-                        'الفئة $grade',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: gradeColor),
+                        l10n.vendorScorecardGradePrefix(grade),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: DisplayDensityMode.clampFontSize(16),
+                          color: gradeColor,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         '${rating.toStringAsFixed(1)}%',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: gradeColor),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: DisplayDensityMode.clampFontSize(14),
+                          color: gradeColor,
+                        ),
                       ),
                     ],
                   ),
@@ -111,14 +149,14 @@ class VendorScorecardRadarChart extends StatelessWidget {
               ],
             ),
             const Divider(height: 20),
-            _buildPillarBar(context, 'جودة البضاعة والمطابقة الفنية', assessment.qualityScore, 0.40, AppTheme.emerald),
-            _buildPillarBar(context, 'الالتزام بمواعيد الشحن والتسليم', assessment.deliveryTimelinessScore, 0.25, AppTheme.cobalt),
-            _buildPillarBar(context, 'دقة واكتمال المستندات التجارية', assessment.documentationAccuracyScore, 0.20, AppTheme.orange),
-            _buildPillarBar(context, 'الامتثال للشروط واللوائح الجمركية', assessment.complianceScore, 0.15, AppTheme.charcoal),
+            _buildPillarBar(context, l10n.vendorScorecardPillarQuality, assessment.qualityScore, 0.40, AppTheme.emerald),
+            _buildPillarBar(context, l10n.vendorScorecardPillarTimeliness, assessment.deliveryTimelinessScore, 0.25, AppTheme.cobalt),
+            _buildPillarBar(context, l10n.vendorScorecardPillarDocs, assessment.documentationAccuracyScore, 0.20, AppTheme.orange),
+            _buildPillarBar(context, l10n.vendorScorecardPillarCompliance, assessment.complianceScore, 0.15, AppTheme.charcoal),
             if (assessment.correctiveActionRequired) ...[
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsetsDirectional.all(10),
                 decoration: BoxDecoration(
                   color: AppTheme.crimson.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(6),
@@ -130,11 +168,15 @@ class VendorScorecardRadarChart extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        assessment.correctiveActionPlan ?? 'تنبيه: يتطلب المورد خطة عمل تصحيحية فورية بسبب تدني التقييم أو وجود عيوب حرجة.',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.crimson, fontWeight: FontWeight.w500),
+                        assessment.correctiveActionPlan ?? l10n.vendorScorecardCorrectiveActionWarning,
+                        style: TextStyle(
+                          fontSize: DisplayDensityMode.clampFontSize(12),
+                          color: AppTheme.crimson,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                    const AppStatusBadge(label: 'إجراء تصحيحي مطلوب', severity: AppSeverity.danger),
+                    AppStatusBadge(label: l10n.vendorScorecardCorrectiveActionBadge, severity: AppSeverity.danger),
                   ],
                 ),
               ),

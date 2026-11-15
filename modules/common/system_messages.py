@@ -576,6 +576,10 @@ CATALOG: Dict[str, Dict[str, str]] = {
         "title": "Pay shipping agency charges and collect delivery order (D/O) - {import_file_code}",
         "body": "Vessel {vessel_name} arrived at {port_name}. Settle container and agency charges to obtain Delivery Order before demurrage incurs.",
     },
+    "LOG_SITE_DELIVERY_ETA_CHANGED": {
+        "title": "ETA Update: Site Delivery Scheduled for {site_arrival} - {import_file_code}",
+        "body": "Vessel {vessel_name} POD ETA updated from {old_eta} to {new_eta}. Estimated On-Site Arrival: {site_arrival} (+{total_buffer_days} days buffer: 5d Form 4, 7d Customs Clearance, 1d Inland Transport).",
+    },
     "DOC_TASK_FREIGHT_BOOKING": {
         "title": "Confirm the freight booking and the shipping line: {import_file_code} (BK-01)",
         "body": "ACID {acid_number} issued and verified. Confirm the booking (Booking No) with the shipping line or "
@@ -1663,6 +1667,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "RECALC_APPLIED": {"note": "Recalculation applied ({action_taken})."},
     "RECALC_RATE_MISSING": {
         "note": "Some items could not be compared: no exchange rate for their currency ({fields}).",
+    },
+    "RECALC_FREIGHT_MISSING": {
+        "note": "Freight was not provided in the recalculation request; CIF calculated with zero freight.",
     },
     "CT_SIMULATION_NO_LINES": {
         "note": "No items with HS code and value available to calculate estimated customs duties.",

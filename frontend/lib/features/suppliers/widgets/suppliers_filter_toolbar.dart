@@ -159,34 +159,16 @@ Global Brand: ${s.hasGlobalBrand ? (s.globalBrandNumber ?? 'Yes') : 'No'} | ISO 
 
     return ActionToolbar(
       primaryActions: [
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.cobalt,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          icon: Icon(Icons.add, size: density.buttonIconSize),
-          label: Text(
-            l10n.addForeignSupplierBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
+        AppButton(
+          label: l10n.addForeignSupplierBtn,
+          icon: Icons.add,
+          variant: AppButtonVariant.primary,
           onPressed: onAddSupplier,
         ),
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.emerald,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          icon: Icon(Icons.auto_awesome_rounded, size: density.buttonIconSize),
-          label: Text(
-            l10n.aiExtractorAndCodingBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
+        AppButton(
+          label: l10n.aiExtractorAndCodingBtn,
+          icon: Icons.auto_awesome_rounded,
+          variant: AppButtonVariant.success,
           onPressed: onExtractAi,
         ),
       ],
@@ -238,7 +220,7 @@ Global Brand: ${s.hasGlobalBrand ? (s.globalBrandNumber ?? 'Yes') : 'No'} | ISO 
         IconButton(
           icon: Icon(Icons.refresh, size: density.buttonIconSize + 2),
           tooltip: l10n.liveRefresh,
-          padding: EdgeInsets.zero,
+          padding: EdgeInsetsDirectional.zero,
           constraints: BoxConstraints(
             minWidth: density.buttonHeight,
             minHeight: density.buttonHeight,
@@ -249,7 +231,7 @@ Global Brand: ${s.hasGlobalBrand ? (s.globalBrandNumber ?? 'Yes') : 'No'} | ISO 
           IconButton(
             icon: Icon(Icons.copy_rounded, size: density.buttonIconSize + 2, color: AppTheme.cobalt),
             tooltip: l10n.suppliersExportTsvBtn,
-            padding: EdgeInsets.zero,
+            padding: EdgeInsetsDirectional.zero,
             constraints: BoxConstraints(
               minWidth: density.buttonHeight,
               minHeight: density.buttonHeight,

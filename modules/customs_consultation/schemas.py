@@ -8,6 +8,7 @@ from typing_extensions import Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
+from modules.common.system_messages import SystemMessageItem
 
 
 # ==============================================================================
@@ -337,8 +338,8 @@ class CustomsRecalculationRequest(BaseModel):
     # differs, preliminary_exchange_rate is the preliminary side. A side without a manual rate uses the table.
     exchange_rate: Optional[float] = None
     preliminary_exchange_rate: Optional[float] = None
-    freight_egp: Optional[float] = 0.0
-    insurance_egp: Optional[float] = 0.0
+    freight_egp: Optional[float] = Field(None, ge=0.0)
+    insurance_egp: Optional[float] = Field(None, ge=0.0)
     estimate_date: Optional[date] = None
 
 
@@ -390,6 +391,8 @@ class CustomsRecalculationResponse(LegacyRowTolerantModel):
     exchange_rate_source: str = "table"  # final side: "table" (customs rate table on the date) / "manual"
     preliminary_exchange_rate_source: str = "table"
     estimate_date: date
+    freight_provided: bool = False
+    insurance_provided: bool = False
     preliminary_fob_egp: Optional[float] = 0.0
     final_fob_egp: Optional[float] = 0.0
     fob_variance_egp: Optional[float] = 0.0
@@ -409,4 +412,5 @@ class CustomsRecalculationResponse(LegacyRowTolerantModel):
     forecast_status: str = "Balanced"  # "Increased Cost", "Reduced Cost", "Exact Match"
     tariff_missing_lines_count: int = 0
     comparison_lines: List[LineVarianceComparison] = []
+    messages: List[SystemMessageItem] = Field(default_factory=list)
 

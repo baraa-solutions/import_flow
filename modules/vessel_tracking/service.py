@@ -2,6 +2,7 @@ import logging
 logger = logging.getLogger(__name__)
 import math
 import uuid
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Tuple, Dict, Any
 
@@ -15,6 +16,8 @@ from modules.vessel_tracking.schemas import (
     ShipmentTrackingCreate,
     ShipmentTrackingResponse,
     LiveRadarOverviewResponse,
+    RecordFollowUpRequest,
+    SiteDeliveryBreakdown,
 )
 from modules.vessel_tracking.validators import (
     clean_imo_number,
@@ -29,6 +32,7 @@ from modules.customs_clearance import repository as customs_repo
 from modules.demurrage_detention.model import DemurrageTracking
 from modules.smart_tasks.model import SmartTask
 from modules.notifications.model import SystemNotification
+from modules.shipment_updates.model import ShipmentUpdateLog
 from modules.common.file_tracking import set_file_tracking
 from modules.common.system_messages import msg
 from modules.common.errors import best_effort
@@ -47,6 +51,12 @@ MAJOR_PORT_COORDINATES = {
     "EGDAM": (31.4165, 31.8133),   # Damietta
     "EGSUZ": (29.9668, 32.5498),   # Sokhna / Suez
 }
+
+# Site Delivery Breakdown Constants
+BANK_FORM4_DAYS: int = 5
+CUSTOMS_CLEARANCE_DAYS: int = 7
+INLAND_TRANSPORT_DAYS: int = 1
+TOTAL_SITE_BUFFER_DAYS: int = 13  # 5 + 7 + 1
 
 
 def haversine_distance_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -80,6 +90,108 @@ def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
     if dt.tzinfo is not None:
         return dt.astimezone(timezone.utc).replace(tzinfo=None)
     return dt
+
+
+def generate_carrier_deep_link(carrier_name: Optional[str], tracking_ref: Optional[str]) -> Optional[str]:
+    """
+    Generates direct tracking deep links for major ocean container shipping lines:
+      - Maersk: https://www.maersk.com/tracking/{ref}
+      - MSC: https://www.msc.com/en/track-a-shipment?trackingNumber={ref}
+      - CMA CGM: https://www.cma-cgm.com/ebusiness/tracking/search?SearchBy=BL&Reference={ref}
+      - Hapag-Lloyd: https://www.hapag-lloyd.com/en/online-business/track/track-by-booking-solution.html?blno={ref}
+      - ONE: https://ecomm.one-line.com/one-ecom/manage-shipment/cargo-tracking?query={ref}
+      - COSCO: https://elines.coscoshipping.com/ebusiness/cargoTracking?trackingType=BL&number={ref}
+      - Evergreen: https://ct.shipmentlink.com/servlet/TTrnS_Seach?ct_no={ref}
+      - Generic fallback: Search URL or None.
+    """
+    if not tracking_ref:
+        return None
+    ref = str(tracking_ref).strip()
+    if not ref:
+        return None
+    ref_enc = urllib.parse.quote(ref)
+
+    c = (carrier_name or "").strip().upper()
+
+    if "MAERSK" in c or "SEALAND" in c or "SAFMARINE" in c:
+        return f"https://www.maersk.com/tracking/{ref_enc}"
+
+    if "MSC" in c or "MEDITERRANEAN" in c:
+        return f"https://www.msc.com/en/track-a-shipment?trackingNumber={ref_enc}"
+
+    if "CMA" in c or "CGM" in c or "ANL" in c or "APL" in c:
+        return f"https://www.cma-cgm.com/ebusiness/tracking/search?SearchBy=BL&Reference={ref_enc}"
+
+    if "HAPAG" in c or "LLOYD" in c:
+        return f"https://www.hapag-lloyd.com/en/online-business/track/track-by-booking-solution.html?blno={ref_enc}"
+
+    if c in ("ONE", "ONE LINE", "ONE-LINE", "OCEAN NETWORK EXPRESS") or "OCEAN NETWORK EXPRESS" in c or c.startswith("ONE "):
+        return f"https://ecomm.one-line.com/one-ecom/manage-shipment/cargo-tracking?query={ref_enc}"
+
+    if "COSCO" in c:
+        return f"https://elines.coscoshipping.com/ebusiness/cargoTracking?trackingType=BL&number={ref_enc}"
+
+    if "EVERGREEN" in c or c == "EMC":
+        return f"https://ct.shipmentlink.com/servlet/TTrnS_Seach?ct_no={ref_enc}"
+
+    if c:
+        q = urllib.parse.quote(f"{carrier_name} tracking {ref}")
+        return f"https://www.google.com/search?q={q}"
+
+    return None
+
+
+def compute_72h_sla_status(
+    last_follow_up_at: Optional[datetime],
+    now: Optional[datetime] = None,
+) -> Tuple[str, str, float]:
+    """
+    Computes Pragmatic 72-Hour Periodic Review SLA Status.
+    Returns (status, badge, hours_since_follow_up):
+      - OVERDUE (🔴): last_follow_up_at is None or now - last_follow_up_at > 72 hours
+      - DUE_TODAY (🟡): 48 <= (now - last_follow_up_at).total_seconds() / 3600 <= 72
+      - UP_TO_DATE (🟢): now - last_follow_up_at < 48 hours
+    """
+    if now is None:
+        now = datetime.now(timezone.utc)
+
+    if last_follow_up_at is None:
+        return "OVERDUE", "🔴", float("inf")
+
+    now_naive = _to_naive_utc(now)
+    follow_naive = _to_naive_utc(last_follow_up_at)
+
+    diff_sec = (now_naive - follow_naive).total_seconds()
+    hours = diff_sec / 3600.0
+
+    if hours > 72.0:
+        return "OVERDUE", "🔴", round(hours, 2)
+    elif hours >= 48.0:
+        return "DUE_TODAY", "🟡", round(hours, 2)
+    else:
+        return "UP_TO_DATE", "🟢", round(max(0.0, hours), 2)
+
+
+def calculate_site_delivery_arrival(
+    estimated_arrival: Optional[datetime],
+) -> Tuple[Optional[datetime], Dict[str, Any]]:
+    """
+    Egyptian Site Delivery Formula:
+    Estimated On-Site Arrival Date = POD ETA + 5 (Form 4) + 7 (Customs Clearance) + 1 (Inland Transport) = POD ETA + 13 days.
+    """
+    breakdown = {
+        "bank_form4_days": BANK_FORM4_DAYS,
+        "customs_clearance_days": CUSTOMS_CLEARANCE_DAYS,
+        "inland_transport_days": INLAND_TRANSPORT_DAYS,
+        "total_buffer_days": TOTAL_SITE_BUFFER_DAYS,
+        "formula": "POD ETA + 5 (Form 4) + 7 (Customs Clearance) + 1 (Inland Transport) = POD ETA + 13 days",
+    }
+    if not estimated_arrival:
+        return None, breakdown
+
+    naive_eta = _to_naive_utc(estimated_arrival)
+    site_arrival = naive_eta + timedelta(days=TOTAL_SITE_BUFFER_DAYS)
+    return site_arrival, breakdown
 
 
 class VesselTrackingService:
@@ -218,6 +330,52 @@ class VesselTrackingService:
                 user=user,
             )
 
+            # Initialize 72h SLA, site delivery, and container timeline
+            now_naive = _to_naive_utc(now)
+            site_arrival, _ = calculate_site_delivery_arrival(tracking.estimated_arrival)
+            bl_ref = (booking.bill_of_lading_no if booking else None) or tracking.tracking_code
+            deep_link = generate_carrier_deep_link(shipping_line, bl_ref)
+
+            iso = "40' HIGH CUBE"
+            if booking and booking.containers_data and isinstance(booking.containers_data, list) and booking.containers_data:
+                c0 = booking.containers_data[0]
+                if isinstance(c0, dict) and c0.get("container_type"):
+                    iso = c0["container_type"]
+
+            tracking.estimated_site_arrival = site_arrival
+            tracking.last_follow_up_at = now_naive
+            tracking.next_follow_up_due = now_naive + timedelta(hours=72)
+            tracking.current_location_status = "In Transit (Ocean)"
+            tracking.equipment_handling_facility = pod_name
+            tracking.latest_move = pol_name
+            tracking.iso_type = iso
+            tracking.carrier_deep_link = deep_link
+            tracking.timeline_events = [
+                {
+                    "date": _to_naive_utc(sched_dept).strftime("%Y-%m-%d %H:%M:%S") if sched_dept else now_naive.strftime("%Y-%m-%d %H:%M:%S"),
+                    "location": pol_name,
+                    "description": "Departed Port of Loading (POL)",
+                    "vessel_voyage": tracking.voyage_number,
+                    "handling_facility": pol_name,
+                }
+            ]
+            self.db.commit()
+            self.db.refresh(tracking)
+        else:
+            # Backfill estimated_site_arrival or carrier_deep_link if not present
+            dirty = False
+            if tracking.estimated_arrival and not tracking.estimated_site_arrival:
+                tracking.estimated_site_arrival, _ = calculate_site_delivery_arrival(tracking.estimated_arrival)
+                dirty = True
+            if not tracking.carrier_deep_link:
+                vessel = self.repo.get_vessel_by_id(tracking.vessel_id)
+                carrier = vessel.shipping_line_name if vessel else "Ocean Carrier"
+                tracking.carrier_deep_link = generate_carrier_deep_link(carrier, tracking.tracking_code)
+                dirty = True
+            if dirty:
+                self.db.commit()
+                self.db.refresh(tracking)
+
         return self._build_tracking_response(tracking)
 
     # ── Simulation & Telemetry Step ─────────────────────────────────────────
@@ -303,12 +461,254 @@ class VesselTrackingService:
         tracking.estimated_arrival = predicted_eta
         tracking.voyage_progress_pct = progress_pct
         tracking.tracking_milestone = new_milestone
+        tracking.current_location_status = new_milestone
+        tracking.latest_move = f"{new_lat:.2f}, {new_lon:.2f}"
         tracking.delay_hours = delay_hrs
         tracking.delay_severity = severity
         tracking.last_polled_at = now
+
+        # Update estimated site arrival as well
+        site_arrival, _ = calculate_site_delivery_arrival(predicted_eta)
+        tracking.estimated_site_arrival = site_arrival
+
         self.db.commit()
         self.db.refresh(tracking)
 
+        return self._build_tracking_response(tracking)
+
+    # ── Notification Helper for ETA Updates ─────────────────────────────────
+    def _create_site_eta_change_notification(
+        self,
+        file_obj: ImportFile,
+        tracking: ShipmentVesselTracking,
+        old_eta: Optional[datetime],
+        new_eta: datetime,
+        new_site_arrival: datetime,
+        user: str = "System",
+    ) -> Optional[SystemNotification]:
+        def _job():
+            old_str = old_eta.strftime("%Y-%m-%d") if old_eta else "Not Set"
+            new_str = new_eta.strftime("%Y-%m-%d")
+            site_str = new_site_arrival.strftime("%Y-%m-%d")
+            vessel_name = tracking.vessel.vessel_name if tracking.vessel else "Ocean Vessel"
+            notif = SystemNotification(
+                title=f"ETA Update: Site Delivery Scheduled for {site_str} - {file_obj.import_file_code}",
+                message=(
+                    f"Vessel {vessel_name} POD ETA updated from {old_str} to {new_str}. "
+                    f"Estimated On-Site Arrival: {site_str} (+13 days buffer: 5d Form 4, 7d Customs Clearance, 1d Inland Transport)."
+                ),
+                severity="WARNING" if old_eta and new_eta > old_eta else "INFO",
+                category="VESSEL_TRACKING",
+                entity_type="ImportFile",
+                entity_id=file_obj.import_file_id,
+                target_role="ALL",
+                is_read=False,
+                msg_code="LOG_SITE_DELIVERY_ETA_CHANGED",
+                msg_params={
+                    "import_file_code": file_obj.import_file_code,
+                    "old_eta": old_str,
+                    "new_eta": new_str,
+                    "site_arrival": site_str,
+                    "total_buffer_days": TOTAL_SITE_BUFFER_DAYS,
+                },
+            )
+            self.db.add(notif)
+            self.db.commit()
+            return notif
+
+        return best_effort(self.db, _job, "create_site_eta_change_notification")
+
+    # ── Record Follow-up Action ──────────────────────────────────────────────
+    def record_follow_up(
+        self,
+        payload: RecordFollowUpRequest,
+        user: str = "System",
+    ) -> ShipmentTrackingResponse:
+        """
+        Records a periodic 72h review follow-up for a shipment tracking session,
+        updating timestamps, location, facility, timeline events, and recalculating site delivery arrival.
+        """
+        tracking = self.repo.get_tracking_by_file_id(payload.import_file_id)
+        if not tracking:
+            self.get_or_initialize_tracking_for_file(payload.import_file_id, user=user)
+            tracking = self.repo.get_tracking_by_file_id(payload.import_file_id)
+            if not tracking:
+                raise ValueError(f"No tracking session found for import file #{payload.import_file_id}")
+
+        file_obj = self.db.query(ImportFile).filter(ImportFile.import_file_id == payload.import_file_id).first()
+        now = datetime.now(timezone.utc)
+        naive_now = _to_naive_utc(now)
+
+        # 1. Update 72h SLA timestamps
+        tracking.last_follow_up_at = naive_now
+        tracking.next_follow_up_due = naive_now + timedelta(hours=72)
+
+        # 2. Update status and facility fields
+        if payload.current_location_status:
+            tracking.current_location_status = payload.current_location_status
+        if payload.equipment_handling_facility:
+            tracking.equipment_handling_facility = payload.equipment_handling_facility
+        if payload.latest_move:
+            tracking.latest_move = payload.latest_move
+        if payload.iso_type:
+            tracking.iso_type = payload.iso_type
+        if payload.carrier_deep_link:
+            tracking.carrier_deep_link = payload.carrier_deep_link
+        if payload.remarks:
+            tracking.notes = ((tracking.notes + " | ") if tracking.notes else "") + payload.remarks
+
+        # 3. Recalculate ETA and Site Delivery Arrival
+        if payload.new_eta:
+            old_eta = tracking.estimated_arrival
+            new_eta_naive = _to_naive_utc(payload.new_eta)
+            tracking.estimated_arrival = new_eta_naive
+            new_site_arrival, _ = calculate_site_delivery_arrival(new_eta_naive)
+            tracking.estimated_site_arrival = new_site_arrival
+
+            # Early warning alert notification
+            if file_obj and old_eta != new_eta_naive:
+                self._create_site_eta_change_notification(
+                    file_obj=file_obj,
+                    tracking=tracking,
+                    old_eta=old_eta,
+                    new_eta=new_eta_naive,
+                    new_site_arrival=new_site_arrival,
+                    user=user,
+                )
+        elif tracking.estimated_arrival and not tracking.estimated_site_arrival:
+            tracking.estimated_site_arrival, _ = calculate_site_delivery_arrival(tracking.estimated_arrival)
+
+        # 4. Append to timeline_events
+        events = list(tracking.timeline_events or [])
+        if payload.timeline_event:
+            ev = dict(payload.timeline_event)
+            if not ev.get("date"):
+                ev["date"] = naive_now.strftime("%Y-%m-%d %H:%M:%S")
+            if not ev.get("location") and payload.latest_move:
+                ev["location"] = payload.latest_move
+            if not ev.get("handling_facility") and payload.equipment_handling_facility:
+                ev["handling_facility"] = payload.equipment_handling_facility
+            events.append(ev)
+            tracking.timeline_events = events
+
+        tracking.updated_at = naive_now
+        tracking.updated_by = user
+
+        # 5. Record automatic Phase 5 ShipmentUpdateLog (zero double-entry)
+        file_code = (
+            (file_obj.import_file_code or file_obj.custom_file_number)
+            if file_obj
+            else f"FILE-{payload.import_file_id}"
+        )
+        ts = int(now.timestamp())
+        base_code = f"LOG-FOL-{payload.import_file_id}-{ts}"
+        update_code = base_code
+        count = 1
+        while self.db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == update_code).first():
+            update_code = f"{base_code}-{count}"
+            count += 1
+
+        remarks_suffix = f" | ملاحظات: {payload.remarks}" if payload.remarks else ""
+        note_content = (
+            f"متابعة دورية 72h: الموقع: {payload.current_location_status or tracking.current_location_status} | "
+            f"المحطة: {payload.equipment_handling_facility or tracking.equipment_handling_facility or 'N/A'} | "
+            f"الموعد المحدث: {payload.new_eta or tracking.estimated_arrival or 'N/A'}"
+            f"{remarks_suffix}"
+        )
+
+        update_log = ShipmentUpdateLog(
+            update_code=update_code,
+            import_file_id=payload.import_file_id,
+            import_file_code=file_code,
+            update_category="Follow-up & Notes",
+            target_phase="Phase 5",
+            phase_status="Completed",
+            log_date=naive_now.strftime("%Y-%m-%d"),
+            note=note_content,
+            alert_priority="Normal",
+            assigned_user=user or (file_obj.owner if file_obj else "Kamal") or "Kamal",
+            created_by=user,
+            updated_by=user,
+        )
+        self.db.add(update_log)
+
+        self.db.commit()
+        self.db.refresh(tracking)
+        return self._build_tracking_response(tracking)
+
+    # ── 1-Click Confirm On-Schedule ──────────────────────────────────────────
+    def confirm_on_schedule(
+        self,
+        import_file_id: int,
+        user: str = "System",
+    ) -> ShipmentTrackingResponse:
+        """
+        1-Click Confirm On-Schedule 72h SLA Pulse:
+        Resets the 72h periodic review SLA timer, logs milestone in timeline_events,
+        and automatically creates a Phase 5 ShipmentUpdateLog for audit trail.
+        """
+        file_obj = self.db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
+        if not file_obj:
+            raise ValueError(f"Import file #{import_file_id} not found")
+
+        tracking = self.repo.get_tracking_by_file_id(import_file_id)
+        if not tracking:
+            self.get_or_initialize_tracking_for_file(import_file_id, user=user)
+            tracking = self.repo.get_tracking_by_file_id(import_file_id)
+            if not tracking:
+                raise ValueError(f"No tracking session found for import file #{import_file_id}")
+
+        now = datetime.now(timezone.utc)
+        naive_now = _to_naive_utc(now)
+
+        # 1. Reset 72h SLA timer
+        tracking.last_follow_up_at = naive_now
+        tracking.next_follow_up_due = naive_now + timedelta(hours=72)
+        tracking.updated_at = naive_now
+        tracking.updated_by = user
+
+        # 2. Append to tracking.timeline_events
+        events = list(tracking.timeline_events or [])
+        events.append({
+            "date": naive_now.strftime("%Y-%m-%d %H:%M:%S"),
+            "milestone": "72H_PULSE_ON_SCHEDULE",
+            "location": tracking.current_location_status or "In Transit",
+            "note": "Periodic 72h review confirmed on-schedule by user",
+        })
+        tracking.timeline_events = events
+
+        # 3. Record in ShipmentUpdateLog (Phase 5)
+        file_code = (
+            (file_obj.import_file_code or file_obj.custom_file_number)
+            if file_obj
+            else f"FILE-{import_file_id}"
+        )
+        ts = int(now.timestamp())
+        base_code = f"LOG-SLA-{import_file_id}-{ts}"
+        update_code = base_code
+        count = 1
+        while self.db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == update_code).first():
+            update_code = f"{base_code}-{count}"
+            count += 1
+
+        update_log = ShipmentUpdateLog(
+            update_code=update_code,
+            import_file_id=import_file_id,
+            import_file_code=file_code,
+            update_category="Follow-up & Notes",
+            target_phase="Phase 5",
+            phase_status="Completed",
+            log_date=naive_now.strftime("%Y-%m-%d"),
+            note=f"تدقيق دوري 72h للخط الملاحي: السفينة ملتزمة بالجدول ومبحرة بدون تأخير (POD ETA: {tracking.estimated_arrival or 'N/A'})",
+            alert_priority="Normal",
+            assigned_user=user or (file_obj.owner if file_obj else "Kamal") or "Kamal",
+            created_by=user,
+            updated_by=user,
+        )
+        self.db.add(update_log)
+
+        self.db.commit()
+        self.db.refresh(tracking)
         return self._build_tracking_response(tracking)
 
     # ── Confirm Port Arrival & Automation Bridge ────────────────────────────
@@ -329,10 +729,14 @@ class VesselTrackingService:
         arrival_dt = actual_arrival_date or datetime.now(timezone.utc)
         naive_arrival = _to_naive_utc(arrival_dt)
         now = datetime.now(timezone.utc)
+        naive_now = _to_naive_utc(now)
 
         # 1. Update Shipment Vessel Tracking Session
         tracking.actual_arrival = naive_arrival
         tracking.tracking_milestone = "In Port / Berthed"
+        tracking.current_location_status = "Berthed at Quay"
+        tracking.last_follow_up_at = naive_now
+        tracking.next_follow_up_due = naive_now + timedelta(hours=72)
         tracking.voyage_progress_pct = 100.0
         tracking.delay_severity = "ON_TIME"
         if tracking.scheduled_arrival:
@@ -353,6 +757,18 @@ class VesselTrackingService:
             for wp in wp_list:
                 wp["status"] = "reached"
             tracking.route_waypoints = wp_list
+
+        # Append arrival event to timeline
+        events = list(tracking.timeline_events or [])
+        arrival_event = {
+            "date": naive_arrival.strftime("%Y-%m-%d %H:%M:%S") if naive_arrival else naive_now.strftime("%Y-%m-%d %H:%M:%S"),
+            "location": tracking.pod_port_name,
+            "description": "Vessel arrived and berthed at destination port quay",
+            "vessel_voyage": tracking.voyage_number,
+            "handling_facility": tracking.equipment_handling_facility or tracking.pod_port_name,
+        }
+        events.append(arrival_event)
+        tracking.timeline_events = events
 
         tracking.last_polled_at = now
         tracking.updated_at = now
@@ -477,7 +893,7 @@ class VesselTrackingService:
         self.db.commit()
         self.db.refresh(tracking)
 
-        # 7. Best-Effort Side Effects: SmartTask & Notification
+        # 7. Best-Effort Side Effects: Financial SmartTask & Notification
         def _create_task():
             existing = self.db.query(SmartTask).filter(
                 SmartTask.import_file_id == import_file_id,
@@ -491,7 +907,7 @@ class VesselTrackingService:
                     task_code=f"TASK-{uuid.uuid4().hex[:8].upper()}",
                     title=f"Pay Delivery Order & Port Charges - {file_obj.import_file_code}",
                     description=f"Vessel {vessel_name} has berthed at {tracking.pod_port_name}. Settle container charges and collect Delivery Order (D/O).",
-                    task_type="System Generated",
+                    task_type="Financial / Settlement",
                     import_file_id=import_file_id,
                     import_file_code=file_obj.import_file_code,
                     phase_name="Customs Clearance",
@@ -589,6 +1005,59 @@ class VesselTrackingService:
         dem_discharge = dem.discharge_date.strftime("%Y-%m-%d") if dem and dem.discharge_date else None
         dem_started = bool(dem and dem.discharge_date and dem.status in ("Free Time Active", "Demurrage Incurred", "Detention Incurred", "Demurrage & Detention Incurred"))
 
+        # 72h SLA Status
+        sla_status, sla_badge, sla_hours = compute_72h_sla_status(tracking.last_follow_up_at)
+
+        # Site Delivery Calculation
+        site_arrival, breakdown_dict = calculate_site_delivery_arrival(tracking.estimated_arrival)
+        site_breakdown = SiteDeliveryBreakdown(**breakdown_dict)
+        final_site_arrival = tracking.estimated_site_arrival or site_arrival
+
+        # Carrier Deep Link & ISO Type
+        booking = self.db.query(ShipmentBooking).filter(
+            ShipmentBooking.import_file_id == tracking.import_file_id,
+            ShipmentBooking.is_active == True,
+        ).first()
+
+        carrier_name = (
+            (booking.shipping_line_name if booking and booking.shipping_line_name else None)
+            or (vessel.shipping_line_name if vessel and vessel.shipping_line_name else None)
+            or "Ocean Carrier"
+        )
+        tracking_ref = (
+            (booking.bill_of_lading_no if booking and booking.bill_of_lading_no else None)
+            or tracking.tracking_code
+        )
+        carrier_link = tracking.carrier_deep_link or generate_carrier_deep_link(carrier_name, tracking_ref)
+
+        iso = tracking.iso_type
+        if not iso:
+            if booking and booking.containers_data and isinstance(booking.containers_data, list) and booking.containers_data:
+                first_c = booking.containers_data[0]
+                iso = first_c.get("container_type") if isinstance(first_c, dict) else "40' HIGH CUBE"
+            else:
+                iso = "40' HIGH CUBE"
+
+        # Timeline events
+        raw_events = tracking.timeline_events or []
+        if isinstance(raw_events, str):
+            import json
+            try:
+                timeline = json.loads(raw_events)
+            except Exception:
+                timeline = []
+        elif isinstance(raw_events, list):
+            timeline = raw_events
+        else:
+            timeline = []
+
+        # Multi-Leg Transshipment Routing Bridge
+        is_direct = True
+        legs_data = []
+        if booking:
+            is_direct = booking.is_direct_route if booking.is_direct_route is not None else True
+            legs_data = booking.routing_legs_data or []
+
         return ShipmentTrackingResponse(
             tracking_id=tracking.tracking_id,
             tracking_code=tracking.tracking_code,
@@ -629,4 +1098,21 @@ class VesselTrackingService:
             demurrage_status=dem_status,
             demurrage_discharge_date=dem_discharge,
             demurrage_clock_started=dem_started,
+            # Pragmatic 72h SLA & Container Track & Trace
+            last_follow_up_at=tracking.last_follow_up_at,
+            next_follow_up_due=tracking.next_follow_up_due,
+            follow_up_sla_status=sla_status,
+            follow_up_sla_badge=sla_badge,
+            hours_since_follow_up=sla_hours,
+            current_location_status=tracking.current_location_status,
+            equipment_handling_facility=tracking.equipment_handling_facility,
+            latest_move=tracking.latest_move,
+            iso_type=iso,
+            carrier_deep_link=carrier_link,
+            timeline_events=timeline,
+            # Egyptian Site Delivery Formula
+            estimated_site_arrival=final_site_arrival,
+            site_delivery_breakdown=site_breakdown,
+            is_direct_route=is_direct,
+            routing_legs_data=legs_data,
         )

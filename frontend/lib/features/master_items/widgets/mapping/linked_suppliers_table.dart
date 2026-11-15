@@ -42,7 +42,7 @@ class LinkedSuppliersTable extends StatelessWidget {
 
         return Container(
           decoration: BoxDecoration(
-            color: isDark ? AppTheme.darkCardBackground : Colors.white,
+            color: isDark ? AppTheme.darkCardBackground : AppTheme.cloudWhite,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isDark ? AppTheme.darkBorder : const Color(0xFFE2E8F0),
@@ -158,7 +158,7 @@ class LinkedSuppliersTable extends StatelessWidget {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 8),
                       child: cat.isPreferredSupplier
                           ? const FittedBox(
                               fit: BoxFit.scaleDown,
@@ -166,13 +166,13 @@ class LinkedSuppliersTable extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                                  Icon(Icons.star_rounded, color: AppTheme.orange, size: 16),
                                   SizedBox(width: 4),
-                                  Text('المفضل', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 11)),
+                                  Text('المفضل', style: TextStyle(color: AppTheme.orange, fontWeight: FontWeight.bold, fontSize: 11)),
                                 ],
                               ),
                             )
-                          : const Text('—', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                          : const Text('—', style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
                     ),
                   ],
                 );

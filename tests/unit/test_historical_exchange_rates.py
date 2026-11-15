@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from datetime import date, timedelta
 import pytest
 from sqlalchemy import create_engine
@@ -325,3 +326,48 @@ class TestHistoricalExchangeRatesPricing:
             )
         )
         assert calc_aug12.exchange_rate == Decimal("51.5")
+
+    def test_get_rate_as_of_customs_and_commercial(self, db_session):
+        service = CurrencyService(db_session)
+        currency = service.create_currency(CurrencyCreate(
+            currency_code="EUR",
+            currency_name="Euro",
+            currency_symbol="€",
+        ))
+
+        # Add rate on 2026-09-01
+        service.add_exchange_rate(ExchangeRateCreate(
+            currency_id=currency.currency_id,
+            commercial_rate=53.50,
+            customs_rate=52.80,
+            effective_date=date(2026, 9, 1),
+            created_by="Admin",
+        ))
+        # Add rate on 2026-09-15
+        service.add_exchange_rate(ExchangeRateCreate(
+            currency_id=currency.currency_id,
+            commercial_rate=54.20,
+            customs_rate=53.40,
+            effective_date=date(2026, 9, 15),
+            created_by="Admin",
+        ))
+
+        # Query on 2026-09-10 (should pick 2026-09-01 rate)
+        res_customs = service.get_rate_as_of(code="EUR", as_of_date=date(2026, 9, 10), rate_type="customs")
+        assert res_customs.rate == 52.80
+        assert res_customs.effective_date == date(2026, 9, 1)
+        assert "الجمركي الرسمي" in res_customs.note_ar
+
+        res_comm = service.get_rate_as_of(code="EUR", as_of_date=date(2026, 9, 10), rate_type="commercial")
+        assert res_comm.rate == 53.50
+        assert "التجاري بالبنك" in res_comm.note_ar
+
+        # Query on 2026-09-20 (should pick 2026-09-15 rate)
+        res_latest = service.get_rate_as_of(code="EUR", as_of_date=date(2026, 9, 20), rate_type="customs")
+        assert res_latest.rate == 53.40
+        assert res_latest.effective_date == date(2026, 9, 15)
+
+        # Base currency EGP
+        res_egp = service.get_rate_as_of(code="EGP", as_of_date=date(2026, 9, 10))
+        assert res_egp.rate == 1.0
+

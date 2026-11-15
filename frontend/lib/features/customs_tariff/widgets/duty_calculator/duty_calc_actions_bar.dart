@@ -23,20 +23,32 @@ class DutyCalcPrimaryActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: AppButton(
-            label: isArabic
-                ? 'حساب إجمالي الجمارك والإقرار الرسمي'
-                : 'Calculate Nafeza Duties & Official Statement',
-            icon: Icons.bolt,
-            variant: AppButtonVariant.success,
-            size: AppButtonSize.large,
-            isLoading: state.isMultiCalculating,
-            onPressed: state.isMultiCalculating
-                ? null
-                : () => state.calculateDuties(ref, isArabic: isArabic),
-          ),
+        Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: AppButton(
+                label: isArabic
+                    ? 'حساب إجمالي الجمارك والإقرار الرسمي'
+                    : 'Calculate Nafeza Duties & Official Statement',
+                icon: Icons.bolt,
+                variant: AppButtonVariant.success,
+                size: AppButtonSize.large,
+                isLoading: state.isMultiCalculating,
+                onPressed: state.isMultiCalculating
+                    ? null
+                    : () => state.calculateDuties(ref, isArabic: isArabic),
+              ),
+            ),
+            const SizedBox(width: 8),
+            AppButton(
+              label: isArabic ? 'تصفير' : 'Reset',
+              icon: Icons.refresh_rounded,
+              variant: AppButtonVariant.secondary,
+              size: AppButtonSize.large,
+              onPressed: state.clearAllInputs,
+            ),
+          ],
         ),
         if (state.multiError != null)
           Padding(

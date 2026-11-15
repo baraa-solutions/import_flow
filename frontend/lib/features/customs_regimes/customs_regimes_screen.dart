@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/searchable_dropdown_field.dart';
 import '../../core/widgets/buttons/app_button.dart';
@@ -46,6 +47,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
   }
 
   void _showAddRegimeDialog() {
+    final l10n = context.l10n;
     final amountController = TextEditingController();
     final bankController = TextEditingController();
     final refController = TextEditingController();
@@ -53,11 +55,18 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
     final officeController = TextEditingController();
     String guaranteeType = 'LETTER_OF_GUARANTEE';
 
+    final guaranteeTypeOptions = [
+      SearchableDropdownItem(value: 'LETTER_OF_GUARANTEE', label: l10n.customsRegimesTypeBankLg),
+      SearchableDropdownItem(value: 'CASH_DEPOSIT', label: l10n.customsRegimesTypeCashDeposit),
+      SearchableDropdownItem(value: 'INSURANCE_POLICY', label: l10n.customsRegimesTypeInsurancePolicy),
+      SearchableDropdownItem(value: 'PROMISSORY_NOTE', label: l10n.customsRegimesTypePromissoryNote),
+    ];
+
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('تسجيل نظام جمركي معلق جديد', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: Text(l10n.customsRegimesAddDialogTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
           content: SizedBox(
             width: 480,
             child: SingleChildScrollView(
@@ -65,42 +74,37 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SearchableDropdownField<String>(
-                    labelText: 'نوع الضمان / الأمانة',
+                    labelText: l10n.customsRegimesGuaranteeTypeLabel,
                     value: guaranteeType,
-                    decoration: const InputDecoration(labelText: 'نوع الضمان / الأمانة'),
-                    items: const [
-                      SearchableDropdownItem(value: 'LETTER_OF_GUARANTEE', label: 'خطاب ضمان بنكي'),
-                      SearchableDropdownItem(value: 'CASH_DEPOSIT', label: 'أمانة نقدية معلقة'),
-                      SearchableDropdownItem(value: 'INSURANCE_POLICY', label: 'وثيقة تأمين'),
-                      SearchableDropdownItem(value: 'PROMISSORY_NOTE', label: 'سند لأمر'),
-                    ],
+                    decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeTypeLabel),
+                    items: guaranteeTypeOptions,
                     onChanged: (v) => setDialogState(() => guaranteeType = v!),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: bankController,
-                    decoration: const InputDecoration(labelText: 'اسم البنك الضامن'),
+                    decoration: InputDecoration(labelText: l10n.customsRegimesBankNameLabel),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: refController,
-                    decoration: const InputDecoration(labelText: 'رقم مرجع الضمان / الإيصال'),
+                    decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeRefLabel),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: amountController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'قيمة الضمان الجمركي المعلق'),
+                    decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeAmtLabel),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: formNoController,
-                    decoration: const InputDecoration(labelText: 'رقم نموذج الإفراج المؤقت'),
+                    decoration: InputDecoration(labelText: l10n.customsRegimesReleaseFormNoLabel),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: officeController,
-                    decoration: const InputDecoration(labelText: 'المنفذ الجمركي المختص'),
+                    decoration: InputDecoration(labelText: l10n.customsRegimesCustomsOfficeLabel),
                   ),
                 ],
               ),
@@ -109,10 +113,10 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إلغاء'),
+              child: Text(l10n.cancel),
             ),
             AppButton(
-              label: 'حفظ وتثبيت',
+              label: l10n.customsRegimesSaveAndConfirmBtn,
               variant: AppButtonVariant.primary,
               onPressed: () async {
                 final amt = double.tryParse(amountController.text) ?? 0.0;
@@ -140,6 +144,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
   }
 
   void _showSettleDialog(CustomsRegimeItem item) {
+    final l10n = context.l10n;
     final decNoController = TextEditingController();
     final refundController = TextEditingController();
     final drawbackRefController = TextEditingController();
@@ -147,7 +152,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('تسوية وإغلاق النظام: ${item.regimeCode}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(l10n.customsRegimesSettleDialogTitle(item.regimeCode), style: const TextStyle(fontWeight: FontWeight.bold)),
         content: SizedBox(
           width: 440,
           child: Column(
@@ -155,18 +160,18 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
             children: [
               TextField(
                 controller: decNoController,
-                decoration: const InputDecoration(labelText: 'رقم شهادة الصادر الجمركية'),
+                decoration: InputDecoration(labelText: l10n.customsRegimesExportDeclarationNoLabel),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: drawbackRefController,
-                decoration: const InputDecoration(labelText: 'رقم ملف تسوية رد الرسوم'),
+                decoration: InputDecoration(labelText: l10n.customsRegimesDrawbackRefLabel),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: refundController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'المبلغ المسترد بالجنيه'),
+                decoration: InputDecoration(labelText: l10n.customsRegimesRefundAmtLabel),
               ),
             ],
           ),
@@ -174,10 +179,10 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('إلغاء'),
+            child: Text(l10n.cancel),
           ),
           AppButton(
-            label: 'تأكيد التسوية',
+            label: l10n.customsRegimesConfirmSettlementBtn,
             variant: AppButtonVariant.success,
             onPressed: () async {
               final refund = double.tryParse(refundController.text) ?? 0.0;
@@ -201,17 +206,18 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final state = ref.watch(customsRegimesProvider);
 
-    const tabs = [
+    final tabs = [
       VerticalNavTabItem(
         icon: Icons.account_balance_outlined,
-        titleAr: 'الأنظمة المعلقة والضمانات',
+        titleAr: l10n.customsRegimesTabSuspended,
         titleEn: 'Suspended Regimes',
       ),
       VerticalNavTabItem(
         icon: Icons.sync_alt_outlined,
-        titleAr: 'مهل إعادة التصدير والرد',
+        titleAr: l10n.customsRegimesTabReExport,
         titleEn: 'Re-export & Drawback',
       ),
     ];
@@ -259,7 +265,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
     return SelectionArea(
       child: VerticalStageScaffold(
         stageCode: 'CUSTOMS_REGIMES',
-        titleAr: 'النظم الجمركية المعلقة والمناطق الحرة',
+        titleAr: l10n.customsRegimesTitle,
         titleEn: 'Suspended Customs Regimes',
         headerIcon: Icons.account_balance_outlined,
         headerColor: AppTheme.cobalt,
@@ -268,7 +274,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
         onTabSelected: (idx) => setState(() => _selectedTabIndex = idx),
         headerActions: [
           AppButton(
-            label: 'تحديث البيانات',
+            label: l10n.customsRegimesRefreshBtn,
             icon: Icons.refresh,
             variant: AppButtonVariant.ghost,
             onPressed: () => ref.read(customsRegimesProvider.notifier).fetchRegimes(
@@ -278,7 +284,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
           ),
           const SizedBox(width: 8),
           AppButton(
-            label: 'تسجيل نظام جديد',
+            label: l10n.customsRegimesAddNewBtn,
             icon: Icons.add,
             variant: AppButtonVariant.primary,
             onPressed: _showAddRegimeDialog,

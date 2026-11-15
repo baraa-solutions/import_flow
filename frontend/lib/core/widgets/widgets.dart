@@ -53,6 +53,7 @@ export 'standard_form_action_bar.dart';
 export 'app_status_badge.dart';
 export 'live_pulse_badge.dart';
 export 'critical_alert_banner.dart';
+export 'integration_pending_banner.dart';
 export 'existing_record_snackbar.dart';
 export 'certificate_expiry_badge.dart';
 

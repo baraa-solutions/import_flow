@@ -15,6 +15,7 @@ from modules.warehouse_receiving.service import (
     create_warehouse_receiving_service,
     report_receiving_discrepancy_service,
 )
+from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.customs_clearance.model import CustomsClearanceRecord
 from modules.financial_settlement.model import LandedCostSettlementRecord
 from modules.financial_settlement.service import calculate_landed_cost_engine
@@ -77,7 +78,40 @@ def test_phase_08_warehouse_receiving_and_discrepancies(db_session):
     assert "Phase 8" in imp_file.current_module or "STEP_19" in imp_file.current_module or "STEP_20" in imp_file.current_module
     assert imp_file.progress_percent in (85.0, 92.0, 98.0)
 
-    # 2. Report Discrepancy & Insurance Claim
+    # CargoInsurance decision-gate (CargoInsuranceService.validate_damage_claim_eligibility)
+    # rejects damage claims when an import file has no active ISSUED policy ("Uninsured Shipment").
+    # Seed an ISSUED policy before filing a damage claim while preserving the rejection guard below.
+    uninsured_claim = DiscrepancyReportSubmit(
+        discrepancy_type="Damage & Shortage",
+        discrepancy_notes="Claim attempt before insurance certificate is issued",
+        quarantine_zone_assigned=True,
+        insurance_claim_filed=True,
+        insurance_claim_ref="CLAIM-UNINSURED-001",
+    )
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as uninsured_exc:
+        report_receiving_discrepancy_service(db_session, rec.receiving_id, uninsured_claim)
+    assert uninsured_exc.value.status_code == 400
+    assert "Uninsured Shipment" in str(uninsured_exc.value.detail)
+
+    policy = CargoInsuranceCertificate(
+        certificate_code="INS-2026-0888",
+        policy_number="POL-ALLIANZ-2026-004",
+        policy_type="SPECIFIC",
+        import_file_id=1,
+        insurance_company_name="Allianz Egypt",
+        insured_entity_name="Archi Brands for Trading",
+        transport_mode="OCEAN",
+        port_of_loading="Hamburg",
+        port_of_discharge="Alexandria",
+        status="ISSUED",
+        is_uninsured=False,
+        is_active=True,
+    )
+    db_session.add(policy)
+    db_session.commit()
+
+    # 2. Report Discrepancy & Insurance Claim (now eligible with active ISSUED certificate)
     disc_payload = DiscrepancyReportSubmit(
         discrepancy_type="Damage & Shortage",
         discrepancy_notes="Formal damage survey done with insurance surveyor",
@@ -163,7 +197,9 @@ def test_phase_10_file_closure_workflow(db_session):
     )
     db_session.add(settlement)
     # Since FC-01 the server gate also requires the comprehensive dossier export (CLO-03).
-    db_session.query(ImportFile).filter(ImportFile.import_file_id == 1).first().dossier_exported_at = datetime.now()
+    imp_obj = db_session.query(ImportFile).filter(ImportFile.import_file_id == 1).first()
+    imp_obj.dossier_exported_at = datetime.now()
+    imp_obj.acid_number = "ACID-E2E-001"
     db_session.commit()
 
     closure_schema = FileClosureCreate(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_date_picker_field.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
@@ -25,27 +26,22 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
   DateTime? _acidOriginalExpiry;
   DateTime? _acidAdjustedExpiry;
   bool _delayKpiSuspended = true;
-  final _suspensionReasonController = TextEditingController(
-    text: 'تعليق مؤشرات التأخير تلقائياً بسبب حدوث اضطراب ملاحي خارج عن الإرادة',
-  );
+  late final TextEditingController _suspensionReasonController;
   bool _isSaving = false;
 
-  final List<SearchableDropdownItem<String>> _typeOptions = const [
-    SearchableDropdownItem(value: 'VESSEL_ROLLOVER', label: 'تدحرج الشحنة وتأخر الباخرة'),
-    SearchableDropdownItem(value: 'BLANK_SAILING', label: 'إلغاء رحلة ملاحية مجدولة'),
-    SearchableDropdownItem(value: 'PORT_CONGESTION', label: 'ازدحام وتكدس أرصفة الميناء'),
-    SearchableDropdownItem(value: 'VALUATION_DISPUTE', label: 'نزاع تثمين وقيمة جمركية'),
-    SearchableDropdownItem(value: 'CUSTOMS_HOLD', label: 'تحفظ وتعليق جمركي'),
-    SearchableDropdownItem(value: 'DEMURRAGE_RISK', label: 'خطر وشيك لغرامات الأرضيات'),
-    SearchableDropdownItem(value: 'OTHER', label: 'اضطراب تشغيلي آخر'),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _suspensionReasonController = TextEditingController();
+  }
 
-  final List<SearchableDropdownItem<String>> _severityOptions = const [
-    SearchableDropdownItem(value: 'LOW', label: 'منخفض'),
-    SearchableDropdownItem(value: 'MEDIUM', label: 'متوسط'),
-    SearchableDropdownItem(value: 'HIGH', label: 'مرتفع'),
-    SearchableDropdownItem(value: 'CRITICAL', label: 'حرج جداً'),
-  ];
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_suspensionReasonController.text.isEmpty) {
+      _suspensionReasonController.text = context.l10n.logisticsExceptionsDefaultSuspensionReason;
+    }
+  }
 
   @override
   void dispose() {
@@ -81,13 +77,13 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          AppTheme.snackBar(context, 'تم تسجيل الاستثناء وتعليق مؤشرات التأخير بنجاح', severity: AppSeverity.success),
+          AppTheme.snackBar(context, context.l10n.logisticsExceptionsSaveSuccess, severity: AppSeverity.success),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          AppTheme.snackBar(context, 'فشل في حفظ الاستثناء: $e', severity: AppSeverity.danger),
+          AppTheme.snackBar(context, context.l10n.logisticsExceptionsSaveError(e), severity: AppSeverity.danger),
         );
       }
     } finally {
@@ -97,6 +93,25 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
+    final typeOptions = [
+      SearchableDropdownItem(value: 'VESSEL_ROLLOVER', label: l10n.logisticsExceptionsTypeVesselRollover),
+      SearchableDropdownItem(value: 'BLANK_SAILING', label: l10n.logisticsExceptionsTypeBlankSailing),
+      SearchableDropdownItem(value: 'PORT_CONGESTION', label: l10n.logisticsExceptionsTypePortCongestion),
+      SearchableDropdownItem(value: 'VALUATION_DISPUTE', label: l10n.logisticsExceptionsTypeValuationDispute),
+      SearchableDropdownItem(value: 'CUSTOMS_HOLD', label: l10n.logisticsExceptionsTypeCustomsHold),
+      SearchableDropdownItem(value: 'DEMURRAGE_RISK', label: l10n.logisticsExceptionsTypeDemurrageRisk),
+      SearchableDropdownItem(value: 'OTHER', label: l10n.logisticsExceptionsTypeOther),
+    ];
+
+    final severityOptions = [
+      SearchableDropdownItem(value: 'LOW', label: l10n.logisticsExceptionsSeverityLow),
+      SearchableDropdownItem(value: 'MEDIUM', label: l10n.logisticsExceptionsSeverityMedium),
+      SearchableDropdownItem(value: 'HIGH', label: l10n.logisticsExceptionsSeverityHigh),
+      SearchableDropdownItem(value: 'CRITICAL', label: l10n.logisticsExceptionsSeverityCritical),
+    ];
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
       child: ConstrainedBox(
@@ -120,18 +135,18 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                         child: const Icon(Icons.warning_amber_rounded, color: AppTheme.crimson, size: 24),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'تسجيل استثناء أو اضطراب لوجستي',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                              l10n.logisticsExceptionsLogDialogTitle,
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
-                              'توثيق أحداث الشحن الطارئة ومواءمة الصلاحيات وتعليق مؤشرات التأخير',
-                              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                              l10n.logisticsExceptionsLogDialogSubtitle,
+                              style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                             ),
                           ],
                         ),
@@ -152,18 +167,18 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                             children: [
                               Expanded(
                                 child: SearchableDropdownField<String>(
-                                  labelText: 'نوع الاستثناء',
+                                  labelText: l10n.logisticsExceptionsTypeLabel,
                                   value: _exceptionType,
-                                  items: _typeOptions,
+                                  items: typeOptions,
                                   onChanged: (v) => setState(() => _exceptionType = v ?? 'OTHER'),
                                 ),
                               ),
                               const SizedBox(width: 16),
                               Expanded(
                                 child: SearchableDropdownField<String>(
-                                  labelText: 'مستوى الأهمية',
+                                  labelText: l10n.logisticsExceptionsSeverityLabel,
                                   value: _severity,
-                                  items: _severityOptions,
+                                  items: severityOptions,
                                   onChanged: (v) => setState(() => _severity = v ?? 'MEDIUM'),
                                 ),
                               ),
@@ -172,11 +187,11 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                           const SizedBox(height: 16),
                           TextFormField(
                             controller: _titleArController,
-                            decoration: const InputDecoration(
-                              labelText: 'عنوان الاستثناء أو الحدث',
-                              hintText: 'مثال: تأخر باخرة ميرسك في ميناء الترانزيت',
+                            decoration: InputDecoration(
+                              labelText: l10n.logisticsExceptionsTitleFieldLabel,
+                              hintText: l10n.logisticsExceptionsTitleFieldHint,
                             ),
-                            validator: (v) => (v == null || v.trim().isEmpty) ? 'العنوان مطلوب' : null,
+                            validator: (v) => (v == null || v.trim().isEmpty) ? l10n.logisticsExceptionsTitleRequired : null,
                           ),
                           const SizedBox(height: 16),
                           Row(
@@ -185,20 +200,20 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                                 child: TextFormField(
                                   controller: _delayDaysController,
                                   keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    labelText: 'أيام التأخير المتوقعة',
-                                    suffixText: 'يوم',
+                                  decoration: InputDecoration(
+                                    labelText: l10n.logisticsExceptionsExpectedDelayDays,
+                                    suffixText: l10n.logisticsExceptionsDaysSuffix,
                                   ),
-                                  validator: (v) => (v == null || int.tryParse(v.trim()) == null) ? 'أدخل عدداً صحيحاً' : null,
+                                  validator: (v) => (v == null || int.tryParse(v.trim()) == null) ? l10n.logisticsExceptionsEnterValidInteger : null,
                                 ),
                               ),
                               const SizedBox(width: 16),
                               Expanded(
                                 child: TextFormField(
                                   controller: _acidNumberController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'رقم القيد الجمركي المبدئي',
-                                    hintText: '19 رقماً',
+                                  decoration: InputDecoration(
+                                    labelText: l10n.logisticsExceptionsAcidFieldLabel,
+                                    hintText: l10n.logisticsExceptionsAcidFieldHint,
                                   ),
                                 ),
                               ),
@@ -209,7 +224,7 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                             children: [
                               Expanded(
                                 child: AppDatePickerField(
-                                  label: 'تاريخ انتهاء الصلاحية الأصلي',
+                                  label: l10n.logisticsExceptionsOriginalExpiry,
                                   value: _acidOriginalExpiry,
                                   onChanged: (d) => setState(() => _acidOriginalExpiry = d),
                                 ),
@@ -217,7 +232,7 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                               const SizedBox(width: 16),
                               Expanded(
                                 child: AppDatePickerField(
-                                  label: 'تاريخ الانتهاء المقترح بعد التمديد',
+                                  label: l10n.logisticsExceptionsAdjustedExpiry,
                                   value: _acidAdjustedExpiry,
                                   onChanged: (d) => setState(() => _acidAdjustedExpiry = d),
                                 ),
@@ -236,8 +251,8 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                               children: [
                                 SwitchListTile(
                                   contentPadding: EdgeInsets.zero,
-                                  title: const Text('تعليق مؤشرات قياس التأخير لهذه الشحنة'),
-                                  subtitle: const Text('إعفاء مسؤولي العمليات من نسب التأخير لاحتسابها كظرف قاهر'),
+                                  title: Text(l10n.logisticsExceptionsSuspendKpiSwitchTitle),
+                                  subtitle: Text(l10n.logisticsExceptionsSuspendKpiSwitchSub),
                                   value: _delayKpiSuspended,
                                   activeThumbColor: AppTheme.orange,
                                   onChanged: (v) => setState(() => _delayKpiSuspended = v),
@@ -247,8 +262,8 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                                   TextFormField(
                                     controller: _suspensionReasonController,
                                     maxLines: 2,
-                                    decoration: const InputDecoration(
-                                      labelText: 'سبب التعليق والتوثيق',
+                                    decoration: InputDecoration(
+                                      labelText: l10n.logisticsExceptionsSuspensionReasonLabel,
                                     ),
                                   ),
                                 ],
@@ -259,8 +274,8 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                           TextFormField(
                             controller: _descController,
                             maxLines: 3,
-                            decoration: const InputDecoration(
-                              labelText: 'تفاصيل إضافية عن الاستثناء',
+                            decoration: InputDecoration(
+                              labelText: l10n.logisticsExceptionsAdditionalDetailsLabel,
                             ),
                           ),
                         ],
@@ -270,8 +285,8 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                   const SizedBox(height: 16),
                   StandardFormActionBar(
                     isSaving: _isSaving,
-                    submitLabel: 'تسجيل الاستثناء والتعليق',
-                    closeLabel: 'إلغاء',
+                    submitLabel: l10n.logisticsExceptionsSubmitLogBtn,
+                    closeLabel: l10n.cancel,
                     onSubmit: _submit,
                     onClose: () => Navigator.of(context).pop(),
                   ),

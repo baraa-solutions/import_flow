@@ -13,6 +13,8 @@ enum AppButtonVariant {
   warning,
   /// Secondary / neutral (outlined) — Cancel, Close, Reset
   secondary,
+  /// Outline / secondary action
+  outline,
   /// Ghost / transparent (outlined subtle) — Live Refresh, Back
   ghost,
   /// Save Draft (light cobalt fill with border) — Progressive save
@@ -171,6 +173,7 @@ class AppButton extends StatelessWidget {
           spinnerColor: Colors.white,
         );
       case AppButtonVariant.secondary:
+      case AppButtonVariant.outline:
         return _ButtonStyle(
           bg: dark ? AppTheme.darkSurface : AppTheme.surface,
           fg: dark ? AppTheme.darkTextPrimary : AppTheme.charcoal,

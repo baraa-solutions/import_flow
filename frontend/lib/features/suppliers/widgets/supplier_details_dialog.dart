@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import '../models/supplier_model.dart';
 import 'details_dialog/supplier_details_action_toolbar.dart';
 import 'details_dialog/supplier_details_banking_section.dart';
@@ -33,17 +34,17 @@ class SupplierDetailsDialog extends StatelessWidget {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppTheme.transparent,
       child: SelectionArea(
         child: Container(
           width: 760,
           constraints: const BoxConstraints(maxHeight: 780),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.white,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.15),
+                color: AppTheme.black.withValues(alpha: 0.15),
                 blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
@@ -59,7 +60,7 @@ class SupplierDetailsDialog extends StatelessWidget {
               // Scrollable Body
               Flexible(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsetsDirectional.all(20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

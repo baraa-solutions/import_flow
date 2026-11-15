@@ -47,7 +47,7 @@ class _ItemSupplierMappingDialogState extends ConsumerState<ItemSupplierMappingD
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       elevation: 8,
-      backgroundColor: isDark ? AppTheme.darkCardBackground : Colors.white,
+      backgroundColor: isDark ? AppTheme.darkCardBackground : AppTheme.cloudWhite,
       child: SelectionArea(
         child: ConstrainedBox(
           constraints: const BoxConstraints(
@@ -67,7 +67,7 @@ class _ItemSupplierMappingDialogState extends ConsumerState<ItemSupplierMappingD
               // ── Body ─────────────────────────────────────────────
               Flexible(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -89,7 +89,7 @@ class _ItemSupplierMappingDialogState extends ConsumerState<ItemSupplierMappingD
                               const SizedBox(width: 8),
                               linkedSuppliersAsync.maybeWhen(
                                 data: (list) => Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: AppTheme.cobalt.withValues(alpha: 0.12),
                                     borderRadius: BorderRadius.circular(12),
@@ -137,7 +137,7 @@ class _ItemSupplierMappingDialogState extends ConsumerState<ItemSupplierMappingD
 
               // ── Footer ───────────────────────────────────────────
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 12),
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
                   borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),

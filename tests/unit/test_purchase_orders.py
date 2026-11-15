@@ -146,6 +146,7 @@ class TestPurchaseOrdersBackend:
                 supplier_id=supp.supplier_id,
                 incoterm_id=inco.incoterm_id,
                 currency_id=curr.currency_id,
+                exchange_rate=50.0,
                 items=[],
             )
         )
@@ -190,6 +191,7 @@ class TestPurchaseOrdersBackend:
                 supplier_id=supp.supplier_id,
                 incoterm_id=inco.incoterm_id,
                 currency_id=curr.currency_id,
+                exchange_rate=50.0,
                 items=[],
                 packing_list_items=[pkg1],
             )
@@ -580,6 +582,7 @@ def _header(db, **overrides):
         supplier_id=db.query(Supplier).first().supplier_id,
         incoterm_id=db.query(Incoterm).first().incoterm_id,
         currency_id=db.query(Currency).first().currency_id,
+        exchange_rate=48.5,
     )
     data.update(overrides)
     return data

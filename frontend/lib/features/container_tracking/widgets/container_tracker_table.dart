@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_status_badge.dart';
 import '../../../core/widgets/buttons/app_button.dart';
@@ -21,18 +22,18 @@ class ContainerTrackerTable extends ConsumerWidget {
     required this.onSelectDemurrage,
   });
 
-  String _statusArabic(String status) {
+  String _statusLabel(AppLocalizations l10n, String status) {
     switch (status) {
       case 'ON_VESSEL':
-        return 'على متن السفينة';
+        return l10n.containerTrackingStatusOnVessel;
       case 'DISCHARGED':
-        return 'تم التفريغ بالميناء';
+        return l10n.containerTrackingStatusDischarged;
       case 'GATE_OUT_HELD':
-        return 'خروج تحت التحفظ';
+        return l10n.containerTrackingStatusGateOutHeld;
       case 'RETURNED_EMPTY':
-        return 'تم إرجاع الحاوية الفارغة';
+        return l10n.containerTrackingStatusReturnedEmpty;
       case 'DAMAGED':
-        return 'حاوية متضررة';
+        return l10n.containerTrackingStatusDamaged;
       default:
         return status;
     }
@@ -54,6 +55,8 @@ class ContainerTrackerTable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+
     if (containers.isEmpty) {
       return Center(
         child: Padding(
@@ -63,13 +66,13 @@ class ContainerTrackerTable extends ConsumerWidget {
             children: [
               const Icon(Icons.inbox_outlined, size: 48, color: AppTheme.border),
               const SizedBox(height: 12),
-              const Text(
-                'لا توجد حاويات مسجلة لهذه الشحنة حالياً',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
+              Text(
+                l10n.containerTrackingEmpty,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
               ),
               const SizedBox(height: 8),
               AppButton(
-                label: 'تحديث البيانات',
+                label: l10n.refresh,
                 icon: Icons.refresh,
                 variant: AppButtonVariant.secondary,
                 onPressed: onRefresh,
@@ -91,15 +94,15 @@ class ContainerTrackerTable extends ConsumerWidget {
               dataRowMinHeight: 48,
               dataRowMaxHeight: 56,
               columnSpacing: 20,
-              columns: const [
-                DataColumn(label: Text('رقم الحاوية', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('نوع الحاوية', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('رقم الختم', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('الحالة التشغيلية', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('الوزن القائم', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('تاريخ التفريغ', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('غرامات متراكمة', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('الإجراءات', style: TextStyle(fontWeight: FontWeight.bold))),
+              columns: [
+                DataColumn(label: Text(l10n.containerTrackingColNumber, style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(l10n.containerTrackingColType, style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(l10n.containerTrackingColSeal, style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(l10n.containerTrackingColStatus, style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(l10n.containerTrackingColGrossWeight, style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(l10n.containerTrackingColDischargeDate, style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(l10n.containerTrackingColDemurrage, style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(l10n.containerTrackingColActions, style: const TextStyle(fontWeight: FontWeight.bold))),
               ],
               rows: containers.map((container) {
                 final demurrage = container.latestDemurrageTotal;
@@ -115,7 +118,7 @@ class ContainerTrackerTable extends ConsumerWidget {
                           ),
                           IconButton(
                             icon: const Icon(Icons.copy, size: 15, color: AppTheme.textSecondary),
-                            tooltip: 'نسخ رقم الحاوية',
+                            tooltip: l10n.containerTrackingTooltipCopyContainer,
                             onPressed: () => CopyHelper.copy(context, container.containerNumber),
                           ),
                         ],
@@ -125,13 +128,13 @@ class ContainerTrackerTable extends ConsumerWidget {
                     DataCell(Text(container.sealNumber ?? '—')),
                     DataCell(
                       AppStatusBadge(
-                        label: _statusArabic(container.status),
+                        label: _statusLabel(l10n, container.status),
                         severity: _statusSeverity(container.status),
                       ),
                     ),
                     DataCell(
                       Text(
-                        container.grossWeight != null ? '${container.grossWeight!.toStringAsFixed(0)} كجم' : '—',
+                        container.grossWeight != null ? '${container.grossWeight!.toStringAsFixed(0)} ${l10n.kgUnit}' : '—',
                       ),
                     ),
                     DataCell(
@@ -143,7 +146,7 @@ class ContainerTrackerTable extends ConsumerWidget {
                     ),
                     DataCell(
                       Text(
-                        demurrage > 0 ? '${demurrage.toStringAsFixed(2)} دولار' : 'لا توجد غرامة',
+                        demurrage > 0 ? '${demurrage.toStringAsFixed(2)} ${l10n.usdCurrency}' : l10n.containerTrackingNoDemurrage,
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: demurrage > 0 ? AppTheme.crimson : AppTheme.emerald,
@@ -156,12 +159,12 @@ class ContainerTrackerTable extends ConsumerWidget {
                         children: [
                           IconButton(
                             icon: const Icon(Icons.timeline, color: AppTheme.cobalt, size: 20),
-                            tooltip: 'عرض المسار الزمني',
+                            tooltip: l10n.containerTrackingTooltipTimeline,
                             onPressed: () => onSelectTimeline(container),
                           ),
                           IconButton(
                             icon: const Icon(Icons.attach_money, color: AppTheme.orange, size: 20),
-                            tooltip: 'احتساب الغرامات وفترة السماح',
+                            tooltip: l10n.containerTrackingTooltipDemurrage,
                             onPressed: () => onSelectDemurrage(container),
                           ),
                         ],

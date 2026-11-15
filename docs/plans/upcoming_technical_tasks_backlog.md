@@ -142,6 +142,71 @@
 
 ---
 
+### 1️⃣2️⃣ Smart Extract (PI / PL): فصل مسارات الاستخراج ومحرك مطابقة ودمج البنود (حل مشكلة 13 صنفاً بدلاً من 7)
+- **الكود الداخلي:** `TASK-EXTRACT-001`
+- **الهدف والقيمة البرمجية:** معالجة مشكلة تكرار الأصناف عند استخراج أوامر الشراء من المستندات المجمعة للفاتورة وقائمة التعبئة (PI + PL) وضمان استخراج 7 أصناف فقط ببياناتها المالية واللوجستية الكاملة دون تكرار إلى 13 صنفاً.
+- **الأسباب الجذرية المرصودة:**
+  1. مسح النص بالكامل بنمط Regex واحد (`color_item_pattern`) يلتقط بنود الفاتورة ثم يعيد التقاط بنود الباكينج ليست.
+  2. غياب آلية إلغاء التكرار والدمج بالـ `item_code`، مما أدى لعمل `append` لكلا الجدولين ورفع العدد إلى 13 بنداً.
+- **خطة المعالجة الهندسية:**
+  - **المرحلة 1 (Two-Pass Extraction)**: فصل الاستخراج إلى مسارين: مسار الفاتورة لاستخراج (`item_code`, `description`, `quantity`, `unit_price`, `total_price`) ومسار الباكينج ليست لاستخراج (`packages_count`, `package_type`, `gross_weight`, `net_weight`, `cbm`).
+  - **المرحلة 2 (Reconciliation Engine)**: مطابقة ودمج البنود اعتماداً على `item_code` كمفتاح وحيد فريد وحقن بيانات التعبئة داخل الصنف المالي لمنع التكرار.
+
+---
+
+### 1️⃣3️⃣ Pre-Shipment Inspection & Vendor Quality: تطبيق إعدادات فصل اللغة النقي والتفكيك المعماري (< 400 سطر)
+- **الكود الداخلي:** `TASK-I18N-PSI-001`
+- **الهدف والقيمة البرمجية:** تحقيق فصل لغوي نقي 100% (Pure Language Separation) لشاشة فحص ما قبل الشحن وتقييم أداء الموردين (`VendorQualityScreen`) وتفكيك النوافذ المضمنة للالتزام بسقف 400 سطر للملف.
+- **الأسباب الجذرية المرصودة:**
+  1. شاشة الموردين وويدجاتها تحتوي على نصوص عربية صلبة بدون أي استدعاء لـ `context.l10n`.
+  2. دالة `_showNewAssessmentDialog` مضمنة بنحو 80 سطراً داخل الشاشة الرئيسية.
+- **خطة المعالجة الهندسية:**
+  - **المرحلة 1**: استخراج كافة النصوص وخيارات جهات الفحص (SGS, TUV, Bureau Veritas...) ومقاييس التقييم إلى `app_localizations.dart` وملفات `ar/en`.
+  - **المرحلة 2**: استخراج الديالوج إلى ويدجت مستقلة `new_vendor_assessment_dialog.dart` لتخفيض الشاشة تحت 180 سطراً.
+  - **المرحلة 3**: التغليف بـ `SelectionArea` واستخدام `EdgeInsetsDirectional` وربط `displayDensityProvider`.
+
+---
+
+### 1️⃣4️⃣ Multimodal Freight Operations (Air, LCL, Ro-Ro, Bulk): فصل اللغة النقي والتفكيك المعماري
+- **الكود الداخلي:** `TASK-I18N-MULTI-001`
+- **الهدف والقيمة البرمجية:** تحقيق فصل لغوي نقي 100% ثنائي اللغة لشاشة وسائط الشحن المتعدد (`MultimodalFreightScreen` / Route 82) التي تغطي الشحن الجوي والـ LCL والصب والمدحرج دون أي نصوص مكدسة أو صلبة.
+- **الملفات المستهدفة:** `frontend/lib/features/multimodal_freight/` (`multimodal_freight_screen.dart`, `air_freight_details_card.dart`, `lcl_consolidation_card.dart`, `roro_bulk_specs_card.dart`).
+- **خطة المعالجة:** توطين مصطلحات الشحن المتعدد (AWB, ULD, Chargeable Weight, CFS, Stowage, VINs) في `context.l10n`، والتغليف بـ `SelectionArea` و `EdgeInsetsDirectional`.
+
+---
+
+### 1️⃣5️⃣ Logistics Exceptions & Disruptions: فصل اللغة النقي والتفكيك المعماري
+- **الكود الداخلي:** `TASK-I18N-EXCEPT-001`
+- **الهدف والقيمة البرمجية:** توطين وإعادة هيكلة شاشة إدارة الاستثناءات والاضطرابات اللوجستية (`LogisticsExceptionsScreen` / Route 85) لمعالجة ترحيل الشحنات ونزاعات التقييم الجمركي وأثر الـ ACID.
+- **الملفات المستهدفة:** `frontend/lib/features/logistics_exceptions/` (`logistics_exceptions_screen.dart`, `acid_impact_resolver_card.dart`, `exception_logger_dialog.dart`, `valuation_appeal_tracker.dart`).
+- **خطة المعالجة:** توطين تصنيفات الاستثناءات ومسارات الطعون الجمركية ونماذج التسجيل في `AppLocalizations`، واستخراج الديالوجات لضمان عدم تجاوز أي ملف 400 سطر.
+
+---
+
+### 1️⃣6️⃣ Suspended Customs Regimes: فصل اللغة النقي والتفكيك المعماري
+- **الكود الداخلي:** `TASK-I18N-REGIMES-001`
+- **الهدف والقيمة البرمجية:** تطبيق إعدادات فصل اللغة النقي لشاشة الأنظمة الجمركية المعلقة (`CustomsRegimesScreen` / Route 83) التي تغطي السماح المؤقت والدروباك والمناطق الحرة والإفراج المؤقت تحت التحفظ.
+- **الملفات المستهدفة:** `frontend/lib/features/customs_regimes/` (`customs_regimes_screen.dart`, `guarantee_bond_tracking_table.dart`, `regime_selection_stepper.dart`, `re_export_reconciliation_card.dart`).
+- **خطة المعالجة:** توطين شروط التعهدات والضمانات البنكية وإعادة التصدير وتتبع فترات السماح الجمركي بالكامل.
+
+---
+
+### 1️⃣7️⃣ Container Lifecycle & Demurrage Board: فصل اللغة النقي والتفكيك المعماري
+- **الكود الداخلي:** `TASK-I18N-CONTAINER-001`
+- **الهدف والقيمة البرمجية:** فصل لغوي متكامل لشاشة لوحة تتبع دورة حياة الحاويات الفردية وغراماتها (`ContainerTrackingBoardScreen` / Route 80).
+- **الملفات المستهدفة:** `frontend/lib/features/container_tracking/` (`container_tracking_board_screen.dart`, `container_timeline_drawer.dart`, `container_tracker_table.dart`, `demurrage_per_container_card.dart`).
+- **خطة المعالجة:** توطين مراحل حركة الحاوية (Gate-in, Discharge, Free Time, Return empty) ومؤشرات الغرامات ورادار الفترات الحرة دون نصوص صلبة.
+
+---
+
+### 1️⃣8️⃣ Container Deposits & Bank Guarantee Recovery: فصل اللغة النقي والتفكيك المعماري
+- **الكود الداخلي:** `TASK-I18N-DEPOSITS-001`
+- **الهدف والقيمة البرمجية:** توطين وتفكيك شاشة استرداد تأمينات الحاويات وفك الضمانات البنكية الخطابية (`DepositsRecoveryScreen` / Route 86).
+- **الملفات المستهدفة:** `frontend/lib/features/deposits_recovery/` (`deposits_recovery_screen.dart`, `bank_lg_release_tracker.dart`, `carrier_deposit_claims_table.dart`, `pending_recovery_strip.dart`).
+- **خطة المعالجة:** توطين دورة استرداد إيصالات التأمين (Receipt / Claims / Refund / LG Release)، وتجريد الجداول والمطالبات بالكامل.
+
+---
+
 ## 📌 جدول تتبع المهام الداخلية للمشروع (Internal Tasks Index)
 
 | الكود الداخلي | اسم المهمة | النوع | الموديول المستهدف |
@@ -157,3 +222,10 @@
 | `TASK-EXPORT-001` | Export & Share Engine Naming | Feature | `frontend/lib/core/services/` |
 | `TASK-SCENARIO-001` | Freight Scenarios Edit Tab Switch | Bug | `frontend/lib/features/shipping_scenarios/` |
 | `TASK-OCR-001` | Customs Broker Quotation Extractor Fix | Bug | `modules/smart_document_upload/` |
+| `TASK-EXTRACT-001` | Smart Extract Two-Pass & Deduplication | Bug / Feat | `modules/smart_document_upload/` & `frontend/lib/features/purchase_orders/` |
+| `TASK-I18N-PSI-001` | Pre-Shipment Inspection Pure Language & Decomp | Refactor / i18n | `frontend/lib/features/vendor_quality/` |
+| `TASK-I18N-MULTI-001` | Multimodal Freight Pure Language & Decomp | Refactor / i18n | `frontend/lib/features/multimodal_freight/` |
+| `TASK-I18N-EXCEPT-001` | Logistics Exceptions Pure Language & Decomp | Refactor / i18n | `frontend/lib/features/logistics_exceptions/` |
+| `TASK-I18N-REGIMES-001` | Suspended Customs Regimes Pure Language & Decomp | Refactor / i18n | `frontend/lib/features/customs_regimes/` |
+| `TASK-I18N-CONTAINER-001` | Container Lifecycle Pure Language & Decomp | Refactor / i18n | `frontend/lib/features/container_tracking/` |
+| `TASK-I18N-DEPOSITS-001` | Deposits & Guarantees Recovery Pure Language & Decomp | Refactor / i18n | `frontend/lib/features/deposits_recovery/` |

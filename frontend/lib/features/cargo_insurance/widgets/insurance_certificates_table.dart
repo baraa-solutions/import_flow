@@ -7,8 +7,6 @@ import '../../../core/widgets/widgets.dart';
 import '../../customs_clearance/widgets/customs_ui.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../models/cargo_insurance_model.dart';
-import '../services/cargo_insurance_export_service.dart';
-import 'damage_claim_dialog.dart';
 import 'insurance_policy_card.dart';
 
 /// Severity of a certificate status (ISSUED / DRAFT / CANCELLED ...).
@@ -49,7 +47,6 @@ class InsuranceCertificatesTable extends StatelessWidget {
     required this.onDelete,
     required this.onIssue,
     this.onViewPolicyCard,
-    this.onFileClaim,
   });
 
   final List<CargoInsuranceModel> certificates;
@@ -60,7 +57,6 @@ class InsuranceCertificatesTable extends StatelessWidget {
   final ValueChanged<CargoInsuranceModel> onDelete;
   final ValueChanged<CargoInsuranceModel> onIssue;
   final ValueChanged<CargoInsuranceModel>? onViewPolicyCard;
-  final ValueChanged<CargoInsuranceModel>? onFileClaim;
 
   void _showPolicyCardPreview(BuildContext context, CargoInsuranceModel cert) {
     showDialog(
@@ -76,27 +72,12 @@ class InsuranceCertificatesTable extends StatelessWidget {
               Navigator.of(ctx).pop();
               onView(cert);
             },
-            onFileClaim: () {
-              Navigator.of(ctx).pop();
-              _showDamageClaimDialog(context, cert);
-            },
             onPrint: () {
               Navigator.of(ctx).pop();
               onView(cert);
             },
           ),
         ),
-      ),
-    );
-  }
-
-  void _showDamageClaimDialog(BuildContext context, CargoInsuranceModel cert) {
-    showDialog(
-      context: context,
-      builder: (ctx) => DamageClaimDialog(
-        importFileId: cert.importFileId,
-        initialPolicyNumber: cert.policyNumber ?? cert.certificateCode,
-        initialCurrency: cert.currency,
       ),
     );
   }
@@ -112,61 +93,60 @@ class InsuranceCertificatesTable extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(
-          headingRowHeight: 46,
-          dataRowMinHeight: 54,
-          dataRowMaxHeight: 64,
+          headingRowHeight: 42,
+          dataRowMinHeight: 46,
+          dataRowMaxHeight: 56,
           horizontalMargin: 16,
           columnSpacing: 18,
-          dividerThickness: 0.5,
-          headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAltOf(context)),
-          headingTextStyle: head,
           columns: [
-            DataColumn(label: Text(l.insuranceColActions)),
-            const DataColumn(label: Text('#')),
-            DataColumn(label: Text(l.insuranceColCertCode)),
-            DataColumn(label: Text(l.insuranceColIssueDate)),
-            DataColumn(label: Text(l.insuranceColPolicyFile)),
-            DataColumn(label: Text(l.insuranceColInsuredEntity)),
-            DataColumn(label: Text(l.insuranceColInsuranceCo)),
-            DataColumn(label: Text(l.insuranceColTransportRoute)),
-            DataColumn(label: Text(l.insuranceColInsuredValue), numeric: true),
-            DataColumn(label: Text(l.insuranceColCoverageClause)),
-            DataColumn(label: Text(l.insuranceColGrossPremium), numeric: true),
-            DataColumn(label: Text(l.insuranceColStatus)),
+            DataColumn(label: Text(l.insuranceColActions, style: head)),
+            DataColumn(label: Text('#', style: head)),
+            DataColumn(label: Text(l.insuranceColCertCode, style: head)),
+            DataColumn(label: Text(l.insuranceColIssueDate, style: head)),
+            DataColumn(label: Text(l.insuranceColPolicyFile, style: head)),
+            DataColumn(label: Text(l.insuranceColInsuredEntity, style: head)),
+            DataColumn(label: Text(l.insuranceColInsuranceCo, style: head)),
+            DataColumn(label: Text(l.insuranceColTransportRoute, style: head)),
+            DataColumn(label: Text(l.insuranceColInsuredValue, style: head), numeric: true),
+            DataColumn(label: Text(l.insuranceColCoverageClause, style: head)),
+            DataColumn(label: Text(l.insuranceColGrossPremium, style: head), numeric: true),
+            DataColumn(label: Text(l.insuranceColStatus, style: head)),
           ],
-          rows: [
-            for (var i = 0; i < certificates.length; i++) _row(context, l, i + 1, certificates[i]),
-          ],
+          rows: certificates.asMap().entries.map((entry) {
+            final idx = entry.key + 1;
+            final cert = entry.value;
+            return _buildRow(context, l, idx, cert);
+          }).toList(),
         ),
       ),
     );
   }
 
-  DataRow _row(BuildContext context, AppLocalizations l, int idx, CargoInsuranceModel cert) {
+  DataRow _buildRow(BuildContext context, AppLocalizations l, int idx, CargoInsuranceModel cert) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final isIssued = cert.status == 'ISSUED';
     final isCancelled = cert.status == 'CANCELLED';
-    final shipmentCode = cert.importFileId != null ? 'IMP-${cert.importFileId}' : null;
+    final issueDate = cert.issuedAt != null ? cert.issuedAt!.split('T').first : '-';
+    final secondary = TextStyle(fontSize: 11, color: AppTheme.textSecondaryOf(context));
+    final linkedFile = importFiles.where((f) => f.importFileId == cert.importFileId).firstOrNull;
+    final shipmentCode = linkedFile?.importFileCode;
     final shipmentTitle = shipmentCode != null
         ? DisplayNameResolver.resolveShipmentTitleByCode(shipmentCode, shipments: importFiles, isArabic: isArabic)
         : null;
-    final rowSummary = CargoInsuranceExportService.toRowSummary(cert, l, shipments: importFiles, isArabic: isArabic);
-    final issueDate = cert.issuedAt?.substring(0, 10) ?? cert.createdAt.substring(0, 10);
-    final secondary = TextStyle(fontSize: 11.5, color: AppTheme.textSecondaryOf(context));
+    final rowSummary =
+        '${cert.certificateCode} | ${cert.insuredEntityName} | ${cert.insuredValue.toStringAsFixed(2)} ${cert.currency} | ${cert.status}';
 
     return DataRow(
       cells: [
-        DataCell(
-          Row(
+        DataCell(CopyableTableCell(
+          value: rowSummary,
+          rowSummary: rowSummary,
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                icon: Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondaryOf(context)),
-                tooltip: l.insuranceCopyRowSummaryBtn,
-                onPressed: () => CopyHelper.copy(context, rowSummary, customMessage: l.insuranceCopyRowSummarySuccess),
-              ),
               RowActionsPill(
                 onView: () => onView(cert),
-                onEdit: isIssued ? null : () => onEdit(cert),
+                onEdit: isIssued || isCancelled ? null : () => onEdit(cert),
                 onPrint: () => onView(cert),
                 onDelete: () => onDelete(cert),
                 viewTooltip: l.insuranceViewTooltip,
@@ -185,17 +165,6 @@ class InsuranceCertificatesTable extends StatelessWidget {
                   }
                 },
               ),
-              IconButton(
-                icon: const Icon(Icons.assignment_late_outlined, size: 16, color: AppTheme.crimson),
-                tooltip: isArabic ? 'تسجيل مطالبة هوالك' : 'File Damage Claim',
-                onPressed: () {
-                  if (onFileClaim != null) {
-                    onFileClaim!(cert);
-                  } else {
-                    _showDamageClaimDialog(context, cert);
-                  }
-                },
-              ),
               if (!isIssued && !isCancelled) ...[
                 const SizedBox(width: 4),
                 IconButton(
@@ -206,7 +175,7 @@ class InsuranceCertificatesTable extends StatelessWidget {
               ],
             ],
           ),
-        ),
+        )),
         DataCell(CopyableTableCell(
           value: '$idx',
           rowSummary: rowSummary,

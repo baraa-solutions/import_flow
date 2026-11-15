@@ -872,7 +872,11 @@ class LifecycleAutoSyncEngine:
                 "closure_code": getattr(closure, "closure_code", None) if closure else None,
                 "archive_status": imp.status,
             }
-            if (closure and getattr(closure, "is_closed", False)) or imp.status in ("Closed", "Archived"):
+            if (closure and getattr(closure, "is_closed", False)) or imp.status in (
+                "Closed",
+                "Closed With Pending Items",
+                "Archived",
+            ):
                 status_val = "COMPLETED"
                 actual_dt = _to_dt(getattr(closure, "closed_at", None)) or _to_dt(imp.dossier_exported_at) or actual_dt or running_planned_date
 

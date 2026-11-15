@@ -39,6 +39,21 @@ class MockOperationalDashboardNotifier extends StateNotifier<OperationalDashboar
 
   @override
   void togglePhase(String phase) {}
+
+  @override
+  void setScope(DashboardScope newScope) {}
+
+  @override
+  void selectProject(int? projectId) {}
+
+  @override
+  void selectShipment(ImportFileModel? shipment) {}
+
+  @override
+  void clearShipmentFocus() {}
+
+  @override
+  void resetToGlobal() {}
 }
 
 class MockSmartTasksNotifier extends StateNotifier<SmartTasksState> implements SmartTasksNotifier {
@@ -222,8 +237,21 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
+      FlutterErrorDetails? caught;
+      final oldOnError = FlutterError.onError;
+      FlutterError.onError = (details) {
+        caught = details;
+        oldOnError?.call(details);
+      };
+
       await tester.pumpWidget(createTestWidget(locale: const Locale('ar')));
       await tester.pumpAndSettle();
+
+      FlutterError.onError = oldOnError;
+      if (caught != null) {
+        final info = caught?.informationCollector?.call().map((n) => n.toStringDeep()).join('\n');
+        debugPrint('OFFENDER_INFO: $info');
+      }
 
       expect(find.byType(OperationalDashboardScreen), findsOneWidget);
       expect(tester.takeException(), isNull);

@@ -26,6 +26,7 @@ class ShippingEvaluationSession(Base):
     session_id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     session_code = Column(String(50), unique=True, index=True, nullable=False)
     title = Column(String(200), nullable=True)
+    transport_mode = Column(String(50), nullable=True)
 
     cargo_ready_date = Column(Date, nullable=False, default=date.today)
     pick_up_address = Column(String(500), nullable=True)
@@ -96,6 +97,15 @@ class ShippingScenarioItem(Base):
 
     risk_level = Column(String(50), default="Low", nullable=False)  # Low, Medium, High
     notes = Column(Text, nullable=True)
+
+    # Air & LCL Specific Quotation Fields
+    air_rate_per_kg = Column(Float, nullable=True)
+    air_chargeable_weight_kg = Column(Float, nullable=True)
+    air_handling_fee = Column(Float, nullable=True)
+    air_xray_fee = Column(Float, nullable=True)
+    air_free_storage_days = Column(Integer, nullable=True)
+    lcl_cbm_rate = Column(Float, nullable=True)
+    lcl_cfs_stripping_fee = Column(Float, nullable=True)
 
     # BP-008 Freight Quotations integration fields
     free_time_days = Column(Integer, default=14, nullable=False)

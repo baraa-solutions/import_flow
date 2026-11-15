@@ -318,6 +318,7 @@ def test_complete_user_testing_checklist_flow(e2e_context):
         supplier_id=supplier.supplier_id,
         currency_id=e2e_context["currency"].currency_id,
         incoterm_id=e2e_context["incoterm"].incoterm_id,
+        exchange_rate=48.50,
         payment_terms="30% Advance, 70% against Shipping Docs",
         items=[
             POLineItemCreate(

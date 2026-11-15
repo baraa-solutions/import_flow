@@ -230,6 +230,335 @@ STEP_INITIAL_NEXT_ACTION_CODES = {
 
 
 # Courier express volumetric convention (L x W x H cm / 5000). Not the air factor; kept as is.
+
+# 9 Canonical Shipment Modalities (Axis 1 Architectural Standards)
+MODALITY_SEA_FCL = "SEA_FCL"
+MODALITY_SEA_LCL = "SEA_LCL"
+MODALITY_SEA_LCL_COMMERCIAL = "SEA_LCL_COMMERCIAL"
+MODALITY_SEA_LCL_EXEMPT = "SEA_LCL_EXEMPT"
+MODALITY_AIR_EXEMPT = "AIR_EXEMPT"
+MODALITY_AIR_COMMERCIAL = "AIR_COMMERCIAL"
+MODALITY_COURIER_EXEMPT = "COURIER_EXEMPT"
+MODALITY_COURIER_COMMERCIAL = "COURIER_COMMERCIAL"
+MODALITY_SEA_BULK = "SEA_BULK"
+MODALITY_LAND_ROAD = "LAND_ROAD"
+
+CANONICAL_MODALITIES = [
+    MODALITY_SEA_FCL,
+    MODALITY_SEA_LCL,
+    MODALITY_SEA_LCL_COMMERCIAL,
+    MODALITY_SEA_LCL_EXEMPT,
+    MODALITY_AIR_EXEMPT,
+    MODALITY_AIR_COMMERCIAL,
+    MODALITY_COURIER_EXEMPT,
+    MODALITY_COURIER_COMMERCIAL,
+    MODALITY_SEA_BULK,
+    MODALITY_LAND_ROAD,
+]
+
+# Canonical skipped stages by modality based on Egyptian Customs Law 207/2020 & ACI rules:
+MODALITY_SKIPPED_STAGES = {
+    "SEA_FCL": [
+        "STEP_CFS_STRIPPING",
+        "STEP_AIR_AWB_REVIEW",
+        "STEP_AIRPORT_STORAGE",
+        "STEP_COURIER_TRACKING",
+        "STEP_CHARTER_PARTY",
+        "STEP_ROAD_BORDER",
+    ],
+    "SEA_LCL": [
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_CONTAINER_DEMURRAGE",
+        "STEP_CONTAINER_SEAL",
+        "STEP_AIR_AWB_REVIEW",
+        "STEP_AIRPORT_STORAGE",
+        "STEP_CHARTER_PARTY",
+        "STEP_ROAD_BORDER",
+    ],
+    "SEA_LCL_COMMERCIAL": [
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_CONTAINER_DEMURRAGE",
+        "STEP_CONTAINER_SEAL",
+        "STEP_AIR_AWB_REVIEW",
+        "STEP_AIRPORT_STORAGE",
+        "STEP_CHARTER_PARTY",
+        "STEP_ROAD_BORDER",
+    ],
+    "SEA_LCL_EXEMPT": [
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_CONTAINER_DEMURRAGE",
+        "STEP_CONTAINER_SEAL",
+        "STEP_AIR_AWB_REVIEW",
+        "STEP_AIRPORT_STORAGE",
+        "STEP_CHARTER_PARTY",
+        "STEP_ROAD_BORDER",
+    ],
+    "AIR_EXEMPT": [
+        "STEP_05",
+        "STEP_10",
+        "STEP_12",
+        "STEP_08_BL",
+        "STEP_CONTAINER_TRACKING",
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_LINE_DEMURRAGE",
+        "STEP_CFS_STRIPPING",
+        "STEP_CHARTER_PARTY",
+        "STEP_ROAD_BORDER",
+    ],
+    "AIR_COMMERCIAL": [
+        "STEP_08_BL",
+        "STEP_CONTAINER_TRACKING",
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_CFS_STRIPPING",
+        "STEP_LINE_DEMURRAGE",
+        "STEP_CHARTER_PARTY",
+        "STEP_ROAD_BORDER",
+    ],
+    "COURIER_EXEMPT": [
+        "STEP_05",
+        "STEP_10",
+        "STEP_12",
+        "STEP_08_BL",
+        "STEP_08_PO",
+        "STEP_CONTAINER_TRACKING",
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_CFS_STRIPPING",
+        "STEP_LINE_DEMURRAGE",
+        "STEP_INLAND_TRUCKING",
+        "STEP_CHARTER_PARTY",
+        "STEP_ROAD_BORDER",
+    ],
+    "COURIER_COMMERCIAL": [
+        "STEP_08_BL",
+        "STEP_CONTAINER_TRACKING",
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_CFS_STRIPPING",
+        "STEP_LINE_DEMURRAGE",
+        "STEP_CHARTER_PARTY",
+        "STEP_ROAD_BORDER",
+    ],
+    "SEA_BULK": [
+        "STEP_CONTAINER_TRACKING",
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_CONTAINER_SEAL",
+        "STEP_CONTAINER_DEMURRAGE",
+        "STEP_CFS_STRIPPING",
+        "STEP_AIR_AWB_REVIEW",
+        "STEP_AIRPORT_STORAGE",
+        "STEP_COURIER_TRACKING",
+        "STEP_ROAD_BORDER",
+    ],
+    "LAND_ROAD": [
+        "STEP_05",
+        "STEP_10",
+        "STEP_VESSEL_TRACKING",
+        "STEP_CONTAINER_DEPOSIT",
+        "STEP_EMPTY_RETURN",
+        "STEP_AIR_AWB_REVIEW",
+        "STEP_AIRPORT_STORAGE",
+        "STEP_CFS_STRIPPING",
+        "STEP_CHARTER_PARTY",
+    ],
+}
+
+CANONICAL_STEP_CODES = [
+    "STEP_01", "STEP_02", "STEP_03", "STEP_04", "STEP_05",
+    "STEP_06", "STEP_07",
+    "STEP_08_PO", "STEP_08_BL", "STEP_08_MATCH", "STEP_08_COO", "STEP_08_COC",
+    "STEP_09", "STEP_10",
+    "STEP_11", "STEP_12", "STEP_13", "STEP_14", "STEP_15",
+    "STEP_16", "STEP_17", "STEP_18", "STEP_19", "STEP_20", "STEP_21"
+]
+
+
+def auto_detect_modality(is_courier: bool, total_weight_kg: float, total_fob_usd: float) -> str:
+    """
+    Returns COURIER_EXEMPT or AIR_EXEMPT if total_weight_kg < 50.0 and total_fob_usd < 2000.0,
+    otherwise returns COURIER_COMMERCIAL or AIR_COMMERCIAL.
+    """
+    weight = float(total_weight_kg or 0.0)
+    fob = float(total_fob_usd or 0.0)
+    is_exempt = (weight < 50.0 and fob < 2000.0)
+    if is_courier:
+        return MODALITY_COURIER_EXEMPT if is_exempt else MODALITY_COURIER_COMMERCIAL
+    else:
+        return MODALITY_AIR_EXEMPT if is_exempt else MODALITY_AIR_COMMERCIAL
+
+
+def resolve_skipped_stages_for_modality(
+    modality: str,
+    acid_requirement: Optional[str] = None,
+) -> List[str]:
+    """
+    Accurately maps each modality to its legal skipped steps based on Egyptian Customs Law 207/2020 & ACI rules:
+    - SEA_FCL
+    - SEA_LCL (and SEA_LCL_COMMERCIAL / SEA_LCL_EXEMPT)
+    - AIR_EXEMPT
+    - AIR_COMMERCIAL
+    - COURIER_EXEMPT
+    - COURIER_COMMERCIAL
+    - SEA_BULK
+    - LAND_ROAD
+    """
+    norm = (modality or "").strip().upper().replace(" ", "_").replace("-", "_")
+
+    if norm in MODALITY_SKIPPED_STAGES:
+        steps = list(MODALITY_SKIPPED_STAGES[norm])
+    elif "BULK" in norm:
+        steps = list(MODALITY_SKIPPED_STAGES["SEA_BULK"])
+    elif "ROAD" in norm or "LAND" in norm or "CMR" in norm:
+        steps = list(MODALITY_SKIPPED_STAGES["LAND_ROAD"])
+    elif "COURIER" in norm or "EXPRESS" in norm:
+        if acid_requirement == "EXEMPT_POSTAL" or "EXEMPT" in norm:
+            steps = list(MODALITY_SKIPPED_STAGES["COURIER_EXEMPT"])
+        else:
+            steps = list(MODALITY_SKIPPED_STAGES["COURIER_COMMERCIAL"])
+    elif "AIR" in norm:
+        if acid_requirement == "EXEMPT_POSTAL" or "EXEMPT" in norm:
+            steps = list(MODALITY_SKIPPED_STAGES["AIR_EXEMPT"])
+        else:
+            steps = list(MODALITY_SKIPPED_STAGES["AIR_COMMERCIAL"])
+    elif "LCL" in norm:
+        if "EXEMPT" in norm:
+            steps = list(MODALITY_SKIPPED_STAGES["SEA_LCL_EXEMPT"])
+        else:
+            steps = list(MODALITY_SKIPPED_STAGES["SEA_LCL"])
+    else:
+        steps = list(MODALITY_SKIPPED_STAGES["SEA_FCL"])
+
+    if acid_requirement == "EXEMPT_POSTAL":
+        for st in ["STEP_05", "STEP_10", "STEP_12"]:
+            if st not in steps:
+                steps.append(st)
+
+    return steps
+
+
+def detect_modality_from_fields(
+    shipment_mode: Optional[str],
+    shipment_sub_mode: Optional[str] = None,
+    courier_operator: Optional[str] = None,
+    total_weight_kg: float = 0.0,
+    total_fob_usd: float = 0.0,
+    acid_requirement: Optional[str] = None,
+) -> str:
+    """
+    Resolves canonical modality string from shipment mode/sub-mode and cargo parameters.
+    """
+    mode_str = (shipment_mode or "").strip().upper().replace(" ", "_").replace("-", "_")
+    sub_str = (shipment_sub_mode or "").strip().upper().replace(" ", "_").replace("-", "_")
+
+    if mode_str in MODALITY_SKIPPED_STAGES:
+        return mode_str
+
+    is_courier = bool(
+        courier_operator
+        or "COURIER" in mode_str
+        or "COURIER" in sub_str
+        or "EXPRESS" in mode_str
+        or "EXPRESS" in sub_str
+        or "بريد" in (shipment_mode or "")
+    )
+    is_air = bool(
+        is_courier
+        or "AIR" in mode_str
+        or "AIR" in sub_str
+        or "جوي" in (shipment_mode or "")
+    )
+
+    if is_courier or is_air:
+        if acid_requirement == "EXEMPT_POSTAL":
+            return MODALITY_COURIER_EXEMPT if is_courier else MODALITY_AIR_EXEMPT
+        elif acid_requirement == "MANDATORY" and (total_weight_kg == 0.0 and total_fob_usd == 0.0):
+            return MODALITY_COURIER_COMMERCIAL if is_courier else MODALITY_AIR_COMMERCIAL
+        return auto_detect_modality(is_courier=is_courier, total_weight_kg=total_weight_kg, total_fob_usd=total_fob_usd)
+
+    if "BULK" in mode_str or "صب" in (shipment_mode or ""):
+        return MODALITY_SEA_BULK
+    if "LAND" in mode_str or "ROAD" in mode_str or "TRUCK" in mode_str or "CMR" in mode_str or "بري" in (shipment_mode or ""):
+        return MODALITY_LAND_ROAD
+    if "LCL" in mode_str:
+        return MODALITY_SEA_LCL_EXEMPT if "EXEMPT" in mode_str else MODALITY_SEA_LCL
+
+    return MODALITY_SEA_FCL
+
+
+def get_next_unskipped_step(
+    current_step: str,
+    skipped_stages: Optional[List[str]] = None,
+) -> Optional[str]:
+    """
+    Returns the next unskipped canonical step after current_step.
+    Traverses CANONICAL_STEP_CODES sequentially, skipping any step in skipped_stages.
+    Returns None if no subsequent unskipped step exists.
+    """
+    skipped_set = set(skipped_stages or [])
+    norm_current = "STEP_08_PO" if current_step == "STEP_08" else current_step
+
+    if norm_current not in CANONICAL_STEP_CODES:
+        return None
+
+    curr_idx = CANONICAL_STEP_CODES.index(norm_current)
+    for next_step in CANONICAL_STEP_CODES[curr_idx + 1:]:
+        if next_step not in skipped_set:
+            return next_step
+    return None
+
+
+def resolve_unskipped_step(
+    step_code: str,
+    skipped_stages: Optional[List[str]] = None,
+) -> str:
+    """
+    If step_code is not in skipped_stages, returns step_code.
+    Otherwise returns the first unskipped subsequent canonical step, or step_code if none found.
+    """
+    skipped_set = set(skipped_stages or [])
+    norm_step = "STEP_08_PO" if step_code == "STEP_08" else step_code
+    if norm_step not in skipped_set:
+        return norm_step
+    next_unskipped = get_next_unskipped_step(norm_step, skipped_stages)
+    return next_unskipped or norm_step
+
+
+def calculate_progress_percent(
+    completed_steps: Optional[Any] = None,
+    current_step: Optional[str] = None,
+    skipped_stages: Optional[List[str]] = None,
+    status_str: Optional[str] = None,
+) -> float:
+    """
+    Computes progress percent based on canonical milestone weights from STEP_INITIAL_CONFIG.
+    """
+    if (status_str or "").strip().lower() in ("closed", "archived") or current_step == "STEP_21":
+        return 100.0
+
+    if current_step:
+        norm_step = "STEP_08_PO" if current_step == "STEP_08" else current_step
+        if norm_step in STEP_INITIAL_CONFIG:
+            return float(STEP_INITIAL_CONFIG[norm_step]["progress"])
+
+    if completed_steps is not None:
+        completed_set = set(completed_steps)
+        if "STEP_21" in completed_set:
+            return 100.0
+        best_progress = 15.0
+        for s in completed_set:
+            norm_s = "STEP_08_PO" if s == "STEP_08" else s
+            if norm_s in STEP_INITIAL_CONFIG:
+                best_progress = max(best_progress, float(STEP_INITIAL_CONFIG[norm_s]["progress"]))
+        return best_progress
+
+    return 15.0
+
 COURIER_KG_PER_CBM = 200.0
 
 
@@ -258,6 +587,7 @@ def compute_file_formulas(
     selected_scenario: Optional[str] = None,
     status_str: str = "Open",
     initial_step: Optional[str] = None,
+    skipped_stages: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Computes Formula values for Current Module, Current Stage, Progress %, and Next Action.
@@ -301,9 +631,12 @@ def compute_file_formulas(
             "current_module": cfg["module"],
             "current_stage": cfg["stage"],
             "progress_percent": cfg["progress"],
-            **_next_action_fields(msg(STEP_INITIAL_NEXT_ACTION_CODES[initial_step])),
+            "next_action": cfg["next_action"],
+            "next_action_code": STEP_INITIAL_NEXT_ACTION_CODES.get(initial_step, "NA_CONFIRM_ACID_PROCEED_BOOKING"),
+            "next_action_params": None,
         }
 
+    # Default starting step STEP_01
     return {
         "current_module": "BP-001 Receive Purchase Order & Planning",
         "current_stage": "Phase 1: Import Planning & Feasibility",
@@ -412,32 +745,59 @@ def create_import_file_service(
         else:
             custom_num = payload.custom_file_number.strip()
 
-        # 5. Compute formulas
+        # Evaluate weight, value, and ACID requirement
+        w, v = _extract_weight_and_value(payload.packing_lists_data, payload.invoices_data, payload.estimated_cost)
+        calc_req, calc_reason = evaluate_acid_requirement(payload.shipment_mode, payload.shipment_sub_mode, w, v)
+        effective_acid_req = payload.acid_requirement or calc_req
+
+        # Detect canonical modality
+        resolved_modality = detect_modality_from_fields(
+            shipment_mode=payload.shipment_mode,
+            shipment_sub_mode=payload.shipment_sub_mode,
+            courier_operator=payload.courier_operator,
+            total_weight_kg=w,
+            total_fob_usd=v,
+            acid_requirement=effective_acid_req,
+        )
+
+        # Synchronize skipped_stages for modality
+        modality_skipped = resolve_skipped_stages_for_modality(resolved_modality, acid_requirement=effective_acid_req)
+        skipped = list(payload.skipped_stages or [])
+        for st in modality_skipped:
+            if st not in skipped:
+                skipped.append(st)
+
+        # Resolve starting step skipping any skipped stage
+        raw_starting_step = payload.initial_starting_step or "STEP_01"
+        starting_step = resolve_unskipped_step(raw_starting_step, skipped)
+
+        # 5. Compute formulas with resolved skipped stages
         formulas = compute_file_formulas(
             form46_no=payload.form46_no,
             form4_no=payload.form4_no,
             swift_no=payload.swift_no,
             selected_scenario=payload.selected_scenario,
             status_str=payload.status,
-            initial_step=payload.initial_starting_step,
+            initial_step=starting_step,
+            skipped_stages=skipped,
         )
 
         data_dict = payload.model_dump()
         data_dict["import_file_code"] = file_code
         data_dict["custom_file_number"] = custom_num
+        data_dict["skipped_stages"] = skipped
+        data_dict["initial_starting_step"] = starting_step
         if not data_dict.get("created_by"):
             data_dict["created_by"] = current_user
         if not data_dict.get("owner"):
             data_dict["owner"] = current_user
         data_dict.update(formulas)
-        # Structured stage of the starting step (legacy current_module/current_stage texts keep the formulas).
+
+        # Structured stage of the starting step
         from modules.common.file_tracking import step_tracking_columns
-        starting_step = payload.initial_starting_step or "STEP_01"
         data_dict.update(step_tracking_columns("STEP_08_PO" if starting_step == "STEP_08" else starting_step))
 
-        # Evaluate ACID requirement and courier rules
-        w, v = _extract_weight_and_value(payload.packing_lists_data, payload.invoices_data, payload.estimated_cost)
-        calc_req, calc_reason = evaluate_acid_requirement(payload.shipment_mode, payload.shipment_sub_mode, w, v)
+        # Assign acid requirement
         if not payload.acid_requirement or (payload.acid_requirement == "MANDATORY" and calc_req == "EXEMPT_POSTAL"):
             data_dict["acid_requirement"] = calc_req
             data_dict["acid_exemption_reason"] = calc_reason
@@ -450,20 +810,12 @@ def create_import_file_service(
 
         # Divisor logic
         if not payload.chargeable_divisor or payload.chargeable_divisor == 6000:
-            if (payload.shipment_sub_mode and "courier" in payload.shipment_sub_mode.lower()) or (payload.shipment_mode and "courier" in payload.shipment_mode.lower()) or payload.courier_operator:
+            if (payload.shipment_sub_mode and "courier" in payload.shipment_sub_mode.lower()) or (payload.shipment_mode and "courier" in payload.shipment_mode.lower()) or payload.courier_operator or "COURIER" in resolved_modality:
                 data_dict["chargeable_divisor"] = 5000
             else:
                 data_dict["chargeable_divisor"] = 6000
         else:
             data_dict["chargeable_divisor"] = payload.chargeable_divisor
-
-        # Lifecycle stage skipping for exempt postal shipments
-        skipped = list(data_dict.get("skipped_stages") or [])
-        if data_dict.get("acid_requirement") == "EXEMPT_POSTAL":
-            for st in ["STEP_05", "STEP_10", "STEP_12"]:
-                if st not in skipped:
-                    skipped.append(st)
-        data_dict["skipped_stages"] = skipped
 
         try:
             created_file = repo.create_import_file(db, data_dict)
@@ -580,17 +932,67 @@ def update_import_file_service(
         else:
             update_dict["chargeable_divisor"] = 6000
 
-    # Skipped stages update
-    current_skipped = list(payload.skipped_stages if payload.skipped_stages is not None else (existing.skipped_stages or []))
-    effective_req = update_dict.get("acid_requirement") or existing.acid_requirement
-    if effective_req == "EXEMPT_POSTAL":
-        for st in ["STEP_05", "STEP_10", "STEP_12"]:
+    # Dynamic Modality, ACID, and Skipped Stages synchronization:
+    # Only recalculate skipped_stages / progress_percent when shipping mode, modality, ACID requirement,
+    # or explicit skipped_stages actually changed — never on descriptive field updates like notes.
+    mode_or_stage_changed = (
+        any(
+            field in update_dict and update_dict[field] != getattr(existing, field, None)
+            for field in (
+                "shipment_mode",
+                "shipment_sub_mode",
+                "modality",
+                "courier_operator",
+                "acid_requirement",
+            )
+        )
+        or (
+            payload.skipped_stages is not None
+            and set(payload.skipped_stages) != set(existing.skipped_stages or [])
+        )
+    )
+    if mode_or_stage_changed:
+        effective_req = update_dict.get("acid_requirement", existing.acid_requirement)
+        resolved_modality = detect_modality_from_fields(
+            shipment_mode=new_mode,
+            shipment_sub_mode=new_sub_mode,
+            courier_operator=payload.courier_operator or existing.courier_operator,
+            total_weight_kg=w,
+            total_fob_usd=v,
+            acid_requirement=effective_req,
+        )
+        modality_skipped = resolve_skipped_stages_for_modality(resolved_modality, acid_requirement=effective_req)
+
+        current_skipped = list(payload.skipped_stages if payload.skipped_stages is not None else (existing.skipped_stages or []))
+        for st in modality_skipped:
             if st not in current_skipped:
                 current_skipped.append(st)
         update_dict["skipped_stages"] = current_skipped
-    elif effective_req == "MANDATORY" and existing.acid_requirement == "EXEMPT_POSTAL":
-        current_skipped = [st for st in current_skipped if st not in ["STEP_05", "STEP_10", "STEP_12"]]
-        update_dict["skipped_stages"] = current_skipped
+
+        # Check if current_step_code needs to advance because it is now in skipped_stages
+        curr_step = existing.current_step_code or "STEP_01"
+        if curr_step in current_skipped:
+            advanced_step = resolve_unskipped_step(curr_step, current_skipped)
+            from modules.common.file_tracking import step_tracking_columns
+            update_dict.update(step_tracking_columns(advanced_step))
+            next_step = get_next_unskipped_step(advanced_step, current_skipped)
+            if next_step and next_step in STEP_INITIAL_NEXT_ACTION_CODES:
+                next_action_m = msg(STEP_INITIAL_NEXT_ACTION_CODES[next_step])
+            elif advanced_step in STEP_INITIAL_NEXT_ACTION_CODES:
+                next_action_m = msg(STEP_INITIAL_NEXT_ACTION_CODES[advanced_step])
+            else:
+                next_action_m = msg("NA_FILE_CLOSED") if advanced_step == "STEP_21" else msg("NA_FOLLOW_UP_STEP", step_code=advanced_step)
+            update_dict.update(_next_action_fields(next_action_m))
+            curr_step = advanced_step
+
+        # Synchronize progress_percent when skipped_stages or shipment_mode changed
+        mode_changed = "shipment_mode" in update_dict and update_dict["shipment_mode"] != existing.shipment_mode
+        if set(current_skipped) != set(existing.skipped_stages or []) or mode_changed:
+            update_dict["progress_percent"] = calculate_progress_percent(
+                current_step=curr_step,
+                skipped_stages=current_skipped,
+                status_str=existing.status,
+            )
 
     actor_username = getattr(actor, "username", None) or (str(actor) if actor else "System")
     update_dict["updated_by"] = actor_username

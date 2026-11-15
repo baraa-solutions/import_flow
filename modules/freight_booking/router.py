@@ -19,6 +19,7 @@ from modules.freight_booking.schemas import (
     ShipmentEtaTrackingLogCreate,
     ShipmentEtaTrackingLogResponse,
     ConfirmAtaRequest,
+    ConfirmLegScheduleRequest,
     AirWeightCalculationRequest,
     AirWeightCalculationResponse,
 )
@@ -117,6 +118,28 @@ def confirm_departure(
     current_user: User = Depends(require_permission("freight_booking.confirm")),
 ):
     return service.confirm_departure_and_bol_service(db, booking_id, payload, user=current_user.username)
+
+
+@router.post(
+    "/{booking_id}/legs/confirm-schedule",
+    response_model=ShipmentBookingResponse,
+    summary="Confirm leg actual schedule (ATD/ATA) and cascade delay ripple to remaining legs and POD ETA",
+)
+def confirm_leg_schedule(
+    booking_id: int,
+    payload: ConfirmLegScheduleRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("freight_booking.confirm")),
+):
+    return service.confirm_leg_actual_schedule(
+        db=db,
+        booking_id=booking_id,
+        leg_sequence=payload.leg_sequence,
+        actual_atd=payload.actual_atd,
+        actual_ata=payload.actual_ata,
+        status=payload.status,
+        user=current_user.username,
+    )
 
 
 @router.delete(

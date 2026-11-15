@@ -602,6 +602,22 @@ def get_budget_prefill_service(db: Session, import_file_id: int) -> BudgetPrefil
             if f_egp > highest_freight_egp:
                 highest_freight, highest_freight_egp, freight_currency = f_amt, f_egp, curr
 
+    # Advisory modality-based freight estimate ONLY when no real quotation exists:
+    # official freight remains 0.0 / None so it never enters budget ceilings or FA-G1/G2/G3 guards.
+    advisory_freight_cost: Optional[float] = None
+    advisory_freight_currency: Optional[str] = None
+    advisory_freight_cost_egp: Optional[float] = None
+    if highest_freight_egp <= 0.0:
+        from modules.import_files.import_file_cost_service import calculate_estimated_freight_by_modality_service
+
+        dyn_frt = calculate_estimated_freight_by_modality_service(
+            db, import_file_id, allow_missing_fx=True
+        )
+        if dyn_frt:
+            advisory_freight_cost = dyn_frt.get("estimated_freight_fx")
+            advisory_freight_currency = dyn_frt.get("freight_currency")
+            advisory_freight_cost_egp = dyn_frt.get("estimated_freight_egp")
+
     # 4. Customs duties and broker clearance
     customs_query = db.query(CustomsConsultationSession).filter(CustomsConsultationSession.is_active == True)
     if po_ids:
@@ -673,6 +689,9 @@ def get_budget_prefill_service(db: Session, import_file_id: int) -> BudgetPrefil
         estimated_freight_cost=highest_freight,
         freight_currency=freight_currency,
         estimated_freight_cost_egp=highest_freight_egp,
+        advisory_freight_cost=advisory_freight_cost,
+        advisory_freight_currency=advisory_freight_currency,
+        advisory_freight_cost_egp=advisory_freight_cost_egp,
         estimated_customs_duties_egp=estimated_duties_egp,
         estimated_clearance_fees_egp=estimated_clearance_fees_egp,
         broker_id=broker_id,

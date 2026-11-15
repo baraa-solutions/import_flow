@@ -45,11 +45,25 @@ class ImportCompaniesDataTable extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(4)),
       child: Text(
         '$label: $statusText',
         style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  Widget _buildActiveNoDateBadge(BuildContext context, String label) {
+    return Container(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppTheme.cobalt.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '$label: ${context.l10n.statusActive}',
+        style: const TextStyle(color: AppTheme.cobalt, fontSize: 11, fontWeight: FontWeight.bold),
       ),
     );
   }
@@ -62,18 +76,18 @@ class ImportCompaniesDataTable extends StatelessWidget {
   }) {
     final l10n = context.l10n;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: AppTheme.cloudWhite,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(color: AppTheme.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 14, color: AppTheme.cobalt),
           const SizedBox(width: 4),
-          Text('$label: ', style: const TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.w500)),
+          Text('$label: ', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w500)),
           SelectableText(
             value.isEmpty ? '-' : value,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
@@ -86,8 +100,8 @@ class ImportCompaniesDataTable extends StatelessWidget {
                 onTap: () => CopyHelper.copy(context, value),
                 borderRadius: BorderRadius.circular(4),
                 child: const Padding(
-                  padding: EdgeInsets.all(2.0),
-                  child: Icon(Icons.copy_rounded, size: 12, color: Colors.grey),
+                  padding: EdgeInsetsDirectional.all(2.0),
+                  child: Icon(Icons.copy_rounded, size: 12, color: AppTheme.textSecondary),
                 ),
               ),
             ),
@@ -99,6 +113,7 @@ class ImportCompaniesDataTable extends StatelessWidget {
 
   Widget _buildCompanyRow(BuildContext context, ImportCompanyModel company) {
     final l10n = context.l10n;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     final isActive = company.isActive;
 
     return GestureDetector(
@@ -117,7 +132,7 @@ class ImportCompaniesDataTable extends StatelessWidget {
       child: Opacity(
         opacity: isActive ? 1.0 : 0.6,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12.0),
+          padding: const EdgeInsetsDirectional.symmetric(vertical: 12.0),
           child: Row(
             children: [
               // Quick Copy Summary Button
@@ -147,10 +162,10 @@ class ImportCompaniesDataTable extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: (isActive ? AppTheme.cobalt : Colors.grey).withValues(alpha: 0.1),
+                  color: (isActive ? AppTheme.cobalt : AppTheme.textSecondary).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(Icons.business, color: isActive ? AppTheme.cobalt : Colors.grey),
+                child: Icon(Icons.business, color: isActive ? AppTheme.cobalt : AppTheme.textSecondary),
               ),
               const SizedBox(width: 16),
 
@@ -168,7 +183,7 @@ class ImportCompaniesDataTable extends StatelessWidget {
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
-                              color: isActive ? AppTheme.charcoal : Colors.grey.shade700,
+                              color: isActive ? AppTheme.charcoal : AppTheme.textStrong,
                               decoration: isActive ? TextDecoration.none : TextDecoration.lineThrough,
                             ),
                           ),
@@ -180,8 +195,8 @@ class ImportCompaniesDataTable extends StatelessWidget {
                             onTap: () => CopyHelper.copy(context, company.importerName),
                             borderRadius: BorderRadius.circular(4),
                             child: const Padding(
-                              padding: EdgeInsets.all(2.0),
-                              child: Icon(Icons.copy_rounded, size: 14, color: Colors.grey),
+                              padding: EdgeInsetsDirectional.all(2.0),
+                              child: Icon(Icons.copy_rounded, size: 14, color: AppTheme.textSecondary),
                             ),
                           ),
                         ),
@@ -235,6 +250,59 @@ class ImportCompaniesDataTable extends StatelessWidget {
                     _buildExpiryBadge(context, company.daysUntilVatExpiry, l10n.badgeVatExpiry),
                     const SizedBox(height: 4),
                     _buildExpiryBadge(context, company.daysUntilRegExpiry, l10n.badgeComReg),
+                    if (company.daysUntilIsoExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      _buildExpiryBadge(context, company.daysUntilIsoExpiry!, isAr ? 'آيزو' : 'ISO'),
+                    ] else if (company.hasIso) ...[
+                      const SizedBox(height: 4),
+                      _buildActiveNoDateBadge(context, isAr ? 'آيزو' : 'ISO'),
+                    ],
+                    if (company.daysUntilDecree43Expiry != null) ...[
+                      const SizedBox(height: 4),
+                      _buildExpiryBadge(context, company.daysUntilDecree43Expiry!, isAr ? 'قرار 43' : 'Decree 43'),
+                    ] else if (company.registeredDecree43) ...[
+                      const SizedBox(height: 4),
+                      _buildActiveNoDateBadge(context, isAr ? 'قرار 43' : 'Decree 43'),
+                    ],
+                    if (company.daysUntilWhiteListExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      _buildExpiryBadge(context, company.daysUntilWhiteListExpiry!, isAr ? 'القائمة البيضاء' : 'White List'),
+                    ] else if (company.whiteListRegistered) ...[
+                      const SizedBox(height: 4),
+                      _buildActiveNoDateBadge(context, isAr ? 'القائمة البيضاء' : 'White List'),
+                    ],
+                    if (company.daysUntilWipoExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      _buildExpiryBadge(context, company.daysUntilWipoExpiry!, 'WIPO'),
+                    ] else if (company.hasWipo) ...[
+                      const SizedBox(height: 4),
+                      _buildActiveNoDateBadge(context, 'WIPO'),
+                    ],
+                    if (company.daysUntilEuipoExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      _buildExpiryBadge(context, company.daysUntilEuipoExpiry!, 'EUIPO'),
+                    ] else if (company.hasEuipo) ...[
+                      const SizedBox(height: 4),
+                      _buildActiveNoDateBadge(context, 'EUIPO'),
+                    ],
+                    if (company.daysUntilGlobalBrandExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      _buildExpiryBadge(context, company.daysUntilGlobalBrandExpiry!, isAr ? 'علامة عالمية' : 'Global Brand'),
+                    ] else if (company.hasGlobalBrand) ...[
+                      const SizedBox(height: 4),
+                      _buildActiveNoDateBadge(context, isAr ? 'علامة عالمية' : 'Global Brand'),
+                    ],
+                    if (company.daysUntilIso9001Expiry != null) ...[
+                      const SizedBox(height: 4),
+                      _buildExpiryBadge(context, company.daysUntilIso9001Expiry!, 'ISO 9001'),
+                    ] else if (company.hasIso9001) ...[
+                      const SizedBox(height: 4),
+                      _buildActiveNoDateBadge(context, 'ISO 9001'),
+                    ],
+                    if (company.daysUntilNafezaTokenExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      _buildExpiryBadge(context, company.daysUntilNafezaTokenExpiry!, isAr ? 'نافذة' : 'Nafeza'),
+                    ],
                   ],
                 ),
               ),
@@ -254,14 +322,14 @@ class ImportCompaniesDataTable extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
+              color: AppTheme.black.withValues(alpha: 0.04),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
           ],
         ),
         child: ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsetsDirectional.all(16),
           itemCount: companies.length,
           separatorBuilder: (_, __) => const Divider(height: 1),
           itemBuilder: (context, index) {

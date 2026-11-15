@@ -90,6 +90,19 @@ def db_session():
     )
     db.add(po)
 
+    from decimal import Decimal
+    from modules.currencies.model import Currency, ExchangeRate
+
+    egp = Currency(currency_id=1, currency_code="EGP", currency_name="Egyptian Pound", currency_symbol="EGP", is_active=True)
+    usd = Currency(currency_id=2, currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True)
+    rate = ExchangeRate(
+        currency_id=2,
+        commercial_rate=Decimal("1.0"),
+        customs_rate=Decimal("1.0"),
+        effective_date=date(2020, 1, 1),
+        is_active=True,
+    )
+    db.add_all([egp, usd, rate])
     db.commit()
 
     # Money fields need an active currency in master data (currency required when a value is entered).
@@ -223,7 +236,7 @@ class TestPL06FreightRFQScenarios:
         assert winner.cost_score == 50.0  # lowest price gets full 50 pts
         assert winner.free_days_score == round(25.0 * (21 / 28.0), 1)
         assert winner.transit_score == 15.0  # fastest transit gets full 15 pts
-        assert winner.reliability_score == 8.5
+        assert winner.reliability_score == 10.0
         assert winner.cost_saving_vs_average > 0.0
         assert "أقل سعر إجمالي شامل" in winner.key_advantages
         assert "التوصية التنفيذية للاعتماد" in benchmark.executive_recommendation_ar

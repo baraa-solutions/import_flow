@@ -31,11 +31,20 @@ class ImportCompanyModel {
   final DateTime? euipoExpiry;
   final DateTime? globalBrandExpiry;
   final DateTime? iso9001Expiry;
+  final bool hasIso;
+  final DateTime? isoExpiry;
+  final bool registeredDecree43;
+  final DateTime? decree43Expiry;
+  final bool whiteListRegistered;
+  final DateTime? whiteListExpiry;
   final int? nafezaTokenDaysToRenew;
   final int? wipoDaysToRenew;
   final int? euipoDaysToRenew;
   final int? globalBrandDaysToRenew;
   final int? iso9001DaysToRenew;
+  final int? isoDaysToRenew;
+  final int? decree43DaysToRenew;
+  final int? whiteListDaysToRenew;
   final bool isActive;
   final String? notes;
 
@@ -48,6 +57,9 @@ class ImportCompanyModel {
   int? get daysUntilEuipoExpiry => euipoDaysToRenew ?? euipoExpiry?.difference(DateTime.now()).inDays;
   int? get daysUntilGlobalBrandExpiry => globalBrandDaysToRenew ?? globalBrandExpiry?.difference(DateTime.now()).inDays;
   int? get daysUntilIso9001Expiry => iso9001DaysToRenew ?? iso9001Expiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilIsoExpiry => isoDaysToRenew ?? isoExpiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilDecree43Expiry => decree43DaysToRenew ?? decree43Expiry?.difference(DateTime.now()).inDays;
+  int? get daysUntilWhiteListExpiry => whiteListDaysToRenew ?? whiteListExpiry?.difference(DateTime.now()).inDays;
 
   String? get primaryEmail => email;
   String? get mobileNumber => mobile;
@@ -94,6 +106,15 @@ class ImportCompanyModel {
     this.euipoDaysToRenew,
     this.globalBrandDaysToRenew,
     this.iso9001DaysToRenew,
+    this.hasIso = false,
+    this.isoExpiry,
+    this.registeredDecree43 = false,
+    this.decree43Expiry,
+    this.whiteListRegistered = false,
+    this.whiteListExpiry,
+    this.isoDaysToRenew,
+    this.decree43DaysToRenew,
+    this.whiteListDaysToRenew,
     this.isActive = true,
     this.notes,
   }) : mobile = mobile ?? mobileNumber,
@@ -159,6 +180,15 @@ class ImportCompanyModel {
       euipoDaysToRenew: json['euipo_days_to_renew'] as int?,
       globalBrandDaysToRenew: json['global_brand_days_to_renew'] as int?,
       iso9001DaysToRenew: json['iso_9001_days_to_renew'] as int?,
+      hasIso: parseBool(json['has_iso']),
+      isoExpiry: json['iso_expiry'] != null ? DateTime.tryParse(json['iso_expiry'].toString()) : null,
+      registeredDecree43: parseBool(json['registered_decree_43']),
+      decree43Expiry: json['decree_43_expiry'] != null ? DateTime.tryParse(json['decree_43_expiry'].toString()) : null,
+      whiteListRegistered: parseBool(json['white_list_registered']),
+      whiteListExpiry: json['white_list_expiry'] != null ? DateTime.tryParse(json['white_list_expiry'].toString()) : null,
+      isoDaysToRenew: json['iso_days_to_renew'] as int?,
+      decree43DaysToRenew: json['decree_43_days_to_renew'] as int?,
+      whiteListDaysToRenew: json['white_list_days_to_renew'] as int?,
       isActive: parseBool(json['is_active'], defaultValue: true),
       notes: json['notes']?.toString(),
     );
@@ -197,6 +227,12 @@ class ImportCompanyModel {
       if (euipoExpiry != null) 'euipo_expiry': euipoExpiry!.toIso8601String().split('T')[0],
       if (globalBrandExpiry != null) 'global_brand_expiry': globalBrandExpiry!.toIso8601String().split('T')[0],
       if (iso9001Expiry != null) 'iso_9001_expiry': iso9001Expiry!.toIso8601String().split('T')[0],
+      'has_iso': hasIso,
+      if (isoExpiry != null) 'iso_expiry': isoExpiry!.toIso8601String().split('T')[0],
+      'registered_decree_43': registeredDecree43,
+      if (decree43Expiry != null) 'decree_43_expiry': decree43Expiry!.toIso8601String().split('T')[0],
+      'white_list_registered': whiteListRegistered,
+      if (whiteListExpiry != null) 'white_list_expiry': whiteListExpiry!.toIso8601String().split('T')[0],
       'is_active': isActive,
       'notes': notes,
     };

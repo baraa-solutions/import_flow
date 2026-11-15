@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../air_freight/screens/air_freight_screen.dart';
 import '../../audit_logs/screens/audit_logs_screen.dart';
 import '../../cargo_insurance/screens/cargo_insurance_screen.dart';
 import '../../cargo_shipping/screens/cargo_shipping_screen.dart';
@@ -44,6 +45,7 @@ import '../../master_items/screens/master_items_screen.dart';
 import '../../operational_dashboard/screens/operational_dashboard_screen.dart';
 import '../../production_sync/screens/production_sync_screen.dart';
 import '../../projects/screens/projects_screen.dart';
+import '../../pulse/screens/pulse_screen.dart';
 import '../../purchase_orders/screens/purchase_orders_screen.dart';
 import '../../shipment_inquiry/screens/shipment_inquiry_screen.dart';
 import '../../shipment_updates/screens/shipment_update_engine_screen.dart';
@@ -259,4 +261,10 @@ const List<Widget> kHomeScreenRegistry = [
 
   // 87: Pre-Shipment Inspection (PSI) & Vendor Quality Scorecards (Wave 4)
   VendorQualityScreen(key: ValueKey('vendor_quality_screen')),
+
+  // 88: Air Freight Operations & Draft AWB Review
+  AirFreightScreen(key: ValueKey('air_freight_screen')),
+
+  // 89: Today's Operational Pulse & Smart Alerts
+  PulseScreen(key: ValueKey('pulse_screen')),
 ];

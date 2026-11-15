@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'ai_assistant_provider.dart';
 import 'workspace_tabs_provider.dart';
+import '../../features/air_freight/providers/air_freight_provider.dart';
 import '../../features/audit_logs/providers/audit_logs_provider.dart';
 
 import '../../features/cargo_insurance/providers/cargo_insurance_provider.dart';
@@ -25,6 +26,7 @@ import '../../features/import_files/providers/import_files_provider.dart';
 import '../../features/import_requirements/providers/import_requirements_provider.dart';
 import '../../features/incoterms/providers/incoterms_provider.dart';
 import '../../features/projects/providers/projects_provider.dart';
+import '../../features/pulse/providers/pulse_provider.dart';
 import '../../features/purchase_orders/providers/purchase_orders_provider.dart';
 import '../../features/shipping_scenarios/providers/shipping_scenarios_provider.dart';
 import '../../features/smart_tasks/providers/smart_tasks_provider.dart';
@@ -107,7 +109,7 @@ import '../../features/comprehensive_report/services/comprehensive_dossier_servi
 
 /// Number of screens in kHomeScreenRegistry (indices 0–87). selectNavigationIndex ignores any
 /// index at or above it, so it must grow with the registry; a unit test keeps the two equal.
-const int kTotalScreens = 88;
+const int kTotalScreens = 90;
 
 
 final navigationIndexProvider = StateProvider<int>((ref) => 0);
@@ -144,7 +146,7 @@ _ScreenTabInfo _getScreenTabInfo(int index) {
   switch (index) {
     case 0: return const _ScreenTabInfo('لوحة التحكم', Icons.dashboard_customize_outlined);
     case 1: return const _ScreenTabInfo('ملفات الشحنات', Icons.folder_special_outlined);
-    case 2: return const _ScreenTabInfo('أوامر الشراء', Icons.shopping_cart_outlined);
+    case 2: return const _ScreenTabInfo('أوامر الشراء والفواتير المبدئية', Icons.shopping_cart_outlined);
     case 3: return const _ScreenTabInfo('حاسبة الحجم CBM', Icons.calculate_outlined);
     case 4:
     case 5: return const _ScreenTabInfo('دراسات النولون والجدول الزمني', Icons.analytics_outlined);
@@ -211,7 +213,7 @@ _ScreenTabInfo _getScreenTabInfo(int index) {
     case 66: return const _ScreenTabInfo('إدارة المستخدمين', Icons.manage_accounts_rounded);
     case 67: return const _ScreenTabInfo('إعدادات تصنيف المراحل', Icons.admin_panel_settings_rounded);
     case 70: return const _ScreenTabInfo('فواتير ومدفوعات الخدمات اللوجستية', Icons.receipt_long_outlined);
-    case 71: return const _ScreenTabInfo('SOON - رادار تتبع السفن', Icons.radar_outlined);
+    case 71: return const _ScreenTabInfo('رادار التتبع الحي لخطوط الملاحة والسفن', Icons.radar_outlined);
     case 72: return const _ScreenTabInfo('كتالوج المصروفات الجمركية القياسي', Icons.receipt_long_outlined);
     case 73: return const _ScreenTabInfo('محرر ومولد الخطابات الرسمية المعتمدة', Icons.mark_email_read_outlined);
     case 74: return const _ScreenTabInfo('الإفراج تحت التحفظ وتعهدات البضائع', Icons.shield_outlined);
@@ -228,6 +230,8 @@ _ScreenTabInfo _getScreenTabInfo(int index) {
     case 85: return const _ScreenTabInfo('استثناءات الشحن ونزاعات التثمين الجمركي', Icons.warning_amber_rounded);
     case 86: return const _ScreenTabInfo('استرداد تأمينات الحاويات والضمانات البنكية', Icons.savings_outlined);
     case 87: return const _ScreenTabInfo('فحص ما قبل الشحن وتقييم أداء الموردين', Icons.rate_review_outlined);
+    case 88: return const _ScreenTabInfo('عمليات الشحن الجوي وبوليصة AWB', Icons.flight_outlined);
+    case 89: return const _ScreenTabInfo('نبضة اليوم', Icons.monitor_heart_outlined);
     default: return _ScreenTabInfo('شاشة $index', Icons.tab_outlined);
   }
 }
@@ -289,25 +293,10 @@ void _liveRefreshScreenData(dynamic ref, int index) {
       break;
 
     // --- Import Documentation, ACID & Banking ---
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15:
-    case 16:
-    case 17:
-    case 18:
-    case 19:
-    case 20:
-    case 21:
-    case 22:
-    case 23:
-    case 24:
-    case 51:
-    case 53:
-    case 54:
-    case 57:
-    case 58:
+    case 11: case 12: case 13: case 14: case 15:
+    case 16: case 17: case 18: case 19: case 20:
+    case 21: case 22: case 23: case 24:
+    case 51: case 53: case 54: case 57: case 58:
       ref.read(acidSessionsProvider.notifier).fetchAcidSessions();
       ref.read(draftBLReviewsProvider.notifier).fetchReviews();
       ref.read(cooReviewsProvider.notifier).fetchReviews();
@@ -402,6 +391,13 @@ void _liveRefreshScreenData(dynamic ref, int index) {
       break;
     case 71:
       ref.read(vesselTrackingRadarProvider.notifier).fetchRadarOverview();
+      break;
+    case 88:
+      ref.invalidate(airRecordsProvider);
+      ref.invalidate(draftAwbSessionsProvider);
+      break;
+    case 89:
+      ref.invalidate(pulseTodayProvider);
       break;
 
     default:

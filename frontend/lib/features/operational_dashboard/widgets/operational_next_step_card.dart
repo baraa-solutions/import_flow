@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../import_files/models/import_file_model.dart';
 
 /// Standalone Card displaying the intelligent next operational action for a shipment.
@@ -179,19 +179,17 @@ class OperationalNextStepCard extends StatelessWidget {
       builder: (context, constraints) {
         final isCompact = constraints.maxWidth < 480;
 
-        final button = ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: actionBgColor,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          ),
+        final button = AppButton(
+          variant: AppButtonVariant.primary,
+          size: AppButtonSize.small,
+          icon: Icons.bolt,
+          label: l.executeStepNow,
           onPressed: () => onNavigate?.call(targetNavIndex),
-          icon: const Icon(Icons.bolt, size: 14, color: Colors.white),
-          label: Text(l.executeStepNow, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
         );
 
         return Container(
-          margin: const EdgeInsets.only(top: 10),
-          padding: const EdgeInsets.all(12),
+          margin: const EdgeInsetsDirectional.only(top: 10),
+          padding: const EdgeInsetsDirectional.all(12),
           decoration: BoxDecoration(
             color: isDark ? AppTheme.wcagCobalt.withValues(alpha: 0.15) : AppTheme.cobalt.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(8),

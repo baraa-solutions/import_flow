@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/widgets.dart';
 
 /// Interactive Operations Board banner with quick launch CTA.
 class OperationalInteractiveBoardBanner extends StatelessWidget {
@@ -83,27 +84,17 @@ class OperationalInteractiveBoardBanner extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       l.interactiveOperationsBoardDesc,
-                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                      style: TextStyle(color: AppTheme.white.withValues(alpha: 0.7), fontSize: 11),
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.wcagCobalt,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                        ),
+                      child: AppButton(
+                        variant: AppButtonVariant.primary,
+                        size: AppButtonSize.small,
                         onPressed: onOpenBoard,
-                        icon: const Icon(Icons.launch, size: 16, color: Colors.white),
-                        label: Text(
-                          l.openInteractiveBoard,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
+                        icon: Icons.launch,
+                        label: l.openInteractiveBoard,
                       ),
                     ),
                   ],
@@ -162,22 +153,12 @@ class OperationalInteractiveBoardBanner extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.wcagCobalt,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                    ),
+                  AppButton(
+                    variant: AppButtonVariant.primary,
+                    size: AppButtonSize.small,
                     onPressed: onOpenBoard,
-                    icon: const Icon(Icons.launch, size: 16, color: Colors.white),
-                    label: Text(
-                      l.openInteractiveBoard,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
+                    icon: Icons.launch,
+                    label: l.openInteractiveBoard,
                   ),
                 ],
               );

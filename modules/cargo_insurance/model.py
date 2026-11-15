@@ -58,6 +58,23 @@ class CargoInsuranceCertificate(Base):
     tax_amount = Column(Float, default=0.0, nullable=False)
     total_payable_premium = Column(Float, default=0.0, nullable=False)
 
+    # Mixed-Currency Freight & Egyptian Statutory Settlement Fields (Delta Model)
+    freight_currency = Column(String(10), nullable=True) # e.g. GBP, EUR, USD
+    freight_exchange_rate = Column(Float, nullable=True)
+    cif_value_egp = Column(Float, default=0.0, nullable=False)
+    insured_value_egp = Column(Float, default=0.0, nullable=False)
+    net_premium_egp = Column(Float, default=0.0, nullable=False)
+    stamp_duty_egp = Column(Float, default=0.0, nullable=False) # ~5.5% relative stamp
+    specific_tax_egp = Column(Float, default=3.0, nullable=False) # Fixed 3.00 EGP
+    supervisory_fees_egp = Column(Float, default=0.0, nullable=False) # Unified 0.9% (FRA 0.6% + Endorsement 0.1% + Guarantee Fund 0.2%)
+    issuance_fee_egp = Column(Float, default=50.0, nullable=False) # Fixed 50.00 EGP
+    total_premium_egp = Column(Float, default=0.0, nullable=False)
+
+    # Optional Insurance & Egyptian Customs Deemed Insurance (0.5% statutory)
+    is_uninsured = Column(Boolean, default=False, nullable=False)
+    deemed_insurance_rate = Column(Float, default=0.005, nullable=False)
+    deemed_insurance_amount_egp = Column(Float, default=0.0, nullable=False)
+
     # Cargo Details & Claims Handling
     goods_description = Column(Text, nullable=True)
     package_count = Column(Integer, nullable=True)

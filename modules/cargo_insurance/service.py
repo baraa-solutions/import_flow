@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.cargo_insurance.repository import CargoInsuranceRepository
 from modules.cargo_insurance.schemas import (
+    DamageClaimEligibilityResponse,
     InsuranceCalculationInput,
     InsuranceCalculationResult,
     CargoInsuranceCertificateCreate,
@@ -114,6 +115,42 @@ def calculate_cargo_insurance_engine(
     tax_amount = round(taxable_base * tax_rate, 2)
     total_payable = round(net_premium + issuance_fee + tax_amount, 2)
 
+    # 6. Egyptian Statutory Settlement Model (Delta Insurance Blueprint)
+    inv_rate = input_data.exchange_rate if (input_data.exchange_rate is not None and input_data.exchange_rate > 0) else 1.0
+    frt_rate = input_data.freight_exchange_rate if (input_data.freight_exchange_rate is not None and input_data.freight_exchange_rate > 0) else inv_rate
+    invoice_egp = round(input_data.invoice_value * inv_rate, 2)
+    freight_egp = round(input_data.freight_cost * frt_rate, 2)
+    other_egp = round((input_data.other_costs or 0.0) * inv_rate, 2)
+    cif_value_egp = round(invoice_egp + freight_egp + other_egp, 2)
+    insured_value_egp = round(cif_value_egp * (1.0 + markup), 2)
+
+    is_uninsured = bool(input_data.is_uninsured)
+    deemed_rate = 0.005  # Egyptian Customs statutory deemed insurance 0.5%
+    deemed_insurance_amount_egp = round(cif_value_egp * deemed_rate, 2) if is_uninsured else 0.0
+
+    if is_uninsured:
+        net_prem_egp = 0.0
+        stamp_duty_egp = 0.0
+        specific_tax_egp = 0.0
+        sup_fees_egp = 0.0
+        issuance_fee_egp = 0.0
+        total_prem_egp = 0.0
+    else:
+        if input_data.net_premium_egp is not None and input_data.net_premium_egp > 0:
+            net_prem_egp = round(input_data.net_premium_egp, 2)
+        elif input_data.custom_premium_rate is not None and input_data.custom_premium_rate > 0:
+            net_prem_egp = round(insured_value_egp * input_data.custom_premium_rate, 2)
+        else:
+            net_prem_egp = round(net_premium * inv_rate, 2)
+
+        stamp_rate = input_data.stamp_duty_rate if input_data.stamp_duty_rate is not None else 0.055
+        stamp_duty_egp = round(net_prem_egp * stamp_rate, 2)
+        specific_tax_egp = input_data.specific_tax_egp if input_data.specific_tax_egp is not None else 3.0
+        sup_rate = input_data.supervisory_fee_rate if input_data.supervisory_fee_rate is not None else 0.009
+        sup_fees_egp = round(net_prem_egp * sup_rate, 2)
+        issuance_fee_egp = input_data.issuance_fee_egp if input_data.issuance_fee_egp is not None else 50.0
+        total_prem_egp = round(net_prem_egp + stamp_duty_egp + specific_tax_egp + sup_fees_egp + issuance_fee_egp, 2)
+
     return InsuranceCalculationResult(
         cif_value=cif_value,
         markup_percentage=markup,
@@ -130,6 +167,21 @@ def calculate_cargo_insurance_engine(
         tax_amount=tax_amount,
         total_payable_premium=total_payable,
         currency=input_data.currency,
+        invoice_egp=invoice_egp,
+        freight_egp=freight_egp,
+        cif_value_egp=cif_value_egp,
+        insured_value_egp=insured_value_egp,
+        net_premium_egp=net_prem_egp,
+        stamp_duty_egp=stamp_duty_egp,
+        specific_tax_egp=specific_tax_egp,
+        supervisory_fees_egp=sup_fees_egp,
+        issuance_fee_egp=issuance_fee_egp,
+        total_premium_egp=total_prem_egp,
+        is_uninsured=is_uninsured,
+        deemed_insurance_rate=deemed_rate,
+        deemed_insurance_amount_egp=deemed_insurance_amount_egp,
+        freight_currency=input_data.freight_currency,
+        freight_exchange_rate=input_data.freight_exchange_rate,
     )
 
 
@@ -165,6 +217,14 @@ class CargoInsuranceService:
             transport_mode=data.transport_mode,
             include_war_and_strikes=data.include_war_and_strikes,
             currency=data.currency,
+            exchange_rate=data.exchange_rate,
+            freight_currency=data.freight_currency,
+            freight_exchange_rate=data.freight_exchange_rate,
+            custom_premium_rate=data.custom_premium_rate,
+            net_premium_egp=data.net_premium_egp,
+            specific_tax_egp=data.specific_tax_egp,
+            issuance_fee_egp=data.issuance_fee_egp,
+            is_uninsured=data.is_uninsured,
             minimum_premium=data.minimum_premium,
             issuance_fee=data.issuance_fee,
             tax_rate=data.tax_rate,
@@ -174,7 +234,6 @@ class CargoInsuranceService:
             cert_code = self.repo.generate_next_certificate_code()
             certificate = CargoInsuranceCertificate(
                 certificate_code=cert_code,
-                # Q5 (safe default): a missing policy number is still generated from the certificate sequence
                 policy_number=data.policy_number or f"POL-{datetime.now().strftime('%Y%m')}-{cert_code.split('-')[-1]}",
                 policy_type=data.policy_type,
                 import_file_id=data.import_file_id,
@@ -209,6 +268,19 @@ class CargoInsuranceService:
                 tax_rate=calc_result.tax_rate,
                 tax_amount=calc_result.tax_amount,
                 total_payable_premium=calc_result.total_payable_premium,
+                freight_currency=data.freight_currency,
+                freight_exchange_rate=data.freight_exchange_rate,
+                cif_value_egp=calc_result.cif_value_egp,
+                insured_value_egp=calc_result.insured_value_egp,
+                net_premium_egp=calc_result.net_premium_egp,
+                stamp_duty_egp=calc_result.stamp_duty_egp,
+                specific_tax_egp=calc_result.specific_tax_egp,
+                supervisory_fees_egp=calc_result.supervisory_fees_egp,
+                issuance_fee_egp=calc_result.issuance_fee_egp,
+                total_premium_egp=calc_result.total_premium_egp,
+                is_uninsured=calc_result.is_uninsured,
+                deemed_insurance_rate=calc_result.deemed_insurance_rate,
+                deemed_insurance_amount_egp=calc_result.deemed_insurance_amount_egp,
                 goods_description=data.goods_description,
                 package_count=data.package_count,
                 package_type=data.package_type,
@@ -225,9 +297,15 @@ class CargoInsuranceService:
 
         try:
             certificate = build()
+            if data.import_file_id:
+                from modules.import_files.model import ImportFile
+                imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == data.import_file_id).first()
+                if imp_file:
+                    imp_file.is_uninsured = calc_result.is_uninsured
+                    imp_file.deemed_insurance_rate = calc_result.deemed_insurance_rate
+                    imp_file.deemed_insurance_amount_egp = calc_result.deemed_insurance_amount_egp
             self.db.commit()
         except IntegrityError:
-            # a concurrent create took the same INS code: retry once with the next one
             self.db.rollback()
             certificate = build()
             self.db.commit()
@@ -280,7 +358,6 @@ class CargoInsuranceService:
             if hasattr(cert, key):
                 setattr(cert, key, value)
 
-        # Recalculate the premium from the stored inputs (markup, minimum, fee and tax stored on the certificate)
         calc_result = calculate_cargo_insurance_engine(InsuranceCalculationInput(
             invoice_value=cert.invoice_value,
             freight_cost=cert.freight_cost,
@@ -290,6 +367,14 @@ class CargoInsuranceService:
             transport_mode=cert.transport_mode,
             include_war_and_strikes=cert.include_war_and_strikes,
             currency=cert.currency,
+            exchange_rate=cert.exchange_rate,
+            freight_currency=cert.freight_currency,
+            freight_exchange_rate=cert.freight_exchange_rate,
+            custom_premium_rate=data.custom_premium_rate,
+            net_premium_egp=data.net_premium_egp or cert.net_premium_egp,
+            specific_tax_egp=data.specific_tax_egp or cert.specific_tax_egp,
+            issuance_fee_egp=data.issuance_fee_egp or cert.issuance_fee_egp,
+            is_uninsured=cert.is_uninsured,
             minimum_premium=cert.minimum_premium,
             issuance_fee=cert.issuance_fee,
             tax_rate=cert.tax_rate,
@@ -303,6 +388,17 @@ class CargoInsuranceService:
         cert.net_premium = calc_result.net_premium
         cert.tax_amount = calc_result.tax_amount
         cert.total_payable_premium = calc_result.total_payable_premium
+        cert.cif_value_egp = calc_result.cif_value_egp
+        cert.insured_value_egp = calc_result.insured_value_egp
+        cert.net_premium_egp = calc_result.net_premium_egp
+        cert.stamp_duty_egp = calc_result.stamp_duty_egp
+        cert.specific_tax_egp = calc_result.specific_tax_egp
+        cert.supervisory_fees_egp = calc_result.supervisory_fees_egp
+        cert.issuance_fee_egp = calc_result.issuance_fee_egp
+        cert.total_premium_egp = calc_result.total_premium_egp
+        cert.is_uninsured = calc_result.is_uninsured
+        cert.deemed_insurance_rate = calc_result.deemed_insurance_rate
+        cert.deemed_insurance_amount_egp = calc_result.deemed_insurance_amount_egp
 
         cert.updated_at = datetime.now(timezone.utc)
         cert.updated_by = current_user
@@ -360,3 +456,87 @@ class CargoInsuranceService:
         self.db.refresh(cert)
         return cert
 
+    def validate_damage_claim_eligibility(self, import_file_id: int) -> DamageClaimEligibilityResponse:
+        """
+        Decision Gate: Cargo Damage Claim Eligibility Check.
+        Rejects claims if shipment is uninsured or active certificate is not officially ISSUED.
+        """
+        from modules.import_files.model import ImportFile
+        imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
+        if not imp_file:
+            raise not_found("ImportFile", import_file_id)
+
+        if getattr(imp_file, "is_uninsured", False):
+            return DamageClaimEligibilityResponse(
+                eligible=False,
+                is_uninsured=True,
+                rejection_reason="⚠️ لا يمكن تقديم مطالبة تعويض لشركة التأمين: ملف الشحنة غير مرتبط بوثيقة تأمين سارية ومُصدرة (Uninsured Shipment).",
+            )
+
+        cert = self.repo.get_active_for_file(import_file_id)
+        if not cert or cert.is_uninsured:
+            return DamageClaimEligibilityResponse(
+                eligible=False,
+                is_uninsured=True,
+                rejection_reason="⚠️ لا يمكن تقديم مطالبة تعويض لشركة التأمين: ملف الشحنة غير مرتبط بوثيقة تأمين سارية ومُصدرة (Uninsured Shipment).",
+            )
+
+        if cert.status != "ISSUED":
+            return DamageClaimEligibilityResponse(
+                eligible=False,
+                is_uninsured=False,
+                policy_status=cert.status,
+                policy_number=cert.policy_number,
+                insurance_company=cert.insurance_company_name,
+                rejection_reason=f"⚠️ وثيقة التأمين {cert.certificate_code} في حالة {cert.status} ولم تصدر رسمياً بعد (لا يمكن رفع مطالبة على وثيقة مسودة أو ملغاة).",
+            )
+
+        max_limit = cert.insured_value_egp if (cert.insured_value_egp and cert.insured_value_egp > 0) else round(cert.insured_value * (cert.exchange_rate or 1.0), 2)
+        return DamageClaimEligibilityResponse(
+            eligible=True,
+            is_uninsured=False,
+            policy_status="ISSUED",
+            policy_number=cert.policy_number,
+            insurance_company=cert.insurance_company_name,
+            insured_value_egp=max_limit,
+            max_claim_limit_egp=max_limit,
+            currency="EGP",
+        )
+
+    def set_uninsured(self, import_file_id: int, is_uninsured: bool, current_user: str = "system") -> dict:
+        """
+        Toggle uninsured status for a shipment.
+        Computes statutory deemed insurance (0.5% C&F in EGP) for Egyptian Customs valuation.
+        """
+        from modules.import_files.model import ImportFile
+        imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
+        if not imp_file:
+            raise not_found("ImportFile", import_file_id)
+
+        imp_file.is_uninsured = is_uninsured
+        if is_uninsured:
+            c_and_f_egp = round((imp_file.estimated_cost or 0.0) * 50.0, 2)
+            imp_file.deemed_insurance_rate = 0.005
+            imp_file.deemed_insurance_amount_egp = round(c_and_f_egp * 0.005, 2)
+
+            cert = self.repo.get_active_for_file(import_file_id)
+            if cert and cert.status == "DRAFT":
+                cert.is_uninsured = True
+                cert.deemed_insurance_rate = 0.005
+                cert.deemed_insurance_amount_egp = imp_file.deemed_insurance_amount_egp
+                cert.status = "CANCELLED"
+                cert.updated_by = current_user
+        else:
+            imp_file.deemed_insurance_rate = 0.005
+            imp_file.deemed_insurance_amount_egp = 0.0
+
+        imp_file.updated_at = datetime.now(timezone.utc)
+        imp_file.updated_by = current_user
+        self.db.commit()
+        self.db.refresh(imp_file)
+        return {
+            "import_file_id": imp_file.import_file_id,
+            "is_uninsured": imp_file.is_uninsured,
+            "deemed_insurance_rate": imp_file.deemed_insurance_rate,
+            "deemed_insurance_amount_egp": imp_file.deemed_insurance_amount_egp,
+        }

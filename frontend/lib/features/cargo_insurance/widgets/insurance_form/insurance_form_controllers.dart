@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../cargo_shipping/providers/cargo_shipping_provider.dart';
 import '../../../freight_booking/providers/freight_booking_provider.dart';
 import '../../../import_files/models/import_file_model.dart';
 import '../../../purchase_orders/providers/purchase_orders_provider.dart';
@@ -27,6 +26,13 @@ class InsuranceFormControllers {
   final TextEditingController freightCostCtrl = TextEditingController(text: '0.0');
   final TextEditingController otherCostsCtrl = TextEditingController(text: '0.0');
   final TextEditingController markupCtrl = TextEditingController();
+
+  // Egyptian Blueprint & Statutory Additions
+  bool isUninsured = false;
+  String? freightCurrency;
+  final TextEditingController freightExchangeRateCtrl = TextEditingController();
+  final TextEditingController customPremiumRateCtrl = TextEditingController();
+  final TextEditingController netPremiumEgpCtrl = TextEditingController();
 
   String coverageClause = 'ICC_A';
   bool includeWarAndStrikes = true;
@@ -61,6 +67,10 @@ class InsuranceFormControllers {
     freightCostCtrl.text = c.freightCost.toString();
     otherCostsCtrl.text = c.otherLogisticsCosts.toString();
     markupCtrl.text = c.markupPercentage.toString();
+    isUninsured = c.isUninsured;
+    freightCurrency = c.freightCurrency;
+    freightExchangeRateCtrl.text = c.freightExchangeRate?.toString() ?? '';
+    netPremiumEgpCtrl.text = c.netPremiumEgp > 0 ? c.netPremiumEgp.toString() : '';
     coverageClause = c.coverageClause;
     includeWarAndStrikes = c.includeWarAndStrikes;
     minPremiumCtrl.text = c.minimumPremium.toString();
@@ -81,11 +91,6 @@ class InsuranceFormControllers {
         .where((b) => b.importFileId == file.importFileId && b.isActive)
         .firstOrNull;
 
-    final shippingRecords = ref.read(cargoShippingProvider).value ?? [];
-    final linkedShipping = shippingRecords
-        .where((s) => s.importFileId == file.importFileId && s.isActive)
-        .firstOrNull;
-
     final purchaseOrders = ref.read(purchaseOrdersProvider).purchaseOrders;
     final linkedPOs = purchaseOrders
         .where((po) => po.importFileId == file.importFileId && po.isActive)
@@ -98,115 +103,67 @@ class InsuranceFormControllers {
       mode = 'AIR';
     } else if (bookingMode.contains('land') || bookingMode.contains('road') || fileMode.contains('land') || fileMode.contains('road') || fileMode.contains('بري')) {
       mode = 'ROAD';
-    } else {
-      mode = 'OCEAN';
     }
 
-    String carrier = '';
-    if (linkedBooking != null) {
-      carrier = linkedBooking.shippingLineName ?? linkedBooking.freightForwarderName ?? linkedBooking.scenarioProviderName ?? '';
+    String pol = file.portOfLoading?.trim() ?? '';
+    if (pol.isEmpty && linkedBooking != null && (linkedBooking.polName?.trim().isNotEmpty ?? false)) {
+      pol = linkedBooking.polName!.trim();
     }
-    if (carrier.isEmpty) {
-      carrier = file.brokerName ?? '';
-    }
-
-    String vessel = '';
-    String voyage = '';
-    if (linkedBooking != null) {
-      if (linkedBooking.vesselName != null && linkedBooking.vesselName!.isNotEmpty) {
-        vessel = linkedBooking.vesselName!;
-      }
-      if (linkedBooking.voyageNumber != null && linkedBooking.voyageNumber!.isNotEmpty) {
-        voyage = linkedBooking.voyageNumber!;
-      }
+    String pod = file.portOfDischarge?.trim() ?? '';
+    if (pod.isEmpty && linkedBooking != null && (linkedBooking.podName?.trim().isNotEmpty ?? false)) {
+      pod = linkedBooking.podName!.trim();
     }
 
-    String pol = '';
-    if (linkedBooking != null && linkedBooking.polName != null && linkedBooking.polName!.isNotEmpty) {
-      pol = linkedBooking.polName!;
-    } else if (file.portOfLoading != null && file.portOfLoading!.isNotEmpty) {
-      pol = file.portOfLoading!;
-    }
-
-    String pod = '';
-    if (linkedBooking != null && linkedBooking.podName != null && linkedBooking.podName!.isNotEmpty) {
-      pod = linkedBooking.podName!;
-    } else if (file.portOfDischarge != null && file.portOfDischarge!.isNotEmpty) {
-      pod = file.portOfDischarge!;
-    }
-
-    String bl = '';
-    if (linkedShipping != null && linkedShipping.courierTrackingData.trackingNumber != null && linkedShipping.courierTrackingData.trackingNumber!.isNotEmpty) {
-      bl = linkedShipping.courierTrackingData.trackingNumber!;
-    } else if (linkedBooking != null && linkedBooking.bookingConfirmationNo != null && linkedBooking.bookingConfirmationNo!.isNotEmpty) {
-      bl = linkedBooking.bookingConfirmationNo!;
-    } else if (linkedBooking != null && linkedBooking.containerReleaseOrderNo != null && linkedBooking.containerReleaseOrderNo!.isNotEmpty) {
-      bl = linkedBooking.containerReleaseOrderNo!;
-    } else if (file.customFileNumber != null && file.customFileNumber!.isNotEmpty) {
-      bl = file.customFileNumber!;
-    }
+    String? carrier = linkedBooking?.shippingLineName;
+    String? vessel = linkedBooking?.vesselName;
+    String? voyage = linkedBooking?.voyageNumber;
+    String? tracking = file.blNumber ?? linkedBooking?.billOfLadingNo ?? file.courierTrackingNo;
 
     double invVal = 0.0;
-    if (file.invoicesData.isNotEmpty) {
-      invVal = file.invoicesData.fold<double>(0.0, (sum, item) => sum + item.amount);
-    }
-    if (invVal <= 0.0 && linkedPOs.isNotEmpty) {
-      invVal = linkedPOs.fold<double>(0.0, (sum, po) => sum + po.totalAmountFob);
-    }
-    if (invVal <= 0.0 && file.estimatedCost > 0.0) {
+    String curr = 'USD';
+    if (linkedPOs.isNotEmpty) {
+      invVal = linkedPOs.fold<double>(0.0, (acc, po) => acc + po.totalAmountFob);
+    } else if (file.invoicesData.isNotEmpty) {
+      for (final inv in file.invoicesData) {
+        invVal += inv.amount;
+        if (inv.currency.isNotEmpty) {
+          curr = inv.currency;
+        }
+      }
+    } else if (file.estimatedCost > 0) {
       invVal = file.estimatedCost;
+      curr = file.estimatedCostCurrency;
     }
 
     double freightCost = 0.0;
-    final bookedFreight = linkedBooking?.totalFreightCostUsd;
-    if (bookedFreight != null && bookedFreight > 0.0) {
-      freightCost = bookedFreight;
-    }
-
-    String curr = 'USD';
-    if (file.invoicesData.isNotEmpty && file.invoicesData.first.currency.isNotEmpty) {
-      curr = file.invoicesData.first.currency.toUpperCase();
-    } else if (linkedPOs.isNotEmpty && (linkedPOs.first.currencyCode ?? '').isNotEmpty) {
-      curr = linkedPOs.first.currencyCode!.toUpperCase();
-    } else if (file.estimatedCostCurrency.isNotEmpty) {
-      curr = file.estimatedCostCurrency.toUpperCase();
+    if (file.inlandTransportCostEgp > 0) {
+      freightCost = file.inlandTransportCostEgp;
     }
 
     int? pkgCount;
     double? grossWeight;
     String? goodsDesc;
     if (file.packingListsData.isNotEmpty) {
-      final totalP = file.packingListsData.fold<int>(0, (sum, p) => sum + p.totalPackages);
-      final totalW = file.packingListsData.fold<double>(0.0, (sum, p) => sum + p.grossWeightKg);
-      if (totalP > 0) pkgCount = totalP;
-      if (totalW > 0) grossWeight = totalW;
+      pkgCount = file.packingListsData.fold<int>(0, (acc, pl) => acc + pl.totalPackages);
+      grossWeight = file.packingListsData.fold<double>(0.0, (acc, pl) => acc + pl.grossWeightKg);
     }
-    if (file.projectNames != null && file.projectNames!.isNotEmpty) {
-      goodsDesc = file.projectNames;
-    } else if (linkedPOs.isNotEmpty) {
-      final descs = linkedPOs
-          .map((po) => po.items
-              .map((it) => it.itemDescription)
-              .where((d) => d.isNotEmpty)
-              .join(', '))
-          .where((d) => d.isNotEmpty)
-          .join('; ');
-      if (descs.isNotEmpty) goodsDesc = descs;
+    if (file.productCategory != null && file.productCategory!.isNotEmpty) {
+      goodsDesc = file.productCategory;
+      if (file.hsCode != null && file.hsCode!.isNotEmpty) {
+        goodsDesc = '$goodsDesc (HS: ${file.hsCode})';
+      }
     }
 
-    insuredEntityCtrl.text = file.companyName;
+    insuredEntityCtrl.text = file.companyName.trim();
     transportMode = mode;
-    if (mode == 'AIR') {
-      coverageClause = 'AIR_ALL_RISKS';
-    } else if (coverageClause == 'AIR_ALL_RISKS') {
-      coverageClause = 'ICC_A';
-    }
-    if (carrier.isNotEmpty) carrierCtrl.text = carrier;
-    if (vessel.isNotEmpty) vesselFlightCtrl.text = vessel;
-    if (voyage.isNotEmpty) voyageNoCtrl.text = voyage;
-    if (pol.isNotEmpty) polCtrl.text = pol;
-    if (pod.isNotEmpty) podCtrl.text = pod;
-    if (bl.isNotEmpty) trackingRefCtrl.text = bl;
+    polCtrl.text = pol;
+    podCtrl.text = pod;
+    isUninsured = file.isUninsured;
+    if (carrier != null && carrier.isNotEmpty) carrierCtrl.text = carrier;
+    if (vessel != null && vessel.isNotEmpty) vesselFlightCtrl.text = vessel;
+    if (voyage != null && voyage.isNotEmpty) voyageNoCtrl.text = voyage;
+    if (tracking != null && tracking.isNotEmpty) trackingRefCtrl.text = tracking;
+
     invoiceValueCtrl.text = invVal > 0.0 ? invVal.toStringAsFixed(2) : '0.0';
     freightCostCtrl.text = freightCost > 0.0 ? freightCost.toStringAsFixed(2) : '0.0';
     currency = curr;
@@ -227,6 +184,13 @@ class InsuranceFormControllers {
       'transport_mode': transportMode,
       'include_war_and_strikes': includeWarAndStrikes,
       'currency': currency,
+      'is_uninsured': isUninsured,
+      'is_egyptian_statutory': true,
+      if (_optionalNumber(exchangeRateCtrl) != null) 'exchange_rate': _optionalNumber(exchangeRateCtrl),
+      if (freightCurrency != null) 'freight_currency': freightCurrency,
+      if (_optionalNumber(freightExchangeRateCtrl) != null) 'freight_exchange_rate': _optionalNumber(freightExchangeRateCtrl),
+      if (_optionalNumber(customPremiumRateCtrl) != null) 'custom_premium_rate': _optionalNumber(customPremiumRateCtrl),
+      if (_optionalNumber(netPremiumEgpCtrl) != null) 'net_premium_egp': _optionalNumber(netPremiumEgpCtrl),
       if (_optionalNumber(markupCtrl) != null) 'markup_percentage': _optionalNumber(markupCtrl),
       if (_optionalNumber(minPremiumCtrl) != null) 'minimum_premium': _optionalNumber(minPremiumCtrl),
       if (_optionalNumber(issuanceFeeCtrl) != null) 'issuance_fee': _optionalNumber(issuanceFeeCtrl),
@@ -250,7 +214,12 @@ class InsuranceFormControllers {
       'port_of_discharge': podCtrl.text.trim(),
       'final_destination': finalDestCtrl.text.trim().isNotEmpty ? finalDestCtrl.text.trim() : null,
       'currency': currency,
+      'is_uninsured': isUninsured,
       if (_optionalNumber(exchangeRateCtrl) != null) 'exchange_rate': _optionalNumber(exchangeRateCtrl),
+      if (freightCurrency != null) 'freight_currency': freightCurrency,
+      if (_optionalNumber(freightExchangeRateCtrl) != null) 'freight_exchange_rate': _optionalNumber(freightExchangeRateCtrl),
+      if (_optionalNumber(customPremiumRateCtrl) != null) 'custom_premium_rate': _optionalNumber(customPremiumRateCtrl),
+      if (_optionalNumber(netPremiumEgpCtrl) != null) 'net_premium_egp': _optionalNumber(netPremiumEgpCtrl),
       'invoice_value': double.tryParse(invoiceValueCtrl.text) ?? 0.0,
       'freight_cost': double.tryParse(freightCostCtrl.text) ?? 0.0,
       'other_logistics_costs': double.tryParse(otherCostsCtrl.text) ?? 0.0,
@@ -286,6 +255,9 @@ class InsuranceFormControllers {
     freightCostCtrl.dispose();
     otherCostsCtrl.dispose();
     markupCtrl.dispose();
+    freightExchangeRateCtrl.dispose();
+    customPremiumRateCtrl.dispose();
+    netPremiumEgpCtrl.dispose();
     minPremiumCtrl.dispose();
     issuanceFeeCtrl.dispose();
     taxRateCtrl.dispose();

@@ -7,7 +7,9 @@ import '../../../core/widgets/copyable_data_helper.dart';
 import '../../../core/widgets/row_actions_pill.dart';
 import '../models/warehouse_receiving_model.dart';
 import 'claim_status_badge.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'ops_ui_kit.dart';
+import 'damage_claim_dialog.dart';
 import 'shortage_claim_dialog.dart';
 
 extension WarehouseReceivingModelClaimExt on WarehouseReceivingModel {
@@ -300,6 +302,25 @@ class GrnRecordCard extends StatelessWidget {
                 currency: 'EGP',
               );
             },
+          ),
+        if (r.totalDamagedQty > 0 || r.discrepancyType == 'Damage' || r.discrepancyType == 'Shortage & Damaged')
+          Consumer(
+            builder: (ctx, ref, _) => AppButton(
+              label: l.isArabic ? 'مطالبة تأمين توالف' : 'File Damage Claim',
+              variant: AppButtonVariant.danger,
+              icon: Icons.assignment_late_outlined,
+              size: AppButtonSize.small,
+              onPressed: () {
+                DamageClaimDialog.show(
+                  context: ctx,
+                  ref: ref,
+                  importFileId: r.importFileId,
+                  receivingId: r.receivingId,
+                  grnCode: r.grnNumber,
+                  damageNotes: r.discrepancyNotes,
+                );
+              },
+            ),
           ),
         AppButton(
           key: Key('openInspectionProtocolBtn_${r.receivingId}'),

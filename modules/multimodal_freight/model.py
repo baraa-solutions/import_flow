@@ -22,8 +22,8 @@ from database.database import Base
 class MultimodalFreightDetails(Base):
     """
     Multimodal freight specifics entity.
-    Stores operational and financial parameters for non-standard containerized cargo,
-    including Air Freight (AWB, THC), LCL consolidation (CBM, CFS), Ro-Ro vehicles, and Bulk cargo.
+    NOTE: This table is exclusively for true multi-leg shipments (e.g. Leg 1 Sea, Leg 2 Air / Multimodal).
+    Dedicated single-mode shipments use their respective domain records (e.g. AirShipmentRecord for Air Freight).
     """
 
     __tablename__ = "multimodal_freight_details"
@@ -38,9 +38,9 @@ class MultimodalFreightDetails(Base):
     transport_mode = Column(
         String(20),
         nullable=False,
-        default="AIR",
-        server_default=text("'AIR'"),
-    )  # AIR, LCL, RORO, BULK
+        default="MULTI_LEG",
+        server_default=text("'MULTI_LEG'"),
+    )  # MULTI_LEG (e.g. Leg 1 Sea, Leg 2 Air), AIR, LCL, RORO, BULK
 
     # Air Freight Specifics
     awb_number = Column(String(100), nullable=True)
@@ -86,3 +86,7 @@ class MultimodalFreightDetails(Base):
     __table_args__ = (
         Index("ix_multimodal_shipment_mode", "shipment_id", "transport_mode"),
     )
+
+
+# Canonical alias
+MultimodalFreightDetail = MultimodalFreightDetails

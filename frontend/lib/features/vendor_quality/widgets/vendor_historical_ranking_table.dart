@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/app_status_badge.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../vendor_quality_provider.dart';
@@ -10,28 +12,46 @@ class VendorHistoricalRankingTable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(displayDensityProvider);
+    final l10n = context.l10n;
     final rankingsAsync = ref.watch(vendorRankingsProvider);
 
     return SelectionArea(
       child: rankingsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('حدث خطأ في تحميل تصنيف الموردين: $e')),
+        error: (e, _) => Center(
+          child: Text(
+            l10n.vendorRankingLoadError(e),
+            style: TextStyle(
+              fontSize: DisplayDensityMode.clampFontSize(13),
+              color: AppTheme.crimson,
+            ),
+          ),
+        ),
         data: (rankings) {
           if (rankings.isEmpty) {
-            return const Center(child: Text('لا توجد بيانات تصنيف تاريخي للموردين'));
+            return Center(
+              child: Text(
+                l10n.vendorRankingEmpty,
+                style: TextStyle(
+                  fontSize: DisplayDensityMode.clampFontSize(13),
+                  color: AppTheme.textSecondaryOf(context),
+                ),
+              ),
+            );
           }
 
           return ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsetsDirectional.all(16),
             itemCount: rankings.length,
             itemBuilder: (ctx, idx) {
               final r = rankings[idx];
               final passRate = r.inspectionsCount > 0 ? (r.passedCount / r.inspectionsCount) * 100 : 100.0;
 
               return Card(
-                margin: const EdgeInsets.only(bottom: 12),
+                margin: const EdgeInsetsDirectional.only(bottom: 12),
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsetsDirectional.all(16),
                   child: Row(
                     children: [
                       Container(
@@ -50,6 +70,7 @@ class VendorHistoricalRankingTable extends ConsumerWidget {
                           '#${idx + 1}',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
+                            fontSize: DisplayDensityMode.clampFontSize(13),
                             color: idx == 0
                                 ? AppTheme.emerald
                                 : idx == 1
@@ -65,10 +86,17 @@ class VendorHistoricalRankingTable extends ConsumerWidget {
                           children: [
                             Row(
                               children: [
-                                Text(r.vendorName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                Text(
+                                  r.vendorName,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: DisplayDensityMode.clampFontSize(14),
+                                    color: AppTheme.textPrimaryOf(ctx),
+                                  ),
+                                ),
                                 const Spacer(),
                                 AppStatusBadge(
-                                  label: 'الفئة ${r.currentGrade} (${r.avgOverallRating.toStringAsFixed(1)}%)',
+                                  label: l10n.vendorRankingGradeBadge(r.currentGrade, r.avgOverallRating.toStringAsFixed(1)),
                                   severity: r.currentGrade == 'A'
                                       ? AppSeverity.success
                                       : r.currentGrade == 'B'
@@ -84,11 +112,42 @@ class VendorHistoricalRankingTable extends ConsumerWidget {
                               spacing: 16,
                               runSpacing: 4,
                               children: [
-                                Text('عدد عمليات الفحص: ${r.inspectionsCount}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                                Text('نسبة اجتياز الفحص: ${passRate.toStringAsFixed(0)}%', style: const TextStyle(fontSize: 12, color: AppTheme.emerald, fontWeight: FontWeight.bold)),
-                                Text('متوسط الجودة: ${r.avgQualityScore.toStringAsFixed(1)}%', style: const TextStyle(fontSize: 12, color: AppTheme.cobalt)),
-                                Text('متوسط الالتزام الزمني: ${r.avgDeliveryTimeliness.toStringAsFixed(1)}%', style: const TextStyle(fontSize: 12, color: AppTheme.orange)),
-                                Text('متوسط دقة المستندات: ${r.avgDocumentationAccuracy.toStringAsFixed(1)}%', style: const TextStyle(fontSize: 12, color: AppTheme.charcoal)),
+                                Text(
+                                  l10n.vendorRankingInspectionsCount(r.inspectionsCount),
+                                  style: TextStyle(
+                                    fontSize: DisplayDensityMode.clampFontSize(12),
+                                    color: AppTheme.textSecondaryOf(ctx),
+                                  ),
+                                ),
+                                Text(
+                                  l10n.vendorRankingPassRate(passRate.toStringAsFixed(0)),
+                                  style: TextStyle(
+                                    fontSize: DisplayDensityMode.clampFontSize(12),
+                                    color: AppTheme.emerald,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  l10n.vendorRankingAvgQuality(r.avgQualityScore.toStringAsFixed(1)),
+                                  style: TextStyle(
+                                    fontSize: DisplayDensityMode.clampFontSize(12),
+                                    color: AppTheme.cobalt,
+                                  ),
+                                ),
+                                Text(
+                                  l10n.vendorRankingAvgTimeliness(r.avgDeliveryTimeliness.toStringAsFixed(1)),
+                                  style: TextStyle(
+                                    fontSize: DisplayDensityMode.clampFontSize(12),
+                                    color: AppTheme.orange,
+                                  ),
+                                ),
+                                Text(
+                                  l10n.vendorRankingAvgDocs(r.avgDocumentationAccuracy.toStringAsFixed(1)),
+                                  style: TextStyle(
+                                    fontSize: DisplayDensityMode.clampFontSize(12),
+                                    color: AppTheme.charcoal,
+                                  ),
+                                ),
                               ],
                             ),
                           ],

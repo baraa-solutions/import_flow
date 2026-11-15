@@ -203,6 +203,29 @@ class ExportLanguageResolver {
     return '${prefix}_${cleanId}_$date.$ext';
   }
 
+  /// Builds a sanitized dynamic export file name adhering to TASK-EXPORT-001:
+  /// <Company_Name>_<Doc_Type>_<YYYY-MM-DD>.<extension>
+  /// e.g. Archi_Brands_Profile_2026-11-08.xlsx
+  String buildDynamicFileName({
+    required String companyOrEntityName,
+    required String docType,
+    required String extension,
+  }) {
+    final cleanCompany = companyOrEntityName
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+        .replaceAll(RegExp(r'\s+'), '_')
+        .trim();
+    final cleanDoc = docType
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+        .replaceAll(RegExp(r'\s+'), '_')
+        .trim();
+    final date = formatDate(DateTime.now());
+    final ext = extension.startsWith('.') ? extension.substring(1) : extension;
+    final comp = cleanCompany.isNotEmpty ? cleanCompany : (isArabic ? 'الشركة' : 'Company');
+    final doc = cleanDoc.isNotEmpty ? cleanDoc : (isArabic ? 'تقرير' : 'Report');
+    return '${comp}_${doc}_$date.$ext';
+  }
+
   /// Cleans strings for Excel / CSV export.
   /// Strips Unicode isolates from exported CSV to prevent CSV corruption.
   static String cleanExcelCell(dynamic value) {

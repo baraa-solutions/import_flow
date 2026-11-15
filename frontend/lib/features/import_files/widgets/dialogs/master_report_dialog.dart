@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/providers/navigation_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../comprehensive_report/widgets/shipment_audit_timeline_dialog.dart';
@@ -218,6 +219,16 @@ Future<void> showMasterReportDialog(BuildContext context, WidgetRef ref, [int? i
                                 files: displayFiles,
                                 isDarkDialog: isDarkDialog,
                                 isAr: isAr,
+                              ),
+                              const SizedBox(height: 24),
+                              MasterReportCarrierTrackingMatrixCard(
+                                displayFiles: displayFiles,
+                                isDark: isDarkDialog,
+                                onOpenRadar: (fileId) {
+                                  Navigator.pop(dialogCtx);
+                                  ref.read(navigationIndexProvider.notifier).state = 71;
+                                  selectNavigationIndex(ref, 71);
+                                },
                               ),
                             ],
                           ),

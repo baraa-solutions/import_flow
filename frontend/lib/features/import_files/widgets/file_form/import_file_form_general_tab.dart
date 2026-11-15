@@ -10,7 +10,7 @@ import '../../../import_companies/providers/import_companies_provider.dart';
 import '../../../projects/models/project_model.dart';
 import '../../../projects/providers/projects_provider.dart';
 import '../../../suppliers/providers/suppliers_provider.dart';
-import '../../models/import_file_model.dart';
+
 import '../import_file_form_dialog.dart';
 
 /// 🚢 Tab 1: General & Commercial Information for [ImportFileFormDialog].

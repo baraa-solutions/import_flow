@@ -1,7 +1,7 @@
 """
 FastAPI Router for Live Vessel & Carrier Tracking Radar (ImportFlow ERP)
 Provides real-time AIS radar overview, dynamic ETA recalculation,
-geodesic telemetry logging, and voyage route waypoint simulation.
+geodesic telemetry logging, 72h SLA review follow-up, and voyage route simulation.
 """
 
 from typing import List, Optional
@@ -20,6 +20,8 @@ from modules.vessel_tracking.schemas import (
     ShipmentTrackingResponse,
     LiveRadarOverviewResponse,
     VesselArrivalConfirmRequest,
+    RecordFollowUpRequest,
+    ConfirmOnScheduleRequest,
 )
 from modules.vessel_tracking.service import VesselTrackingService
 
@@ -67,6 +69,98 @@ def get_shipment_tracking(
 
 
 @router.post(
+    "/record-followup",
+    response_model=ShipmentTrackingResponse,
+    summary="Record periodic follow-up for vessel tracking, updating 72h SLA and timeline",
+)
+def record_follow_up(
+    payload: RecordFollowUpRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    service = VesselTrackingService(db)
+    try:
+        return service.record_follow_up(payload=payload, user=current_user.username)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+
+
+@router.post(
+    "/confirm-on-schedule",
+    response_model=ShipmentTrackingResponse,
+    summary="1-Click Confirm On-Schedule 72h SLA Pulse",
+)
+def confirm_on_schedule(
+    payload: ConfirmOnScheduleRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    service = VesselTrackingService(db)
+    try:
+        return service.confirm_on_schedule(import_file_id=payload.import_file_id, user=current_user.username)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post(
+    "/confirm-arrival",
+    response_model=ShipmentTrackingResponse,
+    summary="Confirm vessel port arrival, trigger demurrage countdown and financial delivery order task",
+)
+def confirm_arrival(
+    payload: VesselArrivalConfirmRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not payload.import_file_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="import_file_id is required in request payload",
+        )
+    service = VesselTrackingService(db)
+    try:
+        return service.confirm_vessel_port_arrival(
+            import_file_id=payload.import_file_id,
+            actual_arrival_date=payload.actual_arrival_date,
+            user=current_user.username,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+
+
+@router.post(
+    "/confirm-arrival/{import_file_id}",
+    response_model=ShipmentTrackingResponse,
+    summary="Confirm vessel port arrival, berth ship, and trigger delivery order workflow",
+)
+def confirm_port_arrival(
+    import_file_id: int,
+    payload: Optional[VesselArrivalConfirmRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    service = VesselTrackingService(db)
+    actual_date = payload.actual_arrival_date if payload else None
+    try:
+        return service.confirm_vessel_port_arrival(
+            import_file_id=import_file_id,
+            actual_arrival_date=actual_date,
+            user=current_user.username,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+
+
+@router.post(
     "/telemetry",
     response_model=VesselPositionResponse,
     status_code=status.HTTP_201_CREATED,
@@ -101,32 +195,6 @@ def simulate_vessel_step(
     service = VesselTrackingService(db)
     try:
         return service.simulate_vessel_step(import_file_id=import_file_id, hours_advance=hours_advance)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e),
-        )
-
-
-@router.post(
-    "/confirm-arrival/{import_file_id}",
-    response_model=ShipmentTrackingResponse,
-    summary="Confirm vessel port arrival, berth ship, and trigger delivery order workflow",
-)
-def confirm_port_arrival(
-    import_file_id: int,
-    payload: Optional[VesselArrivalConfirmRequest] = None,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    service = VesselTrackingService(db)
-    actual_date = payload.actual_arrival_date if payload else None
-    try:
-        return service.confirm_vessel_port_arrival(
-            import_file_id=import_file_id,
-            actual_arrival_date=actual_date,
-            user=current_user.username,
-        )
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

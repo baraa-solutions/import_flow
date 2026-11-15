@@ -163,6 +163,7 @@ class _CbmQuickCalculatorTabState extends State<CbmQuickCalculatorTab> {
                   onCompareContainers: widget.onCompareContainers,
                   onVisualLoadPlan: widget.onVisualLoadPlan,
                   dualRec: dualRec,
+                  items: widget.quickItems,
                 ),
                 const SizedBox(height: 12),
 

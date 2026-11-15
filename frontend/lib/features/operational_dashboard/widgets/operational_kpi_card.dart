@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
+
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/copyable_data_helper.dart';
 import '../../../../core/theme/density_provider.dart';
+import '../../../../core/widgets/copyable_data_helper.dart';
 import 'dashboard_card_drilldown_dialog.dart';
 
-/// Standalone KPI Card for Operational Dashboard metrics.
+/// Standalone Compact KPI Card for Operational Dashboard metrics.
+///
+/// Follows Strict Design Standard:
+/// - Fixed compact height: 78px (range 72–84px)
+/// - Top row: Label & Category Icon
+/// - Middle row: Bold accent value & Drill-down indicator
+/// - Bottom row: Subtitle / context description
+/// - Spacing: 8–10px padding (`EdgeInsetsDirectional.fromSTEB(10, 8, 10, 8)`)
+/// - Zero hardcoded raw color tokens
 class OperationalKpiCard extends StatelessWidget {
   final DisplayDensityMode density;
   final String title;
@@ -28,31 +37,39 @@ class OperationalKpiCard extends StatelessWidget {
     this.records = const [],
     required this.onTap,
     required this.clickHint,
-    this.cardWidth = 220,
+    this.cardWidth = 200,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final cardPad = density.isUltraCompact ? 8.0 : (density.isCompact ? 10.0 : 14.0);
 
     return SizedBox(
       width: cardWidth,
+      height: 78,
       child: Tooltip(
         message: clickHint,
-        child: Card(
-          elevation: 2,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
           child: InkWell(
             onTap: onTap,
-            hoverColor: color.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: EdgeInsets.all(cardPad),
+            hoverColor: color.withValues(alpha: 0.05),
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            child: Container(
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 10, 8),
+              decoration: BoxDecoration(
+                color: isDark ? AppTheme.darkSurface : AppTheme.surface,
+                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                border: Border.all(
+                  color: isDark ? AppTheme.darkBorder : AppTheme.border,
+                  width: 1.0,
+                ),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  // Top Row: Label & Category Icon
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -60,33 +77,27 @@ class OperationalKpiCard extends StatelessWidget {
                         child: Text(
                           title,
                           style: TextStyle(
-                            fontSize: DisplayDensityMode.clampFontSize(density.metricTitleFontSize),
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? AppTheme.darkTextSecondary : Colors.grey.shade700,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: EdgeInsets.all(density.isUltraCompact ? 4 : 6),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Icon(icon, color: color, size: density.metricIconSize),
-                      ),
+                      const SizedBox(width: 6),
+                      Icon(icon, size: 13, color: color),
                     ],
                   ),
-                  SizedBox(height: density.isUltraCompact ? 4 : 8),
+                  // Middle Row: Bold Accent Value & Drill-down indicator
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
                         child: CopyableText(
                           mainValue,
                           style: TextStyle(
-                            fontSize: DisplayDensityMode.clampFontSize(density.metricValueFontSize),
+                            fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: color,
                           ),
@@ -96,18 +107,20 @@ class OperationalKpiCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Icon(
                         Icons.open_in_new_rounded,
-                        size: density.buttonIconSize - 2,
-                        color: isDark ? AppTheme.darkTextMuted : Colors.grey.shade400,
+                        size: 11,
+                        color: isDark ? AppTheme.darkTextMuted : AppTheme.textMuted,
                       ),
                     ],
                   ),
-                  SizedBox(height: density.isUltraCompact ? 2 : 4),
+                  // Bottom Row: Subtitle / context description
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontSize: DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize),
-                      color: isDark ? AppTheme.darkTextMuted : Colors.grey.shade600,
+                      fontSize: 10,
+                      color: isDark ? AppTheme.darkTextMuted : AppTheme.textMuted,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),

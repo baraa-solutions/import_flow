@@ -12,6 +12,7 @@ import '../../import_files/providers/import_files_provider.dart';
 import '../../projects/providers/projects_provider.dart';
 import '../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../../transport_locations/providers/transport_locations_provider.dart';
+import '../models/shipping_scenario_model.dart';
 import '../providers/shipping_scenarios_provider.dart';
 import '../widgets/saved_scenarios_registry_tab.dart';
 import '../widgets/search_and_clone_study_dialog.dart';
@@ -92,6 +93,41 @@ class _ShippingScenariosScreenState extends ConsumerState<ShippingScenariosScree
     super.dispose();
   }
 
+  void _switchToTab(int index) {
+    if (_tabController.index == index &&
+        ((index == 0 && _hasVisitedTab0) || (index == 1 && _hasVisitedTab1))) {
+      return;
+    }
+    setState(() {
+      _tabController.index = index;
+      if (index == 0) _hasVisitedTab0 = true;
+      if (index == 1) _hasVisitedTab1 = true;
+    });
+    _tabController.animateTo(index);
+  }
+
+  void _loadSessionAndSwitchToEvaluator(
+    ShippingEvaluationModel session, {
+    bool showLoadedSnackbar = true,
+  }) {
+    _switchToTab(0);
+    if (_evaluatorKey.currentState != null) {
+      _evaluatorKey.currentState!.loadSessionForEditing(
+        session,
+        showLoadedSnackbar: showLoadedSnackbar,
+      );
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _evaluatorKey.currentState?.loadSessionForEditing(
+            session,
+            showLoadedSnackbar: showLoadedSnackbar,
+          );
+        }
+      });
+    }
+  }
+
   void _openSearchAndCloneStudyDialog(BuildContext context) {
     final state = ref.read(shippingScenariosProvider);
     final textDir = Directionality.maybeOf(context) ?? TextDirection.rtl;
@@ -113,8 +149,7 @@ class _ShippingScenariosScreenState extends ConsumerState<ShippingScenariosScree
                   ref,
                   session,
                   onClonedSuccess: (cloned) {
-                    _evaluatorKey.currentState?.loadSessionForEditing(cloned, showLoadedSnackbar: false);
-                    _tabController.animateTo(0);
+                    _loadSessionAndSwitchToEvaluator(cloned, showLoadedSnackbar: false);
                   },
                 );
               },
@@ -175,11 +210,7 @@ class _ShippingScenariosScreenState extends ConsumerState<ShippingScenariosScree
         headerColor: AppTheme.cobalt,
         tabs: tabs,
         selectedIndex: _tabController.index,
-        onTabSelected: (index) => setState(() {
-          _tabController.index = index;
-          if (index == 0) _hasVisitedTab0 = true;
-          if (index == 1) _hasVisitedTab1 = true;
-        }),
+        onTabSelected: (index) => _switchToTab(index),
         selectedImportFileId: widget.initialImportFileId,
         onShipmentStatusChanged: () => _refreshData(force: true),
         headerActions: [
@@ -213,17 +244,14 @@ class _ShippingScenariosScreenState extends ConsumerState<ShippingScenariosScree
                 ? ShippingScenarioEvaluatorTab(
                     key: _evaluatorKey,
                     initialImportFileId: widget.initialImportFileId,
-                    onSwitchToRegistry: () => _tabController.animateTo(1),
+                    onSwitchToRegistry: () => _switchToTab(1),
                     onRefreshData: () => _refreshData(force: true),
                   )
                 : const SizedBox.shrink(),
             _hasVisitedTab1
                 ? SavedScenariosRegistryTab(
-                    onEditSession: (sess) {
-                      _evaluatorKey.currentState?.loadSessionForEditing(sess);
-                      _tabController.animateTo(0);
-                    },
-                    onSwitchToEvaluator: () => _tabController.animateTo(0),
+                    onEditSession: (sess) => _loadSessionAndSwitchToEvaluator(sess),
+                    onSwitchToEvaluator: () => _switchToTab(0),
                   )
                 : const SizedBox.shrink(),
           ],

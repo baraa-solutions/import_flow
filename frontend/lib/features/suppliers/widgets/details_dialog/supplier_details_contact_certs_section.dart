@@ -41,13 +41,13 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: highlightColor ?? Colors.blueGrey),
+        Icon(icon, size: 18, color: highlightColor ?? AppTheme.charcoal),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
               const SizedBox(height: 2),
               Row(
                 children: [
@@ -64,7 +64,7 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
                   if (value != '-' && value != l10n.notRegisteredCargoX)
                     InkWell(
                       onTap: () => CopyHelper.copy(context, value),
-                      child: const Icon(Icons.copy, size: 13, color: Colors.grey),
+                      child: const Icon(Icons.copy, size: 13, color: AppTheme.textSecondary),
                     ),
                 ],
               ),
@@ -85,13 +85,13 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: Colors.blueGrey),
+        Icon(icon, size: 18, color: AppTheme.charcoal),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
               const SizedBox(height: 2),
               SelectableText(
                 value,
@@ -124,11 +124,11 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
         _buildSectionHeader(Icons.contact_mail_outlined, l10n.contactAddressBrandsHeader),
         const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsetsDirectional.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: AppTheme.cloudWhite,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey.shade200),
+            border: Border.all(color: AppTheme.border),
           ),
           child: Column(
             children: [
@@ -188,11 +188,11 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
         _buildSectionHeader(Icons.verified_user_outlined, isArabic ? 'شهادات العلامة التجارية والجودة' : 'Trademark & Quality Certificates'),
         const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsetsDirectional.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: AppTheme.cloudWhite,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey.shade200),
+            border: Border.all(color: AppTheme.border),
           ),
           child: Column(
             children: [
@@ -215,7 +215,7 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
                   Expanded(
                     child: _buildSimpleInfoField(
                       icon: Icons.verified_outlined,
-                      label: isArabic ? 'مكتب الملكية الفكرية الأوروبي (EUIPO)' : 'EUIPO',
+                      label: isArabic ? 'مكتب الملكية الفكرية الأوروبي' : 'EUIPO',
                       value: supplier.hasEuipo
                           ? (supplier.euipoNumber != null && supplier.euipoNumber!.isNotEmpty
                               ? (isArabic ? 'مسجل (#${supplier.euipoNumber})' : 'Registered (#${supplier.euipoNumber})')
@@ -263,7 +263,7 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
                 const Divider(height: 14),
                 _buildSimpleInfoField(
                   icon: Icons.vpn_key_rounded,
-                  label: isArabic ? 'تاريخ انتهاء رمز نافذة (Nafeza Token)' : 'Nafeza Token Expiry',
+                  label: isArabic ? 'تاريخ انتهاء رمز نافذة' : 'Nafeza Token Expiry',
                   value: isArabic ? 'مُفعّل' : 'Active',
                   expiryDate: supplier.nafezaTokenExpiry,
                   daysToRenew: supplier.daysUntilNafezaTokenExpiry,
@@ -278,15 +278,15 @@ class SupplierDetailsContactCertsSection extends StatelessWidget {
           const SizedBox(height: 10),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsetsDirectional.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFFBEB),
+              color: AppTheme.orange.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFFDE68A)),
+              border: Border.all(color: AppTheme.orange.withValues(alpha: 0.25)),
             ),
             child: Text(
               supplier.notes!,
-              style: const TextStyle(fontSize: 13, color: Color(0xFF92400E)),
+              style: const TextStyle(fontSize: 13, color: AppTheme.orange),
             ),
           ),
         ],

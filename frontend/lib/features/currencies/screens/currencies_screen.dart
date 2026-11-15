@@ -1,7 +1,9 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/helpers/master_data_action_helper.dart';
+import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
@@ -25,6 +27,8 @@ class CurrenciesScreen extends ConsumerStatefulWidget {
 
 class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
   final TextEditingController _searchController = TextEditingController();
+  bool _isSyncingCbe = false;
+  bool _isImportingCbeExcel = false;
 
   @override
   void initState() {
@@ -85,6 +89,84 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
     );
   }
 
+  Future<void> _syncCbeExchangeRates(BuildContext context) async {
+    final l10n = context.l10n;
+    setState(() => _isSyncingCbe = true);
+    try {
+      final result = await ref.read(cbeRateSyncServiceProvider).syncFromCbe();
+      if (!context.mounted) return;
+      final msg = result.syncedCount > 0
+          ? l10n.cbeSyncSuccess(result.syncedCount, result.effectiveDate)
+          : l10n.cbeSyncNoMatchedCurrencies;
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(
+          context,
+          msg,
+          severity: result.syncedCount > 0 ? AppSeverity.success : AppSeverity.warning,
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(
+          context,
+          l10n.cbeSyncFailed(ApiErrorText.of(l10n, e)),
+          severity: AppSeverity.danger,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSyncingCbe = false);
+      }
+    }
+  }
+
+  Future<void> _importCbeExcel(BuildContext context) async {
+    final l10n = context.l10n;
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['xlsx', 'xls', 'html', 'htm', 'csv'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+      final file = picked.files.first;
+      if (file.bytes == null || file.bytes!.isEmpty) return;
+
+      if (!mounted) return;
+      setState(() => _isImportingCbeExcel = true);
+
+      final result = await ref.read(cbeRateSyncServiceProvider).importCbeExcel(
+            bytes: file.bytes!,
+            filename: file.name,
+          );
+      if (!context.mounted) return;
+      final msg = result.syncedCount > 0
+          ? l10n.cbeExcelImportSuccess(result.syncedCount, result.effectiveDate)
+          : l10n.cbeSyncNoMatchedCurrencies;
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(
+          context,
+          msg,
+          severity: result.syncedCount > 0 ? AppSeverity.success : AppSeverity.warning,
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(
+          context,
+          l10n.cbeExcelImportFailed(ApiErrorText.of(l10n, e)),
+          severity: AppSeverity.danger,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isImportingCbeExcel = false);
+      }
+    }
+  }
+
   Future<void> _syncOfficialCustomsExchangeRates(BuildContext context) async {
     final l10n = context.l10n;
     try {
@@ -122,9 +204,17 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
         icon: Icons.currency_exchange,
         title: l10n.currenciesScreenTitle,
         subtitle: l10n.currenciesScreenSubtitle,
-        actions: const [
-          BackToDashboardButton(),
-          SizedBox(width: 8),
+        actions: [
+          AppButton(
+            label: l10n.addCurrencyBtn,
+            variant: AppButtonVariant.primary,
+            size: AppButtonSize.small,
+            icon: Icons.add,
+            onPressed: () => CurrencyFormDialog.show(context),
+          ),
+          const SizedBox(width: 8),
+          const BackToDashboardButton(),
+          const SizedBox(width: 8),
         ],
       ),
       body: SelectionArea(
@@ -136,11 +226,22 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
               ActionToolbar(
                 primaryActions: [
                   AppButton(
-                    label: l10n.addCurrencyBtn,
+                    label: l10n.syncCbeRatesBtn,
                     variant: AppButtonVariant.primary,
                     size: AppButtonSize.small,
-                    icon: Icons.add,
-                    onPressed: () => CurrencyFormDialog.show(context),
+                    icon: Icons.account_balance,
+                    tooltip: l10n.cbeRateSellBasisNote,
+                    isLoading: _isSyncingCbe,
+                    onPressed: _isSyncingCbe ? null : () => _syncCbeExchangeRates(context),
+                  ),
+                  AppButton(
+                    label: l10n.importCbeExcelBtn,
+                    variant: AppButtonVariant.secondary,
+                    size: AppButtonSize.small,
+                    icon: Icons.upload_file,
+                    tooltip: l10n.cbeRateSellBasisNote,
+                    isLoading: _isImportingCbeExcel,
+                    onPressed: _isImportingCbeExcel ? null : () => _importCbeExcel(context),
                   ),
                   AppButton(
                     label: l10n.updateExchangeRatesBtn,
@@ -149,15 +250,18 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
                     icon: Icons.rate_review,
                     onPressed: () => CurrencyRateUpdateDialog.show(context),
                   ),
-                  AppButton(
-                    label: l10n.liveCurrencyConverterBtn,
-                    variant: AppButtonVariant.secondary,
-                    size: AppButtonSize.small,
-                    icon: Icons.currency_exchange,
-                    onPressed: () => CurrencyConverterDialog.show(context, ref),
-                  ),
                 ],
                 moreActionItems: [
+                  PopupMenuItem<String>(
+                    value: 'converter',
+                    child: Row(
+                      children: [
+                        const Icon(Icons.currency_exchange, size: 16, color: AppTheme.cobalt),
+                        const SizedBox(width: 8),
+                        Text(l10n.liveCurrencyConverterBtn),
+                      ],
+                    ),
+                  ),
                   PopupMenuItem<String>(
                     value: 'gain_loss',
                     child: Row(
@@ -196,6 +300,9 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
                 ],
                 onMoreActionSelected: (val) {
                   switch (val) {
+                    case 'converter':
+                      CurrencyConverterDialog.show(context, ref);
+                      break;
                     case 'gain_loss':
                       CurrencyGainLossDialog.show(context, ref);
                       break;

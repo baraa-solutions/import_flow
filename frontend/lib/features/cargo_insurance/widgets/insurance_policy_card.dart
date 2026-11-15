@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/core/localization/app_localizations.dart';
+import 'package:frontend/core/theme/app_theme.dart';
+import 'package:frontend/core/widgets/app_status_badge.dart';
+import 'package:frontend/core/widgets/buttons/app_button.dart';
+import 'package:frontend/core/widgets/copyable_data_helper.dart';
+import 'package:frontend/features/cargo_insurance/models/cargo_insurance_model.dart';
 
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/app_status_badge.dart';
-import '../../../core/widgets/buttons/app_button.dart';
-import '../../../core/widgets/copyable_data_helper.dart';
-import '../models/cargo_insurance_model.dart';
-
-/// 🛡️ Reusable Compact Cargo Insurance Policy Card
+/// 🎫 Reusable Insurance Policy Card
 class InsurancePolicyCard extends StatelessWidget {
   final CargoInsuranceModel? policy;
-  final String? policyNumber, certificateCode, insuranceCompanyName, currency, coverageClause, status;
+  final String? policyNumber, certificateCode, insuranceCompanyName;
   final double? insuredValue, cifValue;
-  final VoidCallback? onViewDetails, onFileClaim, onPrint;
+  final String? currency, coverageClause, status;
+  final VoidCallback? onViewDetails, onPrint;
 
   const InsurancePolicyCard({
     super.key,
@@ -25,7 +26,6 @@ class InsurancePolicyCard extends StatelessWidget {
     this.coverageClause,
     this.status,
     this.onViewDetails,
-    this.onFileClaim,
     this.onPrint,
   });
 
@@ -38,140 +38,145 @@ class InsurancePolicyCard extends StatelessWidget {
   String get _status => status ?? policy?.status ?? 'ISSUED';
 
   static String _formatNumber(double val) {
-    final p = val.toStringAsFixed(2).split('.'), d = p[0], b = StringBuffer();
-    for (var i = 0; i < d.length; i++) {
-      if (i > 0 && (d.length - i) % 3 == 0) b.write(',');
-      b.write(d[i]);
-    }
-    return '$b.${p[1]}';
+    return val.toStringAsFixed(2).replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (Match m) => '${m[1]},',
+    );
   }
-
-  String _formatCoverage(String clause, bool isAr) => switch (clause.toUpperCase()) {
-        'ICC_A' => isAr ? 'شروط معهد المكتتبين أ — أخطار شاملة' : 'ICC A — All Risks',
-        'ICC_B' => isAr ? 'شروط معهد المكتتبين ب — أخطار محددة' : 'ICC B — Named Perils',
-        'ICC_C' => isAr ? 'شروط معهد المكتتبين ج — حوادث كبرى' : 'ICC C — Major Casualties',
-        'AIR_ALL_RISKS' => isAr ? 'شروط النقل الجوي — أخطار شاملة' : 'Air All Risks',
-        _ => clause,
-      };
-
-  String _formatStatus(String st, bool isAr) => switch (st.toUpperCase()) {
-        'ISSUED' => isAr ? 'سارية ومعتمدة' : 'Issued & Valid',
-        'CLAIMED' => isAr ? 'قيد المطالبة' : 'Claimed',
-        'CANCELLED' => isAr ? 'ملغاة' : 'Cancelled',
-        _ => isAr ? 'مسودة' : 'Draft',
-      };
 
   @override
   Widget build(BuildContext context) {
-    final isAr = Localizations.localeOf(context).languageCode == 'ar';
-    final hasActions = onViewDetails != null || onFileClaim != null || onPrint != null;
+    final l = context.l10n;
+    final isAr = l.isArabic;
+    final isIssued = _status == 'ISSUED';
 
     return SelectionArea(
       child: Container(
+        padding: const EdgeInsetsDirectional.all(16),
         decoration: BoxDecoration(
           color: AppTheme.surfaceOf(context),
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-          border: Border.all(color: AppTheme.borderOf(context)),
+          border: Border.all(
+            color: isIssued ? AppTheme.emerald.withValues(alpha: 0.35) : AppTheme.borderOf(context),
+            width: isIssued ? 1.5 : 1.0,
+          ),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.charcoal.withValues(alpha: 0.04),
-              blurRadius: 6,
+              color: AppTheme.black.withValues(alpha: 0.04),
+              blurRadius: 8,
               offset: const Offset(0, 2),
             ),
           ],
         ),
-        padding: const EdgeInsetsDirectional.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Top: Company & Badge
             Row(
               children: [
                 Container(
                   padding: const EdgeInsetsDirectional.all(8),
                   decoration: BoxDecoration(
-                    color: AppTheme.cobalt.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    color: (isIssued ? AppTheme.emerald : AppTheme.cobalt).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                   ),
-                  child: const Icon(Icons.shield_rounded, color: AppTheme.cobalt, size: 20),
+                  child: Icon(
+                    isIssued ? Icons.verified_user_rounded : Icons.shield_outlined,
+                    color: isIssued ? AppTheme.emerald : AppTheme.cobalt,
+                    size: 20,
+                  ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              _policyNumber,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          IconButton(
-                            icon: const Icon(Icons.copy_rounded, size: 14),
-                            splashRadius: 16,
-                            tooltip: isAr ? 'نسخ رقم الوثيقة' : 'Copy Policy Number',
-                            onPressed: () => CopyHelper.copy(context, _policyNumber),
-                          ),
-                        ],
+                      Text(
+                        _companyName,
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      if (_certificateCode.isNotEmpty && _certificateCode != _policyNumber)
+                      if (_certificateCode.isNotEmpty)
                         Text(
                           _certificateCode,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: AppTheme.textSecondaryOf(context),
-                            fontFamily: 'monospace',
-                          ),
+                          style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryOf(context)),
                         ),
                     ],
                   ),
                 ),
-                AppStatusBadge.fromStatus(
-                  status: _status,
-                  label: _formatStatus(_status, isAr),
+                AppStatusBadge(
+                  label: isIssued ? (isAr ? 'سارية / صادرة' : 'ISSUED') : (isAr ? 'مسودة' : 'DRAFT'),
+                  severity: isIssued ? AppSeverity.success : AppSeverity.warning,
                   size: AppStatusBadgeSize.small,
                 ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsetsDirectional.symmetric(vertical: 12),
-              child: Divider(height: 1, color: AppTheme.borderOf(context)),
+            const SizedBox(height: 14),
+
+            // Policy Number Pill
+            Container(
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceAltOf(context),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                border: Border.all(color: AppTheme.borderOf(context)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.tag_rounded, size: 16, color: AppTheme.cobalt),
+                  const SizedBox(width: 6),
+                  Text(
+                    isAr ? 'رقم الوثيقة:' : 'Policy No:',
+                    style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondaryOf(context), fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _policyNumber,
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, fontFamily: 'monospace'),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy_rounded, size: 14),
+                    splashRadius: 16,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                    tooltip: isAr ? 'نسخ رقم الوثيقة' : 'Copy Policy Number',
+                    onPressed: () => CopyHelper.copy(context, _policyNumber),
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(height: 12),
+
+            // Financial Summary Grid
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: _buildInfo(
                     context,
-                    label: isAr ? 'شركة التأمين' : 'Insurance Company',
-                    value: _companyName,
-                    icon: Icons.business_rounded,
+                    label: isAr ? 'مبلغ التأمين' : 'Insured Value',
+                    value: '${_formatNumber(_insuredVal)} $_curr',
+                    icon: Icons.payments_outlined,
+                    highlight: true,
                   ),
                 ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: _buildInfo(
                     context,
-                    label: isAr ? 'القيمة المؤمنة 110% سيف' : 'Insured Value 110% CIF',
-                    value: '${_formatNumber(_insuredVal)} $_curr',
-                    icon: Icons.monetization_on_outlined,
-                    highlight: true,
+                    label: isAr ? 'شرط التغطية' : 'Coverage Clause',
+                    value: _clause,
+                    icon: Icons.security_rounded,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            _buildInfo(
-              context,
-              label: isAr ? 'شروط التغطية التأمينية' : 'Coverage Terms',
-              value: _formatCoverage(_clause, isAr),
-              icon: Icons.verified_user_outlined,
-            ),
-            if (hasActions) ...[
+
+            // Action Buttons
+            if (onViewDetails != null || onPrint != null) ...[
               Padding(
                 padding: const EdgeInsetsDirectional.symmetric(vertical: 10),
                 child: Divider(height: 1, color: AppTheme.borderOf(context)),
@@ -179,16 +184,6 @@ class InsurancePolicyCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  if (onFileClaim != null) ...[
-                    AppButton(
-                      size: AppButtonSize.small,
-                      variant: AppButtonVariant.danger,
-                      icon: Icons.assignment_late_outlined,
-                      label: isAr ? 'تسجيل مطالبة هوالك' : 'File Damage Claim',
-                      onPressed: onFileClaim,
-                    ),
-                    const SizedBox(width: 8),
-                  ],
                   if (onPrint != null) ...[
                     AppButton(
                       size: AppButtonSize.small,

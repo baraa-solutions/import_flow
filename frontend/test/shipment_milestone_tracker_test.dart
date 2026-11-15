@@ -70,7 +70,7 @@ void main() {
   }
 
   group('ShipmentMilestoneTracker Widget Tests', () {
-    testWidgets('Milestone correctly shows Phase 4 (Shipment Booking) when on STEP_07', (tester) async {
+    testWidgets('Milestone correctly shows Phase 5 (CargoX & Shipping) when on STEP_07', (tester) async {
       final file = createMockImportFile();
 
       await tester.pumpWidget(createTestWidget(importFile: file, locale: const Locale('ar')));
@@ -78,8 +78,8 @@ void main() {
 
       expect(find.textContaining('PET Stock'), findsWidgets);
       expect(find.textContaining('33%'), findsOneWidget);
-      expect(find.text('حجز الشحنة'), findsOneWidget);
-      expect(find.byIcon(Icons.check), findsNWidgets(3));
+      expect(find.text('الشحن و CargoX'), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsNWidgets(4));
     });
 
     testWidgets('Milestone auto-advances to Phase 4 when ACID is issued even if stage was STEP_05', (tester) async {

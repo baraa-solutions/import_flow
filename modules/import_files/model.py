@@ -59,13 +59,30 @@ class ImportFile(Base):
     project_ids = Column(JSON, nullable=True) # List of linked Project IDs: [1, 2] (Must belong to company_id)
     project_names = Column(String(500), nullable=True)
 
-    shipment_mode = Column(String(50), nullable=False, default="Sea FCL") # Sea FCL, Sea LCL, Air, Land
-    shipment_sub_mode = Column(String(50), default="General Air Cargo", nullable=True) # General Air Cargo, Express Courier
+    # 9 Canonical Shipment Modalities (Axis 1 Architectural Standards):
+    # 1. SEA_FCL - Sea Full Container Load
+    # 2. SEA_LCL_COMMERCIAL - Sea Less than Container Load (Commercial)
+    # 3. SEA_LCL_EXEMPT - Sea Less than Container Load (Exempt / Personal)
+    # 4. AIR_COMMERCIAL - Standard Air Freight (Commercial)
+    # 5. AIR_EXEMPT - Standard Air Freight (Exempt / Personal)
+    # 6. COURIER_COMMERCIAL - Express Courier (Commercial)
+    # 7. COURIER_EXEMPT - Express Courier (Exempt / Postal)
+    # 8. SEA_BULK - Break Bulk / Dry & Liquid Bulk
+    # 9. LAND_ROAD - Cross-Border Road Transport / CMR
+    shipment_mode = Column(String(50), nullable=False, default="Sea FCL") # Canonical modalities: SEA_FCL, SEA_LCL_COMMERCIAL, SEA_LCL_EXEMPT, AIR_COMMERCIAL, AIR_EXEMPT, COURIER_COMMERCIAL, COURIER_EXEMPT, SEA_BULK, LAND_ROAD
+    shipment_sub_mode = Column(String(50), default="General Air Cargo", nullable=True) # Sub-mode classification aligned with canonical modalities
     courier_operator = Column(String(50), nullable=True) # DHL, FedEx, UPS, Aramex, etc.
     chargeable_divisor = Column(Integer, default=6000, nullable=True) # 5000 or 6000
     acid_requirement = Column(String(50), default="MANDATORY", nullable=True) # MANDATORY, EXEMPT_POSTAL
     acid_exemption_reason = Column(String(255), nullable=True)
     courier_tracking_no = Column(String(100), nullable=True)
+
+    # Air and Land Tracking Columns
+    awb_number = Column(String(100), nullable=True, index=True)
+    air_release_no = Column(String(100), nullable=True)
+    airport_storage_start_date = Column(Date, nullable=True)
+    road_cmr_number = Column(String(100), nullable=True)
+    border_port_name = Column(String(100), nullable=True)
     incoterm_code = Column(String(20), nullable=False, default="FOB") # FOB, CIF, CFR, etc.
     priority = Column(String(20), nullable=False, default="High") # Low, Medium, High, Critical
     shipment_category = Column(String(50), nullable=False, default="New Purchase") # New Purchase, Repair, Replacement, Sample
@@ -209,6 +226,11 @@ class ImportFile(Base):
     parent_file_code = Column(String(50), nullable=True)
     is_partial_shipment = Column(Boolean, default=False, server_default=text("0"), nullable=False)
 
+    # Egyptian Customs Statutory & Marine Insurance Gate
+    is_uninsured = Column(Boolean, default=False, server_default=text("0"), nullable=False)
+    deemed_insurance_rate = Column(Float, default=0.005, server_default=text("0.005"), nullable=False)
+    deemed_insurance_amount_egp = Column(Float, default=0.0, server_default=text("0.0"), nullable=False)
+
     __table_args__ = (
         Index("idx_import_files_current_phase_id", "current_phase_id"),
         Index("idx_import_files_parent_id", "parent_import_file_id"),
@@ -225,4 +247,33 @@ class ImportFile(Base):
         backref="child_partial_files",
         foreign_keys=[parent_import_file_id],
     )
+
+    @property
+    def modality(self) -> str:
+        """Returns canonical modality code (Axis 1 Architectural Standards)."""
+        mode = (self.shipment_mode or "").strip().upper().replace(" ", "_").replace("-", "_")
+        canonical_set = {
+            "SEA_FCL", "SEA_LCL", "SEA_LCL_COMMERCIAL", "SEA_LCL_EXEMPT",
+            "AIR_EXEMPT", "AIR_COMMERCIAL", "COURIER_EXEMPT", "COURIER_COMMERCIAL",
+            "SEA_BULK", "LAND_ROAD"
+        }
+        if mode in canonical_set:
+            return mode
+        if "BULK" in mode:
+            return "SEA_BULK"
+        if "ROAD" in mode or "LAND" in mode or "CMR" in mode:
+            return "LAND_ROAD"
+        if "COURIER" in mode or "EXPRESS" in mode or bool(self.courier_operator):
+            return "COURIER_EXEMPT" if self.acid_requirement == "EXEMPT_POSTAL" else "COURIER_COMMERCIAL"
+        if "AIR" in mode:
+            return "AIR_EXEMPT" if self.acid_requirement == "EXEMPT_POSTAL" else "AIR_COMMERCIAL"
+        if "LCL" in mode:
+            return "SEA_LCL_EXEMPT" if "EXEMPT" in mode else "SEA_LCL"
+        return "SEA_FCL"
+
+    @modality.setter
+    def modality(self, value: str) -> None:
+        if value:
+            self.shipment_mode = value
+
 

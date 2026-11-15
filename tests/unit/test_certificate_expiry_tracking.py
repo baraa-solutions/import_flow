@@ -1,6 +1,14 @@
 """
 Unit tests for Certificate Expiry Tracking and Renewal Calculations
-Tests both ImportCompany and Supplier models, schemas, and services.
+Tests both ImportCompany and Supplier models, schemas, and services:
+1. ISO Certified (iso_expiry, iso_days_to_renew)
+2. Registered under Decree 43 / GOEIC (decree_43_expiry, decree_43_days_to_renew)
+3. White List Registered Exporter (white_list_expiry, white_list_days_to_renew)
+4. WIPO Madrid Monitor Certificate (wipo_expiry, wipo_days_to_renew)
+5. EUIPO Certificate (euipo_expiry, euipo_days_to_renew)
+6. Global Brand Database (global_brand_expiry, global_brand_days_to_renew)
+7. ISO 9001 Certificate (iso_9001_expiry, iso_9001_days_to_renew)
+8. Nafeza Token (nafeza_token_expiry, nafeza_token_days_to_renew)
 """
 from datetime import date, timedelta
 import pytest
@@ -64,6 +72,12 @@ def test_import_company_certificate_days_to_renew_calculation(cert_db):
         has_iso_9001=True,
         iso_9001_number="ISO-9001-444",
         iso_9001_expiry=valid_date,
+        has_iso=True,
+        iso_expiry=valid_date,
+        registered_decree_43=True,
+        decree_43_expiry=warning_date,
+        white_list_registered=True,
+        white_list_expiry=expired_date,
     )
     cert_db.add(company)
     cert_db.commit()
@@ -77,12 +91,18 @@ def test_import_company_certificate_days_to_renew_calculation(cert_db):
     assert company.euipo_days_to_renew == -5
     assert company.global_brand_days_to_renew == 15
     assert company.iso_9001_days_to_renew == 60
+    assert company.iso_days_to_renew == 60
+    assert company.decree_43_days_to_renew == 15
+    assert company.white_list_days_to_renew == -5
 
     # Test Pydantic response serialization & token masking
     resp = ImportCompanyResponse.model_validate(company)
     assert resp.nafeza_token_days_to_renew == 15
     assert resp.wipo_days_to_renew == 60
     assert resp.euipo_days_to_renew == -5
+    assert resp.iso_days_to_renew == 60
+    assert resp.decree_43_days_to_renew == 15
+    assert resp.white_list_days_to_renew == -5
     assert resp.has_nafeza_token is True
     assert resp.nafeza_token is None  # plaintext token never exposed
     assert resp.masked_nafeza_token is not None
@@ -115,6 +135,12 @@ def test_supplier_certificate_days_to_renew_calculation(cert_db):
         has_iso_9001=True,
         iso_9001_number="ISO-SUP-888",
         iso_9001_expiry=valid_date,
+        has_iso=True,
+        iso_expiry=valid_date,
+        registered_decree_43=True,
+        decree_43_expiry=warning_date,
+        white_list_registered=True,
+        white_list_expiry=expired_date,
         nafeza_token_expiry=warning_date,
     )
     cert_db.add(supplier)
@@ -128,6 +154,9 @@ def test_supplier_certificate_days_to_renew_calculation(cert_db):
     assert supplier.euipo_days_to_renew == 10
     assert supplier.global_brand_days_to_renew == -20
     assert supplier.iso_9001_days_to_renew == 90
+    assert supplier.iso_days_to_renew == 90
+    assert supplier.decree_43_days_to_renew == 10
+    assert supplier.white_list_days_to_renew == -20
     assert supplier.nafeza_token_days_to_renew == 10
 
     # Test Pydantic response serialization
@@ -136,4 +165,7 @@ def test_supplier_certificate_days_to_renew_calculation(cert_db):
     assert resp.euipo_days_to_renew == 10
     assert resp.global_brand_days_to_renew == -20
     assert resp.iso_9001_days_to_renew == 90
+    assert resp.iso_days_to_renew == 90
+    assert resp.decree_43_days_to_renew == 10
+    assert resp.white_list_days_to_renew == -20
     assert resp.nafeza_token_days_to_renew == 10

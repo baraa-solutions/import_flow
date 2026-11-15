@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
-import '../../../core/widgets/app_shimmer_skeleton.dart';
-import '../../../core/widgets/searchable_dropdown_field.dart';
+import '../../../core/widgets/widgets.dart';
 import '../providers/operational_dashboard_provider.dart';
 import 'operational_format_helper.dart';
 
@@ -173,24 +172,15 @@ class OperationalControlBar extends StatelessWidget {
                   ),
 
                   // Reset Filters Button
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark ? AppTheme.darkElevatedSurface : Colors.grey.shade700,
-                      padding: density.buttonPadding,
-                      visualDensity: density.visualDensity,
-                    ),
+                  AppButton(
+                    variant: AppButtonVariant.outline,
+                    size: AppButtonSize.small,
+                    icon: Icons.restart_alt,
+                    label: l.resetFilters,
                     onPressed: () {
                       searchController.clear();
                       notifier.resetFilters();
                     },
-                    icon: Icon(Icons.restart_alt, size: density.buttonIconSize, color: Colors.white),
-                    label: Text(
-                      l.resetFilters,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: DisplayDensityMode.clampFontSize(density.buttonFontSize),
-                      ),
-                    ),
                   ),
                 ],
               );

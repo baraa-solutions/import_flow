@@ -1781,6 +1781,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'RECALC_RATE_MISSING': {
     'note': 'Some items could not be compared: no exchange rate for their currency ({fields}).',
   },
+  'RECALC_FREIGHT_MISSING': {
+    'note': 'Freight was not provided in the recalculation request; CIF calculated with zero freight.',
+  },
   'CT_SIMULATION_NO_LINES': {
     'note': 'No items with HS code and value available to calculate estimated customs duties.',
   },
@@ -1828,6 +1831,10 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   },
   'INVOICES_NOT_SETTLED': {
     'note': 'Actual landed cost cannot be approved before shipment invoices are settled (status: {status}).',
+  },
+  'LOG_SITE_DELIVERY_ETA_CHANGED': {
+    'title': 'ETA Update: Site Delivery Scheduled for {site_arrival} - {import_file_code}',
+    'body': 'Vessel {vessel_name} POD ETA updated from {old_eta} to {new_eta}. Estimated On-Site Arrival: {site_arrival} (+{total_buffer_days} days buffer: 5d Form 4, 7d Customs Clearance, 1d Inland Transport).',
   },
   'LOG_TASK_DELIVERY_ORDER': {
     'title': 'Pay shipping agency charges and collect delivery order (D/O) - {import_file_code}',

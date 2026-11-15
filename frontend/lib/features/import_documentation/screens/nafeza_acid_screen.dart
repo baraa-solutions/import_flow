@@ -242,18 +242,30 @@ class _NafezaAcidScreenState extends ConsumerState<NafezaAcidScreen> {
           const SizedBox(width: 8),
           const BackToDashboardButton(),
         ],
-        body: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.keyD, control: true): _openSearchAndCloneDialog,
-          },
-          child: Focus(
-            autofocus: true,
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(20),
-              child: _buildCurrentSubTabContent(),
+        body: Column(
+          children: [
+            const IntegrationPendingBanner(
+              messageAr:
+                  'التكامل الآلي مع بوابة نافذة قيد الربط الرسمي — أدخل رقم الـ ACID الصادر من البوابة يدوياً ولا تعتمد على أي أرقام تجريبية.',
+              messageEn:
+                  'Automated Nafeza portal integration is pending official credentials — record issued ACID numbers manually.',
             ),
-          ),
+            Expanded(
+              child: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.keyD, control: true): _openSearchAndCloneDialog,
+                },
+                child: Focus(
+                  autofocus: true,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    padding: const EdgeInsetsDirectional.all(20),
+                    child: _buildCurrentSubTabContent(),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

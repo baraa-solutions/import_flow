@@ -26,6 +26,18 @@ MAPPINGS_FILE = DATA_DIR / "broker_mappings.json"
 _EASTERN_TO_WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 
+def normalize_arabic_indic_numerals(text: str) -> str:
+    """
+    Normalizes Eastern Arabic-Indic digits (٠-٩) to standard western digits (0-9)
+    and standardizes price range delimiters (hyphens, en-dashes, em-dashes, slashes).
+    """
+    if not text:
+        return ""
+    t = text.translate(_EASTERN_TO_WESTERN)
+    t = re.sub(r"[‐‑‒–—―−]", "-", t)
+    return t
+
+
 def normalize_arabic_for_matching(text: str) -> str:
     """
     High-accuracy normalization for Arabic text and numbers:

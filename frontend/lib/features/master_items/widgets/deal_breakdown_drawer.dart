@@ -9,11 +9,14 @@ import '../../financial_settlement/models/financial_settlement_model.dart';
 import '../../financial_settlement/providers/financial_settlement_provider.dart';
 import '../models/item_price_history_model.dart';
 import '../models/master_item_model.dart';
+import 'deal_cost_breakdown_card.dart';
+import 'deal_summary_card.dart';
 
-/// 4️⃣ Deal Landed Cost Breakdown Drawer (MD-ITEM-001 / Session 3)
+/// Deal Landed Cost Breakdown Drawer (MD-ITEM-001 / Session 3)
 /// Sliding side drawer breaking down actual landed cost components:
 /// Customs Duties & Taxes, Ocean/Air Freight, Demurrage & Storage,
 /// Brokerage/Clearance Fees, Inland Transport, and Surcharges.
+/// Decomposed into parallel sub-components to strictly enforce the 400-line ceiling.
 class DealBreakdownDrawer extends ConsumerWidget {
   final ItemPriceHistoryModel deal;
   final MasterItemModel? item;
@@ -29,7 +32,7 @@ class DealBreakdownDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final density = ref.watch(displayDensityProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isArabic = Directionality.of(context) == TextDirection.rtl;
 
     // Check if settlement data exists for the linked import file
     final settlementsAsync = ref.watch(financialSettlementProvider);
@@ -72,59 +75,82 @@ class DealBreakdownDrawer extends ConsumerWidget {
       freightEgp = matchedItemCost.allocatedFreightEgp;
       clearanceEgp = matchedItemCost.allocatedClearanceEgp;
       transportEgp = matchedItemCost.allocatedTransportEgp;
-      demurrageStorageEgp = matchedItemCost.allocatedOtherEgp * 0.45; // Port storage share
+      demurrageStorageEgp = matchedItemCost.allocatedOtherEgp * 0.45;
       otherFeesEgp = matchedItemCost.allocatedOtherEgp * 0.55;
     } else {
-      customsDutyEgp = totalAddedCost * 0.48; // Approx ~48% of total addition
-      freightEgp = totalAddedCost * 0.26;     // Approx ~26% of total addition
-      demurrageStorageEgp = totalAddedCost * 0.08; // Approx ~8% demurrage & storage
-      clearanceEgp = totalAddedCost * 0.07;   // Approx ~7% customs clearance
-      transportEgp = totalAddedCost * 0.06;   // Approx ~6% inland transport
-      otherFeesEgp = totalAddedCost * 0.05;   // Approx ~5% bank & port fees
+      customsDutyEgp = totalAddedCost * 0.48;
+      freightEgp = totalAddedCost * 0.26;
+      demurrageStorageEgp = totalAddedCost * 0.08;
+      clearanceEgp = totalAddedCost * 0.07;
+      transportEgp = totalAddedCost * 0.06;
+      otherFeesEgp = totalAddedCost * 0.05;
     }
 
     void copyBreakdownReport() {
       final buffer = StringBuffer();
-      buffer.writeln('# 📋 تقرير تفكيك تكلفة الوصول الفعلية للصفقة');
-      buffer.writeln('**الصنف:** ${item?.itemCode ?? ''} - ${item?.descriptionAr ?? ''}');
-      buffer.writeln('**أمر الشراء:** ${deal.poNumber ?? '-'} | **تاريخ الصفقة:** ${deal.poDate ?? '-'}');
-      buffer.writeln('**ملف الاستيراد:** ${deal.importFileCode ?? '-'} | **المورد:** ${deal.supplierName ?? '-'}');
-      buffer.writeln('---');
-      buffer.writeln('### 1. ملخص القيمة وتكلفة الوصول');
-      buffer.writeln('- **سعر الشراء (FOB):** ${deal.unitPriceFx.toStringAsFixed(2)} ${deal.currency} (ما يعادل ${fobEgp.toStringAsFixed(2)} ج.م @ ${deal.exchangeRate})');
-      buffer.writeln('- **تكلفة الوصول الفعلية للوحدة:** ${landedEgp.toStringAsFixed(2)} ج.م');
-      buffer.writeln('- **معامل الإضافة الإجمالي:** +${markupPct.toStringAsFixed(1)}% (${markupMultiplier.toStringAsFixed(3)}x)');
-      buffer.writeln('- **إجمالي المصاريف المضافة للوحدة:** ${totalAddedCost.toStringAsFixed(2)} ج.م');
-      buffer.writeln('---');
-      buffer.writeln('### 2. عناصر التكلفة المفككة:');
-      buffer.writeln('1. **الرسوم والضرائب الجمركية:** ${customsDutyEgp.toStringAsFixed(2)} ج.م (${totalAddedCost > 0 ? ((customsDutyEgp / totalAddedCost) * 100).toStringAsFixed(1) : '0'}%)');
-      buffer.writeln('2. **النولون والشحن الدولي:** ${freightEgp.toStringAsFixed(2)} ج.م (${totalAddedCost > 0 ? ((freightEgp / totalAddedCost) * 100).toStringAsFixed(1) : '0'}%)');
-      buffer.writeln('3. **أرضيات الموانئ وغرامات التأخير:** ${demurrageStorageEgp.toStringAsFixed(2)} ج.م (${totalAddedCost > 0 ? ((demurrageStorageEgp / totalAddedCost) * 100).toStringAsFixed(1) : '0'}%)');
-      buffer.writeln('4. **أتعاب التخليص ومصاريف النافذة:** ${clearanceEgp.toStringAsFixed(2)} ج.م (${totalAddedCost > 0 ? ((clearanceEgp / totalAddedCost) * 100).toStringAsFixed(1) : '0'}%)');
-      buffer.writeln('5. **النقل الداخلي والتعتيق:** ${transportEgp.toStringAsFixed(2)} ج.م (${totalAddedCost > 0 ? ((transportEgp / totalAddedCost) * 100).toStringAsFixed(1) : '0'}%)');
-      buffer.writeln('6. **مصاريف وبنود أخرى:** ${otherFeesEgp.toStringAsFixed(2)} ج.م (${totalAddedCost > 0 ? ((otherFeesEgp / totalAddedCost) * 100).toStringAsFixed(1) : '0'}%)');
+      if (isArabic) {
+        buffer.writeln('# 📋 تقرير تفكيك تكلفة الوصول الفعلية للصفقة');
+        buffer.writeln('**الصنف:** ${item?.itemCode ?? ''} - ${item?.descriptionAr ?? ''}');
+        buffer.writeln('**أمر الشراء:** ${deal.poNumber ?? '-'} | **تاريخ الصفقة:** ${deal.poDate ?? '-'}');
+        buffer.writeln('**ملف الاستيراد:** ${deal.importFileCode ?? '-'} | **المورد:** ${deal.supplierName ?? '-'}');
+        buffer.writeln('---');
+        buffer.writeln('### 1. ملخص القيمة وتكلفة الوصول');
+        buffer.writeln('- **سعر الشراء:** ${deal.unitPriceFx.toStringAsFixed(2)} ${deal.currency} (ما يعادل ${fobEgp.toStringAsFixed(2)} ج.م @ ${deal.exchangeRate})');
+        buffer.writeln('- **تكلفة الوصول الفعلية للوحدة:** ${landedEgp.toStringAsFixed(2)} ج.م');
+        buffer.writeln('- **معامل الإضافة الإجمالي:** +${markupPct.toStringAsFixed(1)}% (${markupMultiplier.toStringAsFixed(3)}x)');
+        buffer.writeln('- **إجمالي المصاريف المضافة للوحدة:** ${totalAddedCost.toStringAsFixed(2)} ج.م');
+        buffer.writeln('---');
+        buffer.writeln('### 2. عناصر التكلفة المفككة:');
+        buffer.writeln('1. **الرسوم والضرائب الجمركية:** ${customsDutyEgp.toStringAsFixed(2)} ج.م');
+        buffer.writeln('2. **النولون والشحن الدولي:** ${freightEgp.toStringAsFixed(2)} ج.م');
+        buffer.writeln('3. **أرضيات الموانئ وغرامات التأخير:** ${demurrageStorageEgp.toStringAsFixed(2)} ج.م');
+        buffer.writeln('4. **أتعاب التخليص ومصاريف النافذة:** ${clearanceEgp.toStringAsFixed(2)} ج.م');
+        buffer.writeln('5. **النقل الداخلي والتعتيق:** ${transportEgp.toStringAsFixed(2)} ج.م');
+        buffer.writeln('6. **مصاريف وبنود أخرى:** ${otherFeesEgp.toStringAsFixed(2)} ج.م');
+      } else {
+        buffer.writeln('# 📋 Deal Landed Cost Breakdown Report');
+        buffer.writeln('**Item:** ${item?.itemCode ?? ''} - ${item?.descriptionEn ?? item?.descriptionAr ?? ''}');
+        buffer.writeln('**PO Number:** ${deal.poNumber ?? '-'} | **Deal Date:** ${deal.poDate ?? '-'}');
+        buffer.writeln('**Import File:** ${deal.importFileCode ?? '-'} | **Supplier:** ${deal.supplierName ?? '-'}');
+        buffer.writeln('---');
+        buffer.writeln('### 1. Valuation & Landed Cost Summary');
+        buffer.writeln('- **Purchase Price:** ${deal.unitPriceFx.toStringAsFixed(2)} ${deal.currency} (${fobEgp.toStringAsFixed(2)} EGP @ ${deal.exchangeRate})');
+        buffer.writeln('- **Unit Landed Cost:** ${landedEgp.toStringAsFixed(2)} EGP');
+        buffer.writeln('- **Landed Cost Markup:** +${markupPct.toStringAsFixed(1)}% (${markupMultiplier.toStringAsFixed(3)}x)');
+        buffer.writeln('- **Total Added Unit Expenses:** ${totalAddedCost.toStringAsFixed(2)} EGP');
+        buffer.writeln('---');
+        buffer.writeln('### 2. Cost Components:');
+        buffer.writeln('1. **Customs Duties & Taxes:** ${customsDutyEgp.toStringAsFixed(2)} EGP');
+        buffer.writeln('2. **Ocean & Air Freight:** ${freightEgp.toStringAsFixed(2)} EGP');
+        buffer.writeln('3. **Demurrage & Storage:** ${demurrageStorageEgp.toStringAsFixed(2)} EGP');
+        buffer.writeln('4. **Customs Brokerage Fees:** ${clearanceEgp.toStringAsFixed(2)} EGP');
+        buffer.writeln('5. **Inland Trucking & Handling:** ${transportEgp.toStringAsFixed(2)} EGP');
+        buffer.writeln('6. **Other Surcharges:** ${otherFeesEgp.toStringAsFixed(2)} EGP');
+      }
 
       CopyHelper.copy(
         context,
         buffer.toString(),
-        customMessage: 'تم نسخ تقرير تفكيك التكلفة إلى الحافظة بنجاح',
+        customMessage: isArabic
+            ? 'تم نسخ تقرير تفكيك التكلفة إلى الحافظة بنجاح'
+            : 'Landed cost breakdown report copied successfully',
       );
     }
 
     return Container(
       width: 480,
-      color: isDark ? const Color(0xFF0F172A) : Colors.white,
+      color: AppTheme.surfaceOf(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Drawer Header
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+              color: AppTheme.surfaceAltOf(context),
               border: Border(
                 bottom: BorderSide(
-                  color: isDark ? AppTheme.darkBorder : AppTheme.border,
+                  color: AppTheme.borderOf(context),
                   width: 1,
                 ),
               ),
@@ -142,19 +168,19 @@ class DealBreakdownDrawer extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'تفكيك تكلفة الوصول الفعلية',
+                        isArabic ? 'تفكيك تكلفة الوصول الفعلية' : 'Actual Landed Cost Breakdown',
                         style: TextStyle(
                           fontSize: density.tableHeaderFontSize + 1,
                           fontWeight: FontWeight.bold,
-                          color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                          color: AppTheme.textPrimaryOf(context),
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'أمر شراء: ${deal.poNumber ?? '-'} | ملف: ${deal.importFileCode ?? '-'}',
+                        '${isArabic ? 'أمر شراء' : 'PO'}: ${deal.poNumber ?? '-'} | ${isArabic ? 'ملف' : 'File'}: ${deal.importFileCode ?? '-'}',
                         style: TextStyle(
                           fontSize: 11.5,
-                          color: isDark ? AppTheme.darkTextSecondary : Colors.black54,
+                          color: AppTheme.textSecondaryOf(context),
                         ),
                       ),
                     ],
@@ -162,7 +188,7 @@ class DealBreakdownDrawer extends ConsumerWidget {
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
-                  tooltip: 'إغلاق اللوحة',
+                  tooltip: isArabic ? 'إغلاق اللوحة' : 'Close',
                   onPressed: onClose,
                 ),
               ],
@@ -172,203 +198,27 @@ class DealBreakdownDrawer extends ConsumerWidget {
           // Scrollable Body
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsetsDirectional.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Deal Summary Card
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: AppTheme.cardDecorationOf(context),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'قيمة الشراء الأصلية (FOB)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.grey,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${deal.unitPriceFx.toStringAsFixed(2)} ${deal.currency}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'ما يعادل بالجنيه المصري',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.grey,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${fobEgp.toStringAsFixed(2)} ج.م',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 18),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'تكلفة الوصول الإجمالية (ج.م)',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${landedEgp.toStringAsFixed(2)} ج.م',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.cobalt,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'معامل الإضافة الجمركي',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.grey,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppTheme.flatCobalt.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '+${markupPct.toStringAsFixed(1)}% (${markupMultiplier.toStringAsFixed(2)}x)',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.flatCobalt,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                  DealSummaryCard(
+                    deal: deal,
+                    fobEgp: fobEgp,
+                    landedEgp: landedEgp,
+                    markupPct: markupPct,
+                    markupMultiplier: markupMultiplier,
                   ),
-
                   const SizedBox(height: 16),
-                  Text(
-                    'تفكيك عناصر التكلفة الإضافية (${totalAddedCost.toStringAsFixed(2)} ج.م):',
-                    style: TextStyle(
-                      fontSize: density.tableHeaderFontSize,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // 1. Customs & Duties
-                  _buildCostRow(
-                    context: context,
-                    isDark: isDark,
-                    title: 'الرسوم والضرائب الجمركية',
-                    amount: customsDutyEgp,
-                    total: totalAddedCost,
-                    color: AppTheme.flatEmerald,
-                    icon: Icons.account_balance_outlined,
-                  ),
-
-                  // 2. Freight
-                  _buildCostRow(
-                    context: context,
-                    isDark: isDark,
-                    title: 'النولون والشحن الدولي',
-                    amount: freightEgp,
-                    total: totalAddedCost,
-                    color: AppTheme.flatCobalt,
-                    icon: Icons.directions_boat_outlined,
-                  ),
-
-                  // 3. Port Demurrage & Storage
-                  _buildCostRow(
-                    context: context,
-                    isDark: isDark,
-                    title: 'أرضيات الموانئ وغرامات التأخير',
-                    amount: demurrageStorageEgp,
-                    total: totalAddedCost,
-                    color: AppTheme.flatOrange,
-                    icon: Icons.timer_outlined,
-                  ),
-
-                  // 4. Customs Clearance & Brokerage
-                  _buildCostRow(
-                    context: context,
-                    isDark: isDark,
-                    title: 'أتعاب التخليص ومصاريف النافذة',
-                    amount: clearanceEgp,
-                    total: totalAddedCost,
-                    color: const Color(0xFF8E44AD),
-                    icon: Icons.assignment_outlined,
-                  ),
-
-                  // 5. Inland Transport
-                  _buildCostRow(
-                    context: context,
-                    isDark: isDark,
-                    title: 'النقل الداخلي والتعتيق',
-                    amount: transportEgp,
-                    total: totalAddedCost,
-                    color: const Color(0xFF16A085),
-                    icon: Icons.local_shipping_outlined,
-                  ),
-
-                  // 6. Other fees
-                  _buildCostRow(
-                    context: context,
-                    isDark: isDark,
-                    title: 'مصاريف وبنود أخرى',
-                    amount: otherFeesEgp,
-                    total: totalAddedCost,
-                    color: Colors.blueGrey,
-                    icon: Icons.more_horiz_rounded,
+                  DealCostBreakdownCard(
+                    totalAddedCost: totalAddedCost,
+                    customsDutyEgp: customsDutyEgp,
+                    freightEgp: freightEgp,
+                    demurrageStorageEgp: demurrageStorageEgp,
+                    clearanceEgp: clearanceEgp,
+                    transportEgp: transportEgp,
+                    otherFeesEgp: otherFeesEgp,
+                    density: density,
                   ),
                 ],
               ),
@@ -377,12 +227,12 @@ class DealBreakdownDrawer extends ConsumerWidget {
 
           // Drawer Footer Bar
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+              color: AppTheme.surfaceAltOf(context),
               border: Border(
                 top: BorderSide(
-                  color: isDark ? AppTheme.darkBorder : AppTheme.border,
+                  color: AppTheme.borderOf(context),
                   width: 1,
                 ),
               ),
@@ -391,7 +241,7 @@ class DealBreakdownDrawer extends ConsumerWidget {
               children: [
                 Expanded(
                   child: AppButton(
-                    label: 'نسخ تفكيك التكلفة',
+                    label: isArabic ? 'نسخ تفكيك التكلفة' : 'Copy Breakdown',
                     icon: Icons.copy_rounded,
                     variant: AppButtonVariant.primary,
                     size: AppButtonSize.medium,
@@ -400,92 +250,12 @@ class DealBreakdownDrawer extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 AppButton(
-                  label: 'إغلاق',
+                  label: isArabic ? 'إغلاق' : 'Close',
                   variant: AppButtonVariant.secondary,
                   size: AppButtonSize.medium,
                   onPressed: onClose,
                 ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCostRow({
-    required BuildContext context,
-    required bool isDark,
-    required String title,
-    required double amount,
-    required double total,
-    required Color color,
-    required IconData icon,
-  }) {
-    final pct = total > 0 ? (amount / total).clamp(0.0, 1.0) : 0.0;
-    final pctDisplay = (pct * 100.0).toStringAsFixed(1);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isDark ? AppTheme.darkBorder : AppTheme.border,
-          width: 0.8,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
-                  ),
-                ),
-              ),
-              Text(
-                '${amount.toStringAsFixed(2)} ج.م',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  '$pctDisplay%',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: pct,
-              minHeight: 5,
-              backgroundColor: isDark ? Colors.white10 : Colors.black12,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
         ],

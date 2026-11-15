@@ -1,9 +1,9 @@
+import '../../../core/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 
 /// Access Denied view when the user does not possess governance privileges for step configuration.
@@ -67,20 +67,14 @@ class StepConfigAccessDeniedView extends ConsumerWidget {
             ),
             if (kDebugMode) ...[
               const SizedBox(height: 24),
-              ElevatedButton.icon(
+              AppButton(
+                variant: AppButtonVariant.primary,
+                size: AppButtonSize.medium,
                 onPressed: () {
                   ref.read(authProvider.notifier).switchDemoRole('MANAGER');
                 },
-                icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                label: Text(l.stepConfigDemoSwitchBtn),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.flatCobalt,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
+                icon: Icons.swap_horiz_rounded,
+                label: l.stepConfigDemoSwitchBtn,
               ),
             ],
           ],

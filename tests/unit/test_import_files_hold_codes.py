@@ -244,3 +244,27 @@ def test_hold_endpoint_contract(client, session_factory):
     assert body["notes"] == USER_NOTES
     for key in ("current_step_code", "current_phase_id", "current_stage_code", "next_action_code", "next_action_params"):
         assert key in body  # additive nullable fields
+
+
+def test_hold_pure_step_code_resolution(db):
+    """Verify hold resolution when only paused_at_step is provided across canonical 6 phases."""
+    test_steps = [
+        ("STEP_02", "1. Pre-Planning & Studies"),
+        ("STEP_05", "2. Shipment Initiation"),
+        ("STEP_09", "3. Booking & Doc Prep"),
+        ("STEP_11", "4. Digital & Banking"),
+        ("STEP_13", "5. Port Operations & Clearance"),
+        ("STEP_21", "6. Inbound & Final Closure"),
+    ]
+    for idx, (step_code, expected_stage) in enumerate(test_steps):
+        f = _file(db, f"67010699{idx:02d}")
+        held = service.hold_import_file_service(
+            db,
+            f.import_file_id,
+            hold_reason="Administrative hold for testing",
+            hold_reason_code="ADMIN_HOLD",
+            step_name=step_code,
+            performed_by="ops_guard",
+        )
+        assert held.paused_at_step == step_code
+        assert held.paused_at_stage == expected_stage

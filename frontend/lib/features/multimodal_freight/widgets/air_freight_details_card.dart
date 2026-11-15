@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
@@ -59,6 +60,8 @@ class _AirFreightDetailsCardState extends State<AirFreightDetailsCard> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -76,15 +79,15 @@ class _AirFreightDetailsCardState extends State<AirFreightDetailsCard> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Row(
                       children: [
-                        Icon(Icons.flight_takeoff, color: AppTheme.cobalt, size: 24),
-                        SizedBox(width: 8),
+                        const Icon(Icons.flight_takeoff, color: AppTheme.cobalt, size: 24),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'بيانات الشحن الجوي ومناولة المطار',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.charcoal),
+                            l10n.multimodalAirTitle,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.charcoal),
                           ),
                         ),
                       ],
@@ -92,7 +95,7 @@ class _AirFreightDetailsCardState extends State<AirFreightDetailsCard> {
                   ),
                   if (widget.record?.awbNumber != null && widget.record!.awbNumber!.isNotEmpty)
                     AppButton(
-                      label: 'نسخ رقم البوليصة الجوية',
+                      label: l10n.multimodalAirCopyAwb,
                       icon: Icons.copy,
                       variant: AppButtonVariant.secondary,
                       onPressed: () => CopyHelper.copy(context, widget.record!.awbNumber!),
@@ -106,22 +109,22 @@ class _AirFreightDetailsCardState extends State<AirFreightDetailsCard> {
                     flex: 2,
                     child: TextFormField(
                       controller: _awbController,
-                      decoration: const InputDecoration(labelText: 'رقم بوليصة الشحن الجوي (AWB)'),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب للشحن الجوي' : null,
+                      decoration: InputDecoration(labelText: l10n.multimodalAirAwbLabel),
+                      validator: (v) => v == null || v.trim().isEmpty ? l10n.multimodalAirAwbRequired : null,
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: TextFormField(
                       controller: _airlineController,
-                      decoration: const InputDecoration(labelText: 'رمز الناقل الجوي (مثال: MS)'),
+                      decoration: InputDecoration(labelText: l10n.multimodalAirAirlineLabel),
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: TextFormField(
                       controller: _flightController,
-                      decoration: const InputDecoration(labelText: 'رقم الرحلة الجوية'),
+                      decoration: InputDecoration(labelText: l10n.multimodalAirFlightLabel),
                     ),
                   ),
                 ],
@@ -133,7 +136,7 @@ class _AirFreightDetailsCardState extends State<AirFreightDetailsCard> {
                     child: TextFormField(
                       controller: _thcController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'رسوم مناولة المحطة بمطار الوصول (THC)'),
+                      decoration: InputDecoration(labelText: l10n.multimodalAirThcLabel),
                     ),
                   ),
                 ],
@@ -143,7 +146,7 @@ class _AirFreightDetailsCardState extends State<AirFreightDetailsCard> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   AppButton(
-                    label: 'حفظ بيانات الشحن الجوي',
+                    label: l10n.multimodalAirSaveBtn,
                     icon: Icons.check,
                     variant: AppButtonVariant.primary,
                     onPressed: _handleSubmit,

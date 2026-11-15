@@ -6,6 +6,8 @@ Uses ReportLab with Arabic text reshaping and bidirectional support.
 import os
 import sys
 from datetime import datetime
+from typing import Optional
+from sqlalchemy.orm import Session
 
 # Add project root to sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -51,10 +53,14 @@ def ar(text) -> str:
     except Exception:
         return text_str
 
-def generate_pdf_dossier(import_file_id: int, output_path: str):
-    with SessionLocal() as db:
+def generate_pdf_dossier(import_file_id: int, output_path: str, db: Optional[Session] = None):
+    if db is not None:
         dossier = get_comprehensive_shipment_dossier_service(db, import_file_id)
         imp = get_import_file_by_id(db, import_file_id)
+    else:
+        with SessionLocal() as session:
+            dossier = get_comprehensive_shipment_dossier_service(session, import_file_id)
+            imp = get_import_file_by_id(session, import_file_id)
 
     doc = SimpleDocTemplate(
         output_path,
@@ -64,6 +70,10 @@ def generate_pdf_dossier(import_file_id: int, output_path: str):
         topMargin=25,
         bottomMargin=25,
     )
+
+    bkg = dossier.carrier_booking
+    trk = dossier.periodic_tracking
+    s_calc = dossier.site_delivery_engine
 
     styles = getSampleStyleSheet()
 
@@ -189,9 +199,10 @@ def generate_pdf_dossier(import_file_id: int, output_path: str):
 
     # 2. Four KPI Metric Tiles
     phys = dossier.cargo_physical_summary or {}
-    cbm_val = phys.get("total_cbm", dossier.total_cbm)
-    gross_val = phys.get("total_gross_weight_kg", dossier.gross_weight_kg)
-    net_val = phys.get("total_net_weight_kg", dossier.net_weight_kg) or 10080.0
+    cbm_val = phys.get("total_cbm") if phys.get("total_cbm") is not None else (dossier.total_cbm or 0.0)
+    gross_val = phys.get("total_gross_weight_kg") if phys.get("total_gross_weight_kg") is not None else (dossier.gross_weight_kg or 0.0)
+    net_val = phys.get("total_net_weight_kg") or dossier.net_weight_kg
+    net_str = f"{net_val:,.1f} كجم" if net_val is not None else "—"
     pkgs_val = phys.get("total_packages", dossier.total_packages)
     po_fob_val = dossier.total_fob_fc or getattr(imp, 'estimated_cost', 43704.0)
     pi_val = po_fob_val
@@ -207,7 +218,7 @@ def generate_pdf_dossier(import_file_id: int, output_path: str):
         ],
         [
             Paragraph(ar(f"{cbm_val:.3f} m³"), style_kpi_val),
-            Paragraph(ar(f"{gross_val:,.1f} كجم\n(صافي: {net_val:,.1f} كجم)"), style_kpi_val),
+            Paragraph(ar(f"{gross_val:,.1f} كجم\n(صافي: {net_str})"), style_kpi_val),
             Paragraph(ar(f"${po_fob_val:,.2f} USD\n({po_ref})"), style_kpi_val),
             Paragraph(ar(f"${pi_val:,.2f} USD\n(PI: {pi_ref})"), style_kpi_val),
         ],
@@ -263,6 +274,18 @@ def generate_pdf_dossier(import_file_id: int, output_path: str):
             Paragraph(ar("تاريخ الوصول المستهدف:"), style_cell_bold),
             Paragraph(ar(f"{dossier.port_of_loading or 'Ningbo'} ➔ {dossier.port_of_discharge or 'Alexandria'}"), style_cell),
             Paragraph(ar("مسار الموانئ:"), style_cell_bold),
+        ],
+        [
+            Paragraph(ar(f"{(bkg.booking_code if bkg else '') or getattr(imp, 'booking_no', '—')} | تأكيد: {(bkg.booking_confirmation_no if bkg else '—') or '—'}"), style_cell),
+            Paragraph(ar("تأكيد الحجز الملاحي:"), style_cell_bold),
+            Paragraph(ar(f"{(bkg.shipping_line_name if bkg else '') or getattr(imp, 'shipping_line', '—') or '—'} | بوليصة: {(bkg.bill_of_lading_no if bkg else '') or getattr(imp, 'bl_number', '—')}"), style_cell),
+            Paragraph(ar("الخط الملاحي والبوليصة:"), style_cell_bold),
+        ],
+        [
+            Paragraph(ar(f"{trk.sla_badge} {trk.sla_status} ({trk.sla_hours}h)" if (trk and trk.sla_hours is not None) else (f"{trk.sla_badge} {trk.sla_status}" if trk else "🔴 OVERDUE")), style_cell),
+            Paragraph(ar("متابعة 72h SLA:"), style_cell_bold),
+            Paragraph(ar(f"{str(s_calc.estimated_on_site_arrival)[:10] if (s_calc and s_calc.estimated_on_site_arrival) else '—'} (POD + 13d)"), style_cell_bold),
+            Paragraph(ar("تاريخ وصول الموقع:"), style_cell_bold),
         ],
     ]
     info_table = Table(file_info, colWidths=[175, 95, 180, 95])
@@ -509,6 +532,152 @@ def generate_pdf_dossier(import_file_id: int, output_path: str):
         )
     )
     story.append(containers_table)
+    story.append(Spacer(1, 12))
+
+    # 6. Section 6: Confirmed Carrier Booking & Multi-Leg Schedule
+    story.append(Paragraph(ar("🚢 سادساً: تفاصيل الحجز الملاحي المعتمد وجدول مسار الرحلة المتعدد (Carrier Booking & Schedule)"), style_sec_title))
+    story.append(Spacer(1, 4))
+
+    bkg_summary_data = [
+        [
+            Paragraph(ar((bkg.shipping_line_name if bkg else '—') or '—'), style_cell),
+            Paragraph(ar("الخط الملاحي الناقل:"), style_cell_bold),
+            Paragraph(ar(f"{(bkg.booking_code if bkg else '—') or '—'} (تأكيد: {(bkg.booking_confirmation_no if bkg else '—') or '—'})"), style_cell),
+            Paragraph(ar("كود وتأكيد الحجز:"), style_cell_bold),
+        ],
+        [
+            Paragraph(ar(f"{(bkg.vessel_name if bkg else '—') or '—'} (رحلة: {(bkg.voyage_number if bkg else '—') or '—'})"), style_cell),
+            Paragraph(ar("الباخرة ورقم الرحلة:"), style_cell_bold),
+            Paragraph(ar((bkg.bill_of_lading_no if bkg else '—') or '—'), style_cell),
+            Paragraph(ar("رقم بوليصة الشحن (B/L):"), style_cell_bold),
+        ],
+        [
+            Paragraph(ar(f"مخطط: {(bkg.eta if bkg else '—') or '—'} | فعلي: {(bkg.ata if bkg else '—') or '—'}"), style_cell),
+            Paragraph(ar("الوصول (ETA / ATA):"), style_cell_bold),
+            Paragraph(ar(f"مخطط: {(bkg.etd if bkg else '—') or '—'} | فعلي: {(bkg.atd if bkg else '—') or '—'}"), style_cell),
+            Paragraph(ar("الإبحار (ETD / ATD):"), style_cell_bold),
+        ],
+    ]
+    bkg_table = Table(bkg_summary_data, colWidths=[175, 95, 180, 95])
+    bkg_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (1, 0), (1, -1), colors.HexColor("#F1F5F9")),
+                ("BACKGROUND", (3, 0), (3, -1), colors.HexColor("#F1F5F9")),
+                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ]
+        )
+    )
+    story.append(bkg_table)
+    story.append(Spacer(1, 6))
+
+    # Multi-Leg Table in PDF
+    legs_rows = [
+        [
+            Paragraph(ar("الحالة"), style_cell_header),
+            Paragraph(ar("أيام التأخير"), style_cell_header),
+            Paragraph(ar("الوصول (ETA/ATA)"), style_cell_header),
+            Paragraph(ar("الإبحار (ETD/ATD)"), style_cell_header),
+            Paragraph(ar("السفينة والرحلة"), style_cell_header),
+            Paragraph(ar("إلى ميناء"), style_cell_header),
+            Paragraph(ar("من ميناء"), style_cell_header),
+            Paragraph(ar("المرحلة"), style_cell_header),
+        ]
+    ]
+
+    raw_legs = dossier.multi_leg_schedule or []
+    if not raw_legs and bkg and bkg.multi_leg_schedule:
+        raw_legs = [l.model_dump() for l in bkg.multi_leg_schedule]
+
+    for leg_item in raw_legs:
+        l_num = leg_item.get("leg_number", 1)
+        st_ar = leg_item.get("status_ar") or leg_item.get("status") or "مجدول"
+        d_val = leg_item.get("delay_days", 0)
+        p_dep = str(leg_item.get("planned_departure") or "—")[:10]
+        p_arr = str(leg_item.get("planned_arrival") or "—")[:10]
+        v_voy = f"{leg_item.get('vessel_name') or '—'} ({leg_item.get('voyage_number') or '—'})"
+        legs_rows.append([
+            Paragraph(ar(st_ar), style_cell_center),
+            Paragraph(ar(f"{d_val:+d} يوم" if d_val != 0 else "0 يوم"), style_cell_center),
+            Paragraph(ar(p_arr), style_cell_center),
+            Paragraph(ar(p_dep), style_cell_center),
+            Paragraph(ar(v_voy), style_cell_center),
+            Paragraph(ar(str(leg_item.get("to_port") or "—")), style_cell_center),
+            Paragraph(ar(str(leg_item.get("from_port") or "—")), style_cell_center),
+            Paragraph(ar(f"المرحلة {l_num}"), style_cell_center),
+        ])
+
+    legs_table = Table(legs_rows, colWidths=[65, 55, 65, 65, 115, 75, 75, 30])
+    legs_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E3A8A")),
+                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ]
+        )
+    )
+    story.append(legs_table)
+    story.append(Spacer(1, 10))
+
+    # 7. Section 7: 72h Tracking Pulse SLA Hub & Site Delivery Engine
+    story.append(Paragraph(ar("⏱️ سابعاً: مركز متابعة التتبع الدوري (72h SLA Hub) ومحرك موعد التوصيل للموقع"), style_sec_title))
+    story.append(Spacer(1, 4))
+
+    sla_box_data = [
+        [
+            Paragraph(ar(f"{(trk.sla_hours if trk else '—')} ساعة منذ المتابعة"), style_cell),
+            Paragraph(ar("زمن الاستجابة المنقضي:"), style_cell_bold),
+            Paragraph(ar(f"{trk.sla_badge} {trk.sla_status}" if trk else "🔴 OVERDUE"), style_cell_bold),
+            Paragraph(ar("حالة SLA الدوري (72h):"), style_cell_bold),
+        ],
+        [
+            Paragraph(ar((trk.next_follow_up_due if trk else '—') or '—'), style_cell),
+            Paragraph(ar("المتابعة القادمة المستحقة:"), style_cell_bold),
+            Paragraph(ar((trk.last_follow_up_at if trk else '—') or '—'), style_cell),
+            Paragraph(ar("تاريخ آخر متابعة دورية:"), style_cell_bold),
+        ],
+        [
+            Paragraph(ar((trk.equipment_handling_facility if trk else '—') or '—'), style_cell),
+            Paragraph(ar("منشأة المناولة والتخزين:"), style_cell_bold),
+            Paragraph(ar((trk.current_location_status if trk else '—') or '—'), style_cell),
+            Paragraph(ar("الموقع الجغرافي والتشغيلي:"), style_cell_bold),
+        ],
+        [
+            Paragraph(ar((trk.carrier_deep_link if trk else '—') or '—'), style_cell),
+            Paragraph(ar("رابط تتبع التوكيل الملاحي:"), style_cell_bold),
+            Paragraph(ar(f"{(trk.container_number if trk else '—') or '—'} ({(trk.iso_type if trk else '40HC')})"), style_cell),
+            Paragraph(ar("رقم الحاوية ونوع ISO:"), style_cell_bold),
+        ],
+        [
+            Paragraph(ar(f"مخزن الموقع: {str(s_calc.estimated_on_site_arrival if s_calc else '—')[:10]} (POD ETA + 13 days)"), style_cell_bold),
+            Paragraph(ar("الموعد المقدر لوصول الموقع:"), style_cell_bold),
+            Paragraph(ar(str(s_calc.formula if s_calc else 'POD ETA + 5 + 7 + 1 = POD ETA + 13d')), style_cell),
+            Paragraph(ar("معادلة التوصيل للموقع:"), style_cell_bold),
+        ],
+    ]
+    sla_table = Table(sla_box_data, colWidths=[175, 95, 180, 95])
+    sla_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (1, 0), (1, -1), colors.HexColor("#F1F5F9")),
+                ("BACKGROUND", (3, 0), (3, -1), colors.HexColor("#F1F5F9")),
+                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ]
+        )
+    )
+    story.append(sla_table)
     story.append(Spacer(1, 15))
 
     # 8. Signature / Authentication Block

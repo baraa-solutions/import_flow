@@ -30,7 +30,10 @@ class CertificateExpiryBadge extends StatelessWidget {
     }
 
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
-    final int delta = daysToRenew ?? expiryDate!.difference(DateTime.now()).inDays;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final targetDate = DateTime(expiryDate!.year, expiryDate!.month, expiryDate!.day);
+    final int delta = daysToRenew ?? targetDate.difference(today).inDays;
 
     final Color badgeColor;
     final Color badgeBg;
@@ -66,11 +69,11 @@ class CertificateExpiryBadge extends StatelessWidget {
             isAr ? 'تاريخ الانتهاء: $dateStr' : 'Expiry: $dateStr',
             style: TextStyle(
               fontSize: compact ? 10 : 11,
-              color: Colors.blueGrey.shade600,
+              color: AppTheme.textSecondary,
             ),
           ),
         Container(
-          padding: EdgeInsets.symmetric(
+          padding: EdgeInsetsDirectional.symmetric(
             horizontal: compact ? 6 : 8,
             vertical: compact ? 2 : 3,
           ),

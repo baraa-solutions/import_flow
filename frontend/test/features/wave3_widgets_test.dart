@@ -15,7 +15,10 @@ import 'package:frontend/features/trade_agreements/widgets/provisional_escrow_ca
 Widget _wrap(Widget child) {
   return MaterialApp(
     locale: const Locale('ar'),
-    home: Scaffold(body: SelectionArea(child: child)),
+    home: Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(body: SelectionArea(child: child)),
+    ),
   );
 }
 
@@ -117,7 +120,7 @@ void main() {
       ));
 
       expect(find.textContaining('المهلة القانونية سارية'), findsOneWidget);
-      expect(find.text('تسوية وإغلاق النظام'), findsOneWidget);
+      expect(find.text('تسوية النظام'), findsOneWidget);
     });
   });
 

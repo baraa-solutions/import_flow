@@ -4,7 +4,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/ltr_text.dart';
 import '../../models/partner_model.dart';
 
-class PartnerSoaLedgerTable extends StatelessWidget {
+class PartnerSoaLedgerTable extends StatefulWidget {
   final dynamic soa;
   final bool isDark;
   final String Function(double) formatNumber;
@@ -17,9 +17,65 @@ class PartnerSoaLedgerTable extends StatelessWidget {
   });
 
   @override
+  State<PartnerSoaLedgerTable> createState() => _PartnerSoaLedgerTableState();
+}
+
+class _PartnerSoaLedgerTableState extends State<PartnerSoaLedgerTable> {
+  String _selectedCurrency = 'ALL';
+
+  Widget _buildCurrencyFilterChip({
+    required String code,
+    required String label,
+    required int count,
+    required bool isDark,
+  }) {
+    final isSelected = _selectedCurrency == code;
+    return InkWell(
+      onTap: () => setState(() => _selectedCurrency = code),
+      borderRadius: BorderRadius.circular(6),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppTheme.cobalt
+              : (isDark ? AppTheme.darkElevatedSurface : Colors.grey.shade200),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: isSelected
+                ? AppTheme.cobalt
+                : (isDark ? AppTheme.darkBorder : Colors.grey.shade300),
+          ),
+        ),
+        child: Text(
+          '$label ($count)',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            color: isSelected
+                ? AppTheme.white
+                : (isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final entries = soa.ledgerEntries as List<PartnerLedgerEntryModel>;
+    final entries = widget.soa.ledgerEntries as List<PartnerLedgerEntryModel>;
+    final isDark = widget.isDark;
+    final formatNumber = widget.formatNumber;
+
+    final filteredEntries = _selectedCurrency == 'ALL'
+        ? entries
+        : entries.where((e) => e.currency.toUpperCase() == _selectedCurrency).toList();
+
+    final egpCount = entries.where((e) => e.currency.toUpperCase() == 'EGP').length;
+    final usdCount = entries.where((e) => e.currency.toUpperCase() == 'USD').length;
+    final eurCount = entries.where((e) => e.currency.toUpperCase() == 'EUR').length;
+    final gbpCount = entries.where((e) => e.currency.toUpperCase() == 'GBP').length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -28,18 +84,57 @@ class PartnerSoaLedgerTable extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              l10n.transactionsLedgerHeader(entries.length),
+              l10n.transactionsLedgerHeader(filteredEntries.length),
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 13,
                 color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
               ),
             ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildCurrencyFilterChip(
+                  code: 'ALL',
+                  label: l10n.isArabic ? 'الكل' : 'All',
+                  count: entries.length,
+                  isDark: isDark,
+                ),
+                const SizedBox(width: 6),
+                _buildCurrencyFilterChip(
+                  code: 'EGP',
+                  label: 'EGP',
+                  count: egpCount,
+                  isDark: isDark,
+                ),
+                const SizedBox(width: 6),
+                _buildCurrencyFilterChip(
+                  code: 'USD',
+                  label: 'USD',
+                  count: usdCount,
+                  isDark: isDark,
+                ),
+                const SizedBox(width: 6),
+                _buildCurrencyFilterChip(
+                  code: 'EUR',
+                  label: 'EUR',
+                  count: eurCount,
+                  isDark: isDark,
+                ),
+                const SizedBox(width: 6),
+                _buildCurrencyFilterChip(
+                  code: 'GBP',
+                  label: 'GBP',
+                  count: gbpCount,
+                  isDark: isDark,
+                ),
+              ],
+            ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Expanded(
-          child: entries.isEmpty
+          child: filteredEntries.isEmpty
               ? Center(
                   child: Container(
                     padding: const EdgeInsets.all(24),
@@ -98,7 +193,7 @@ class PartnerSoaLedgerTable extends StatelessWidget {
                             DataColumn(label: Text(l10n.ledgerRunningBalanceCol, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal))),
                             DataColumn(label: Text(l10n.ledgerStatusCol, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal))),
                           ],
-                          rows: entries.map((entry) {
+                          rows: filteredEntries.map((entry) {
                             final isInvoice = entry.entryType.contains('Invoice');
                             return DataRow(
                               cells: [

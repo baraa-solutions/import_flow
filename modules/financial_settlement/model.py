@@ -77,6 +77,52 @@ WHT_TRANSPORT_SERVICES = "WHT_TRANSPORT_SERVICES"
 
 # Code-first expense classification for customs broker categories (ACC2-T02 / F02, F03).
 # Prevents keyword matching on legacy Arabic labels (e.g. 'نولون' or 'شحن') from misclassifying port dues or stevedoring into Freight.
+# Specialized Airport & CFS cost items (Axis 4 Financial & Landed Cost)
+SPECIALIZED_AIRPORT_CFS_CATEGORIES = {
+    "AIRPORT_HANDLING": {
+        "ar": "رسوم مناولة المطار",
+        "en": "Airport Handling Fees",
+        "bucket": "Clearance & Port",
+        "odoo": "Clearance",
+        "default_rule": "Weight-Based",
+    },
+    "AIRPORT_XRAY": {
+        "ar": "رسوم الفحص وتمرير الأشعة",
+        "en": "Airport X-Ray & Inspection",
+        "bucket": "Clearance & Port",
+        "odoo": "Clearance",
+        "default_rule": "Weight-Based",
+    },
+    "AIRPORT_STORAGE": {
+        "ar": "أرضيات قرية البضائع بالمطار",
+        "en": "Airport Cargo Storage",
+        "bucket": "Demurrage & Storage",
+        "odoo": "Demurrage",
+        "default_rule": "Volume-Based",
+    },
+    "AIR_RELEASE_FEE": {
+        "ar": "مصاريف إذن التسليم الجوي",
+        "en": "Air Delivery Order Fee",
+        "bucket": "Clearance & Port",
+        "odoo": "Clearance",
+        "default_rule": "Equal",
+    },
+    "CFS_STRIPPING_FEE": {
+        "ar": "رسوم الفرز بمحطة الحاويات",
+        "en": "CFS Stripping & Deconsolidation",
+        "bucket": "Clearance & Port",
+        "odoo": "Clearance",
+        "default_rule": "Volume-Based",
+    },
+    "CFS_STORAGE_FEE": {
+        "ar": "أرضيات مستودع الفرز الجمركي",
+        "en": "CFS Warehouse Storage",
+        "bucket": "Demurrage & Storage",
+        "odoo": "Demurrage",
+        "default_rule": "Volume-Based",
+    },
+}
+
 CLEARANCE_CATEGORY_BUCKET = {
     "BROKER_FEES": "Clearance & Port",
     "PORT_DUES_WHARFAGE": "Clearance & Port",
@@ -85,6 +131,13 @@ CLEARANCE_CATEGORY_BUCKET = {
     "LABORATORY_TESTING": "Clearance & Port",
     "STORAGE_DEMURRAGE": "Demurrage & Storage",
     "OTHER_CLEARANCE": "Clearance & Port",
+    # Specialized airport & CFS items:
+    "AIRPORT_HANDLING": "Clearance & Port",
+    "AIRPORT_XRAY": "Clearance & Port",
+    "AIRPORT_STORAGE": "Demurrage & Storage",
+    "AIR_RELEASE_FEE": "Clearance & Port",
+    "CFS_STRIPPING_FEE": "Clearance & Port",
+    "CFS_STORAGE_FEE": "Demurrage & Storage",
 }
 
 CLEARANCE_CATEGORY_ODOO = {

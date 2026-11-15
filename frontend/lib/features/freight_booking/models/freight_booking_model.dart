@@ -1,164 +1,11 @@
-class SingleContainerItemModel {
-  String containerNumber;
-  String sealNumber;
-  double vgmWeightKg;
+export 'booking_charge_model.dart';
+export 'container_allocation_model.dart';
+export 'transshipment_leg_model.dart';
 
-  SingleContainerItemModel({
-    this.containerNumber = '',
-    this.sealNumber = '',
-    this.vgmWeightKg = 0.0,
-  });
+import 'booking_charge_model.dart';
+import 'container_allocation_model.dart';
 
-  factory SingleContainerItemModel.fromJson(Map<String, dynamic> json) {
-    return SingleContainerItemModel(
-      containerNumber: json['container_number'] ?? '',
-      sealNumber: json['seal_number'] ?? '',
-      vgmWeightKg: (json['vgm_weight_kg'] as num?)?.toDouble() ?? 0.0,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'container_number': containerNumber,
-      'seal_number': sealNumber,
-      'vgm_weight_kg': vgmWeightKg,
-    };
-  }
-}
-
-class ContainerAllocationModel {
-  final String containerType;
-  final int quantity;
-  final List<String> containerNumbers;
-  final List<String> sealNumbers;
-  final double vgmWeightKg;
-  final List<SingleContainerItemModel> individualContainers;
-
-  ContainerAllocationModel({
-    required this.containerType,
-    this.quantity = 1,
-    this.containerNumbers = const [],
-    this.sealNumbers = const [],
-    this.vgmWeightKg = 0.0,
-    List<SingleContainerItemModel>? individualContainers,
-  }) : individualContainers = individualContainers ?? _buildInitialContainers(quantity, containerNumbers, sealNumbers, vgmWeightKg);
-
-  static List<SingleContainerItemModel> _buildInitialContainers(int qty, List<String> cNos, List<String> sNos, double vgm) {
-    final List<SingleContainerItemModel> list = [];
-    for (int i = 0; i < qty; i++) {
-      list.add(SingleContainerItemModel(
-        containerNumber: i < cNos.length ? cNos[i] : '',
-        sealNumber: i < sNos.length ? sNos[i] : '',
-        vgmWeightKg: vgm > 0 ? (vgm / (qty > 0 ? qty : 1)) : 0.0,
-      ));
-    }
-    return list;
-  }
-
-  factory ContainerAllocationModel.fromJson(Map<String, dynamic> json) {
-    var rawCNo = json['container_numbers'] as List<dynamic>? ?? [];
-    var rawSNo = json['seal_numbers'] as List<dynamic>? ?? [];
-    var rawIndiv = json['individual_containers'] as List<dynamic>? ?? [];
-    final cNos = rawCNo.map((e) => e.toString()).toList();
-    final sNos = rawSNo.map((e) => e.toString()).toList();
-    final int qty = json['quantity'] ?? 1;
-    final double vgm = (json['vgm_weight_kg'] as num?)?.toDouble() ?? 0.0;
-
-    List<SingleContainerItemModel> indivList = [];
-    if (rawIndiv.isNotEmpty) {
-      indivList = rawIndiv.map((c) => SingleContainerItemModel.fromJson(c)).toList();
-    } else {
-      indivList = _buildInitialContainers(qty, cNos, sNos, vgm);
-    }
-
-    return ContainerAllocationModel(
-      containerType: json['container_type'] ?? '40HC',
-      quantity: qty,
-      containerNumbers: cNos,
-      sealNumbers: sNos,
-      vgmWeightKg: vgm,
-      individualContainers: indivList,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'container_type': containerType,
-      'quantity': quantity,
-      'container_numbers': individualContainers.map((c) => c.containerNumber).toList(),
-      'seal_numbers': individualContainers.map((c) => c.sealNumber).toList(),
-      'vgm_weight_kg': vgmWeightKg,
-      'individual_containers': individualContainers.map((c) => c.toJson()).toList(),
-    };
-  }
-}
-
-class BookingChargeModel {
-  final String chargeType;
-  final String unit;
-  final double quantity;
-  final String? containerType;
-  final String currency;
-  final double rate;
-  final double total;
-  final double? fxRateToUsd;
-  final double? amountUsd;
-  final String? chargeCategory;
-
-  BookingChargeModel({
-    required this.chargeType,
-    this.unit = 'Per Container',
-    this.quantity = 1.0,
-    this.containerType,
-    this.currency = 'USD',
-    this.rate = 0.0,
-    this.total = 0.0,
-    this.fxRateToUsd,
-    this.amountUsd,
-    this.chargeCategory,
-  });
-
-  factory BookingChargeModel.fromJson(Map<String, dynamic> json) {
-    return BookingChargeModel(
-      chargeType: json['charge_type'] ?? 'Sea Freight',
-      unit: json['unit'] ?? 'Per Container',
-      quantity: (json['quantity'] as num?)?.toDouble() ?? 1.0,
-      containerType: json['container_type'],
-      currency: json['currency'] ?? 'USD',
-      rate: (json['rate'] as num?)?.toDouble() ?? 0.0,
-      total: (json['total'] as num?)?.toDouble() ?? 0.0,
-      fxRateToUsd: (json['fx_rate_to_usd'] as num?)?.toDouble(),
-      amountUsd: (json['amount_usd'] as num?)?.toDouble(),
-      chargeCategory: json['charge_category'],
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    final map = <String, dynamic>{
-      'charge_type': chargeType,
-      'unit': unit,
-      'quantity': quantity,
-      'currency': currency,
-      'rate': rate,
-      'total': total,
-    };
-    if (containerType != null) {
-      map['container_type'] = containerType;
-    }
-    if (fxRateToUsd != null) {
-      map['fx_rate_to_usd'] = fxRateToUsd;
-    }
-    if (amountUsd != null) {
-      map['amount_usd'] = amountUsd;
-    }
-    if (chargeCategory != null) {
-      map['charge_category'] = chargeCategory;
-    }
-    return map;
-  }
-}
-
-
+/// Full domain model for a Freight Booking (carrier & forwarder allocation).
 class ShipmentBookingModel {
   final int bookingId;
   final String bookingCode;
@@ -183,6 +30,30 @@ class ShipmentBookingModel {
   final String? cfsTerminalName;
   final double? strippingFeesEgp;
   final double? chargeableWeightKg;
+
+  // Multi-Leg Transshipment Routing
+  final bool isDirectRoute;
+  final List<Map<String, dynamic>> routingLegsData;
+  final int totalTransitDays;
+
+  // Origin Agent Suite
+  final String? originAgentName;
+  final String? originAgentContactPerson;
+  final String? originAgentEmail;
+  final String? originAgentPhone;
+  final String? emptyPickupDepot;
+
+  // Precision Cut-off Suite with Time (HH:mm) and Terminals/Ramps
+  final String? vgmCutoffDate;
+  final String? docCutoffDate;
+  final String? fclCutoffDate;
+  final String? dgCutoffDate;
+  final String? earliestGateInDate;
+  final String? polTerminalName;
+  final String? podTerminalName;
+  final String? agentDataSentToSupplierDate;
+  final String? agentDataReceivedDate;
+
   final int? polLocationId;
   final String? polName;
   final int? podLocationId;
@@ -255,6 +126,23 @@ class ShipmentBookingModel {
     this.cfsTerminalName,
     this.strippingFeesEgp = 0.0,
     this.chargeableWeightKg = 0.0,
+    this.isDirectRoute = true,
+    this.routingLegsData = const [],
+    this.totalTransitDays = 0,
+    this.originAgentName,
+    this.originAgentContactPerson,
+    this.originAgentEmail,
+    this.originAgentPhone,
+    this.emptyPickupDepot,
+    this.vgmCutoffDate,
+    this.docCutoffDate,
+    this.fclCutoffDate,
+    this.dgCutoffDate,
+    this.earliestGateInDate,
+    this.polTerminalName,
+    this.podTerminalName,
+    this.agentDataSentToSupplierDate,
+    this.agentDataReceivedDate,
     this.polLocationId,
     this.polName,
     this.podLocationId,
@@ -298,9 +186,10 @@ class ShipmentBookingModel {
   });
 
   factory ShipmentBookingModel.fromJson(Map<String, dynamic> json) {
-    var rawCont = json['containers_data'] as List<dynamic>? ?? [];
-    var rawCost = json['cost_charges_data'] as List<dynamic>? ?? [];
-    var rawQuote = json['quotation_details_data'] as Map<String, dynamic>? ?? {};
+    final rawCont = json['containers_data'] as List<dynamic>? ?? [];
+    final rawCost = json['cost_charges_data'] as List<dynamic>? ?? [];
+    final rawQuote = json['quotation_details_data'] as Map<String, dynamic>? ?? {};
+    final rawLegs = json['routing_legs_data'] as List<dynamic>? ?? [];
 
     return ShipmentBookingModel(
       bookingId: json['booking_id'],
@@ -326,6 +215,23 @@ class ShipmentBookingModel {
       cfsTerminalName: json['cfs_terminal_name'],
       strippingFeesEgp: (json['stripping_fees_egp'] as num?)?.toDouble() ?? 0.0,
       chargeableWeightKg: (json['chargeable_weight_kg'] as num?)?.toDouble() ?? 0.0,
+      isDirectRoute: json['is_direct_route'] as bool? ?? true,
+      routingLegsData: rawLegs.map((e) => Map<String, dynamic>.from(e as Map)).toList(),
+      totalTransitDays: json['total_transit_days'] as int? ?? 0,
+      originAgentName: json['origin_agent_name'] as String?,
+      originAgentContactPerson: json['origin_agent_contact_person'] as String?,
+      originAgentEmail: json['origin_agent_email'] as String?,
+      originAgentPhone: json['origin_agent_phone'] as String?,
+      emptyPickupDepot: json['empty_pickup_depot'] as String?,
+      vgmCutoffDate: json['vgm_cutoff_date'] as String?,
+      docCutoffDate: json['doc_cutoff_date'] as String?,
+      fclCutoffDate: json['fcl_cutoff_date'] as String?,
+      dgCutoffDate: json['dg_cutoff_date'] as String?,
+      earliestGateInDate: json['earliest_gate_in_date'] as String?,
+      polTerminalName: json['pol_terminal_name'] as String?,
+      podTerminalName: json['pod_terminal_name'] as String?,
+      agentDataSentToSupplierDate: json['agent_data_sent_to_supplier_date'] as String?,
+      agentDataReceivedDate: json['agent_data_received_date'] as String?,
       polLocationId: json['pol_location_id'],
       polName: json['pol_name'],
       podLocationId: json['pod_location_id'],
@@ -394,6 +300,23 @@ class ShipmentBookingModel {
       'cfs_terminal_name': cfsTerminalName,
       'stripping_fees_egp': strippingFeesEgp,
       'chargeable_weight_kg': chargeableWeightKg,
+      'is_direct_route': isDirectRoute,
+      'routing_legs_data': routingLegsData,
+      'total_transit_days': totalTransitDays,
+      'origin_agent_name': originAgentName,
+      'origin_agent_contact_person': originAgentContactPerson,
+      'origin_agent_email': originAgentEmail,
+      'origin_agent_phone': originAgentPhone,
+      'empty_pickup_depot': emptyPickupDepot,
+      'vgm_cutoff_date': vgmCutoffDate,
+      'doc_cutoff_date': docCutoffDate,
+      'fcl_cutoff_date': fclCutoffDate,
+      'dg_cutoff_date': dgCutoffDate,
+      'earliest_gate_in_date': earliestGateInDate,
+      'pol_terminal_name': polTerminalName,
+      'pod_terminal_name': podTerminalName,
+      'agent_data_sent_to_supplier_date': agentDataSentToSupplierDate,
+      'agent_data_received_date': agentDataReceivedDate,
       'pol_location_id': polLocationId,
       'pol_name': polName,
       'pod_location_id': podLocationId,

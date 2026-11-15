@@ -2,11 +2,21 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
-import '../models/operational_dashboard_model.dart';
 import '../../../core/network/api_client.dart';
+import '../../import_files/models/import_file_model.dart';
+import '../models/operational_dashboard_model.dart';
 
+extension ImportFileProjectExt on ImportFileModel {
+  int? get projectId => projectIds.isNotEmpty ? projectIds.first : null;
+}
+
+enum DashboardScope { global, project, singleShipment }
 
 class OperationalDashboardState {
+  final DashboardScope scope;
+  final int? selectedProjectId;
+  final int? selectedShipmentId;
+  final ImportFileModel? focusedShipment;
   final String? selectedPhase;
   final String selectedPriority;
   final String? selectedBrokerName;
@@ -14,6 +24,10 @@ class OperationalDashboardState {
   final AsyncValue<OperationalDashboardData> data;
 
   OperationalDashboardState({
+    this.scope = DashboardScope.global,
+    this.selectedProjectId,
+    this.selectedShipmentId,
+    this.focusedShipment,
     this.selectedPhase,
     this.selectedPriority = 'All',
     this.selectedBrokerName,
@@ -22,6 +36,12 @@ class OperationalDashboardState {
   });
 
   OperationalDashboardState copyWith({
+    DashboardScope? scope,
+    int? selectedProjectId,
+    bool clearProject = false,
+    int? selectedShipmentId,
+    ImportFileModel? focusedShipment,
+    bool clearFocusShipment = false,
     String? selectedPhase,
     bool clearPhase = false,
     String? selectedPriority,
@@ -31,6 +51,10 @@ class OperationalDashboardState {
     AsyncValue<OperationalDashboardData>? data,
   }) {
     return OperationalDashboardState(
+      scope: scope ?? this.scope,
+      selectedProjectId: clearProject ? null : (selectedProjectId ?? this.selectedProjectId),
+      selectedShipmentId: clearFocusShipment ? null : (selectedShipmentId ?? this.selectedShipmentId),
+      focusedShipment: clearFocusShipment ? null : (focusedShipment ?? this.focusedShipment),
       selectedPhase: clearPhase ? null : (selectedPhase ?? this.selectedPhase),
       selectedPriority: selectedPriority ?? this.selectedPriority,
       selectedBrokerName: clearBroker ? null : (selectedBrokerName ?? this.selectedBrokerName),
@@ -38,10 +62,56 @@ class OperationalDashboardState {
       data: data ?? this.data,
     );
   }
+
+  List<ImportFileModel> get visibleShipments {
+    final list = data.value?.shipments ?? const <ImportFileModel>[];
+    if (scope == DashboardScope.singleShipment && focusedShipment != null) {
+      final match = list.where((s) => s.importFileId == focusedShipment!.importFileId).toList();
+      return match.isNotEmpty ? match : [focusedShipment!];
+    }
+
+    return list.where((s) {
+      if (scope == DashboardScope.project && selectedProjectId != null) {
+        final matchesProject = s.projectId == selectedProjectId || s.projectIds.contains(selectedProjectId);
+        if (!matchesProject) return false;
+      }
+      if (selectedPhase != null && selectedPhase != 'All') {
+        final phase = selectedPhase!.trim();
+        final phaseNum = int.tryParse(phase.replaceAll(RegExp(r'[^0-9]'), ''));
+        final matchesPhase = (phaseNum != null && s.currentPhaseId == phaseNum) ||
+            s.displayStepKey.toLowerCase().contains(phase.toLowerCase()) ||
+            s.currentModule.toLowerCase().contains(phase.toLowerCase()) ||
+            s.currentStage.toLowerCase().contains(phase.toLowerCase());
+        if (!matchesPhase) return false;
+      }
+      if (selectedPriority != 'All' && s.priority.toLowerCase() != selectedPriority.toLowerCase()) {
+        return false;
+      }
+      if (selectedBrokerName != null && selectedBrokerName != 'All' &&
+          s.brokerName?.toLowerCase() != selectedBrokerName!.toLowerCase()) {
+        return false;
+      }
+      if (searchQuery.trim().isNotEmpty) {
+        final q = searchQuery.trim().toLowerCase();
+        final matchesSearch = s.importFileCode.toLowerCase().contains(q) ||
+            (s.customFileNumber?.toLowerCase().contains(q) ?? false) ||
+            s.companyName.toLowerCase().contains(q) ||
+            s.supplierName.toLowerCase().contains(q) ||
+            (s.poNumber?.toLowerCase().contains(q) ?? false) ||
+            (s.blNumber?.toLowerCase().contains(q) ?? false);
+        if (!matchesSearch) return false;
+      }
+      return true;
+    }).toList();
+  }
 }
 
-final operationalDashboardProvider =
-    StateNotifierProvider<OperationalDashboardNotifier, OperationalDashboardState>((ref) {
+extension OperationalDashboardDataFilterExt on OperationalDashboardData {
+  List<ImportFileModel> get visibleShipments => shipments;
+}
+
+final operationalDashboardProvider = StateNotifierProvider<
+    OperationalDashboardNotifier, OperationalDashboardState>((ref) {
   return OperationalDashboardNotifier(ref.read(dioProvider));
 });
 
@@ -61,6 +131,9 @@ class OperationalDashboardNotifier extends StateNotifier<OperationalDashboardSta
     state = state.copyWith(data: const AsyncValue.loading());
     try {
       final queryParams = <String, dynamic>{};
+      if (state.scope == DashboardScope.project && state.selectedProjectId != null) {
+        queryParams['project_id'] = state.selectedProjectId;
+      }
       if (state.selectedPhase != null && state.selectedPhase != 'All') {
         queryParams['phase'] = state.selectedPhase;
       }
@@ -83,15 +156,11 @@ class OperationalDashboardNotifier extends StateNotifier<OperationalDashboardSta
       final parsed = OperationalDashboardData.fromJson(response.data);
       state = state.copyWith(data: AsyncValue.data(parsed));
     } on DioException catch (e, stack) {
-      if (CancelToken.isCancel(e)) {
-        return;
-      }
-      // Graceful Connection Error Fallback
+      if (CancelToken.isCancel(e)) return;
       if (e.type == DioExceptionType.connectionError ||
           e.type == DioExceptionType.connectionTimeout ||
           e.error.toString().contains('XMLHttpRequest') ||
           e.error.toString().contains('SocketException')) {
-        // Return clear offline fallback data so UI remains interactive
         final fallbackData = OperationalDashboardData(
           shipmentCount: 0,
           shipments: [],
@@ -111,12 +180,70 @@ class OperationalDashboardNotifier extends StateNotifier<OperationalDashboardSta
     }
   }
 
-  void togglePhase(String phase) {
-    if (state.selectedPhase == phase) {
-      state = state.copyWith(clearPhase: true);
-    } else {
-      state = state.copyWith(selectedPhase: phase);
+  void setScope(DashboardScope newScope) {
+    if (newScope == state.scope) return;
+    if (newScope == DashboardScope.global) {
+      resetToGlobal();
+      return;
     }
+    state = state.copyWith(scope: newScope);
+    if (newScope == DashboardScope.project) {
+      fetchDashboard();
+    }
+  }
+
+  void selectProject(int? projectId) {
+    if (projectId != null) {
+      state = state.copyWith(
+        scope: DashboardScope.project,
+        selectedProjectId: projectId,
+        clearFocusShipment: true,
+      );
+    } else {
+      state = state.copyWith(
+        scope: DashboardScope.global,
+        clearProject: true,
+        clearFocusShipment: true,
+      );
+    }
+    fetchDashboard();
+  }
+
+  void selectShipment(ImportFileModel? shipment) {
+    if (shipment != null) {
+      state = state.copyWith(
+        scope: DashboardScope.singleShipment,
+        focusedShipment: shipment,
+        selectedShipmentId: shipment.importFileId,
+      );
+    } else {
+      clearShipmentFocus();
+    }
+  }
+
+  void clearShipmentFocus() {
+    final targetScope = state.selectedProjectId != null
+        ? DashboardScope.project
+        : DashboardScope.global;
+    state = state.copyWith(
+      scope: targetScope,
+      clearFocusShipment: true,
+    );
+  }
+
+  void resetToGlobal() {
+    state = state.copyWith(
+      scope: DashboardScope.global,
+      clearProject: true,
+      clearFocusShipment: true,
+    );
+    fetchDashboard();
+  }
+
+  void togglePhase(String phase) {
+    state = (state.selectedPhase == phase)
+        ? state.copyWith(clearPhase: true)
+        : state.copyWith(selectedPhase: phase);
     fetchDashboard();
   }
 
@@ -126,11 +253,9 @@ class OperationalDashboardNotifier extends StateNotifier<OperationalDashboardSta
   }
 
   void setBroker(String? brokerName) {
-    if (brokerName == null || brokerName == 'All') {
-      state = state.copyWith(clearBroker: true);
-    } else {
-      state = state.copyWith(selectedBrokerName: brokerName);
-    }
+    state = (brokerName == null || brokerName == 'All')
+        ? state.copyWith(clearBroker: true)
+        : state.copyWith(selectedBrokerName: brokerName);
     fetchDashboard();
   }
 

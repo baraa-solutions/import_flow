@@ -86,7 +86,7 @@ class _SavedScenariosRegistryTabState extends ConsumerState<SavedScenariosRegist
                             return ShippingScenariosMobileCards(
                               sessions: state.sessions,
                               importFiles: importFiles,
-                              onView: (s) => ShippingSessionDetailsDialog.show(context, s, importFiles),
+                              onView: (s) => ShippingSessionDetailsDialog.show(context, s, importFiles, widget.onEditSession),
                               onEdit: widget.onEditSession,
                               onClone: (s) => _openCloneStudyReviewDialog(context, s),
                               onPrint: (s) => ShippingScenarioExporter.exportScenarioCsv(context, s, importFiles),
@@ -96,7 +96,7 @@ class _SavedScenariosRegistryTabState extends ConsumerState<SavedScenariosRegist
                           return ShippingScenariosDataTable(
                             sessions: state.sessions,
                             importFiles: importFiles,
-                            onView: (s) => ShippingSessionDetailsDialog.show(context, s, importFiles),
+                            onView: (s) => ShippingSessionDetailsDialog.show(context, s, importFiles, widget.onEditSession),
                             onEdit: widget.onEditSession,
                             onClone: (s) => _openCloneStudyReviewDialog(context, s),
                             onPrint: (s) => ShippingScenarioExporter.exportScenarioCsv(context, s, importFiles),

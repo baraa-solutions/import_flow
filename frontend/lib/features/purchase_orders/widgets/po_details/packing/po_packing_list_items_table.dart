@@ -222,10 +222,10 @@ class PoPackingListItemsTable extends StatelessWidget {
                                   const Icon(Icons.warning_amber_rounded, size: 11, color: AppTheme.crimson),
                                   Text(
                                     p.hsCode.isNotEmpty ? p.hsCode : 'None',
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
-                                      color: isDark ? Colors.redAccent : AppTheme.crimson,
+                                      color: AppTheme.crimson,
                                     ),
                                   ),
                                 ],

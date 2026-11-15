@@ -1,5 +1,5 @@
 """
-Unified Coordinator and Facade for Shipment Stage Activity & 6-Phase Lifecycle Board
+Unified Coordinator and Facade for Shipment Stage Activity & 9-Phase Lifecycle Board
 
 This module delegates domain-specific logic to focused sub-services while maintaining
 100% backward compatibility for all existing public functions, signatures, and constants:

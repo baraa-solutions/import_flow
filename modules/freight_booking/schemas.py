@@ -59,6 +59,33 @@ class AirWeightCalculationResponse(BaseModel):
     details: Optional[List[dict]] = Field(default=None, description="تفاصيل الحساب لكل طرد")
 
 
+class RoutingLegItem(BaseModel):
+    leg_sequence: int = Field(..., description="ترتيب مسار الرحلة (1, 2, 3...)")
+    leg_type: str = Field(..., description="'Mother Vessel', 'Connecting Vessel', 'Feeder Vessel'")
+    pol_port_code: str = Field(..., description="كود ميناء الشحن للمرحلة")
+    pol_port_name: str = Field(..., description="اسم ميناء الشحن للمرحلة")
+    pod_port_code: str = Field(..., description="كود ميناء الوصول للمرحلة")
+    pod_port_name: str = Field(..., description="اسم ميناء الوصول للمرحلة")
+    vessel_name: str = Field(..., description="اسم السفينة لهذه المرحلة")
+    voyage_number: Optional[str] = Field(None, description="رقم الرحلة")
+    service_loop_code: Optional[str] = Field(None, description="كود الخط الملاحي أو الخدمة (مثل EMX, EM1)")
+    transit_days: int = Field(..., ge=0, description="مدة الإبحار بالأيام لهذه المرحلة")
+    planned_etd: Optional[datetime] = Field(None, description="تاريخ الإبحار المخطط")
+    planned_eta: Optional[datetime] = Field(None, description="تاريخ الوصول المخطط")
+    dwell_days: Optional[int] = Field(0, ge=0, description="أيام الانتظار بميناء الترانزيت (Dwell Time)")
+    transshipment_hub_name: Optional[str] = Field(None, description="اسم ميناء الترانزيت / المحور الوسيط")
+    actual_atd: Optional[datetime] = Field(None, description="تاريخ الإبحار الفعلي للمرحلة")
+    actual_ata: Optional[datetime] = Field(None, description="تاريخ الوصول الفعلي للمرحلة")
+    status: str = Field("Scheduled", description="Scheduled, In Transit, Discharged, Loaded, Completed")
+
+
+class ConfirmLegScheduleRequest(BaseModel):
+    leg_sequence: int = Field(..., description="رقم المرحلة (1, 2, ...)")
+    actual_atd: Optional[datetime] = Field(None, description="تاريخ وساعة الإبحار الفعلي للمرحلة")
+    actual_ata: Optional[datetime] = Field(None, description="تاريخ وساعة الوصول الفعلي للمرحلة")
+    status: Optional[str] = Field(None, description="الحالة المحدثة: Scheduled, In Transit, Discharged, Loaded, Completed")
+
+
 class ShipmentBookingBase(BaseModel):
     booking_confirmation_no: Optional[str] = None
     bill_of_lading_no: Optional[str] = None
@@ -81,10 +108,35 @@ class ShipmentBookingBase(BaseModel):
     cfs_terminal_name: Optional[str] = None
     stripping_fees_egp: Optional[float] = 0.0
     chargeable_weight_kg: Optional[float] = 0.0
+
+    # Multi-Leg Transshipment Routing
+    is_direct_route: bool = True
+    routing_legs_data: List[RoutingLegItem] = Field(default_factory=list)
+    total_transit_days: Optional[int] = 0
+
+    # Origin Agent Suite
+    origin_agent_name: Optional[str] = None
+    origin_agent_contact_person: Optional[str] = None
+    origin_agent_email: Optional[str] = None
+    origin_agent_phone: Optional[str] = None
+    empty_pickup_depot: Optional[str] = None
+
+    # Precision Cut-off Suite with Time (HH:mm) and Terminals/Ramps
+    vgm_cutoff_date: Optional[datetime] = None
+    doc_cutoff_date: Optional[datetime] = None
+    fcl_cutoff_date: Optional[datetime] = None
+    dg_cutoff_date: Optional[datetime] = None
+    earliest_gate_in_date: Optional[datetime] = None
+    pol_terminal_name: Optional[str] = None
+    pod_terminal_name: Optional[str] = None
+
+    # Port details
     pol_location_id: Optional[int] = None
     pol_name: Optional[str] = None
     pod_location_id: Optional[int] = None
     pod_name: Optional[str] = None
+
+    # Schedule & Dates
     etd: Optional[datetime] = None
     eta: Optional[datetime] = None
     atd: Optional[datetime] = None
@@ -110,7 +162,6 @@ class ShipmentBookingBase(BaseModel):
     status: str = "Draft"
     owner: Optional[str] = Field(None, description="Defaults to the logged-in user when not sent")
     notes: Optional[str] = None
-
 
     @field_validator("transport_mode", mode="before")
     @classmethod
@@ -149,6 +200,28 @@ class ShipmentBookingUpdate(BaseModel):
     cfs_terminal_name: Optional[str] = None
     stripping_fees_egp: Optional[float] = None
     chargeable_weight_kg: Optional[float] = None
+
+    # Multi-Leg Transshipment Routing
+    is_direct_route: Optional[bool] = None
+    routing_legs_data: Optional[List[RoutingLegItem]] = None
+    total_transit_days: Optional[int] = None
+
+    # Origin Agent Suite
+    origin_agent_name: Optional[str] = None
+    origin_agent_contact_person: Optional[str] = None
+    origin_agent_email: Optional[str] = None
+    origin_agent_phone: Optional[str] = None
+    empty_pickup_depot: Optional[str] = None
+
+    # Precision Cut-off Suite with Time (HH:mm) and Terminals/Ramps
+    vgm_cutoff_date: Optional[datetime] = None
+    doc_cutoff_date: Optional[datetime] = None
+    fcl_cutoff_date: Optional[datetime] = None
+    dg_cutoff_date: Optional[datetime] = None
+    earliest_gate_in_date: Optional[datetime] = None
+    pol_terminal_name: Optional[str] = None
+    pod_terminal_name: Optional[str] = None
+
     pol_location_id: Optional[int] = None
     pol_name: Optional[str] = None
     pod_location_id: Optional[int] = None
@@ -178,7 +251,6 @@ class ShipmentBookingUpdate(BaseModel):
     status: Optional[str] = None
     owner: Optional[str] = None
     notes: Optional[str] = None
-
 
     @field_validator("transport_mode", mode="before")
     @classmethod
@@ -228,6 +300,28 @@ class ShipmentBookingResponse(LegacyRowTolerantModel, ShipmentBookingBase):
     stripping_fees_egp: Optional[float] = 0.0
     chargeable_weight_kg: Optional[float] = 0.0
     freight_terms: Optional[str] = "Collect"
+
+    # Multi-Leg Transshipment Routing
+    is_direct_route: Optional[bool] = True
+    routing_legs_data: Optional[List[RoutingLegItem]] = Field(default_factory=list)
+    total_transit_days: Optional[int] = 0
+
+    # Origin Agent Suite
+    origin_agent_name: Optional[str] = None
+    origin_agent_contact_person: Optional[str] = None
+    origin_agent_email: Optional[str] = None
+    origin_agent_phone: Optional[str] = None
+    empty_pickup_depot: Optional[str] = None
+
+    # Precision Cut-off Suite with Time (HH:mm) and Terminals/Ramps
+    vgm_cutoff_date: Optional[datetime] = None
+    doc_cutoff_date: Optional[datetime] = None
+    fcl_cutoff_date: Optional[datetime] = None
+    dg_cutoff_date: Optional[datetime] = None
+    earliest_gate_in_date: Optional[datetime] = None
+    pol_terminal_name: Optional[str] = None
+    pod_terminal_name: Optional[str] = None
+
     booking_id: int
     booking_code: str
     booking_request_date: Optional[datetime] = None

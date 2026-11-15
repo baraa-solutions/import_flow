@@ -77,10 +77,13 @@ class SupplierBase(BaseModel):
     euipo_expiry: date | None = None
     global_brand_expiry: date | None = None
     iso_9001_expiry: date | None = None
+    iso_expiry: date | None = None
 
     registered_decree_43: bool = False
+    decree_43_expiry: date | None = None
 
     white_list_registered: bool = False
+    white_list_expiry: date | None = None
 
     brands: str | None = None
 
@@ -172,8 +175,12 @@ class SupplierUpdate(BaseModel):
     iso_9001_expiry: date | None = None
 
     registered_decree_43: bool | None = None
+    decree_43_expiry: date | None = None
 
     white_list_registered: bool | None = None
+    white_list_expiry: date | None = None
+
+    iso_expiry: date | None = None
 
     brands: str | None = None
 
@@ -217,6 +224,9 @@ class SupplierResponse(SupplierBase):
     euipo_days_to_renew: int | None = None
     global_brand_days_to_renew: int | None = None
     iso_9001_days_to_renew: int | None = None
+    iso_days_to_renew: int | None = None
+    decree_43_days_to_renew: int | None = None
+    white_list_days_to_renew: int | None = None
 
     model_config = ConfigDict(
         from_attributes=True

@@ -193,7 +193,6 @@ class PurchaseOrderBase(BaseModel):
     currency_id: int
     order_date: Optional[datetime] = Field(None, description="Invoice Date / تاريخ الفاتورة")
     expected_delivery_date: Optional[datetime] = None
-    exchange_rate: float = Field(1.0, gt=0)
     payment_terms: Optional[str] = Field("LC at Sight", max_length=100)
     notes: Optional[str] = None
     pallet_count: Optional[int] = Field(0, ge=0, description="عدد البالتات الكلي")
@@ -207,6 +206,7 @@ class PurchaseOrderBase(BaseModel):
 
 class PurchaseOrderCreate(PurchaseOrderBase):
     po_number: Optional[str] = Field(None, max_length=50, description="Auto-generated if empty (PO-YYYY-XXX)")
+    exchange_rate: float = Field(..., gt=0, description="سعر صرف العملة مقابل الجنيه المصري (مطلوب)")
 
     _po_number = field_validator("po_number")(lambda cls, v: _upper_code(v))
     items: List[POLineItemCreate] = Field(default_factory=list)
@@ -249,6 +249,7 @@ class PurchaseOrderResponse(PurchaseOrderBase, LegacyRowTolerantModel):
     po_id: int
     po_number: str
     version: int = 1
+    exchange_rate: Optional[float] = None
     import_file_id: Optional[int] = None
     import_file_code: Optional[str] = None
     order_date: Optional[datetime] = None

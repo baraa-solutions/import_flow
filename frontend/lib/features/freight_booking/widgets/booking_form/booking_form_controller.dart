@@ -5,6 +5,8 @@ import '../../../../core/utils/container_requirement_engine.dart';
 import '../../../shipping_scenarios/models/shipping_scenario_model.dart';
 import '../../models/freight_booking_model.dart';
 import '../../services/booking_charge_builder.dart';
+import 'booking_cargo_metrics_calculator.dart';
+import 'booking_form_date_time_helper.dart';
 import 'booking_quote_form_data.dart';
 
 /// Form controller that manages state, controllers, and payload assembly for [FreightBookingFormDialog].
@@ -19,6 +21,31 @@ class BookingFormController {
   late final TextEditingController expectedWhDays;
   late final TextEditingController owner;
   late final TextEditingController notes;
+
+  // Route Type & Multi-Leg Transshipment
+  bool isDirectRoute = true;
+  List<TransshipmentLegModel> transshipmentLegs = [];
+
+  // Origin Agent Details Suite
+  late final TextEditingController originAgentName;
+  late final TextEditingController originAgentContact;
+  late final TextEditingController originAgentEmail;
+  late final TextEditingController originAgentPhone;
+  late final TextEditingController emptyPickupDepot;
+  DateTime? agentDataSentToSupplierDate;
+
+  // Precision Cut-off Suite with Time (HH:mm) and Terminals/Ramps
+  DateTime? docCutoffDate;
+  late final TextEditingController docCutoffTime;
+  DateTime? vgmCutoffDate;
+  late final TextEditingController vgmCutoffTime;
+  DateTime? fclCutoffDate;
+  late final TextEditingController fclCutoffTime;
+  DateTime? dgCutoffDate;
+  late final TextEditingController dgCutoffTime;
+  DateTime? earliestGateInDate;
+  late final TextEditingController polTerminalName;
+  late final TextEditingController podTerminalName;
 
   int? selectedImportFileId;
   int? selectedScenarioSessionId;
@@ -52,6 +79,9 @@ class BookingFormController {
   bool get hasQuoteMismatch => has40ftMismatch || has20ftMismatch;
   FbkQuoteState get currentQuoteState => quoteData.toQuoteState();
 
+  int get totalTransitDays =>
+      transshipmentLegs.fold(0, (sum, l) => sum + l.transitDays + l.dwellWindowDays);
+
   void init(ShipmentBookingModel? b, bool isClone) {
     bookingConfirmNo = TextEditingController(text: isClone ? "" : (b?.bookingConfirmationNo ?? ""));
     pol = TextEditingController(text: b?.polName ?? '');
@@ -63,6 +93,40 @@ class BookingFormController {
     expectedWhDays = TextEditingController(text: (b?.expectedWarehouseDays ?? 7).toString());
     owner = TextEditingController(text: isClone ? '' : (b?.owner ?? ''));
     notes = TextEditingController(text: b?.notes ?? '');
+
+    isDirectRoute = b?.isDirectRoute ?? true;
+    transshipmentLegs = (b?.routingLegsData != null && b!.routingLegsData.isNotEmpty)
+        ? b.routingLegsData.map((e) => TransshipmentLegModel.fromJson(e)).toList()
+        : [];
+
+    originAgentName = TextEditingController(text: b?.originAgentName ?? '');
+    originAgentContact = TextEditingController(text: b?.originAgentContactPerson ?? '');
+    originAgentEmail = TextEditingController(text: b?.originAgentEmail ?? '');
+    originAgentPhone = TextEditingController(text: b?.originAgentPhone ?? '');
+    emptyPickupDepot = TextEditingController(text: b?.emptyPickupDepot ?? '');
+    if (b?.agentDataSentToSupplierDate != null) {
+      agentDataSentToSupplierDate = DateTime.tryParse(b!.agentDataSentToSupplierDate!);
+    }
+
+    final rawDoc = b?.docCutoffDate ?? b?.siCutoffDate;
+    if (rawDoc != null) docCutoffDate = DateTime.tryParse(rawDoc);
+    docCutoffTime = TextEditingController(text: BookingFormDateTimeHelper.extractTime(rawDoc));
+
+    final rawVgm = b?.vgmCutoffDate;
+    if (rawVgm != null) vgmCutoffDate = DateTime.tryParse(rawVgm);
+    vgmCutoffTime = TextEditingController(text: BookingFormDateTimeHelper.extractTime(rawVgm));
+
+    final rawFcl = b?.fclCutoffDate ?? b?.cargoCutoffDate;
+    if (rawFcl != null) fclCutoffDate = DateTime.tryParse(rawFcl);
+    fclCutoffTime = TextEditingController(text: BookingFormDateTimeHelper.extractTime(rawFcl));
+
+    final rawDg = b?.dgCutoffDate;
+    if (rawDg != null) dgCutoffDate = DateTime.tryParse(rawDg);
+    dgCutoffTime = TextEditingController(text: BookingFormDateTimeHelper.extractTime(rawDg));
+
+    if (b?.earliestGateInDate != null) earliestGateInDate = DateTime.tryParse(b!.earliestGateInDate!);
+    polTerminalName = TextEditingController(text: b?.polTerminalName ?? '');
+    podTerminalName = TextEditingController(text: b?.podTerminalName ?? '');
 
     selectedImportFileId = b?.importFileId;
     selectedScenarioSessionId = b?.scenarioSessionId;
@@ -85,12 +149,8 @@ class BookingFormController {
     if (b?.eta != null) eta = DateTime.tryParse(b!.eta!);
     if (!isClone && b?.atd != null) atd = DateTime.tryParse(b!.atd!);
 
-    if (b?.containersData != null && b!.containersData.isNotEmpty) {
-      containers = List.from(b.containersData);
-    }
-    if (b?.costChargesData != null && b!.costChargesData.isNotEmpty) {
-      charges = List.from(b.costChargesData);
-    }
+    if (b?.containersData != null && b!.containersData.isNotEmpty) containers = List.from(b.containersData);
+    if (b?.costChargesData != null && b!.costChargesData.isNotEmpty) charges = List.from(b.costChargesData);
     if (b?.quotationDetailsData != null && b!.quotationDetailsData.isNotEmpty) {
       quoteData.loadFromMap(b.quotationDetailsData, fallbackOriginalQuoteTotalUsd: b.originalFreightCostUsd);
     }
@@ -107,6 +167,19 @@ class BookingFormController {
     expectedWhDays.dispose();
     owner.dispose();
     notes.dispose();
+
+    originAgentName.dispose();
+    originAgentContact.dispose();
+    originAgentEmail.dispose();
+    originAgentPhone.dispose();
+    emptyPickupDepot.dispose();
+
+    docCutoffTime.dispose();
+    vgmCutoffTime.dispose();
+    fclCutoffTime.dispose();
+    dgCutoffTime.dispose();
+    polTerminalName.dispose();
+    podTerminalName.dispose();
   }
 
   void reset() {
@@ -136,6 +209,27 @@ class BookingFormController {
     containers = [];
     charges = [];
     quoteData.reset();
+
+    isDirectRoute = true;
+    transshipmentLegs = [];
+    originAgentName.clear();
+    originAgentContact.clear();
+    originAgentEmail.clear();
+    originAgentPhone.clear();
+    emptyPickupDepot.clear();
+    agentDataSentToSupplierDate = null;
+
+    docCutoffDate = null;
+    docCutoffTime.text = '18:00';
+    vgmCutoffDate = null;
+    vgmCutoffTime.text = '18:00';
+    fclCutoffDate = null;
+    fclCutoffTime.text = '18:00';
+    dgCutoffDate = null;
+    dgCutoffTime.text = '18:00';
+    earliestGateInDate = null;
+    polTerminalName.clear();
+    podTerminalName.clear();
   }
 
   void applyScenarioQuote(ShippingEvaluationModel session, ShippingScenarioItemModel item) {
@@ -205,18 +299,15 @@ class BookingFormController {
     return l.fbkQuoteEquipmentMismatch20ft;
   }
 
-  void rebuildCharges() {
-    final result = BookingChargeBuilder.build(currentQuoteState, containers: containers);
-    charges = result.charges;
-    has40ftMismatch = result.has40ftMismatch;
-    has20ftMismatch = result.has20ftMismatch;
-  }
-
   Map<String, dynamic> buildPayload({ShipmentBookingModel? bookingToEdit}) {
     final ownerText = owner.text.trim();
+    final combinedDoc = BookingFormDateTimeHelper.combine(docCutoffDate, docCutoffTime.text);
+    final combinedVgm = BookingFormDateTimeHelper.combine(vgmCutoffDate, vgmCutoffTime.text);
+    final combinedFcl = BookingFormDateTimeHelper.combine(fclCutoffDate, fclCutoffTime.text);
+    final combinedDg = BookingFormDateTimeHelper.combine(dgCutoffDate, dgCutoffTime.text);
+
     return {
-      if (bookingConfirmNo.text.trim().isNotEmpty)
-        'booking_confirmation_no': bookingConfirmNo.text.trim(),
+      if (bookingConfirmNo.text.trim().isNotEmpty) 'booking_confirmation_no': bookingConfirmNo.text.trim(),
       'import_file_id': selectedImportFileId,
       if (rfqRequestId != null) 'rfq_request_id': rfqRequestId,
       'scenario_session_id': selectedScenarioSessionId,
@@ -257,6 +348,32 @@ class BookingFormController {
       'status': status,
       if (ownerText.isNotEmpty) 'owner': ownerText,
       'notes': notes.text.trim(),
+
+      // Overhaul Multi-Leg Routing
+      'is_direct_route': isDirectRoute,
+      'routing_legs_data': transshipmentLegs.map((l) => l.toJson()).toList(),
+      'total_transit_days': totalTransitDays,
+
+      // Origin Agent Suite
+      'origin_agent_name': originAgentName.text.trim(),
+      'origin_agent_contact_person': originAgentContact.text.trim(),
+      'origin_agent_email': originAgentEmail.text.trim(),
+      'origin_agent_phone': originAgentPhone.text.trim(),
+      'empty_pickup_depot': emptyPickupDepot.text.trim(),
+      if (agentDataSentToSupplierDate != null)
+        'agent_data_sent_to_supplier_date': agentDataSentToSupplierDate!.toIso8601String(),
+
+      // Precision Cut-offs Suite
+      if (combinedDoc != null) 'doc_cutoff_date': combinedDoc.toIso8601String(),
+      if (combinedDoc != null) 'si_cutoff_date': combinedDoc.toIso8601String(),
+      if (combinedVgm != null) 'vgm_cutoff_date': combinedVgm.toIso8601String(),
+      if (combinedFcl != null) 'fcl_cutoff_date': combinedFcl.toIso8601String(),
+      if (combinedFcl != null) 'cargo_cutoff_date': combinedFcl.toIso8601String(),
+      if (combinedDg != null) 'dg_cutoff_date': combinedDg.toIso8601String(),
+      if (earliestGateInDate != null)
+        'earliest_gate_in_date': earliestGateInDate!.toIso8601String(),
+      'pol_terminal_name': polTerminalName.text.trim(),
+      'pod_terminal_name': podTerminalName.text.trim(),
     };
   }
 
@@ -265,27 +382,11 @@ class BookingFormController {
     required List<dynamic> importFiles,
     required List<dynamic> poList,
     required bool isStackable,
-  }) {
-    if (selectedImportFileId == null) return null;
-    final curFile = importFiles.where((f) => f.importFileId == selectedImportFileId).firstOrNull;
-    if (curFile == null) return null;
-
-    double totalCargoCbm = 0.0;
-    double totalCargoWeightKg = 0.0;
-    for (var pl in curFile.packingListsData) {
-      totalCargoCbm += pl.cbm;
-      totalCargoWeightKg += pl.grossWeightKg;
-    }
-    final filePos = poList.where((p) => (curFile.poIds ?? []).contains(p.poId)).toList();
-    for (var po in filePos) {
-      for (var pl in po.packingListItems) {
-        totalCargoCbm += (pl.totalCbm > 0 ? pl.totalCbm : pl.calculatedCbm);
-        totalCargoWeightKg += (pl.totalGrossWeightKg > 0 ? pl.totalGrossWeightKg : (pl.grossWeightUnitKg * pl.qtyPkg));
-      }
-    }
-
-    if (totalCargoCbm <= 0 && totalCargoWeightKg <= 0) return null;
-    final dual = ContainerRequirementEngine.calculateBoth(totalCbm: totalCargoCbm, totalWeightKg: totalCargoWeightKg);
-    return isStackable ? dual.stackableResult : dual.nonStackableResult;
-  }
+  }) =>
+      BookingCargoMetricsCalculator.calculate(
+        selectedImportFileId: selectedImportFileId,
+        importFiles: importFiles,
+        poList: poList,
+        isStackable: isStackable,
+      );
 }

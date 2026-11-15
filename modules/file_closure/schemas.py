@@ -1,5 +1,5 @@
 from typing import Optional, Dict, Any, List
-from datetime import datetime
+from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
 
@@ -21,6 +21,8 @@ class FileClosureCreate(BaseModel):
     archive_location: str = "Digital Archive Vault - 2026"
     archival_notes: Optional[str] = None
     is_draft: bool = False
+    override_reason: Optional[str] = None
+    expected_resolution_date: Optional[date] = None
 
 class FileClosureUpdate(BaseModel):
     closure_checklist: Optional[ClosureChecklistSchema] = None
@@ -39,6 +41,11 @@ class FileClosureResponse(LegacyRowTolerantModel):
     archive_location: Optional[str] = "Digital Archive Vault - 2026"
     archival_notes: Optional[str] = None
     status: Optional[str] = "Closed"
+    pending_items: Optional[List[str]] = Field(default_factory=list)
+    override_reason: Optional[str] = None
+    overridden_by: Optional[str] = None
+    expected_resolution_date: Optional[date] = None
+    closure_level: Optional[str] = "FULL"
     is_active: bool = True
     closed_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
@@ -60,6 +67,91 @@ class DossierSectionSummary(BaseModel):
     status: str  # COMPLETED, IN_PROGRESS, PENDING, NOT_APPLICABLE
     status_ar: str
     details: Dict[str, Any] = Field(default_factory=dict)
+
+
+class OriginAgentDossier(BaseModel):
+    origin_agent_name: Optional[str] = None
+    contact_person: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    empty_pickup_depot: Optional[str] = None
+
+
+class CutOffDatesDossier(BaseModel):
+    doc_cutoff_date: Optional[str] = None
+    vgm_cutoff_date: Optional[str] = None
+    fcl_cutoff_date: Optional[str] = None
+    dg_cutoff_date: Optional[str] = None
+    earliest_gate_in_date: Optional[str] = None
+
+
+class MultiLegScheduleItem(BaseModel):
+    leg_number: int = 1
+    leg_type: str = "Mother Vessel"
+    from_port: Optional[str] = None
+    to_port: Optional[str] = None
+    vessel_name: Optional[str] = None
+    voyage_number: Optional[str] = None
+    planned_departure: Optional[str] = None
+    planned_arrival: Optional[str] = None
+    actual_departure: Optional[str] = None
+    actual_arrival: Optional[str] = None
+    delay_days: int = 0
+    status: str = "SCHEDULED"
+    status_ar: str = "مجدول"
+
+
+class CarrierBookingDossier(BaseModel):
+    booking_id: Optional[int] = None
+    booking_code: Optional[str] = None
+    booking_confirmation_no: Optional[str] = None
+    bill_of_lading_no: Optional[str] = None
+    shipping_line_name: Optional[str] = None
+    freight_forwarder_name: Optional[str] = None
+    shipment_type: Optional[str] = None
+    transport_mode: Optional[str] = None
+    is_direct_route: bool = True
+    pol_name: Optional[str] = None
+    pol_terminal_name: Optional[str] = None
+    pod_name: Optional[str] = None
+    pod_terminal_name: Optional[str] = None
+    etd: Optional[str] = None
+    eta: Optional[str] = None
+    atd: Optional[str] = None
+    ata: Optional[str] = None
+    vessel_name: Optional[str] = None
+    voyage_number: Optional[str] = None
+    origin_agent: Optional[OriginAgentDossier] = None
+    cut_offs: Optional[CutOffDatesDossier] = None
+    multi_leg_schedule: List[MultiLegScheduleItem] = Field(default_factory=list)
+
+
+class PeriodicTrackingDossier(BaseModel):
+    tracking_id: Optional[int] = None
+    last_follow_up_at: Optional[str] = None
+    next_follow_up_due: Optional[str] = None
+    sla_status: str = "OVERDUE"
+    sla_badge: str = "🔴"
+    sla_hours: Optional[float] = None
+    total_schedule_drift_days: int = 0
+    current_location_status: Optional[str] = None
+    equipment_handling_facility: Optional[str] = None
+    latest_move: Optional[str] = None
+    iso_type: Optional[str] = None
+    container_number: Optional[str] = None
+    carrier_deep_link: Optional[str] = None
+    remarks: Optional[str] = None
+
+
+class SiteDeliveryEngineDossier(BaseModel):
+    estimated_on_site_arrival: Optional[str] = None
+    pod_eta: Optional[str] = None
+    bank_form4_days: int = 5
+    customs_clearance_days: int = 7
+    inland_transport_days: int = 1
+    total_buffer_days: int = 13
+    formula: str = "POD ETA + 5 (Form 4) + 7 (Customs Clearance) + 1 (Inland Transport) = POD ETA + 13 days"
+    drift_days_from_baseline: Optional[int] = None
 
 
 class ComprehensiveShipmentDossierResponse(BaseModel):
@@ -176,6 +268,15 @@ class ComprehensiveShipmentDossierResponse(BaseModel):
     smart_recommendation: Optional[str] = Field(None, description="Container and freight mode recommendation reason string")
     packing_lists: List[Dict[str, Any]] = Field(default_factory=list, description="Detailed itemized packing list records and packages")
 
+    # Confirmed Carrier Booking & 72-Hour Tracking Pulse SLA Hub
+    carrier_booking: Optional[CarrierBookingDossier] = None
+    carrier_booking_details: Optional[Dict[str, Any]] = None
+    periodic_tracking: Optional[PeriodicTrackingDossier] = None
+    periodic_tracking_summary: Optional[Dict[str, Any]] = None
+    multi_leg_schedule: List[Dict[str, Any]] = Field(default_factory=list)
+    site_delivery_engine: Optional[SiteDeliveryEngineDossier] = None
+    site_delivery_calculation: Optional[Dict[str, Any]] = None
+
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -220,6 +321,8 @@ class ClosurePrecheckResponse(BaseModel):
     dossier_exported_by: Optional[str] = None
     empty_containers_returned_at: Optional[datetime] = None
     certificate_code_preview: str
+    requires_pending_override: bool = False
+    suggested_status: str = "Closed"
 
 
 class OfficialClosureCertificateResponse(BaseModel):
@@ -240,6 +343,11 @@ class OfficialClosureCertificateResponse(BaseModel):
     current_module: str
     next_action: str
     message: str
+    pending_items: List[str] = Field(default_factory=list)
+    override_reason: Optional[str] = None
+    overridden_by: Optional[str] = None
+    expected_resolution_date: Optional[date] = None
+    closure_level: str = "FULL"
 
     model_config = ConfigDict(from_attributes=True)
 

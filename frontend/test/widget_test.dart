@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/app_localizations_en.dart';
+import 'package:frontend/core/widgets/widgets.dart';
 import 'package:frontend/features/import_companies/models/import_company_model.dart';
 import 'package:frontend/features/import_companies/providers/import_companies_provider.dart';
 import 'package:frontend/features/import_companies/screens/import_companies_screen.dart';
@@ -51,7 +52,14 @@ void main() {
 
     await tester.pump();
 
-    expect(find.text(l10n.importCompaniesScreenTitle), findsOneWidget);
+    expect(find.text(l10n.importCompaniesScreenTitle), findsWidgets);
+    expect(
+      find.descendant(
+        of: find.byType(PageHeader),
+        matching: find.text(l10n.importCompaniesScreenTitle),
+      ),
+      findsOneWidget,
+    );
     expect(find.text(l10n.addImporterCompanyBtn), findsOneWidget);
     expect(find.text('Pharaohs Importers'), findsOneWidget);
   });
