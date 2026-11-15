@@ -122,7 +122,7 @@ def test_po_totals_fallback_when_no_plan():
 
 
 def test_po_totals_none_lines_keep_base():
-    base = cm.CargoTotals(amount_fob=10.0, cbm=1.0, gross_kg=2.0, net_kg=1.5, packages=3)
+    base = cm.CargoTotals(amount_fob=10.0, cbm=1.0, gross_kg=2.0, net_kg=1.5, packages=3, total_billed_cbm=1.0)
     assert cm.compute_po_totals(None, None, None, None, base=base) == base
 
 

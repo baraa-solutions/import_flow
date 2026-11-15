@@ -252,19 +252,21 @@ class PurchaseOrderExtractor(BaseExtractor):
     @staticmethod
     def _deduplicate_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
-        Deduplicates line items by normalized canonical item_code (trimmed, uppercase).
-        Prevents duplicate financial rows while preserving first-pass pricing details.
+        Deduplicates line items by normalized canonical item_code and quantity/pricing.
+        Prevents duplicate financial rows while preserving distinct invoice lines that
+        share an item code but have different quantities.
         """
         unique_items: List[Dict[str, Any]] = []
-        seen_codes: set[str] = set()
+        seen: set[tuple] = set()
         for it in items:
             code = it.get("item_code")
             if code:
                 norm = str(code).strip().upper()
                 if not norm.startswith("ITEM-"):
-                    if norm in seen_codes:
+                    key = (norm, it.get("quantity"), it.get("unit_price"))
+                    if key in seen:
                         continue
-                    seen_codes.add(norm)
+                    seen.add(key)
                     it["item_code"] = norm
             unique_items.append(it)
         return unique_items

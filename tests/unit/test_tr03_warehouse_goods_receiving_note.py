@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 import main
 from database.database import Base, get_db
 from modules.import_files.model import ImportFile
+from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.customs_clearance.model import CustomsClearanceRecord
 from modules.inland_transport.model import InlandTransportBooking
 from modules.demurrage_detention.model import DemurrageTracking
@@ -206,6 +207,24 @@ class TestWarehouseGoodsReceivingNoteTR03:
         db_session.add(imp_file)
         db_session.commit()
         db_session.refresh(imp_file)
+
+        insurance_cert = CargoInsuranceCertificate(
+            certificate_code=f"INS-{imp_file.import_file_id:04d}",
+            policy_number=f"POL-{imp_file.import_file_id:04d}",
+            import_file_id=imp_file.import_file_id,
+            insured_entity_name="Al-Amal Co",
+            port_of_loading="Shanghai Port",
+            port_of_discharge="Alexandria Port",
+            insurance_company_name="Misr Insurance",
+            currency="USD",
+            insured_value=50000.0,
+            insured_value_egp=2450000.0,
+            status="ISSUED",
+            is_uninsured=False,
+            is_active=True,
+        )
+        db_session.add(insurance_cert)
+        db_session.commit()
 
         grn_schema = WarehouseReceivingCreate(
             import_file_id=imp_file.import_file_id,

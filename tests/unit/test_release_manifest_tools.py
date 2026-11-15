@@ -1007,7 +1007,7 @@ def test_publish_guard_owner_only_and_tag_on_main(publish_workflow):
     """A collaborator with write access must not sign their own tag (security review 2026-10-05)."""
     step = _jobs(publish_workflow)["sign"]["steps"][0]
     guard = _run(step)
-    assert step["env"]["RELEASE_OWNER"] == "kamalsroor1"
+    assert step["env"]["RELEASE_OWNER"] == "ahmedsalahsorour88"
     assert '[[ "$GITHUB_TRIGGERING_ACTOR" == "$RELEASE_OWNER" ]]' in guard
     assert "compare/$tag_sha...$GITHUB_SHA" in guard, "tag commit must be an ancestor of main"
     assert '"$on_main" == "ahead" || "$on_main" == "identical"' in guard

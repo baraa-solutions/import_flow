@@ -320,7 +320,7 @@ def test_compute_file_formulas_returns_next_action_codes():
     assert file_service.compute_file_formulas(selected_scenario="A")["next_action_code"] == "NA_CREATE_PAYMENT_REQUEST_FORM4"
     step13 = file_service.compute_file_formulas(initial_step="STEP_13")
     assert step13["next_action_code"] == "NA_VALUATION_INSPECTION_SAMPLING"
-    assert step13["next_action"] == "Customs valuation, inspection & sampling"
+    assert step13["next_action"] == "Customs Valuation, Inspection & Sampling"
     assert set(file_service.STEP_INITIAL_NEXT_ACTION_CODES) == set(file_service.STEP_INITIAL_CONFIG)
 
 

@@ -608,11 +608,11 @@ class VesselTrackingService:
             update_code = f"{base_code}-{count}"
             count += 1
 
-        remarks_suffix = f" | ملاحظات: {payload.remarks}" if payload.remarks else ""
+        remarks_suffix = f" | Remarks: {payload.remarks}" if payload.remarks else ""
         note_content = (
-            f"متابعة دورية 72h: الموقع: {payload.current_location_status or tracking.current_location_status} | "
-            f"المحطة: {payload.equipment_handling_facility or tracking.equipment_handling_facility or 'N/A'} | "
-            f"الموعد المحدث: {payload.new_eta or tracking.estimated_arrival or 'N/A'}"
+            f"Periodic 72h follow-up: Location: {payload.current_location_status or tracking.current_location_status} | "
+            f"Facility: {payload.equipment_handling_facility or tracking.equipment_handling_facility or 'N/A'} | "
+            f"Updated ETA: {payload.new_eta or tracking.estimated_arrival or 'N/A'}"
             f"{remarks_suffix}"
         )
 
@@ -699,7 +699,7 @@ class VesselTrackingService:
             target_phase="Phase 5",
             phase_status="Completed",
             log_date=naive_now.strftime("%Y-%m-%d"),
-            note=f"تدقيق دوري 72h للخط الملاحي: السفينة ملتزمة بالجدول ومبحرة بدون تأخير (POD ETA: {tracking.estimated_arrival or 'N/A'})",
+            note=f"Periodic 72h carrier audit: Vessel on schedule and sailing without delay (POD ETA: {tracking.estimated_arrival or 'N/A'})",
             alert_priority="Normal",
             assigned_user=user or (file_obj.owner if file_obj else "Kamal") or "Kamal",
             created_by=user,

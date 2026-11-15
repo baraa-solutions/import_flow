@@ -1,7 +1,7 @@
 """
 Default admin on a new installation + forced password change on first login (CTO decision 2026-09-29).
 
-- An empty users table is seeded with admin / settings.DEFAULT_ADMIN_PASSWORD ("Admin@123") and
+- An empty users table is seeded with admin / settings.DEFAULT_ADMIN_PASSWORD ("[REDACTED]") and
   must_change_password=True. Nothing is seeded (or touched) when an active admin exists (users without any
   active admin get a break-glass admin: tests/unit/test_break_glass_admin.py).
 - While must_change_password is true, every token-authenticated route answers
@@ -50,8 +50,8 @@ auth_router_module = importlib.import_module("modules.auth.router")
 currencies_router_module = importlib.import_module("modules.currencies.router")
 purchase_orders_router_module = importlib.import_module("modules.purchase_orders.router")
 
-HEAD_REVISION = "ff11aa22bb33"  # current head
-DEFAULT_PASSWORD = "Admin@123"
+HEAD_REVISION = "aa33cc55ee77"  # current head
+DEFAULT_PASSWORD = "[REDACTED]"
 NEW_PASSWORD = "Sorour-Admin-2026"
 CHANGE_URL = "/api/v1/auth/me/change-password"
 FORCED_DETAIL = {"code": "PASSWORD_CHANGE_REQUIRED", "message": "يجب تغيير كلمة المرور قبل المتابعة."}

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 import main
 from database.database import Base, get_db
 from modules.import_files.model import ImportFile
+from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.smart_tasks.model import SmartTask
 from modules.warehouse_receiving.model import WarehouseReceivingRecord
 from modules.warehouse_receiving.schemas import (
@@ -77,6 +78,24 @@ class TestWarehouseInspectionDiscrepancyTR04:
         db_session.add(imp_file)
         db_session.commit()
         db_session.refresh(imp_file)
+
+        insurance_cert = CargoInsuranceCertificate(
+            certificate_code="INS-2026-0099",
+            policy_number="POL-2026-0099",
+            import_file_id=imp_file.import_file_id,
+            insured_entity_name="Al-Amal Co",
+            port_of_loading="Shanghai Port",
+            port_of_discharge="Alexandria Port",
+            insurance_company_name="Misr Insurance",
+            currency="USD",
+            insured_value=50000.0,
+            insured_value_egp=2450000.0,
+            status="ISSUED",
+            is_uninsured=False,
+            is_active=True,
+        )
+        db_session.add(insurance_cert)
+        db_session.commit()
 
         # 2. Create Active Smart Task for TR-04
         smart_task = SmartTask(
@@ -184,6 +203,24 @@ class TestWarehouseInspectionDiscrepancyTR04:
         db_session.commit()
         db_session.refresh(imp_file)
 
+        insurance_cert = CargoInsuranceCertificate(
+            certificate_code="INS-2026-0099",
+            policy_number="POL-2026-0099",
+            import_file_id=imp_file.import_file_id,
+            insured_entity_name="Al-Amal Co",
+            port_of_loading="Shanghai Port",
+            port_of_discharge="Alexandria Port",
+            insurance_company_name="Misr Insurance",
+            currency="USD",
+            insured_value=50000.0,
+            insured_value_egp=2450000.0,
+            status="ISSUED",
+            is_uninsured=False,
+            is_active=True,
+        )
+        db_session.add(insurance_cert)
+        db_session.commit()
+
         receiving_rec = WarehouseReceivingRecord(
             grn_code="GRN-2026-0100",
             import_file_id=imp_file.import_file_id,
@@ -251,6 +288,24 @@ class TestWarehouseInspectionDiscrepancyTR04:
         db_session.commit()
         db_session.refresh(imp_file)
 
+        insurance_cert = CargoInsuranceCertificate(
+            certificate_code="INS-2026-0099",
+            policy_number="POL-2026-0099",
+            import_file_id=imp_file.import_file_id,
+            insured_entity_name="Al-Amal Co",
+            port_of_loading="Shanghai Port",
+            port_of_discharge="Alexandria Port",
+            insurance_company_name="Misr Insurance",
+            currency="USD",
+            insured_value=50000.0,
+            insured_value_egp=2450000.0,
+            status="ISSUED",
+            is_uninsured=False,
+            is_active=True,
+        )
+        db_session.add(insurance_cert)
+        db_session.commit()
+
         receiving_rec = WarehouseReceivingRecord(
             grn_code="GRN-2026-0101",
             import_file_id=imp_file.import_file_id,
@@ -311,6 +366,24 @@ class TestWarehouseInspectionDiscrepancyTR04:
         db_session.add(imp_file)
         db_session.commit()
         db_session.refresh(imp_file)
+
+        insurance_cert = CargoInsuranceCertificate(
+            certificate_code="INS-2026-0099",
+            policy_number="POL-2026-0099",
+            import_file_id=imp_file.import_file_id,
+            insured_entity_name="Al-Amal Co",
+            port_of_loading="Shanghai Port",
+            port_of_discharge="Alexandria Port",
+            insurance_company_name="Misr Insurance",
+            currency="USD",
+            insured_value=50000.0,
+            insured_value_egp=2450000.0,
+            status="ISSUED",
+            is_uninsured=False,
+            is_active=True,
+        )
+        db_session.add(insurance_cert)
+        db_session.commit()
 
         rec = WarehouseReceivingRecord(
             grn_code="GRN-2026-0102",

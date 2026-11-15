@@ -15,8 +15,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from database.database import Base
+from decimal import Decimal
 from modules.common.errors import CodedHTTPException
-from modules.currencies.model import Currency
+from modules.currencies.model import Currency, ExchangeRate
+from modules.currencies.service import clear_currency_cache
 from modules.external_service_providers.model import ExternalServiceProvider
 from modules.shipping_scenarios.schemas import (
     ShippingEvaluationCreate,
@@ -79,7 +81,16 @@ def db():
             is_active=True,
         ),
     ])
+    session.flush()
+
+    usd = session.query(Currency).filter(Currency.currency_code == "USD").first()
+    eur = session.query(Currency).filter(Currency.currency_code == "EUR").first()
+    session.add_all([
+        ExchangeRate(currency_id=usd.currency_id, commercial_rate=Decimal("50.0"), customs_rate=Decimal("50.0"), effective_date=date(2020, 1, 1), is_active=True),
+        ExchangeRate(currency_id=eur.currency_id, commercial_rate=Decimal("55.0"), customs_rate=Decimal("55.0"), effective_date=date(2020, 1, 1), is_active=True),
+    ])
     session.commit()
+    clear_currency_cache()
 
     try:
         yield session
