@@ -77,6 +77,13 @@ from modules.import_files.import_file_cost_service import (
     MODALITY_LAND_ROAD,
 )
 
+# Re-exports from import_file_payment_pathway_service
+from modules.import_files.import_file_payment_pathway_service import (
+    enforce_payment_pathway_gate,
+    get_payment_pathway_status_service,
+)
+
+
 
 # =========================================================================
 # Query & Dashboard Services (Delegated to Repository)

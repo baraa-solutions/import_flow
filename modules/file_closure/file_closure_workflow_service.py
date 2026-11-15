@@ -131,6 +131,9 @@ def close_import_file_service(
         target_status = CLOSURE_STATUS_DRAFT
         checklist = {k: v for k, v in schema.closure_checklist.model_dump().items() if v is not None}
     else:
+        # Payment pathway closure gate (e.g. Open Account: GRN + deferred supplier payment settled).
+        from modules.import_files.import_file_payment_pathway_service import enforce_payment_pathway_gate
+        enforce_payment_pathway_gate(db, imp_file, closing=True)
         # FC-01: the server gate decides; Level 1 blocks, Level 2 allows Closed With Pending Items.
         gate = evaluate_file_closure_gate(db, imp_file)
         if not gate.can_close:
