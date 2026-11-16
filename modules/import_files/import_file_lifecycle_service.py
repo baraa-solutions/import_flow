@@ -34,6 +34,7 @@ from modules.audit_logs.service import AuditLogService
 from modules.common import cargo_math, enum_codes
 from modules.common.system_parameters import air_volumetric_kg_per_cbm
 from modules.common.system_messages import SysMsg, msg, render_en
+from modules.trade_finance import payment_pathway
 
 logger = logging.getLogger(__name__)
 
@@ -797,6 +798,10 @@ def create_import_file_service(
         from modules.common.file_tracking import step_tracking_columns
         data_dict.update(step_tracking_columns("STEP_08_PO" if starting_step == "STEP_08" else starting_step))
 
+        # Exclusive payment pathway: inherited from the linked POs when not given explicitly.
+        if not data_dict.get("payment_term"):
+            data_dict["payment_term"] = payment_pathway.payment_term_from_purchase_orders(db, payload.po_ids)
+
         # Assign acid requirement
         if not payload.acid_requirement or (payload.acid_requirement == "MANDATORY" and calc_req == "EXEMPT_POSTAL"):
             data_dict["acid_requirement"] = calc_req
@@ -903,6 +908,15 @@ def update_import_file_service(
     )
     for field_name in forbidden_tracking:
         update_dict.pop(field_name, None)
+
+    # Exclusive payment pathway: locked while financing of the current pathway exists;
+    # inherited from newly linked POs while still empty.
+    if "payment_term" in update_dict:
+        payment_pathway.ensure_payment_term_change_allowed(db, existing, update_dict["payment_term"])
+    elif existing.payment_term is None and payload.po_ids:
+        inherited = payment_pathway.payment_term_from_purchase_orders(db, payload.po_ids)
+        if inherited:
+            update_dict["payment_term"] = inherited
 
     # Dynamic ACID & Courier evaluation
     new_mode = payload.shipment_mode or existing.shipment_mode

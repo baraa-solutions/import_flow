@@ -66,6 +66,7 @@ import modules.bank_form4.model
 import modules.broker_custody.model
 import modules.port_storage.model
 import modules.customs_abandonment.model
+import database.models
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_database():

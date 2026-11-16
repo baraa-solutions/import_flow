@@ -25,6 +25,14 @@ pymupdf==2.0
 python-bidi==0.6.12
 arabic-reshaper==3.1.0
 
+# OCR engine bundled into backend.exe (Universal Entity Extractor: images + scanned PDFs, no Tesseract install).
+# Exact pins = the combination verified on Python 3.12 with the Arabic rec model (all Apache-2.0 / MIT).
+# rapidocr_onnxruntime 1.4.4 supports Python < 3.13 only; on newer interpreters the pipeline falls back to
+# Tesseract / "OCR unavailable", so the marker keeps `pip install -r requirements.txt` working there.
+rapidocr_onnxruntime==1.4.4; python_version < "3.13"
+onnxruntime==1.31.1; python_version < "3.13"
+opencv-python==5.0.0.93; python_version < "3.13"
+
 # Document Parsing — Word
 python-docx==1.2.0
 

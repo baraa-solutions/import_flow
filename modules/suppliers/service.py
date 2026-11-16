@@ -7,7 +7,7 @@ from modules.common.pagination import PageParams
 from modules.common.sequence_generator import next_global_code
 
 from .model import Supplier
-from .schemas import SupplierCreate, SupplierUpdate
+from .schemas import CREDIT_GOVERNED_FIELDS, SupplierCreate, SupplierUpdate
 from .repository import (
     create_supplier,
     get_active_suppliers,
@@ -76,6 +76,8 @@ def create_supplier_service(db: Session, supplier_data: SupplierCreate) -> Suppl
 
         supplier_dict = supplier_data.model_dump()
         supplier_dict["supplier_code"] = code
+        for governed in CREDIT_GOVERNED_FIELDS:  # credit limit only via the governed endpoint
+            supplier_dict.pop(governed, None)
 
         try:
             supplier = create_supplier(db, supplier_dict)
@@ -166,7 +168,7 @@ def update_supplier_service(
     supplier = get_supplier_by_id(db, supplier_id)
     if not supplier:
         return None
-    update_data = supplier_data.model_dump(exclude_unset=True, exclude_none=True)
+    update_data = supplier_data.to_update_dict()
     old_data = {
         k: getattr(supplier, k, None)
         for k in update_data.keys()
