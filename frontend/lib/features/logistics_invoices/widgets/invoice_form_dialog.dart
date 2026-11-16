@@ -174,6 +174,9 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
           exchangeRate: _exchangeRate,
           amountFx: 0.0,
           amountEgp: 0.0,
+          taxType: 'professional_fee',
+          vatRate: _vatIncluded ? 14.0 : 0.0,
+          whtRate: _whtDeducted ? 5.0 : 0.0,
         ),
       );
     });
@@ -194,29 +197,18 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
       final line = _lines[i];
       final amtFx = line.quantity * line.unitPriceFx;
       final amtEgp = amtFx * _exchangeRate;
-      final lineVat = line.vatRate > 0 ? (amtEgp * line.vatRate / 100.0) : 0.0;
-      final lineWht = line.whtRate > 0 ? (amtEgp * line.whtRate / 100.0) : 0.0;
+      final lineVat = _vatIncluded && line.vatRate > 0 ? (amtEgp * line.vatRate / 100.0) : 0.0;
+      final lineWht = _whtDeducted && line.whtRate > 0 ? (amtEgp * line.whtRate / 100.0) : 0.0;
       final netEgp = amtEgp + lineVat - lineWht;
 
-      _lines[i] = LogisticsInvoiceLineModel(
-        lineId: line.lineId,
-        invoiceId: line.invoiceId,
-        expenseCode: line.expenseCode,
-        lineDescription: line.lineDescription,
-        lineGroup: line.lineGroup,
-        quantity: line.quantity,
-        unitPriceFx: line.unitPriceFx,
+      _lines[i] = line.copyWith(
         currency: _currency,
         amountFx: amtFx,
         exchangeRate: _exchangeRate,
         amountEgp: amtEgp,
-        taxType: line.taxType,
-        vatRate: line.vatRate,
         vatAmount: lineVat,
-        whtRate: line.whtRate,
         whtAmount: lineWht,
         netAmountEgp: netEgp,
-        isFromQuotation: line.isFromQuotation,
       );
 
       calculatedVat += lineVat;
@@ -436,22 +428,28 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
                           onVatChanged: (val) {
                             setState(() {
                               _vatIncluded = val;
-                              if (!_vatIncluded) {
-                                _vatAmount = 0.0;
-                              } else {
-                                _recalculateTotals();
+                              if (_vatIncluded) {
+                                for (int i = 0; i < _lines.length; i++) {
+                                  if (_lines[i].taxType == 'professional_fee' && _lines[i].vatRate == 0.0) {
+                                    _lines[i] = _lines[i].copyWith(vatRate: 14.0);
+                                  }
+                                }
                               }
+                              _recalculateTotals();
                             });
                           },
                           whtDeducted: _whtDeducted,
                           onWhtChanged: (val) {
                             setState(() {
                               _whtDeducted = val;
-                              if (!_whtDeducted) {
-                                _whtAmount = 0.0;
-                              } else {
-                                _recalculateTotals();
+                              if (_whtDeducted) {
+                                for (int i = 0; i < _lines.length; i++) {
+                                  if (_lines[i].taxType == 'professional_fee' && _lines[i].whtRate == 0.0) {
+                                    _lines[i] = _lines[i].copyWith(whtRate: 5.0);
+                                  }
+                                }
                               }
+                              _recalculateTotals();
                             });
                           },
                           subtotalFx: _subtotalFx,
