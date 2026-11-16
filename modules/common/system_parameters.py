@@ -84,7 +84,7 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     "settlement.default_clearance_egp": ("4500", "Default clearance fees (EGP) in the estimated landed cost"),
     "settlement.default_port_handling_egp": ("5000", "Default port handling charges (EGP) in the estimated landed cost"),
     # ── Taxes & VAT defaults ──
-    "VAT_STANDARD_RATE": ("0.14", "Standard Egyptian VAT rate on professional/clearance services (0.14 = 14%)"),
+    "VAT_STANDARD_RATE": ("14.0", "Standard Egyptian VAT rate percent on professional/clearance services (14.0 = 14%)"),
     "DEFAULT_TARIFF_VAT_RATE": ("14.0", "Default tariff VAT rate percent for Nafeza text parsing fallback"),
     "settlement.default_inland_transport_egp": ("7500", "Default inland transport cost (EGP) in the estimated landed cost"),
     "settlement.default_bank_fees_egp": ("2500", "Default bank fees (EGP) in the estimated landed cost"),
@@ -163,6 +163,21 @@ def air_volumetric_kg_per_cbm(db: Session) -> float:
 
 def seed_default_parameters(db: Session, actor: str = "system") -> int:
     """Insert every missing default parameter (existing keys, active or not, are left alone). Commits."""
+    # Remediate legacy fractional VAT representation only if stored exactly as "0.14"
+    legacy_vat = (
+        db.query(SystemParameter)
+        .filter(
+            SystemParameter.param_key == "VAT_STANDARD_RATE",
+            SystemParameter.param_value == "0.14",
+        )
+        .first()
+    )
+    if legacy_vat:
+        legacy_vat.param_value = "14.0"
+        legacy_vat.updated_by = actor
+        legacy_vat.updated_at = datetime.now(timezone.utc)
+        db.commit()
+
     existing = {k for (k,) in db.query(SystemParameter.param_key).all()}
     added = 0
     for key, (value, description) in DEFAULT_PARAMETERS.items():
