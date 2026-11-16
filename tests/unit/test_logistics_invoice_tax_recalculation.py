@@ -2,10 +2,10 @@
 Unit Tests for Logistics Invoice Tax Remediation (BLK-01 & BLK-02)
 ===================================================================
 Verifies:
-1. Canonical percentage representation for VAT_STANDARD_RATE (14.0%) and WHT (5.0%).
+1. Canonical percentage representation for VAT_STANDARD_RATE (14.0%) and WHT (1.0%).
 2. seed_default_parameters updates VAT_STANDARD_RATE if and only if stored exactly as "0.14".
-3. get_prefill_lines emits 14.0% for VAT and 5.0% for WHT on professional fee lines.
-4. Invoice math: 10,000 EGP invoice produces exactly 1,400.0 EGP VAT and proper WHT.
+3. get_prefill_lines emits 14.0% for VAT and 1.0% for WHT on professional fee lines.
+4. Invoice math: 10,000 EGP invoice produces exactly 1,400.0 EGP VAT and 100.0 EGP WHT.
 """
 
 from datetime import date
@@ -101,7 +101,7 @@ def test_prefill_lines_emits_percentage_representation(tax_db_session):
     ocean_freight = next(l for l in freight_prefill.lines if l.expense_code == "EXP-OF-001")
     assert ocean_freight.tax_type == "professional_fee"
     assert ocean_freight.vat_rate == 14.0  # Percentage, not 0.14!
-    assert ocean_freight.wht_rate == 5.0   # Percentage, not 0.05!
+    assert ocean_freight.wht_rate == 1.0   # Percentage, not 0.01!
 
     gov_fee = next(l for l in freight_prefill.lines if l.expense_code == "EXP-OF-004")
     assert gov_fee.tax_type == "government_fee"
@@ -114,7 +114,7 @@ def test_prefill_lines_emits_percentage_representation(tax_db_session):
     clearance_fee = next(l for l in clearance_prefill.lines if l.expense_code == "EXP-CLR-001")
     assert clearance_fee.tax_type == "professional_fee"
     assert clearance_fee.vat_rate == 14.0
-    assert clearance_fee.wht_rate == 5.0
+    assert clearance_fee.wht_rate == 1.0
 
 
 def test_10000_egp_invoice_tax_calculation_math(tax_db_session):
@@ -123,15 +123,15 @@ def test_10000_egp_invoice_tax_calculation_math(tax_db_session):
 
     subtotal = 10000.0
     vat_rate = 14.0
-    wht_rate = 5.0
+    wht_rate = 1.0
 
     expected_vat = round(subtotal * (vat_rate / 100.0), 2)  # 1,400.0 EGP
-    expected_wht = round(subtotal * (wht_rate / 100.0), 2)  # 500.0 EGP
-    expected_net = round(subtotal + expected_vat - expected_wht, 2)  # 10,900.0 EGP
+    expected_wht = round(subtotal * (wht_rate / 100.0), 2)  # 100.0 EGP
+    expected_net = round(subtotal + expected_vat - expected_wht, 2)  # 11,300.0 EGP
 
     assert expected_vat == 1400.0
-    assert expected_wht == 500.0
-    assert expected_net == 10900.0
+    assert expected_wht == 100.0
+    assert expected_net == 11300.0
 
     payload = LogisticsInvoiceCreate(
         shipment_id=1,
@@ -171,13 +171,13 @@ def test_10000_egp_invoice_tax_calculation_math(tax_db_session):
     created = service.create_invoice(payload)
     assert created.total_amount_egp == 10000.0
     assert created.vat_amount == 1400.0
-    assert created.wht_amount == 500.0
-    assert created.net_payable_egp == 10900.0
+    assert created.wht_amount == 100.0
+    assert created.net_payable_egp == 11300.0
 
     db_inv = tax_db_session.query(LogisticsServiceInvoice).filter_by(invoice_id=created.invoice_id).first()
     assert db_inv.vat_amount == 1400.0
-    assert db_inv.wht_amount == 500.0
+    assert db_inv.wht_amount == 100.0
     assert db_inv.lines[0].vat_rate == 14.0
     assert db_inv.lines[0].vat_amount == 1400.0
-    assert db_inv.lines[0].wht_rate == 5.0
-    assert db_inv.lines[0].wht_amount == 500.0
+    assert db_inv.lines[0].wht_rate == 1.0
+    assert db_inv.lines[0].wht_amount == 100.0

@@ -176,7 +176,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
           amountEgp: 0.0,
           taxType: 'professional_fee',
           vatRate: _vatIncluded ? 14.0 : 0.0,
-          whtRate: _whtDeducted ? 5.0 : 0.0,
+          whtRate: _whtDeducted ? 1.0 : 0.0,
         ),
       );
     });
@@ -445,7 +445,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
                               if (_whtDeducted) {
                                 for (int i = 0; i < _lines.length; i++) {
                                   if (_lines[i].taxType == 'professional_fee' && _lines[i].whtRate == 0.0) {
-                                    _lines[i] = _lines[i].copyWith(whtRate: 5.0);
+                                    _lines[i] = _lines[i].copyWith(whtRate: 1.0);
                                   }
                                 }
                               }

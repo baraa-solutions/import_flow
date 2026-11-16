@@ -15,9 +15,9 @@ Key Fixes and Enhancements:
    - Unified standard VAT rate representation (VAT_STANDARD_RATE) to canonical percentage
      (14.0%) eliminating the previous double-division issue caused by fractional (0.14) storage.
    - Automatically remediated system parameters seeded with "0.14" to "14.0" safely.
-   - Aligned prefill withholding tax (WHT) representations to canonical percentages (5.0%).
+   - Aligned prefill withholding tax (WHT) representations to canonical percentages (1.0%).
    - Verified exact financial calculations: a 10,000 EGP invoice generates exactly 1,400.00 EGP VAT
-     (instead of 14.00 EGP) and 500.00 EGP WHT on 5% professional fees.
+     (instead of 14.00 EGP) and 100.00 EGP WHT on 1% professional fees.
 
 2. Remediation of Financial Bug BLK-02 (Line Rate Preservation on Edit):
    - Implemented copyWith pattern on LogisticsInvoiceLineModel to protect rate integrity.

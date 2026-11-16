@@ -326,25 +326,25 @@ class LogisticsInvoicesService:
             # 21 Standard Items
             standard_21 = [
                 # Group A: Ocean Freight & Carrier charges
-                ("EXP-OF-001", "Ocean Freight (نولون بحري)", "ocean_freight", "professional_fee", 5.0),
+                ("EXP-OF-001", "Ocean Freight (نولون بحري)", "ocean_freight", "professional_fee", 1.0),
                 ("EXP-OF-002", "Bunker Adjustment Factor - BAF (تعديل أسعار الوقود)", "ocean_freight", "professional_fee", 0.0),
                 ("EXP-OF-003", "Currency Adjustment Factor - CAF (تعديل سعر الصرف)", "ocean_freight", "professional_fee", 0.0),
                 ("EXP-OF-004", "ISPS / Security Charge (رسوم الأمن والسلامة الدولية)", "ocean_freight", "government_fee", 0.0),
                 # Group B: Port of Discharge Local Charges
-                ("EXP-PC-001", "Terminal Handling Charges - THC (رسوم مناولة الرصيف)", "port_charges", "professional_fee", 5.0),
+                ("EXP-PC-001", "Terminal Handling Charges - THC (رسوم مناولة الرصيف)", "port_charges", "professional_fee", 1.0),
                 ("EXP-PC-002", "Port Storage Charges (أرضيات الميناء)", "port_charges", "government_fee", 0.0),
-                ("EXP-PC-003", "Demurrage / Detention Charges (غرامات تأخير الحاويات)", "port_charges", "professional_fee", 5.0),
+                ("EXP-PC-003", "Demurrage / Detention Charges (غرامات تأخير الحاويات)", "port_charges", "professional_fee", 1.0),
                 ("EXP-PC-004", "Port Dues & Harbor Fees (رسوم ورسو الميناء)", "port_charges", "government_fee", 0.0),
                 ("EXP-PC-005", "Container Seal Fee (رسوم السيل الجمركي)", "port_charges", "government_fee", 0.0),
-                ("EXP-PC-006", "Delivery Order - D/O Fee (مصاريف إذن التسليم)", "port_charges", "professional_fee", 5.0),
+                ("EXP-PC-006", "Delivery Order - D/O Fee (مصاريف إذن التسليم)", "port_charges", "professional_fee", 1.0),
                 ("EXP-PC-007", "Gate In / Gate Out Charges (رسوم بوابات الميناء)", "port_charges", "government_fee", 0.0),
-                ("EXP-PC-008", "Manifest Amendment Fee (رسوم تعديل المانيفست)", "port_charges", "professional_fee", 5.0),
-                ("EXP-PC-009", "Container Inspection & Cleaning (فحص وغسيل الحاوية)", "port_charges", "professional_fee", 5.0),
+                ("EXP-PC-008", "Manifest Amendment Fee (رسوم تعديل المانيفست)", "port_charges", "professional_fee", 1.0),
+                ("EXP-PC-009", "Container Inspection & Cleaning (فحص وغسيل الحاوية)", "port_charges", "professional_fee", 1.0),
                 # Group C: Origin & Documentation Fees
                 ("EXP-OC-001", "Export Clearance at Origin (تخليص جمركي صادر بالمنشأ)", "origin_charges", "professional_fee", 0.0),
                 ("EXP-OC-002", "Origin Documentation Fee (مصاريف وثائق الشحن بالمنشأ)", "origin_charges", "professional_fee", 0.0),
-                ("EXP-OC-003", "Telex Release / Surrender Fee (رسوم التلكس ريليس)", "origin_charges", "professional_fee", 5.0),
-                ("EXP-OC-004", "Bill of Lading Issuance Fee (رسوم إصدار البوليصة)", "origin_charges", "professional_fee", 5.0),
+                ("EXP-OC-003", "Telex Release / Surrender Fee (رسوم التلكس ريليس)", "origin_charges", "professional_fee", 1.0),
+                ("EXP-OC-004", "Bill of Lading Issuance Fee (رسوم إصدار البوليصة)", "origin_charges", "professional_fee", 1.0),
                 ("EXP-OC-005", "Inland Haulage at Origin (نقل داخلي في بلد المنشأ)", "origin_charges", "professional_fee", 0.0),
                 ("EXP-OC-006", "Origin Terminal Handling - OTHC (مناولة ميناء الشحن)", "origin_charges", "professional_fee", 0.0),
                 ("EXP-OC-007", "Fumigation & Phytosanitary (رسوم التبخير والصحة النباتية)", "origin_charges", "government_fee", 0.0),
@@ -371,13 +371,13 @@ class LogisticsInvoicesService:
 
         elif ptype == "clearance":
             clearance_standard = [
-                ("EXP-CLR-001", "Clearance Professional Fees (أتعاب التخليص الجمركي)", "clearance_fees", "professional_fee", 5.0),
+                ("EXP-CLR-001", "Clearance Professional Fees (أتعاب التخليص الجمركي)", "clearance_fees", "professional_fee", 1.0),
                 ("EXP-CLR-002", "Form 46 Processing & Customs Stamp (دمغات واستمارة 46)", "clearance_fees", "government_fee", 0.0),
                 ("EXP-CLR-003", "Port & Authority Inspection Charges (رسوم الكشف والتثمين)", "clearance_fees", "government_fee", 0.0),
                 ("EXP-CLR-004", "Customs Laboratory & Testing (فحص معامل ومختبرات نافذة)", "clearance_fees", "government_fee", 0.0),
-                ("EXP-CLR-005", "Stevedoring & Port Labor (عتالة وتعتيق الميناء)", "clearance_fees", "professional_fee", 5.0),
+                ("EXP-CLR-005", "Stevedoring & Port Labor (عتالة وتعتيق الميناء)", "clearance_fees", "professional_fee", 1.0),
                 ("EXP-CLR-006", "X-Ray Scanning Fees (رسوم جهاز الفحص بالأشعة)", "clearance_fees", "government_fee", 0.0),
-                ("EXP-CLR-007", "Truck Demurrage at Customs (أرضيات سيارات الكشف)", "clearance_fees", "professional_fee", 5.0),
+                ("EXP-CLR-007", "Truck Demurrage at Customs (أرضيات سيارات الكشف)", "clearance_fees", "professional_fee", 1.0),
                 ("EXP-CLR-008", "Customs Gate Pass & Release Permit (تصاريح الخروج والبوابة)", "clearance_fees", "government_fee", 0.0),
                 ("EXP-CLR-009", "Miscellaneous & Administrative Receipts (إيصالات ونثريات)", "clearance_fees", "government_fee", 0.0),
             ]
