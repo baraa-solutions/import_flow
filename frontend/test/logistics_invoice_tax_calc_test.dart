@@ -81,8 +81,13 @@ void main() {
     });
 
     test('3. New lines created with VAT enabled adopt standard 14.0% rate', () {
-      const bool vatIncluded = true;
-      const bool whtDeducted = true;
+      double computeLineVat(LogisticsInvoiceLineModel line, bool vatOn) {
+        return (vatOn && line.vatRate > 0) ? (line.amountEgp * line.vatRate / 100.0) : 0.0;
+      }
+
+      double computeLineWht(LogisticsInvoiceLineModel line, bool whtOn) {
+        return (whtOn && line.whtRate > 0) ? (line.amountEgp * line.whtRate / 100.0) : 0.0;
+      }
 
       final newLine = LogisticsInvoiceLineModel(
         lineDescription: 'Additional Expense Item',
@@ -93,19 +98,24 @@ void main() {
         amountFx: 5000.0,
         amountEgp: 5000.0,
         taxType: 'professional_fee',
-        vatRate: vatIncluded ? 14.0 : 0.0,
-        whtRate: whtDeducted ? 5.0 : 0.0,
+        vatRate: 14.0,
+        whtRate: 5.0,
       );
 
       expect(newLine.vatRate, equals(14.0));
       expect(newLine.whtRate, equals(5.0));
 
-      final lineVat = vatIncluded && newLine.vatRate > 0 ? (newLine.amountEgp * newLine.vatRate / 100.0) : 0.0;
-      final lineWht = whtDeducted && newLine.whtRate > 0 ? (newLine.amountEgp * newLine.whtRate / 100.0) : 0.0;
+      final lineVat = computeLineVat(newLine, true);
+      final lineWht = computeLineWht(newLine, true);
 
       expect(lineVat, equals(700.0));
       expect(lineWht, equals(250.0));
       expect(newLine.amountEgp + lineVat - lineWht, equals(5450.0));
+
+      // With VAT disabled
+      expect(computeLineVat(newLine, false), equals(0.0));
+      // With WHT disabled
+      expect(computeLineWht(newLine, false), equals(0.0));
     });
   });
 }
