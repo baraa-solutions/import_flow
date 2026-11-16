@@ -1,0 +1,35 @@
+================================================================================
+Sorour Logistics ERP — Release Notes v2.6.2 (Build 223)
+Release Date: 2026-11-16
+Update Type: Financial Security & Stability Patch
+================================================================================
+
+Important Release Notice:
+This release v2.6.2 (Build 223) officially supersedes release v2.6.1, which was not
+deployed or published to production update servers due to a pre-release finding
+affecting tax calculations in Logistics Service Invoices.
+
+Key Fixes and Enhancements:
+--------------------------------------------------------------------------------
+1. Remediation of Financial Bug BLK-01 (Tax Representation & VAT Calculation):
+   - Unified standard VAT rate representation (VAT_STANDARD_RATE) to canonical percentage
+     (14.0%) eliminating the previous double-division issue caused by fractional (0.14) storage.
+   - Automatically remediated system parameters seeded with "0.14" to "14.0" safely.
+   - Aligned prefill withholding tax (WHT) representations to canonical percentages (5.0%).
+   - Verified exact financial calculations: a 10,000 EGP invoice generates exactly 1,400.00 EGP VAT
+     (instead of 14.00 EGP) and 500.00 EGP WHT on 5% professional fees.
+
+2. Remediation of Financial Bug BLK-02 (Line Rate Preservation on Edit):
+   - Implemented copyWith pattern on LogisticsInvoiceLineModel to protect rate integrity.
+   - Guaranteed that inline editing of line description, quantity, or unit price will never
+     reset or zero out vatRate and whtRate.
+   - Synchronized newly added expense lines with the invoice active tax deduction toggles.
+
+3. Purchase Order Line Item Display Hygiene:
+   - Fixed tariff rate rendering in purchase order line item dialog to reliably display
+     percentages without magnitude distortion.
+
+4. Comprehensive Verification:
+   - 100% passing automated test suites across backend and frontend environments with 0 failures.
+   - Fully backward-compatible with existing production data.
+================================================================================
