@@ -1025,7 +1025,7 @@ def _trade_finance_cost_invoices(db: Session, import_file_id: int) -> List[Aggre
             if not charge.is_active or amount <= 0:
                 continue
             rows.append(AggregatedInvoiceItemSchema(
-                invoice_id=f"BANK-{charge.id}",
+                invoice_id=f"TMF-CHG-{charge.id}",
                 invoice_no=charge.swift_reference or f"BANK-{inst.instrument_number}-{charge.id}",
                 invoice_date=str(charge.debit_date),
                 party_type="BANK",
@@ -1052,7 +1052,7 @@ def _trade_finance_cost_invoices(db: Session, import_file_id: int) -> List[Aggre
             if not fx_rec.is_active or fx_rec.settlement_rate is None or variance == 0:
                 continue
             rows.append(AggregatedInvoiceItemSchema(
-                invoice_id=f"FXV-{fx_rec.id}",
+                invoice_id=f"TMF-FX-{fx_rec.id}",
                 invoice_no=fx_rec.hedging_contract_ref or f"FXV-{inst.instrument_number}-{fx_rec.id}",
                 invoice_date=str(fx_rec.settlement_date or fx_rec.booking_date),
                 party_type="BANK",
