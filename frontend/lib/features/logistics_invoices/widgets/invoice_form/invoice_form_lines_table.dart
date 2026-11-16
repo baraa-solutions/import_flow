@@ -71,17 +71,10 @@ class InvoiceFormLinesTable extends StatelessWidget {
                     onChanged: (v) {
                       onLineChanged(
                         i,
-                        LogisticsInvoiceLineModel(
-                          lineId: lines[i].lineId,
-                          expenseCode: lines[i].expenseCode,
+                        lines[i].copyWith(
                           lineDescription: v,
-                          lineGroup: lines[i].lineGroup,
-                          quantity: lines[i].quantity,
-                          unitPriceFx: lines[i].unitPriceFx,
                           currency: currency,
                           exchangeRate: exchangeRate,
-                          taxType: lines[i].taxType,
-                          isFromQuotation: lines[i].isFromQuotation,
                         ),
                       );
                     },
@@ -107,17 +100,10 @@ class InvoiceFormLinesTable extends StatelessWidget {
                       if (q != null) {
                         onLineChanged(
                           i,
-                          LogisticsInvoiceLineModel(
-                            lineId: lines[i].lineId,
-                            expenseCode: lines[i].expenseCode,
-                            lineDescription: lines[i].lineDescription,
-                            lineGroup: lines[i].lineGroup,
+                          lines[i].copyWith(
                             quantity: q,
-                            unitPriceFx: lines[i].unitPriceFx,
                             currency: currency,
                             exchangeRate: exchangeRate,
-                            taxType: lines[i].taxType,
-                            isFromQuotation: lines[i].isFromQuotation,
                           ),
                         );
                       }
@@ -137,17 +123,10 @@ class InvoiceFormLinesTable extends StatelessWidget {
                       if (p != null) {
                         onLineChanged(
                           i,
-                          LogisticsInvoiceLineModel(
-                            lineId: lines[i].lineId,
-                            expenseCode: lines[i].expenseCode,
-                            lineDescription: lines[i].lineDescription,
-                            lineGroup: lines[i].lineGroup,
-                            quantity: lines[i].quantity,
+                          lines[i].copyWith(
                             unitPriceFx: p,
                             currency: currency,
                             exchangeRate: exchangeRate,
-                            taxType: lines[i].taxType,
-                            isFromQuotation: lines[i].isFromQuotation,
                           ),
                         );
                       }
