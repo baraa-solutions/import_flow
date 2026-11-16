@@ -225,6 +225,48 @@ class LogisticsInvoiceLineModel {
       'is_from_quotation': isFromQuotation,
     };
   }
+
+  LogisticsInvoiceLineModel copyWith({
+    int? lineId,
+    int? invoiceId,
+    String? expenseCode,
+    String? lineDescription,
+    String? lineGroup,
+    double? quantity,
+    double? unitPriceFx,
+    String? currency,
+    double? amountFx,
+    double? exchangeRate,
+    double? amountEgp,
+    String? taxType,
+    double? vatRate,
+    double? vatAmount,
+    double? whtRate,
+    double? whtAmount,
+    double? netAmountEgp,
+    bool? isFromQuotation,
+  }) {
+    return LogisticsInvoiceLineModel(
+      lineId: lineId ?? this.lineId,
+      invoiceId: invoiceId ?? this.invoiceId,
+      expenseCode: expenseCode ?? this.expenseCode,
+      lineDescription: lineDescription ?? this.lineDescription,
+      lineGroup: lineGroup ?? this.lineGroup,
+      quantity: quantity ?? this.quantity,
+      unitPriceFx: unitPriceFx ?? this.unitPriceFx,
+      currency: currency ?? this.currency,
+      amountFx: amountFx ?? this.amountFx,
+      exchangeRate: exchangeRate ?? this.exchangeRate,
+      amountEgp: amountEgp ?? this.amountEgp,
+      taxType: taxType ?? this.taxType,
+      vatRate: vatRate ?? this.vatRate,
+      vatAmount: vatAmount ?? this.vatAmount,
+      whtRate: whtRate ?? this.whtRate,
+      whtAmount: whtAmount ?? this.whtAmount,
+      netAmountEgp: netAmountEgp ?? this.netAmountEgp,
+      isFromQuotation: isFromQuotation ?? this.isFromQuotation,
+    );
+  }
 }
 
 class LogisticsInvoiceContainerModel {
