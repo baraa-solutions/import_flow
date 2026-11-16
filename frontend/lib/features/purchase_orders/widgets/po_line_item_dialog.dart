@@ -301,11 +301,17 @@ class _POLineItemDialogState extends ConsumerState<POLineItemDialog> {
         label: isArabic ? 'بدون بند جمركي محدد' : 'No Specific Tariff',
       ),
       ...widget.tariffs.map((t) {
+        final dutyDisplay = (t.customsDutyRate <= 1.0 && t.customsDutyRate > 0)
+            ? (t.customsDutyRate * 100)
+            : t.customsDutyRate;
+        final vatDisplay = (t.vatRate <= 1.0 && t.vatRate > 0)
+            ? (t.vatRate * 100)
+            : t.vatRate;
         return SearchableDropdownItem<int?>(
           value: t.tariffId,
           label: '${t.hsCode} - ${t.hsDescription}',
           subtitle:
-              'Duty: ${(t.customsDutyRate * 100).toStringAsFixed(1)}% | VAT: ${(t.vatRate * 100).toStringAsFixed(1)}%',
+              'Duty: ${dutyDisplay.toStringAsFixed(1)}% | VAT: ${vatDisplay.toStringAsFixed(1)}%',
         );
       }),
     ];
