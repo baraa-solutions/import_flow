@@ -10,6 +10,8 @@ import '../../external_service_providers/providers/partners_provider.dart';
 import '../../financial_approval/providers/financial_approval_provider.dart';
 import '../../import_companies/providers/import_companies_provider.dart';
 import '../../import_documentation/providers/import_documentation_provider.dart';
+import '../../purchase_orders/models/purchase_order_model.dart' show PurchaseOrderModel;
+import '../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../../suppliers/providers/suppliers_provider.dart';
 import '../models/import_file_model.dart';
 import '../providers/import_files_provider.dart';
@@ -84,6 +86,9 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
   List<InvoiceItemModel> invoices = [];
   List<PackingListItemModel> packingLists = [];
   List<int> selectedProjectIds = [];
+  List<int> selectedPoIds = [];
+  String? poValidationError;
+  String? poClearWarning;
 
   bool isSaving = false;
   bool isDirty = false;
@@ -106,9 +111,7 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
     customFileIdController = TextEditingController(text: f?.customFileNumber ?? '');
     poNoController = TextEditingController(text: f?.poNumber ?? '');
     piNoController = TextEditingController(text: f?.piNumber ?? '');
-    estimatedCostController = TextEditingController(
-      text: (f?.estimatedCost != null && f!.estimatedCost > 0) ? f.estimatedCost.toString() : '',
-    );
+    estimatedCostController = TextEditingController(text: (f?.estimatedCost != null && f!.estimatedCost > 0) ? f.estimatedCost.toString() : '');
     selectedScenarioController = TextEditingController(text: f?.selectedScenario ?? '');
     pickupAddressController = TextEditingController(text: f?.pickupAddress ?? '');
     polController = TextEditingController(text: f?.portOfLoading ?? '');
@@ -120,20 +123,12 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
     swiftController = TextEditingController(text: f?.swiftNo ?? '');
     form46Controller = TextEditingController(text: f?.form46No ?? '');
     notesController = TextEditingController(text: f?.notes ?? '');
-
-    final initialOwner = (f?.owner != null && f!.owner.isNotEmpty && f.owner != f.companyName)
-        ? f.owner
-        : (f?.owner != null && f!.owner.isNotEmpty && f.owner != 'Kamal' ? f.owner : '');
+    final initialOwner = (f?.owner != null && f!.owner.isNotEmpty && f.owner != f.companyName) ? f.owner : (f?.owner != null && f!.owner.isNotEmpty && f.owner != 'Kamal' ? f.owner : '');
     ownerController = TextEditingController(text: initialOwner);
     hsCodeController = TextEditingController(text: f?.hsCode ?? '');
     productCategoryController = TextEditingController(text: f?.productCategory ?? '');
-
-    if (f?.fileOpeningDate != null && f!.fileOpeningDate!.isNotEmpty) {
-      fileOpeningDate = DateTime.tryParse(f.fileOpeningDate!) ?? DateTime.now();
-    }
-    if (f?.cargoReadyDate != null && f!.cargoReadyDate!.isNotEmpty) {
-      cargoReadyDate = DateTime.tryParse(f.cargoReadyDate!) ?? DateTime.now().add(const Duration(days: 7));
-    }
+    if (f?.fileOpeningDate != null && f!.fileOpeningDate!.isNotEmpty) fileOpeningDate = DateTime.tryParse(f.fileOpeningDate!) ?? DateTime.now();
+    if (f?.cargoReadyDate != null && f!.cargoReadyDate!.isNotEmpty) cargoReadyDate = DateTime.tryParse(f.cargoReadyDate!) ?? DateTime.now().add(const Duration(days: 7));
     estimatedCostCurrency = f?.estimatedCostCurrency ?? 'USD';
 
     selectedCompanyId = f?.companyId;
@@ -153,18 +148,70 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
     invoices = List.from(f?.invoicesData ?? []);
     packingLists = List.from(f?.packingListsData ?? []);
     selectedProjectIds = List.from(f?.projectIds ?? []);
+    selectedPoIds = List.from(f?.poIds ?? []);
 
     for (final c in _allControllers) {
       c.addListener(markDirty);
     }
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final poState = ref.read(purchaseOrdersProvider);
+      if (poState.purchaseOrders.isEmpty && !poState.isLoading) {
+        ref.read(purchaseOrdersProvider.notifier).fetchPurchaseOrders();
+      }
+    });
+
     Future.microtask(_autoPopulateStageDocuments);
   }
 
-  void markDirty() {
-    if (!isDirty && mounted) {
-      setState(() => isDirty = true);
+  void syncPoControllersFromSelection(List<PurchaseOrderModel> allPos) {
+    final sel = allPos.where((p) => p.poId != null && selectedPoIds.contains(p.poId)).toList();
+    if (sel.isNotEmpty) {
+      poNoController.text = sel.map((p) => p.poNumber).join(', ');
+      final pis = sel.map((p) => p.proformaInvoiceNumber).where((pi) => pi != null && pi.isNotEmpty).cast<String>();
+      piNoController.text = pis.join(', ');
+    } else if (selectedPoIds.isEmpty) {
+      poNoController.clear();
+      piNoController.clear();
     }
+  }
+
+  void _revalidatePoSelection(List<PurchaseOrderModel> allPos, bool Function(PurchaseOrderModel) matches, String reason) {
+    poValidationError = null;
+    if (selectedPoIds.isEmpty) return;
+    final valid = selectedPoIds.where((id) {
+      final po = allPos.where((p) => p.poId == id).firstOrNull;
+      return po == null || matches(po);
+    }).toList();
+    if (valid.length < selectedPoIds.length) {
+      final removed = selectedPoIds.length - valid.length;
+      selectedPoIds = valid;
+      syncPoControllersFromSelection(allPos);
+      poClearWarning = 'تم إلغاء تحديد $removed أمر شراء غير متوافق مع $reason.';
+    } else {
+      poClearWarning = null;
+    }
+  }
+
+  void onCompanyChanged(int? newId, List<PurchaseOrderModel> allPos) {
+    selectedCompanyId = newId;
+    selectedProjectIds.clear();
+    if (newId != null) _revalidatePoSelection(allPos, (p) => p.companyId == newId, 'الشركة المستوردة');
+    markDirty();
+  }
+
+  void onSupplierChanged(int? newId, List<PurchaseOrderModel> allPos) {
+    selectedSupplierId = newId;
+    if (newId != null) _revalidatePoSelection(allPos, (p) => p.supplierId == newId, 'المورد الجديد');
+    markDirty();
+  }
+
+  void markDirty() {
+    if (!isDirty && mounted) setState(() => isDirty = true);
+  }
+
+  void update(VoidCallback fn) {
+    if (mounted) setState(fn);
   }
 
   void _autoPopulateStageDocuments() {
@@ -176,13 +223,11 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
       final match = docs.where((d) => d.importFileId == fileId && d.docType.toLowerCase().contains('form 4') && d.docReferenceNumber.isNotEmpty).firstOrNull;
       if (match != null && mounted) setState(() => form4Controller.text = match.docReferenceNumber);
     }
-
     if (swiftController.text.trim().isEmpty) {
       final reqs = ref.read(paymentRequestsProvider).valueOrNull ?? [];
       final match = reqs.where((r) => r.importFileId == fileId && r.swiftReferenceNo != null && r.swiftReferenceNo!.isNotEmpty).firstOrNull;
       if (match != null && mounted) setState(() => swiftController.text = match.swiftReferenceNo!);
     }
-
     if (form46Controller.text.trim().isEmpty) {
       final ccs = ref.read(customsConsultationsProvider).valueOrNull ?? [];
       final match = ccs.where((c) => c.importFileId == fileId && c.consultationCode.isNotEmpty).firstOrNull;
@@ -219,11 +264,7 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
     }
   }
 
-  List<String> get currentHsCodes => hsCodeController.text
-      .split(',')
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .toList();
+  List<String> get currentHsCodes => hsCodeController.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
 
   void removeHsCode(String code) {
     final list = currentHsCodes..remove(code);
@@ -245,17 +286,12 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
 
   void resetForm() {
     setState(() {
-      selectedCompanyId = null;
-      companyName = '';
-      selectedSupplierId = null;
-      supplierName = '';
-      selectedBrokerId = null;
-      brokerName = '';
-      customFileIdController.clear();
-      poNoController.clear();
-      piNoController.clear();
-      notesController.clear();
-      selectedProjectIds.clear();
+      selectedCompanyId = null; companyName = '';
+      selectedSupplierId = null; supplierName = '';
+      selectedBrokerId = null; brokerName = '';
+      selectedPoIds.clear(); poValidationError = null; poClearWarning = null;
+      customFileIdController.clear(); poNoController.clear(); piNoController.clear();
+      notesController.clear(); selectedProjectIds.clear();
     });
     markDirty();
   }
@@ -265,6 +301,7 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
     ref.read(importCompaniesProvider.notifier).fetchCompanies();
     ref.read(suppliersProvider.notifier).fetchSuppliers();
     ref.read(partnersProvider.notifier).fetchPartners();
+    ref.read(purchaseOrdersProvider.notifier).fetchPurchaseOrders();
   }
 
   Future<void> submit() async {
@@ -316,18 +353,9 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
                       unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
                       indicatorWeight: 3,
                       tabs: [
-                        Tab(
-                          icon: const Icon(Icons.info_outline, size: 18),
-                          text: isArabic ? 'المعلومات العامة' : 'General Information',
-                        ),
-                        Tab(
-                          icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                          text: isArabic ? 'الشحن واللوجستيات' : 'Shipping & Logistics',
-                        ),
-                        Tab(
-                          icon: const Icon(Icons.gavel_outlined, size: 18),
-                          text: isArabic ? 'الجمارك والامتثال' : 'Customs & Compliance',
-                        ),
+                        Tab(icon: const Icon(Icons.info_outline, size: 18), text: isArabic ? 'المعلومات العامة' : 'General Information'),
+                        Tab(icon: const Icon(Icons.local_shipping_outlined, size: 18), text: isArabic ? 'الشحن واللوجستيات' : 'Shipping & Logistics'),
+                        Tab(icon: const Icon(Icons.gavel_outlined, size: 18), text: isArabic ? 'الجمارك والامتثال' : 'Customs & Compliance'),
                       ],
                     ),
                   ),

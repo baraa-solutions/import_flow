@@ -114,6 +114,39 @@ class InspectionReviewFindingsTable extends StatelessWidget {
               onSaveReview: onSaveReview,
             ),
             const Divider(height: 20),
+            if (comparisonResult!['originating_request'] != null) ...[
+              Builder(
+                builder: (context) {
+                  final orig = comparisonResult!['originating_request'] as Map<String, dynamic>;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.cobalt.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTheme.cobalt.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.link, color: AppTheme.cobalt, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          'طلب فحص ما قبل الشحن المرتبط: ${orig['request_code'] ?? '—'}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt),
+                        ),
+                        const SizedBox(width: 16),
+                        Text('الجهة المطلوبة: ${orig['requested_agency'] ?? '—'}'),
+                        const SizedBox(width: 16),
+                        Text('الحالة: ${orig['status'] ?? '—'}'),
+                        const Spacer(),
+                        if (orig['scheduled_inspection_date'] != null)
+                          Text('تاريخ الفحص: ${orig['scheduled_inspection_date']}'),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: DataTable(

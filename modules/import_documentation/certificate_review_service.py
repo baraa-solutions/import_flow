@@ -493,16 +493,32 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
 
     draft_fields = request.draft_fields or {}
 
+    # Originating Inspection Request (Step 7 Linkage)
+    from modules.inspection_requests.model import InspectionRequest
+    insp_req = (
+        db.query(InspectionRequest)
+        .filter(
+            InspectionRequest.import_file_id == request.import_file_id,
+            InspectionRequest.is_active == True,
+            InspectionRequest.status != "Cancelled",
+        )
+        .order_by(InspectionRequest.request_id.desc())
+        .first()
+    )
+
+    expected_agency = (insp_req.inspection_body_name if insp_req else None) or request.inspection_agency
+    expected_standard = (insp_req.standard_specification if insp_req and insp_req.standard_specification else None) or "Egyptian Standard ES / EN 13501-1:2018"
+
     sys_snapshot = {
         "importer_name": company.importer_name if company else imp_file.company_name,
         "exporter_name": supplier.company_name if supplier else imp_file.supplier_name,
         "acid_number": acid_val,
         "country_of_origin": country_val,
-        "inspection_agency": request.inspection_agency,
+        "inspection_agency": expected_agency,
         "inspection_type": request.inspection_type,
         "regulatory_authority": "General Organization for Export and Import Control (GOEIC)",
         "invoice_number": getattr(imp_file, 'pi_number', None) or (draft_fields.get("invoice_number") if draft_fields else None) or (acid_session.proforma_invoice_no if acid_session else None) or None,
-        "standard_specification": "Egyptian Standard ES / EN 13501-1:2018",
+        "standard_specification": expected_standard,
     }
 
     matrix = []
@@ -604,6 +620,33 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
             **coded_text("details", "DOC_INSPECTION_MATCH_RATE", match_pct=round(ratio * 100, 1)),
         })
 
+    # Certificate Expiry Check relative to planned loading/sailing date
+    cert_expiry_str = draft_fields.get("expiry_date")
+    if cert_expiry_str:
+        try:
+            exp_date = date.fromisoformat(str(cert_expiry_str)[:10])
+            sailing_val = getattr(imp_file, 'expected_sailing_date', None) or getattr(imp_file, 'sailing_date', None)
+            if isinstance(sailing_val, str):
+                try:
+                    sailing_val = date.fromisoformat(sailing_val[:10])
+                except Exception:
+                    sailing_val = None
+            ref_date = sailing_val or date.today()
+            if exp_date < ref_date:
+                has_discrepancies = True
+                has_critical = True
+                matrix.append({
+                    "field_key": "expiry_date",
+                    "field_label_ar": "صلاحية شهادة الفحص وتاريخ الإبحار (Certificate Validity vs Sailing)",
+                    "system_value": f"تاريخ الشحن المرجعي: {ref_date}",
+                    "draft_value": f"تاريخ انتهاء الشهادة: {exp_date}",
+                    "match_status": "MISMATCH_CRITICAL",
+                    "severity": "BLOCKING",
+                    "details": f"شهادة الفحص منتهية الصلاحية ({exp_date}) قبل أو أثناء موعد الإبحار/الشحن ({ref_date}).",
+                })
+        except Exception:
+            pass
+
     status_calc = "Verified" if not has_discrepancies else ("Discrepancy_Accepted" if not has_critical else "Correction Requested")
 
     return {
@@ -637,6 +680,30 @@ def create_inspection_review_service(
     _require_active_po(db, schema.po_id)
     actor = _actor(user, schema.reviewed_by)
 
+    # Auto-link to Pre-Shipment Inspection Request (Step 7 Linkage)
+    if not schema.inspection_request_id:
+        from modules.inspection_requests.model import InspectionRequest
+        insp_req = (
+            db.query(InspectionRequest)
+            .filter(
+                InspectionRequest.import_file_id == schema.import_file_id,
+                InspectionRequest.is_active == True,
+                InspectionRequest.status != "Cancelled",
+            )
+            .order_by(InspectionRequest.request_id.desc())
+            .first()
+        )
+        if insp_req:
+            schema.inspection_request_id = insp_req.request_id
+            if schema.inspection_agency in ("SGS", "", "COTECNA") and insp_req.inspection_body_name:
+                schema.inspection_agency = insp_req.inspection_body_name
+            if (not schema.certificate_number or schema.certificate_number == "DRAFT-INSP") and insp_req.certificate_number:
+                schema.certificate_number = insp_req.certificate_number
+            if insp_req.certificate_issue_date:
+                schema.issue_date = insp_req.certificate_issue_date
+            if insp_req.certificate_expiry_date:
+                schema.expiry_date = insp_req.certificate_expiry_date
+
     # Review #13: inspection saves are always certified, so the comparison always runs on the server.
     comp = compare_inspection_cert_service(db, InspectionComparisonRequest(
         import_file_id=schema.import_file_id,
@@ -663,6 +730,18 @@ def create_inspection_review_service(
         saved = repo.update_inspection_review(db, existing.inspection_review_id, update_schema, user=actor)
     else:
         saved = repo.create_inspection_review(db, schema, user=actor)
+
+    # Two-way sync: update InspectionRequest with certificate details
+    if saved.inspection_request_id:
+        from modules.inspection_requests.service import sync_certificate_from_review_session_service
+        sync_certificate_from_review_session_service(
+            db,
+            request_id=saved.inspection_request_id,
+            certificate_number=saved.certificate_number,
+            issue_date=saved.issue_date,
+            expiry_date=saved.expiry_date,
+            user=actor,
+        )
 
     # Advance Central Lifecycle (STEP_08_COC -> STEP_09)
     if saved.status in _INSPECTION_APPROVED_STATUSES:
@@ -710,6 +789,18 @@ def update_inspection_review_service(
     clean.reviewed_by = _actor(user)
     clean.reviewed_at = datetime.now(timezone.utc)
     saved = repo.update_inspection_review(db, review_id, clean, user=_actor(user))
+
+    # Two-way sync: update InspectionRequest with certificate details
+    if saved.inspection_request_id:
+        from modules.inspection_requests.service import sync_certificate_from_review_session_service
+        sync_certificate_from_review_session_service(
+            db,
+            request_id=saved.inspection_request_id,
+            certificate_number=saved.certificate_number,
+            issue_date=saved.issue_date,
+            expiry_date=saved.expiry_date,
+            user=_actor(user),
+        )
 
     # Advance Central Lifecycle (STEP_08_COC -> STEP_09)
     if saved.status in _INSPECTION_APPROVED_STATUSES:

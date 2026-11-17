@@ -28,6 +28,18 @@ TEMPLATE_METADATA = [
         "title_en": "Customs Broker Formal Mandate & Undertaking",
         "description_ar": "تفويض رسمي موجه لمصلحة الجمارك بالسماح للمخلص بالسير في إجراءات الكشف والمعاينة والإفراج.",
     },
+    {
+        "template_type": "supplier_final_originals_request",
+        "title_ar": "طلب إرسال أصول المستندات النهائية والرفع على منظومة كارجو إكس",
+        "title_en": "Request for Final Original Documents and CargoX Upload",
+        "description_ar": "مخاطبة المورد الأجنبي رسمياً لإرسال المستندات الأصلية المعتمدة ورفعها على منظومة CargoX طبقاً لبيانات ACID.",
+    },
+    {
+        "template_type": "inspection_request",
+        "title_ar": "خطاب طلب فحص ومعاينة ما قبل الشحن وإصدار شهادة المطابقة (COC / PSI)",
+        "title_en": "Pre-Shipment Inspection & COC Request Letter",
+        "description_ar": "مخاطبة شركة الفحص والتفتيش المعتمدة لإجراء الفحص الظاهري وسحب العينات وإصدار شهادة المطابقة.",
+    },
 ]
 
 DEMURRAGE_EXTENSION_TEMPLATE = """التاريخ: {current_date}
@@ -172,3 +184,106 @@ CUSTOMS_BROKER_MANDATE_TEMPLATE = """التاريخ: {current_date}
 خاتم الشركة:
 (مصدق عليه من الغرفة التجارية أو صحة توقيع بنكي)
 """
+
+SUPPLIER_FINAL_ORIGINALS_REQUEST_TEMPLATE = """Date: {current_date}
+
+To: {supplier_name}
+Attention: {supplier_contact_person}
+Email: {supplier_email}
+Country: {supplier_country}
+
+Subject: URGENT: Request for Final Approved Original Shipping Documents & CargoX Upload
+Shipment / File Reference: {import_file_code}
+Purchase Order No.: {po_number}
+Proforma Invoice No.: {pi_number}
+Nafeza ACID Number: {acid_number}
+Port of Discharge: {port_of_discharge}
+
+Dear Valued Partner,
+
+We are pleased to inform you that the draft shipping and commercial documents for the above-referenced shipment have been reviewed and officially APPROVED by our commercial operations team and licensed customs broker in Egypt.
+
+To proceed with final customs clearance and avoid regulatory penalties or container demurrage charges under Egyptian Customs Law No. 207/2020, please execute the following two mandatory actions urgently:
+
+=======================================================
+1. MANDATORY CARGOX BLOCKCHAIN UPLOAD (ACID: {acid_number})
+=======================================================
+Please immediately upload the final electronic documents to the CargoX platform linked to ACID number [{acid_number}].
+Importer CargoX / Trade Entity Details:
+- Importer Legal Name: {company_name}
+- Egyptian Tax ID / VAT: {tax_id}
+- Commercial Registry: {commercial_registry}
+- CargoX Account / Company ID: {importer_cargox_id}
+
+=======================================================
+2. PHYSICAL ORIGINAL DOCUMENTS COURIER DISPATCH
+=======================================================
+Please courier the stamped and signed physical original hard copies of the approved documents to our designated delivery address:
+- Consignee / Delivery Address: {courier_delivery_address}
+- Attention: {courier_contact_person}
+- Contact Phone: {courier_phone}
+- Dispatch Deadline: {dispatch_deadline}
+
+Upon dispatch, please promptly send us the international courier tracking / AWB number (DHL / FedEx / Aramex).
+
+=======================================================
+LIST OF FINAL APPROVED DOCUMENTS REQUIRED:
+=======================================================
+{approved_documents_list}
+
+=======================================================
+CRITICAL COMPLIANCE NOTICE (DO NOT ALTER APPROVED DRAFTS):
+=======================================================
+Please note that all final original documents must strictly match the approved drafts referenced above. No alterations in prices, weights, quantities, HS codes, or descriptions are permitted. Any deviation will cause immediate customs rejection and severe regulatory holds under Egyptian customs regulations.
+
+{custom_notes_section}
+Thank you for your prompt cooperation and continued partnership.
+
+Sincerely,
+{company_name}
+Import & Supply Chain Operations Department
+Authorized Signatory: ........................................
+Stamp & Signature:
+
+{arabic_bilingual_section}"""
+
+
+INSPECTION_REQUEST_TEMPLATE = """التاريخ: {current_date}
+
+السادة / شركة {recipient_name} المحترمون
+(إدارة الفحص والتفتيش الدولي وإصدار شهادات المطابقة — جمهورية مصر العربية)
+
+تحية طيبة وبعد،،،
+
+الموضوع: طلب رسمي لإجراء فحص ما قبل الشحن وإصدار شهادة المطابقة (COC / PSI)
+رقم التسجيل المسبق للشحنات (ACID): [{acid_number}]
+أمر التوريد رقم: [{po_number}] — الفاتورة المبدئية رقم: [{pi_number}]
+
+بالإشارة إلى الشحنة الاستيرادية الخاصة بشركتنا:
+- الشركة المستوردة: {company_name}
+- السجل التجاري: [{commercial_registry}] — البطاقة الضريبية: [{tax_id}]
+- الرقم الجمركي الموحد: [{importer_customs_id}]
+- المورد الأجنبي / المصدر: {supplier_name}
+- ميناء الوصول بجمهورية مصر العربية: {port_of_discharge}
+
+نرجو من سيادتكم التكرم باتخاذ اللازم نحو إجراء الفحص الفني والمعاينة الظاهرية وسحب العينات اللازمة للبضاعة الجاهزة للشحن وفقاً للبيانات الموضحة أدناه، وإصدار شهادة المطابقة المعتمدة لدى الهيئة العامة للرقابة على الصادرات والواردات المصرية (GOEIC):
+
+1. مشمول البضاعة: {goods_description}
+2. القيمة التقديرية للشحنة: {total_amount} {currency_code}
+3. المواصفة القياسية المعتمدة: {standard_specification}
+4. موقع ومكان الفحص: {inspection_location}
+5. تاريخ الفحص المقترح: {requested_inspection_date}
+
+{custom_notes_section}
+
+يرجى سرعة التنسيق مع ممثل المصنع / المورد لتحديد موعد الزيارة الميدانية وتزويدنا بمسودة الشهادة فور انتهاء أعمال المعاينة تفادياً لأي تأخير في مواعيد الشحن والإبحار.
+
+شاكرين لسيادتكم حسن وسرعة تعاونكم الدائم،،،
+
+عن شركة / {company_name}
+إدارة الاستيراد والتجارة الخارجية: ........................................
+التوقيع: ........................................
+خاتم الشركة:
+"""
+
+

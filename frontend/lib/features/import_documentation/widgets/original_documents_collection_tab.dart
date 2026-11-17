@@ -317,6 +317,9 @@ class _OriginalDocumentsCollectionTabState
                     overrideReasonText: _overrideReasonController.text,
                     onSaveDraft: () => _handleSaveSession(isConfirmComplete: false),
                     onCompleteCollection: () => _handleSaveSession(isConfirmComplete: true),
+                    onRequestLetterUpdated: _selectedImportFile == null
+                        ? null
+                        : () => _loadInitialFile(_selectedImportFile!.importFileId),
                   ),
                 ],
                 const SizedBox(height: 24),

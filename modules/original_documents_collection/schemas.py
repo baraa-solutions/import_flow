@@ -125,6 +125,15 @@ class OriginalDocumentsCollectionResponse(OriginalDocumentsCollectionBase):
     updated_at: datetime
     updated_by: str
 
+    # Supplier final originals request tracking (Step 25 / ODC-08)
+    supplier_request_sent: bool = False
+    supplier_request_sent_date: Optional[str] = None
+    supplier_request_sent_method: Optional[str] = None
+    supplier_responded: bool = False
+    supplier_response_date: Optional[str] = None
+    supplier_response_notes: Optional[str] = None
+    supplier_request_letter_code: Optional[str] = None
+
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -137,3 +146,12 @@ class OriginalDocumentsAutoPopulateResponse(BaseModel):
     default_couriers: List[CourierEntry] = Field(default_factory=list)
     required_documents: List[OriginalDocumentItem] = Field(default_factory=list)
     existing_session: Optional[OriginalDocumentsCollectionResponse] = None
+
+    # Supplier final originals request tracking
+    supplier_request_sent: bool = False
+    supplier_request_sent_date: Optional[str] = None
+    supplier_request_sent_method: Optional[str] = None
+    supplier_responded: bool = False
+    supplier_response_date: Optional[str] = None
+    supplier_response_notes: Optional[str] = None
+    supplier_request_letter_code: Optional[str] = None

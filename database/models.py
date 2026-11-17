@@ -37,6 +37,7 @@ from modules.import_requirements.model import ImportRequirementAssessment
 from modules.incoterms.model import CostItem, Incoterm, IncotermResponsibility
 from modules.inland_transport.model import InlandTransportBooking
 from modules.inspection_appeals.model import InspectionAppeal
+from modules.inspection_requests.model import InspectionRequest
 from modules.lifecycle_board.model import PendingReferenceRecord, ShipmentStageActivity, ShipmentTimelineSnapshot, StepConfig, StepConfigAuditLog
 from modules.logistics_invoices.model import ClearanceAdvancePayment, ClearanceAdvanceSettlement, InsurancePolicy, InvoiceKnockoff, LogisticsInvoiceContainer, LogisticsInvoiceLine, LogisticsPaymentVoucher, LogisticsServiceInvoice
 from modules.master_items.model import ItemPriceHistory, ItemSupplierCatalog, MasterItem

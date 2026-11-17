@@ -11,6 +11,7 @@ import '../providers/docs_customs_approval_provider.dart';
 import '../widgets/customs_document_approval_tab.dart';
 import '../widgets/formal_letter_generator_dialog.dart';
 import '../widgets/search_and_clone_customs_approval_dialog.dart';
+import '../widgets/supplier_request_letter_dialog.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../widgets/idoc_ui.dart';
 
@@ -83,6 +84,14 @@ class _DocsCustomsApprovalScreenState extends ConsumerState<DocsCustomsApprovalS
   Widget build(BuildContext context) {
     final l = context.l10n;
     final density = ref.watch(displayDensityProvider);
+    final approvals = ref.watch(docsCustomsApprovalProvider).valueOrNull ?? [];
+    final sessions = ref.watch(docsCustomsApprovalSessionsProvider).valueOrNull ?? [];
+    final matchingSession = _selectedImportFileId != null
+        ? sessions.where((s) => s.importFileId == _selectedImportFileId).firstOrNull
+        : null;
+    final isApprovalComplete = _selectedImportFileId != null &&
+        ((matchingSession != null && matchingSession.overallStatus == 'APPROVED' && !matchingSession.isDraft) ||
+            (approvals.isNotEmpty && approvals.every((a) => a.overallStatus == 'APPROVED' || a.overallStatus == 'CERTIFIED')));
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
@@ -105,6 +114,25 @@ class _DocsCustomsApprovalScreenState extends ConsumerState<DocsCustomsApprovalS
               tooltip: l.searchAndCloneCustomsApprovalBtn,
               onPressed: _openSearchAndCloneDialog,
             ),
+            Tooltip(
+              message: isApprovalComplete
+                  ? 'طلب أصول المستندات والرفع على CargoX من المورد'
+                  : 'متاح فقط بعد اعتماد المستندات الجمركية بالكامل',
+              child: IdocUi.fit(AppButton(
+                key: const Key('generateSupplierRequestLetterBtn'),
+                label: 'طلب الأصول من المورد',
+                icon: Icons.mark_email_read_outlined,
+                variant: isApprovalComplete ? AppButtonVariant.primary : AppButtonVariant.secondary,
+                onPressed: isApprovalComplete
+                    ? () => SupplierRequestLetterDialog.show(
+                          context,
+                          importFileId: _selectedImportFileId!,
+                          onStatusUpdated: _refreshData,
+                        )
+                    : null,
+              )),
+            ),
+            const SizedBox(width: 8),
             IdocUi.fit(AppButton(
               label: l.formalLetterDialogTitle,
               icon: Icons.description,

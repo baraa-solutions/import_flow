@@ -821,6 +821,7 @@ class COODraftTemplateResponse(BaseModel):
 class InspectionCertificateReviewBase(BaseModel):
     import_file_id: int
     po_id: Optional[int] = None
+    inspection_request_id: Optional[int] = None
     inspection_type: str = "COC (Certificate of Conformity)"
     inspection_agency: str = "SGS"
     certificate_number: str = "DRAFT-INSP"
@@ -845,6 +846,7 @@ class InspectionCertificateReviewCreate(InspectionCertificateReviewBase):
 
 
 class InspectionCertificateReviewUpdate(BaseModel):
+    inspection_request_id: Optional[int] = None
     inspection_type: Optional[str] = None
     inspection_agency: Optional[str] = None
     certificate_number: Optional[str] = None
@@ -866,6 +868,12 @@ class InspectionCertificateReviewUpdate(BaseModel):
 class InspectionCertificateReviewResponse(InspectionCertificateReviewBase):
     inspection_review_id: int
     inspection_review_code: str
+    originating_request_code: Optional[str] = None
+    originating_request_status: Optional[str] = None
+    originating_request_agency: Optional[str] = None
+    requested_inspection_date: Optional[date] = None
+    agency_mismatch: bool = False
+    is_certificate_expired: bool = False
     import_file_code: Optional[str] = None
     company_name: Optional[str] = None
     supplier_name: Optional[str] = None

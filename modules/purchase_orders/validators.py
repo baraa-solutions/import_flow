@@ -84,6 +84,17 @@ class PurchaseOrderValidator:
         for field, value in values.items():
             model, label = FOREIGN_KEYS[field]
             require_active(self.db, model, value, label)
+        if import_file_id:
+            imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
+            if imp_file:
+                if imp_file.company_id and imp_file.company_id != company_id:
+                    raise _bad_request(
+                        f"شركة أمر الشراء (معرف: {company_id}) لا تطابق شركة ملف الاستيراد المرتبط (معرف: {imp_file.company_id})."
+                    )
+                if imp_file.supplier_id and imp_file.supplier_id != supplier_id:
+                    raise _bad_request(
+                        f"مورد أمر الشراء (معرف: {supplier_id}) لا يطابق مورد ملف الاستيراد المرتبط (معرف: {imp_file.supplier_id})."
+                    )
 
     def validate_changed_foreign_keys(self, po: PurchaseOrder, changes: Dict[str, Any]) -> None:
         """Update: only references the payload changes are checked, so an old PO whose supplier was later
@@ -91,6 +102,21 @@ class PurchaseOrderValidator:
         for field, (model, label) in FOREIGN_KEYS.items():
             if field in changes and changes[field] is not None and changes[field] != getattr(po, field):
                 require_active(self.db, model, changes[field], label)
+
+        target_file_id = changes.get("import_file_id", po.import_file_id)
+        target_company_id = changes.get("company_id", po.company_id)
+        target_supplier_id = changes.get("supplier_id", po.supplier_id)
+        if target_file_id and ("import_file_id" in changes or "company_id" in changes or "supplier_id" in changes):
+            imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == target_file_id).first()
+            if imp_file:
+                if imp_file.company_id and imp_file.company_id != target_company_id:
+                    raise _bad_request(
+                        f"شركة أمر الشراء (معرف: {target_company_id}) لا تطابق شركة ملف الاستيراد المرتبط (معرف: {imp_file.company_id})."
+                    )
+                if imp_file.supplier_id and imp_file.supplier_id != target_supplier_id:
+                    raise _bad_request(
+                        f"مورد أمر الشراء (معرف: {target_supplier_id}) لا يطابق مورد ملف الاستيراد المرتبط (معرف: {imp_file.supplier_id})."
+                    )
 
     def reject_cleared_required_fields(self, changes: Dict[str, Any]) -> None:
         for field, label in REQUIRED_UPDATE_FIELDS.items():

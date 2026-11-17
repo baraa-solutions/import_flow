@@ -209,7 +209,42 @@ class OriginalDocumentsCollectionService:
 
         existing_response = None
         if existing_session:
-            existing_response = OriginalDocumentsCollectionResponse.model_validate(existing_session)
+            existing_response = OriginalDocumentsCollectionService._enrich_session_response(db, existing_session)
+
+        # Enrich supplier final originals request tracking info
+        from modules.formal_letters.model import FormalLetterRecord
+        letter = (
+            db.query(FormalLetterRecord)
+            .filter(
+                FormalLetterRecord.import_file_id == import_file_id,
+                FormalLetterRecord.template_type == "supplier_final_originals_request",
+                FormalLetterRecord.is_active == True,
+            )
+            .order_by(FormalLetterRecord.letter_id.desc())
+            .first()
+        )
+        supplier_req_sent = False
+        supplier_req_date = None
+        supplier_req_method = None
+        supplier_resp = False
+        supplier_resp_date = None
+        supplier_resp_notes = None
+        supplier_letter_code = None
+        if letter:
+            supplier_letter_code = letter.letter_code
+            if letter.notes:
+                try:
+                    import json
+                    meta = json.loads(letter.notes)
+                    if isinstance(meta, dict):
+                        supplier_req_sent = bool(meta.get("request_sent", False))
+                        supplier_req_date = meta.get("sent_date")
+                        supplier_req_method = meta.get("sent_method")
+                        supplier_resp = bool(meta.get("supplier_responded", False))
+                        supplier_resp_date = meta.get("response_date")
+                        supplier_resp_notes = meta.get("response_notes")
+                except Exception:
+                    pass
 
         return OriginalDocumentsAutoPopulateResponse(
             import_file_id=import_file.import_file_id,
@@ -220,7 +255,47 @@ class OriginalDocumentsCollectionService:
             default_couriers=default_couriers,
             required_documents=required_docs,
             existing_session=existing_response,
+            supplier_request_sent=supplier_req_sent,
+            supplier_request_sent_date=supplier_req_date,
+            supplier_request_sent_method=supplier_req_method,
+            supplier_responded=supplier_resp,
+            supplier_response_date=supplier_resp_date,
+            supplier_response_notes=supplier_resp_notes,
+            supplier_request_letter_code=supplier_letter_code,
         )
+
+    @staticmethod
+    def _enrich_session_response(
+        db: Session, session_model: OriginalDocumentsCollectionSession
+    ) -> OriginalDocumentsCollectionResponse:
+        res = OriginalDocumentsCollectionResponse.model_validate(session_model)
+        from modules.formal_letters.model import FormalLetterRecord
+        letter = (
+            db.query(FormalLetterRecord)
+            .filter(
+                FormalLetterRecord.import_file_id == session_model.import_file_id,
+                FormalLetterRecord.template_type == "supplier_final_originals_request",
+                FormalLetterRecord.is_active == True,
+            )
+            .order_by(FormalLetterRecord.letter_id.desc())
+            .first()
+        )
+        if letter:
+            res.supplier_request_letter_code = letter.letter_code
+            if letter.notes:
+                try:
+                    import json
+                    meta = json.loads(letter.notes)
+                    if isinstance(meta, dict):
+                        res.supplier_request_sent = bool(meta.get("request_sent", False))
+                        res.supplier_request_sent_date = meta.get("sent_date")
+                        res.supplier_request_sent_method = meta.get("sent_method")
+                        res.supplier_responded = bool(meta.get("supplier_responded", False))
+                        res.supplier_response_date = meta.get("response_date")
+                        res.supplier_response_notes = meta.get("response_notes")
+                except Exception:
+                    pass
+        return res
 
     @staticmethod
     def save_or_upsert_collection_session(
@@ -298,7 +373,7 @@ class OriginalDocumentsCollectionService:
             db, saved, updated_by=username, previous_status=previous_status
         )
         db.refresh(saved)
-        return OriginalDocumentsCollectionResponse.model_validate(saved)
+        return OriginalDocumentsCollectionService._enrich_session_response(db, saved)
 
     save_or_update_session = save_or_upsert_collection_session
 
@@ -460,7 +535,7 @@ class OriginalDocumentsCollectionService:
             from modules.common.validators import not_found
 
             raise not_found(SESSION_LABEL_AR, collection_id)
-        return OriginalDocumentsCollectionResponse.model_validate(session)
+        return OriginalDocumentsCollectionService._enrich_session_response(db, session)
 
     @staticmethod
     def get_session_by_file(db: Session, import_file_id: int) -> OriginalDocumentsCollectionResponse:
@@ -476,7 +551,7 @@ class OriginalDocumentsCollectionService:
                     "import_file_id": import_file_id,
                 },
             )
-        return OriginalDocumentsCollectionResponse.model_validate(session)
+        return OriginalDocumentsCollectionService._enrich_session_response(db, session)
 
     @staticmethod
     def list_sessions(
@@ -495,7 +570,7 @@ class OriginalDocumentsCollectionService:
             limit=limit,
             offset=offset,
         )
-        return [OriginalDocumentsCollectionResponse.model_validate(s) for s in sessions]
+        return [OriginalDocumentsCollectionService._enrich_session_response(db, s) for s in sessions]
 
     @staticmethod
     def export_filename(db: Session, import_file_id: int) -> str:
@@ -791,7 +866,7 @@ class OriginalDocumentsCollectionService:
             db, saved, updated_by=username, previous_status=previous_status
         )
         db.refresh(saved)
-        return OriginalDocumentsCollectionResponse.model_validate(saved)
+        return OriginalDocumentsCollectionService._enrich_session_response(db, saved)
 
     @staticmethod
     def get_courier_alerts(db: Session) -> CourierAlertsResponse:

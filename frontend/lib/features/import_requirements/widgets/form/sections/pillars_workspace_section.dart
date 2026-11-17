@@ -7,6 +7,7 @@ import 'import_requirements_pillars_state.dart';
 class PillarsWorkspaceSection extends StatelessWidget {
   final int activePillarIndex;
   final ValueChanged<int> onPillarTabSelected;
+  final int? importFileId;
   final ImportRequirementsPillarsState state;
   final ImportRequirementsControllers controllers;
   final VoidCallback onStateUpdated;
@@ -17,6 +18,7 @@ class PillarsWorkspaceSection extends StatelessWidget {
     super.key,
     required this.activePillarIndex,
     required this.onPillarTabSelected,
+    this.importFileId,
     required this.state,
     required this.controllers,
     required this.onStateUpdated,
@@ -72,6 +74,7 @@ class PillarsWorkspaceSection extends StatelessWidget {
         },
       ),
       pillar3Child: Pillar3InspectionWidget(
+        importFileId: importFileId,
         inspectionRequired: state.inspectionRequired,
         inspectionBody: state.inspectionBody,
         inspectionStatus: state.inspectionStatus,

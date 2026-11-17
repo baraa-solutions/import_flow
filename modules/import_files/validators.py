@@ -2,7 +2,7 @@
 Validators for Import Files Master & Tracking Module
 """
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -203,4 +203,222 @@ def validate_payment_pathway_gate(
         missing_milestones=list(missing),
         blocked_gates=[{"gate": g, "missing_milestones": list(m)} for g, m in blocked],
     )
+
+
+def check_po_fully_allocated_to_other_file(
+    db: Session, po: Any, current_file_id: Optional[int] = None
+) -> Tuple[bool, Optional[str], Optional[str]]:
+    """Checks whether a PO is already fully allocated to another import file."""
+    from modules.purchase_orders.model import POShipmentAllocation
+    from modules.import_files.model import ImportFile
+
+    allocations = (
+        db.query(POShipmentAllocation)
+        .filter(POShipmentAllocation.po_id == po.po_id)
+        .all()
+    )
+    if allocations:
+        ordered_qty = sum(float(it.quantity or 0.0) for it in (po.line_items or []))
+        other_allocs = [
+            a for a in allocations
+            if a.import_file_id is not None and a.import_file_id != current_file_id
+        ]
+        other_qty = sum(float(a.shipped_quantity or a.allocated_quantity or 0.0) for a in other_allocs)
+        other_fob = sum(float(a.shipped_amount_fob or a.allocated_fob_amount or 0.0) for a in other_allocs)
+
+        if ordered_qty > 0:
+            if other_qty >= ordered_qty - 1e-9:
+                return (
+                    True,
+                    f"أمر الشراء '{po.po_number}' مخصص بالكامل لشحنات أخرى (الكمية المخصصة: {other_qty:g} من أصل {ordered_qty:g}).",
+                    f"Purchase order '{po.po_number}' is already fully allocated to other shipments ({other_qty:g} of {ordered_qty:g}).",
+                )
+        elif float(po.total_amount_fob or 0.0) > 0:
+            total_fob = float(po.total_amount_fob)
+            if other_fob >= total_fob - 1e-9:
+                return (
+                    True,
+                    f"أمر الشراء '{po.po_number}' مخصص بالكامل لشحنات أخرى (القيمة المخصصة: {other_fob:g} من أصل {total_fob:g}).",
+                    f"Purchase order '{po.po_number}' is already fully allocated to other shipments (value {other_fob:g} of {total_fob:g}).",
+                )
+
+        if po.fulfillment_status == "FULLY_SHIPPED":
+            has_current = any(a.import_file_id == current_file_id for a in allocations) if current_file_id else False
+            if not has_current:
+                return (
+                    True,
+                    f"أمر الشراء '{po.po_number}' مكتمل الشحن لشحنات أخرى سابقة.",
+                    f"Purchase order '{po.po_number}' is marked as FULLY_SHIPPED to other shipments.",
+                )
+
+        return False, None, None
+
+    # No allocations recorded: check direct po.import_file_id
+    if po.import_file_id and po.import_file_id != current_file_id:
+        other_file = (
+            db.query(ImportFile)
+            .filter(ImportFile.import_file_id == po.import_file_id, ImportFile.is_active == True)
+            .first()
+        )
+        if other_file:
+            ref = other_file.custom_file_number or other_file.import_file_code
+            return (
+                True,
+                f"أمر الشراء '{po.po_number}' مرتبط بالكامل بملف الشحنة '{ref}' (معرف: {other_file.import_file_id}).",
+                f"Purchase order '{po.po_number}' is already linked to import file '{ref}' (ID: {other_file.import_file_id}).",
+            )
+
+    if po.fulfillment_status == "FULLY_SHIPPED":
+        return (
+            True,
+            f"أمر الشراء '{po.po_number}' في حالة مكتمل الشحن (FULLY_SHIPPED).",
+            f"Purchase order '{po.po_number}' is in FULLY_SHIPPED status.",
+        )
+
+    return False, None, None
+
+
+def validate_pos_exporter_importer_consistency(
+    db: Session,
+    po_ids: Optional[List[int]],
+    company_id: Optional[int] = None,
+    supplier_id: Optional[int] = None,
+    current_file_id: Optional[int] = None,
+) -> Tuple[Optional[int], Optional[int], List[Any]]:
+    """
+    Validates that every PO in po_ids belongs to the same importing company (importer)
+    and foreign supplier (exporter) as the import file header.
+
+    Rules:
+    1. po_ids can be empty or None -> Valid (no link).
+    2. No duplicate PO IDs allowed in po_ids.
+    3. Every PO ID must exist in purchase_orders table.
+    4. If company_id is None, it is inherited from the first valid PO.
+    5. If supplier_id is None, it is inherited from the first valid PO.
+    6. All POs must match the effective company_id and supplier_id.
+    7. No PO can be already fully allocated to another import file.
+
+    Returns:
+        (effective_company_id, effective_supplier_id, list_of_pos)
+    Raises:
+        HTTPException(400) with code PO_CONSISTENCY_ERROR and structured error items.
+    """
+    if not po_ids:
+        return company_id, supplier_id, []
+
+    from modules.purchase_orders.model import PurchaseOrder
+
+    errors: List[Dict[str, Any]] = []
+
+    # 1. Check for duplicates in po_ids
+    seen: Set[int] = set()
+    duplicates: List[int] = []
+    for pid in po_ids:
+        if pid in seen:
+            if pid not in duplicates:
+                duplicates.append(pid)
+        seen.add(pid)
+
+    for dup_id in duplicates:
+        errors.append({
+            "po_id": dup_id,
+            "po_number": f"PO-{dup_id}",
+            "reason": "DUPLICATE",
+            "detail_ar": f"معرف أمر الشراء {dup_id} مكرر في قائمة أوامر الشراء المحددة.",
+            "detail_en": f"Purchase order ID {dup_id} is duplicated in the selection.",
+        })
+
+    # 2. Query POs from database
+    unique_ids = list(dict.fromkeys(po_ids))
+    pos = db.query(PurchaseOrder).filter(PurchaseOrder.po_id.in_(unique_ids)).all()
+    pos_by_id = {p.po_id: p for p in pos}
+
+    for pid in unique_ids:
+        if pid not in pos_by_id:
+            errors.append({
+                "po_id": pid,
+                "po_number": None,
+                "reason": "NOT_FOUND",
+                "detail_ar": f"أمر الشراء برقم المعرف {pid} غير موجود في النظام.",
+                "detail_en": f"Purchase order with ID {pid} was not found in the system.",
+            })
+
+    # 3. Determine effective company_id and supplier_id
+    first_existing_po = next((pos_by_id[pid] for pid in po_ids if pid in pos_by_id), None)
+    effective_company_id = company_id
+    effective_supplier_id = supplier_id
+
+    if effective_company_id is None and first_existing_po is not None:
+        effective_company_id = first_existing_po.company_id
+    if effective_supplier_id is None and first_existing_po is not None:
+        effective_supplier_id = first_existing_po.supplier_id
+
+    # 4. Validate each found PO
+    ordered_pos: List[Any] = []
+    for pid in unique_ids:
+        po = pos_by_id.get(pid)
+        if not po:
+            continue
+        ordered_pos.append(po)
+
+        # Check company consistency
+        if effective_company_id is not None and po.company_id != effective_company_id:
+            errors.append({
+                "po_id": po.po_id,
+                "po_number": po.po_number,
+                "reason": "WRONG_COMPANY",
+                "detail_ar": (
+                    f"أمر الشراء '{po.po_number}' (معرف: {po.po_id}) مرتبط بشركة مختلفة "
+                    f"(معرف: {po.company_id}) عن شركة الشحنة (معرف: {effective_company_id})."
+                ),
+                "detail_en": (
+                    f"Purchase order '{po.po_number}' (ID: {po.po_id}) belongs to company ID "
+                    f"{po.company_id}, not shipment company ID {effective_company_id}."
+                ),
+            })
+
+        # Check supplier consistency
+        if effective_supplier_id is not None and po.supplier_id != effective_supplier_id:
+            errors.append({
+                "po_id": po.po_id,
+                "po_number": po.po_number,
+                "reason": "WRONG_SUPPLIER",
+                "detail_ar": (
+                    f"أمر الشراء '{po.po_number}' (معرف: {po.po_id}) يتبع للمورد "
+                    f"(معرف: {po.supplier_id}) ولا يطابق مورد الشحنة (معرف: {effective_supplier_id})."
+                ),
+                "detail_en": (
+                    f"Purchase order '{po.po_number}' (ID: {po.po_id}) belongs to supplier ID "
+                    f"{po.supplier_id}, which does not match shipment supplier ID {effective_supplier_id}."
+                ),
+            })
+
+        # Check allocation status to other import files
+        is_alloc, alloc_msg_ar, alloc_msg_en = check_po_fully_allocated_to_other_file(
+            db, po, current_file_id=current_file_id
+        )
+        if is_alloc:
+            errors.append({
+                "po_id": po.po_id,
+                "po_number": po.po_number,
+                "reason": "FULLY_ALLOCATED",
+                "detail_ar": alloc_msg_ar,
+                "detail_en": alloc_msg_en,
+            })
+
+    if errors:
+        primary_msg_ar = "فشل التحقق من توافق أوامر الشراء المحددة مع ملف الشحنة."
+        primary_msg_en = "Purchase order consistency validation failed for the import file."
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "PO_CONSISTENCY_ERROR",
+                "message": primary_msg_ar,
+                "message_ar": primary_msg_ar,
+                "message_en": primary_msg_en,
+                "errors": errors,
+            },
+        )
+
+    return effective_company_id, effective_supplier_id, ordered_pos
 

@@ -71,7 +71,29 @@ class OriginalDocsHeader extends StatelessWidget {
                 ],
               ),
             ),
-            if (session != null)
+            if (session != null) ...[
+              if (session.supplierRequestSent) ...[
+                Container(
+                  margin: const EdgeInsetsDirectional.only(end: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppTheme.cobalt.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.cobalt),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.mark_email_read_outlined, color: AppTheme.cobalt, size: 16),
+                      const SizedBox(width: 4),
+                      Text(
+                        'طلب الأصول: ${session.supplierRequestSentDate ?? "مرسل"}${session.supplierResponded ? " (تم الرد)" : ""}',
+                        style: const TextStyle(color: AppTheme.cobalt, fontWeight: FontWeight.bold, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               InkWell(
                 onTap: () => CopyHelper.copy(
                   context,
@@ -109,6 +131,7 @@ class OriginalDocsHeader extends StatelessWidget {
                   ),
                 ),
               ),
+            ],
           ],
         ),
       ),

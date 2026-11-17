@@ -326,6 +326,33 @@ def get_payment_pathway_status(
 
 
 @router.get(
+    "/audit-po-consistency",
+    summary="Read-only audit for multi-PO exporter/importer consistency violations",
+)
+def audit_po_consistency(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("import_files.view")),
+):
+    return service.audit_import_files_po_consistency(db)
+
+
+@router.get(
+    "/eligible-purchase-orders",
+    summary="List eligible purchase orders for linking to an import file",
+)
+def list_eligible_purchase_orders(
+    company_id: Optional[int] = None,
+    supplier_id: Optional[int] = None,
+    current_file_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("import_files.view")),
+):
+    return service.get_eligible_purchase_orders_service(
+        db, company_id=company_id, supplier_id=supplier_id, current_file_id=current_file_id
+    )
+
+
+@router.get(
     "/{import_file_id}",
     response_model=ImportFileResponse,
     summary="Get single import file by ID or custom file number",

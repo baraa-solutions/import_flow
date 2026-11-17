@@ -735,6 +735,30 @@ def create_import_file_service(
     # 3. Validate invoice currency consistency (all invoices must share the exact same currency)
     validators.validate_invoices_currency_consistency(payload.invoices_data)
 
+    # 3.5. Validate multi-PO exporter and importer consistency
+    eff_comp_id, eff_supp_id, linked_pos = validators.validate_pos_exporter_importer_consistency(
+        db, payload.po_ids, payload.company_id, payload.supplier_id, current_file_id=None
+    )
+    if eff_comp_id and (not payload.company_id or payload.company_id != eff_comp_id):
+        payload.company_id = eff_comp_id
+        from modules.import_companies.model import ImportCompany
+        comp = db.query(ImportCompany).filter(ImportCompany.company_id == eff_comp_id).first()
+        if comp:
+            payload.company_name = comp.importer_name
+    if eff_supp_id and (not payload.supplier_id or payload.supplier_id != eff_supp_id):
+        payload.supplier_id = eff_supp_id
+        from modules.suppliers.model import Supplier
+        supp = db.query(Supplier).filter(Supplier.supplier_id == eff_supp_id).first()
+        if supp:
+            payload.supplier_name = supp.company_name
+    if linked_pos:
+        if not payload.po_number:
+            payload.po_number = ", ".join(p.po_number for p in linked_pos)
+        if not payload.pi_number:
+            pis = [p.proforma_invoice_number for p in linked_pos if p.proforma_invoice_number]
+            if pis:
+                payload.pi_number = ", ".join(pis)
+
     explicit_custom_num = bool(payload.custom_file_number and payload.custom_file_number.strip())
 
     created_file = None
@@ -891,7 +915,40 @@ def update_import_file_service(
     if payload.invoices_data is not None:
         validators.validate_invoices_currency_consistency(payload.invoices_data)
 
+    # Validate multi-PO exporter and importer consistency
+    target_po_ids = payload.po_ids if payload.po_ids is not None else existing.po_ids
+    target_comp_for_po = payload.company_id if payload.company_id is not None else existing.company_id
+    target_supp_for_po = payload.supplier_id if payload.supplier_id is not None else existing.supplier_id
+
+    eff_comp_id = None
+    eff_supp_id = None
+    linked_pos_upd = []
+    if payload.po_ids is not None or payload.company_id is not None or payload.supplier_id is not None:
+        eff_comp_id, eff_supp_id, linked_pos_upd = validators.validate_pos_exporter_importer_consistency(
+            db, target_po_ids, target_comp_for_po, target_supp_for_po, current_file_id=import_file_id
+        )
+
     update_dict = payload.model_dump(exclude_unset=True)
+
+    if eff_comp_id and not target_comp_for_po:
+        update_dict["company_id"] = eff_comp_id
+        from modules.import_companies.model import ImportCompany
+        comp = db.query(ImportCompany).filter(ImportCompany.company_id == eff_comp_id).first()
+        if comp and not update_dict.get("company_name"):
+            update_dict["company_name"] = comp.importer_name
+    if eff_supp_id and not target_supp_for_po:
+        update_dict["supplier_id"] = eff_supp_id
+        from modules.suppliers.model import Supplier
+        supp = db.query(Supplier).filter(Supplier.supplier_id == eff_supp_id).first()
+        if supp and not update_dict.get("supplier_name"):
+            update_dict["supplier_name"] = supp.company_name
+    if payload.po_ids is not None and linked_pos_upd:
+        if not payload.po_number and not existing.po_number:
+            update_dict["po_number"] = ", ".join(p.po_number for p in linked_pos_upd)
+        if not payload.pi_number and not existing.pi_number:
+            pis = [p.proforma_invoice_number for p in linked_pos_upd if p.proforma_invoice_number]
+            if pis:
+                update_dict["pi_number"] = ", ".join(pis)
 
     # Never overwrite tracking fields or status directly via update
     update_dict.pop("status", None)

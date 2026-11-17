@@ -501,6 +501,40 @@ class InspectionCertificateReviewSession(Base):
     po_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("purchase_orders.po_id"), nullable=True, index=True
     )
+    inspection_request_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("inspection_requests.request_id"), nullable=True
+    )
+    inspection_request = relationship("InspectionRequest", foreign_keys=[inspection_request_id], lazy="select")
+
+    @property
+    def originating_request_code(self) -> Optional[str]:
+        return self.inspection_request.request_code if self.inspection_request else None
+
+    @property
+    def originating_request_status(self) -> Optional[str]:
+        return self.inspection_request.status if self.inspection_request else None
+
+    @property
+    def originating_request_agency(self) -> Optional[str]:
+        return self.inspection_request.inspection_body_name if self.inspection_request else None
+
+    @property
+    def requested_inspection_date(self) -> Optional[date]:
+        return self.inspection_request.requested_inspection_date if self.inspection_request else None
+
+    @property
+    def agency_mismatch(self) -> bool:
+        if self.inspection_request and self.inspection_agency:
+            req_agency = (self.inspection_request.inspection_body_name or "").strip().lower()
+            cert_agency = (self.inspection_agency or "").strip().lower()
+            return req_agency != "" and cert_agency != "" and req_agency not in cert_agency and cert_agency not in req_agency
+        return False
+
+    @property
+    def is_certificate_expired(self) -> bool:
+        if self.expiry_date:
+            return self.expiry_date < date.today()
+        return False
 
     # Inspection Type: 'COA (Certificate of Analysis)', 'COC (Certificate of Conformity)', 'VOC (Verification of Conformity)', 'Pre-shipment Inspection (PSI)', 'Phytosanitary Certificate', 'Radiation Free Certificate'
     inspection_type: Mapped[str] = mapped_column(String(100), default="COC (Certificate of Conformity)", nullable=False)

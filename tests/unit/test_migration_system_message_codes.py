@@ -23,7 +23,7 @@ from utils import db_safety
 PREVIOUS = "c7d8e9f0a1b2"
 
 # The new head revision (stage notes & attachments)
-HEAD = "d5f1a3c7e9b2"
+HEAD = "e8c2a4f6d1b3"
 
 # This migration adds NO columns to existing tables — only creates new tables
 NEW_COLUMNS = {}

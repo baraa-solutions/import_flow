@@ -205,6 +205,13 @@ class OriginalDocumentsCollectionSessionModel {
   final String createdBy;
   final DateTime updatedAt;
   final String updatedBy;
+  final bool supplierRequestSent;
+  final String? supplierRequestSentDate;
+  final String? supplierRequestSentMethod;
+  final bool supplierResponded;
+  final String? supplierResponseDate;
+  final String? supplierResponseNotes;
+  final String? supplierRequestLetterCode;
 
   OriginalDocumentsCollectionSessionModel({
     required this.collectionId,
@@ -229,6 +236,13 @@ class OriginalDocumentsCollectionSessionModel {
     required this.createdBy,
     required this.updatedAt,
     required this.updatedBy,
+    this.supplierRequestSent = false,
+    this.supplierRequestSentDate,
+    this.supplierRequestSentMethod,
+    this.supplierResponded = false,
+    this.supplierResponseDate,
+    this.supplierResponseNotes,
+    this.supplierRequestLetterCode,
   });
 
   factory OriginalDocumentsCollectionSessionModel.fromJson(Map<String, dynamic> json) {
@@ -259,6 +273,13 @@ class OriginalDocumentsCollectionSessionModel {
       createdBy: json['created_by']?.toString() ?? '',
       updatedAt: json['updated_at'] != null ? DateTime.parse(json['updated_at'].toString()) : DateTime.now(),
       updatedBy: json['updated_by']?.toString() ?? '',
+      supplierRequestSent: json['supplier_request_sent'] == true,
+      supplierRequestSentDate: json['supplier_request_sent_date']?.toString(),
+      supplierRequestSentMethod: json['supplier_request_sent_method']?.toString(),
+      supplierResponded: json['supplier_responded'] == true,
+      supplierResponseDate: json['supplier_response_date']?.toString(),
+      supplierResponseNotes: json['supplier_response_notes']?.toString(),
+      supplierRequestLetterCode: json['supplier_request_letter_code']?.toString(),
     );
   }
 
@@ -286,6 +307,13 @@ class OriginalDocumentsCollectionSessionModel {
       'created_by': createdBy,
       'updated_at': updatedAt.toIso8601String(),
       'updated_by': updatedBy,
+      'supplier_request_sent': supplierRequestSent,
+      'supplier_request_sent_date': supplierRequestSentDate,
+      'supplier_request_sent_method': supplierRequestSentMethod,
+      'supplier_responded': supplierResponded,
+      'supplier_response_date': supplierResponseDate,
+      'supplier_response_notes': supplierResponseNotes,
+      'supplier_request_letter_code': supplierRequestLetterCode,
     };
   }
 }
@@ -299,6 +327,13 @@ class OriginalDocumentsAutoPopulateModel {
   final List<CourierEntryModel> defaultCouriers;
   final List<OriginalDocumentItemModel> requiredDocuments;
   final OriginalDocumentsCollectionSessionModel? existingSession;
+  final bool supplierRequestSent;
+  final String? supplierRequestSentDate;
+  final String? supplierRequestSentMethod;
+  final bool supplierResponded;
+  final String? supplierResponseDate;
+  final String? supplierResponseNotes;
+  final String? supplierRequestLetterCode;
 
   OriginalDocumentsAutoPopulateModel({
     required this.importFileId,
@@ -309,6 +344,13 @@ class OriginalDocumentsAutoPopulateModel {
     required this.defaultCouriers,
     required this.requiredDocuments,
     this.existingSession,
+    this.supplierRequestSent = false,
+    this.supplierRequestSentDate,
+    this.supplierRequestSentMethod,
+    this.supplierResponded = false,
+    this.supplierResponseDate,
+    this.supplierResponseNotes,
+    this.supplierRequestLetterCode,
   });
 
   factory OriginalDocumentsAutoPopulateModel.fromJson(Map<String, dynamic> json) {
@@ -327,6 +369,13 @@ class OriginalDocumentsAutoPopulateModel {
       existingSession: json['existing_session'] != null
           ? OriginalDocumentsCollectionSessionModel.fromJson(json['existing_session'] as Map<String, dynamic>)
           : null,
+      supplierRequestSent: json['supplier_request_sent'] == true,
+      supplierRequestSentDate: json['supplier_request_sent_date']?.toString(),
+      supplierRequestSentMethod: json['supplier_request_sent_method']?.toString(),
+      supplierResponded: json['supplier_responded'] == true,
+      supplierResponseDate: json['supplier_response_date']?.toString(),
+      supplierResponseNotes: json['supplier_response_notes']?.toString(),
+      supplierRequestLetterCode: json['supplier_request_letter_code']?.toString(),
     );
   }
 }
