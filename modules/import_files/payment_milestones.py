@@ -83,7 +83,7 @@ def _payment_remitted(evidence: FinancingEvidence, payment_type: str) -> bool:
 
 @dataclass(frozen=True)
 class MilestoneDefinition:
-    code: str
+    milestone_code: str
     pathway: str
     label_en: str
     label_ar: str
@@ -91,12 +91,16 @@ class MilestoneDefinition:
     evidence_ar: str
     is_met: Callable[[FinancingEvidence], bool] = field(compare=False)
 
+    @property
+    def code(self) -> str:
+        return self.milestone_code
+
 
 MILESTONES: Dict[str, MilestoneDefinition] = {
     m.code: m
     for m in (
         MilestoneDefinition(
-            code="ADV_SWIFT_MT103",
+            milestone_code="ADV_SWIFT_MT103",
             pathway=PAYMENT_TERM_ADVANCE,
             label_en="Advance payment remitted (SWIFT MT103)",
             label_ar="تحويل الدفعة المقدمة للمورد (سويفت MT103)",
@@ -105,7 +109,7 @@ MILESTONES: Dict[str, MilestoneDefinition] = {
             is_met=lambda e: _payment_remitted(e, "ADVANCE_PAYMENT"),
         ),
         MilestoneDefinition(
-            code="LC_MT700_ISSUED",
+            milestone_code="LC_MT700_ISSUED",
             pathway=PAYMENT_TERM_LC,
             label_en="Letter of Credit issued (SWIFT MT700)",
             label_ar="إصدار الاعتماد المستندي (سويفت MT700)",
@@ -114,7 +118,7 @@ MILESTONES: Dict[str, MilestoneDefinition] = {
             is_met=lambda e: _instrument(e, PAYMENT_TERM_LC, _INSTRUMENT_ISSUED),
         ),
         MilestoneDefinition(
-            code="LC_SHIPMENT_DEADLINE",
+            milestone_code="LC_SHIPMENT_DEADLINE",
             pathway=PAYMENT_TERM_LC,
             label_en="LC latest shipment date recorded",
             label_ar="تسجيل آخر موعد للشحن في الاعتماد",
@@ -125,7 +129,7 @@ MILESTONES: Dict[str, MilestoneDefinition] = {
             ),
         ),
         MilestoneDefinition(
-            code="LC_DOCS_HONOURED",
+            milestone_code="LC_DOCS_HONOURED",
             pathway=PAYMENT_TERM_LC,
             label_en="LC documents accepted / honoured by the bank",
             label_ar="قبول البنك لمستندات الاعتماد (سداد أو قبول)",
@@ -134,7 +138,7 @@ MILESTONES: Dict[str, MilestoneDefinition] = {
             is_met=lambda e: _instrument(e, PAYMENT_TERM_LC, _INSTRUMENT_HONOURED),
         ),
         MilestoneDefinition(
-            code="CAD_COLLECTION_NOTICE",
+            milestone_code="CAD_COLLECTION_NOTICE",
             pathway=PAYMENT_TERM_CAD,
             label_en="Bank collection notice received (URC 522)",
             label_ar="استلام إشعار التحصيل المستندي من البنك",
@@ -143,7 +147,7 @@ MILESTONES: Dict[str, MilestoneDefinition] = {
             is_met=lambda e: _instrument(e, PAYMENT_TERM_CAD, _INSTRUMENT_ISSUED),
         ),
         MilestoneDefinition(
-            code="CAD_DOCS_RELEASED",
+            milestone_code="CAD_DOCS_RELEASED",
             pathway=PAYMENT_TERM_CAD,
             label_en="Documents released by the bank (D/P paid or D/A accepted)",
             label_ar="الإفراج البنكي عن المستندات (سداد D/P أو قبول كمبيالة D/A)",
@@ -153,7 +157,7 @@ MILESTONES: Dict[str, MilestoneDefinition] = {
             or _payment_remitted(e, "DOCUMENTARY_COLLECTION"),
         ),
         MilestoneDefinition(
-            code="OA_GRN_RECEIVED",
+            milestone_code="OA_GRN_RECEIVED",
             pathway=PAYMENT_TERM_OPEN_ACCOUNT,
             label_en="Goods received in warehouse (GRN)",
             label_ar="الاستلام المخزني الفعلي للبضاعة (إذن إضافة GRN)",
@@ -162,7 +166,7 @@ MILESTONES: Dict[str, MilestoneDefinition] = {
             is_met=lambda e: e.grn_count > 0,
         ),
         MilestoneDefinition(
-            code="OA_SUPPLIER_SETTLED",
+            milestone_code="OA_SUPPLIER_SETTLED",
             pathway=PAYMENT_TERM_OPEN_ACCOUNT,
             label_en="Deferred supplier payment settled",
             label_ar="سداد مستحقات المورد الآجلة",

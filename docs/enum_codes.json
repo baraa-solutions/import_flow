@@ -475,6 +475,21 @@
       "Sadad / E-Finance": "SADAD_EFINANCE"
     }
   },
+  "PAYMENT_TERM": {
+    "codes": {
+      "ADVANCE_PAYMENT": "Cash in Advance / SWIFT",
+      "CAD": "CAD / Cash Against Documents",
+      "LC": "Letter of Credit / LC",
+      "OPEN_ACCOUNT": "Open Account / Deferred Payment"
+    },
+    "legacy": {
+      "Cash Against Documents (تحصيل مستندي)": "CAD",
+      "Cash in Advance (دفعة مقدمة / سويفت)": "ADVANCE_PAYMENT",
+      "Letter of Credit (اعتماد مستندي)": "LC",
+      "Open Account (حساب مفتوح / دفع آجل)": "OPEN_ACCOUNT",
+      "SWIFT": "ADVANCE_PAYMENT"
+    }
+  },
   "PAYMENT_TYPE": {
     "codes": {
       "ADVANCE_PAYMENT": "Advance Payment",
@@ -578,6 +593,7 @@
       "Per Container (لكل حاوية إضافية)": "PER_CONTAINER",
       "Per Container (لكل حاوية)": "PER_CONTAINER",
       "Per Container (لكل نقلة وزن)": "PER_CONTAINER",
+      "Per Day (لكل يوم)": "PER_DAY",
       "Per Inspection (لكل عرض)": "PER_INSPECTION",
       "Per Inspection (لكل كشف)": "PER_INSPECTION",
       "Per Invoice (لكل فاتورة)": "PER_INVOICE",

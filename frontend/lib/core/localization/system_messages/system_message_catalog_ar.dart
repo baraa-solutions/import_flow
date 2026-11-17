@@ -1872,4 +1872,56 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'SETTLEMENT_RESERVED_INVOICE_NO': {
     'note': 'رقم الفاتورة \'{invoice_no}\' يستخدم البادئة المحجوزة لتسويات إعادة الاحتساب، ولا يُنشأ إلا من محرك إعادة الاحتساب.',
   },
+  'FOB_CUSTOMS_DATE_PENDING': {
+    'note': 'لم يتم تسجيل تاريخ الشهادة الجمركية بعد: سيتم احتساب أساس FOB الجمركي فور توفره.',
+  },
+  'FOB_CUSTOMS_RATE_MISSING': {
+    'note': 'لا يوجد سعر صرف جمركي لعملة {currency} في تاريخ {on_date}: تعذر احتساب أساس FOB الجمركي لهذه العملة.',
+  },
+  'FOB_DOUBLE_COUNT_DETECTED': {
+    'note': 'تم احتساب قيمة البضاعة (FOB) أكثر من مرة في تسوية الملف: يجب احتساب FOB مرة واحدة فقط.',
+  },
+  'FOB_DUPLICATE_INVOICE_IGNORED': {
+    'note': 'تم تجاهل الفاتورة التجارية المكررة {invoice_no} في تقييم FOB.',
+  },
+  'FOB_MTM_RATE_MISSING': {
+    'note': 'لا يوجد سعر صرف لعملة {currency} في تاريخ {on_date}: تعذر إعادة تقييم الالتزام المفتوح.',
+  },
+  'FOB_NET_VALUE_INVALID': {
+    'note': 'قيمة FOB الصافية غير صالحة للفاتورة {invoice_no}: لا يمكن أن يكون الخصم أو عمولة التمويل سالباً أو يتجاوز إجمالي الفاتورة.',
+  },
+  'NA_PAYMENT_MILESTONE_PENDING': {
+    'action': 'استكمال المحطات البنكية لمسار {payment_term_enum_payment_term} قبل {gate}: {missing_milestones}',
+  },
+  'PAYMENT_INSTRUMENT_ALREADY_OPEN': {
+    'note': 'يحتوي الملف الاستيرادي {import_file_code} بالفعل على أداة تمويل أساسية نشطة ({instrument_number}). يرجى إلغاؤها قبل فتح أداة جديدة.',
+  },
+  'PAYMENT_MILESTONE_GATE_BLOCKED': {
+    'note': 'لا يمكن لملف الاستيراد {import_file_code} تجاوز البوابة {gate} في مسار الدفع {payment_term} حتى استيفاء محطاته البنكية.',
+  },
+  'PAYMENT_MILESTONE_GATE_HOLD': {
+    'title': 'الشحنة معلقة عند بوابة مسار الدفع: {import_file_code}',
+    'body': 'ملف الاستيراد {import_file_code} ({payment_term_enum_payment_term}) لم ينتقل إلى {gate}: في انتظار المحطات البنكية {missing_milestones}.',
+  },
+  'PAYMENT_PATHWAY_CONFLICT': {
+    'note': 'التمويل من نوع {requested_type} يتعارض مع مسار الدفع للملف الاستيرادي {import_file_code}.',
+  },
+  'PAYMENT_PATHWAY_LOCKED': {
+    'note': 'لا يمكن تغيير مسار الدفع لملف الاستيراد {import_file_code}: توجد أدوات تمويل أو طلبات صرف نشطة على المسار الحالي ({payment_term}). يرجى إلغاؤها أولاً.',
+  },
+  'SUPPLIER_CREDIT_LIMIT_EXCEEDED': {
+    'note': 'تجاوز الحد الائتماني للمورد: الحد {limit_amount} {currency}، المستخدم {utilization_amount}، المطلوب {requested_amount}. يلزم اعتماد استثنائي من مدير النظام مع ذكر السبب.',
+  },
+  'SUPPLIER_CREDIT_LIMIT_INVALID': {
+    'note': 'إعداد غير صالح للحد الائتماني للمورد ({field}).',
+  },
+  'SUPPLIER_CREDIT_OVERRIDE_FORBIDDEN': {
+    'note': 'تجاوز الحد الائتماني للمورد يتطلب موافقة مدير النظام (ADMIN).',
+  },
+  'SUPPLIER_LEDGER_EGP_PAYMENT_NOT_CONVERTED': {
+    'note': 'تعذر تحويل دفعة بالجنيه المصري على الملف {import_file_code} إلى عملة الملف ({reason}).',
+  },
+  'SUPPLIER_LEDGER_FILE_NOT_VALUED': {
+    'note': 'تعذر تقييم ملف الاستيراد {import_file_code} في حساب المورد ({reason}).',
+  },
 };
