@@ -12,7 +12,8 @@ class CargoItem {
   final double length; // cm
   final double width;  // cm
   final double height; // cm
-  final double weight; // kg
+  final double weight; // kg (gross weight)
+  final double netWeight; // kg (net weight)
   final bool rotate;
   final bool isStackable;
   final CargoOrientationPreference orientationPreference;
@@ -25,6 +26,7 @@ class CargoItem {
     required this.width,
     required this.height,
     required this.weight,
+    this.netWeight = 0.0,
     this.rotate = true,
     this.isStackable = true,
     this.orientationPreference = CargoOrientationPreference.smartHybrid,
@@ -78,6 +80,11 @@ class ContainerPackingResult {
   final double totalVolume;
   final bool fits;
   final String? failureReason;
+
+  double get totalNetWeight => placedItems.fold<double>(
+        0.0,
+        (sum, p) => sum + (p.item.netWeight > 0 ? p.item.netWeight : p.item.weight),
+      );
 
   ContainerPackingResult({
     required this.containerCode,
@@ -233,6 +240,7 @@ class CargoLineOutputs {
   final double lossOfHeightPenalty;
   final double airChargeableWt;
   final double grossWeight;
+  final double netWeight;
   final double ldm;
 
   const CargoLineOutputs({
@@ -242,6 +250,7 @@ class CargoLineOutputs {
     required this.lossOfHeightPenalty,
     required this.airChargeableWt,
     required this.grossWeight,
+    this.netWeight = 0.0,
     required this.ldm,
   });
 }
@@ -326,12 +335,14 @@ class ContainerRequirementEngine {
     required double heightM,
     required int quantity,
     required double grossWeightPerUnitKg,
+    double netWeightPerUnitKg = 0.0,
     required bool isStackable,
     required String shipmentMode,
   }) {
     final double physicalCbm = quantity * lengthM * widthM * heightM;
     final double floorAreaM2 = quantity * lengthM * widthM;
     final double grossWeight = quantity * grossWeightPerUnitKg;
+    final double netWeight = quantity * netWeightPerUnitKg;
     final double ldm = calculateLdm(floorAreaM2: floorAreaM2);
 
     final double clearanceHeightM;
@@ -369,6 +380,7 @@ class ContainerRequirementEngine {
       lossOfHeightPenalty: lossOfHeightPenalty,
       airChargeableWt: airChargeableWt,
       grossWeight: grossWeight,
+      netWeight: netWeight,
       ldm: ldm,
     );
   }
@@ -821,6 +833,7 @@ class ContainerRequirementEngine {
       width: i.width,
       height: i.height,
       weight: i.weight,
+      netWeight: i.netWeight,
       rotate: i.rotate,
       isStackable: forceStackable ?? i.isStackable,
       orientationPreference: forceOrientation ?? i.orientationPreference,

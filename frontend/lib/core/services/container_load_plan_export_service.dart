@@ -8,18 +8,19 @@ import 'package:printing/printing.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/container_requirement_engine.dart';
+import 'container_load_plan_pdf_widgets.dart';
 import 'file_save_helper.dart';
 import '../../features/purchase_orders/utils/po_packing_matcher.dart';
 
 /// Centralized service for exporting 3D Container Simulation views (PNG)
 /// and comprehensive Container Loading Plan reports (PDF) across the ERP.
 class ContainerLoadPlanExportService {
-  /// Captures visual render from a GlobalKey bound to RepaintBoundary.
-  static Future<Uint8List?> captureRenderBoundary(GlobalKey repaintKey) async {
+  /// Captures visual render from a GlobalKey bound to RepaintBoundary with high pixel ratio.
+  static Future<Uint8List?> captureRenderBoundary(GlobalKey repaintKey, {double pixelRatio = 3.0}) async {
     try {
       final boundary = repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) return null;
-      final image = await boundary.toImage(pixelRatio: 2.0);
+      final image = await boundary.toImage(pixelRatio: pixelRatio);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       return byteData?.buffer.asUint8List();
     } catch (_) {
@@ -73,6 +74,7 @@ class ContainerLoadPlanExportService {
     required List<ContainerPackingResult> plan,
     required String fleetSummary,
     required double totalPlanWeight,
+    double? totalPlanNetWeight,
     required double totalPlanVolume,
     required int totalPkgs,
     required bool isArabic,
@@ -102,67 +104,8 @@ class ContainerLoadPlanExportService {
           pageFormat: PdfPageFormat.a4.landscape,
           margin: const pw.EdgeInsets.all(20),
           textDirection: isArabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-          header: (pw.Context ctx) {
-            return pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-              children: [
-                pw.Container(
-                  padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: pw.BoxDecoration(
-                    color: PdfColor.fromHex('#1E293B'),
-                    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-                  ),
-                  child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    children: [
-                      pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [
-                          pw.Text(
-                            isArabic
-                                ? 'تقرير ومخطط رص الحاويات وتوزيع الشحنة (Container Loading Plan)'
-                                : 'Container Load Planner & Stacking Plan Report',
-                            style: pw.TextStyle(color: PdfColors.white, fontSize: 13, fontWeight: pw.FontWeight.bold),
-                          ),
-                          pw.SizedBox(height: 2),
-                          pw.Text(
-                            'Sorour Logistics ERP — 3D Container Load Simulation',
-                            style: const pw.TextStyle(color: PdfColors.grey400, fontSize: 8.5),
-                          ),
-                        ],
-                      ),
-                      pw.Text(
-                        displayName,
-                        style: pw.TextStyle(color: PdfColor.fromHex('#38BDF8'), fontSize: 11, fontWeight: pw.FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
-                pw.SizedBox(height: 8),
-              ],
-            );
-          },
-          footer: (pw.Context ctx) {
-            return pw.Container(
-              padding: const pw.EdgeInsets.only(top: 6),
-              decoration: const pw.BoxDecoration(
-                border: pw.Border(top: pw.BorderSide(color: PdfColors.grey300, width: 0.5)),
-              ),
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    '${isArabic ? "تاريخ الإصدار: " : "Generated: "}${DateTime.now().toString().substring(0, 19)}',
-                    style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
-                  ),
-                  pw.Text(
-                    '${isArabic ? "صفحة " : "Page "}${ctx.pageNumber} ${isArabic ? "من " : "of "}${ctx.pagesCount}',
-                    style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
-                  ),
-                ],
-              ),
-            );
-          },
+          header: (pw.Context ctx) => ContainerLoadPlanPdfWidgets.buildHeader(displayName: displayName, isArabic: isArabic),
+          footer: (pw.Context ctx) => ContainerLoadPlanPdfWidgets.buildFooter(ctx, isArabic),
           build: (pw.Context ctx) {
             final content = <pw.Widget>[];
 
@@ -205,8 +148,17 @@ class ContainerLoadPlanExportService {
                     children: [
                       _buildPdfCell(isArabic ? 'إجمالي الحجم (CBM)' : 'Total Volume', isHeader: true),
                       _buildPdfCell('${totalPlanVolume.toStringAsFixed(3)} m³'),
-                      _buildPdfCell(isArabic ? 'إجمالي الوزن القائم' : 'Total Gross Weight', isHeader: true),
-                      _buildPdfCell('${PoPackingMatcher.formatWeight(totalPlanWeight)} kg'),
+                      _buildPdfCell(
+                        (totalPlanNetWeight != null && totalPlanNetWeight > 0)
+                            ? (isArabic ? 'إجمالي الوزن (صافي / قائم)' : 'Total Weight (Net / Gross)')
+                            : (isArabic ? 'إجمالي الوزن القائم' : 'Total Gross Weight'),
+                        isHeader: true,
+                      ),
+                      _buildPdfCell(
+                        (totalPlanNetWeight != null && totalPlanNetWeight > 0)
+                            ? '${PoPackingMatcher.formatWeight(totalPlanNetWeight)} / ${PoPackingMatcher.formatWeight(totalPlanWeight)} kg'
+                            : '${PoPackingMatcher.formatWeight(totalPlanWeight)} kg',
+                      ),
                     ],
                   ),
                 ],
@@ -354,7 +306,9 @@ class ContainerLoadPlanExportService {
                   '$idx',
                   placed.item.description ?? placed.item.itemId,
                   '${placed.length.toStringAsFixed(0)} × ${placed.width.toStringAsFixed(0)} × ${placed.height.toStringAsFixed(0)}',
-                  PoPackingMatcher.formatWeight(placed.item.weight),
+                  placed.item.netWeight > 0
+                      ? 'N:${placed.item.netWeight.toStringAsFixed(0)} / G:${placed.item.weight.toStringAsFixed(0)}'
+                      : PoPackingMatcher.formatWeight(placed.item.weight),
                   'X: ${placed.x.toStringAsFixed(0)} | Y: ${placed.y.toStringAsFixed(0)} | Z: ${placed.z.toStringAsFixed(0)}',
                   placed.item.isStackable ? (isArabic ? 'رص عمودي' : 'Stackable') : (isArabic ? 'أرضي فقط' : 'Floor Only'),
                 ];
@@ -404,18 +358,6 @@ class ContainerLoadPlanExportService {
     }
   }
 
-  static pw.Widget _buildPdfCell(String text, {bool isHeader = false}) {
-    return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      color: isHeader ? PdfColor.fromHex('#F1F5F9') : PdfColors.white,
-      child: pw.Text(
-        text,
-        style: pw.TextStyle(
-          fontSize: 8.5,
-          fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal,
-          color: isHeader ? PdfColor.fromHex('#1E293B') : PdfColors.grey800,
-        ),
-      ),
-    );
-  }
+  static pw.Widget _buildPdfCell(String text, {bool isHeader = false}) =>
+      ContainerLoadPlanPdfWidgets.buildPdfCell(text, isHeader: isHeader);
 }

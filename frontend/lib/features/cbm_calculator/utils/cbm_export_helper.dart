@@ -37,7 +37,10 @@ class CbmExportHelper {
       l.widthCol,
       l.heightCol,
       l.cbmStackable,
-      if (shipmentMode == 'air') l.cbmGrossWtUnitKg,
+      l.netWeightCol,
+      l.grossWeightCol,
+      l.totalNetWeightCol,
+      l.totalGrossWeightCol,
       l.cbmTotalCBM,
       if (shipmentMode == 'air') l.cbmVolumetricWtKg,
       if (shipmentMode == 'air') l.cbmChargeableWtKg,
@@ -48,6 +51,7 @@ class CbmExportHelper {
       final item = entry.value;
       final totalCbm = item.lengthM * item.widthM * item.heightM * item.quantity;
       final totalVol = item.lengthM * item.widthM * item.heightM * item.quantity * kAirVolumetricKgPerCbm;
+      final totalNet = item.netWeightPerUnitKg * item.quantity;
       final totalGross = item.grossWeightPerUnitKg * item.quantity;
       final chargeable = math.max(totalVol, totalGross);
 
@@ -60,7 +64,10 @@ class CbmExportHelper {
         '${item.width}',
         '${item.height}',
         item.isStackable ? l.projectMultiShipmentYes : l.projectMultiShipmentNo,
-        if (shipmentMode == 'air') '${item.grossWeightPerUnitKg}',
+        '${item.netWeightPerUnitKg}',
+        '${item.grossWeightPerUnitKg}',
+        totalNet.toStringAsFixed(2),
+        totalGross.toStringAsFixed(2),
         totalCbm.toStringAsFixed(3),
         if (shipmentMode == 'air') totalVol.toStringAsFixed(1),
         if (shipmentMode == 'air') chargeable.toStringAsFixed(1),
@@ -101,6 +108,8 @@ class CbmExportHelper {
       l.qtyCol,
       l.cbmDimensions,
       l.cbmRowLineCbm,
+      l.netWeightCol,
+      l.grossWeightCol,
       if (shipmentMode == 'air') l.cbmVolWt,
       if (shipmentMode == 'air') l.cbmChargeable,
     ];
@@ -110,6 +119,7 @@ class CbmExportHelper {
       final item = entry.value;
       final totalCbm = item.lengthM * item.widthM * item.heightM * item.quantity;
       final totalVol = item.lengthM * item.widthM * item.heightM * item.quantity * kAirVolumetricKgPerCbm;
+      final totalNet = item.netWeightPerUnitKg * item.quantity;
       final totalGross = item.grossWeightPerUnitKg * item.quantity;
       final chargeable = math.max(totalVol, totalGross);
 
@@ -119,10 +129,15 @@ class CbmExportHelper {
         '${item.quantity}',
         '${item.length}x${item.width}x${item.height} ${item.unit}',
         totalCbm.toStringAsFixed(3),
+        '${totalNet.toStringAsFixed(1)} kg',
+        '${totalGross.toStringAsFixed(1)} kg',
         if (shipmentMode == 'air') totalVol.toStringAsFixed(1),
         if (shipmentMode == 'air') chargeable.toStringAsFixed(1),
       ];
     }).toList();
+
+    final sumNet = items.fold<double>(0.0, (s, i) => s + (i.quantity * i.netWeightPerUnitKg));
+    final sumGross = items.fold<double>(0.0, (s, i) => s + (i.quantity * i.grossWeightPerUnitKg));
 
     await TableExportService.exportTableToPdf(
       context: context,
@@ -136,6 +151,8 @@ class CbmExportHelper {
         metadata: {
           l.cbmShipmentMode: shipmentMode == 'air' ? l.cbmAir : l.cbmSea,
           l.cbmPackageLines: '${items.length}',
+          l.totalNetWeightCol: '${sumNet.toStringAsFixed(1)} kg',
+          l.totalGrossWeightCol: '${sumGross.toStringAsFixed(1)} kg',
           l.date: DateTime.now().toString().substring(0, 10),
         },
       ),
@@ -168,7 +185,10 @@ class CbmExportHelper {
       l.widthCol,
       l.heightCol,
       l.cbmStackable,
-      if (shipmentMode == 'air') l.cbmGrossWtUnitKg,
+      l.netWeightCol,
+      l.grossWeightCol,
+      l.totalNetWeightCol,
+      l.totalGrossWeightCol,
       l.cbmTotalCBM,
       if (shipmentMode == 'air') l.cbmVolumetricWtKg,
       if (shipmentMode == 'air') l.cbmChargeableWtKg,
@@ -179,6 +199,7 @@ class CbmExportHelper {
       final item = entry.value;
       final totalCbm = item.lengthM * item.widthM * item.heightM * item.quantity;
       final totalVol = item.lengthM * item.widthM * item.heightM * item.quantity * kAirVolumetricKgPerCbm;
+      final totalNet = item.netWeightPerUnitKg * item.quantity;
       final totalGross = item.grossWeightPerUnitKg * item.quantity;
       final chargeable = math.max(totalVol, totalGross);
 
@@ -191,7 +212,10 @@ class CbmExportHelper {
         '${item.width}',
         '${item.height}',
         item.isStackable ? l.projectMultiShipmentYes : l.projectMultiShipmentNo,
-        if (shipmentMode == 'air') '${item.grossWeightPerUnitKg}',
+        '${item.netWeightPerUnitKg}',
+        '${item.grossWeightPerUnitKg}',
+        totalNet.toStringAsFixed(2),
+        totalGross.toStringAsFixed(2),
         totalCbm.toStringAsFixed(3),
         if (shipmentMode == 'air') totalVol.toStringAsFixed(1),
         if (shipmentMode == 'air') chargeable.toStringAsFixed(1),

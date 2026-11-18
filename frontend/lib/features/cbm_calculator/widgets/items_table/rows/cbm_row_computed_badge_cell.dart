@@ -28,6 +28,7 @@ class CbmRowComputedBadgeCell extends StatelessWidget {
       heightM: item.heightM,
       quantity: item.quantity,
       grossWeightPerUnitKg: item.grossWeightPerUnitKg,
+      netWeightPerUnitKg: item.netWeightPerUnitKg,
       isStackable: item.isStackable,
       shipmentMode: shipmentMode,
     );
@@ -35,7 +36,7 @@ class CbmRowComputedBadgeCell extends StatelessWidget {
     final hasLoss = !item.isStackable && out.lossOfHeightPenalty > 0.0001;
 
     return SizedBox(
-      width: 140,
+      width: 165,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -71,14 +72,14 @@ class CbmRowComputedBadgeCell extends StatelessWidget {
             ),
           ],
           CopyableText(
+            '${isArabic ? "صافي" : "Net"}: ${out.netWeight.toStringAsFixed(1)} kg | ${isArabic ? "قائم" : "Gross"}: ${out.grossWeight.toStringAsFixed(1)} kg',
+            style: const TextStyle(fontSize: 9.5, color: AppTheme.textMuted),
+          ),
+          CopyableText(
             '${isArabic ? "المساحة" : "Area"}: ${out.floorAreaM2.toStringAsFixed(2)} m²',
-            style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
+            style: const TextStyle(fontSize: 9.5, color: AppTheme.textMuted),
           ),
           if (shipmentMode == 'air') ...[
-            CopyableText(
-              '${l.cbmRowLineGross}: ${out.grossWeight.toStringAsFixed(1)} kg',
-              style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
-            ),
             CopyableText(
               '${isArabic ? "الوزن المحاسبي" : "Chg Wt"}: ${out.airChargeableWt.toStringAsFixed(1)} kg',
               style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.cobalt),

@@ -117,23 +117,33 @@ class CbmTableHeaderRow extends StatelessWidget {
               ),
             ),
           ),
-          if (shipmentMode == 'air') ...[
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 120,
-              child: Text(
-                l.grossWtPerUnitCol,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                  color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
-                ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 110,
+            child: Text(
+              l.netWeightCol,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
               ),
             ),
-          ],
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 110,
+            child: Text(
+              l.grossWeightCol,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+              ),
+            ),
+          ),
           const SizedBox(width: 14),
           SizedBox(
-            width: 140,
+            width: 165,
             child: Text(
               l.calculatedOutputsCol,
               style: TextStyle(

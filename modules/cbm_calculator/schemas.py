@@ -14,6 +14,7 @@ class CBMItemBase(BaseModel):
     height: float = Field(default=60.0, gt=0, json_schema_extra={"example": 100.0})
     unit: cargo_math.LengthUnit = Field(default="cm", json_schema_extra={"example": "cm"})
     gross_weight_per_unit_kg: float = Field(default=0.0, ge=0, json_schema_extra={"example": 25.0})
+    net_weight_per_unit_kg: float = Field(default=0.0, ge=0, json_schema_extra={"example": 20.0})
     is_stackable: bool = Field(default=True, json_schema_extra={"example": True})
     freight_type: Optional[str] = Field(default="air_freight", json_schema_extra={"example": "air_freight"})
     divisor: Optional[float] = Field(default=None, json_schema_extra={"example": 6000.0})
@@ -67,9 +68,11 @@ class CBMItemResponse(BaseModel):
     height: Optional[float] = None
     unit: Optional[str] = None
     gross_weight_per_unit_kg: float
+    net_weight_per_unit_kg: Optional[float] = 0.0
     total_cbm: float
     volumetric_weight_kg: float
     total_gross_weight_kg: float
+    total_net_weight_kg: Optional[float] = 0.0
     is_stackable: bool = True
     freight_type: Optional[str] = None
     divisor: Optional[float] = None
@@ -131,6 +134,7 @@ class CBMCalculationResponse(CBMCalculationBase):
     total_qty: int
     total_cbm: float
     total_gross_weight_kg: float
+    total_net_weight_kg: Optional[float] = 0.0
     total_volumetric_weight_kg: float
     air_chargeable_weight_kg: float
     total_floor_area_m2: Optional[float] = None
@@ -168,6 +172,7 @@ class CBMQuickCalcResponse(BaseModel):
     total_qty: int
     total_cbm: float
     total_gross_weight_kg: float
+    total_net_weight_kg: Optional[float] = 0.0
     total_volumetric_weight_kg: float
     air_chargeable_weight_kg: float
     total_floor_area_m2: Optional[float] = None

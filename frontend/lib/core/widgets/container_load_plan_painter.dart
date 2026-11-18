@@ -13,18 +13,12 @@ class ContainerLoadPlanPainter extends CustomPainter {
 
   // Vibrant palette matching the realistic container load reference design
   static const List<Color> packageColors = [
-    Color(0xFFD94D4D), // 1: Crimson Red
-    Color(0xFF2C7BE5), // 2: Royal Blue
-    Color(0xFF67B035), // 3: Leaf Green
-    Color(0xFF7E3794), // 4: Deep Purple
-    Color(0xFF1BA39C), // 5: Ocean Teal
-    Color(0xFFE67E22), // 6: Tangerine Orange
-    Color(0xFFF1B70E), // 7: Golden Yellow
-    Color(0xFFD63384), // 8: Rose Magenta
-    Color(0xFF8DC63F), // 9: Bright Lime
-    Color(0xFFA0522D), // 10: Terracotta
-    Color(0xFF20B2AA), // 11: Light Sea Green
-    Color(0xFFE74C3C), // 12: Bright Red
+    Color(0xFFD94D4D), Color(0xFF2C7BE5), // 1: Crimson, 2: Royal Blue
+    Color(0xFF67B035), Color(0xFF7E3794), // 3: Green, 4: Purple
+    Color(0xFF1BA39C), Color(0xFFE67E22), // 5: Teal, 6: Orange
+    Color(0xFFF1B70E), Color(0xFFD63384), // 7: Yellow, 8: Magenta
+    Color(0xFF8DC63F), Color(0xFFA0522D), // 9: Lime, 10: Terracotta
+    Color(0xFF20B2AA), Color(0xFFE74C3C), // 11: Sea Green, 12: Red
   ];
 
   @override
@@ -323,7 +317,9 @@ class ContainerLoadPlanPainter extends CustomPainter {
       if (itemRect.width >= 35 && itemRect.height >= 36) {
         final double fontSize = math.min(9.5, math.max(6.5, itemRect.width / 16));
         final String dimText = '${p.length.toStringAsFixed(0)} x ${p.width.toStringAsFixed(0)} x ${p.height.toStringAsFixed(0)} cm';
-        final String wtText = '${p.item.weight.toStringAsFixed(0)} kg';
+        final String wtText = p.item.netWeight > 0
+            ? 'N:${p.item.netWeight.toStringAsFixed(0)} | G:${p.item.weight.toStringAsFixed(0)}kg'
+            : '${p.item.weight.toStringAsFixed(0)} kg';
 
         // Dimensions Text
         textPainter.text = TextSpan(

@@ -404,3 +404,37 @@ def test_unknown_calc_is_404(db):
     with pytest.raises(HTTPException) as exc:
         CBMService.get_calculation_service(db, 987654)
     assert exc.value.status_code == 404
+
+
+def test_net_and_gross_weight_calculation():
+    item1 = CBMItemCreate(
+        package_type="Carton",
+        quantity=5,
+        length=50.0,
+        width=40.0,
+        height=30.0,
+        unit="cm",
+        gross_weight_per_unit_kg=12.0,
+        net_weight_per_unit_kg=10.0,
+    )
+    item2 = CBMItemCreate(
+        package_type="Wooden Crate",
+        quantity=2,
+        length=100.0,
+        width=80.0,
+        height=60.0,
+        unit="cm",
+        gross_weight_per_unit_kg=50.0,
+        net_weight_per_unit_kg=40.0,
+    )
+    res = CBMService.quick_calculate(CBMQuickCalcRequest(items=[item1, item2]))
+    # Item 1 gross: 5 * 12 = 60, net: 5 * 10 = 50
+    # Item 2 gross: 2 * 50 = 100, net: 2 * 40 = 80
+    # Total gross: 160.0 kg, Total net: 130.0 kg
+    assert res.total_gross_weight_kg == 160.0
+    assert res.total_net_weight_kg == 130.0
+    assert res.items[0]["net_weight_per_unit_kg"] == 10.0
+    assert res.items[0]["total_net_weight_kg"] == 50.0
+    assert res.items[1]["net_weight_per_unit_kg"] == 40.0
+    assert res.items[1]["total_net_weight_kg"] == 80.0
+

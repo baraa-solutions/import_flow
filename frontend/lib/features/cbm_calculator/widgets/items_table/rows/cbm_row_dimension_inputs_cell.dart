@@ -29,6 +29,7 @@ class CbmRowDimensionInputsCell extends StatelessWidget {
     double? height,
     bool? isStackable,
     double? grossWeightPerUnitKg,
+    double? netWeightPerUnitKg,
   }) {
     onItemUpdated(
       CBMItemModel(
@@ -41,6 +42,7 @@ class CbmRowDimensionInputsCell extends StatelessWidget {
         height: height ?? item.height,
         unit: unit ?? item.unit,
         grossWeightPerUnitKg: grossWeightPerUnitKg ?? item.grossWeightPerUnitKg,
+        netWeightPerUnitKg: netWeightPerUnitKg ?? item.netWeightPerUnitKg,
         isStackable: isStackable ?? item.isStackable,
       ),
     );
@@ -103,10 +105,10 @@ class CbmRowDimensionInputsCell extends StatelessWidget {
             onChanged: (st) => st != null ? _update(isStackable: st) : null,
           ),
         ),
-        if (shipmentMode == 'air') ...[
-          const SizedBox(width: 8),
-          _buildField('wt', '${item.grossWeightPerUnitKg}', l.grossWtPerUnitCol, 120, (v) => _update(grossWeightPerUnitKg: double.tryParse(v) ?? 0.0)),
-        ],
+        const SizedBox(width: 8),
+        _buildField('net_wt', '${item.netWeightPerUnitKg}', l.netWeightCol, 110, (v) => _update(netWeightPerUnitKg: double.tryParse(v) ?? 0.0)),
+        const SizedBox(width: 8),
+        _buildField('gross_wt', '${item.grossWeightPerUnitKg}', l.grossWeightCol, 110, (v) => _update(grossWeightPerUnitKg: double.tryParse(v) ?? 0.0)),
       ],
     );
   }
