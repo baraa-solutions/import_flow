@@ -33,6 +33,12 @@ class ImportCompany(Base):
         nullable=False
     )
 
+    entity_type = Column(
+        String(20),
+        nullable=False,
+        default="LOCAL_IMPORTER"
+    )
+
     address = Column(
         String(300),
         nullable=False
@@ -43,22 +49,18 @@ class ImportCompany(Base):
         nullable=False
     )
 
-    foreign_exporter_registration_type = Column(
-        String(100)
-    )
-
     # ==================================================
     # Importer ID
     # ==================================================
     importer_id = Column(
         String(100),
-        nullable=False,
+        nullable=True,
         unique=True
     )
 
     importer_id_expiry = Column(
         Date,
-        nullable=False
+        nullable=True
     )
 
     # ==================================================
@@ -66,13 +68,13 @@ class ImportCompany(Base):
     # ==================================================
     vat_id = Column(
         String(100),
-        nullable=False,
+        nullable=True,
         unique=True
     )
 
     vat_id_expiry = Column(
         Date,
-        nullable=False
+        nullable=True
     )
 
     # ==================================================
@@ -80,13 +82,13 @@ class ImportCompany(Base):
     # ==================================================
     registration_number = Column(
         String(100),
-        nullable=False,
+        nullable=True,
         unique=True
     )
 
     registration_expiry = Column(
         Date,
-        nullable=False
+        nullable=True
     )
 
     # ==================================================

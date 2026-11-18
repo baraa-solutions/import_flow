@@ -33,6 +33,8 @@ from utils.db_safety import (
 # ==================================================
 
 from modules.import_companies.model import ImportCompany
+from modules.certifications.model import CompanyCertifications
+from modules.goeic.model import CompanyGoeicRegistration, CompanyRegistrationStep
 from modules.suppliers.model import Supplier
 from modules.external_service_providers.model import ExternalServiceProvider
 from modules.users.model import User, Role, Permission, RolePermission, UserPermission
@@ -215,6 +217,9 @@ from modules.deposits_recovery.router import router as deposits_recovery_router
 from modules.vendor_quality.router import router as vendor_quality_router
 from modules.air_freight.router import router as air_freight_router
 from modules.pulse.router import router as pulse_router
+from modules.certifications.router import router as certifications_router
+from modules.goeic.router import goeic_router
+from modules.compliance.router import compliance_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -488,6 +493,9 @@ app.include_router(deposits_recovery_router)
 app.include_router(vendor_quality_router)
 app.include_router(air_freight_router)
 app.include_router(pulse_router)
+app.include_router(certifications_router)
+app.include_router(goeic_router)
+app.include_router(compliance_router)
 
 
 
@@ -510,6 +518,45 @@ except Exception as _startup_exc:  # noqa: BLE001 - any failure must block write
         "Startup database upgrade raised %s: %s", type(_startup_exc).__name__, _startup_exc, exc_info=True
     )
     enter_maintenance_mode(f"startup upgrade raised {type(_startup_exc).__name__}: {_startup_exc}")
+
+# Non-blocking Schema Drift Verification & Startup Guard
+if getattr(_settings, "ENABLE_STARTUP_DRIFT_CHECK", False):
+    try:
+        import time
+        from pathlib import Path
+        from scripts.check_schema_drift import check_schema_drift, DEFAULT_IGNORE_FILE
+
+        _t0 = time.perf_counter()
+        _report = check_schema_drift(
+            Path(DB_PATH),
+            strict=False,
+            ignore_file_path=DEFAULT_IGNORE_FILE,
+        )
+        _elapsed = time.perf_counter() - _t0
+
+        if _report["has_drift"]:
+            _logging.getLogger("main").warning(
+                "SCHEMA DRIFT DETECTED at startup (in %.2fs): %d missing columns, %d missing tables (DB=%s, rev=%s vs head=%s)",
+                _elapsed,
+                len(_report["diffs"]["missing_columns"]),
+                len(_report["diffs"]["missing_tables"]),
+                Path(DB_PATH).name,
+                _report["alembic_version_db"],
+                _report["alembic_version_head"],
+            )
+        else:
+            _logging.getLogger("main").info(
+                "Startup database check passed (%.2fs): 0 drift on %s (rev=%s)",
+                _elapsed,
+                Path(DB_PATH).name,
+                _report["alembic_version_db"],
+            )
+
+        if _report["warnings"]:
+            for _w in _report["warnings"]:
+                _logging.getLogger("main").warning("Database Warning: %s", _w)
+    except Exception as _drift_exc:
+        _logging.getLogger("main").warning("Startup schema drift check skipped due to error: %s", _drift_exc)
 
 
 

@@ -63,6 +63,7 @@ def get_paginated_companies_endpoint(
     response: Response,
     params: PageParams = Depends(),
     country: Optional[str] = Query(None, description="Filter by country"),
+    entity_type: Optional[str] = Query(None, description="Filter by entity type (LOCAL_IMPORTER, FOREIGN_EXPORTER)"),
     db: Session = Depends(get_db)
 ):
     return get_paginated_companies_service(
@@ -70,6 +71,7 @@ def get_paginated_companies_endpoint(
         params=params,
         response=response,
         country=country,
+        entity_type=entity_type,
     )
 
 
@@ -83,14 +85,16 @@ def get_paginated_companies_endpoint(
 )
 def get_companies(
     include_inactive: bool = False,
+    entity_type: Optional[str] = Query(None, description="Filter by entity type (LOCAL_IMPORTER, FOREIGN_EXPORTER)"),
     db: Session = Depends(get_db)
 ):
 
     if include_inactive:
-        return get_all_companies_admin_service(db)
+        return get_all_companies_admin_service(db, entity_type=entity_type)
 
     return get_all_companies(
-        db
+        db,
+        entity_type=entity_type
     )
 
 
@@ -177,11 +181,11 @@ def export_companies_csv(
         rows.append([
             c.company_id,
             c.importer_name,
-            c.importer_id,
+            c.importer_id or '',
             MasterDataExportImportHelper.format_date_safe(c.importer_id_expiry),
-            c.vat_id,
+            c.vat_id or '',
             MasterDataExportImportHelper.format_date_safe(c.vat_id_expiry),
-            c.registration_number,
+            c.registration_number or '',
             MasterDataExportImportHelper.format_date_safe(c.registration_expiry),
             c.address,
             c.country,
@@ -208,11 +212,11 @@ def export_companies_excel(
         rows.append([
             c.company_id,
             c.importer_name,
-            c.importer_id,
+            c.importer_id or '',
             MasterDataExportImportHelper.format_date_safe(c.importer_id_expiry),
-            c.vat_id,
+            c.vat_id or '',
             MasterDataExportImportHelper.format_date_safe(c.vat_id_expiry),
-            c.registration_number,
+            c.registration_number or '',
             MasterDataExportImportHelper.format_date_safe(c.registration_expiry),
             c.address,
             c.country,
@@ -239,11 +243,11 @@ def export_companies_pdf(
         rows.append([
             c.company_id,
             c.importer_name,
-            c.importer_id,
+            c.importer_id or '',
             MasterDataExportImportHelper.format_date_safe(c.importer_id_expiry),
-            c.vat_id,
+            c.vat_id or '',
             MasterDataExportImportHelper.format_date_safe(c.vat_id_expiry),
-            c.registration_number,
+            c.registration_number or '',
             MasterDataExportImportHelper.format_date_safe(c.registration_expiry),
             c.phone or '',
             c.email or '',

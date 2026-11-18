@@ -10,6 +10,7 @@ from .schemas import ImportCompanyCreate
 IMPORT_COMPANY_SORT_MAP = {
     "company_id": ImportCompany.company_id,
     "importer_name": ImportCompany.importer_name,
+    "entity_type": ImportCompany.entity_type,
     "importer_id": ImportCompany.importer_id,
     "country": ImportCompany.country,
     "vat_id": ImportCompany.vat_id,
@@ -24,18 +25,22 @@ def get_paginated_companies(
     params: PageParams,
     response: Optional[Response] = None,
     country: Optional[str] = None,
+    entity_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     query = db.query(ImportCompany)
     if not params.include_inactive:
         query = query.filter(ImportCompany.is_active.is_(True))
     if country:
         query = query.filter(ImportCompany.country.ilike(f"%{country}%"))
+    if entity_type:
+        query = query.filter(ImportCompany.entity_type == entity_type)
 
     term = like_term(params.q)
     if term:
         query = query.filter(
             or_(
                 ImportCompany.importer_name.ilike(term, escape="\\"),
+                ImportCompany.entity_type.ilike(term, escape="\\"),
                 ImportCompany.importer_id.ilike(term, escape="\\"),
                 ImportCompany.vat_id.ilike(term, escape="\\"),
                 ImportCompany.registration_number.ilike(term, escape="\\"),
@@ -67,9 +72,9 @@ def create_company(
 
     company = ImportCompany(
         importer_name=company_data.importer_name,
+        entity_type=company_data.entity_type,
         address=company_data.address,
         country=company_data.country,
-        foreign_exporter_registration_type=company_data.foreign_exporter_registration_type,
         importer_id=company_data.importer_id,
         importer_id_expiry=company_data.importer_id_expiry,
         vat_id=company_data.vat_id,
@@ -107,15 +112,13 @@ def create_company(
 # ==================================================
 
 def get_companies(
-    db: Session
+    db: Session,
+    entity_type: Optional[str] = None
 ) -> list[ImportCompany]:
-
-    return (
-        db.query(ImportCompany)
-        .filter(ImportCompany.is_active == True)
-        .order_by(ImportCompany.company_id)
-        .all()
-    )
+    query = db.query(ImportCompany).filter(ImportCompany.is_active == True)
+    if entity_type:
+        query = query.filter(ImportCompany.entity_type == entity_type)
+    return query.order_by(ImportCompany.company_id).all()
 
 
 # ==================================================
@@ -123,14 +126,13 @@ def get_companies(
 # ==================================================
 
 def get_all_companies_admin(
-    db: Session
+    db: Session,
+    entity_type: Optional[str] = None
 ) -> list[ImportCompany]:
-
-    return (
-        db.query(ImportCompany)
-        .order_by(ImportCompany.company_id)
-        .all()
-    )
+    query = db.query(ImportCompany)
+    if entity_type:
+        query = query.filter(ImportCompany.entity_type == entity_type)
+    return query.order_by(ImportCompany.company_id).all()
 
 
 # ==================================================

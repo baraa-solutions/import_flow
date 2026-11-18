@@ -62,6 +62,12 @@ class CustomsTariff(Base):
     requires_acid = Column(Boolean, default=True, nullable=False)
     """يتطلب ACID (Advance Cargo Information Declaration)"""
 
+    requires_decree_43 = Column(Boolean, default=False, nullable=False, index=True)
+    """خاضع للقرار الوزاري 43/2016 لتسجيل المصانع المؤهلة"""
+
+    subject_to_goeic_inspection = Column(Boolean, default=False, nullable=False, index=True)
+    """خاضع لفحص الهيئة العامة للرقابة على الصادرات والواردات (GOEIC)"""
+
     regulatory_authority = Column(String(500), nullable=True)
     """الجهات الرقابية المسؤولة (NTRA, GOEIC, MOH, etc.)"""
 

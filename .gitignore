@@ -75,3 +75,7 @@ docs/app-review/screenshots/
 
 .venv/
 
+
+# Stale database archive
+db_archive/
+.env.bak*
