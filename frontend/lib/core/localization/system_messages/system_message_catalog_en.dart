@@ -1016,6 +1016,15 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'DOC_CHK_CBM_VARIANCE': {
     'note': 'Volume difference: {difference_qty} CBM ({difference_pct}%)',
   },
+  'PL_VARIANT_SUM_MISMATCH': {
+    'note': 'Variant and color breakdown sums do not match the parent line quantities in the packing list',
+  },
+  'INV_AMOUNT_WORDS_MISMATCH': {
+    'note': 'Invoice amount in words does not match the numeric total',
+  },
+  'COO_BL_MARKS_MISMATCH': {
+    'note': 'Certificate of Origin shipping marks do not match Bill of Lading marks',
+  },
   'DOC_CHK_CURRENCY_MISMATCH': {
     'note': 'Currency mismatch: system ({system_currency}) vs document ({document_currency})',
   },

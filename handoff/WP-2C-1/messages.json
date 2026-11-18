@@ -1,0 +1,22 @@
+{
+  "COO_ISSUED_RETROSPECTIVELY": {
+    "ar": "تم إصدار شهادة المنشأ بعد تاريخ الإبحار/الشحن الفعلي (بأثر رجعي). تقبل الجمارك ذلك بشكل عام، لكن يفضل طلبها من المورد بناءً على مسودة البوليصة قبل الشحن.",
+    "en": "The certificate was issued after sailing. Customs generally accepts this, but it is better to request it from the supplier based on the draft B/L before shipment.",
+    "severity": "INFO"
+  },
+  "COO_DECLARATION_BEFORE_INVOICE": {
+    "ar": "تاريخ إقرار المصدر (الخانة 11: {decl_date}) يسبق تاريخ الفاتورة التجارية ({inv_date}).",
+    "en": "Exporter declaration date (Box 11: {decl_date}) predates commercial invoice date ({inv_date}).",
+    "severity": "WARNING"
+  },
+  "COO_CERTIFICATION_BEFORE_DECLARATION": {
+    "ar": "تاريخ اعتماد الجهة المصدرة (الخانة 12: {cert_date}) يسبق تاريخ إقرار المصدر ({decl_date}).",
+    "en": "Certifying authority certification date (Box 12: {cert_date}) predates exporter declaration date ({decl_date}).",
+    "severity": "WARNING"
+  },
+  "COO_CERTIFICATION_BEFORE_INVOICE": {
+    "ar": "تاريخ اعتماد شهادة المنشأ ({cert_date}) يسبق تاريخ الفاتورة التجارية ({inv_date}).",
+    "en": "Certificate certification date ({cert_date}) predates commercial invoice date ({inv_date}).",
+    "severity": "WARNING"
+  }
+}

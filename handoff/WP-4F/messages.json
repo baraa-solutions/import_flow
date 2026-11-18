@@ -1,0 +1,8 @@
+{
+  "INV_AMOUNT_WORDS_MISMATCH": {
+    "key": "INV_AMOUNT_WORDS_MISMATCH",
+    "ar": "مبلغ الفاتورة المكتوب بالحروف لا يتطابق مع الإجمالي العددي",
+    "en": "Invoice amount in words does not match the numeric total",
+    "severity": "WARNING"
+  }
+}

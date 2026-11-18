@@ -604,6 +604,12 @@
       "note"
     ]
   },
+  "COO_BL_MARKS_MISMATCH": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CT_AGREEMENT_DATA_INVALID": {
     "params": [
       "reason"
@@ -2587,6 +2593,12 @@
       "note"
     ]
   },
+  "INV_AMOUNT_WORDS_MISMATCH": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "IR_ASSESSMENT_EXISTS": {
     "params": [
       "assessment_code"
@@ -3929,6 +3941,12 @@
     "params": [
       "invoice_no"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PL_VARIANT_SUM_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
     ]

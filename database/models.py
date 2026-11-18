@@ -32,6 +32,7 @@ from modules.freight_data_connector.model import DemurrageRule, ExternalApiQuota
 from modules.freight_quotations.model import FreightQuotationItem, FreightRFQRequest
 from modules.import_companies.model import ImportCompany
 from modules.import_documentation.model import AcidRegistrationSession, BankingDocumentSession, CertificateOfOriginReviewSession, CustomsDeclarationDraft, DraftBLReviewSession, InspectionCertificateReviewSession, InvoiceBLMatchSession, POPackingReconciliationSession, ShipmentDocumentItem
+from modules.import_documentation.packing_list_item_variants_model import PackingListItemVariant
 from modules.import_files.model import ImportFile
 from modules.import_requirements.model import ImportRequirementAssessment
 from modules.incoterms.model import CostItem, Incoterm, IncotermResponsibility

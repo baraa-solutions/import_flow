@@ -28,6 +28,7 @@ from modules.import_documentation.validators import validate_status
 import modules.import_documentation.repository as repo
 from modules.common.system_messages import coded_text, msg, render_en
 from modules.common.enum_codes import Placeholder, finalize_structured_values
+from modules.common.doc_sequence import parse_flexible_date
 from modules.common.file_tracking import set_file_tracking
 from modules.common.errors import best_effort
 from modules.common.validators import not_found, require_active
@@ -214,6 +215,11 @@ def _build_system_bl_snapshot(db: Session, import_file_id: int) -> dict:
     shp_mode = booking.shipment_type if (booking and booking.shipment_type) else None
     container_summary_str = "; ".join(container_str_parts) if container_str_parts else None
 
+    booking_ob = booking.shipped_on_board_date if (booking and booking.shipped_on_board_date) else None
+    if not booking_ob and booking and getattr(booking, "etd", None):
+        booking_ob = booking.etd.date() if hasattr(booking.etd, "date") else booking.etd
+    ob_str = booking_ob.isoformat() if hasattr(booking_ob, "isoformat") else (str(booking_ob) if booking_ob else None)
+
     return {
         "forwarder_name": booking.freight_forwarder_name if (booking and booking.freight_forwarder_name) else None,
         "shipping_line": (booking.shipping_line_name if booking else None) or (cargo_booking.shipping_line_name if cargo_booking else None) or None,
@@ -223,6 +229,11 @@ def _build_system_bl_snapshot(db: Session, import_file_id: int) -> dict:
         "pod": pod,
         "freight_terms": freight_terms,
         "place_of_delivery": place_of_deliv,
+        "pre_carriage_by": getattr(booking, "pre_carriage_by", None),
+        "final_destination": getattr(booking, "final_destination", None) or place_of_deliv,
+        "shipped_on_board_date": ob_str,
+        "bl_issue_date": None,
+        "bl_issue_place": None,
         "booking_no": bkg_no,
         "acid_number": acid_no,
         "importer_tax_id": tax_id,
@@ -343,6 +354,7 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
         ("total_net_weight_kg", "الوزن الصافي (Net Weight)", "Net Weight (KG)", "Final Approved Packing List", False, "numeric_05", "Supplier"),
         ("cbm", "الحجم الإجمالي (Measurement CBM)", "Measurement (CBM)", "Final Approved Packing List", False, "numeric_05", "Shipping Provider"),
         ("qty_pkg", "عدد الطرود (Number of Packages)", "Number of Packages", "Final Approved Packing List", False, "numeric_strict", "Supplier"),
+        ("shipped_on_board_date", "تاريخ الشحن على المتن (On-Board Date)", "Shipped On-Board Date", "Final Booking", False, "date", "Shipping Provider"),
     ]
 
     matrix = []
@@ -411,6 +423,32 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
                 match_status = "MISMATCH_MINOR"
                 severity = "WARNING"
                 details_fields = coded_text("details", "DOC_DRAFT_NUMERIC_UNVERIFIABLE", draft_value=draft_val)
+        elif match_type == "date":
+            d_sys = parse_flexible_date(sys_val)
+            d_draft = parse_flexible_date(draft_val)
+            if d_sys and d_draft and d_sys == d_draft:
+                match_status = "MATCH"
+                severity = "NONE"
+                details_fields = coded_text("details", "DOC_DRAFT_TEXT_MATCH")
+            elif d_sys and d_draft and d_sys != d_draft:
+                match_status = "MISMATCH_MINOR"
+                severity = "WARNING"
+                details_fields = coded_text(
+                    "details", "DOC_DRAFT_APPROVED_VALUE_MISMATCH", system_value=str(d_sys), draft_value=str(d_draft)
+                )
+            else:
+                s_clean = str(sys_val).strip()
+                d_clean = str(draft_val).strip()
+                if s_clean == d_clean:
+                    match_status = "MATCH"
+                    severity = "NONE"
+                    details_fields = coded_text("details", "DOC_DRAFT_TEXT_MATCH")
+                else:
+                    match_status = "MISMATCH_MINOR"
+                    severity = "WARNING"
+                    details_fields = coded_text(
+                        "details", "DOC_DRAFT_APPROVED_VALUE_MISMATCH", system_value=s_clean, draft_value=d_clean
+                    )
         else: # text
             s_clean = str(sys_val).strip().upper()
             d_clean = str(draft_val).strip().upper()
@@ -621,6 +659,12 @@ def _complete_draft_bl_review_workflow(
 
     _commit_follow_up(db, _dispatch_sh03, "Dispatch SH-03 smart task")
 
+    def _dispatch_coo_request() -> None:
+        from modules.import_documentation.coo_request_task import on_draft_bl_approved
+        on_draft_bl_approved(db, session)
+
+    _commit_follow_up(db, _dispatch_coo_request, "Dispatch proactive COO supplier request smart task")
+
     def _notify() -> None:
         from modules.notifications.model import SystemNotification
         bl_msg = msg("DOC_DRAFT_BL_REVIEWED", import_file_code=file_code, draft_bl_number=bl_number)
@@ -675,6 +719,35 @@ _DRAFT_BL_APPROVAL_RESET = {
     "importer_approval_notes": None, "broker_approval_status": "Pending", "broker_approved_by": None,
     "broker_approval_date": None, "broker_approval_notes": None,
 }
+
+
+def _sync_model_extra_fields(saved: DraftBLReviewSession, source: Any) -> None:
+    """Syncs maritime transit and issuance fields onto DraftBLReviewSession (WP-2A)."""
+    draft_dict = getattr(source, "draft_input_data", None) or getattr(source, "draft_fields", None) or {}
+    if not isinstance(draft_dict, dict):
+        draft_dict = {}
+
+    ob_val = getattr(source, "shipped_on_board_date", None) or draft_dict.get("shipped_on_board_date") or draft_dict.get("on_board_date")
+    parsed_ob = parse_flexible_date(ob_val)
+    if parsed_ob:
+        saved.shipped_on_board_date = parsed_ob
+
+    issue_d_val = getattr(source, "bl_issue_date", None) or draft_dict.get("bl_issue_date")
+    parsed_issue_d = parse_flexible_date(issue_d_val)
+    if parsed_issue_d:
+        saved.bl_issue_date = parsed_issue_d
+
+    issue_p_val = getattr(source, "bl_issue_place", None) or draft_dict.get("bl_issue_place")
+    if issue_p_val is not None and str(issue_p_val).strip():
+        saved.bl_issue_place = str(issue_p_val).strip()
+
+    pc_val = getattr(source, "pre_carriage_by", None) or draft_dict.get("pre_carriage_by")
+    if pc_val is not None:
+        saved.pre_carriage_by = str(pc_val).strip()
+
+    fd_val = getattr(source, "final_destination", None) or draft_dict.get("final_destination")
+    if fd_val is not None:
+        saved.final_destination = str(fd_val).strip()
 
 
 def _checklist_has_blocking(checklist: List[Any]) -> bool:
@@ -789,6 +862,11 @@ def create_draft_bl_review_service(
             )
         saved_session = repo.create_draft_bl_review(db, schema, user=actor)
 
+    if saved_session:
+        _sync_model_extra_fields(saved_session, schema)
+        db.commit()
+        db.refresh(saved_session)
+
     _audit_draft_bl(db, saved_session, "UPDATE" if is_update else "CREATE", schema.model_dump(mode="json", exclude_unset=True), actor)
     # No approval side effects here any more: a saved review waits for dual approval (DOC-04 a, Q4).
     return saved_session
@@ -866,6 +944,10 @@ def update_draft_bl_review_service(
     clean.reviewed_at = datetime.now(timezone.utc)
 
     updated = repo.update_draft_bl_review(db, review_id, _drop_stale_blocking_codes(clean), user=actor)
+    if updated:
+        _sync_model_extra_fields(updated, schema)
+        db.commit()
+        db.refresh(updated)
     _audit_draft_bl(db, updated, "UPDATE", schema.model_dump(mode="json", exclude_unset=True), actor)
     return updated
 
@@ -1070,6 +1152,28 @@ def create_new_draft_version_service(
         mbl_no=parent.mbl_no,
         freight_terms=parent.freight_terms,
         place_of_delivery=parent.place_of_delivery,
+        shipped_on_board_date=parse_flexible_date(
+            (request.draft_fields or {}).get("shipped_on_board_date")
+            or (request.draft_fields or {}).get("on_board_date")
+        ) or parent.shipped_on_board_date,
+        bl_issue_date=parse_flexible_date(
+            (request.draft_fields or {}).get("bl_issue_date")
+        ) or parent.bl_issue_date,
+        bl_issue_place=(
+            (request.draft_fields or {}).get("bl_issue_place")
+            if request.draft_fields and "bl_issue_place" in request.draft_fields
+            else parent.bl_issue_place
+        ),
+        pre_carriage_by=(
+            (request.draft_fields or {}).get("pre_carriage_by")
+            if request.draft_fields and "pre_carriage_by" in request.draft_fields
+            else parent.pre_carriage_by
+        ),
+        final_destination=(
+            (request.draft_fields or {}).get("final_destination")
+            if request.draft_fields and "final_destination" in request.draft_fields
+            else parent.final_destination
+        ),
         importer_tax_id=parent.importer_tax_id,
         shipper_reg_id=parent.shipper_reg_id,
         measurement_cbm=parent.measurement_cbm,

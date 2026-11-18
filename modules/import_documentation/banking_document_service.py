@@ -178,6 +178,12 @@ def enrich_banking_response(db: Session, item: BankingDocumentSession, import_fi
     res.swift_coverage = swift_cov
     res.can_submit_form4 = can_submit
     res.blockers = blockers
+
+    # WP-2D: Form 4 sequence rule and read-only timeline
+    from modules.bank_form4.sequence_rules import build_form4_timeline
+    timeline_data = build_form4_timeline(db, item.import_file_id, banking_doc=item)
+    object.__setattr__(res, "timeline", timeline_data)
+    object.__setattr__(res, "sequence_findings", timeline_data.get("findings", []))
     return res
 
 
@@ -483,7 +489,29 @@ def receive_banking_document_service(
     # Sync and trigger workflow
     _handle_banking_document_verification_workflow(db, item, previous_status=prev_status, previous_ref=prev_ref)
 
+    # WP-2D: Sequence validation check (Form 4 before final docs approval warning)
+    from modules.bank_form4.sequence_rules import build_form4_timeline
+    timeline_eval = build_form4_timeline(
+        db,
+        item.import_file_id,
+        banking_doc=item,
+        form4_issue_date=received_date,
+    )
+    if timeline_eval.get("findings"):
+        for f in timeline_eval["findings"]:
+            logger.warning("Bank Form 4 sequence anomaly: %s", f.get("message_en"))
+
     return enrich_banking_response(db, item)
+
+
+def get_banking_document_timeline_service(
+    db: Session, bank_doc_id: int
+) -> Dict[str, Any]:
+    """Retrieve read-only milestone timeline and sequence validation for a banking document."""
+    item = _get_banking_document_or_404(db, bank_doc_id)
+    from modules.bank_form4.sequence_rules import build_form4_timeline
+    return build_form4_timeline(db, item.import_file_id, banking_doc=item)
+
 
 
 def delete_banking_document_service(db: Session, bank_doc_id: int, user: Optional[str] = None):

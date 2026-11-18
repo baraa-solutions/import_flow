@@ -112,6 +112,9 @@ class ExpiryCheckerService:
         # 15. ETA vs Port Arrival Checklist Readiness
         new_notifications.extend(self._check_eta_checklist_readiness_alerts())
 
+        # 16. Proactive COO Supplier Request Watchdog (WP-2C-2)
+        new_notifications.extend(self._check_coo_request_alerts())
+
         return new_notifications
 
     # ─── 1. Company Expiries ──────────────────────────────────────────────────
@@ -783,6 +786,40 @@ class ExpiryCheckerService:
 
         return new_notifications
 
+    # ─── 16. Proactive COO Supplier Request Alerts ─────────────────────────────
+
+    def _check_coo_request_alerts(self) -> List[NotificationCreate]:
+        """Alerts when a proactive COO request task is pending near vessel sailing (ETD)."""
+        new_notifications: List[NotificationCreate] = []
+        from modules.import_documentation.coo_request_task import coo_request_reminder
+        from modules.import_files.model import ImportFile
+        active_files = (
+            self.db.query(ImportFile)
+            .filter(ImportFile.is_active == True, ImportFile.status != "Closed")
+            .all()
+        )
+        today = date.today()
+        for f in active_files:
+            try:
+                finding = coo_request_reminder(self.db, f.import_file_id, today)
+                if finding:
+                    category = "COO_REQUEST_OVERDUE"
+                    if not self.repo.exists_active_for_entity("ImportFile", f.import_file_id, category):
+                        schema = NotificationCreate(
+                            title=f"تنبيه تأخر استلام شهادة المنشأ — {f.import_file_code}",
+                            message=finding.get("message_ar") or finding.get("message_en") or "تأخر استلام شهادة المنشأ قبل الإبحار",
+                            severity="WARNING",
+                            entity_type="ImportFile",
+                            entity_id=f.import_file_id,
+                            category=category,
+                        )
+                        created = self.repo.create(schema)
+                        new_notifications.append(created)
+            except Exception:
+                continue
+
+        return new_notifications
+
     def _check_eta_checklist_readiness_alerts(self) -> List[NotificationCreate]:
         """
         15. ETA vs Checklist Readiness Watchdog:
@@ -845,6 +882,40 @@ class ExpiryCheckerService:
                             entity_type="ImportFile",
                             entity_id=file_obj.import_file_id,
                             target_role="ALL",
+                        )
+                        created = self.repo.create(schema)
+                        new_notifications.append(created)
+            except Exception:
+                continue
+
+        return new_notifications
+
+    # ─── 16. Proactive COO Supplier Request Alerts ─────────────────────────────
+
+    def _check_coo_request_alerts(self) -> List[NotificationCreate]:
+        """Alerts when a proactive COO request task is pending near vessel sailing (ETD)."""
+        new_notifications: List[NotificationCreate] = []
+        from modules.import_documentation.coo_request_task import coo_request_reminder
+        from modules.import_files.model import ImportFile
+        active_files = (
+            self.db.query(ImportFile)
+            .filter(ImportFile.is_active == True, ImportFile.status != "Closed")
+            .all()
+        )
+        today = date.today()
+        for f in active_files:
+            try:
+                finding = coo_request_reminder(self.db, f.import_file_id, today)
+                if finding:
+                    category = "COO_REQUEST_OVERDUE"
+                    if not self.repo.exists_active_for_entity("ImportFile", f.import_file_id, category):
+                        schema = NotificationCreate(
+                            title=f"تنبيه تأخر استلام شهادة المنشأ — {f.import_file_code}",
+                            message=finding.get("message_ar") or finding.get("message_en") or "تأخر استلام شهادة المنشأ قبل الإبحار",
+                            severity="WARNING",
+                            entity_type="ImportFile",
+                            entity_id=f.import_file_id,
+                            category=category,
                         )
                         created = self.repo.create(schema)
                         new_notifications.append(created)

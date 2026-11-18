@@ -1,7 +1,12 @@
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Union
 from fastapi import HTTPException, status
 from modules.bank_form4.schemas import BankForm4Create, BankForm4Update
+from modules.bank_form4.sequence_rules import (
+    FORM4_BEFORE_FINAL_DOCS,
+    build_form4_timeline,
+    validate_form4_sequence,
+)
 
 VALID_CURRENCIES = {"USD", "EUR", "EGP"}
 VALID_FINANCING_MODES = {"CAD", "LC", "ADVANCE", "OPEN_ACCOUNT"}
@@ -94,3 +99,24 @@ def validate_bank_form4_update(data: BankForm4Update) -> Dict[str, Any]:
     if "daily_financing_cost" in update_dict and update_dict["daily_financing_cost"] is not None and update_dict["daily_financing_cost"] < 0:
         raise _bad_request("تكلفة التمويل اليومية لا يمكن أن تكون سالبة.")
     return update_dict
+
+
+def check_form4_sequence(
+    form4_issue_date: Optional[Union[Any, str]],
+    docs_approval_date: Optional[Union[Any, str]],
+    on_board_date: Optional[Union[Any, str]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Evaluates sequence rules for Bank Form 4.
+    Returns findings list:
+    - FORM4_BEFORE_FINAL_DOCS (WARNING) if form4_issue_date is earlier than docs_approval_date.
+    - No finding if form4_issue_date >= docs_approval_date.
+    - No finding if dates are missing.
+    - Explicitly NO finding for Form 4 after on_board_date.
+    """
+    return validate_form4_sequence(
+        form4_issue_date=form4_issue_date,
+        docs_approval_date=docs_approval_date,
+        on_board_date=on_board_date,
+    )
+

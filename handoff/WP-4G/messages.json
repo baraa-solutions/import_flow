@@ -1,0 +1,8 @@
+{
+  "PL_VARIANT_SUM_MISMATCH": {
+    "key": "PL_VARIANT_SUM_MISMATCH",
+    "ar": "مجموع طرود وقطع المتغيرات والألوان لا يتطابق مع البند الرئيسي في بيان العبوة",
+    "en": "Variant and color breakdown sums do not match the parent line quantities in the packing list",
+    "severity": "WARNING"
+  }
+}

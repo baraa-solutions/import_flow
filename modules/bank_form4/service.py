@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from modules.bank_form4.schemas import (
     DelayCostCalculation,
     NafezaTransmissionUpdate,
 )
+from modules.bank_form4.sequence_rules import build_form4_timeline, validate_form4_sequence
 from modules.bank_form4.validators import (
     validate_bank_form4_create,
     validate_bank_form4_update,
@@ -220,3 +221,27 @@ class BankForm4Service:
         record.updated_by = current_user
         self.repo.soft_delete(record)
         self.db.commit()
+
+    def get_record_timeline(self, form4_id: int) -> Dict[str, Any]:
+        """
+        Retrieve read-only milestone timeline and sequence validation for a Form 4 record.
+        Includes milestones: final docs approved -> submitted to bank -> Form 4 issued,
+        with shipped on-board date as reference.
+        """
+        record = self.get_record(form4_id)
+        return build_form4_timeline(
+            db=self.db,
+            import_file_id=record.import_file_id,
+            form4_record=record,
+            form4_issue_date=record.form4_issue_date,
+        )
+
+    def get_file_timeline(self, import_file_id: int) -> Dict[str, Any]:
+        """
+        Retrieve read-only milestone timeline and sequence validation for an import file.
+        """
+        return build_form4_timeline(
+            db=self.db,
+            import_file_id=import_file_id,
+        )
+

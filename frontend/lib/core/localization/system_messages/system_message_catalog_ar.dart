@@ -1016,6 +1016,15 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'DOC_CHK_CBM_VARIANCE': {
     'note': 'فارق الحجم: {difference_qty} م³ ({difference_pct}%)',
   },
+  'PL_VARIANT_SUM_MISMATCH': {
+    'note': 'مجموع طرود وقطع المتغيرات والألوان لا يتطابق مع البند الرئيسي في بيان العبوة',
+  },
+  'INV_AMOUNT_WORDS_MISMATCH': {
+    'note': 'مبلغ الفاتورة المكتوب بالحروف لا يتطابق مع الإجمالي العددي',
+  },
+  'COO_BL_MARKS_MISMATCH': {
+    'note': 'علامات الشحن في شهادة المنشأ لا تتطابق مع علامات بوليصة الشحن',
+  },
   'DOC_CHK_CURRENCY_MISMATCH': {
     'note': 'اختلاف في العملة: مسجل بالسستم ({system_currency}) والمستخرج بالمستند ({document_currency})',
   },

@@ -40,6 +40,12 @@ TEMPLATE_METADATA = [
         "title_en": "Pre-Shipment Inspection & COC Request Letter",
         "description_ar": "مخاطبة شركة الفحص والتفتيش المعتمدة لإجراء الفحص الظاهري وسحب العينات وإصدار شهادة المطابقة.",
     },
+    {
+        "template_type": "supplier_coo_request",
+        "title_ar": "طلب إصدار شهادة المنشأ من المورد بناءً على مسودة البوليصة المعتمدة",
+        "title_en": "Supplier Certificate of Origin (COO) Issuance Request",
+        "description_ar": "مخاطبة المورد الأجنبي لإصدار شهادة المنشأ طبقاً لمسودة البوليصة المعتمدة وقبل إبحار السفينة تفادياً لإصدارها بأثر رجعي مع تضمين رقم ACID في وصف البضاعة.",
+    },
 ]
 
 DEMURRAGE_EXTENSION_TEMPLATE = """التاريخ: {current_date}

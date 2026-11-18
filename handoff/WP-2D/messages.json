@@ -1,0 +1,8 @@
+{
+  "FORM4_BEFORE_FINAL_DOCS": {
+    "key": "FORM4_BEFORE_FINAL_DOCS",
+    "ar": "تاريخ إصدار استمارة 4 ({form4_issue_date}) سابق لتاريخ اعتماد المستندات النهائية ({docs_approval_date}). في الدورة الاستيرادية المعتادة يصدر البنك النموذج بعد استلام المستندات المعتمدة.",
+    "en": "Form 4 issue date ({form4_issue_date}) is earlier than final documents approval date ({docs_approval_date}). In standard import sequence, bank issues Form 4 only after receiving approved shipping documents.",
+    "severity": "WARNING"
+  }
+}

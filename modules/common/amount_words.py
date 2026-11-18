@@ -275,7 +275,7 @@ def parse_amount_words(text: str) -> Decimal:
     Tolerant of 'AND', 'ONLY', commas, hyphens, case, currency tags, 'فقط', 'لا غير', etc.
     Examples:
         '39,820' -> Decimal('39820')
-        'USD 39,820.50' -> Decimal('39820.50')
+        'USD 39,820.00' -> Decimal('39820.00')
         'Thirty-Nine Thousand Eight Hundred Twenty' -> Decimal('39820')
         'Thirty nine thousand eight hundred and twenty dollars and fifty cents' -> Decimal('39820.50')
         'تسعة وثلاثون ألفاً وثمانمائة وعشرون دولار' -> Decimal('39820')
@@ -285,24 +285,60 @@ def parse_amount_words(text: str) -> Decimal:
 
     raw = str(text).strip()
 
-    # 1. Quick check: does the text contain standard formatted digits like "39,820.50" or "39820"?
-    # If the text has a primary digit sequence, extract it directly
+    # 1. Quick check: does the text contain formatted numeric digits without number-words?
+    m_num = re.search(r'\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+\.\d{2}\b', raw)
+    if m_num and not re.search(r'\b(thousand|hundred|million|billion|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\b', raw, re.I):
+        try:
+            return Decimal(m_num.group(0).replace(",", ""))
+        except InvalidOperation:
+            pass
+
+    # Quick check for pure digits or digits with decimal
     digit_match = re.search(r"[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?", raw.replace(" ", ""))
-    # If text is purely numeric or starts/ends with digits, prefer decimal extraction
-    # But only if it's not a word string that happens to have no words
-    cleaned_no_words = re.sub(r"[^\d.,\-+]", "", raw)
-    if cleaned_no_words and not re.search(r"[a-zA-Z\u0600-\u06FF]{4,}", raw):
+    cleaned_no_words = re.sub(r"[^\d.,\-+]", "", raw).strip(".,")
+    if cleaned_no_words and not re.search(r"[a-zA-Z\u0600-\u06FF]{3,}", raw):
         try:
             val_str = cleaned_no_words.replace(",", "")
             return Decimal(val_str)
         except InvalidOperation:
             pass
 
-    # If text has both words and numbers, or purely words:
-    # Normalize: lower case, replace hyphens and commas with spaces
-    t = raw.lower().replace("-", " ").replace(",", " ")
+    # 2. Extract cents / fractions before stripping units
+    t = raw.lower().replace("-", " ")
+    cents_val = Decimal("0")
+
+    # Pattern: 50/100
+    frac_match = re.search(r"\b(\d{1,2})/100\b", t)
+    if frac_match:
+        cents_val = Decimal(frac_match.group(1)) / Decimal("100")
+        t = t[:frac_match.start()] + " " + t[frac_match.end():]
+
+    # Pattern: digit cents (e.g. 50 cents)
+    if cents_val == Decimal("0"):
+        digit_cents = re.search(r"\b(\d{1,2})\s*(?:cents?|cts?|piastres?|pence|سنت|قرش)\b", t)
+        if digit_cents:
+            cents_val = Decimal(digit_cents.group(1)) / Decimal("100")
+            t = t[:digit_cents.start()] + " " + t[digit_cents.end():]
+
+    # Pattern: word cents (e.g. fifty cents, twenty-five cents)
+    if cents_val == Decimal("0"):
+        word_cents = re.search(r"(?:and\s+)?([a-z\-]+(?:\s+[a-z\-]+)?)\s+(?:cents?|cts?|piastres?|pence)\b", t)
+        if word_cents:
+            w_tokens = word_cents.group(1).split()
+            c_sum = 0
+            has_c = False
+            for wt in w_tokens:
+                if wt in _WORD_TO_NUM:
+                    c_sum += _WORD_TO_NUM[wt]
+                    has_c = True
+            if has_c and c_sum < 100:
+                cents_val = Decimal(c_sum) / Decimal("100")
+                t = t[:word_cents.start()] + " " + t[word_cents.end():]
+
+    # Replace punctuation with spaces
+    t = t.replace(",", " ")
     # Remove common filler words
-    t = re.sub(r"\b(and|only|total|sum|usd|egp|eur|gbp|cny|dollars?|cents?|pounds?|piastres?|pence)\b", " ", t)
+    t = re.sub(r"\b(and|only|total|sum|say|usd|egp|eur|gbp|cny|dollars?|cents?|pounds?|piastres?|pence)\b", " ", t)
     # Arabic filler
     t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", t)  # strip tashkeel
     t = re.sub(r"[أإآٱ]", "ا", t)
@@ -310,7 +346,6 @@ def parse_amount_words(text: str) -> Decimal:
 
     words = t.split()
     if not words:
-        # Fallback to direct digits if any
         if digit_match:
             try:
                 return Decimal(digit_match.group(0).replace(",", ""))
@@ -340,8 +375,8 @@ def parse_amount_words(text: str) -> Decimal:
             has_en_num = True
 
     if has_en_num:
-        final_en = en_total + en_current
-        return Decimal(str(final_en))
+        final_en = Decimal(str(en_total + en_current)) + cents_val
+        return final_en
 
     # Try Arabic words parser
     ar_total = 0
@@ -349,7 +384,6 @@ def parse_amount_words(text: str) -> Decimal:
     has_ar_num = False
 
     for w in words:
-        # Strip leading waw 'و' if attached to word e.g. وثمانمائة -> ثمانمائة
         clean_w = w
         if clean_w.startswith("و") and len(clean_w) > 2 and clean_w[1:] in _AR_WORD_TO_NUM:
             clean_w = clean_w[1:]
@@ -373,8 +407,8 @@ def parse_amount_words(text: str) -> Decimal:
             has_ar_num = True
 
     if has_ar_num:
-        final_ar = ar_total + ar_current
-        return Decimal(str(final_ar))
+        final_ar = Decimal(str(ar_total + ar_current)) + cents_val
+        return final_ar
 
     # Fallback to digit search
     if digit_match:

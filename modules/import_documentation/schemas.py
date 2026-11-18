@@ -732,6 +732,9 @@ class CertificateOfOriginReviewBase(BaseModel):
     po_id: Optional[int] = None
     certificate_type: str = "EUR.1"
     certificate_number: str = "DRAFT-COO"
+    serial_number: Optional[str] = None
+    is_issued_retrospectively: Optional[bool] = False
+    marks_and_numbers: Optional[str] = None
     exporter_name: Optional[str] = "N/A"
     importer_name: Optional[str] = "N/A"
     country_of_origin: Optional[str] = "N/A"
@@ -739,6 +742,14 @@ class CertificateOfOriginReviewBase(BaseModel):
     transport_details: Optional[str] = None
     invoice_number: Optional[str] = None
     invoice_date: Optional[date] = None
+    exporter_declaration_place: Optional[str] = None
+    exporter_declaration_date: Optional[date] = None
+    certifying_authority_place: Optional[str] = None
+    certification_date: Optional[date] = None
+    hs_code: Optional[str] = None
+    gross_weight_kg: Optional[float] = None
+    packages_count: Optional[int] = None
+    acid_number: Optional[str] = None
     raw_input_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     system_snapshot_data: Optional[Dict[str, Any]] = None
     draft_input_data: Optional[Dict[str, Any]] = None
@@ -760,6 +771,9 @@ class CertificateOfOriginReviewCreate(CertificateOfOriginReviewBase):
 class CertificateOfOriginReviewUpdate(BaseModel):
     certificate_type: Optional[str] = None
     certificate_number: Optional[str] = None
+    serial_number: Optional[str] = None
+    is_issued_retrospectively: Optional[bool] = None
+    marks_and_numbers: Optional[str] = None
     exporter_name: Optional[str] = None
     importer_name: Optional[str] = None
     country_of_origin: Optional[str] = None
@@ -767,6 +781,14 @@ class CertificateOfOriginReviewUpdate(BaseModel):
     transport_details: Optional[str] = None
     invoice_number: Optional[str] = None
     invoice_date: Optional[date] = None
+    exporter_declaration_place: Optional[str] = None
+    exporter_declaration_date: Optional[date] = None
+    certifying_authority_place: Optional[str] = None
+    certification_date: Optional[date] = None
+    hs_code: Optional[str] = None
+    gross_weight_kg: Optional[float] = None
+    packages_count: Optional[int] = None
+    acid_number: Optional[str] = None
     raw_input_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_input_data: Optional[Dict[str, Any]] = None
     comparison_matrix: Optional[List[Dict[str, Any]]] = None
@@ -1140,6 +1162,7 @@ class POReconciliationSessionBase(BaseModel):
     shipper_name: Optional[str] = None
     total_invoice_amount: float = 0.0
     currency: Optional[str] = None
+    amount_in_words: Optional[str] = None
     total_packages: float = 0.0
     total_net_weight_kg: float = 0.0
     total_gross_weight_kg: float = 0.0
@@ -1168,6 +1191,7 @@ class POReconciliationSessionUpdate(BaseModel):
     shipper_name: Optional[str] = None
     total_invoice_amount: Optional[float] = None
     currency: Optional[str] = None
+    amount_in_words: Optional[str] = None
     total_packages: Optional[float] = None
     total_net_weight_kg: Optional[float] = None
     total_gross_weight_kg: Optional[float] = None

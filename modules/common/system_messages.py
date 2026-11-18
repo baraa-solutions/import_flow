@@ -1124,6 +1124,15 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "DOC_CHK_CBM_VARIANCE": {
         "note": "Volume difference: {difference_qty} CBM ({difference_pct}%)",
     },
+    "PL_VARIANT_SUM_MISMATCH": {
+        "note": "Variant and color breakdown sums do not match the parent line quantities in the packing list",
+    },
+    "INV_AMOUNT_WORDS_MISMATCH": {
+        "note": "Invoice amount in words does not match the numeric total",
+    },
+    "COO_BL_MARKS_MISMATCH": {
+        "note": "Certificate of Origin shipping marks do not match Bill of Lading marks",
+    },
     # ── Import documentation: invoice vs B/L matcher (comparison_matrix[].details / .tolerance) ──
     "DOC_IBL_ACID_NOT_EXTRACTED": {"note": "ACID number was not extracted from the invoice or the B/L."},
     "DOC_IBL_ACID_MISMATCH": {"note": "ACID number mismatch blocks customs release and stops the shipment immediately."},

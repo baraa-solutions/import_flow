@@ -1,0 +1,32 @@
+{
+  "COO_REQUEST_TASK_TITLE": {
+    "key": "COO_REQUEST_TASK_TITLE",
+    "ar": "طلب شهادة المنشأ من المورد بناءً على مسودة البوليصة المعتمدة (قبل الإبحار دون أثر رجعي)",
+    "en": "Request certificate of origin from supplier, based on the approved draft B/L (before sailing, no retrospective issuance)",
+    "severity": "INFO"
+  },
+  "COO_REQUEST_TASK_UNKNOWN_FLAG": {
+    "key": "COO_REQUEST_TASK_UNKNOWN_FLAG",
+    "ar": "يرجى تأكيد ما إذا كانت شهادة المنشأ مطلوبة لهذه الشحنة",
+    "en": "Please confirm whether a Certificate of Origin is required for this shipment",
+    "severity": "INFO"
+  },
+  "COO_REQUEST_OVERDUE": {
+    "key": "COO_REQUEST_OVERDUE",
+    "ar": "طلب شهادة المنشأ من المورد ما زال معلقاً مع اقتراب موعد الإبحار المتوقع. يرجى المتابعة العاجلة لتفادي الإصدار بأثر رجعي.",
+    "en": "Certificate of origin request is pending supplier response near vessel departure. Follow up urgently to avoid retrospective issuance.",
+    "severity": "WARNING"
+  },
+  "COO_REQUEST_SENT": {
+    "key": "COO_REQUEST_SENT",
+    "ar": "تم إرسال طلب إصدار شهادة المنشأ للمورد بنجاح عبر {sent_method} بتاريخ {sent_date}.",
+    "en": "Certificate of origin issuance request was successfully sent to supplier via {sent_method} on {sent_date}.",
+    "severity": "INFO"
+  },
+  "COO_REQUEST_AUTO_CLOSED": {
+    "key": "COO_REQUEST_AUTO_CLOSED",
+    "ar": "تم إغلاق مهمة متابعة شهادة المنشأ آلياً بعد تسجيل رقم الشهادة {cert_no}.",
+    "en": "Certificate of origin follow-up task was auto-closed upon recording certificate number {cert_no}.",
+    "severity": "INFO"
+  }
+}

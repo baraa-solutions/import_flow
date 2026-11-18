@@ -394,6 +394,16 @@ def generate_formal_letter_service(
     elif req.template_type == "inspection_request":
         letter_title = "خطاب طلب فحص ومعاينة ما قبل الشحن وإصدار شهادة المطابقة (COC / PSI)"
         body = INSPECTION_REQUEST_TEMPLATE.format(**params)
+    elif req.template_type == "supplier_coo_request":
+        from modules.import_documentation.coo_request_task import render_coo_supplier_request_letter
+        letter_title = "طلب إصدار شهادة المنشأ من المورد بناءً على مسودة البوليصة المعتمدة"
+        rendered = render_coo_supplier_request_letter(
+            db,
+            req.import_file_id,
+            custom_notes=req.custom_notes,
+            include_arabic_copy=getattr(req, "include_arabic_copy", True) is not False,
+        )
+        body = rendered["letter_body"]
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
