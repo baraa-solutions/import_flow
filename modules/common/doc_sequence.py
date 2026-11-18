@@ -35,6 +35,9 @@ def _to_date(val: Any) -> Optional[date]:
     return None
 
 
+parse_flexible_date = _to_date
+
+
 def is_before(d1: Any, d2: Any) -> bool:
     """Return True if date d1 is strictly earlier than date d2."""
     date1 = _to_date(d1)
@@ -81,20 +84,19 @@ def resolve_on_board_date(
     # 1. DraftBLReviewSession
     try:
         from modules.import_documentation.model import DraftBLReviewSession
-        if hasattr(DraftBLReviewSession, "shipped_on_board_date"):
-            bl_session = (
-                db.query(DraftBLReviewSession)
-                .filter(
-                    DraftBLReviewSession.import_file_id == import_file_id,
-                    DraftBLReviewSession.is_active == True,  # noqa: E712
-                )
-                .order_by(DraftBLReviewSession.bl_review_id.desc())
-                .first()
+        bl_session = (
+            db.query(DraftBLReviewSession)
+            .filter(
+                DraftBLReviewSession.import_file_id == import_file_id,
+                DraftBLReviewSession.is_active == True,  # noqa: E712
             )
-            if bl_session and getattr(bl_session, "shipped_on_board_date", None):
-                d = _to_date(bl_session.shipped_on_board_date)
-                if d:
-                    return d
+            .order_by(DraftBLReviewSession.bl_review_id.desc())
+            .first()
+        )
+        if bl_session and getattr(bl_session, "shipped_on_board_date", None):
+            d = _to_date(bl_session.shipped_on_board_date)
+            if d:
+                return d
     except Exception as exc:
         logger.debug("Failed querying DraftBLReviewSession for on_board_date: %s", exc)
 
