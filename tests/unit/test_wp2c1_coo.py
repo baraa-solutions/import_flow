@@ -311,6 +311,8 @@ def test_coo_service_acid_and_weight_mismatch(db_session):
     res = compare_coo_service(db_session, req)
     matrix_dict = {item["field_key"]: item for item in res["comparison_matrix"]}
 
-    assert matrix_dict["acid_number"]["match_status"] == "MISMATCH_CRITICAL"
+    # Non-critical warning (never blocking) as per business rules
+    assert matrix_dict["acid_number"]["match_status"] == "MISMATCH_MINOR"
+    assert matrix_dict["acid_number"]["severity"] == "WARNING"
     assert matrix_dict["total_gross_weight_kg"]["match_status"] == "MISMATCH_MINOR"
     assert res["has_discrepancies"] is True

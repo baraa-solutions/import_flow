@@ -8539,6 +8539,8 @@
  "cert::agadir_labelled": {
   "certificate_type": "AGADIR",
   "certificate_number": "AGD/2026/0042",
+  "serial_number": null,
+  "is_issued_retrospectively": false,
   "exporter_name": "Consignee: Nile Tiles Company",
   "importer_name": "Nile Tiles Company",
   "country_of_origin": "Tunisia",
@@ -8553,6 +8555,8 @@
  "cert::gafta_bare_acid": {
   "certificate_type": "GAFTA",
   "certificate_number": "GFT-9",
+  "serial_number": null,
+  "is_issued_retrospectively": false,
   "exporter_name": "Amman Foods Co.",
   "importer_name": "Exporter: Amman Foods Co.",
   "country_of_origin": "Jordan",
@@ -8567,6 +8571,8 @@
  "cert::form_a_no_acid": {
   "certificate_type": "FORM_A",
   "certificate_number": "DRAFT-PREF-COO-001",
+  "serial_number": null,
+  "is_issued_retrospectively": false,
   "exporter_name": "Dhaka Textiles Ltd",
   "importer_name": "Exporter: Dhaka Textiles Ltd",
   "country_of_origin": "United Arab Emirates",
@@ -8581,6 +8587,8 @@
  "cert::pref_defaults": {
   "certificate_type": "CUSTOM",
   "certificate_number": "DRAFT-PREF-COO-001",
+  "serial_number": null,
+  "is_issued_retrospectively": false,
   "exporter_name": "Some unrelated preferential document",
   "importer_name": "Some unrelated preferential document",
   "country_of_origin": "Morocco",
@@ -8681,24 +8689,32 @@
  "cert::std_coo_labelled": {
   "certificate_type": "Standard COO",
   "certificate_number": "CO 2026 5566\nExporter",
+  "serial_number": null,
+  "is_issued_retrospectively": false,
   "exporter_name": "Baltic Furniture UAB",
   "importer_name": "Certificate No: CO 2026 5566",
   "country_of_origin": "Standard",
   "destination_country": "EGYPT",
   "acid_number": "2001830441013710010",
   "hs_code": "940360",
-  "invoice_number": "BF-2026-01"
+  "invoice_number": "BF-2026-01",
+  "gross_weight_kg": 0.0,
+  "packages_count": null
  },
  "cert::std_coo_bare": {
   "certificate_type": "Standard COO",
   "certificate_number": "DRAFT-COO-001",
+  "serial_number": null,
+  "is_issued_retrospectively": false,
   "exporter_name": "Some Exporter Ltd",
   "importer_name": "Exporter: Some Exporter Ltd",
   "country_of_origin": "Standard",
   "destination_country": "EGYPT",
   "acid_number": "7595528271019210013",
   "hs_code": "",
-  "invoice_number": ""
+  "invoice_number": "",
+  "gross_weight_kg": 0.0,
+  "packages_count": null
  },
  "cert::std_coo_empty": {},
  "extract_and_compare_po::file_po_by_file_id": {
@@ -11218,7 +11234,15 @@
    "importer_address": "7 Hosni Osman St, Cairo",
    "destination_country": "Egypt",
    "invoice_number": "PI-889",
-   "certificate_type": "EUR.1"
+   "certificate_type": "EUR.1",
+   "acid_number": "2001830441013710010",
+   "total_gross_weight_kg": 2274.0,
+   "qty_pkg": 4,
+   "hs_code": null,
+   "pol": null,
+   "pod": "El Dekheila Port (non TMT)",
+   "marks_and_numbers": null,
+   "shipped_on_board_date": null
   },
   "draft_input_data": {},
   "comparison_matrix": [
@@ -11226,13 +11250,16 @@
     "field_key": "exporter_reg_id",
     "field_label_ar": "كود المصدر الأجنبي / رقم التسجيل (Foreign Exporter Reg Code)",
     "system_value": "ITCHARIDOC-EXP-1",
-    "draft_value": null,
+    "draft_value": "Not extracted",
     "match_status": "MATCH",
     "severity": "NONE",
-    "details": "Similarity: 100.0%",
-    "details_code": "DOC_COO_SIMILARITY",
-    "details_params": {
-     "match_pct": 100.0
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
     }
    },
    {
@@ -11330,10 +11357,124 @@
       "placeholder": "NOT_EXTRACTED"
      }
     }
+   },
+   {
+    "field_key": "acid_number",
+    "field_label_ar": "رقم القيد الجمركي المبدئي (ACID)",
+    "system_value": "2001830441013710010",
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "total_gross_weight_kg",
+    "field_label_ar": "الوزن القائم (Gross Weight KG)",
+    "system_value": 2274.0,
+    "draft_value": "Not extracted",
+    "match_status": "EXTRACTION_FAILED",
+    "severity": "WARNING",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "qty_pkg",
+    "field_label_ar": "عدد الطرود (Number of Packages)",
+    "system_value": 4,
+    "draft_value": "Not extracted",
+    "match_status": "EXTRACTION_FAILED",
+    "severity": "WARNING",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "hs_code",
+    "field_label_ar": "البند الجمركي الرئيسي (HS Code / Heading)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "pol",
+    "field_label_ar": "ميناء الشحن (Port of Loading)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "pod",
+    "field_label_ar": "ميناء التفريغ (Port of Discharge)",
+    "system_value": "El Dekheila Port (non TMT)",
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "marks_and_numbers",
+    "field_label_ar": "علامات الشحن وأرقامها (Marks & Numbers)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
    }
   ],
   "has_discrepancies": true,
   "has_critical_mismatch": true,
+  "is_issued_retrospectively": false,
+  "sequence_findings": [],
   "status": "Correction Requested"
  },
  "compare_coo::partial": {
@@ -11348,7 +11489,15 @@
    "importer_address": "7 Hosni Osman St, Cairo",
    "destination_country": "Egypt",
    "invoice_number": "PI-889",
-   "certificate_type": "EUR.1"
+   "certificate_type": "EUR.1",
+   "acid_number": "2001830441013710010",
+   "total_gross_weight_kg": 2274.0,
+   "qty_pkg": 4,
+   "hs_code": null,
+   "pol": null,
+   "pod": "El Dekheila Port (non TMT)",
+   "marks_and_numbers": null,
+   "shipped_on_board_date": null
   },
   "draft_input_data": {
    "exporter_name": "G.I. Industrial Holding SpA",
@@ -11360,13 +11509,16 @@
     "field_key": "exporter_reg_id",
     "field_label_ar": "كود المصدر الأجنبي / رقم التسجيل (Foreign Exporter Reg Code)",
     "system_value": "ITCHARIDOC-EXP-1",
-    "draft_value": null,
+    "draft_value": "Not extracted",
     "match_status": "MATCH",
     "severity": "NONE",
-    "details": "Similarity: 100.0%",
-    "details_code": "DOC_COO_SIMILARITY",
-    "details_params": {
-     "match_pct": 100.0
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
     }
    },
    {
@@ -11458,10 +11610,124 @@
       "placeholder": "NOT_EXTRACTED"
      }
     }
+   },
+   {
+    "field_key": "acid_number",
+    "field_label_ar": "رقم القيد الجمركي المبدئي (ACID)",
+    "system_value": "2001830441013710010",
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "total_gross_weight_kg",
+    "field_label_ar": "الوزن القائم (Gross Weight KG)",
+    "system_value": 2274.0,
+    "draft_value": "Not extracted",
+    "match_status": "EXTRACTION_FAILED",
+    "severity": "WARNING",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "qty_pkg",
+    "field_label_ar": "عدد الطرود (Number of Packages)",
+    "system_value": 4,
+    "draft_value": "Not extracted",
+    "match_status": "EXTRACTION_FAILED",
+    "severity": "WARNING",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "hs_code",
+    "field_label_ar": "البند الجمركي الرئيسي (HS Code / Heading)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "pol",
+    "field_label_ar": "ميناء الشحن (Port of Loading)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "pod",
+    "field_label_ar": "ميناء التفريغ (Port of Discharge)",
+    "system_value": "El Dekheila Port (non TMT)",
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "marks_and_numbers",
+    "field_label_ar": "علامات الشحن وأرقامها (Marks & Numbers)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
    }
   ],
   "has_discrepancies": true,
   "has_critical_mismatch": true,
+  "is_issued_retrospectively": false,
+  "sequence_findings": [],
   "status": "Correction Requested"
  },
  "compare_coo::full_mismatch": {
@@ -11476,7 +11742,15 @@
    "importer_address": "7 Hosni Osman St, Cairo",
    "destination_country": "Egypt",
    "invoice_number": "PI-889",
-   "certificate_type": "EUR.1"
+   "certificate_type": "EUR.1",
+   "acid_number": "2001830441013710010",
+   "total_gross_weight_kg": 2274.0,
+   "qty_pkg": 4,
+   "hs_code": null,
+   "pol": null,
+   "pod": "El Dekheila Port (non TMT)",
+   "marks_and_numbers": null,
+   "shipped_on_board_date": null
   },
   "draft_input_data": {
    "exporter_reg_id": "IT999",
@@ -11573,15 +11847,129 @@
     "draft_value": "Form A",
     "match_status": "MISMATCH_MINOR",
     "severity": "WARNING",
-    "details": "Similarity: 18.2%",
+    "details": "Similarity: 0.0%",
     "details_code": "DOC_COO_SIMILARITY",
     "details_params": {
-     "match_pct": 18.2
+     "match_pct": 0.0
+    }
+   },
+   {
+    "field_key": "acid_number",
+    "field_label_ar": "رقم القيد الجمركي المبدئي (ACID)",
+    "system_value": "2001830441013710010",
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "total_gross_weight_kg",
+    "field_label_ar": "الوزن القائم (Gross Weight KG)",
+    "system_value": 2274.0,
+    "draft_value": "Not extracted",
+    "match_status": "EXTRACTION_FAILED",
+    "severity": "WARNING",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "qty_pkg",
+    "field_label_ar": "عدد الطرود (Number of Packages)",
+    "system_value": 4,
+    "draft_value": "Not extracted",
+    "match_status": "EXTRACTION_FAILED",
+    "severity": "WARNING",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "hs_code",
+    "field_label_ar": "البند الجمركي الرئيسي (HS Code / Heading)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "pol",
+    "field_label_ar": "ميناء الشحن (Port of Loading)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "pod",
+    "field_label_ar": "ميناء التفريغ (Port of Discharge)",
+    "system_value": "El Dekheila Port (non TMT)",
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
+    }
+   },
+   {
+    "field_key": "marks_and_numbers",
+    "field_label_ar": "علامات الشحن وأرقامها (Marks & Numbers)",
+    "system_value": null,
+    "draft_value": "Not extracted",
+    "match_status": "MATCH",
+    "severity": "NONE",
+    "details": "Value not found in the certificate of origin draft",
+    "details_code": "DOC_COO_VALUE_NOT_FOUND",
+    "details_params": {},
+    "structured_values": {
+     "draft_value": {
+      "placeholder": "NOT_EXTRACTED"
+     }
     }
    }
   ],
   "has_discrepancies": true,
   "has_critical_mismatch": true,
+  "is_issued_retrospectively": false,
+  "sequence_findings": [],
   "status": "Correction Requested"
  },
  "compare_inspection::empty": {

@@ -25,8 +25,8 @@ from utils import db_safety
 from utils.migration_linter import MigrationLinter
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PREVIOUS_HEAD = "d3e4f5a6b7c8"
-HEAD_REVISION = "d5f1a3c7e9b2"
+PREVIOUS_HEAD = "7a8b9c0d1e2f"
+HEAD_REVISION = migration_runner.get_head_revision()
 
 
 class _SpyMasterData:
@@ -387,7 +387,12 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> d4e5f6a7b8c9 (logistics service invoices and insurance policies)
     # -> e4f5a6b7c8d9 (pre-Form 4 readiness pipeline)
     # -> a1b2c3d4e5f6 (budget_currency in projects)
-    assert script.get_revision(HEAD_REVISION).down_revision == "aa33cc55ee77"
+    assert script.get_revision("31d07e809725").down_revision == "7a8b9c0d1e2f"
+    assert script.get_revision("7a8b9c0d1e2f").down_revision == "b4e8a1d7c2f0"
+    assert script.get_revision("b4e8a1d7c2f0").down_revision == "f5a6b7c8d9e0"
+    assert script.get_revision("f5a6b7c8d9e0").down_revision == "e8c2a4f6d1b3"
+    assert script.get_revision("e8c2a4f6d1b3").down_revision == "d5f1a3c7e9b2"
+    assert script.get_revision("d5f1a3c7e9b2").down_revision == "aa33cc55ee77"
     assert script.get_revision("aa33cc55ee77").down_revision == "ff22bb33dd44"
     assert script.get_revision("ff22bb33dd44").down_revision == "ee33aa44cc55"
     assert script.get_revision("ee33aa44cc55").down_revision == "dd22aa33cc44"
@@ -441,7 +446,7 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     assert script.get_revision("c8d3e4f5a6b7").down_revision == "b7c1d2e3f4a5"
     assert script.get_revision("b7c1d2e3f4a5").down_revision == "f7a1c3e5b9d2"
     assert script.get_revision("f7a1c3e5b9d2").down_revision == BASELINE_REVISION
-    assert script.get_revision(BASELINE_REVISION).down_revision == PREVIOUS_HEAD
+    assert script.get_revision(BASELINE_REVISION).down_revision == "d3e4f5a6b7c8"
     is_safe, issues = MigrationLinter.lint_directory(REPO_ROOT / "alembic" / "versions")
     assert is_safe, issues
 

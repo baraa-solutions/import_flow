@@ -360,7 +360,7 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
         ("destination_country", "بلد المقصد (Destination Country)", True, "destination_country"),
         ("invoice_number", "رقم الفاتورة (Commercial Invoice No)", True, "text"),
         ("certificate_type", "نوع شهادة المنشأ (Certificate Type)", False, "text"),
-        ("acid_number", "رقم القيد الجمركي المبدئي (ACID)", True, "acid"),
+        ("acid_number", "رقم القيد الجمركي المبدئي (ACID)", False, "acid"),
         ("total_gross_weight_kg", "الوزن القائم (Gross Weight KG)", False, "numeric_05"),
         ("qty_pkg", "عدد الطرود (Number of Packages)", False, "numeric_strict"),
         ("hs_code", "البند الجمركي الرئيسي (HS Code / Heading)", False, "hs_heading"),
@@ -399,27 +399,29 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
         # Check missing values
         if drf_val is None or str(drf_val).strip() == "":
-            if key in ("exporter_reg_id", "pol", "pod", "marks_and_numbers"):
-                matrix.append({
+            doc_type_upper = (request.certificate_type or "").upper()
+            is_eur1 = "EUR" in doc_type_upper
+            if key in ("exporter_reg_id", "pol", "pod", "marks_and_numbers") or (key == "acid_number" and is_eur1):
+                matrix.append(finalize_structured_values({
                     "field_key": key,
                     "field_label_ar": label_ar,
                     "system_value": sys_val,
-                    "draft_value": drf_val,
+                    "draft_value": Placeholder("NOT_EXTRACTED"),
                     "match_status": "MATCH",
                     "severity": "NONE",
-                    "details": "اختياري - لم يُستخرج من المسودة",
-                })
+                    **coded_text("details", "DOC_COO_VALUE_NOT_FOUND"),
+                }))
                 continue
             elif sys_val is None or str(sys_val).strip() == "":
-                matrix.append({
+                matrix.append(finalize_structured_values({
                     "field_key": key,
                     "field_label_ar": label_ar,
                     "system_value": sys_val,
-                    "draft_value": drf_val,
+                    "draft_value": Placeholder("NOT_EXTRACTED"),
                     "match_status": "MATCH",
                     "severity": "NONE",
-                    "details": "غير متوفر في النظام ومتروك فارغاً",
-                })
+                    **coded_text("details", "DOC_COO_VALUE_NOT_FOUND"),
+                }))
                 continue
             else:
                 has_discrepancies = True

@@ -22,8 +22,8 @@ from utils import db_safety
 # The revision this migration builds on top of
 PREVIOUS = "c7d8e9f0a1b2"
 
-# The new head revision (stage notes & attachments)
-HEAD = "e8c2a4f6d1b3"
+# The new head revision
+HEAD = migration_runner.get_head_revision()
 
 # This migration adds NO columns to existing tables — only creates new tables
 NEW_COLUMNS = {}

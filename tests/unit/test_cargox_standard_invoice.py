@@ -1096,3 +1096,34 @@ def test_discrepancy_matrix_matches_split_price_groups_real_case(test_db):
         assert row.status == "MATCH"
         assert row.notes == "Perfect Match"
 
+
+def test_cargox_description_precedence_and_fallback_regression(test_db):
+    """
+    Regression test (Condition 2):
+    1. Keeps previous priority: main_description takes precedence when present.
+    2. Fallback: uses display_description(lang='en') when main_description is empty or None.
+    """
+    from modules.purchase_orders.model import PurchaseOrder, POLineItem
+    from modules.cargox.service import CargoXStandardInvoiceService
+
+    item1 = test_db.query(POLineItem).filter(POLineItem.item_code == "DSK-001").first()
+
+    # Case 1: main_description is populated -> must be preferred over description_en
+    item1.main_description = "Acoustic Primary Board"
+    item1.description_en = "Fallback English Board"
+    test_db.commit()
+
+    snapshot1 = CargoXStandardInvoiceService.build_system_snapshot(test_db, 1)
+    matched1 = next(it for it in snapshot1.items if it.product_code == "DSK-001")
+    assert matched1.description == "Acoustic Primary Board"
+
+    # Case 2: main_description is None/empty -> falls back to description_en
+    item1.main_description = None
+    item1.description_en = "Fallback English Board"
+    test_db.commit()
+
+    snapshot2 = CargoXStandardInvoiceService.build_system_snapshot(test_db, 1)
+    matched2 = next(it for it in snapshot2.items if it.product_code == "DSK-001")
+    assert matched2.description == "Fallback English Board"
+
+

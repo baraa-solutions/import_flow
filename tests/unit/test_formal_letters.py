@@ -105,13 +105,14 @@ def db_session():
 class TestFormalLetterDrafting:
     def test_get_available_templates(self):
         templates = get_available_templates_service()
-        assert len(templates) == 6
+        assert len(templates) == 7
         types = [t.template_type for t in templates]
         assert "demurrage_extension" in types
         assert "bank_delegation" in types
         assert "bank_form4" in types
         assert "customs_broker_mandate" in types
         assert "supplier_final_originals_request" in types
+        assert "supplier_coo_request" in types
 
     def test_generate_demurrage_extension_letter(self, db_session):
         file = db_session.query(ImportFile).first()

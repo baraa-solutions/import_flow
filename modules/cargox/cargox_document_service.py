@@ -291,10 +291,15 @@ class CargoXStandardInvoiceService:
                 hs_code_val = "940310"
                 if hasattr(pi, "tariff") and pi.tariff and pi.tariff.hs_code:
                     hs_code_val = pi.tariff.hs_code
+                desc = (
+                    (pi.main_description if pi and pi.main_description and str(pi.main_description).strip() else None)
+                    or display_description(pi, lang="en")
+                    or "Imported Goods"
+                )
                 raw_items_source.append({
                     "item_code": pi.item_code,
                     "hs_code": hs_code_val,
-                    "description": display_description(pi, lang="en") or "Imported Goods",
+                    "description": desc,
                     "quantity": float(pi.quantity),
                     "qty_unit": pi.unit_of_measure or "PCS",
                     "unit_price": float(pi.unit_price),
@@ -1093,13 +1098,18 @@ class CargoXExtractionEngine:
                     )
                     if request.invoice_filter and inv_no != request.invoice_filter:
                         continue
+                    desc = (
+                        (pi.main_description if pi and pi.main_description and str(pi.main_description).strip() else None)
+                        or display_description(pi, lang="en")
+                        or "Imported Goods"
+                    )
                     invoices_dict[inv_no].append({
                         "item_code": pi.item_code,
                         "manufacturer": getattr(pi, "manufacturer", None) or getattr(po, "supplier_name", None) or supplier_name_fallback,
                         "brand_name": getattr(pi, "brand_name", None) or "Standard",
                         "model": getattr(pi, "model", None) or "Standard",
                         "hs_code": hs_code_val,
-                        "description": display_description(pi, lang="en") or "Imported Goods",
+                        "description": desc,
                         "quantity": qty,
                         "qty_unit": pi.unit_of_measure or "PCS",
                         "unit_price": float(getattr(pi, "customs_unit_price", None) or pi.unit_price),

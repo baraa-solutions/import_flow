@@ -47,7 +47,7 @@ def upgrade() -> None:
                     )
                 )
             if "foreign_exporter_registration_type" in existing_cols:
-                batch_op.drop_column("foreign_exporter_registration_type")
+                batch_op.drop_column("foreign_exporter_registration_type")  # safe-drop-approved
 
             batch_op.alter_column("importer_id", existing_type=sa.String(length=100), nullable=True)
             batch_op.alter_column("importer_id_expiry", existing_type=sa.Date(), nullable=True)

@@ -322,6 +322,53 @@ class TestDraftReviewsAndCompliance(unittest.TestCase):
         self.assertFalse(res["has_critical_mismatch"])
         self.assertEqual(res["status"], "Verified")
 
+    def test_coo_eur1_without_acid_approved_and_mismatch_warning_only(self):
+        """
+        Regression Test (Condition 3):
+        1. EUR.1 without ACID must be approved with Verified status and no critical mismatch.
+        2. COO with mismatched ACID produces a WARNING (non-critical) and never blocks approval.
+        """
+        self.import_file.pi_number = "INV-2026-FINAL"
+        self.db.commit()
+
+        # 1. EUR.1 without ACID
+        coo_req_eur1 = COOComparisonRequest(
+            import_file_id=self.import_file.import_file_id,
+            certificate_type="EUR.1",
+            draft_fields={
+                "exporter_name": "Siemens Mobility GmbH",
+                "importer_name": "ECO ASSOCIATES EGYPT",
+                "country_of_origin": "Germany",
+                "destination_country": "Egypt",
+                "invoice_number": "INV-2026-FINAL",
+                "certificate_type": "EUR.1",
+                # Note: acid_number is omitted
+            }
+        )
+        res_eur1 = service.compare_coo_service(self.db, coo_req_eur1)
+        self.assertFalse(res_eur1["has_critical_mismatch"])
+        self.assertEqual(res_eur1["status"], "Verified")
+
+        # 2. COO with mismatched ACID -> must be WARNING, never blocking
+        coo_req_mismatch = COOComparisonRequest(
+            import_file_id=self.import_file.import_file_id,
+            certificate_type="Standard COO",
+            draft_fields={
+                "exporter_name": "Siemens Mobility GmbH",
+                "importer_name": "ECO ASSOCIATES EGYPT",
+                "country_of_origin": "Germany",
+                "destination_country": "Egypt",
+                "invoice_number": "INV-2026-FINAL",
+                "acid_number": "1111222233334444555",  # different from system 9876543210123456789
+            }
+        )
+        res_mismatch = service.compare_coo_service(self.db, coo_req_mismatch)
+        self.assertFalse(res_mismatch["has_critical_mismatch"])
+        acid_row = next((r for r in res_mismatch["comparison_matrix"] if r["field_key"] == "acid_number"), None)
+        self.assertIsNotNone(acid_row)
+        self.assertEqual(acid_row["severity"], "WARNING")
+        self.assertNotEqual(acid_row["severity"], "BLOCKING")
+
     def test_inspection_certificate_comparison(self):
         insp_req = InspectionComparisonRequest(
             import_file_id=self.import_file.import_file_id,
