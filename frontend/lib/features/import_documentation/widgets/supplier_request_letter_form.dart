@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/searchable_dropdown_field.dart';
 import '../models/supplier_request_letter_model.dart';
 import '../services/supplier_request_letter_service.dart';
 import 'idoc_ui.dart';
@@ -133,20 +134,14 @@ class SupplierRequestMarkSentForm extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: sentMethod,
-                  decoration: const InputDecoration(
-                    labelText: 'وسيلة الإرسال (Method)',
-                    prefixIcon: Icon(Icons.send_outlined, size: 18),
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
+                child: SearchableDropdownField<String>(
+                  value: sentMethod,
+                  labelText: 'وسيلة الإرسال (Method)',
                   items: const [
-                    DropdownMenuItem(value: 'Email', child: Text('Email (بريد إلكتروني)')),
-                    DropdownMenuItem(value: 'Courier', child: Text('Courier (بريد سريع)')),
-                    DropdownMenuItem(value: 'WhatsApp', child: Text('WhatsApp (واتساب)')),
-                    DropdownMenuItem(value: 'Supplier Portal', child: Text('Supplier Portal (بوابة المورد)')),
+                    SearchableDropdownItem(value: 'Email', label: 'Email (بريد إلكتروني)'),
+                    SearchableDropdownItem(value: 'Courier', label: 'Courier (بريد سريع)'),
+                    SearchableDropdownItem(value: 'WhatsApp', label: 'WhatsApp (واتساب)'),
+                    SearchableDropdownItem(value: 'Supplier Portal', label: 'Supplier Portal (بوابة المورد)'),
                   ],
                   onChanged: onMethodChanged,
                 ),

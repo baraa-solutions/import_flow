@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/copyable_data_helper.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../models/inspection_request_model.dart';
@@ -75,11 +75,12 @@ class _InspectionRequestsScreenState extends ConsumerState<InspectionRequestsScr
             actions: [
               TextButton(
                 onPressed: () {
-                  Clipboard.setData(ClipboardData(text: letter['letter_body'] as String? ?? ''));
-                  Navigator.of(ctx).pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('تم نسخ نص الخطاب الرسمي')),
+                  CopyHelper.copy(
+                    context,
+                    letter['letter_body'] as String? ?? '',
+                    customMessage: 'تم نسخ نص الخطاب الرسمي',
                   );
+                  Navigator.of(ctx).pop();
                 },
                 child: const Text('نسخ النص'),
               ),

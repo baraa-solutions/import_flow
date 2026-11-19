@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/copyable_data_helper.dart';
 import '../models/inspection_request_model.dart';
 import 'inspection_request_form_dialog.dart';
 import 'inspection_status_update_dialog.dart';
@@ -65,12 +65,10 @@ class InspectionRequestCard extends StatelessWidget {
 وتفضلوا بقبول فائق الاحترام والتقدير،،،
 ''';
 
-    Clipboard.setData(ClipboardData(text: draft));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('تم نسخ مسودة الإيميل الرسمي إلى الحافظة بنجاح'),
-        backgroundColor: AppTheme.emerald,
-      ),
+    CopyHelper.copy(
+      context,
+      draft,
+      customMessage: 'تم نسخ مسودة الإيميل الرسمي إلى الحافظة بنجاح',
     );
   }
 

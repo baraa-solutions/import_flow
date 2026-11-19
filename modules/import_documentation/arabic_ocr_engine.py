@@ -85,7 +85,7 @@ def build_rapidocr_engine(models_dir: Optional[Path] = None) -> Tuple[Any, bool]
     try:
         # rapidocr_onnxruntime >= 1.3: keyword overrides of the Rec section
         return RapidOCR(rec_model_path=str(rec_model), rec_keys_path=str(rec_keys)), True
-    except TypeError:
+    except (TypeError, AssertionError):
         return _build_legacy_arabic_engine(rec_model, rec_keys), True
 
 
