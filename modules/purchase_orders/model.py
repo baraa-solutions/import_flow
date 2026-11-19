@@ -103,7 +103,7 @@ class POLineItem(Base):
 
     item_code = Column(String(50), nullable=True)
     main_description = Column(String(250), nullable=True) # الوصف الرئيسي للصنف / Main Description
-    description_ar = Column(String(250), nullable=False)
+    description_ar = Column(String(250), nullable=True)  # Optional per WP-1C
     description_en = Column(String(250), nullable=True)
     country_of_origin = Column(String(100), nullable=True) # بلد المنشأ للصنف
 

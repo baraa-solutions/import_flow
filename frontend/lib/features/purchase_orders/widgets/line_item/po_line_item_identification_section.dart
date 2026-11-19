@@ -64,10 +64,10 @@ class POLineItemIdentificationSection extends StatelessWidget {
               child: TextFormField(
                 controller: descArController,
                 decoration: InputDecoration(
-                  labelText: isArabic ? 'الوصف بالعربية *' : 'Arabic Description *',
+                  labelText: isArabic ? 'الوصف بالعربية' : 'Arabic Description',
                   isDense: true,
                 ),
-                validator: (v) => v == null || v.trim().isEmpty ? l.requiredField : null,
+                validator: null,
               ),
             ),
             const SizedBox(width: 12),

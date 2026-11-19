@@ -109,7 +109,7 @@ def _line_values(item: POLineItemCreate) -> Tuple[Dict[str, Any], cargo_math.Lin
     values = dict(
         item_code=_strip(item.item_code),
         main_description=_strip(item.main_description),
-        description_ar=item.description_ar.strip(),
+        description_ar=_strip(item.description_ar),
         description_en=_strip(item.description_en),
         country_of_origin=_strip(item.country_of_origin),
         tariff_id=item.tariff_id,

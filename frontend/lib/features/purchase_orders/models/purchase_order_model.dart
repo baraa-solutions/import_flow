@@ -91,7 +91,7 @@ class POLineItemModel {
     this.poId,
     this.itemCode,
     this.mainDescription,
-    required this.descriptionAr,
+    this.descriptionAr = '',
     this.descriptionEn,
     this.countryOfOrigin,
     this.tariffId,
