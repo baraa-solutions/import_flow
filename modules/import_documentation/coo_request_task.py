@@ -454,19 +454,23 @@ def render_coo_supplier_request_letter(
     )
 
     pol = (
-        (booking.port_of_loading if booking else None)
-        or (imp_file.port_of_loading if imp_file else None)
+        getattr(booking, "pol_name", None)
+        or getattr(booking, "port_of_loading", None)
+        or getattr(imp_file, "port_of_loading", None)
+        or getattr(imp_file, "pol_name", None)
         or "Port of Loading"
     )
     pod = (
-        (booking.port_of_discharge if booking else None)
-        or (imp_file.port_of_discharge if imp_file else None)
+        getattr(booking, "pod_name", None)
+        or getattr(booking, "port_of_discharge", None)
+        or getattr(imp_file, "port_of_discharge", None)
+        or getattr(imp_file, "pod_name", None)
         or "El Dekheila Port / Alexandria, Egypt"
     )
 
     inv_amount_str = (
-        f"{imp_file.estimated_cost_currency or 'USD'} {imp_file.estimated_cost:,.2f}"
-        if imp_file and imp_file.estimated_cost
+        f"{getattr(imp_file, 'estimated_cost_currency', None) or 'USD'} {imp_file.estimated_cost:,.2f}"
+        if imp_file and getattr(imp_file, 'estimated_cost', None)
         else "As per Commercial Invoice"
     )
 
