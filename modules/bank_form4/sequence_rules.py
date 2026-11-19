@@ -22,10 +22,12 @@ from typing import Any, Dict, List, Optional, Union
 from sqlalchemy.orm import Session
 
 from modules.common.doc_sequence import (
-    _to_date,
+    parse_flexible_date,
     resolve_final_docs_approval_date,
     resolve_on_board_date,
 )
+
+_to_date = parse_flexible_date
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +156,7 @@ def build_form4_timeline(
     resolved_f4_date = _to_date(form4_issue_date)
     if resolved_f4_date is None and form4_record is not None:
         resolved_f4_date = _to_date(getattr(form4_record, "form4_issue_date", None))
-    if resolved_f4_date is None and banking_doc is not None:
+    if resolved_f4_date is None and banking_doc is not None and getattr(banking_doc, "status", None) == "Received":
         resolved_f4_date = _to_date(getattr(banking_doc, "received_date", None)) or _to_date(
             getattr(banking_doc, "issue_date", None)
         )

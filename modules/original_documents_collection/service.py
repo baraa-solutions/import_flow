@@ -139,10 +139,22 @@ def check_bl_originals_completeness(
     for doc in documents_list:
         d = doc.model_dump() if hasattr(doc, "model_dump") else (doc if isinstance(doc, dict) else {})
         name = str(d.get("document_name") or "").lower()
+        code = str(d.get("document_code") or "").lower()
         cat = str(d.get("category") or "").lower()
 
-        # Target Bill of Lading documents
-        is_bl = "bill of lading" in name or "b/l" in name or cat == "shipping"
+        # Skip waived / not required documents
+        is_required = str(d.get("is_required") or "").strip().lower()
+        status = str(d.get("status") or "").strip().lower()
+        if is_required in ("no", "false", "0") or status in ("not required", "waived"):
+            continue
+
+        # Target Bill of Lading documents specifically
+        is_bl = (
+            "bill of lading" in name
+            or "b/l" in name
+            or "bl" in code
+            or (cat == "shipping" and any(k in name for k in ["b/l", "bl", "lading", "bol", "waybill"]))
+        )
         if not is_bl:
             continue
 
@@ -157,17 +169,23 @@ def check_bl_originals_completeness(
             or "surrender" in str(d.get("remarks") or "").lower()
         )
         if is_electronic:
-            return None
+            continue
 
         # Check issued count
         issued = d.get("originals_issued")
         if issued is None and db is not None and import_file_id is not None:
             issued = resolve_draft_bl_originals_issued(db, import_file_id)
 
-        if issued is None or int(issued) <= 0:
-            return None
+        if issued is None:
+            continue
 
-        issued_count = int(issued)
+        try:
+            issued_count = int(issued)
+        except (ValueError, TypeError):
+            continue
+
+        if issued_count <= 0:
+            continue
 
         # Count received copies
         copies = d.get("original_copies") or []

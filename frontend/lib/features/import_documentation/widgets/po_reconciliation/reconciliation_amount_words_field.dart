@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/core/theme/app_theme.dart';
-import 'package:frontend/core/widgets/widgets.dart';
 
 /// ReconciliationAmountWordsField
 /// UI field displaying and editing the extracted Commercial Invoice Amount in Words
@@ -70,14 +69,14 @@ class _ReconciliationAmountWordsFieldState
           children: [
             Row(
               children: [
-                Icon(
+                const Icon(
                   Icons.format_quote_rounded,
                   size: 18,
                   color: AppTheme.cobalt,
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  isAr ? 'المبلغ بالحروف (الفاتورة)' : 'Amount in Words (Invoice)',
+                  isAr ? 'المبلغ بالحروف — الفاتورة التجارية' : 'Amount in Words — Commercial Invoice',
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 ),
                 const Spacer(),
@@ -92,12 +91,20 @@ class _ReconciliationAmountWordsFieldState
               ],
             ),
             const SizedBox(height: 8),
-            CustomTextField(
+            TextFormField(
               controller: _controller,
               readOnly: widget.readOnly,
-              hintText: isAr
-                  ? 'مثال: SAY TOTAL USD THIRTY-NINE THOUSAND EIGHT HUNDRED TWENTY ONLY'
-                  : 'e.g. SAY TOTAL USD THIRTY-NINE THOUSAND EIGHT HUNDRED TWENTY ONLY',
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: isAr
+                    ? 'مثال: SAY TOTAL USD THIRTY-NINE THOUSAND EIGHT HUNDRED TWENTY ONLY'
+                    : 'e.g. SAY TOTAL USD THIRTY-NINE THOUSAND EIGHT HUNDRED TWENTY ONLY',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(color: AppTheme.borderOf(context)),
+                ),
+              ),
               onChanged: (val) {
                 widget.onChanged?.call(val.trim().isEmpty ? null : val.trim());
               },

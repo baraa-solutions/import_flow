@@ -46,7 +46,8 @@ def check_amount_words(
         return None
 
     try:
-        expected_val = Decimal(str(numeric_total)).quantize(Decimal("0.01"))
+        clean_numeric_str = str(numeric_total).replace(",", "").strip()
+        expected_val = Decimal(clean_numeric_str).quantize(Decimal("0.01"))
     except Exception:
         return None
 

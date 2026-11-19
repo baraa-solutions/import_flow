@@ -1982,6 +1982,6 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
     'title': 'Arabic description is optional for purchase order line items',
   },
   'XCHK_EXW_FREIGHT_BLANK': {
-    'note': 'Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered.',
+    'note': 'Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered',
   },
 };

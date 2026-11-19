@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
 
 class POLineItemIdentificationSection extends StatelessWidget {
@@ -24,8 +23,6 @@ class POLineItemIdentificationSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

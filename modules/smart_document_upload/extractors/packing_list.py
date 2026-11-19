@@ -94,8 +94,15 @@ class PackingListExtractor(BaseExtractor):
             variants = extract_variant_rows_from_text(text)
             if variants:
                 if items:
-                    # Attach to first item or single parent item
-                    items[0]["variants"] = variants
+                    attached = False
+                    for item in items:
+                        item_code = str(item.get("item_code") or "").strip().lower()
+                        if item_code and any(item_code in str(v.get("color") or "").lower() for v in variants):
+                            item["variants"] = variants
+                            attached = True
+                            break
+                    if not attached:
+                        items[0]["variants"] = variants
                 else:
                     # If parser didn't extract items, synthesize parent line with variants
                     total_var_ctns = sum(v.get("cartons", 0) for v in variants)

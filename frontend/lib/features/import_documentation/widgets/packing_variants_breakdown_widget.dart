@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/core/theme/app_theme.dart';
-import 'package:frontend/core/widgets/widgets.dart';
 
 /// PackingListItemVariantVO
 /// Value object representing a single variant / color sub-row
@@ -137,7 +136,7 @@ class _PackingVariantsBreakdownWidgetState
                       ),
                       child: Text(
                         '${_variants.length}',
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: AppTheme.cobalt,
@@ -148,12 +147,12 @@ class _PackingVariantsBreakdownWidgetState
                     if (_hasMismatch)
                       Row(
                         children: [
-                          Icon(Icons.warning_amber_rounded,
+                          const Icon(Icons.warning_amber_rounded,
                               size: 16, color: AppTheme.orange),
                           const SizedBox(width: 4),
                           Text(
                             isAr ? 'عدم تطابق في المجموع' : 'Sum Mismatch',
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 12,
                               color: AppTheme.orange,
                               fontWeight: FontWeight.bold,

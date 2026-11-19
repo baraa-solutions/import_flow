@@ -329,6 +329,8 @@ class BankingDocumentResponse(BankingDocumentBase):
     swift_coverage: Optional[SwiftCoverageSummary] = None
     can_submit_form4: bool = False
     blockers: List[str] = []
+    timeline: Optional[Dict[str, Any]] = None
+    sequence_findings: Optional[List[Dict[str, Any]]] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -624,6 +626,11 @@ class DraftBLReviewBase(BaseModel):
     mbl_no: Optional[str] = None
     freight_terms: Optional[str] = "Prepaid"
     place_of_delivery: Optional[str] = None
+    shipped_on_board_date: Optional[date] = None
+    bl_issue_date: Optional[date] = None
+    bl_issue_place: Optional[str] = None
+    pre_carriage_by: Optional[str] = None
+    final_destination: Optional[str] = None
     importer_tax_id: Optional[str] = None
     shipper_reg_id: Optional[str] = None
     measurement_cbm: Optional[float] = 0.0
@@ -676,6 +683,11 @@ class DraftBLReviewUpdate(BaseModel):
     mbl_no: Optional[str] = None
     freight_terms: Optional[str] = None
     place_of_delivery: Optional[str] = None
+    shipped_on_board_date: Optional[date] = None
+    bl_issue_date: Optional[date] = None
+    bl_issue_place: Optional[str] = None
+    pre_carriage_by: Optional[str] = None
+    final_destination: Optional[str] = None
     originals_issued: Optional[int] = None
     draft_source: Optional[str] = None
     stage: Optional[str] = None

@@ -52,7 +52,8 @@ COUNTRY_ISO_MAP = {
     "jordan": "JO", "الأردن": "JO",
     "tunisia": "TN", "تونس": "TN",
     "morocco": "MA", "المغرب": "MA",
-    "egypt": "EG", "مصر": "EG",
+    "egypt": "EG", "eg": "EG", "egitto": "EG", "مصر": "EG",
+    "arab republic of egypt": "EG", "جمهورية مصر العربية": "EG",
 }
 
 EU_27_COUNTRIES = {

@@ -141,10 +141,12 @@ class _CargoXCreateEnvelopeViewState extends ConsumerState<CargoXCreateEnvelopeV
     final companies = ref.read(importCompaniesProvider).valueOrNull ?? [];
     final matchedCompany = companies.where((c) => c.companyId == file.companyId).firstOrNull;
     _importerNameCtrl.text = matchedCompany?.importerName ?? file.companyName;
-    if (matchedCompany?.vatId != null && matchedCompany!.vatId.isNotEmpty) {
-      _importerTaxCtrl.text = matchedCompany.vatId;
-    } else if (matchedCompany?.registrationNumber != null && matchedCompany!.registrationNumber.isNotEmpty) {
-      _importerTaxCtrl.text = matchedCompany.registrationNumber;
+    final vatId = matchedCompany?.vatId;
+    final regNum = matchedCompany?.registrationNumber;
+    if (vatId != null && vatId.isNotEmpty) {
+      _importerTaxCtrl.text = vatId;
+    } else if (regNum != null && regNum.isNotEmpty) {
+      _importerTaxCtrl.text = regNum;
     }
 
     // 3. Auto-populate Foreign Exporter (Supplier) & CargoX ID

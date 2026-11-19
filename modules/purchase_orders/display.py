@@ -37,7 +37,7 @@ def display_description(item: Any, lang: str = "ar") -> str:
     s_main = str(main_desc).strip() if main_desc is not None and str(main_desc).strip() else ""
     s_code = str(code).strip() if code is not None and str(code).strip() else ""
 
-    lang_norm = (lang or "ar").lower().strip()
+    lang_norm = str(lang or "ar").lower().strip()
 
     if lang_norm.startswith("en"):
         # English precedence: en -> main -> ar -> code

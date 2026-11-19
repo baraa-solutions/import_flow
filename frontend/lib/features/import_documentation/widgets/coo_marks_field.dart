@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/core/theme/app_theme.dart';
-import 'package:frontend/core/widgets/widgets.dart';
 
 /// CooMarksField
 /// UI component for viewing and editing Certificate of Origin Box 6 Shipping Marks
@@ -64,7 +63,7 @@ class _CooMarksFieldState extends State<CooMarksField> {
           children: [
             Row(
               children: [
-                Icon(
+                const Icon(
                   Icons.local_shipping_outlined,
                   size: 18,
                   color: AppTheme.cobalt,
@@ -72,17 +71,25 @@ class _CooMarksFieldState extends State<CooMarksField> {
                 const SizedBox(width: 8),
                 Text(
                   isAr
-                      ? 'علامات وأرقام الشحن - خانة 6 (Marks & Numbers)'
-                      : 'Marks & Numbers - Box 6',
+                      ? 'علامات وأرقام الشحن — خانة 6'
+                      : 'Marks & Numbers — Box 6',
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            CustomTextField(
+            TextFormField(
               controller: _controller,
               readOnly: widget.readOnly,
-              hintText: isAr ? 'مثال: N/M أو علامات الشحن' : 'e.g. N/M or real marks',
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: isAr ? 'مثال: N/M أو علامات الشحن الفعلية' : 'e.g. N/M or real shipping marks',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(color: AppTheme.borderOf(context)),
+                ),
+              ),
               onChanged: (val) {
                 widget.onChanged?.call(val.trim().isEmpty ? null : val.trim());
               },

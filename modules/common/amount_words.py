@@ -313,6 +313,12 @@ def parse_amount_words(text: str) -> Decimal:
         cents_val = Decimal(frac_match.group(1)) / Decimal("100")
         t = t[:frac_match.start()] + " " + t[frac_match.end():]
 
+    # Pattern: fils / فلس (3-decimal subunit e.g. 250 fils -> 0.250)
+    fils_match = re.search(r"\b(\d{1,3})\s*(?:fils|فلس)\b", t)
+    if fils_match and cents_val == Decimal("0"):
+        cents_val = Decimal(fils_match.group(1)) / Decimal("1000")
+        t = t[:fils_match.start()] + " " + t[fils_match.end():]
+
     # Pattern: digit cents (e.g. 50 cents)
     if cents_val == Decimal("0"):
         digit_cents = re.search(r"\b(\d{1,2})\s*(?:cents?|cts?|piastres?|pence|سنت|قرش)\b", t)
@@ -338,11 +344,11 @@ def parse_amount_words(text: str) -> Decimal:
     # Replace punctuation with spaces
     t = t.replace(",", " ")
     # Remove common filler words
-    t = re.sub(r"\b(and|only|total|sum|say|usd|egp|eur|gbp|cny|dollars?|cents?|pounds?|piastres?|pence)\b", " ", t)
+    t = re.sub(r"\b(and|only|total|sum|say|usd|egp|eur|gbp|cny|dollars?|cents?|pounds?|piastres?|pence|fils)\b", " ", t)
     # Arabic filler
     t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", t)  # strip tashkeel
     t = re.sub(r"[أإآٱ]", "ا", t)
-    t = re.sub(r"\b(فقط|لا|غير|دولار|دولارات|سنت|سنتات|جنيه|جنيهات|قرش|قروش|امريكي|مصري)\b", " ", t)
+    t = re.sub(r"\b(فقط|لا|غير|دولار|دولارات|سنت|سنتات|جنيه|جنيهات|قرش|قروش|فلس|امريكي|مصري)\b", " ", t)
 
     words = t.split()
     if not words:

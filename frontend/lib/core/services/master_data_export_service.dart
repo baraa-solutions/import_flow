@@ -357,7 +357,7 @@ class MasterDataExportService {
 
     final printDocName = resolver.buildFileName(
       prefixKey: 'importer_file_name_prefix',
-      identifier: company.importerId,
+      identifier: company.importerId ?? '${company.companyId}',
       extension: 'pdf',
     );
 
@@ -409,7 +409,9 @@ class MasterDataExportService {
     }
 
     final filename = resolver.buildDynamicFileName(
-      companyOrEntityName: company.importerName.isNotEmpty ? company.importerName : company.importerId,
+      companyOrEntityName: company.importerName.isNotEmpty
+          ? company.importerName
+          : (company.importerId ?? 'Company_${company.companyId}'),
       docType: resolver.isArabic ? 'ملف_الشركة' : 'Profile',
       extension: 'xlsx',
     );
@@ -465,7 +467,9 @@ class MasterDataExportService {
     }
 
     final filename = resolver.buildDynamicFileName(
-      companyOrEntityName: company.importerName.isNotEmpty ? company.importerName : company.importerId,
+      companyOrEntityName: company.importerName.isNotEmpty
+          ? company.importerName
+          : (company.importerId ?? 'Company_${company.companyId}'),
       docType: resolver.isArabic ? 'ملف_الشركة' : 'Profile',
       extension: 'csv',
     );

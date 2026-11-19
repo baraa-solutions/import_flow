@@ -297,12 +297,14 @@ def cross_check_invoice_vs_bl(
     pl_inco = str(pl_d.get("incoterms") or inv_inco or "").upper()
     freight_term = str(bl_data.get("freight_payment_term") or "").upper()
 
+    from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+
     incoterm = inv_inco or sys_inco
     incoterm_conflict = False
     blank_finding = None
     incoterm_details = "شرط التجارة متوافق مع طريقة سداد النولون"
 
-    if incoterm in ["FOB", "EXW", "FCA", "FAS"]:
+    if incoterm in IMPORTER_PAYS_FREIGHT:
         if "PREPAID" in freight_term:
             incoterm_conflict = True
             critical_errors.append(f"تعارض شروط الشحن: الفاتورة شرطها {incoterm} بينما البوليصة مدفوعة مسبقاً (Freight Prepaid)!")

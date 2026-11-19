@@ -92,6 +92,19 @@ from modules.import_documentation.doc_common import (
     _has_text,
 )
 
+def resolve_country_iso(val: Any) -> Optional[str]:
+    """Resolves country name or alias (English, Italian, Arabic, ISO alpha-2) to ISO alpha-2 code."""
+    if not val:
+        return None
+    s = str(val).strip().lower()
+    if s in COUNTRY_ISO_MAP:
+        return COUNTRY_ISO_MAP[s]
+    upper_s = str(val).strip().upper()
+    if len(upper_s) == 2 and upper_s in set(COUNTRY_ISO_MAP.values()):
+        return upper_s
+    return None
+
+
 def _compare_origins(sys_origin: str, drf_origin: str) -> Tuple[bool, float]:
     s_norm = sys_origin.lower().strip()
     d_norm = drf_origin.lower().strip()
@@ -100,6 +113,10 @@ def _compare_origins(sys_origin: str, drf_origin: str) -> Tuple[bool, float]:
     if not s_norm or not d_norm:
         return False, 0.0
     if s_norm == d_norm or s_norm in d_norm or d_norm in s_norm:
+        return True, 1.0
+    iso_s = resolve_country_iso(s_norm)
+    iso_d = resolve_country_iso(d_norm)
+    if iso_s and iso_d and iso_s == iso_d:
         return True, 1.0
     if ("eu" in d_norm or "european union" in d_norm or "الاتحاد الأوروبي" in d_norm) and any(eu == s_norm or eu in s_norm for eu in EU_27_COUNTRIES):
         return True, 1.0
@@ -110,12 +127,17 @@ def _compare_origins(sys_origin: str, drf_origin: str) -> Tuple[bool, float]:
 _NO_MARK_INDICATORS = {
     "", "NM", "N/M", "N / M", "NOMARKS", "NOMARK", "NO MARKS", "NO MARK",
     "N.M.", "N. M.", "NONE", "NA", "N/A", "NIL", "NOT APPLICABLE",
+    "AS PER INVOICE", "SEE INVOICE", "AS PER BL", "AS PER B/L", "AS PER ATTACHED",
+    "ASPERINVOICE", "SEEINVOICE", "ASPERBL", "ASPERATTACHED",
+    "حسب الفاتورة", "انظر الفاتورة", "حسب البوليصة", "انظر البوليصة", "مرفق",
 }
 
 def normalize_shipping_marks(marks: Optional[str]) -> Optional[str]:
     """
     Normalizes shipping marks and numbers.
-    Treats N/M, NM, NO MARKS, NO MARK, N / M, NONE, NA, N/A as None (indicating no marks).
+    Treats N/M, NM, NO MARKS, NO MARK, N / M, NONE, NA, N/A, and standard neutral
+    trade phrases (AS PER INVOICE, SEE INVOICE, AS PER B/L, AS PER ATTACHED) as None
+    (indicating neutral / no marks).
     Collapses spaces and uppercase for real marks.
     """
     if not marks:
@@ -124,6 +146,9 @@ def normalize_shipping_marks(marks: Optional[str]) -> Optional[str]:
     compact = re.sub(r'[\s/._-]', '', s)
     if compact in _NO_MARK_INDICATORS or s in _NO_MARK_INDICATORS:
         return None
+    for neutral_phrase in ("AS PER INVOICE", "SEE INVOICE", "AS PER B/L", "AS PER BL", "AS PER ATTACHED"):
+        if neutral_phrase in s:
+            return None
     cleaned = re.sub(r'\s+', ' ', s)
     return cleaned
 
@@ -282,6 +307,10 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
     on_board_date = resolve_on_board_date(db, request.import_file_id)
 
+    sys_marks = getattr(bl_session, 'marks_and_numbers', None) if bl_session else None
+    if not sys_marks and bl_session and isinstance(getattr(bl_session, 'system_snapshot_data', None), dict):
+        sys_marks = bl_session.system_snapshot_data.get("marks_and_numbers")
+
     sys_snapshot = {
         "exporter_name": supplier.company_name if supplier else imp_file.supplier_name,
         "exporter_reg_id": exp_reg_id,
@@ -299,6 +328,7 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
         "hs_code": sys_hs,
         "pol": sys_pol,
         "pod": sys_pod,
+        "marks_and_numbers": sys_marks,
         "shipped_on_board_date": str(on_board_date) if on_board_date else None,
     }
 
@@ -327,7 +357,7 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
         ("exporter_name", "اسم المصدر (Exporter Name)", True, "fuzzy"),
         ("country_of_origin", "بلد المنشأ (Country of Origin)", True, "origin"),
         ("importer_name", "اسم المستورد (Importer / Consignee)", True, "fuzzy"),
-        ("destination_country", "بلد المقصد (Destination Country)", True, "fuzzy"),
+        ("destination_country", "بلد المقصد (Destination Country)", True, "destination_country"),
         ("invoice_number", "رقم الفاتورة (Commercial Invoice No)", True, "text"),
         ("certificate_type", "نوع شهادة المنشأ (Certificate Type)", False, "text"),
         ("acid_number", "رقم القيد الجمركي المبدئي (ACID)", True, "acid"),
@@ -369,9 +399,7 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
         # Check missing values
         if drf_val is None or str(drf_val).strip() == "":
-            if key in ("exporter_reg_id", "pol", "pod") and (sys_val is None or str(sys_val).strip() == ""):
-                matched = True
-                ratio = 1.0
+            if key in ("exporter_reg_id", "pol", "pod", "marks_and_numbers"):
                 matrix.append({
                     "field_key": key,
                     "field_label_ar": label_ar,
@@ -379,7 +407,7 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
                     "draft_value": drf_val,
                     "match_status": "MATCH",
                     "severity": "NONE",
-                    "details": "اختياري - غير محدد في النظام أو المسودة",
+                    "details": "اختياري - لم يُستخرج من المسودة",
                 })
                 continue
             elif sys_val is None or str(sys_val).strip() == "":
@@ -493,6 +521,17 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
             matched = str(clean_sys_val or "").strip().upper() == str(clean_drf_val or "").strip().upper()
             ratio = 1.0 if matched else 0.0
             details_text = "تطابق نصي" if matched else f"اختلاف (النظام: {sys_val}، الشهادة: {drf_val})"
+
+        elif match_type == "destination_country":
+            iso_s = resolve_country_iso(clean_sys_val)
+            iso_d = resolve_country_iso(clean_drf_val)
+            if iso_s and iso_d and iso_s == iso_d:
+                matched = True
+                ratio = 1.0
+                details_text = f"بلد المقصد مطابق (كود ISO: {iso_s})"
+            else:
+                matched, ratio = _fuzzy_match(clean_sys_val, clean_drf_val, threshold=0.85)
+                details_text = f"درجة التطابق: {round(ratio * 100, 1)}%"
 
         else:  # fuzzy
             matched, ratio = _fuzzy_match(clean_sys_val, clean_drf_val, threshold=0.85)

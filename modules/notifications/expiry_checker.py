@@ -890,38 +890,4 @@ class ExpiryCheckerService:
 
         return new_notifications
 
-    # ─── 16. Proactive COO Supplier Request Alerts ─────────────────────────────
-
-    def _check_coo_request_alerts(self) -> List[NotificationCreate]:
-        """Alerts when a proactive COO request task is pending near vessel sailing (ETD)."""
-        new_notifications: List[NotificationCreate] = []
-        from modules.import_documentation.coo_request_task import coo_request_reminder
-        from modules.import_files.model import ImportFile
-        active_files = (
-            self.db.query(ImportFile)
-            .filter(ImportFile.is_active == True, ImportFile.status != "Closed")
-            .all()
-        )
-        today = date.today()
-        for f in active_files:
-            try:
-                finding = coo_request_reminder(self.db, f.import_file_id, today)
-                if finding:
-                    category = "COO_REQUEST_OVERDUE"
-                    if not self.repo.exists_active_for_entity("ImportFile", f.import_file_id, category):
-                        schema = NotificationCreate(
-                            title=f"تنبيه تأخر استلام شهادة المنشأ — {f.import_file_code}",
-                            message=finding.get("message_ar") or finding.get("message_en") or "تأخر استلام شهادة المنشأ قبل الإبحار",
-                            severity="WARNING",
-                            entity_type="ImportFile",
-                            entity_id=f.import_file_id,
-                            category=category,
-                        )
-                        created = self.repo.create(schema)
-                        new_notifications.append(created)
-            except Exception:
-                continue
-
-        return new_notifications
-
 

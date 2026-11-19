@@ -132,7 +132,7 @@ class AcidRegistrationFormService {
     if (matchedComp != null) {
       selectedImporterId = matchedComp.companyId;
       importerNameCtrl.text = matchedComp.importerName;
-      importerTaxIdCtrl.text = matchedComp.vatId;
+      importerTaxIdCtrl.text = matchedComp.vatId ?? '';
       importerAddressCtrl.text = matchedComp.address;
     } else {
       importerNameCtrl.text = file.companyName;

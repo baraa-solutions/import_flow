@@ -253,7 +253,8 @@ class _DraftBlReviewSheetViewState extends State<DraftBlReviewSheetView> {
               freightTerms: sys['freight_terms']?.toString() ?? c.freightTerms.text,
               bookingNumber: sys['booking_no']?.toString() ?? c.bookingNo.text,
               placeOfDelivery: sys['place_of_delivery']?.toString() ?? c.placeOfDelivery.text,
-              originalsIssued: session.originalsIssued,
+              originalsIssued: widget.activeSession?.originalsIssued ??
+                  (sys['originals_issued'] as num?)?.toInt(),
             ),
             const SizedBox(height: 8),
             AppButton(

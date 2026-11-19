@@ -83,15 +83,6 @@ _to_date = parse_flexible_date
 parse_flexible_date = _to_date
 
 
-def is_before(d1: Any, d2: Any) -> bool:
-    """Return True if date d1 is strictly earlier than date d2."""
-    date1 = _to_date(d1)
-    date2 = _to_date(d2)
-    if date1 is None or date2 is None:
-        return False
-    return date1 < date2
-
-
 def resolve_on_board_date(
     arg1: Any = None,
     arg2: Any = None,
@@ -216,28 +207,6 @@ def resolve_on_board_date(
     return None
 
 
-def resolve_etd(
-    db: Session,
-    import_file_id: Optional[int] = None,
-) -> Optional[date]:
-    """Resolve Estimated Time of Departure (ETD) from ShipmentBooking for an import file."""
-    if not db or not import_file_id:
-        return None
-    try:
-        from modules.freight_booking.model import ShipmentBooking
-        booking = (
-            db.query(ShipmentBooking)
-            .filter(ShipmentBooking.import_file_id == import_file_id)
-            .order_by(ShipmentBooking.booking_id.desc())
-            .first()
-        )
-        if booking and getattr(booking, "etd", None):
-            return _to_date(booking.etd)
-    except Exception as exc:
-        logger.debug("Failed querying ShipmentBooking for etd: %s", exc)
-    return None
-
-
 def resolve_final_docs_approval_date(
     db: Session,
     import_file_id: int,
@@ -286,13 +255,16 @@ def resolve_etd(
     booking: Any = None,
 ) -> Optional[Union[date, datetime]]:
     """
-    Resolves the Estimated Time of Departure (ETD) from the shipment booking for an import file.
+    Resolve Estimated Time of Departure (ETD) from ShipmentBooking for an import file.
     Tolerant of positional or keyword arguments:
       - resolve_etd(db, import_file_id)
       - resolve_etd(booking=booking)
     """
     if booking is not None:
-        return getattr(booking, "etd", None)
+        etd_val = getattr(booking, "etd", None)
+        if isinstance(etd_val, (date, datetime)):
+            return etd_val
+        return _to_date(etd_val) if etd_val else None
 
     if db is not None and import_file_id is not None:
         try:
@@ -300,17 +272,17 @@ def resolve_etd(
 
             booking_rec = (
                 db.query(ShipmentBooking)
-                .filter(
-                    ShipmentBooking.import_file_id == import_file_id,
-                    ShipmentBooking.is_active == True,  # noqa: E712
-                )
+                .filter(ShipmentBooking.import_file_id == import_file_id)
                 .order_by(ShipmentBooking.booking_id.desc())
                 .first()
             )
             if booking_rec is not None:
-                return getattr(booking_rec, "etd", None)
-        except Exception:
-            pass
+                etd_val = getattr(booking_rec, "etd", None)
+                if isinstance(etd_val, (date, datetime)):
+                    return etd_val
+                return _to_date(etd_val) if etd_val else None
+        except Exception as exc:
+            logger.debug("Failed querying ShipmentBooking for etd: %s", exc)
 
     return None
 
