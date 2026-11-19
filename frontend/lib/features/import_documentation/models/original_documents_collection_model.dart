@@ -102,6 +102,13 @@ class OriginalDocumentItemModel {
   String status; // 'Pending', 'In Transit', 'Received', 'Verified', 'Discrepant', 'Not Required'
   String? remarks;
 
+  // Full-Set Original B/L Tracking (WP-1B)
+  int? originalsIssued;
+  int? originalsReceivedCount;
+  bool isElectronic;
+  String? electronicPlatform;
+  List<Map<String, dynamic>> originalCopies;
+
   OriginalDocumentItemModel({
     this.category = 'Commercial',
     required this.documentName,
@@ -115,7 +122,18 @@ class OriginalDocumentItemModel {
     this.verificationDate,
     this.status = 'Pending',
     this.remarks,
+    this.originalsIssued,
+    this.originalsReceivedCount,
+    this.isElectronic = false,
+    this.electronicPlatform,
+    this.originalCopies = const [],
   });
+
+  String get originalsDisplay {
+    if (originalsIssued == null || originalsIssued! <= 0) return '';
+    final rec = originalsReceivedCount ?? (isReceived ? originalsIssued! : 0);
+    return '$rec of $originalsIssued originals received';
+  }
 
   factory OriginalDocumentItemModel.fromJson(Map<String, dynamic> json) {
     return OriginalDocumentItemModel(
@@ -131,6 +149,14 @@ class OriginalDocumentItemModel {
       verificationDate: json['verification_date']?.toString(),
       status: json['status']?.toString() ?? 'Pending',
       remarks: json['remarks']?.toString(),
+      originalsIssued: (json['originals_issued'] as num?)?.toInt(),
+      originalsReceivedCount: (json['originals_received_count'] as num?)?.toInt(),
+      isElectronic: json['is_electronic'] == true,
+      electronicPlatform: json['electronic_platform']?.toString(),
+      originalCopies: (json['original_copies'] as List<dynamic>?)
+              ?.map((e) => Map<String, dynamic>.from(e as Map))
+              .toList() ??
+          const [],
     );
   }
 
@@ -148,6 +174,11 @@ class OriginalDocumentItemModel {
       'verification_date': verificationDate,
       'status': status,
       'remarks': remarks,
+      'originals_issued': originalsIssued,
+      'originals_received_count': originalsReceivedCount,
+      'is_electronic': isElectronic,
+      'electronic_platform': electronicPlatform,
+      'original_copies': originalCopies,
     };
   }
 

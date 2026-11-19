@@ -209,27 +209,48 @@ class OriginalDocsDossierTable extends StatelessWidget {
                           rowSummary: rowSummary,
                           child: SizedBox(
                             width: 170,
-                            child: TextFormField(
-                              initialValue: doc.documentName,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                              decoration: InputDecoration(
-                                border: InputBorder.none,
-                                suffixIcon: IconButton(
-                                  icon: const Icon(Icons.copy, size: 14, color: AppTheme.cobalt),
-                                  tooltip: l.originalDocsCopyRowSuccess,
-                                  onPressed: doc.documentName.isNotEmpty
-                                      ? () => CopyHelper.copy(
-                                            context,
-                                            doc.documentName,
-                                            customMessage: l.originalDocsCopyRowSuccess,
-                                          )
-                                      : null,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TextFormField(
+                                  initialValue: doc.documentName,
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    border: InputBorder.none,
+                                    suffixIcon: IconButton(
+                                      icon: const Icon(Icons.copy, size: 14, color: AppTheme.cobalt),
+                                      tooltip: l.originalDocsCopyRowSuccess,
+                                      onPressed: doc.documentName.isNotEmpty
+                                          ? () => CopyHelper.copy(
+                                                context,
+                                                doc.documentName,
+                                                customMessage: l.originalDocsCopyRowSuccess,
+                                              )
+                                          : null,
+                                    ),
+                                  ),
+                                  onChanged: (val) {
+                                    doc.documentName = val.trim();
+                                    onChanged();
+                                  },
                                 ),
-                              ),
-                              onChanged: (val) {
-                                doc.documentName = val.trim();
-                                onChanged();
-                              },
+                                if (doc.originalsDisplay.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      doc.originalsDisplay,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                        color: (doc.originalsReceivedCount ?? 0) < (doc.originalsIssued ?? 0)
+                                            ? AppTheme.orange
+                                            : AppTheme.emerald,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),

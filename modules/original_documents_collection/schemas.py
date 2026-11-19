@@ -71,6 +71,15 @@ class CourierFlatItemResponse(BaseModel):
     notes: Optional[str] = None
 
 
+class BLOriginalCopyRow(BaseModel):
+    copy_number: int = Field(..., description="Original copy number (e.g. 1, 2, 3)")
+    courier_awb: Optional[str] = Field(None, description="Courier Tracking / AWB number for this copy")
+    sent_date: Optional[str] = Field(None, description="Date copy was sent (YYYY-MM-DD)")
+    received_date: Optional[str] = Field(None, description="Date copy was physically received (YYYY-MM-DD)")
+    received_by: Optional[str] = Field(None, description="Staff member who received this original copy")
+    is_received: bool = Field(False, description="Whether this individual original copy is received")
+
+
 class OriginalDocumentItem(BaseModel):
     category: str = Field("Commercial", description="Document category: Commercial, Certificate, Shipping, Egypt Import, Banking, Regulatory, Other")
     document_name: str = Field(..., description="Document Name (e.g. Commercial Invoice, Packing List, Certificate of Origin, etc.)")
@@ -84,6 +93,13 @@ class OriginalDocumentItem(BaseModel):
     verification_date: Optional[str] = Field(None, description="Document verification date (YYYY-MM-DD)")
     status: str = Field("Pending", description="'Pending', 'In Transit', 'Received', 'Verified', 'Discrepant', 'Not Required'")
     remarks: Optional[str] = Field(None, description="Specific notes or discrepancy remarks")
+
+    # Full-Set Original B/L Tracking (WP-1B)
+    originals_issued: Optional[int] = Field(None, description="Total number of original B/Ls issued (prefilled from DraftBLReviewSession)")
+    originals_received_count: Optional[int] = Field(None, description="Count of original copies received")
+    original_copies: List[BLOriginalCopyRow] = Field(default_factory=list, description="Per-copy original tracking rows")
+    is_electronic: bool = Field(False, description="Whether B/L is electronic / CargoX telex release")
+    electronic_platform: Optional[str] = Field(None, description="Platform for electronic B/L, e.g. CargoX, Wave")
 
 
 class OriginalDocumentsCollectionBase(BaseModel):
@@ -133,6 +149,10 @@ class OriginalDocumentsCollectionResponse(OriginalDocumentsCollectionBase):
     supplier_response_date: Optional[str] = None
     supplier_response_notes: Optional[str] = None
     supplier_request_letter_code: Optional[str] = None
+
+    # Full-Set Original B/L Tracking & Finding (WP-1B)
+    bl_originals_finding: Optional[Dict[str, Any]] = None
+    bl_originals_summary: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
