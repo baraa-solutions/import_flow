@@ -23,6 +23,7 @@ XCHK_TEMPLATES_EN: Dict[str, str] = {
     "XCHK_INCOTERM_PREPAID_CONFLICT": "Shipping terms conflict: invoice term {incoterm} but the bill of lading is Freight Prepaid",
     "XCHK_INCOTERM_COLLECT_CONFLICT": "Shipping terms conflict: invoice term {incoterm} includes freight but the bill of lading is Freight Collect",
     "XCHK_PACKAGES_MISMATCH": "Package count differs between the invoice ({invoice_packages}) and the bill of lading ({bl_packages})",
+    "XCHK_EXW_FREIGHT_BLANK": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
 }
 
 
@@ -298,6 +299,7 @@ def cross_check_invoice_vs_bl(
 
     incoterm = inv_inco or sys_inco
     incoterm_conflict = False
+    blank_finding = None
     incoterm_details = "شرط التجارة متوافق مع طريقة سداد النولون"
 
     if incoterm in ["FOB", "EXW", "FCA", "FAS"]:
@@ -307,7 +309,15 @@ def cross_check_invoice_vs_bl(
             issue("XCHK_INCOTERM_PREPAID_CONFLICT", "critical", incoterm=incoterm)
             incoterm_details = f"❌ تعارض حرج: شرط الفاتورة {incoterm} يلزم أن يكون النولون Freight Collect (سداد في ميناء الوصول) لتفادي احتساب نولون مزدوج."
         else:
-            incoterm_details = f"شرط التعاقد {incoterm} متوافق مع سداد النولون في الوصول ({freight_term})."
+            from modules.smart_document_upload.exw_freight_rules import check_blank_freight
+            has_frt_inv = bool(sys_d.get("has_freight_invoice", False))
+            blank_finding = check_blank_freight(incoterm, freight_term, has_freight_invoice=has_frt_inv)
+            if blank_finding:
+                warnings.append(blank_finding["message_ar"])
+                issue(blank_finding["code"], blank_finding["severity"], **blank_finding["params"])
+                incoterm_details = f"⚠️ تنبيه: شرط التعاقد {incoterm} يستوجب سداد المشتري للنولون ولكن خانة النولون بالبوليصة فارغة ولم تسجل فاتورة شحن."
+            else:
+                incoterm_details = f"شرط التعاقد {incoterm} متوافق مع سداد النولون في الوصول ({freight_term})."
     elif incoterm in ["CIF", "CFR", "CPT", "CIP", "DDP", "DAP"]:
         if "COLLECT" in freight_term:
             incoterm_conflict = True
@@ -325,10 +335,10 @@ def cross_check_invoice_vs_bl(
         "packing_list_value": f"Incoterm: {pl_inco or 'غير محدد'}",
         "invoice_value": f"Incoterm: {inv_inco or 'غير محدد'}",
         "bl_value": f"Freight: {freight_term or 'غير محدد'}",
-        "status": "CRITICAL" if incoterm_conflict else "PASS",
-        "match_status": "MISMATCH_CRITICAL" if incoterm_conflict else "MATCH",
-        "severity": "BLOCKING" if incoterm_conflict else "NONE",
-        "disagreeing_sources": ["Invoice", "B/L"] if incoterm_conflict else None,
+        "status": "CRITICAL" if incoterm_conflict else ("WARNING" if blank_finding else "PASS"),
+        "match_status": "MISMATCH_CRITICAL" if incoterm_conflict else ("MISMATCH_MINOR" if blank_finding else "MATCH"),
+        "severity": "BLOCKING" if incoterm_conflict else ("WARNING" if blank_finding else "NONE"),
+        "disagreeing_sources": ["Invoice", "B/L"] if (incoterm_conflict or blank_finding) else None,
         "details_ar": incoterm_details,
     })
 

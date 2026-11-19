@@ -8,6 +8,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 from datetime import datetime, timezone
+from modules.purchase_orders.display import display_description
 
 from modules.experience_guide.model import GuideEntry, GuideEntryScope
 from modules.experience_guide.schemas import (
@@ -324,7 +325,7 @@ class ExperienceGuideService:
                     if hs not in hs_summaries:
                         hs_summaries[hs] = {
                             "hs_code": hs,
-                            "description": li.main_description or li.description_ar or "",
+                            "description": display_description(li, lang="ar"),
                             "cbm": 0.0,
                             "gross_weight_kg": 0.0,
                             "net_weight_kg": 0.0,
@@ -342,7 +343,7 @@ class ExperienceGuideService:
 
                     if hs not in shipment_hs_codes and hs != "Unspecified":
                         shipment_hs_codes.append(hs)
-                    desc = li.main_description or li.description_ar
+                    desc = display_description(li, lang="ar")
                     if desc and desc not in shipment_categories:
                         shipment_categories.append(desc)
 

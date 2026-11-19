@@ -1,4 +1,5 @@
 from .landed_cost_simulation_service import simulate_estimated_landed_cost_service
+from modules.purchase_orders.display import display_description
 import logging
 import math
 from datetime import date, datetime, timedelta, timezone
@@ -1451,7 +1452,7 @@ def _calculate_actual_landed_cost(
             items_raw.append({
                 "line_no": idx + 1,
                 "item_code": pl.item_code or f"ITM-{idx+1:03d}",
-                "item_name": pl.description_ar or pl.description_en or f"Item #{idx+1}",
+                "item_name": display_description(pl, lang="ar") or f"Item #{idx+1}",
                 "hs_code": (pl.tariff.hs_code if pl.tariff else "") or imp.hs_code or "",
                 "qty": qty,
                 "fob_unit_egp": fob_u_egp,

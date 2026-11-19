@@ -1755,6 +1755,59 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "SUPPLIER_LEDGER_FILE_NOT_VALUED": {
         "note": "Import file {import_file_code} could not be valued in the supplier account ({reason}).",
     },
+    # ── Batch 2: Document sequence, COO completeness & Form 4 ──────────────────
+    "DOC_DRAFT_ON_BOARD_DATE_MISMATCH": {
+        "note": "Shipped on-board date mismatch: Draft B/L date ({draft_date}) differs from confirmed booking date ({booking_date}).",
+    },
+    "DOC_DRAFT_ON_BOARD_DATE_MISSING": {
+        "note": "Shipped on-board date is missing on draft B/L (recommended before final document certification).",
+    },
+    "DOC_DRAFT_ON_BOARD_DATE_MATCH": {
+        "note": "Shipped on-board date matches confirmed booking date ({on_board_date}).",
+    },
+    "COO_ISSUED_RETROSPECTIVELY": {
+        "note": "The certificate was issued after sailing. Customs generally accepts this, but it is better to request it from the supplier based on the draft B/L before shipment.",
+    },
+    "COO_DECLARATION_BEFORE_INVOICE": {
+        "note": "Exporter declaration date (Box 11: {decl_date}) predates commercial invoice date ({inv_date}).",
+    },
+    "COO_CERTIFICATION_BEFORE_DECLARATION": {
+        "note": "Certifying authority certification date (Box 12: {cert_date}) predates exporter declaration date ({decl_date}).",
+    },
+    "COO_CERTIFICATION_BEFORE_INVOICE": {
+        "note": "Certificate certification date ({cert_date}) predates commercial invoice date ({inv_date}).",
+    },
+    "COO_REQUEST_TASK_TITLE": {
+        "title": "Request certificate of origin from supplier, based on the approved draft B/L (before sailing, no retrospective issuance)",
+    },
+    "COO_REQUEST_TASK_UNKNOWN_FLAG": {
+        "title": "Please confirm whether a Certificate of Origin is required for this shipment",
+    },
+    "COO_REQUEST_OVERDUE": {
+        "title": "Certificate of origin request is pending supplier response near vessel departure. Follow up urgently to avoid retrospective issuance.",
+    },
+    "COO_REQUEST_SENT": {
+        "note": "Certificate of origin issuance request was successfully sent to supplier via {sent_method} on {sent_date}.",
+    },
+    "COO_REQUEST_AUTO_CLOSED": {
+        "note": "Certificate of origin follow-up task was auto-closed upon recording certificate number {cert_no}.",
+    },
+    "FORM4_BEFORE_FINAL_DOCS": {
+        "note": "Form 4 issue date ({form4_issue_date}) is earlier than final documents approval date ({docs_approval_date}). In standard import sequence, bank issues Form 4 only after receiving approved shipping documents.",
+    },
+    # ── Batch 1: Originals tracking, optional description_ar, EXW blank freight ──
+    "ORIGINALS_ISSUED_FIELD": {
+        "title": "Number of Original Bills of Lading Issued",
+    },
+    "ORIG_BL_SET_INCOMPLETE": {
+        "note": "Original Bill of Lading set is incomplete: {received} of {issued} originals received before delivery order.",
+    },
+    "PO_LINE_DESC_AR_OPTIONAL": {
+        "title": "Arabic description is optional for purchase order line items",
+    },
+    "XCHK_EXW_FREIGHT_BLANK": {
+        "note": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered.",
+    },
 }
 
 

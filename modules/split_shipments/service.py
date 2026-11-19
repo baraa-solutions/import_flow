@@ -7,6 +7,8 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.purchase_orders.display import display_description
+
 from modules.split_shipments.model import SplitShipmentAllocation
 from modules.split_shipments.repository import SplitShipmentRepository
 from modules.split_shipments.schemas import (
@@ -59,7 +61,7 @@ class SplitShipmentService:
                     po_id=po.po_id,
                     po_number=po.po_number,
                     item_sku=(line.item_code or "").strip() or f"PO-LINE-{line.item_id}",
-                    item_name=line.description_ar or line.description_en or line.main_description or "",
+                    item_name=display_description(line, lang="ar"),
                     unit_of_measure=line.unit_of_measure,
                     total_quantity=total_qty,
                     allocated_quantity=allocated_qty,

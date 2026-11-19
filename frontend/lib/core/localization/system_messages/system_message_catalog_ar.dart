@@ -1933,4 +1933,55 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'SUPPLIER_LEDGER_FILE_NOT_VALUED': {
     'note': 'تعذر تقييم ملف الاستيراد {import_file_code} في حساب المورد ({reason}).',
   },
+  'DOC_DRAFT_ON_BOARD_DATE_MISMATCH': {
+    'note': 'عدم تطابق تاريخ الشحن على المتن: مسودة البوليصة ({draft_date}) تختلف عن تاريخ الحجز المسجل ({booking_date}).',
+  },
+  'DOC_DRAFT_ON_BOARD_DATE_MISSING': {
+    'note': 'تاريخ الشحن على المتن غير مسجل بمسودة البوليصة (حقل اختياري يوصى بإضافته قبل اعتماد الوثيقة النهائية).',
+  },
+  'DOC_DRAFT_ON_BOARD_DATE_MATCH': {
+    'note': 'تطابق كامل في تاريخ الشحن على المتن بين مسودة البوليصة وتأكيد الحجز ({on_board_date}).',
+  },
+  'COO_ISSUED_RETROSPECTIVELY': {
+    'note': 'تم إصدار شهادة المنشأ بعد تاريخ الإبحار/الشحن الفعلي (بأثر رجعي). تقبل الجمارك ذلك بشكل عام، لكن يفضل طلبها من المورد بناءً على مسودة البوليصة قبل الشحن.',
+  },
+  'COO_DECLARATION_BEFORE_INVOICE': {
+    'note': 'تاريخ إقرار المصدر (الخانة 11: {decl_date}) يسبق تاريخ الفاتورة التجارية ({inv_date}).',
+  },
+  'COO_CERTIFICATION_BEFORE_DECLARATION': {
+    'note': 'تاريخ اعتماد الجهة المصدرة (الخانة 12: {cert_date}) يسبق تاريخ إقرار المصدر ({decl_date}).',
+  },
+  'COO_CERTIFICATION_BEFORE_INVOICE': {
+    'note': 'تاريخ اعتماد شهادة المنشأ ({cert_date}) يسبق تاريخ الفاتورة التجارية ({inv_date}).',
+  },
+  'COO_REQUEST_TASK_TITLE': {
+    'title': 'طلب شهادة المنشأ من المورد بناءً على مسودة البوليصة المعتمدة (قبل الإبحار دون أثر رجعي)',
+  },
+  'COO_REQUEST_TASK_UNKNOWN_FLAG': {
+    'title': 'يرجى تأكيد ما إذا كانت شهادة المنشأ مطلوبة لهذه الشحنة',
+  },
+  'COO_REQUEST_OVERDUE': {
+    'title': 'طلب شهادة المنشأ من المورد ما زال معلقاً مع اقتراب موعد الإبحار المتوقع. يرجى المتابعة العاجلة لتفادي الإصدار بأثر رجعي.',
+  },
+  'COO_REQUEST_SENT': {
+    'note': 'تم إرسال طلب إصدار شهادة المنشأ للمورد بنجاح عبر {sent_method} بتاريخ {sent_date}.',
+  },
+  'COO_REQUEST_AUTO_CLOSED': {
+    'note': 'تم إغلاق مهمة متابعة شهادة المنشأ آلياً بعد تسجيل رقم الشهادة {cert_no}.',
+  },
+  'FORM4_BEFORE_FINAL_DOCS': {
+    'note': 'تاريخ إصدار استمارة 4 ({form4_issue_date}) سابق لتاريخ اعتماد المستندات النهائية ({docs_approval_date}). في الدورة الاستيرادية المعتادة يصدر البنك النموذج بعد استلام المستندات المعتمدة.',
+  },
+  'ORIGINALS_ISSUED_FIELD': {
+    'title': 'عدد بوالص الشحن الأصلية الصادرة',
+  },
+  'ORIG_BL_SET_INCOMPLETE': {
+    'note': 'طاقم بوليصة الشحن الأصلية غير مكتمل: تم استلام {received} من أصل {issued} أصول قبل إذن التسليم.',
+  },
+  'PO_LINE_DESC_AR_OPTIONAL': {
+    'title': 'الوصف بالعربية اختياري لبنود أمر التوريد',
+  },
+  'XCHK_EXW_FREIGHT_BLANK': {
+    'note': 'شرط التعاقد {incoterm} يستوجب سداد المشتري للنولون ولكن خانة النولون بالبوليصة فارغة ولم تسجل فاتورة شحن.',
+  },
 };

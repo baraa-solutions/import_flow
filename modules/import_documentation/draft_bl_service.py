@@ -23,6 +23,7 @@ from modules.freight_booking.model import ShipmentBooking
 from modules.import_companies.model import ImportCompany
 from modules.import_files.model import ImportFile
 from modules.purchase_orders.model import PurchaseOrder, POLineItem, PackingListItem
+from modules.purchase_orders.display import display_description
 from modules.import_documentation.schemas import *
 from modules.import_documentation.validators import validate_status
 import modules.import_documentation.repository as repo
@@ -128,7 +129,7 @@ def _build_system_bl_snapshot(db: Session, import_file_id: int) -> dict:
         # 1. Line items
         if po.line_items:
             for itm in po.line_items:
-                desc = itm.description_en or itm.description_ar or itm.item_code
+                desc = display_description(itm, lang="en") or itm.item_code
                 if desc and desc not in goods_desc:
                     goods_desc.append(desc)
                 qty = float(itm.quantity or 0.0)

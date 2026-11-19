@@ -5,6 +5,8 @@ final comprehensive dossier generation, and closure records management.
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from modules.purchase_orders.display import display_description
+
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -569,7 +571,7 @@ def get_comprehensive_shipment_dossier_service(
             itm_nw = float(itm.net_weight_kg) if getattr(itm, "net_weight_kg", None) is not None and float(itm.net_weight_kg) > 0 else None
             items_detail.append({
                 "item_code": itm.item_code or None,
-                "description": itm.description_ar or itm.description_en or itm.main_description or "",
+                "description": display_description(itm, lang="ar"),
                 "quantity": qty,
                 "unit_of_measure": itm.unit_of_measure or "",
                 "unit_price": u_price,

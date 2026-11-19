@@ -610,6 +610,74 @@
       "note"
     ]
   },
+  "COO_CERTIFICATION_BEFORE_DECLARATION": {
+    "params": [
+      "cert_date",
+      "decl_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_CERTIFICATION_BEFORE_INVOICE": {
+    "params": [
+      "cert_date",
+      "inv_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_DECLARATION_BEFORE_INVOICE": {
+    "params": [
+      "decl_date",
+      "inv_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_ISSUED_RETROSPECTIVELY": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_REQUEST_AUTO_CLOSED": {
+    "params": [
+      "cert_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_REQUEST_OVERDUE": {
+    "params": [],
+    "parts": [
+      "title"
+    ]
+  },
+  "COO_REQUEST_SENT": {
+    "params": [
+      "sent_date",
+      "sent_method"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_REQUEST_TASK_TITLE": {
+    "params": [],
+    "parts": [
+      "title"
+    ]
+  },
+  "COO_REQUEST_TASK_UNKNOWN_FLAG": {
+    "params": [],
+    "parts": [
+      "title"
+    ]
+  },
   "CT_AGREEMENT_DATA_INVALID": {
     "params": [
       "reason"
@@ -1161,6 +1229,29 @@
       "draft_qty",
       "system_qty"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_DRAFT_ON_BOARD_DATE_MATCH": {
+    "params": [
+      "on_board_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_DRAFT_ON_BOARD_DATE_MISMATCH": {
+    "params": [
+      "booking_date",
+      "draft_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_DRAFT_ON_BOARD_DATE_MISSING": {
+    "params": [],
     "parts": [
       "note"
     ]
@@ -2388,6 +2479,15 @@
   "FOB_NET_VALUE_INVALID": {
     "params": [
       "invoice_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_BEFORE_FINAL_DOCS": {
+    "params": [
+      "docs_approval_date",
+      "form4_issue_date"
     ],
     "parts": [
       "note"
@@ -3877,6 +3977,21 @@
       "note"
     ]
   },
+  "ORIGINALS_ISSUED_FIELD": {
+    "params": [],
+    "parts": [
+      "title"
+    ]
+  },
+  "ORIG_BL_SET_INCOMPLETE": {
+    "params": [
+      "issued",
+      "received"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "OVER_SHIPPED": {
     "params": [
       "item_code",
@@ -3973,6 +4088,12 @@
     ],
     "parts": [
       "note"
+    ]
+  },
+  "PO_LINE_DESC_AR_OPTIONAL": {
+    "params": [],
+    "parts": [
+      "title"
     ]
   },
   "PO_NOT_EDITABLE": {
@@ -4813,6 +4934,14 @@
   "XCHK_CONSIGNEE_MISMATCH": {
     "params": [
       "similarity_pct"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "XCHK_EXW_FREIGHT_BLANK": {
+    "params": [
+      "incoterm"
     ],
     "parts": [
       "note"

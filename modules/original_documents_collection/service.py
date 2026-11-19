@@ -198,6 +198,7 @@ def check_bl_originals_completeness(
                 "summary_display_ar": f"تم استلام {received_count} من {issued_count} أصول",
                 "received": received_count,
                 "issued": issued_count,
+                "params": {"received": received_count, "issued": issued_count},
                 "document_name": d.get("document_name"),
             }
 
