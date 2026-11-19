@@ -51,8 +51,12 @@ def main():
     print("[2/6] Cleaning operational test records...")
     
     # Clean test suppliers (keep only real foreign suppliers, remove test ones)
-    cur.execute("DELETE FROM suppliers WHERE supplier_code IN ('SUP-TEST-EXPORT', 'SUP-613d98') OR company_name LIKE '%Test%';")
+    cur.execute("DELETE FROM suppliers WHERE supplier_code IN ('SUP-TEST-EXPORT', 'SUP-613d98') OR company_name LIKE '%Test%' OR supplier_code LIKE 'CHARIDOC%';")
     print(f"      Removed test suppliers, remaining real suppliers: {cur.execute('SELECT count(*) FROM suppliers;').fetchone()[0]}")
+
+    # Clean test import companies (keep only the 2 real client companies: Archi Brands and SCAS)
+    cur.execute("DELETE FROM import_companies WHERE importer_name LIKE '%Test%' OR importer_name = 'ECO ASSOCIATES' OR company_id > 2;")
+    print(f"      Remaining real import companies: {cur.execute('SELECT count(*) FROM import_companies;').fetchone()[0]}")
 
     # Clean test import files and associated operational records
     operational_tables_to_clear = [
@@ -65,12 +69,12 @@ def main():
         "purchase_orders",
         "po_line_items",
         "packing_list_items",
+        "projects",
         "cargox_customs_invoice_tracks",
         "cargo_shipping_records",
         "customs_clearance_records",
         "warehouse_receiving_records",
         "inland_transport_bookings",
-        "landed_cost_settlements",
         "smart_tasks",
         "system_notifications"
     ]
@@ -134,7 +138,8 @@ def main():
     master_whitelist = {c[1] for c in checks} | {
         "roles", "permissions", "role_permissions", "system_parameters",
         "recalculation_dependency_map", "guide_entries", "guide_entry_scopes",
-        "budget_variance_settings", "email_settings"
+        "budget_variance_settings", "email_settings",
+        "carriers", "terminal_storage_rates", "carrier_demurrage_rates"
     }
 
     operational_clean = True
