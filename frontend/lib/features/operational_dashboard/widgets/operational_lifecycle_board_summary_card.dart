@@ -7,7 +7,7 @@ import 'operational_format_helper.dart';
 import 'operational_lifecycle_phases_data.dart';
 export 'operational_lifecycle_phases_data.dart';
 
-/// Standalone Lifecycle Operations Board Summary Card displaying all 9 canonical phases and 25 sub-steps.
+/// Standalone Lifecycle Operations Board Summary Card displaying all 6 canonical phases and 25 sub-steps.
 class OperationalLifecycleBoardSummaryCard extends StatelessWidget {
   final LifecycleBoardSummaryModel? boardData;
   final bool isLoading;

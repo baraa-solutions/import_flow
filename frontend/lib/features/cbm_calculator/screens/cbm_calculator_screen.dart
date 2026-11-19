@@ -51,6 +51,7 @@ class _CBMCalculatorScreenState extends ConsumerState<CBMCalculatorScreen>
       height: 40,
       unit: 'cm',
       grossWeightPerUnitKg: 15,
+      netWeightPerUnitKg: 12,
       isStackable: true,
     ),
   ];
@@ -96,6 +97,7 @@ class _CBMCalculatorScreenState extends ConsumerState<CBMCalculatorScreen>
       height: src.height,
       unit: src.unit,
       grossWeightPerUnitKg: src.grossWeightPerUnitKg,
+      netWeightPerUnitKg: src.netWeightPerUnitKg,
       isStackable: src.isStackable,
     );
     setState(() {
@@ -129,6 +131,7 @@ class _CBMCalculatorScreenState extends ConsumerState<CBMCalculatorScreen>
           height: 40,
           unit: 'cm',
           grossWeightPerUnitKg: 15,
+          netWeightPerUnitKg: 12,
           isStackable: true,
         ),
       );
@@ -164,6 +167,7 @@ class _CBMCalculatorScreenState extends ConsumerState<CBMCalculatorScreen>
               height: i.height > 0 ? i.height : (i.heightCm > 0 ? i.heightCm : 60.0),
               unit: (i.unit.isNotEmpty) ? i.unit : 'cm',
               grossWeightPerUnitKg: i.grossWeightPerUnitKg,
+              netWeightPerUnitKg: i.netWeightPerUnitKg,
               isStackable: i.isStackable,
             )));
       } else {
@@ -176,6 +180,7 @@ class _CBMCalculatorScreenState extends ConsumerState<CBMCalculatorScreen>
             height: 60,
             unit: 'cm',
             grossWeightPerUnitKg: 20,
+            netWeightPerUnitKg: 16,
             isStackable: _isStackable,
           ),
         );
@@ -249,6 +254,7 @@ class _CBMCalculatorScreenState extends ConsumerState<CBMCalculatorScreen>
           height: 60,
           unit: 'cm',
           grossWeightPerUnitKg: 20,
+          netWeightPerUnitKg: 16,
           isStackable: _isStackable,
         ),
       );

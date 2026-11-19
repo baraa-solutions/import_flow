@@ -5,6 +5,8 @@ final comprehensive dossier generation, and closure records management.
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from modules.purchase_orders.display import display_description
+
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -131,6 +133,9 @@ def close_import_file_service(
         target_status = CLOSURE_STATUS_DRAFT
         checklist = {k: v for k, v in schema.closure_checklist.model_dump().items() if v is not None}
     else:
+        # Payment pathway closure gate (e.g. Open Account: GRN + deferred supplier payment settled).
+        from modules.import_files.import_file_payment_pathway_service import enforce_payment_pathway_gate
+        enforce_payment_pathway_gate(db, imp_file, closing=True)
         # FC-01: the server gate decides; Level 1 blocks, Level 2 allows Closed With Pending Items.
         gate = evaluate_file_closure_gate(db, imp_file)
         if not gate.can_close:
@@ -566,7 +571,7 @@ def get_comprehensive_shipment_dossier_service(
             itm_nw = float(itm.net_weight_kg) if getattr(itm, "net_weight_kg", None) is not None and float(itm.net_weight_kg) > 0 else None
             items_detail.append({
                 "item_code": itm.item_code or None,
-                "description": itm.description_ar or itm.description_en or itm.main_description or "",
+                "description": display_description(itm, lang="ar"),
                 "quantity": qty,
                 "unit_of_measure": itm.unit_of_measure or "",
                 "unit_price": u_price,

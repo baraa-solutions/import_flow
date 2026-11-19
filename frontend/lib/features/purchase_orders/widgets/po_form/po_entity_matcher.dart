@@ -80,7 +80,7 @@ class PoEntityMatcher {
 
     final matchedComp = companies.where((c) {
       final cName = c.importerName.toLowerCase();
-      final cTax = c.vatId.trim();
+      final cTax = c.vatId?.trim() ?? '';
       if (rawCompTax != null && rawCompTax.isNotEmpty && (cTax == rawCompTax || cTax.replaceAll(RegExp(r'[^\d]'), '') == rawCompTax.replaceAll(RegExp(r'[^\d]'), ''))) return true;
       if (cName.contains(rawComp) || rawComp.contains(cName)) return true;
       final noise = {'trading', 'contracting', 'for', 'and', 'co', 'ltd', 'llc', 'corp', 'spa', 'gmbh', 'sae', 's.a.e', 'group', 'the', '&'};

@@ -121,7 +121,7 @@ class ImportCompaniesDataTable extends StatelessWidget {
         RowContextMenuHelper.showContextMenu(
           context: context,
           globalPosition: details.globalPosition,
-          codeToCopy: company.importerId,
+          codeToCopy: company.importerId ?? company.importerName,
           onView: () => onView(company),
           onEdit: () => onEdit(company),
           onHistory: () => onHistory(company),
@@ -218,19 +218,19 @@ class ImportCompaniesDataTable extends StatelessWidget {
                         _buildCopyableIdBadge(
                           context: context,
                           label: l10n.importerCardIdLabelShort,
-                          value: company.importerId,
+                          value: company.importerId ?? '-',
                           icon: Icons.badge_outlined,
                         ),
                         _buildCopyableIdBadge(
                           context: context,
                           label: l10n.vatTaxIdLabelShort,
-                          value: company.vatId,
+                          value: company.vatId ?? '-',
                           icon: Icons.receipt_long_outlined,
                         ),
                         _buildCopyableIdBadge(
                           context: context,
                           label: l10n.commercialRegLabelShort,
-                          value: company.registrationNumber,
+                          value: company.registrationNumber ?? '-',
                           icon: Icons.app_registration_outlined,
                         ),
                       ],

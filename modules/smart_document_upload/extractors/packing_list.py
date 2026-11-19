@@ -86,6 +86,37 @@ class PackingListExtractor(BaseExtractor):
         items = parsed.get("items", [])
         pallets = parsed.get("pallets", [])
 
+        # Extract color/variant breakdowns if present beneath line items
+        try:
+            from modules.import_documentation.packing_variants_service import (
+                extract_variant_rows_from_text,
+            )
+            variants = extract_variant_rows_from_text(text)
+            if variants:
+                if items:
+                    attached = False
+                    for item in items:
+                        item_code = str(item.get("item_code") or "").strip().lower()
+                        if item_code and any(item_code in str(v.get("color") or "").lower() for v in variants):
+                            item["variants"] = variants
+                            attached = True
+                            break
+                    if not attached:
+                        items[0]["variants"] = variants
+                else:
+                    # If parser didn't extract items, synthesize parent line with variants
+                    total_var_ctns = sum(v.get("cartons", 0) for v in variants)
+                    total_var_pcs = sum(v.get("pcs", 0) for v in variants)
+                    items.append({
+                        "item_code": "AGGREGATE_LINE",
+                        "description": "Declared Packing List Items",
+                        "quantity": total_var_pcs,
+                        "packages_count": total_var_ctns,
+                        "variants": variants,
+                    })
+        except Exception:
+            pass
+
         return {
             "document_type": "Packing and Weight List",
             "packing_list_number": packing_list_number,

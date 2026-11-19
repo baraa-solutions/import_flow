@@ -34,6 +34,7 @@ from modules.audit_logs.service import AuditLogService
 from modules.common import cargo_math, enum_codes
 from modules.common.system_parameters import air_volumetric_kg_per_cbm
 from modules.common.system_messages import SysMsg, msg, render_en
+from modules.trade_finance import payment_pathway
 
 logger = logging.getLogger(__name__)
 
@@ -734,6 +735,30 @@ def create_import_file_service(
     # 3. Validate invoice currency consistency (all invoices must share the exact same currency)
     validators.validate_invoices_currency_consistency(payload.invoices_data)
 
+    # 3.5. Validate multi-PO exporter and importer consistency
+    eff_comp_id, eff_supp_id, linked_pos = validators.validate_pos_exporter_importer_consistency(
+        db, payload.po_ids, payload.company_id, payload.supplier_id, current_file_id=None
+    )
+    if eff_comp_id and (not payload.company_id or payload.company_id != eff_comp_id):
+        payload.company_id = eff_comp_id
+        from modules.import_companies.model import ImportCompany
+        comp = db.query(ImportCompany).filter(ImportCompany.company_id == eff_comp_id).first()
+        if comp:
+            payload.company_name = comp.importer_name
+    if eff_supp_id and (not payload.supplier_id or payload.supplier_id != eff_supp_id):
+        payload.supplier_id = eff_supp_id
+        from modules.suppliers.model import Supplier
+        supp = db.query(Supplier).filter(Supplier.supplier_id == eff_supp_id).first()
+        if supp:
+            payload.supplier_name = supp.company_name
+    if linked_pos:
+        if not payload.po_number:
+            payload.po_number = ", ".join(p.po_number for p in linked_pos)
+        if not payload.pi_number:
+            pis = [p.proforma_invoice_number for p in linked_pos if p.proforma_invoice_number]
+            if pis:
+                payload.pi_number = ", ".join(pis)
+
     explicit_custom_num = bool(payload.custom_file_number and payload.custom_file_number.strip())
 
     created_file = None
@@ -796,6 +821,10 @@ def create_import_file_service(
         # Structured stage of the starting step
         from modules.common.file_tracking import step_tracking_columns
         data_dict.update(step_tracking_columns("STEP_08_PO" if starting_step == "STEP_08" else starting_step))
+
+        # Exclusive payment pathway: inherited from the linked POs when not given explicitly.
+        if not data_dict.get("payment_term"):
+            data_dict["payment_term"] = payment_pathway.payment_term_from_purchase_orders(db, payload.po_ids)
 
         # Assign acid requirement
         if not payload.acid_requirement or (payload.acid_requirement == "MANDATORY" and calc_req == "EXEMPT_POSTAL"):
@@ -886,7 +915,40 @@ def update_import_file_service(
     if payload.invoices_data is not None:
         validators.validate_invoices_currency_consistency(payload.invoices_data)
 
+    # Validate multi-PO exporter and importer consistency
+    target_po_ids = payload.po_ids if payload.po_ids is not None else existing.po_ids
+    target_comp_for_po = payload.company_id if payload.company_id is not None else existing.company_id
+    target_supp_for_po = payload.supplier_id if payload.supplier_id is not None else existing.supplier_id
+
+    eff_comp_id = None
+    eff_supp_id = None
+    linked_pos_upd = []
+    if payload.po_ids is not None or payload.company_id is not None or payload.supplier_id is not None:
+        eff_comp_id, eff_supp_id, linked_pos_upd = validators.validate_pos_exporter_importer_consistency(
+            db, target_po_ids, target_comp_for_po, target_supp_for_po, current_file_id=import_file_id
+        )
+
     update_dict = payload.model_dump(exclude_unset=True)
+
+    if eff_comp_id and not target_comp_for_po:
+        update_dict["company_id"] = eff_comp_id
+        from modules.import_companies.model import ImportCompany
+        comp = db.query(ImportCompany).filter(ImportCompany.company_id == eff_comp_id).first()
+        if comp and not update_dict.get("company_name"):
+            update_dict["company_name"] = comp.importer_name
+    if eff_supp_id and not target_supp_for_po:
+        update_dict["supplier_id"] = eff_supp_id
+        from modules.suppliers.model import Supplier
+        supp = db.query(Supplier).filter(Supplier.supplier_id == eff_supp_id).first()
+        if supp and not update_dict.get("supplier_name"):
+            update_dict["supplier_name"] = supp.company_name
+    if payload.po_ids is not None and linked_pos_upd:
+        if not payload.po_number and not existing.po_number:
+            update_dict["po_number"] = ", ".join(p.po_number for p in linked_pos_upd)
+        if not payload.pi_number and not existing.pi_number:
+            pis = [p.proforma_invoice_number for p in linked_pos_upd if p.proforma_invoice_number]
+            if pis:
+                update_dict["pi_number"] = ", ".join(pis)
 
     # Never overwrite tracking fields or status directly via update
     update_dict.pop("status", None)
@@ -903,6 +965,15 @@ def update_import_file_service(
     )
     for field_name in forbidden_tracking:
         update_dict.pop(field_name, None)
+
+    # Exclusive payment pathway: locked while financing of the current pathway exists;
+    # inherited from newly linked POs while still empty.
+    if "payment_term" in update_dict:
+        payment_pathway.ensure_payment_term_change_allowed(db, existing, update_dict["payment_term"])
+    elif existing.payment_term is None and payload.po_ids:
+        inherited = payment_pathway.payment_term_from_purchase_orders(db, payload.po_ids)
+        if inherited:
+            update_dict["payment_term"] = inherited
 
     # Dynamic ACID & Courier evaluation
     new_mode = payload.shipment_mode or existing.shipment_mode

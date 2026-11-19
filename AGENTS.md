@@ -37,6 +37,12 @@ document management, CargoX / Nafeza. Treat it as an enterprise application, not
 Backend: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, SQLite (`sorour_logistics.db`).
 Frontend: Flutter 3.x Windows desktop, Riverpod, dio, go_router.
 
+## Database Safety & Drift Protocol
+
+- **Canonical ACTIVE Database:** `sorour_logistics.db` at the repository root.
+- **Drift Verification:** ALWAYS run `python scripts/check_schema_drift.py` before reporting any missing table or missing column.
+- **Audit & Dry Run Isolation:** NEVER use stale files (e.g. `sorour_logistics_uat.db`, `dev_data/dev.db`, or files in `db_archive/`) for audits or dry runs. To test destructive flows, copy `sorour_logistics.db` to a temporary file. Detailed guide: [docs/README_DATABASES.md](docs/README_DATABASES.md).
+
 ## Task completion
 
 Tests green for the changed area → docs in `docs/` if needed → append to `history/YYYY-MM-DD.md` (append-only).

@@ -59,6 +59,7 @@ class CBMService:
         total_qty = 0
         sum_cbm = 0.0
         sum_gross_wt = Decimal("0")
+        sum_net_wt = Decimal("0")
         sum_floor_area = 0.0
         sum_billed_cbm = 0.0
         all_stackable = True
@@ -71,6 +72,9 @@ class CBMService:
             line_cbm = round(qty * l_m * w_m * h_m, 4)
             raw_line_gross_wt = Decimal(str(qty)) * Decimal(str(item.gross_weight_per_unit_kg))
             line_gross_wt = round(qty * item.gross_weight_per_unit_kg, 2)
+            net_unit_wt = getattr(item, "net_weight_per_unit_kg", 0.0) or 0.0
+            raw_line_net_wt = Decimal(str(qty)) * Decimal(str(net_unit_wt))
+            line_net_wt = round(qty * net_unit_wt, 2)
             line_floor_area = cargo_math.floor_area_m2(item.length_cm / 100.0, item.width_cm / 100.0, qty)
 
             item_stackable = item.is_stackable if item.is_stackable is not None else True
@@ -99,6 +103,7 @@ class CBMService:
 
             sum_cbm += line_cbm
             sum_gross_wt += raw_line_gross_wt
+            sum_net_wt += raw_line_net_wt
             sum_floor_area += line_floor_area
             sum_billed_cbm += line_billed_cbm
             total_qty += qty
@@ -114,12 +119,14 @@ class CBMService:
                 "width_cm": round(w_m * 100.0, 2),
                 "height_cm": round(h_m * 100.0, 2),
                 "gross_weight_per_unit_kg": item.gross_weight_per_unit_kg,
+                "net_weight_per_unit_kg": net_unit_wt,
                 "total_cbm": line_cbm,
                 "floor_area_m2": line_floor_area,
                 "billed_cbm": line_billed_cbm,
                 "loss_of_height_cbm": line_loss_of_height,
                 "volumetric_weight_kg": line_vol_wt,
                 "total_gross_weight_kg": line_gross_wt,
+                "total_net_weight_kg": line_net_wt,
                 "chargeable_weight_kg": line_chg_wt,
                 "is_stackable": item_stackable,
                 "freight_type": item.freight_type or freight_type,
@@ -132,6 +139,9 @@ class CBMService:
         total_loss_of_height = max(0.0, round(total_billed_cbm - total_cbm, 4))
         total_gross_weight_kg = float(
             sum_gross_wt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        )
+        total_net_weight_kg = float(
+            sum_net_wt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         )
 
         if divisor and divisor > 0:
@@ -151,6 +161,7 @@ class CBMService:
             "total_billed_cbm": total_billed_cbm,
             "loss_of_height_cbm": total_loss_of_height,
             "total_gross_weight_kg": total_gross_weight_kg,
+            "total_net_weight_kg": total_net_weight_kg,
             "total_volumetric_weight_kg": total_volumetric_weight_kg,
             "air_chargeable_weight_kg": air_chargeable_weight_kg,
             "is_stackable": all_stackable,

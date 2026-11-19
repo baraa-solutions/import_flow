@@ -25,38 +25,53 @@ from .validators import validate_company
 
 def add_days_to_renew(company: ImportCompany) -> ImportCompany:
     """Calculates remaining days for importer ID, VAT, and Commercial registration."""
-    if company.importer_id_expiry:
-        company.importer_id_days_to_renew = calculate_days_to_renew(company.importer_id_expiry)
+    # Reset / default all renewal metrics to None
+    company.importer_id_days_to_renew = None
+    company.vat_id_days_to_renew = None
+    company.registration_days_to_renew = None
+    company.nafeza_token_days_to_renew = None
+    company.wipo_days_to_renew = None
+    company.euipo_days_to_renew = None
+    company.global_brand_days_to_renew = None
+    company.iso_9001_days_to_renew = None
+    company.iso_days_to_renew = None
+    company.decree_43_days_to_renew = None
+    company.white_list_days_to_renew = None
 
-    if company.vat_id_expiry:
-        company.vat_id_days_to_renew = calculate_days_to_renew(company.vat_id_expiry)
+    # Renewal calculations are only performed for LOCAL_IMPORTER
+    if getattr(company, "entity_type", "LOCAL_IMPORTER") == "LOCAL_IMPORTER":
+        if company.importer_id_expiry:
+            company.importer_id_days_to_renew = calculate_days_to_renew(company.importer_id_expiry)
 
-    if company.registration_expiry:
-        company.registration_days_to_renew = calculate_days_to_renew(company.registration_expiry)
+        if company.vat_id_expiry:
+            company.vat_id_days_to_renew = calculate_days_to_renew(company.vat_id_expiry)
 
-    if getattr(company, "nafeza_token_expiry", None):
-        company.nafeza_token_days_to_renew = calculate_days_to_renew(company.nafeza_token_expiry)
+        if company.registration_expiry:
+            company.registration_days_to_renew = calculate_days_to_renew(company.registration_expiry)
 
-    if getattr(company, "wipo_expiry", None):
-        company.wipo_days_to_renew = calculate_days_to_renew(company.wipo_expiry)
+        if getattr(company, "nafeza_token_expiry", None):
+            company.nafeza_token_days_to_renew = calculate_days_to_renew(company.nafeza_token_expiry)
 
-    if getattr(company, "euipo_expiry", None):
-        company.euipo_days_to_renew = calculate_days_to_renew(company.euipo_expiry)
+        if getattr(company, "wipo_expiry", None):
+            company.wipo_days_to_renew = calculate_days_to_renew(company.wipo_expiry)
 
-    if getattr(company, "global_brand_expiry", None):
-        company.global_brand_days_to_renew = calculate_days_to_renew(company.global_brand_expiry)
+        if getattr(company, "euipo_expiry", None):
+            company.euipo_days_to_renew = calculate_days_to_renew(company.euipo_expiry)
 
-    if getattr(company, "iso_9001_expiry", None):
-        company.iso_9001_days_to_renew = calculate_days_to_renew(company.iso_9001_expiry)
+        if getattr(company, "global_brand_expiry", None):
+            company.global_brand_days_to_renew = calculate_days_to_renew(company.global_brand_expiry)
 
-    if getattr(company, "iso_expiry", None):
-        company.iso_days_to_renew = calculate_days_to_renew(company.iso_expiry)
+        if getattr(company, "iso_9001_expiry", None):
+            company.iso_9001_days_to_renew = calculate_days_to_renew(company.iso_9001_expiry)
 
-    if getattr(company, "decree_43_expiry", None):
-        company.decree_43_days_to_renew = calculate_days_to_renew(company.decree_43_expiry)
+        if getattr(company, "iso_expiry", None):
+            company.iso_days_to_renew = calculate_days_to_renew(company.iso_expiry)
 
-    if getattr(company, "white_list_expiry", None):
-        company.white_list_days_to_renew = calculate_days_to_renew(company.white_list_expiry)
+        if getattr(company, "decree_43_expiry", None):
+            company.decree_43_days_to_renew = calculate_days_to_renew(company.decree_43_expiry)
+
+        if getattr(company, "white_list_expiry", None):
+            company.white_list_days_to_renew = calculate_days_to_renew(company.white_list_expiry)
 
     return company
 
@@ -75,11 +90,12 @@ def create_import_company(
     AuditLogService(db).log_activity(
         entity_type="ImportCompany",
         entity_id=result.company_id,
-        entity_code=result.importer_id,
+        entity_code=result.importer_id or f"IMP-{result.company_id}",
         action="CREATE",
         performed_by="SYSTEM",
         new_data={
             "importer_name": result.importer_name,
+            "entity_type": result.entity_type,
             "importer_id": result.importer_id,
             "vat_id": result.vat_id,
             "has_nafeza_token": result.has_nafeza_token,
@@ -92,9 +108,12 @@ def create_import_company(
 # Get All Active Companies Service
 # ==================================================
 
-def get_all_companies(db: Session) -> list[ImportCompany]:
+def get_all_companies(
+    db: Session,
+    entity_type: Optional[str] = None
+) -> list[ImportCompany]:
     """Retrieves all active import companies with renewal day metrics."""
-    companies = get_companies(db)
+    companies = get_companies(db, entity_type=entity_type)
     for company in companies:
         add_days_to_renew(company)
     return companies
@@ -104,9 +123,12 @@ def get_all_companies(db: Session) -> list[ImportCompany]:
 # Get All Companies (Admin - Including Inactive)
 # ==================================================
 
-def get_all_companies_admin_service(db: Session) -> list[ImportCompany]:
+def get_all_companies_admin_service(
+    db: Session,
+    entity_type: Optional[str] = None
+) -> list[ImportCompany]:
     """Retrieves all import companies (active and deactivated) for admin view."""
-    companies = get_all_companies_admin(db)
+    companies = get_all_companies_admin(db, entity_type=entity_type)
     for company in companies:
         add_days_to_renew(company)
     return companies
@@ -121,6 +143,7 @@ def get_paginated_companies_service(
     params: PageParams,
     response: Optional[Response] = None,
     country: Optional[str] = None,
+    entity_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Retrieves paginated import companies with renewal day metrics."""
     result = get_paginated_companies(
@@ -128,6 +151,7 @@ def get_paginated_companies_service(
         params,
         response=response,
         country=country,
+        entity_type=entity_type,
     )
     for company in result["items"]:
         add_days_to_renew(company)

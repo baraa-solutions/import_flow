@@ -204,6 +204,15 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     else:
         parsed["total_amount"] = _parse_flexible_number(m_tot.group(1))
 
+    # 7b. Amount in Words (e.g. "SAY TOTAL USD FORTY-THREE THOUSAND SEVEN HUNDRED AND FOUR ONLY.")
+    m_words = re.search(
+        r'(?:SAY\s+TOTAL\s+(?:[A-Z]{3}\s+)?[^\n\r.]+?\s+ONLY\.?|AMOUNT\s+IN\s+WORDS[:\s]+[^\n\r]+|TOTAL\s+IN\s+WORDS[:\s]+[^\n\r]+|فقط\s+وقدره[^\n\r]+(?:لا\s+غير)?|SAY\s+[A-Z\s\-]+?\s+ONLY\.?)',
+        raw_text,
+        re.IGNORECASE,
+    )
+    if m_words:
+        parsed["amount_in_words"] = m_words.group(0).strip()
+
     # 8. Incoterms & Location
     m_inco = re.search(
         r'(?:INCOTERMS[®\s\d]*|Incoterms|Inco\s+Terms|Shipping\s*-\s*Delivery\s*terms|شرط\s*التسليم|شروط\s*التسليم)[:\s\n-]*(?:(?:\([^\)]*\))[:\s]*)?(EX\s*WORKS|EXW|FOB|CFR|CIF|DAP|DDP|FCA|CPT|CIP)',

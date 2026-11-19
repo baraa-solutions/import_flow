@@ -76,6 +76,7 @@ GUARD_TESTS = (
     "tests/unit/test_system_messages_catalog.py",
     "tests/unit/test_migration_linter.py",
     "tests/unit/test_migration_system_message_codes.py",
+    "tests/unit/test_check_schema_drift.py",
     "tests/unit/test_guardrails.py",
 )
 

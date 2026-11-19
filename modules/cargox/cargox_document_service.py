@@ -15,6 +15,8 @@ from collections import OrderedDict, defaultdict
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.purchase_orders.display import display_description
+
 from .model import (
     CargoXEnvelope,
     CargoXEnvelopeDocument,
@@ -292,7 +294,7 @@ class CargoXStandardInvoiceService:
                 raw_items_source.append({
                     "item_code": pi.item_code,
                     "hs_code": hs_code_val,
-                    "description": pi.main_description or pi.description_en or pi.description_ar or "Imported Goods",
+                    "description": display_description(pi, lang="en") or "Imported Goods",
                     "quantity": float(pi.quantity),
                     "qty_unit": pi.unit_of_measure or "PCS",
                     "unit_price": float(pi.unit_price),
@@ -1097,7 +1099,7 @@ class CargoXExtractionEngine:
                         "brand_name": getattr(pi, "brand_name", None) or "Standard",
                         "model": getattr(pi, "model", None) or "Standard",
                         "hs_code": hs_code_val,
-                        "description": pi.main_description or pi.description_en or pi.description_ar or "Imported Goods",
+                        "description": display_description(pi, lang="en") or "Imported Goods",
                         "quantity": qty,
                         "qty_unit": pi.unit_of_measure or "PCS",
                         "unit_price": float(getattr(pi, "customs_unit_price", None) or pi.unit_price),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
 
 class POLineItemIdentificationSection extends StatelessWidget {
@@ -24,8 +23,6 @@ class POLineItemIdentificationSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -64,10 +61,10 @@ class POLineItemIdentificationSection extends StatelessWidget {
               child: TextFormField(
                 controller: descArController,
                 decoration: InputDecoration(
-                  labelText: isArabic ? 'الوصف بالعربية *' : 'Arabic Description *',
+                  labelText: isArabic ? 'الوصف بالعربية' : 'Arabic Description',
                   isDense: true,
                 ),
-                validator: (v) => v == null || v.trim().isEmpty ? l.requiredField : null,
+                validator: null,
               ),
             ),
             const SizedBox(width: 12),

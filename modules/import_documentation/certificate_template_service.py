@@ -52,7 +52,8 @@ COUNTRY_ISO_MAP = {
     "jordan": "JO", "الأردن": "JO",
     "tunisia": "TN", "تونس": "TN",
     "morocco": "MA", "المغرب": "MA",
-    "egypt": "EG", "مصر": "EG",
+    "egypt": "EG", "eg": "EG", "egitto": "EG", "مصر": "EG",
+    "arab republic of egypt": "EG", "جمهورية مصر العربية": "EG",
 }
 
 EU_27_COUNTRIES = {
@@ -1010,6 +1011,18 @@ def generate_inspection_draft_template_service(
         AcidRegistrationSession.is_active == True
     ).first()
 
+    from modules.inspection_requests.model import InspectionRequest
+    insp_req = db.query(InspectionRequest).filter(
+        InspectionRequest.import_file_id == import_file_id,
+        InspectionRequest.is_active == True,
+        InspectionRequest.status != "Cancelled",
+    ).order_by(InspectionRequest.request_id.desc()).first()
+
+    if insp_req and (agency == "COTECNA" or not agency):
+        agency = insp_req.inspection_body_name or agency
+    if insp_req and insp_req.requested_certificate_type and cert_type == "COC (Certificate of Conformity)":
+        cert_type = insp_req.requested_certificate_type
+
     # Dynamic extraction of all distinct origins and HS codes
     extracted_meta = _extract_multi_origins_and_hs_codes(db, import_file_id, supplier)
     origins_list = extracted_meta["origins_list"]
@@ -1088,7 +1101,10 @@ def generate_inspection_draft_template_service(
     template = {
         "inspection_agency": agency,
         "inspection_type": cert_type,
-        "coc_number": "",
+        "coc_number": (insp_req.certificate_number if insp_req else "") or "",
+        "originating_request_code": insp_req.request_code if insp_req else None,
+        "originating_request_agency": insp_req.inspection_body_name if insp_req else None,
+        "originating_request_date": str(insp_req.requested_inspection_date or insp_req.request_date) if insp_req else None,
         "is_draft": True,
         "confirmation_deadline": "PLEASE CONFIRM THIS DRAFT WITHIN 48 HOURS AFTER WHICH WE SHALL PROCEED TO ISSUE AS IT IS",
         "importer_name_and_address": f"{importer_name}\n{importer_addr}",

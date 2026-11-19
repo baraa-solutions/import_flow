@@ -32,11 +32,13 @@ from modules.freight_data_connector.model import DemurrageRule, ExternalApiQuota
 from modules.freight_quotations.model import FreightQuotationItem, FreightRFQRequest
 from modules.import_companies.model import ImportCompany
 from modules.import_documentation.model import AcidRegistrationSession, BankingDocumentSession, CertificateOfOriginReviewSession, CustomsDeclarationDraft, DraftBLReviewSession, InspectionCertificateReviewSession, InvoiceBLMatchSession, POPackingReconciliationSession, ShipmentDocumentItem
+from modules.import_documentation.packing_list_item_variants_model import PackingListItemVariant
 from modules.import_files.model import ImportFile
 from modules.import_requirements.model import ImportRequirementAssessment
 from modules.incoterms.model import CostItem, Incoterm, IncotermResponsibility
 from modules.inland_transport.model import InlandTransportBooking
 from modules.inspection_appeals.model import InspectionAppeal
+from modules.inspection_requests.model import InspectionRequest
 from modules.lifecycle_board.model import PendingReferenceRecord, ShipmentStageActivity, ShipmentTimelineSnapshot, StepConfig, StepConfigAuditLog
 from modules.logistics_invoices.model import ClearanceAdvancePayment, ClearanceAdvanceSettlement, InsurancePolicy, InvoiceKnockoff, LogisticsInvoiceContainer, LogisticsInvoiceLine, LogisticsPaymentVoucher, LogisticsServiceInvoice
 from modules.master_items.model import ItemPriceHistory, ItemSupplierCatalog, MasterItem
@@ -57,7 +59,7 @@ from modules.smart_document_upload.model import UploadSession
 from modules.smart_email_listener.model import EmailSettings, InboundEmailLog
 from modules.smart_tasks.model import SmartTask
 from modules.stage_notes.model import StageNote, StageNoteAttachment
-from modules.suppliers.model import Supplier
+from modules.suppliers.model import Supplier, SupplierCreditOverride, SupplierLedgerEntry
 from modules.transport_locations.model import City, Country, TransportLocation
 from modules.users.model import Permission, Role, RolePermission, User, UserPermission
 from modules.vessel_tracking.model import ShipmentVesselTracking, Vessel, VesselPositionLog

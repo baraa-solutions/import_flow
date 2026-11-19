@@ -9,6 +9,8 @@ VALID_TEMPLATE_TYPES = {
     "bank_delegation",
     "bank_form4",
     "customs_broker_mandate",
+    "supplier_final_originals_request",
+    "inspection_request",
 }
 
 

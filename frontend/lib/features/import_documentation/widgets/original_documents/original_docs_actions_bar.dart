@@ -6,6 +6,7 @@ import '../../../import_files/models/import_file_model.dart';
 import '../../models/original_documents_collection_model.dart';
 import '../../services/original_docs_export_service.dart';
 import '../idoc_ui.dart';
+import '../supplier_request_letter_dialog.dart';
 
 /// Action toolbar for saving draft, completing collection, and exporting dossier.
 /// Wrapped in [SelectionArea] with unified canonical AppButton widgets.
@@ -19,6 +20,7 @@ class OriginalDocsActionsBar extends StatelessWidget {
   final String overrideReasonText;
   final VoidCallback onSaveDraft;
   final VoidCallback onCompleteCollection;
+  final VoidCallback? onRequestLetterUpdated;
 
   const OriginalDocsActionsBar({
     super.key,
@@ -31,6 +33,7 @@ class OriginalDocsActionsBar extends StatelessWidget {
     required this.overrideReasonText,
     required this.onSaveDraft,
     required this.onCompleteCollection,
+    this.onRequestLetterUpdated,
   });
 
   @override
@@ -76,6 +79,21 @@ class OriginalDocsActionsBar extends StatelessWidget {
                       variant: AppButtonVariant.success,
                       isLoading: isSaving,
                       onPressed: isSaving ? null : onCompleteCollection,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  IdocUi.fit(
+                    AppButton(
+                      label: 'طلب الأصول من المورد',
+                      icon: Icons.mark_email_read_outlined,
+                      variant: AppButtonVariant.secondary,
+                      onPressed: file == null
+                          ? null
+                          : () => SupplierRequestLetterDialog.show(
+                                context,
+                                importFileId: file.importFileId,
+                                onStatusUpdated: onRequestLetterUpdated,
+                              ),
                     ),
                   ),
                 ],

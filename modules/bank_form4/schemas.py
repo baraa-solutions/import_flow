@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
 
@@ -92,6 +92,8 @@ class BankForm4Response(LegacyRowTolerantModel):
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
     is_active: bool = True
+    timeline: Optional[Dict[str, Any]] = None
+    sequence_findings: Optional[List[Dict[str, Any]]] = None
 
     model_config = ConfigDict(from_attributes=True)
 

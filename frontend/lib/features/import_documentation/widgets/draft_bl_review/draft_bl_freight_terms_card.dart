@@ -16,6 +16,7 @@ class DraftBlFreightTermsCard extends StatelessWidget {
   final int? demurrageFreeDays;
   final String? issueDate;
   final String? placeOfIssue;
+  final int? originalsIssued;
 
   const DraftBlFreightTermsCard({
     super.key,
@@ -25,6 +26,7 @@ class DraftBlFreightTermsCard extends StatelessWidget {
     this.demurrageFreeDays,
     this.issueDate,
     this.placeOfIssue,
+    this.originalsIssued,
   });
 
   @override
@@ -109,6 +111,12 @@ class DraftBlFreightTermsCard extends StatelessWidget {
                     label: l.idocAPortOfLoadingArrival,
                     value: placeOfIssue != null && placeOfIssue!.isNotEmpty ? placeOfIssue! : (placeOfDelivery ?? l.unspecified),
                     icon: Icons.apartment_outlined,
+                  ),
+                  _buildTermItem(
+                    context,
+                    label: Directionality.of(context) == TextDirection.rtl ? 'أصول البوليصة' : 'Originals Issued',
+                    value: originalsIssued != null ? '$originalsIssued' : l.unspecified,
+                    icon: Icons.layers_outlined,
                   ),
                 ],
               ),

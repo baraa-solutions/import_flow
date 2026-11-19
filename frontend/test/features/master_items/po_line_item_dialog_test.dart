@@ -263,8 +263,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('launch_modal')));
       await tester.pumpAndSettle();
 
-      // Enter required Arabic description
-      final descField = find.widgetWithText(TextFormField, 'الوصف بالعربية *');
+      // Enter optional Arabic description
+      final descField = find.widgetWithText(TextFormField, 'الوصف بالعربية');
       expect(descField, findsOneWidget);
       await tester.enterText(descField, 'مضخة مياه غاطسة جديدة');
       await tester.pumpAndSettle();

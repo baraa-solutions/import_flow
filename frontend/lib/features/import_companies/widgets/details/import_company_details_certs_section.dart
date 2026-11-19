@@ -4,6 +4,8 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../models/import_company_model.dart';
+import 'goeic_registration_tracker_drawer.dart';
+import 'goeic_status_pills_header.dart';
 
 class ImportCompanyDetailsCertsSection extends StatelessWidget {
   final ImportCompanyModel company;
@@ -17,17 +19,13 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
         const SizedBox(width: 8),
         SelectableText(
           title,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.charcoal,
-          ),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
         ),
       ],
     );
   }
 
-  Widget _buildSimpleInfoRow(
+  Widget _buildInfoRow(
     BuildContext context,
     IconData icon,
     String label,
@@ -55,7 +53,7 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.charcoal),
                     ),
                   ),
-                  if (value != '-' && value != 'غير مسجل' && value != 'Not Registered')
+                  if (value != '-' && value != 'غير مسجل' && value != 'Not Registered' && value != 'غير معتمد')
                     Tooltip(
                       message: '${l10n.importCompaniesCopyFieldTooltip}: $label',
                       child: InkWell(
@@ -67,11 +65,7 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
               ),
               if (expiryDate != null) ...[
                 const SizedBox(height: 4),
-                CertificateExpiryBadge(
-                  expiryDate: expiryDate,
-                  daysToRenew: daysToRenew,
-                  compact: true,
-                ),
+                CertificateExpiryBadge(expiryDate: expiryDate, daysToRenew: daysToRenew, compact: true),
               ],
             ],
           ),
@@ -80,33 +74,75 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
     );
   }
 
-  Widget _buildComplianceTag(String label, bool isCompliant, IconData icon, {DateTime? expiryDate, int? daysToRenew}) {
+  Widget _buildEffectiveDecree43Card(BuildContext context) {
+    final isArabic = context.l10n.isArabic;
+    final effectiveExpiry = company.effectiveDecree43Expiry;
+    final controllingCert = company.effectiveDecree43ControllingCertificate;
+    final daysRemaining = company.effectiveDecree43DaysRemaining;
+    final isProgress = company.decree43Status == 'IN_PROGRESS' || company.whiteListStatus == 'IN_PROGRESS';
+
     return Container(
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.all(14),
       decoration: BoxDecoration(
-        color: (isCompliant ? AppTheme.emerald : AppTheme.textSecondary).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: (isCompliant ? AppTheme.emerald : AppTheme.textSecondary).withValues(alpha: 0.4)),
+        color: AppTheme.cobalt.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.cobalt.withValues(alpha: 0.35), width: 1.2),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 13, color: isCompliant ? AppTheme.emerald : AppTheme.textSecondary),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: isCompliant ? AppTheme.emerald : AppTheme.textSecondary,
+          Row(
+            children: [
+              const Icon(Icons.policy_rounded, color: AppTheme.cobalt, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isArabic ? 'صلاحية القيد الفعلية بالقرار 43 (Effective Decree 43 Expiry)' : 'Effective Decree 43 Expiry',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.cobalt),
+                ),
+              ),
+              if (effectiveExpiry != null)
+                CertificateExpiryBadge(expiryDate: effectiveExpiry, daysToRenew: daysRemaining, compact: true),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppTheme.white,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: AppTheme.border),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.link_rounded, size: 16, color: AppTheme.charcoal),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${isArabic ? "الشهادة المتحكمة في سريان القيد:" : "Controlling Certificate:"} $controllingCert',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.charcoal),
+                  ),
+                ),
+              ],
             ),
           ),
-          if (isCompliant && expiryDate != null) ...[
-            const SizedBox(width: 6),
-            CertificateExpiryBadge(
-              expiryDate: expiryDate,
-              daysToRenew: daysToRenew,
-              compact: true,
+          if (effectiveExpiry != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              isArabic
+                  ? 'تاريخ السريان الفعلي: ${effectiveExpiry.toIso8601String().split('T')[0]} (تنتهي الصلاحية بانتهاء الشهادة المتحكمة)'
+                  : 'Effective Expiry Date: ${effectiveExpiry.toIso8601String().split('T')[0]} (Expires with controlling certificate)',
+              style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+            ),
+          ],
+          if (isProgress) ...[
+            const SizedBox(height: 10),
+            AppButton(
+              label: isArabic ? 'متابعة مسار التسجيل (GOEIC Tracker)' : 'Open GOEIC Registration Tracker',
+              icon: Icons.timeline_rounded,
+              variant: AppButtonVariant.primary,
+              onPressed: () => GoeicRegistrationTrackerDrawer.show(context, company: company),
             ),
           ],
         ],
@@ -122,50 +158,51 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Compliance Section
-        _buildSectionHeader(Icons.policy_outlined, l10n.complianceAndCertsHeader),
-        const SizedBox(height: 10),
+        // 1. GOEIC Status Pills Header
+        GoeicStatusPillsHeader(
+          company: company,
+          onPillTap: (type) => GoeicRegistrationTrackerDrawer.show(
+            context,
+            company: company,
+            initialType: type == 'white_list' ? GoeicTrackerType.whiteList : GoeicTrackerType.decree43,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 2. Effective Decree 43 Expiry Card
+        _buildSectionHeader(Icons.verified_user_outlined, isArabic ? 'امتثال القرار 43 لسنة 2016' : 'Decree 43 Compliance'),
+        const SizedBox(height: 8),
+        _buildEffectiveDecree43Card(context),
+        const SizedBox(height: 16),
+
+        // 3. Unified ISO 9001 Certificate Card
+        _buildSectionHeader(Icons.workspace_premium_outlined, isArabic ? 'شهادة نظام إدارة الجودة الموحدة' : 'Unified Quality Management System'),
+        const SizedBox(height: 8),
         Container(
-          width: double.infinity,
           padding: const EdgeInsetsDirectional.all(12),
           decoration: BoxDecoration(
             color: AppTheme.cloudWhite,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppTheme.border),
           ),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _buildComplianceTag(
-                l10n.isoCertifiedTag,
-                company.hasIso,
-                Icons.verified_outlined,
-                expiryDate: company.isoExpiry,
-                daysToRenew: company.daysUntilIsoExpiry,
-              ),
-              _buildComplianceTag(
-                l10n.decree43Tag,
-                company.registeredDecree43,
-                Icons.policy_outlined,
-                expiryDate: company.decree43Expiry,
-                daysToRenew: company.daysUntilDecree43Expiry,
-              ),
-              _buildComplianceTag(
-                l10n.whiteListTag,
-                company.whiteListRegistered,
-                Icons.shield_outlined,
-                expiryDate: company.whiteListExpiry,
-                daysToRenew: company.daysUntilWhiteListExpiry,
-              ),
-            ],
+          child: _buildInfoRow(
+            context,
+            Icons.workspace_premium_rounded,
+            isArabic ? 'شهادة الأيزو المعتمدة (ISO 9001)' : 'Certified ISO 9001',
+            company.hasIso
+                ? (company.iso9001Number != null && company.iso9001Number!.isNotEmpty
+                    ? (isArabic ? 'معتمد (#${company.iso9001Number})' : 'Certified (#${company.iso9001Number})')
+                    : (isArabic ? 'نعم (معتمد)' : 'Yes (Certified)'))
+                : (isArabic ? 'غير معتمد' : 'Not Certified'),
+            expiryDate: company.hasIso ? company.isoExpiry : null,
+            daysToRenew: company.daysUntilIsoExpiry,
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
-        // Section: Trademark & Quality Certificates
-        _buildSectionHeader(Icons.verified_rounded, l10n.importCompaniesCertificatesSection),
-        const SizedBox(height: 10),
+        // 4. Trademarks & IP (WIPO, EUIPO, Global Brand)
+        _buildSectionHeader(Icons.public, isArabic ? 'الملكية الفكرية والعلامات التجارية' : 'Intellectual Property & Trademarks'),
+        const SizedBox(height: 8),
         Container(
           padding: const EdgeInsetsDirectional.all(14),
           decoration: BoxDecoration(
@@ -178,7 +215,7 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: _buildSimpleInfoRow(
+                    child: _buildInfoRow(
                       context,
                       Icons.verified_outlined,
                       'WIPO Madrid Monitor',
@@ -193,7 +230,7 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _buildSimpleInfoRow(
+                    child: _buildInfoRow(
                       context,
                       Icons.verified_outlined,
                       isArabic ? 'مكتب الملكية الفكرية الأوروبي (EUIPO)' : 'EUIPO',
@@ -209,38 +246,17 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
                 ],
               ),
               const Divider(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildSimpleInfoRow(
-                      context,
-                      Icons.public,
-                      'Global Brand Database',
-                      company.hasGlobalBrand
-                          ? (company.globalBrandNumber != null && company.globalBrandNumber!.isNotEmpty
-                              ? (isArabic ? 'مسجل (#${company.globalBrandNumber})' : 'Registered (#${company.globalBrandNumber})')
-                              : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
-                          : (isArabic ? 'غير مسجل' : 'Not Registered'),
-                      expiryDate: company.hasGlobalBrand ? company.globalBrandExpiry : null,
-                      daysToRenew: company.daysUntilGlobalBrandExpiry,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildSimpleInfoRow(
-                      context,
-                      Icons.workspace_premium_outlined,
-                      isArabic ? 'شهادة آيزو 9001' : 'ISO 9001 Certificate',
-                      company.hasIso9001
-                          ? (company.iso9001Number != null && company.iso9001Number!.isNotEmpty
-                              ? (isArabic ? 'معتمد (#${company.iso9001Number})' : 'Certified (#${company.iso9001Number})')
-                              : (isArabic ? 'نعم (معتمد)' : 'Yes (Certified)'))
-                          : (isArabic ? 'غير معتمد' : 'Not Certified'),
-                      expiryDate: company.hasIso9001 ? company.iso9001Expiry : null,
-                      daysToRenew: company.daysUntilIso9001Expiry,
-                    ),
-                  ),
-                ],
+              _buildInfoRow(
+                context,
+                Icons.public,
+                'Global Brand Database',
+                company.hasGlobalBrand
+                    ? (company.globalBrandNumber != null && company.globalBrandNumber!.isNotEmpty
+                        ? (isArabic ? 'مسجل (#${company.globalBrandNumber})' : 'Registered (#${company.globalBrandNumber})')
+                        : (isArabic ? 'نعم (مسجل)' : 'Yes (Registered)'))
+                    : (isArabic ? 'غير مسجل' : 'Not Registered'),
+                expiryDate: company.hasGlobalBrand ? company.globalBrandExpiry : null,
+                daysToRenew: company.daysUntilGlobalBrandExpiry,
               ),
             ],
           ),

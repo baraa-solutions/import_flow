@@ -77,6 +77,13 @@ from modules.import_files.import_file_cost_service import (
     MODALITY_LAND_ROAD,
 )
 
+# Re-exports from import_file_payment_pathway_service
+from modules.import_files.import_file_payment_pathway_service import (
+    enforce_payment_pathway_gate,
+    get_payment_pathway_status_service,
+)
+
+
 
 # =========================================================================
 # Query & Dashboard Services (Delegated to Repository)
@@ -243,6 +250,161 @@ def soft_delete_import_file_service(db: Session, import_file_id: int) -> bool:
     return repo.soft_delete_import_file(db, import_file_id)
 
 
+def audit_import_files_po_consistency(db: Session) -> Dict[str, Any]:
+    """
+    Read-only audit query that scans existing ImportFile records and checks for
+    any multi-PO exporter/importer or allocation consistency violations without
+    modifying or deleting any data.
+    """
+    from modules.import_files.validators import check_po_fully_allocated_to_other_file
+    from modules.purchase_orders.model import PurchaseOrder
+
+    files = db.query(ImportFile).filter(ImportFile.is_active == True).all()
+    total_scanned = len(files)
+    files_with_pos = 0
+    violations = []
+
+    for f in files:
+        po_ids = f.po_ids
+        if not po_ids or not isinstance(po_ids, list):
+            continue
+        files_with_pos += 1
+
+        file_issues = []
+
+        # 1. Check duplicates
+        seen = set()
+        duplicates = []
+        for pid in po_ids:
+            if pid in seen:
+                if pid not in duplicates:
+                    duplicates.append(pid)
+            seen.add(pid)
+        for dup in duplicates:
+            file_issues.append({
+                "po_id": dup,
+                "po_number": f"PO-{dup}",
+                "reason": "DUPLICATE",
+                "detail_ar": f"معرف أمر الشراء {dup} مكرر في قائمة الشحنة.",
+                "detail_en": f"Purchase order ID {dup} is duplicated in the file's po_ids.",
+            })
+
+        # 2. Check existence
+        unique_pids = list(dict.fromkeys(po_ids))
+        pos = db.query(PurchaseOrder).filter(PurchaseOrder.po_id.in_(unique_pids)).all()
+        pos_by_id = {p.po_id: p for p in pos}
+
+        for pid in unique_pids:
+            if pid not in pos_by_id:
+                file_issues.append({
+                    "po_id": pid,
+                    "po_number": None,
+                    "reason": "NOT_FOUND",
+                    "detail_ar": f"أمر الشراء برقم المعرف {pid} غير موجود في النظام.",
+                    "detail_en": f"Purchase order with ID {pid} was not found in database.",
+                })
+
+        # 3. Check company and supplier consistency
+        for p in pos:
+            if f.company_id and p.company_id != f.company_id:
+                file_issues.append({
+                    "po_id": p.po_id,
+                    "po_number": p.po_number,
+                    "reason": "WRONG_COMPANY",
+                    "detail_ar": f"أمر الشراء '{p.po_number}' يتبع للشركة {p.company_id} بينما الشحنة تتبع للشركة {f.company_id}.",
+                    "detail_en": f"Purchase order '{p.po_number}' belongs to company {p.company_id}, file belongs to {f.company_id}.",
+                })
+            if f.supplier_id and p.supplier_id != f.supplier_id:
+                file_issues.append({
+                    "po_id": p.po_id,
+                    "po_number": p.po_number,
+                    "reason": "WRONG_SUPPLIER",
+                    "detail_ar": f"أمر الشراء '{p.po_number}' يتبع للمورد {p.supplier_id} بينما الشحنة تتبع للمورد {f.supplier_id}.",
+                    "detail_en": f"Purchase order '{p.po_number}' belongs to supplier {p.supplier_id}, file belongs to {f.supplier_id}.",
+                })
+
+            # Check allocation to other files
+            is_alloc, alloc_ar, alloc_en = check_po_fully_allocated_to_other_file(
+                db, p, current_file_id=f.import_file_id
+            )
+            if is_alloc:
+                file_issues.append({
+                    "po_id": p.po_id,
+                    "po_number": p.po_number,
+                    "reason": "FULLY_ALLOCATED",
+                    "detail_ar": alloc_ar,
+                    "detail_en": alloc_en,
+                })
+
+        if file_issues:
+            violations.append({
+                "import_file_id": f.import_file_id,
+                "import_file_code": f.import_file_code,
+                "custom_file_number": f.custom_file_number,
+                "company_id": f.company_id,
+                "company_name": f.company_name,
+                "supplier_id": f.supplier_id,
+                "supplier_name": f.supplier_name,
+                "po_ids": f.po_ids,
+                "issues": file_issues,
+            })
+
+    return {
+        "total_files_scanned": total_scanned,
+        "files_with_pos": files_with_pos,
+        "violating_files_count": len(violations),
+        "compliant_files_count": files_with_pos - len(violations),
+        "violations": violations,
+    }
+
+
+def get_eligible_purchase_orders_service(
+    db: Session,
+    company_id: Optional[int] = None,
+    supplier_id: Optional[int] = None,
+    current_file_id: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Returns active, uncancelled purchase orders eligible to be linked to an import file.
+    Filters by company_id and supplier_id (if specified) and filters out POs already
+    fully allocated to other import files.
+    """
+    from modules.import_files.validators import check_po_fully_allocated_to_other_file
+    from modules.purchase_orders.model import PurchaseOrder
+
+    query = db.query(PurchaseOrder).filter(
+        PurchaseOrder.is_active == True,
+        PurchaseOrder.status != "CANCELLED",
+    )
+    if company_id is not None:
+        query = query.filter(PurchaseOrder.company_id == company_id)
+    if supplier_id is not None:
+        query = query.filter(PurchaseOrder.supplier_id == supplier_id)
+
+    candidates = query.order_by(PurchaseOrder.po_number.asc()).all()
+    eligible = []
+
+    for po in candidates:
+        is_alloc, _, _ = check_po_fully_allocated_to_other_file(
+            db, po, current_file_id=current_file_id
+        )
+        if not is_alloc:
+            eligible.append({
+                "po_id": po.po_id,
+                "po_number": po.po_number,
+                "proforma_invoice_number": po.proforma_invoice_number,
+                "company_id": po.company_id,
+                "supplier_id": po.supplier_id,
+                "total_amount_fob": float(po.total_amount_fob or 0.0),
+                "currency_id": po.currency_id,
+                "status": po.status,
+                "fulfillment_status": po.fulfillment_status,
+                "import_file_id": po.import_file_id,
+            })
+
+    return eligible
+
+
 __all__ = [
     # Lifecycle constants & helpers
     "STEP_INITIAL_CONFIG",
@@ -293,4 +455,6 @@ __all__ = [
     "get_import_file_by_id_service",
     "get_import_file_by_code_service",
     "soft_delete_import_file_service",
+    "audit_import_files_po_consistency",
+    "get_eligible_purchase_orders_service",
 ]

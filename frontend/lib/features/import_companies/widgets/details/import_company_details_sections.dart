@@ -35,11 +35,12 @@ class ImportCompanyDetailsSections extends StatelessWidget {
     required BuildContext context,
     required IconData icon,
     required String label,
-    required String value,
-    required DateTime expiryDate,
+    required String? value,
+    DateTime? expiryDate,
     required int daysRemaining,
   }) {
     final l10n = context.l10n;
+    final displayValue = value != null && value.isNotEmpty ? value : '-';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -55,26 +56,29 @@ class ImportCompanyDetailsSections extends StatelessWidget {
               Row(
                 children: [
                   SelectableText(
-                    value,
+                    displayValue,
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
                   ),
-                  const SizedBox(width: 6),
-                  Tooltip(
-                    message: '${l10n.importCompaniesCopyFieldTooltip}: $label',
-                    child: InkWell(
-                      onTap: () => CopyHelper.copy(context, value),
-                      child: const Icon(Icons.copy, size: 14, color: AppTheme.textSecondary),
+                  if (displayValue != '-') ...[
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: '${l10n.importCompaniesCopyFieldTooltip}: $label',
+                      child: InkWell(
+                        onTap: () => CopyHelper.copy(context, displayValue),
+                        child: const Icon(Icons.copy, size: 14, color: AppTheme.textSecondary),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ],
           ),
         ),
-        CertificateExpiryBadge(
-          expiryDate: expiryDate,
-          daysToRenew: daysRemaining,
-        ),
+        if (expiryDate != null)
+          CertificateExpiryBadge(
+            expiryDate: expiryDate,
+            daysToRenew: daysRemaining,
+          ),
       ],
     );
   }

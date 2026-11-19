@@ -1124,6 +1124,15 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "DOC_CHK_CBM_VARIANCE": {
         "note": "Volume difference: {difference_qty} CBM ({difference_pct}%)",
     },
+    "PL_VARIANT_SUM_MISMATCH": {
+        "note": "Variant and color breakdown sums do not match the parent line quantities in the packing list",
+    },
+    "INV_AMOUNT_WORDS_MISMATCH": {
+        "note": "Invoice amount in words does not match the numeric total",
+    },
+    "COO_BL_MARKS_MISMATCH": {
+        "note": "Certificate of Origin shipping marks do not match Bill of Lading marks",
+    },
     # ── Import documentation: invoice vs B/L matcher (comparison_matrix[].details / .tolerance) ──
     "DOC_IBL_ACID_NOT_EXTRACTED": {"note": "ACID number was not extracted from the invoice or the B/L."},
     "DOC_IBL_ACID_MISMATCH": {"note": "ACID number mismatch blocks customs release and stops the shipment immediately."},
@@ -1689,6 +1698,115 @@ CATALOG: Dict[str, Dict[str, str]] = {
     },
     "SYSPARAM_INVALID_VALUE": {
         "note": "Invalid value for system parameter '{param_key}': {reason}",
+    },
+    # ── Payment pathway milestone gates (Trello p0RG1Nxm) ─────────────────────
+    "NA_PAYMENT_MILESTONE_PENDING": {
+        "action": "Complete the {payment_term_enum_payment_term} banking milestones before {gate}: "
+        "{missing_milestones}",
+    },
+    "PAYMENT_MILESTONE_GATE_HOLD": {
+        "title": "Shipment held by payment pathway gate: {import_file_code}",
+        "body": "Import file {import_file_code} ({payment_term_enum_payment_term}) was not moved to {gate}: "
+        "pending banking milestones {missing_milestones}.",
+    },
+    # ── Payment pathway, FOB valuation & supplier credit (v2.6.0) ────────────
+    "PAYMENT_PATHWAY_LOCKED": {
+        "note": "Cannot change the payment pathway of import file {import_file_code}: active financing instruments or payment requests exist on the current pathway ({payment_term}). Cancel them first.",
+    },
+    "PAYMENT_PATHWAY_CONFLICT": {
+        "note": "Financing of type {requested_type} conflicts with the payment pathway of import file {import_file_code}.",
+    },
+    "PAYMENT_INSTRUMENT_ALREADY_OPEN": {
+        "note": "Import file {import_file_code} already has an active primary financing instrument ({instrument_number}). Cancel it before opening a new one.",
+    },
+    "PAYMENT_MILESTONE_GATE_BLOCKED": {
+        "note": "Import file {import_file_code} cannot pass gate {gate} on payment pathway {payment_term} until its banking milestones are met.",
+    },
+    "FOB_NET_VALUE_INVALID": {
+        "note": "Invalid net FOB value for invoice {invoice_no}: the discount and financing markup cannot be negative or exceed the invoice total.",
+    },
+    "FOB_DOUBLE_COUNT_DETECTED": {
+        "note": "The goods value (FOB) was counted more than once in the file settlement: FOB must be counted exactly once.",
+    },
+    "FOB_DUPLICATE_INVOICE_IGNORED": {
+        "note": "Duplicate commercial invoice {invoice_no} was ignored in the FOB valuation.",
+    },
+    "FOB_CUSTOMS_DATE_PENDING": {
+        "note": "The customs declaration date is not recorded yet: the customs FOB base will be calculated once it is available.",
+    },
+    "FOB_CUSTOMS_RATE_MISSING": {
+        "note": "No customs exchange rate for {currency} on {on_date}: the customs FOB base could not be calculated for this currency.",
+    },
+    "FOB_MTM_RATE_MISSING": {
+        "note": "No exchange rate for {currency} on {on_date}: the open payable could not be revalued.",
+    },
+    "SUPPLIER_CREDIT_LIMIT_EXCEEDED": {
+        "note": "Supplier credit limit exceeded: limit {limit_amount} {currency}, used {utilization_amount}, requested {requested_amount}. An exceptional approval by a system administrator with a reason is required.",
+    },
+    "SUPPLIER_CREDIT_LIMIT_INVALID": {
+        "note": "Invalid supplier credit limit setting ({field}).",
+    },
+    "SUPPLIER_CREDIT_OVERRIDE_FORBIDDEN": {
+        "note": "Exceeding the supplier credit limit requires approval by a system administrator (ADMIN).",
+    },
+    "SUPPLIER_LEDGER_EGP_PAYMENT_NOT_CONVERTED": {
+        "note": "An EGP payment on import file {import_file_code} could not be converted to the file currency ({reason}).",
+    },
+    "SUPPLIER_LEDGER_FILE_NOT_VALUED": {
+        "note": "Import file {import_file_code} could not be valued in the supplier account ({reason}).",
+    },
+    # ── Batch 2: Document sequence, COO completeness & Form 4 ──────────────────
+    "DOC_DRAFT_ON_BOARD_DATE_MISMATCH": {
+        "note": "Shipped on-board date mismatch: Draft B/L date ({draft_date}) differs from confirmed booking date ({booking_date}).",
+    },
+    "DOC_DRAFT_ON_BOARD_DATE_MISSING": {
+        "note": "Shipped on-board date is missing on draft B/L (recommended before final document certification).",
+    },
+    "DOC_DRAFT_ON_BOARD_DATE_MATCH": {
+        "note": "Shipped on-board date matches confirmed booking date ({on_board_date}).",
+    },
+    "COO_ISSUED_RETROSPECTIVELY": {
+        "note": "The certificate was issued after sailing. Customs generally accepts this, but it is better to request it from the supplier based on the draft B/L before shipment.",
+    },
+    "COO_DECLARATION_BEFORE_INVOICE": {
+        "note": "Exporter declaration date (Box 11: {decl_date}) predates commercial invoice date ({inv_date}).",
+    },
+    "COO_CERTIFICATION_BEFORE_DECLARATION": {
+        "note": "Certifying authority certification date (Box 12: {cert_date}) predates exporter declaration date ({decl_date}).",
+    },
+    "COO_CERTIFICATION_BEFORE_INVOICE": {
+        "note": "Certificate certification date ({cert_date}) predates commercial invoice date ({inv_date}).",
+    },
+    "COO_REQUEST_TASK_TITLE": {
+        "title": "Request certificate of origin from supplier, based on the approved draft B/L (before sailing, no retrospective issuance)",
+    },
+    "COO_REQUEST_TASK_UNKNOWN_FLAG": {
+        "title": "Please confirm whether a Certificate of Origin is required for this shipment",
+    },
+    "COO_REQUEST_OVERDUE": {
+        "title": "Certificate of origin request is pending supplier response near vessel departure. Follow up urgently to avoid retrospective issuance.",
+    },
+    "COO_REQUEST_SENT": {
+        "note": "Certificate of origin issuance request was successfully sent to supplier via {sent_method} on {sent_date}.",
+    },
+    "COO_REQUEST_AUTO_CLOSED": {
+        "note": "Certificate of origin follow-up task was auto-closed upon recording certificate number {cert_no}.",
+    },
+    "FORM4_BEFORE_FINAL_DOCS": {
+        "note": "Form 4 issue date ({form4_issue_date}) is earlier than final documents approval date ({docs_approval_date}). In standard import sequence, bank issues Form 4 only after receiving approved shipping documents.",
+    },
+    # ── Batch 1: Originals tracking, optional description_ar, EXW blank freight ──
+    "ORIGINALS_ISSUED_FIELD": {
+        "title": "Number of Original Bills of Lading Issued",
+    },
+    "ORIG_BL_SET_INCOMPLETE": {
+        "note": "Original Bill of Lading set is incomplete: {received} of {issued} originals received before delivery order.",
+    },
+    "PO_LINE_DESC_AR_OPTIONAL": {
+        "title": "Arabic description is optional for purchase order line items",
+    },
+    "XCHK_EXW_FREIGHT_BLANK": {
+        "note": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
     },
 }
 

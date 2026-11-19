@@ -1,0 +1,8 @@
+{
+  "ORIGINALS_ISSUED_FIELD": {
+    "key": "ORIGINALS_ISSUED_FIELD",
+    "ar": "عدد بوالص الشحن الأصلية الصادرة",
+    "en": "Number of Original Bills of Lading Issued",
+    "severity": "INFO"
+  }
+}

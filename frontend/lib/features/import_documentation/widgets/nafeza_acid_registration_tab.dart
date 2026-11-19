@@ -349,7 +349,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
                     final c = importCompanies.where((comp) => comp.companyId == val).firstOrNull;
                     if (c != null) {
                       _importerNameCtrl.text = c.importerName;
-                      _importerTaxIdCtrl.text = c.vatId;
+                      _importerTaxIdCtrl.text = c.vatId ?? '';
                       _importerAddressCtrl.text = c.address;
                     }
                   },

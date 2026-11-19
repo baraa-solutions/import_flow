@@ -1,0 +1,42 @@
+{
+  "DOC_DRAFT_ON_BOARD_DATE_MISMATCH": {
+    "ar": "عدم تطابق تاريخ الشحن على المتن: مسودة البوليصة ({draft_date}) تختلف عن تاريخ الحجز المسجل ({booking_date}).",
+    "en": "Shipped on-board date mismatch: Draft B/L date ({draft_date}) differs from confirmed booking date ({booking_date}).",
+    "severity": "WARNING"
+  },
+  "DOC_DRAFT_ON_BOARD_DATE_MISSING": {
+    "ar": "تاريخ الشحن على المتن غير مسجل بمسودة البوليصة (حقل اختياري يوصى بإضافته قبل اعتماد الوثيقة النهائية).",
+    "en": "Shipped on-board date is missing on draft B/L (recommended before final document certification).",
+    "severity": "WARNING"
+  },
+  "DOC_DRAFT_ON_BOARD_DATE_MATCH": {
+    "ar": "تطابق كامل في تاريخ الشحن على المتن بين مسودة البوليصة وتأكيد الحجز ({on_board_date}).",
+    "en": "Shipped on-board date matches confirmed booking date ({on_board_date}).",
+    "severity": "INFO"
+  },
+  "FIELD_SHIPPED_ON_BOARD_DATE": {
+    "ar": "تاريخ الشحن على المتن",
+    "en": "Shipped On-Board Date",
+    "severity": "INFO"
+  },
+  "FIELD_BL_ISSUE_DATE": {
+    "ar": "تاريخ إصدار البوليصة",
+    "en": "B/L Issue Date",
+    "severity": "INFO"
+  },
+  "FIELD_BL_ISSUE_PLACE": {
+    "ar": "مكان إصدار البوليصة",
+    "en": "B/L Issue Place",
+    "severity": "INFO"
+  },
+  "FIELD_PRE_CARRIAGE_BY": {
+    "ar": "وسيلة النقل الداخلي المبدئي",
+    "en": "Pre-Carriage By",
+    "severity": "INFO"
+  },
+  "FIELD_FINAL_DESTINATION": {
+    "ar": "الوجهة النهائية",
+    "en": "Final Destination",
+    "severity": "INFO"
+  }
+}

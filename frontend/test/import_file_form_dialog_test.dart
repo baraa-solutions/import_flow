@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
+import 'package:frontend/core/widgets/searchable_dropdown_field.dart';
 import 'package:frontend/features/import_companies/models/import_company_model.dart';
 import 'package:frontend/features/import_companies/providers/import_companies_provider.dart';
 import 'package:frontend/features/import_files/models/import_file_model.dart';
@@ -13,6 +14,21 @@ import 'package:frontend/features/projects/providers/projects_provider.dart';
 import 'package:frontend/features/external_service_providers/providers/partners_provider.dart';
 import 'package:frontend/features/incoterms/providers/incoterms_provider.dart';
 import 'package:frontend/features/currencies/providers/currencies_provider.dart';
+import 'package:frontend/features/purchase_orders/models/purchase_order_model.dart';
+import 'package:frontend/features/purchase_orders/providers/purchase_orders_provider.dart';
+import 'package:frontend/features/import_files/widgets/file_form/import_file_po_picker.dart';
+
+class MockPurchaseOrdersNotifier extends PurchaseOrdersNotifier {
+  MockPurchaseOrdersNotifier(Ref ref, List<PurchaseOrderModel> orders) : super(Dio(), ref) {
+    state = PurchaseOrdersState(
+      purchaseOrders: orders,
+      isLoading: false,
+    );
+  }
+
+  @override
+  Future<void> fetchPurchaseOrders() async {}
+}
 
 class MockImportCompaniesNotifier extends ImportCompaniesNotifier {
   MockImportCompaniesNotifier(List<ImportCompanyModel> list)
@@ -161,5 +177,102 @@ void main() {
 
     // Verify owner field exists for project in-charge
     expect(find.widgetWithText(TextFormField, 'المسؤول *'), findsOneWidget);
+  });
+
+  testWidgets('ImportFileFormDialog renders ImportFilePoPicker and filters POs by company and supplier', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final sampleOrders = <PurchaseOrderModel>[
+      PurchaseOrderModel(
+        poId: 101,
+        poNumber: 'PO-2026-001',
+        proformaInvoiceNumber: 'PI-101',
+        projectId: 1,
+        companyId: 1,
+        supplierId: 10,
+        incotermId: 1,
+        currencyId: 1,
+        totalAmountFob: 5000.0,
+        fulfillmentStatus: 'UNSHIPPED',
+        orderDate: DateTime(2026, 1, 15),
+      ),
+      PurchaseOrderModel(
+        poId: 102,
+        poNumber: 'PO-2026-002',
+        proformaInvoiceNumber: 'PI-102',
+        projectId: 1,
+        companyId: 1,
+        supplierId: 10,
+        incotermId: 1,
+        currencyId: 1,
+        totalAmountFob: 7500.0,
+        fulfillmentStatus: 'PARTIALLY_SHIPPED',
+        orderDate: DateTime(2026, 2, 10),
+      ),
+      PurchaseOrderModel(
+        poId: 103,
+        poNumber: 'PO-2026-003',
+        proformaInvoiceNumber: 'PI-103',
+        projectId: 1,
+        companyId: 2, // Different company
+        supplierId: 10,
+        incotermId: 1,
+        currencyId: 1,
+        totalAmountFob: 3000.0,
+        fulfillmentStatus: 'UNSHIPPED',
+        orderDate: DateTime(2026, 2, 15),
+      ),
+      PurchaseOrderModel(
+        poId: 104,
+        poNumber: 'PO-2026-004',
+        proformaInvoiceNumber: 'PI-104',
+        projectId: 1,
+        companyId: 1,
+        supplierId: 99, // Different supplier
+        incotermId: 1,
+        currencyId: 1,
+        totalAmountFob: 2000.0,
+        fulfillmentStatus: 'UNSHIPPED',
+        orderDate: DateTime(2026, 2, 20),
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          importCompaniesProvider.overrideWith((ref) => MockImportCompaniesNotifier(sampleCompanies)),
+          suppliersProvider.overrideWith((ref) => MockSuppliersNotifier(sampleSuppliers)),
+          purchaseOrdersProvider.overrideWith((ref) => MockPurchaseOrdersNotifier(ref, sampleOrders)),
+          projectsProvider.overrideWith((ref) => MockProjectsNotifier()),
+          partnersProvider.overrideWith((ref) => MockPartnersNotifier()),
+          incotermsProvider.overrideWith((ref) => MockIncotermsNotifier(ref)),
+          currenciesProvider.overrideWith((ref) => MockCurrenciesNotifier()),
+        ],
+        child: MaterialApp(
+          home: AppLocalizationsProvider(
+            locale: const Locale('ar'),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: ImportFileFormDialog(fileToEdit: existingFile),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify ImportFilePoPicker is present
+    expect(find.byType(ImportFilePoPicker), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ImportFilePoPicker),
+        matching: find.byType(SearchableDropdownField<int?>),
+      ),
+      findsOneWidget,
+    );
   });
 }

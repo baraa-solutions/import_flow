@@ -1,0 +1,8 @@
+{
+  "COO_BL_MARKS_MISMATCH": {
+    "key": "COO_BL_MARKS_MISMATCH",
+    "ar": "علامات الشحن في شهادة المنشأ لا تتطابق مع علامات بوليصة الشحن",
+    "en": "Certificate of Origin shipping marks do not match Bill of Lading marks",
+    "severity": "WARNING"
+  }
+}

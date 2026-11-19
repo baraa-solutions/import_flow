@@ -28,9 +28,11 @@ class CBMItemModel {
   final double height;
   final String unit; // mm, cm, m
   final double grossWeightPerUnitKg;
+  final double netWeightPerUnitKg;
   final double totalCbm;
   final double volumetricWeightKg;
   final double totalGrossWeightKg;
+  final double totalNetWeightKg;
   final bool isStackable;
 
   CBMItemModel({
@@ -43,9 +45,11 @@ class CBMItemModel {
     required this.height,
     this.unit = 'cm',
     required this.grossWeightPerUnitKg,
+    this.netWeightPerUnitKg = 0.0,
     this.totalCbm = 0.0,
     this.volumetricWeightKg = 0.0,
     this.totalGrossWeightKg = 0.0,
+    this.totalNetWeightKg = 0.0,
     this.isStackable = true,
   });
 
@@ -73,9 +77,11 @@ class CBMItemModel {
       height: h,
       unit: u,
       grossWeightPerUnitKg: _numToDouble(json['gross_weight_per_unit_kg']),
+      netWeightPerUnitKg: _numToDouble(json['net_weight_per_unit_kg']),
       totalCbm: _numToDouble(json['total_cbm']),
       volumetricWeightKg: _numToDouble(json['volumetric_weight_kg']),
       totalGrossWeightKg: _numToDouble(json['total_gross_weight_kg']),
+      totalNetWeightKg: _numToDouble(json['total_net_weight_kg']),
       isStackable: json['is_stackable'] as bool? ?? (json['stackable'] as bool? ?? true),
     );
   }
@@ -94,6 +100,7 @@ class CBMItemModel {
       'width_cm': widthCm,
       'height_cm': heightCm,
       'gross_weight_per_unit_kg': grossWeightPerUnitKg,
+      'net_weight_per_unit_kg': netWeightPerUnitKg,
       'is_stackable': isStackable,
     };
   }
@@ -107,6 +114,7 @@ class CBMItemModel {
       'height': height > 0 ? height : 1.0,
       'unit': unit,
       'gross_weight_per_unit_kg': grossWeightPerUnitKg >= 0 ? grossWeightPerUnitKg : 0.0,
+      'net_weight_per_unit_kg': netWeightPerUnitKg >= 0 ? netWeightPerUnitKg : 0.0,
       'is_stackable': isStackable,
     };
   }
@@ -122,6 +130,7 @@ class CBMCalculationModel {
   final int totalQty;
   final double totalCbm;
   final double totalGrossWeightKg;
+  final double totalNetWeightKg;
   final double totalVolumetricWeightKg;
   final double airChargeableWeightKg;
   /// SHIPMENT_MODE code the study was made for (AIR / SEA); null on legacy rows.
@@ -154,6 +163,7 @@ class CBMCalculationModel {
     this.totalQty = 0,
     this.totalCbm = 0.0,
     this.totalGrossWeightKg = 0.0,
+    this.totalNetWeightKg = 0.0,
     this.totalVolumetricWeightKg = 0.0,
     this.airChargeableWeightKg = 0.0,
     this.shipmentMode,
@@ -186,6 +196,7 @@ class CBMCalculationModel {
       totalQty: _numToInt(json['total_qty']),
       totalCbm: _numToDouble(json['total_cbm']),
       totalGrossWeightKg: _numToDouble(json['total_gross_weight_kg']),
+      totalNetWeightKg: _numToDouble(json['total_net_weight_kg']),
       totalVolumetricWeightKg: _numToDouble(json['total_volumetric_weight_kg']),
       airChargeableWeightKg: _numToDouble(json['air_chargeable_weight_kg']),
       shipmentMode: json['shipment_mode'] as String?,

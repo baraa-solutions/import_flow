@@ -133,8 +133,8 @@ def test_confirm_on_schedule_resets_sla_and_creates_phase5_log(in_memory_db, sam
     assert log.import_file_code == sample_file.import_file_code
     assert log.created_by == "AhmedLogistics"
     assert log.alert_priority == "Normal"
-    assert "تدقيق دوري 72h للخط الملاحي" in log.note
-    assert "السفينة ملتزمة بالجدول ومبحرة بدون تأخير" in log.note
+    assert "Periodic 72h carrier audit" in log.note
+    assert "Vessel on schedule and sailing without delay" in log.note
     assert log.update_code.startswith(f"LOG-SLA-{sample_file.import_file_id}-")
     assert log.log_date == start_time.strftime("%Y-%m-%d")
 
@@ -208,10 +208,10 @@ def test_record_follow_up_creates_phase5_log_without_double_entry(in_memory_db, 
     assert log.phase_status == "Completed"
     assert log.import_file_code == sample_file.import_file_code
     assert log.created_by == "LogisticsCoordinator"
-    assert "متابعة دورية 72h" in log.note
+    assert "Periodic 72h follow-up" in log.note
     assert "Transshipment Intermediate Port" in log.note
     assert "Marsaxlokk Terminal, Malta" in log.note
-    assert "ملاحظات: Feedering connection confirmed on schedule with Maersk agent." in log.note
+    assert "Remarks: Feedering connection confirmed on schedule with Maersk agent." in log.note
     assert log.update_code.startswith(f"LOG-FOL-{sample_file.import_file_id}-")
 
 

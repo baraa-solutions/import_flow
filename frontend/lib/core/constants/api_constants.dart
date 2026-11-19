@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 class ApiConstants {
-  static const String clientVersion = '2.5.2';
-  static const int clientBuildNumber = 214;
+  static const String clientVersion = '2.7.0';
+  static const int clientBuildNumber = 224;
 
   // ── Server & Base ─────────────────────────────────────────
   static String customServerUrl = '';
@@ -113,6 +113,7 @@ class ApiConstants {
   // ── Documentation ─────────────────────────────────────────
   static String get importDocumentation => '$baseUrl/import-documentation';
   static String get formalLetters => '$baseUrl/formal-letters';
+  static String get inspectionRequests => '$baseUrl/inspection-requests';
   static String get warehouseReceiving => '$baseUrl/warehouse-receiving';
   static String get fileClosure => '$baseUrl/file-closure';
 

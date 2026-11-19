@@ -339,12 +339,20 @@ class DraftBLReviewSession(Base):
     freight_terms: Mapped[str] = mapped_column(String(50), default="Prepaid", nullable=True)
     place_of_delivery: Mapped[str] = mapped_column(String(150), nullable=True)
 
+    # Maritime transit & issuance (WP-2A)
+    shipped_on_board_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    bl_issue_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    bl_issue_place: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    pre_carriage_by: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    final_destination: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+
     # Sub identifiers & Metrics
     importer_tax_id: Mapped[str] = mapped_column(String(100), nullable=True)
     shipper_reg_id: Mapped[str] = mapped_column(String(100), nullable=True)
     measurement_cbm: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
     net_weight_kg: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
     packages_count: Mapped[int] = mapped_column(Integer, default=0, nullable=True)
+    originals_issued: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=None)
     container_summary: Mapped[str] = mapped_column(String(500), nullable=True)
 
     # Draft source: 'MANUAL_ENTRY', 'SMART_TEXT', 'EXCEL_UPLOAD', 'PDF_EXTRACT'
@@ -433,6 +441,9 @@ class CertificateOfOriginReviewSession(Base):
     # Certificate Type: 'Standard COO', 'EUR.1', 'Form A', 'COMESA', 'Agadir Agreement'
     certificate_type: Mapped[str] = mapped_column(String(50), default="EUR.1", nullable=False)
     certificate_number: Mapped[str] = mapped_column(String(100), default="DRAFT-COO", nullable=False)
+    serial_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    is_issued_retrospectively: Mapped[Optional[bool]] = mapped_column(Boolean, default=False, nullable=True)
+    marks_and_numbers: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
     exporter_name: Mapped[str] = mapped_column(String(200), nullable=False)
     importer_name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -442,6 +453,18 @@ class CertificateOfOriginReviewSession(Base):
     transport_details: Mapped[str] = mapped_column(String(300), nullable=True)
     invoice_number: Mapped[str] = mapped_column(String(100), nullable=True)
     invoice_date: Mapped[date] = mapped_column(Date, nullable=True)
+
+    # Box 11 & Box 12 Declaration / Certification (WP-2C-1)
+    exporter_declaration_place: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    exporter_declaration_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    certifying_authority_place: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    certification_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+
+    # Cargo specifications (WP-2C-1)
+    hs_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    gross_weight_kg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    packages_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    acid_number: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
 
     raw_input_text: Mapped[str] = mapped_column(Text, nullable=True)
     system_snapshot_data: Mapped[dict] = mapped_column(JSON, nullable=True)
@@ -501,6 +524,40 @@ class InspectionCertificateReviewSession(Base):
     po_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("purchase_orders.po_id"), nullable=True, index=True
     )
+    inspection_request_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("inspection_requests.request_id"), nullable=True
+    )
+    inspection_request = relationship("InspectionRequest", foreign_keys=[inspection_request_id], lazy="select")
+
+    @property
+    def originating_request_code(self) -> Optional[str]:
+        return self.inspection_request.request_code if self.inspection_request else None
+
+    @property
+    def originating_request_status(self) -> Optional[str]:
+        return self.inspection_request.status if self.inspection_request else None
+
+    @property
+    def originating_request_agency(self) -> Optional[str]:
+        return self.inspection_request.inspection_body_name if self.inspection_request else None
+
+    @property
+    def requested_inspection_date(self) -> Optional[date]:
+        return self.inspection_request.requested_inspection_date if self.inspection_request else None
+
+    @property
+    def agency_mismatch(self) -> bool:
+        if self.inspection_request and self.inspection_agency:
+            req_agency = (self.inspection_request.inspection_body_name or "").strip().lower()
+            cert_agency = (self.inspection_agency or "").strip().lower()
+            return req_agency != "" and cert_agency != "" and req_agency not in cert_agency and cert_agency not in req_agency
+        return False
+
+    @property
+    def is_certificate_expired(self) -> bool:
+        if self.expiry_date:
+            return self.expiry_date < date.today()
+        return False
 
     # Inspection Type: 'COA (Certificate of Analysis)', 'COC (Certificate of Conformity)', 'VOC (Verification of Conformity)', 'Pre-shipment Inspection (PSI)', 'Phytosanitary Certificate', 'Radiation Free Certificate'
     inspection_type: Mapped[str] = mapped_column(String(100), default="COC (Certificate of Conformity)", nullable=False)
@@ -569,6 +626,7 @@ class POPackingReconciliationSession(Base):
 
     total_invoice_amount: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     currency: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    amount_in_words: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
     total_packages: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     total_net_weight_kg: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)

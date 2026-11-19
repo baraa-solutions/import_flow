@@ -16,6 +16,7 @@ from modules.import_documentation.ai_parser_core import (
     _call_anthropic_api,
     _call_openai_api,
 )
+from modules.common.doc_sequence import parse_flexible_date
 
 # Standard Maritime Legal Clauses & Pre-printed Boilerplate patterns to suppress
 LEGAL_BOILERPLATE_PATTERNS = [
@@ -328,34 +329,49 @@ def _extract_notify_party_entity(text: str, spatial_boxes: Optional[dict] = None
     return ""
 
 
+def _parse_weight_number(val: Any) -> float:
+    """Parses maritime cargo weight, handling English thousands separator comma (e.g. 12,840 kgs)."""
+    if val is None:
+        return 0.0
+    s = str(val).strip()
+    if re.match(r'^\d{1,3},\d{3}(?:\.0+)?$', s):
+        return float(s.replace(',', ''))
+    parsed = _parse_flexible_number(val)
+    if 0 < parsed < 100 and ',' in s and '.' not in s:
+        parts = s.split(',')
+        if len(parts) == 2 and len(parts[1]) == 3:
+            return float(s.replace(',', ''))
+    return parsed
+
+
 def _extract_gross_weight(text: str, spatial_boxes: Optional[dict] = None) -> float:
     """Extracts total gross weight in kilograms from Total lines, Gross Cargo Weight columns, or container rows."""
     if spatial_boxes and spatial_boxes.get("weight_column_box"):
         w_box = spatial_boxes["weight_column_box"]
         m_box_w = re.search(r'([\d,]+(?:\.\d+)?)\s*kgs?', w_box, re.IGNORECASE)
         if m_box_w:
-            val = _parse_flexible_number(m_box_w.group(1))
+            val = _parse_weight_number(m_box_w.group(1))
             if val > 100:
                 return val
 
     # 1. Total line: Total : 20,030.000 kgs. or Total: 20030 kg
     m_tot = re.search(r'(?:Total\s*:\s*|TOTAL\s+GROSS\s+WEIGHT[:\s]*|TOTAL\s*[:\s]+)([\d,]+(?:\.\d+)?)\s*(?:kgs|kg)?', text, re.IGNORECASE)
     if m_tot:
-        val = _parse_flexible_number(m_tot.group(1))
+        val = _parse_weight_number(m_tot.group(1))
         if val > 0:
             return val
 
     # 2. Gross Cargo Weight column: Gross Cargo Weight ... 20,030.000 kgs.
     m_gw = re.search(r'(?:Gross\s+(?:Cargo\s+)?Weight|Gross\s+weight)[:\s]*([\d,]+(?:\.\d+)?)\s*(?:kgs|kg)?', text, re.IGNORECASE)
     if m_gw:
-        val = _parse_flexible_number(m_gw.group(1))
+        val = _parse_weight_number(m_gw.group(1))
         if val > 0:
             return val
 
     # 3. Container line weight: e.g. BEAU5851356 20,030.000 kgs. or BEAU5851356 / 20030 KGS
     m_cntr_w = re.search(r'\b[A-Z]{3}[UJZ]\d{7}\b[\s\S]{0,35}?([\d,]+(?:\.\d+)?)\s*kgs?', text, re.IGNORECASE)
     if m_cntr_w:
-        val = _parse_flexible_number(m_cntr_w.group(1))
+        val = _parse_weight_number(m_cntr_w.group(1))
         if val > 0:
             return val
 
@@ -363,13 +379,90 @@ def _extract_gross_weight(text: str, spatial_boxes: Optional[dict] = None) -> fl
     m_any = re.findall(r'([\d,]+(?:\.\d+)?)\s*kgs?', text, re.IGNORECASE)
     candidates = []
     for num_str in m_any:
-        v = _parse_flexible_number(num_str)
+        v = _parse_weight_number(num_str)
         if v > 100:
             candidates.append(v)
     if candidates:
         return max(candidates)
 
     return 0.0
+
+
+_ORIGINALS_WORD_MAP = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "واحد": 1, "اثنان": 2, "اثنين": 2, "ثلاثة": 3, "ثلاث": 3,
+    "اربعة": 4, "أربعة": 4, "خمسة": 5, "ستة": 6,
+    "١": 1, "٢": 2, "٣": 3, "٤": 4, "٥": 5, "٦": 6,
+}
+
+
+def extract_number_of_originals(raw_text: str) -> Optional[int]:
+    """
+    Extracts the number of original Bills of Lading issued from raw text (WP-1A).
+    Handles:
+      - 'Number of original B/Ls: THREE' -> 3
+      - 'Number of original B/L: 3' -> 3
+      - 'No. of original Bs/L: 3/3' -> 3
+      - 'Number of original Bills of Lading: THREE (3)' -> 3
+      - 'عدد بوالص الشحن الأصلية: ثلاثة' -> 3
+      - '3 original B/Ls' -> 3
+    Returns None if missing, zero, or unparseable.
+    """
+    if not raw_text or not raw_text.strip():
+        return None
+
+    # 1. Label-based regex patterns
+    label_pat = re.compile(
+        r'(?:'
+        r'number\s+of\s+original\s*(?:b/?l(?:s)?|bills?\s+of\s+lading|bs/?l)?|'
+        r'no\.?\s*of\s*original\s*(?:b/?l(?:s)?|bills?\s+of\s+lading|bs/?l)?|'
+        r'total\s+number\s+of\s+original\s*(?:b/?l(?:s)?|bills?\s+of\s+lading|bs/?l)?|'
+        r'original\s*b/?l(?:s)?\s*(?:issued)?|'
+        r'originals\s+issued|'
+        r'عدد\s+(?:بوالص\s+الشحن\s+الأصلية|البوالص\s+الأصلية|الأصول|النسخ\s+الأصلية)'
+        r')[:\s]+([^\n\r,;]+)',
+        re.IGNORECASE,
+    )
+    m = label_pat.search(raw_text)
+    if m:
+        raw_val = m.group(1).strip()
+        # Pattern like: THREE (3) or 3 (THREE)
+        m_paren = re.search(r'\b([A-Za-z]+)\s*\(\s*(\d+)\s*\)|\b(\d+)\s*\(\s*([A-Za-z]+)\s*\)', raw_val)
+        if m_paren:
+            d = int(m_paren.group(2) or m_paren.group(3))
+            if 1 <= d <= 10:
+                return d
+        # Pattern like: 3/3 or 3 / 3
+        m_frac = re.search(r'\b(\d+)\s*/\s*(\d+)\b', raw_val)
+        if m_frac:
+            d = int(m_frac.group(1))
+            if 1 <= d <= 10:
+                return d
+        # First word or token
+        first_token = raw_val.split()[0].lower().strip('.')
+        if first_token in _ORIGINALS_WORD_MAP:
+            return _ORIGINALS_WORD_MAP[first_token]
+        if first_token.isdigit():
+            d = int(first_token)
+            if 1 <= d <= 10:
+                return d
+
+    # 2. Contextual pattern: e.g., '3 original B/Ls' or 'THREE original Bills of Lading'
+    m_ctx = re.search(
+        r'\b(ONE|TWO|THREE|FOUR|FIVE|SIX|[1-6])\s+original\s+(?:b/?l(?:s)?|bills?\s+of\s+lading)',
+        raw_text,
+        re.IGNORECASE,
+    )
+    if m_ctx:
+        val = m_ctx.group(1).lower()
+        if val in _ORIGINALS_WORD_MAP:
+            return _ORIGINALS_WORD_MAP[val]
+        if val.isdigit():
+            d = int(val)
+            if 1 <= d <= 10:
+                return d
+
+    return None
 
 
 def _heuristic_multi_carrier_extractor(raw_text: str, spatial_boxes: Optional[dict] = None) -> dict:
@@ -488,11 +581,105 @@ def _heuristic_multi_carrier_extractor(raw_text: str, spatial_boxes: Optional[di
             if not re.search(r'(?:AGENT|PLACE|DELIVERY|RECEIPT|Clause)', cand_pod, re.IGNORECASE):
                 parsed["pod"] = cand_pod
 
-    m_deliv = re.search(r'(?:PLACE\s+OF\s+DELIVERY|Place\s+of\s+Delivery|FINAL\s+DESTINATION)[:\s\n]+([^\n\r]+)', raw_text, re.IGNORECASE)
+    m_deliv = re.search(r'(?:PLACE\s+OF\s+DELIVERY|Place\s+of\s+Delivery)[:\s\n]+([^\n\r]+)', raw_text, re.IGNORECASE)
+    if not m_deliv:
+        m_deliv = re.search(r'FINAL\s+DESTINATION[:\s\n]+([^\n\r]+)', raw_text, re.IGNORECASE)
     if m_deliv:
         cand_deliv = m_deliv.group(1).strip()
         if not re.search(r'(?:Combined\s+Transport|Clause|ONLY|XXXXXXXX)', cand_deliv, re.IGNORECASE):
             parsed["place_of_delivery"] = cand_deliv
+
+    # 7.B Pre-Carriage & Final Destination (Optional transit legs - WP-2A)
+    bl_header_guard = r'^(?:FINAL|DESTINATION|PORT|VESSEL|OCEAN|PLACE|CARRIER|SHIPPER|CONSIGNEE|NOTIFY|B/?L|BOOKING|CONTAINER|SHIPPED|ON\s+BOARD|DATE|GOODS|DESCRIPTION|ACID|PRE-?CARRIAGE)'
+    m_pc = re.search(r'(?:PRE-?CARRIAGE\s+BY|PRE-?CARRIAGE)[ \t]*:?[ \t]*([^\n\r]*)', raw_text, re.IGNORECASE)
+    cand_pc = m_pc.group(1).strip() if m_pc else ""
+    if not cand_pc and m_pc:
+        m_pc_next = re.search(r'(?:PRE-?CARRIAGE\s+BY|PRE-?CARRIAGE)[ \t]*:?[ \t]*\r?\n[ \t]*([^\n\r]+)', raw_text, re.IGNORECASE)
+        if m_pc_next:
+            cand_pc = m_pc_next.group(1).strip()
+    if cand_pc:
+        cand_pc = re.split(r'\s{2,}|\t', cand_pc)[0].strip()
+        if cand_pc.upper() not in ['N/A', 'NONE', 'XXXX', 'XXXXX', 'NOT APPLICABLE', '-', ''] and not re.search(bl_header_guard, cand_pc, re.IGNORECASE):
+            parsed["pre_carriage_by"] = cand_pc
+        else:
+            parsed["pre_carriage_by"] = ""
+    else:
+        parsed["pre_carriage_by"] = ""
+
+    m_fd = re.search(r'(?:FINAL\s+DESTINATION(?:\s*\(.*?\))?)[ \t]*:?[ \t]*([^\n\r]*)', raw_text, re.IGNORECASE)
+    cand_fd = m_fd.group(1).strip() if m_fd else ""
+    if not cand_fd and m_fd:
+        m_fd_next = re.search(r'(?:FINAL\s+DESTINATION(?:\s*\(.*?\))?)[ \t]*:?[ \t]*\r?\n[ \t]*([^\n\r]+)', raw_text, re.IGNORECASE)
+        if m_fd_next:
+            cand_fd = m_fd_next.group(1).strip()
+    if cand_fd:
+        cand_fd = re.split(r'\s{2,}|\t', cand_fd)[0].strip()
+        if cand_fd.upper() not in ['N/A', 'NONE', 'XXXX', 'XXXXX', 'NOT APPLICABLE', '-', ''] and not re.search(bl_header_guard, cand_fd, re.IGNORECASE):
+            parsed["final_destination"] = cand_fd
+        else:
+            parsed["final_destination"] = ""
+    else:
+        parsed["final_destination"] = ""
+
+    # 7.C Shipped On-Board Date (Labels: ON BOARD DATE, O/B DATE, SHIPPED ON BOARD, etc. - WP-2A)
+    m_ob = re.search(
+        r'(?:SHIPPED\s+ON\s+BOARD\s+DATE|LADEN\s+ON\s+BOARD\s+DATE|SHIPPED\s+ON\s+BOARD|ON\s+BOARD\s+DATE|O/B\s+DATE|ON\s+BOARD)[ \t]*:?[ \t]*([A-Za-z0-9,./\- ]+)',
+        raw_text,
+        re.IGNORECASE,
+    )
+    cand_ob = m_ob.group(1).splitlines()[0].strip() if m_ob else ""
+    if not cand_ob and m_ob:
+        m_ob_next = re.search(r'(?:SHIPPED\s+ON\s+BOARD\s+DATE|LADEN\s+ON\s+BOARD\s+DATE|SHIPPED\s+ON\s+BOARD|ON\s+BOARD\s+DATE|O/B\s+DATE|ON\s+BOARD)[ \t]*:?[ \t]*\r?\n[ \t]*([A-Za-z0-9,./\- ]+)', raw_text, re.IGNORECASE)
+        if m_ob_next:
+            cand_ob = m_ob_next.group(1).splitlines()[0].strip()
+    if cand_ob:
+        cand_ob = re.split(r'\s{2,}|\t', cand_ob)[0].strip()
+        d_ob = parse_flexible_date(cand_ob)
+        if d_ob:
+            parsed["shipped_on_board_date"] = d_ob.isoformat()
+            parsed["on_board_date"] = d_ob.isoformat()
+
+    # 7.D B/L Issue Date & Place (Optional - WP-2A)
+    m_p_and_d = re.search(
+        r'(?:PLACE\s+AND\s+DATE\s+OF\s+ISSUE|DATE\s+AND\s+PLACE\s+OF\s+ISSUE)[ \t]*:?[ \t]*([^\n\r]+)',
+        raw_text,
+        re.IGNORECASE,
+    )
+    if m_p_and_d:
+        p_d_line = m_p_and_d.group(1).strip()
+        parts = [p.strip() for p in re.split(r'[,;/]|\s{2,}', p_d_line) if p.strip()]
+        for p in parts:
+            d_cand = parse_flexible_date(p)
+            if d_cand and "bl_issue_date" not in parsed:
+                parsed["bl_issue_date"] = d_cand.isoformat()
+            elif not re.search(r'\d', p) and "bl_issue_place" not in parsed:
+                if p.upper() not in ['N/A', 'NONE', 'AS PER AGREEMENT', 'XXXX', '']:
+                    parsed["bl_issue_place"] = p
+
+    if "bl_issue_date" not in parsed:
+        m_id = re.search(
+            r'(?:B/?L\s+ISSUE\s+DATE|DATE\s+OF\s+ISSUE|ISSUE\s+DATE)[ \t]*:?[ \t]*([A-Za-z0-9,./\- ]+)',
+            raw_text,
+            re.IGNORECASE,
+        )
+        if m_id:
+            cand_id = m_id.group(1).splitlines()[0].strip()
+            cand_id = re.split(r'\s{2,}|\t', cand_id)[0].strip()
+            d_id = parse_flexible_date(cand_id)
+            if d_id:
+                parsed["bl_issue_date"] = d_id.isoformat()
+
+    if "bl_issue_place" not in parsed:
+        m_ip = re.search(
+            r'(?:B/?L\s+ISSUE\s+PLACE|PLACE\s+OF\s+ISSUE)[ \t]*:?[ \t]*([^\n\r]+)',
+            raw_text,
+            re.IGNORECASE,
+        )
+        if m_ip:
+            p_cand = m_ip.group(1).splitlines()[0].strip()
+            p_cand = re.split(r'\s{2,}|\t', p_cand)[0].strip()
+            if p_cand.upper() not in ['N/A', 'NONE', 'AS PER AGREEMENT', 'XXXX', '']:
+                parsed["bl_issue_place"] = p_cand
 
     # 8. Shipper, Consignee, Notify Party using dedicated entity extractors
     shp_val = _extract_shipper_entity(raw_text, spatial_boxes)
@@ -551,6 +738,11 @@ def _heuristic_multi_carrier_extractor(raw_text: str, spatial_boxes: Optional[di
     elif re.search(r'\b(?:FCL|FCL/FCL|CY/CY|FULL\s+CONTAINER)\b', raw_text, re.IGNORECASE) or "40HC" in raw_text or "20DC" in raw_text:
         parsed["shipment_type"] = "FCL"
 
+    # 11.C Number of Original B/Ls Issued (WP-1A)
+    orig_count = extract_number_of_originals(raw_text)
+    if orig_count is not None:
+        parsed["originals_issued"] = orig_count
+
     # 12. Containers & Seals
     c_matches = re.findall(r'\b([A-Z]{3}[UJZ]\d{7}|[A-Z]{4}\d{7})\b', raw_text)
     filtered_c_matches = []
@@ -563,6 +755,7 @@ def _heuristic_multi_carrier_extractor(raw_text: str, spatial_boxes: Optional[di
     if filtered_c_matches:
         containers = []
         for c_no in set(filtered_c_matches):
+            seal_val = ""
             # Search seal number (prioritize numeric seal codes near container or Seal label)
             m_sl_digits = re.search(r'(?:Seal\s+Number\s*:?|Seal\s+No\s*:?|Seal\s*#\s*:?|' + c_no + r')[\s\S]{0,80}?\b(\d{5,10})\b', raw_text, re.IGNORECASE)
             if m_sl_digits and m_sl_digits.group(1) not in ["20030", "3700", "759552827", "9720196"]:
@@ -666,6 +859,7 @@ __all__ = [
     "_extract_consignee_entity",
     "_extract_notify_party_entity",
     "_extract_gross_weight",
+    "extract_number_of_originals",
     "_heuristic_multi_carrier_extractor",
     "extract_draft_bl_with_ai",
     "validate_extraction_safety_and_confidence",

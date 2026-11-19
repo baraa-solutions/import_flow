@@ -1016,6 +1016,15 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'DOC_CHK_CBM_VARIANCE': {
     'note': 'فارق الحجم: {difference_qty} م³ ({difference_pct}%)',
   },
+  'PL_VARIANT_SUM_MISMATCH': {
+    'note': 'مجموع طرود وقطع المتغيرات والألوان لا يتطابق مع البند الرئيسي في بيان العبوة',
+  },
+  'INV_AMOUNT_WORDS_MISMATCH': {
+    'note': 'مبلغ الفاتورة المكتوب بالحروف لا يتطابق مع الإجمالي العددي',
+  },
+  'COO_BL_MARKS_MISMATCH': {
+    'note': 'علامات الشحن في شهادة المنشأ لا تتطابق مع علامات بوليصة الشحن',
+  },
   'DOC_CHK_CURRENCY_MISMATCH': {
     'note': 'اختلاف في العملة: مسجل بالسستم ({system_currency}) والمستخرج بالمستند ({document_currency})',
   },
@@ -1871,5 +1880,108 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   },
   'SETTLEMENT_RESERVED_INVOICE_NO': {
     'note': 'رقم الفاتورة \'{invoice_no}\' يستخدم البادئة المحجوزة لتسويات إعادة الاحتساب، ولا يُنشأ إلا من محرك إعادة الاحتساب.',
+  },
+  'FOB_CUSTOMS_DATE_PENDING': {
+    'note': 'لم يتم تسجيل تاريخ الشهادة الجمركية بعد: سيتم احتساب أساس FOB الجمركي فور توفره.',
+  },
+  'FOB_CUSTOMS_RATE_MISSING': {
+    'note': 'لا يوجد سعر صرف جمركي لعملة {currency} في تاريخ {on_date}: تعذر احتساب أساس FOB الجمركي لهذه العملة.',
+  },
+  'FOB_DOUBLE_COUNT_DETECTED': {
+    'note': 'تم احتساب قيمة البضاعة (FOB) أكثر من مرة في تسوية الملف: يجب احتساب FOB مرة واحدة فقط.',
+  },
+  'FOB_DUPLICATE_INVOICE_IGNORED': {
+    'note': 'تم تجاهل الفاتورة التجارية المكررة {invoice_no} في تقييم FOB.',
+  },
+  'FOB_MTM_RATE_MISSING': {
+    'note': 'لا يوجد سعر صرف لعملة {currency} في تاريخ {on_date}: تعذر إعادة تقييم الالتزام المفتوح.',
+  },
+  'FOB_NET_VALUE_INVALID': {
+    'note': 'قيمة FOB الصافية غير صالحة للفاتورة {invoice_no}: لا يمكن أن يكون الخصم أو عمولة التمويل سالباً أو يتجاوز إجمالي الفاتورة.',
+  },
+  'NA_PAYMENT_MILESTONE_PENDING': {
+    'action': 'استكمال المحطات البنكية لمسار {payment_term_enum_payment_term} قبل {gate}: {missing_milestones}',
+  },
+  'PAYMENT_INSTRUMENT_ALREADY_OPEN': {
+    'note': 'يحتوي الملف الاستيرادي {import_file_code} بالفعل على أداة تمويل أساسية نشطة ({instrument_number}). يرجى إلغاؤها قبل فتح أداة جديدة.',
+  },
+  'PAYMENT_MILESTONE_GATE_BLOCKED': {
+    'note': 'لا يمكن لملف الاستيراد {import_file_code} تجاوز البوابة {gate} في مسار الدفع {payment_term} حتى استيفاء محطاته البنكية.',
+  },
+  'PAYMENT_MILESTONE_GATE_HOLD': {
+    'title': 'الشحنة معلقة عند بوابة مسار الدفع: {import_file_code}',
+    'body': 'ملف الاستيراد {import_file_code} ({payment_term_enum_payment_term}) لم ينتقل إلى {gate}: في انتظار المحطات البنكية {missing_milestones}.',
+  },
+  'PAYMENT_PATHWAY_CONFLICT': {
+    'note': 'التمويل من نوع {requested_type} يتعارض مع مسار الدفع للملف الاستيرادي {import_file_code}.',
+  },
+  'PAYMENT_PATHWAY_LOCKED': {
+    'note': 'لا يمكن تغيير مسار الدفع لملف الاستيراد {import_file_code}: توجد أدوات تمويل أو طلبات صرف نشطة على المسار الحالي ({payment_term}). يرجى إلغاؤها أولاً.',
+  },
+  'SUPPLIER_CREDIT_LIMIT_EXCEEDED': {
+    'note': 'تجاوز الحد الائتماني للمورد: الحد {limit_amount} {currency}، المستخدم {utilization_amount}، المطلوب {requested_amount}. يلزم اعتماد استثنائي من مدير النظام مع ذكر السبب.',
+  },
+  'SUPPLIER_CREDIT_LIMIT_INVALID': {
+    'note': 'إعداد غير صالح للحد الائتماني للمورد ({field}).',
+  },
+  'SUPPLIER_CREDIT_OVERRIDE_FORBIDDEN': {
+    'note': 'تجاوز الحد الائتماني للمورد يتطلب موافقة مدير النظام (ADMIN).',
+  },
+  'SUPPLIER_LEDGER_EGP_PAYMENT_NOT_CONVERTED': {
+    'note': 'تعذر تحويل دفعة بالجنيه المصري على الملف {import_file_code} إلى عملة الملف ({reason}).',
+  },
+  'SUPPLIER_LEDGER_FILE_NOT_VALUED': {
+    'note': 'تعذر تقييم ملف الاستيراد {import_file_code} في حساب المورد ({reason}).',
+  },
+  'DOC_DRAFT_ON_BOARD_DATE_MISMATCH': {
+    'note': 'عدم تطابق تاريخ الشحن على المتن: مسودة البوليصة ({draft_date}) تختلف عن تاريخ الحجز المسجل ({booking_date}).',
+  },
+  'DOC_DRAFT_ON_BOARD_DATE_MISSING': {
+    'note': 'تاريخ الشحن على المتن غير مسجل بمسودة البوليصة (حقل اختياري يوصى بإضافته قبل اعتماد الوثيقة النهائية).',
+  },
+  'DOC_DRAFT_ON_BOARD_DATE_MATCH': {
+    'note': 'تطابق كامل في تاريخ الشحن على المتن بين مسودة البوليصة وتأكيد الحجز ({on_board_date}).',
+  },
+  'COO_ISSUED_RETROSPECTIVELY': {
+    'note': 'تم إصدار شهادة المنشأ بعد تاريخ الإبحار/الشحن الفعلي (بأثر رجعي). تقبل الجمارك ذلك بشكل عام، لكن يفضل طلبها من المورد بناءً على مسودة البوليصة قبل الشحن.',
+  },
+  'COO_DECLARATION_BEFORE_INVOICE': {
+    'note': 'تاريخ إقرار المصدر (الخانة 11: {decl_date}) يسبق تاريخ الفاتورة التجارية ({inv_date}).',
+  },
+  'COO_CERTIFICATION_BEFORE_DECLARATION': {
+    'note': 'تاريخ اعتماد الجهة المصدرة (الخانة 12: {cert_date}) يسبق تاريخ إقرار المصدر ({decl_date}).',
+  },
+  'COO_CERTIFICATION_BEFORE_INVOICE': {
+    'note': 'تاريخ اعتماد شهادة المنشأ ({cert_date}) يسبق تاريخ الفاتورة التجارية ({inv_date}).',
+  },
+  'COO_REQUEST_TASK_TITLE': {
+    'title': 'طلب شهادة المنشأ من المورد بناءً على مسودة البوليصة المعتمدة (قبل الإبحار دون أثر رجعي)',
+  },
+  'COO_REQUEST_TASK_UNKNOWN_FLAG': {
+    'title': 'يرجى تأكيد ما إذا كانت شهادة المنشأ مطلوبة لهذه الشحنة',
+  },
+  'COO_REQUEST_OVERDUE': {
+    'title': 'طلب شهادة المنشأ من المورد ما زال معلقاً مع اقتراب موعد الإبحار المتوقع. يرجى المتابعة العاجلة لتفادي الإصدار بأثر رجعي.',
+  },
+  'COO_REQUEST_SENT': {
+    'note': 'تم إرسال طلب إصدار شهادة المنشأ للمورد بنجاح عبر {sent_method} بتاريخ {sent_date}.',
+  },
+  'COO_REQUEST_AUTO_CLOSED': {
+    'note': 'تم إغلاق مهمة متابعة شهادة المنشأ آلياً بعد تسجيل رقم الشهادة {cert_no}.',
+  },
+  'FORM4_BEFORE_FINAL_DOCS': {
+    'note': 'تاريخ إصدار استمارة 4 ({form4_issue_date}) سابق لتاريخ اعتماد المستندات النهائية ({docs_approval_date}). في الدورة الاستيرادية المعتادة يصدر البنك النموذج بعد استلام المستندات المعتمدة.',
+  },
+  'ORIGINALS_ISSUED_FIELD': {
+    'title': 'عدد بوالص الشحن الأصلية الصادرة',
+  },
+  'ORIG_BL_SET_INCOMPLETE': {
+    'note': 'طاقم بوليصة الشحن الأصلية غير مكتمل: تم استلام {received} من أصل {issued} أصول قبل إذن التسليم.',
+  },
+  'PO_LINE_DESC_AR_OPTIONAL': {
+    'title': 'الوصف بالعربية اختياري لبنود أمر التوريد',
+  },
+  'XCHK_EXW_FREIGHT_BLANK': {
+    'note': 'شرط التعاقد {incoterm} يستوجب سداد المشتري للنولون ولكن خانة النولون بالبوليصة فارغة ولم تسجل فاتورة شحن.',
   },
 };

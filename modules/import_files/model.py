@@ -16,6 +16,7 @@ from sqlalchemy import (
     JSON,
     Text,
     Index,
+    CheckConstraint,
     text,
 )
 from sqlalchemy.orm import relationship
@@ -84,6 +85,44 @@ class ImportFile(Base):
     road_cmr_number = Column(String(100), nullable=True)
     border_port_name = Column(String(100), nullable=True)
     incoterm_code = Column(String(20), nullable=False, default="FOB") # FOB, CIF, CFR, etc.
+    payment_term = Column(
+        String(20),
+        CheckConstraint(
+            "payment_term IS NULL OR payment_term IN ('ADVANCE_PAYMENT', 'LC', 'CAD', 'OPEN_ACCOUNT')",
+            name="payment_term",
+        ),
+        nullable=True,
+        index=True,
+    )
+    fob_currency = Column(String(10), nullable=True)
+    fob_foreign_amount = Column(
+        Float, CheckConstraint("fob_foreign_amount IS NULL OR fob_foreign_amount >= 0", name="fob_foreign_amount"),
+        nullable=True,
+    )
+    fob_exchange_rate = Column(
+        Float, CheckConstraint("fob_exchange_rate IS NULL OR fob_exchange_rate > 0", name="fob_exchange_rate"),
+        nullable=True,
+    )
+    fob_total_egp = Column(
+        Float, CheckConstraint("fob_total_egp IS NULL OR fob_total_egp >= 0", name="fob_total_egp"), nullable=True,
+    )
+    financing_markup_amount = Column(
+        Float,
+        CheckConstraint("financing_markup_amount IS NULL OR financing_markup_amount >= 0", name="financing_markup_amount"),
+        nullable=True,
+    )
+    financing_markup_egp = Column(
+        Float,
+        CheckConstraint("financing_markup_egp IS NULL OR financing_markup_egp >= 0", name="financing_markup_egp"),
+        nullable=True,
+    )
+    fob_rate_source = Column(String(40), nullable=True)
+    fob_rate_date = Column(Date, nullable=True)
+    fob_customs_exchange_rate = Column(Float, nullable=True)
+    fob_customs_value_egp = Column(Float, nullable=True)
+    fob_unrealized_fx_egp = Column(Float, nullable=True)
+    fob_valued_at = Column(DateTime, nullable=True)
+    fob_valued_by = Column(String(100), nullable=True)
     priority = Column(String(20), nullable=False, default="High") # Low, Medium, High, Critical
     shipment_category = Column(String(50), nullable=False, default="New Purchase") # New Purchase, Repair, Replacement, Sample
     hs_code = Column(String(50), nullable=True) # e.g. 8520

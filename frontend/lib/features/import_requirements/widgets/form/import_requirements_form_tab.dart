@@ -418,6 +418,7 @@ class ImportRequirementsFormTabState extends ConsumerState<ImportRequirementsFor
               PillarsWorkspaceSection(
                 activePillarIndex: _activePillarIndex,
                 onPillarTabSelected: (idx) => setState(() => _activePillarIndex = idx),
+                importFileId: _selectedImportFileId,
                 state: _p,
                 controllers: _c,
                 onStateUpdated: () => setState(_saveCurrentHsItemState),

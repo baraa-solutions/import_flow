@@ -240,7 +240,7 @@ void main() {
 
       expect(find.byType(OperationalLifecycleBoardSummaryCard), findsOneWidget);
       // Tap on Phase 1 header
-      await tester.tap(find.text('المرحلة 1: التخطيط ودراسة الشحن'));
+      await tester.tap(find.text('المرحلة 1: التخطيط والدراسات المسبقة'));
       expect(toggledPhase, equals('Phase 1'));
     });
 

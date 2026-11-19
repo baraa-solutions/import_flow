@@ -86,6 +86,7 @@ class CbmResultsSummaryHeader extends StatelessWidget {
 
     double totalPhysicalCbm = 0.0;
     double totalGrossWt = 0.0;
+    double totalNetWt = 0.0;
     double totalFloorAreaM2 = 0.0;
     double totalBilledCbm = 0.0;
     double totalStandardVolumetricWt = 0.0;
@@ -103,6 +104,7 @@ class CbmResultsSummaryHeader extends StatelessWidget {
         heightM: item.heightM,
         quantity: item.quantity,
         grossWeightPerUnitKg: item.grossWeightPerUnitKg,
+        netWeightPerUnitKg: item.netWeightPerUnitKg,
         isStackable: effectiveStackable,
         shipmentMode: shipmentMode,
       );
@@ -110,6 +112,7 @@ class CbmResultsSummaryHeader extends StatelessWidget {
       totalPhysicalCbm += out.physicalCbm;
       totalFloorAreaM2 += out.floorAreaM2;
       totalGrossWt += out.grossWeight;
+      totalNetWt += out.netWeight;
       totalBilledCbm += out.billedCbm;
       totalStandardVolumetricWt += out.physicalCbm * kAirVolumetricKgPerCbm;
     }
@@ -170,6 +173,14 @@ class CbmResultsSummaryHeader extends StatelessWidget {
               ),
               _buildResultCardItem(
                 context,
+                l.netWeightMetric,
+                '${totalNetWt.toStringAsFixed(1)} KG',
+                Icons.fitness_center_outlined,
+                AppTheme.wcagEmerald,
+                subtitle: '${(totalNetWt / 1000.0).toStringAsFixed(3)} ${isArabic ? "طن متري" : "Metric Ton"}',
+              ),
+              _buildResultCardItem(
+                context,
                 l.grossWeightMetric,
                 '${totalGrossWt.toStringAsFixed(1)} KG',
                 Icons.scale,
@@ -195,10 +206,19 @@ class CbmResultsSummaryHeader extends StatelessWidget {
               ),
               _buildResultCardItem(
                 context,
+                l.netWeightMetric,
+                '${totalNetWt.toStringAsFixed(1)} KG',
+                Icons.fitness_center_outlined,
+                AppTheme.wcagEmerald,
+                subtitle: '${(totalNetWt / 1000.0).toStringAsFixed(3)} ${isArabic ? "طن متري" : "Metric Ton"}',
+              ),
+              _buildResultCardItem(
+                context,
                 l.grossWeightMetric,
                 '${totalGrossWt.toStringAsFixed(1)} KG',
                 Icons.scale,
                 AppTheme.orange,
+                subtitle: '${(totalGrossWt / 1000.0).toStringAsFixed(3)} ${isArabic ? "طن متري" : "Metric Ton"}',
               ),
             ] else if (shipmentMode == 'air') ...[
               _buildResultCardItem(
@@ -220,10 +240,19 @@ class CbmResultsSummaryHeader extends StatelessWidget {
                 ),
               _buildResultCardItem(
                 context,
+                l.netWeightMetric,
+                '${totalNetWt.toStringAsFixed(2)} KG',
+                Icons.fitness_center_outlined,
+                AppTheme.wcagEmerald,
+                subtitle: '${(totalNetWt / 1000.0).toStringAsFixed(3)} ${isArabic ? "طن متري" : "Metric Ton"}',
+              ),
+              _buildResultCardItem(
+                context,
                 l.grossWeightMetric,
                 '${totalGrossWt.toStringAsFixed(2)} KG',
                 Icons.scale,
                 AppTheme.emerald,
+                subtitle: '${(totalGrossWt / 1000.0).toStringAsFixed(3)} ${isArabic ? "طن متري" : "Metric Ton"}',
               ),
             ],
             _buildResultCardItem(

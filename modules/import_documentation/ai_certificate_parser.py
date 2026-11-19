@@ -11,6 +11,7 @@ from modules.import_documentation.ai_bl_parser import (
     clean_exporter_name,
     clean_consignee_name,
 )
+from modules.import_documentation.coo_sequence_rules import is_retrospective_text
 
 logger = logging.getLogger(__name__)
 
@@ -39,14 +40,26 @@ def extract_coo_china_ccpit_text(raw_text: str) -> Dict[str, Any]:
 
     text = raw_text.replace('\r', '\n')
 
-    # 1. Certificate Number (Box top right: e.g. 26C311120218/00004)
+    # 1. Certificate Number & Serial Number (Box top right: e.g. 26C314120383/00002 & Serial CCPIT3142600038374)
+    serial_no = ""
+    m_sn = re.search(r'Serial\s*No\.?\s*[:\s]*([0-9A-Z/_-]{6,35})', text, re.IGNORECASE)
+    if not m_sn:
+        m_sn = re.search(r'\b(CCPIT[0-9A-Za-z]+)\b', text, re.IGNORECASE)
+    if m_sn:
+        serial_no = m_sn.group(1).strip()
+
     cert_no = None
     m_no = re.search(r'Certificate\s*No\.?\s*[:\s]*([0-9A-Z/_-]{8,35})', text, re.IGNORECASE)
     if not m_no:
         m_no = re.search(r'\b(26C\d{6}/\d+)\b', text)
     if not m_no:
+        m_no = re.search(r'\b(26C[0-9A-Z/_-]{6,25})\b', text)
+    if not m_no and not serial_no:
         m_no = re.search(r'Serial\s*No\.?\s*\n?\s*(?:Certificate\s*No\.?\s*)?([0-9A-Z/_-]{6,35})', text, re.IGNORECASE)
-    cert_no = m_no.group(1).strip() if m_no else "DRAFT-CCPIT-COO"
+    cert_no = m_no.group(1).strip() if m_no else (serial_no if serial_no else "DRAFT-CCPIT-COO")
+
+    # Retrospective detection from text
+    is_retrospective = is_retrospective_text(text)
 
     # 2. Exporter (Box 1)
     exporter = ""
@@ -106,15 +119,35 @@ def extract_coo_china_ccpit_text(raw_text: str) -> Dict[str, Any]:
     if acid_m:
         acid = acid_m.group(1).strip()
 
-    # 8. HS Code (Box 8 - isolated to avoid postal code or invoice numbers)
+    # 8. HS Code / Heading (Box 8: accepts 4 to 10 digits e.g. 5602, 560229, 5602290000)
     hs_code = ""
-    m_hs = re.search(r'8\.\s*H\.?S\.?\s*Code[^\n]*\s*.*?\b(5602\d{2}|9401\d{2}|9403\d{2}|[1-9]\d{5,7})\b', text, re.DOTALL | re.IGNORECASE)
+    m_hs = re.search(r'8\.\s*H\.?S\.?\s*Code[^\n\r]*?[:\s\t]+([1-9]\d{3,9})\b', text, re.IGNORECASE)
+    if not m_hs:
+        m_hs = re.search(r'8\.\s*H\.?S\.?\s*Code[^\n\r]*\r?\n[ \t]*([1-9]\d{3,9})\b', text, re.IGNORECASE)
     if m_hs:
         hs_code = m_hs.group(1).strip()
     if not hs_code:
-        m_hs2 = re.search(r'\b(560229|940130|940310|940320|847130)\b', text)
+        m_hs2 = re.search(r'(?:H\.?S\.?\s*Code|Tariff\s*No\.?|HS\s*Code)[:\s]*\b([1-9]\d{3,9})\b', text, re.IGNORECASE)
         if m_hs2:
             hs_code = m_hs2.group(1).strip()
+    if not hs_code:
+        m_hs3 = re.search(r'\b(5602\d{0,6}|9401\d{0,6}|9403\d{0,6}|8471\d{0,6})\b', text)
+        if m_hs3:
+            hs_code = m_hs3.group(1).strip()
+
+    # 8b. Box 6: Marks and Numbers
+    marks_and_numbers = ""
+    m_marks = re.search(
+        r'(?:6\.\s*Marks\s*(?:and|&)\s*numbers[^\n]*|Marks\s*(?:and|&)\s*numbers\s*of\s*packages|MARKS\s*&\s*NOS\.?|MARKS\s*AND\s*NUMBERS)[:\s\n]*([^\n\r]+)',
+        text,
+        re.IGNORECASE,
+    )
+    if m_marks:
+        m_cand = m_marks.group(1).strip()
+        if not re.search(r'^(?:7\.|Number\s+and|description)', m_cand, re.IGNORECASE):
+            marks_and_numbers = m_cand
+    if not marks_and_numbers and re.search(r'\b(?:N/M|NM|NO\s*MARKS?)\b', text, re.IGNORECASE):
+        marks_and_numbers = "N/M"
 
     # 9. Product Description (Box 6 / 7)
     product_desc = ""
@@ -124,7 +157,7 @@ def extract_coo_china_ccpit_text(raw_text: str) -> Dict[str, Any]:
         for l in lines:
             if not re.search(r'^(?:GRS|INV|MAY|JUL|ACID|\d{6})', l, re.IGNORECASE):
                 clean_l = re.sub(r'ACID[:\s]*\d{19}', '', l, flags=re.IGNORECASE).strip()
-                clean_l = re.sub(r'\b5602\d{2}\b|\b\d{6,8}\b|\b\d+\s*SHEETS\b|\b\d+\s*KGS\b|\bG\.WEIGHT\b|\bG\.W\.\b', '', clean_l).strip()
+                clean_l = re.sub(r'\b5602\d{0,6}\b|\b\d{4,8}\b|\b\d+\s*SHEETS\b|\b\d+\s*KGS\b|\bG\.WEIGHT\b|\bG\.W\.\b', '', clean_l).strip()
                 clean_l = re.sub(r'\b(\w+)\s+\1\b', r'\1', clean_l, flags=re.IGNORECASE).strip()
                 if clean_l and len(clean_l) > 3 and not re.search(r'^(?:and\s*date|invoices|description)', clean_l, re.IGNORECASE):
                     product_desc = clean_l
@@ -136,9 +169,16 @@ def extract_coo_china_ccpit_text(raw_text: str) -> Dict[str, Any]:
 
     # 10. Quantity / Packages (Box 9)
     quantity = ""
+    packages_count: Optional[int] = None
     m_qty = re.search(r'9\.\s*Quantity[^\n]*\s*.*?\b(\d+\s*(?:SHEETS|PIECES|PCS|PKGS|PACKAGES|CARTONS|BOXES))\b', text, re.DOTALL | re.IGNORECASE)
     if m_qty:
         quantity = m_qty.group(1).strip()
+    m_pkg = re.search(r'\b(\d+)\s*(?:CARTONS|PKGS|PACKAGES|BOXES|PCS|PIECES|SHEETS)\b', text, re.IGNORECASE)
+    if m_pkg:
+        try:
+            packages_count = int(m_pkg.group(1))
+        except Exception:
+            pass
 
     # 11. Gross Weight (kg)
     gross_weight = 0.0
@@ -170,27 +210,63 @@ def extract_coo_china_ccpit_text(raw_text: str) -> Dict[str, Any]:
 
     # 13. Issue Date (Box 11/12)
     issue_date = ""
-    m_isd = re.findall(r'(?:JUL|AUG|SEP|OCT|NOV|DEC|JAN|FEB|MAR|APR|MAY|JUN)[\.\s]*\d{1,2}[\s,]*\d{4}', text, re.IGNORECASE)
+    m_isd = re.findall(r'(?:JUL|AUG|SEP|OCT|NOV|DEC|JAN|FEB|MAR|APR|MAY|JUN)[\.\s]*\d{1,2}[\s,]*\d{4}|\d{4}[-/.]\d{2}[-/.]\d{2}', text, re.IGNORECASE)
     if m_isd:
         issue_date = m_isd[-1].strip()
+
+    # 14. Box 11: Declaration by the exporter
+    exporter_decl_place = ""
+    exporter_decl_date = ""
+    m_box11 = re.search(r'11\.\s*Declaration\s*by\s*the\s*exporter[^\n]*\n?(.*?)(?=12\.\s*Certification|\Z)', text, re.DOTALL | re.IGNORECASE)
+    if m_box11:
+        b11_text = m_box11.group(1)
+        m_d11 = re.search(r'(?:(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[\.\s]*\d{1,2}[\s,]*\d{4}|\d{4}[-/.]\d{2}[-/.]\d{2})', b11_text, re.IGNORECASE)
+        if m_d11:
+            exporter_decl_date = m_d11.group(0).strip()
+        m_p11 = re.search(r'([A-Za-z\s]+(?:,\s*[A-Za-z\s]+)?)\s*(?:[A-Z][a-z]{2}[\.,\s]+\d{1,2}|\d{4})', b11_text)
+        if m_p11:
+            exporter_decl_place = m_p11.group(1).strip()
+
+    # 15. Box 12: Certification by Authority
+    cert_place = ""
+    cert_date = ""
+    m_box12 = re.search(r'12\.\s*Certification[^\n]*\n?(.*?)(?=\*\*\*|\Z)', text, re.DOTALL | re.IGNORECASE)
+    if m_box12:
+        b12_text = m_box12.group(1)
+        m_d12 = re.search(r'(?:(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[\.\s]*\d{1,2}[\s,]*\d{4}|\d{4}[-/.]\d{2}[-/.]\d{2})', b12_text, re.IGNORECASE)
+        if m_d12:
+            cert_date = m_d12.group(0).strip()
+        m_p12 = re.search(r'([A-Za-z\s]+(?:,\s*[A-Za-z\s]+)?)\s*(?:[A-Z][a-z]{2}[\.,\s]+\d{1,2}|\d{4})', b12_text)
+        if m_p12:
+            cert_place = m_p12.group(1).strip()
+    if not cert_date and issue_date:
+        cert_date = issue_date
 
     return {
         "certificate_type": "China Certificate of Origin (CCPIT)",
         "certificate_number": cert_no,
+        "serial_number": serial_no or None,
+        "is_issued_retrospectively": is_retrospective,
         "exporter_name": exporter,
         "exporter_reg_id": None,
         "importer_name": consignee,
         "country_of_origin": "China",
         "destination_country": dest_country,
         "means_of_transport": transport,
+        "marks_and_numbers": marks_and_numbers or None,
         "acid_number": acid,
         "hs_code": hs_code,
         "product_description": product_desc,
         "quantity_description": quantity,
+        "packages_count": packages_count,
         "gross_weight_kg": gross_weight,
         "invoice_number": invoice_no,
         "invoice_date": invoice_date,
+        "exporter_declaration_place": exporter_decl_place or None,
+        "exporter_declaration_date": exporter_decl_date or None,
         "certifying_authority": authority,
+        "certifying_authority_place": cert_place or None,
+        "certification_date": cert_date or None,
         "verification_url": verify_url,
         "issue_date": issue_date,
         "is_official_ccpit": bool("CCPIT" in text.upper() or "ECOCCPIT" in text.upper()),
@@ -346,9 +422,28 @@ def extract_eur1_certificate_text(raw_text: str) -> Dict[str, Any]:
     # 13. Exemption Eligibility
     duty_exemption_eligible = bool(("EU" in origin_country.upper() or "LITHUANIA" in text.upper() or "GERMANY" in text.upper() or "ITALY" in text.upper()) and is_revised_rules)
 
+    # 14. Retrospective & Serial extraction
+    is_retrospective = is_retrospective_text(text)
+    serial_no = _search_group(r'(?:Serial\s*No\.?|Form\s*No\.?)[:\s]*([0-9A-Z/_-]{6,35})', text)
+
+    # 15. Box 12 Declaration by Exporter
+    decl_place = ""
+    decl_date = ""
+    m_box12 = re.search(r'12\.\s*Declaration\s*by\s*the\s*exporter[^\n]*\n?(.*?)(?=\*\*\*|\Z)', text, re.DOTALL | re.IGNORECASE)
+    if m_box12:
+        b12 = m_box12.group(1)
+        m_dd = re.search(r'(\d{4}[-/.]\d{2}[-/.]\d{2})', b12)
+        if m_dd:
+            decl_date = m_dd.group(1)
+        m_dp = re.search(r'([A-Za-z\s]+(?:,\s*[A-Za-z\s]+)?)\s*(?:\d{4})', b12)
+        if m_dp:
+            decl_place = m_dp.group(1).strip()
+
     return {
         "certificate_type": "EUR.1 Movement Certificate",
         "certificate_number": cert_no,
+        "serial_number": serial_no or None,
+        "is_issued_retrospectively": is_retrospective,
         "exporter_name": exporter,
         "exporter_reg_id": exporter_reg_id,
         "importer_name": consignee,
@@ -360,11 +455,17 @@ def extract_eur1_certificate_text(raw_text: str) -> Dict[str, Any]:
         "goods_description": goods_desc,
         "packages_count": packages_count,
         "hs_codes": hs_codes,
+        "hs_code": hs_codes[0] if hs_codes else None,
         "gross_weight_kg": gross_mass,
         "invoice_number": invoice_number,
         "acid_number": acid,
         "endorsement_date": endorsement_date,
         "customs_office": customs_office,
+        "exporter_declaration_place": decl_place or None,
+        "exporter_declaration_date": decl_date or None,
+        "certifying_authority_place": customs_office or None,
+        "certification_date": endorsement_date or None,
+        "issue_date": endorsement_date or None,
         "is_preferential_exemption_eligible": duty_exemption_eligible,
         "import_duty_rate_expected": "0% (Full Exemption under EU-Egypt FTA)",
     }
@@ -383,6 +484,9 @@ def extract_standard_coo_text(raw_text: str) -> Dict[str, Any]:
     m_no = re.search(r'(?:Certificate\s+(?:No\.?|Number|#)|Cert\.?\s*No\.?|CO\s+No\.?|No\.)[:\s]*([0-9A-Z/_\-\s]{4,30})', text, re.I)
     if m_no:
         cert_no = m_no.group(1).strip()
+
+    serial_no = _search_group(r'Serial\s*No\.?[:\s]*([0-9A-Z/_-]{6,35})', text)
+    is_retrospective = is_retrospective_text(text)
 
     exporter = clean_exporter_name(text)
     consignee = clean_consignee_name(text)
@@ -404,9 +508,27 @@ def extract_standard_coo_text(raw_text: str) -> Dict[str, Any]:
     if m_inv:
         inv_no = m_inv.group(1).strip()
 
+    gw = 0.0
+    gw_m = re.search(r'([\d\.,]+)\s*(?:KGS|KG)', text, re.I)
+    if gw_m:
+        try:
+            gw = float(gw_m.group(1).replace(',', ''))
+        except Exception:
+            pass
+
+    pkg_count = None
+    pkg_m = re.search(r'\b(\d+)\s*(?:CARTONS|PKGS|PACKAGES|BOXES|PCS|PIECES)\b', text, re.I)
+    if pkg_m:
+        try:
+            pkg_count = int(pkg_m.group(1))
+        except Exception:
+            pass
+
     return {
         "certificate_type": "Standard COO",
         "certificate_number": cert_no,
+        "serial_number": serial_no or None,
+        "is_issued_retrospectively": is_retrospective,
         "exporter_name": exporter,
         "importer_name": consignee,
         "country_of_origin": "Standard",
@@ -414,6 +536,8 @@ def extract_standard_coo_text(raw_text: str) -> Dict[str, Any]:
         "acid_number": acid,
         "hs_code": hs_code,
         "invoice_number": inv_no,
+        "gross_weight_kg": gw,
+        "packages_count": pkg_count,
     }
 
 
@@ -663,6 +787,8 @@ def extract_agadir_gafta_form_a_coo_text(raw_text: str, agreement_type: str = "A
     return {
         "certificate_type": agreement_type,
         "certificate_number": cert_no,
+        "serial_number": _search_group(r'Serial\s*No\.?[:\s]*([0-9A-Z/_-]{6,35})', text) or None,
+        "is_issued_retrospectively": is_retrospective_text(text),
         "exporter_name": exporter,
         "importer_name": consignee,
         "country_of_origin": origin_country,

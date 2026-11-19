@@ -475,6 +475,32 @@ def extract_and_compare_po_documents_service(
         inv_data, pl_data, system_items, file_metadata, system_packing_items=system_packing_items
     )
 
+    # --- WP-4F: Invoice Amount in Words Check ---
+    from modules.import_documentation.amount_words_check import check_amount_words
+    amount_words_text = inv_data.get("amount_in_words")
+    if amount_words_text:
+        words_finding = check_amount_words(
+            numeric_total=inv_data.get("total_amount") or file_metadata.get("total_amount"),
+            currency=inv_data.get("currency") or file_metadata.get("currency"),
+            text=amount_words_text,
+            payment_mode=file_metadata.get("payment_terms"),
+        )
+        if words_finding:
+            reconciled["header_discrepancies"].append(words_finding)
+            if words_finding["severity"] == "CRITICAL":
+                reconciled["critical_discrepancies_count"] = (reconciled.get("critical_discrepancies_count") or 0) + 1
+                reconciled["is_safe_for_certification"] = False
+            else:
+                reconciled["warning_discrepancies_count"] = (reconciled.get("warning_discrepancies_count") or 0) + 1
+
+    # --- WP-4G: Packing Variants Breakdown Sum Validation ---
+    from modules.import_documentation.packing_variants_service import validate_variant_sums
+    for pack_item in reconciled.get("reconciled_packing_items", []):
+        v_finding = validate_variant_sums(pack_item)
+        if v_finding:
+            reconciled["header_discrepancies"].append(v_finding)
+            reconciled["warning_discrepancies_count"] = (reconciled.get("warning_discrepancies_count") or 0) + 1
+
     if system_items_missing:
         overall_status = "DRAFT"
         is_safe_for_certification = False
@@ -620,6 +646,9 @@ def create_po_reconciliation_session_service(
     )
     for k, v in gates.items():
         setattr(schema, k, v)
+
+    if not schema.amount_in_words and schema.extracted_invoice_data:
+        schema.amount_in_words = schema.extracted_invoice_data.get("amount_in_words")
 
     # 2. Strict Rule: Prevent duplicate session for the same import file!
     existing = repo.get_po_reconciliation_session_by_file_id(db, schema.import_file_id, include_inactive=True)

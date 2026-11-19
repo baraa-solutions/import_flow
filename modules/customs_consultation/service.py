@@ -16,6 +16,7 @@ from modules.common import enum_codes
 from modules.common.errors import CodedHTTPException, best_effort
 from modules.common.system_messages import to_item
 from modules.common.validators import get_or_404, require_active
+from modules.purchase_orders.display import display_description
 from modules.import_files.model import ImportFile
 from modules.customs_consultation.model import (
     BrokerPriceList,
@@ -956,7 +957,7 @@ def _po_side(line: Any) -> _PoLine:
     return _PoLine(
         item_id=line.item_id,
         item_code=(line.item_code or "").strip() or None,
-        name=line.description_ar or line.description_en or line.item_code or "",
+        name=display_description(line, lang="ar") or line.item_code or "",
         hs_code=line.tariff.hs_code if line.tariff else None,
         origin=line.country_of_origin or (po.country_of_origin if po else None),
         values=_Values(qty=qty, price=price, value_fc=_num(line.total_price) or qty * price),

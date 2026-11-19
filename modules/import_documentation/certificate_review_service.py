@@ -21,6 +21,15 @@ from modules.import_documentation.model import POPackingReconciliationSession, D
 from modules.import_documentation.model import (
     CertificateOfOriginReviewSession,
     InspectionCertificateReviewSession,
+    AcidRegistrationSession,
+    DraftBLReviewSession,
+)
+from modules.common.doc_sequence import resolve_on_board_date, parse_flexible_date
+from modules.import_documentation.coo_sequence_rules import (
+    detect_retrospective_issuance,
+    validate_coo_date_sequence,
+    match_hs_heading,
+    normalize_hs_digits,
 )
 from modules.import_files.model import ImportFile
 from modules.freight_booking.model import ShipmentBooking
@@ -83,6 +92,19 @@ from modules.import_documentation.doc_common import (
     _has_text,
 )
 
+def resolve_country_iso(val: Any) -> Optional[str]:
+    """Resolves country name or alias (English, Italian, Arabic, ISO alpha-2) to ISO alpha-2 code."""
+    if not val:
+        return None
+    s = str(val).strip().lower()
+    if s in COUNTRY_ISO_MAP:
+        return COUNTRY_ISO_MAP[s]
+    upper_s = str(val).strip().upper()
+    if len(upper_s) == 2 and upper_s in set(COUNTRY_ISO_MAP.values()):
+        return upper_s
+    return None
+
+
 def _compare_origins(sys_origin: str, drf_origin: str) -> Tuple[bool, float]:
     s_norm = sys_origin.lower().strip()
     d_norm = drf_origin.lower().strip()
@@ -92,9 +114,82 @@ def _compare_origins(sys_origin: str, drf_origin: str) -> Tuple[bool, float]:
         return False, 0.0
     if s_norm == d_norm or s_norm in d_norm or d_norm in s_norm:
         return True, 1.0
+    iso_s = resolve_country_iso(s_norm)
+    iso_d = resolve_country_iso(d_norm)
+    if iso_s and iso_d and iso_s == iso_d:
+        return True, 1.0
     if ("eu" in d_norm or "european union" in d_norm or "الاتحاد الأوروبي" in d_norm) and any(eu == s_norm or eu in s_norm for eu in EU_27_COUNTRIES):
         return True, 1.0
     return _fuzzy_match(sys_origin, drf_origin, threshold=0.75)
+
+
+# --- WP-4C: Shipping Marks Normalization & Validation ---
+_NO_MARK_INDICATORS = {
+    "", "NM", "N/M", "N / M", "NOMARKS", "NOMARK", "NO MARKS", "NO MARK",
+    "N.M.", "N. M.", "NONE", "NA", "N/A", "NIL", "NOT APPLICABLE",
+    "AS PER INVOICE", "SEE INVOICE", "AS PER BL", "AS PER B/L", "AS PER ATTACHED",
+    "ASPERINVOICE", "SEEINVOICE", "ASPERBL", "ASPERATTACHED",
+    "حسب الفاتورة", "انظر الفاتورة", "حسب البوليصة", "انظر البوليصة", "مرفق",
+}
+
+def normalize_shipping_marks(marks: Optional[str]) -> Optional[str]:
+    """
+    Normalizes shipping marks and numbers.
+    Treats N/M, NM, NO MARKS, NO MARK, N / M, NONE, NA, N/A, and standard neutral
+    trade phrases (AS PER INVOICE, SEE INVOICE, AS PER B/L, AS PER ATTACHED) as None
+    (indicating neutral / no marks).
+    Collapses spaces and uppercase for real marks.
+    """
+    if not marks:
+        return None
+    s = str(marks).strip().upper()
+    compact = re.sub(r'[\s/._-]', '', s)
+    if compact in _NO_MARK_INDICATORS or s in _NO_MARK_INDICATORS:
+        return None
+    for neutral_phrase in ("AS PER INVOICE", "SEE INVOICE", "AS PER B/L", "AS PER BL", "AS PER ATTACHED"):
+        if neutral_phrase in s:
+            return None
+    cleaned = re.sub(r'\s+', ' ', s)
+    return cleaned
+
+
+def check_coo_bl_marks(
+    coo_marks: Optional[str],
+    bl_marks: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """
+    Compares Certificate of Origin shipping marks against Bill of Lading marks.
+    Rules:
+    - Compare ONLY when BOTH are real marks (not N/M or equivalent).
+    - If either or both are N/M (or empty) -> no discrepancy (returns None, pass).
+    - If both are real marks and differ -> COO_BL_MARKS_MISMATCH (WARNING).
+    - If both are real marks and equal -> pass (returns None).
+    """
+    norm_coo = normalize_shipping_marks(coo_marks)
+    norm_bl = normalize_shipping_marks(bl_marks)
+
+    if not norm_coo or not norm_bl:
+        return None
+
+    if norm_coo != norm_bl:
+        return {
+            "code": "COO_BL_MARKS_MISMATCH",
+            "severity": "WARNING",
+            "coo_marks": str(coo_marks).strip(),
+            "bl_marks": str(bl_marks).strip(),
+            "message_en": (
+                f"Certificate of Origin shipping marks ('{coo_marks}') do not match "
+                f"Bill of Lading marks ('{bl_marks}')"
+            ),
+            "message_ar": (
+                f"علامات الشحن في شهادة المنشأ ('{coo_marks}') لا تتطابق "
+                f"مع علامات بوليصة الشحن ('{bl_marks}')"
+            ),
+            "suggestion_en": "Verify shipping marks with freight forwarder or request certificate amendment.",
+            "suggestion_ar": "تحقق من علامات الشحن مع وكيل الشحن أو اطلب تعديل شهادة المنشأ.",
+        }
+
+    return None
 
 
 # --- 3. CERTIFICATE OF ORIGIN (COO / EUR.1) VERIFICATION ENGINE ---
@@ -115,14 +210,106 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
     imp_file = _active_import_file(db, request.import_file_id, status_code=status.HTTP_404_NOT_FOUND)
     company = db.query(ImportCompany).filter(ImportCompany.company_id == imp_file.company_id).first() if imp_file.company_id else None
     supplier = db.query(Supplier).filter(Supplier.supplier_id == imp_file.supplier_id).first() if imp_file.supplier_id else None
+
+    bl_session = db.query(DraftBLReviewSession).filter(
+        DraftBLReviewSession.import_file_id == request.import_file_id,
+        DraftBLReviewSession.is_active == True,
+    ).order_by(DraftBLReviewSession.bl_review_id.desc()).first()
+
     # DOC-03: an unknown origin / invoice stays None (never a sample country or invoice number).
-    raw_country = (getattr(supplier, 'foreign_exporter_country', None)) or (getattr(imp_file, 'origin_country', None)) or None
+    raw_country = (
+        (getattr(supplier, 'foreign_exporter_country', None))
+        or (getattr(imp_file, 'origin_country', None))
+        or (bl_session.system_snapshot_data.get("country_of_origin") if bl_session and isinstance(getattr(bl_session, 'system_snapshot_data', None), dict) else None)
+        or None
+    )
     country_iso = getattr(supplier, 'foreign_exporter_country_code', None) or COUNTRY_ISO_MAP.get(str(raw_country or "").strip().lower(), "")
     raw_reg = (getattr(supplier, 'tax_id', None)) or (getattr(supplier, 'foreign_exporter_id', None)) or (getattr(supplier, 'exporter_code', None)) or ""
     if raw_reg and country_iso and not str(raw_reg).strip().upper().startswith(country_iso.upper()):
         exp_reg_id = f"{country_iso.upper()}{str(raw_reg).strip()}"
     else:
         exp_reg_id = str(raw_reg).strip()
+
+    # Extended snapshot data: ACID, Draft B/L, Booking, Purchase Order, and on-board date
+    acid_session = db.query(AcidRegistrationSession).filter(
+        AcidRegistrationSession.import_file_id == request.import_file_id,
+        AcidRegistrationSession.is_active == True,
+    ).order_by(AcidRegistrationSession.acid_id.desc()).first()
+    sys_acid = (acid_session.acid_number if acid_session else None) or getattr(imp_file, 'acid_number', None)
+
+    sys_gw = None
+    sys_pkg = None
+    sys_pol = None
+    sys_pod = None
+    sys_hs = getattr(imp_file, 'hs_code', None)
+
+    if bl_session and isinstance(bl_session.system_snapshot_data, dict):
+        bl_snap = bl_session.system_snapshot_data
+        sys_gw = bl_snap.get("total_gross_weight_kg")
+        sys_pkg = bl_snap.get("qty_pkg")
+        sys_pol = bl_snap.get("pol")
+        sys_pod = bl_snap.get("pod")
+        if not sys_hs:
+            h_list = bl_snap.get("hs_codes")
+            if h_list and isinstance(h_list, list):
+                sys_hs = h_list[0]
+
+    try:
+        from modules.freight_booking.model import ShipmentBooking
+        booking = db.query(ShipmentBooking).filter(
+            ShipmentBooking.import_file_id == request.import_file_id
+        ).order_by(ShipmentBooking.booking_id.desc()).first()
+        if booking:
+            if not sys_pol:
+                sys_pol = getattr(booking, 'pol_name', None) or getattr(booking, 'pol_code', None)
+            if not sys_pod:
+                sys_pod = getattr(booking, 'pod_name', None) or getattr(booking, 'pod_code', None)
+            if sys_gw is None and getattr(booking, 'gross_weight_kg', None):
+                sys_gw = float(booking.gross_weight_kg)
+    except Exception:
+        pass
+
+    if not sys_pol:
+        sys_pol = getattr(imp_file, 'port_of_loading', None)
+    if not sys_pod:
+        sys_pod = getattr(imp_file, 'port_of_discharge', None)
+
+    po_id_val = getattr(imp_file, 'po_id', None)
+    if not po_id_val and getattr(imp_file, 'po_ids', None):
+        po_ids_raw = imp_file.po_ids
+        if isinstance(po_ids_raw, list) and po_ids_raw:
+            po_id_val = po_ids_raw[0]
+        elif isinstance(po_ids_raw, str):
+            try:
+                import json
+                parsed_ids = json.loads(po_ids_raw)
+                if isinstance(parsed_ids, list) and parsed_ids:
+                    po_id_val = parsed_ids[0]
+            except Exception:
+                pass
+
+    try:
+        from modules.purchase_orders.model import PurchaseOrder
+        po = None
+        if po_id_val:
+            po = db.query(PurchaseOrder).filter(PurchaseOrder.po_id == po_id_val).first()
+        if not po:
+            po = db.query(PurchaseOrder).filter(PurchaseOrder.import_file_id == request.import_file_id).first()
+        if po:
+            if sys_gw is None and getattr(po, 'total_gross_weight_kg', None):
+                sys_gw = float(po.total_gross_weight_kg)
+            if sys_pkg is None:
+                sys_pkg = getattr(po, 'total_packages_count', None) or getattr(po, 'total_packages', None)
+                if sys_pkg is not None:
+                    sys_pkg = int(sys_pkg)
+    except Exception:
+        pass
+
+    on_board_date = resolve_on_board_date(db, request.import_file_id)
+
+    sys_marks = getattr(bl_session, 'marks_and_numbers', None) if bl_session else None
+    if not sys_marks and bl_session and isinstance(getattr(bl_session, 'system_snapshot_data', None), dict):
+        sys_marks = bl_session.system_snapshot_data.get("marks_and_numbers")
 
     sys_snapshot = {
         "exporter_name": supplier.company_name if supplier else imp_file.supplier_name,
@@ -135,28 +322,70 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
         "invoice_number": imp_file.pi_number or None,
         "invoice_date": str(imp_file.pi_date) if getattr(imp_file, "pi_date", None) else None,
         "certificate_type": request.certificate_type,
+        "acid_number": sys_acid,
+        "total_gross_weight_kg": sys_gw,
+        "qty_pkg": sys_pkg,
+        "hs_code": sys_hs,
+        "pol": sys_pol,
+        "pod": sys_pod,
+        "marks_and_numbers": sys_marks,
+        "shipped_on_board_date": str(on_board_date) if on_board_date else None,
     }
 
-    draft_fields = request.draft_fields or {}
+    draft_fields = dict(request.draft_fields or {})
+    raw_input = getattr(request, "raw_draft_text", None) or getattr(request, "raw_text", None)
+    if raw_input:
+        doc_type_upper = (request.certificate_type or "").upper()
+        if "CHINA" in doc_type_upper or "CCPIT" in doc_type_upper:
+            extracted = extract_coo_china_ccpit_text(raw_input)
+        elif "EUR" in doc_type_upper:
+            extracted = extract_eur1_certificate_text(raw_input)
+        elif "AGADIR" in doc_type_upper or "GAFTA" in doc_type_upper or "FORM_A" in doc_type_upper:
+            extracted = extract_agadir_gafta_form_a_coo_text(raw_input, doc_type_upper)
+        else:
+            extracted = extract_standard_coo_text(raw_input)
+        for k, v in extracted.items():
+            if k not in draft_fields or not draft_fields[k]:
+                draft_fields[k] = v
+
     matrix = []
     has_critical = False
     has_discrepancies = False
 
     coo_checks = [
-        ("exporter_reg_id", "كود المصدر الأجنبي / رقم التسجيل (Foreign Exporter Reg Code)", False),
-        ("exporter_name", "اسم المصدر (Exporter Name)", True),
-        ("country_of_origin", "بلد المنشأ (Country of Origin)", True),
-        ("importer_name", "اسم المستورد (Importer / Consignee)", True),
-        ("destination_country", "بلد المقصد (Destination Country)", True),
-        ("invoice_number", "رقم الفاتورة (Commercial Invoice No)", True),
-        ("certificate_type", "نوع شهادة المنشأ (Certificate Type)", False),
+        ("exporter_reg_id", "كود المصدر الأجنبي / رقم التسجيل (Foreign Exporter Reg Code)", False, "fuzzy"),
+        ("exporter_name", "اسم المصدر (Exporter Name)", True, "fuzzy"),
+        ("country_of_origin", "بلد المنشأ (Country of Origin)", True, "origin"),
+        ("importer_name", "اسم المستورد (Importer / Consignee)", True, "fuzzy"),
+        ("destination_country", "بلد المقصد (Destination Country)", True, "destination_country"),
+        ("invoice_number", "رقم الفاتورة (Commercial Invoice No)", True, "text"),
+        ("certificate_type", "نوع شهادة المنشأ (Certificate Type)", False, "text"),
+        ("acid_number", "رقم القيد الجمركي المبدئي (ACID)", True, "acid"),
+        ("total_gross_weight_kg", "الوزن القائم (Gross Weight KG)", False, "numeric_05"),
+        ("qty_pkg", "عدد الطرود (Number of Packages)", False, "numeric_strict"),
+        ("hs_code", "البند الجمركي الرئيسي (HS Code / Heading)", False, "hs_heading"),
+        ("pol", "ميناء الشحن (Port of Loading)", False, "fuzzy"),
+        ("pod", "ميناء التفريغ (Port of Discharge)", False, "fuzzy"),
+        ("marks_and_numbers", "علامات الشحن وأرقامها (Marks & Numbers)", False, "shipping_marks"),
     ]
 
     from modules.import_documentation.ai_document_parser import clean_exporter_name, clean_consignee_name
 
-    for key, label_ar, is_critical in coo_checks:
+    for item in coo_checks:
+        key, label_ar, is_critical, match_type = item
         sys_val = sys_snapshot.get(key)
         drf_val = draft_fields.get(key)
+
+        # Fallback mappings for draft fields
+        if drf_val is None:
+            if key == "total_gross_weight_kg":
+                drf_val = draft_fields.get("gross_weight_kg") or draft_fields.get("gross_weight")
+            elif key == "qty_pkg":
+                drf_val = draft_fields.get("packages_count") or draft_fields.get("quantity")
+            elif key == "hs_code":
+                drf_val = draft_fields.get("hs_heading") or draft_fields.get("hs_codes")
+                if isinstance(drf_val, list) and drf_val:
+                    drf_val = drf_val[0]
 
         clean_sys_val = sys_val
         clean_drf_val = drf_val
@@ -168,10 +397,30 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
             clean_sys_val = clean_consignee_name(str(sys_val or ""))
             clean_drf_val = clean_consignee_name(str(drf_val or ""))
 
-        if not drf_val or not str(drf_val).strip():
-            if key == "exporter_reg_id":
-                matched = True
-                ratio = 1.0
+        # Check missing values
+        if drf_val is None or str(drf_val).strip() == "":
+            if key in ("exporter_reg_id", "pol", "pod", "marks_and_numbers"):
+                matrix.append({
+                    "field_key": key,
+                    "field_label_ar": label_ar,
+                    "system_value": sys_val,
+                    "draft_value": drf_val,
+                    "match_status": "MATCH",
+                    "severity": "NONE",
+                    "details": "اختياري - لم يُستخرج من المسودة",
+                })
+                continue
+            elif sys_val is None or str(sys_val).strip() == "":
+                matrix.append({
+                    "field_key": key,
+                    "field_label_ar": label_ar,
+                    "system_value": sys_val,
+                    "draft_value": drf_val,
+                    "match_status": "MATCH",
+                    "severity": "NONE",
+                    "details": "غير متوفر في النظام ومتروك فارغاً",
+                })
+                continue
             else:
                 has_discrepancies = True
                 if is_critical:
@@ -182,17 +431,112 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
                     details_code="DOC_COO_VALUE_NOT_FOUND",
                 ))
                 continue
-        else:
-            matched, ratio = _fuzzy_match(clean_sys_val, clean_drf_val, threshold=0.85)
-        
-        # Special rule for EUR.1 origin comparison: 'EU' or 'European Union' matches any EU-27 member country in system
-        if key == "country_of_origin" and not matched:
-            sys_norm = str(sys_val or "").lower().strip()
-            drf_norm = str(drf_val or "").lower().strip()
-            if ("eu" in drf_norm or "european union" in drf_norm or "الاتحاد الأوروبي" in drf_norm) and any(eu == sys_norm or eu in sys_norm for eu in EU_27_COUNTRIES):
+
+        # Comparison based on match_type
+        if match_type == "acid":
+            s_digits = re.sub(r'\D', '', str(sys_val or ""))
+            d_digits = re.sub(r'\D', '', str(drf_val or ""))
+            if s_digits and d_digits and s_digits == d_digits:
                 matched = True
                 ratio = 1.0
-        
+                details_text = "رقم القيد الجمركي المبدئي مطابق تماماً (19 رقماً)"
+            else:
+                matched = False
+                ratio = 0.0
+                details_text = f"اختلاف في رقم القيد الجمركي المبدئي ACID (النظام: {sys_val}، الشهادة: {drf_val})"
+
+        elif match_type == "numeric_05":
+            try:
+                s_num = float(str(sys_val).replace(',', ''))
+                d_num = float(str(drf_val).replace(',', ''))
+                diff = abs(s_num - d_num)
+                pct = (diff / s_num * 100.0) if s_num > 0 else 0.0
+                tolerance_pct = round(pct, 2)
+                if pct <= 0.5:
+                    matched = True
+                    ratio = 1.0
+                    details_text = f"الوزن القائم مطابق ضمن نسبة التفاوت ({tolerance_pct}% <= 0.5%)"
+                else:
+                    matched = False
+                    ratio = max(0.0, 1.0 - (pct / 100.0))
+                    details_text = f"فرق في الوزن القائم بنسبة ({tolerance_pct}%) - النظام: {s_num} كجم، الشهادة: {d_num} كجم"
+            except Exception:
+                matched = False
+                ratio = 0.0
+                details_text = f"تعذر التحقق العددي من الوزن: {drf_val}"
+
+        elif match_type == "numeric_strict":
+            try:
+                s_m = re.search(r'\d+', str(sys_val))
+                d_m = re.search(r'\d+', str(drf_val))
+                s_num = int(s_m.group(0)) if s_m else int(sys_val)
+                d_num = int(d_m.group(0)) if d_m else int(drf_val)
+                if s_num == d_num:
+                    matched = True
+                    ratio = 1.0
+                    details_text = f"عدد الطرود مطابق تماماً ({s_num})"
+                else:
+                    matched = False
+                    ratio = min(s_num, d_num) / max(s_num, d_num) if max(s_num, d_num) > 0 else 0.0
+                    details_text = f"اختلاف في عدد الطرود - النظام: {s_num}، الشهادة: {d_num}"
+            except Exception:
+                matched = False
+                ratio = 0.0
+                details_text = f"تعذر التحقق من عدد الطرود: {drf_val}"
+
+        elif match_type == "hs_heading":
+            matched, ratio, _code = match_hs_heading(drf_val, sys_val)
+            if matched:
+                details_text = f"البند الجمركي الرئيسي مطابق (Heading: {normalize_hs_digits(drf_val)[:4]})"
+            else:
+                details_text = f"اختلاف في البند الجمركي الرئيسي (النظام: {sys_val}، الشهادة: {drf_val})"
+
+        elif match_type == "origin":
+            matched, ratio = _compare_origins(str(clean_sys_val or ""), str(clean_drf_val or ""))
+            if not matched:
+                sys_norm = str(sys_val or "").lower().strip()
+                drf_norm = str(drf_val or "").lower().strip()
+                if ("eu" in drf_norm or "european union" in drf_norm or "الاتحاد الأوروبي" in drf_norm) and any(eu == sys_norm or eu in sys_norm for eu in EU_27_COUNTRIES):
+                    matched = True
+                    ratio = 1.0
+            details_text = f"درجة التطابق: {round(ratio * 100, 1)}%"
+
+        elif match_type == "shipping_marks":
+            marks_finding = check_coo_bl_marks(drf_val, sys_val)
+            if marks_finding is None:
+                matched = True
+                ratio = 1.0
+                norm_c = normalize_shipping_marks(drf_val)
+                norm_s = normalize_shipping_marks(sys_val)
+                if not norm_c or not norm_s:
+                    details_text = "علامات شحن غير محددة أو معفاة (N/M) - مقبولة جمركياً"
+                else:
+                    details_text = f"علامات الشحن متطابقة تماماً ({norm_c})"
+            else:
+                matched = False
+                ratio = 0.0
+                details_text = marks_finding["message_ar"]
+
+        elif match_type == "text":
+            matched = str(clean_sys_val or "").strip().upper() == str(clean_drf_val or "").strip().upper()
+            ratio = 1.0 if matched else 0.0
+            details_text = "تطابق نصي" if matched else f"اختلاف (النظام: {sys_val}، الشهادة: {drf_val})"
+
+        elif match_type == "destination_country":
+            iso_s = resolve_country_iso(clean_sys_val)
+            iso_d = resolve_country_iso(clean_drf_val)
+            if iso_s and iso_d and iso_s == iso_d:
+                matched = True
+                ratio = 1.0
+                details_text = f"بلد المقصد مطابق (كود ISO: {iso_s})"
+            else:
+                matched, ratio = _fuzzy_match(clean_sys_val, clean_drf_val, threshold=0.85)
+                details_text = f"درجة التطابق: {round(ratio * 100, 1)}%"
+
+        else:  # fuzzy
+            matched, ratio = _fuzzy_match(clean_sys_val, clean_drf_val, threshold=0.85)
+            details_text = f"درجة التطابق: {round(ratio * 100, 1)}%"
+
         if matched:
             match_status = "MATCH"
             severity = "NONE"
@@ -219,8 +563,60 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
             "draft_value": displayed_draft_val,
             "match_status": match_status,
             "severity": severity,
+            "details": details_text,
             **coded_text("details", "DOC_COO_SIMILARITY", match_pct=round(ratio * 100, 1)),
         })
+
+    # Proactive Task Lookup (WP-2C-2 linkage)
+    coo_task = None
+    try:
+        from modules.smart_tasks.model import SmartTask
+        coo_task = (
+            db.query(SmartTask)
+            .filter(
+                SmartTask.import_file_id == request.import_file_id,
+                SmartTask.is_active == True,
+            )
+            .filter(
+                (SmartTask.title.ilike("%Certificate of Origin%"))
+                | (SmartTask.title.ilike("%COO%"))
+                | (SmartTask.title.ilike("%شهادة المنشأ%"))
+                | (SmartTask.msg_code.ilike("%COO%"))
+            )
+            .order_by(SmartTask.task_id.desc())
+            .first()
+        )
+    except Exception:
+        pass
+
+    # Sequence Rules: Retrospective check and C4 Date Sequence Rules
+    retro_eval = detect_retrospective_issuance(
+        raw_text=raw_input or draft_fields.get("raw_text"),
+        issue_date=draft_fields.get("issue_date") or draft_fields.get("certification_date"),
+        on_board_date=sys_snapshot.get("shipped_on_board_date"),
+        certificate_type=request.certificate_type,
+        raise_to_warning_for_preferential=False,
+        coo_request_task=coo_task,
+    )
+    is_retro = retro_eval["is_issued_retrospectively"]
+
+    inv_date_val = sys_snapshot.get("invoice_date") or draft_fields.get("invoice_date")
+    decl_date_val = draft_fields.get("exporter_declaration_date")
+    cert_date_val = draft_fields.get("certification_date") or draft_fields.get("issue_date")
+    date_findings = validate_coo_date_sequence(
+        invoice_date=inv_date_val,
+        exporter_declaration_date=decl_date_val,
+        certification_date=cert_date_val,
+    )
+
+    sequence_findings = []
+    if retro_eval.get("finding"):
+        sequence_findings.append(retro_eval["finding"])
+
+    for df in date_findings:
+        sequence_findings.append(df)
+        if df.get("severity") == "WARNING":
+            has_discrepancies = True
 
     status_calc = "Verified" if not has_discrepancies else ("Discrepancy_Accepted" if not has_critical else "Correction Requested")
 
@@ -232,6 +628,8 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
         "comparison_matrix": matrix,
         "has_discrepancies": has_discrepancies,
         "has_critical_mismatch": has_critical,
+        "is_issued_retrospectively": is_retro,
+        "sequence_findings": sequence_findings,
         "status": status_calc,
     }
 
@@ -322,6 +720,20 @@ def _coo_certified_follow_ups(db: Session, file_id: int, certificate_type: Optio
 
     _commit_follow_up(db, _track_file, "COO import file tracking")
 
+    def _close_coo_request_task() -> None:
+        from modules.import_documentation.coo_request_task import close_coo_request_if_received
+        from modules.import_documentation.model import CertificateOfOriginReviewSession
+        session = (
+            db.query(CertificateOfOriginReviewSession)
+            .filter(CertificateOfOriginReviewSession.import_file_id == file_id)
+            .order_by(CertificateOfOriginReviewSession.coo_review_id.desc())
+            .first()
+        )
+        if session:
+            close_coo_request_if_received(db, session)
+
+    _commit_follow_up(db, _close_coo_request_task, "Auto-close proactive COO request task upon receipt")
+
 
 def create_coo_review_service(
     db: Session, schema: CertificateOfOriginReviewCreate, user: Optional[str] = None
@@ -355,6 +767,18 @@ def create_coo_review_service(
     schema.exporter_name = _known(schema.exporter_name) or _known(draft_dict.get("exporter_name")) or _known(sys_dict.get("exporter_name")) or ""
     schema.importer_name = _known(schema.importer_name) or _known(draft_dict.get("importer_name")) or _known(sys_dict.get("importer_name")) or ""
     schema.country_of_origin = _known(schema.country_of_origin) or _known(draft_dict.get("country_of_origin")) or _known(sys_dict.get("country_of_origin")) or ""
+
+    schema.serial_number = schema.serial_number or draft_dict.get("serial_number")
+    schema.is_issued_retrospectively = bool(schema.is_issued_retrospectively or draft_dict.get("is_issued_retrospectively"))
+    schema.marks_and_numbers = schema.marks_and_numbers or draft_dict.get("marks_and_numbers")
+    schema.exporter_declaration_place = schema.exporter_declaration_place or draft_dict.get("exporter_declaration_place")
+    schema.exporter_declaration_date = schema.exporter_declaration_date or draft_dict.get("exporter_declaration_date")
+    schema.certifying_authority_place = schema.certifying_authority_place or draft_dict.get("certifying_authority_place")
+    schema.certification_date = schema.certification_date or draft_dict.get("certification_date")
+    schema.hs_code = schema.hs_code or draft_dict.get("hs_code")
+    schema.gross_weight_kg = schema.gross_weight_kg if schema.gross_weight_kg is not None else draft_dict.get("gross_weight_kg")
+    schema.packages_count = schema.packages_count if schema.packages_count is not None else draft_dict.get("packages_count")
+    schema.acid_number = schema.acid_number or draft_dict.get("acid_number")
 
     is_draft = bool(getattr(schema, "is_draft", False))
     if is_draft:
@@ -442,6 +866,18 @@ def update_coo_review_service(
             data[name] = ""  # NOT NULL columns: unknown stays empty
     clean = CertificateOfOriginReviewUpdate(**data)
 
+    draft_dict = _merged("draft_input_data") or {}
+    clean.serial_number = clean.serial_number or draft_dict.get("serial_number")
+    clean.is_issued_retrospectively = bool(clean.is_issued_retrospectively or draft_dict.get("is_issued_retrospectively"))
+    clean.exporter_declaration_place = clean.exporter_declaration_place or draft_dict.get("exporter_declaration_place")
+    clean.exporter_declaration_date = clean.exporter_declaration_date or draft_dict.get("exporter_declaration_date")
+    clean.certifying_authority_place = clean.certifying_authority_place or draft_dict.get("certifying_authority_place")
+    clean.certification_date = clean.certification_date or draft_dict.get("certification_date")
+    clean.hs_code = clean.hs_code or draft_dict.get("hs_code")
+    clean.gross_weight_kg = clean.gross_weight_kg if clean.gross_weight_kg is not None else draft_dict.get("gross_weight_kg")
+    clean.packages_count = clean.packages_count if clean.packages_count is not None else draft_dict.get("packages_count")
+    clean.acid_number = clean.acid_number or draft_dict.get("acid_number")
+
     if not is_draft:
         # Review #13: a certified save always uses the server comparison.
         comp = compare_coo_service(db, COOComparisonRequest(
@@ -493,16 +929,32 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
 
     draft_fields = request.draft_fields or {}
 
+    # Originating Inspection Request (Step 7 Linkage)
+    from modules.inspection_requests.model import InspectionRequest
+    insp_req = (
+        db.query(InspectionRequest)
+        .filter(
+            InspectionRequest.import_file_id == request.import_file_id,
+            InspectionRequest.is_active == True,
+            InspectionRequest.status != "Cancelled",
+        )
+        .order_by(InspectionRequest.request_id.desc())
+        .first()
+    )
+
+    expected_agency = (insp_req.inspection_body_name if insp_req else None) or request.inspection_agency
+    expected_standard = (insp_req.standard_specification if insp_req and insp_req.standard_specification else None) or "Egyptian Standard ES / EN 13501-1:2018"
+
     sys_snapshot = {
         "importer_name": company.importer_name if company else imp_file.company_name,
         "exporter_name": supplier.company_name if supplier else imp_file.supplier_name,
         "acid_number": acid_val,
         "country_of_origin": country_val,
-        "inspection_agency": request.inspection_agency,
+        "inspection_agency": expected_agency,
         "inspection_type": request.inspection_type,
         "regulatory_authority": "General Organization for Export and Import Control (GOEIC)",
         "invoice_number": getattr(imp_file, 'pi_number', None) or (draft_fields.get("invoice_number") if draft_fields else None) or (acid_session.proforma_invoice_no if acid_session else None) or None,
-        "standard_specification": "Egyptian Standard ES / EN 13501-1:2018",
+        "standard_specification": expected_standard,
     }
 
     matrix = []
@@ -604,6 +1056,33 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
             **coded_text("details", "DOC_INSPECTION_MATCH_RATE", match_pct=round(ratio * 100, 1)),
         })
 
+    # Certificate Expiry Check relative to planned loading/sailing date
+    cert_expiry_str = draft_fields.get("expiry_date")
+    if cert_expiry_str:
+        try:
+            exp_date = date.fromisoformat(str(cert_expiry_str)[:10])
+            sailing_val = getattr(imp_file, 'expected_sailing_date', None) or getattr(imp_file, 'sailing_date', None)
+            if isinstance(sailing_val, str):
+                try:
+                    sailing_val = date.fromisoformat(sailing_val[:10])
+                except Exception:
+                    sailing_val = None
+            ref_date = sailing_val or date.today()
+            if exp_date < ref_date:
+                has_discrepancies = True
+                has_critical = True
+                matrix.append({
+                    "field_key": "expiry_date",
+                    "field_label_ar": "صلاحية شهادة الفحص وتاريخ الإبحار (Certificate Validity vs Sailing)",
+                    "system_value": f"تاريخ الشحن المرجعي: {ref_date}",
+                    "draft_value": f"تاريخ انتهاء الشهادة: {exp_date}",
+                    "match_status": "MISMATCH_CRITICAL",
+                    "severity": "BLOCKING",
+                    "details": f"شهادة الفحص منتهية الصلاحية ({exp_date}) قبل أو أثناء موعد الإبحار/الشحن ({ref_date}).",
+                })
+        except Exception:
+            pass
+
     status_calc = "Verified" if not has_discrepancies else ("Discrepancy_Accepted" if not has_critical else "Correction Requested")
 
     return {
@@ -637,6 +1116,30 @@ def create_inspection_review_service(
     _require_active_po(db, schema.po_id)
     actor = _actor(user, schema.reviewed_by)
 
+    # Auto-link to Pre-Shipment Inspection Request (Step 7 Linkage)
+    if not schema.inspection_request_id:
+        from modules.inspection_requests.model import InspectionRequest
+        insp_req = (
+            db.query(InspectionRequest)
+            .filter(
+                InspectionRequest.import_file_id == schema.import_file_id,
+                InspectionRequest.is_active == True,
+                InspectionRequest.status != "Cancelled",
+            )
+            .order_by(InspectionRequest.request_id.desc())
+            .first()
+        )
+        if insp_req:
+            schema.inspection_request_id = insp_req.request_id
+            if schema.inspection_agency in ("SGS", "", "COTECNA") and insp_req.inspection_body_name:
+                schema.inspection_agency = insp_req.inspection_body_name
+            if (not schema.certificate_number or schema.certificate_number == "DRAFT-INSP") and insp_req.certificate_number:
+                schema.certificate_number = insp_req.certificate_number
+            if insp_req.certificate_issue_date:
+                schema.issue_date = insp_req.certificate_issue_date
+            if insp_req.certificate_expiry_date:
+                schema.expiry_date = insp_req.certificate_expiry_date
+
     # Review #13: inspection saves are always certified, so the comparison always runs on the server.
     comp = compare_inspection_cert_service(db, InspectionComparisonRequest(
         import_file_id=schema.import_file_id,
@@ -663,6 +1166,18 @@ def create_inspection_review_service(
         saved = repo.update_inspection_review(db, existing.inspection_review_id, update_schema, user=actor)
     else:
         saved = repo.create_inspection_review(db, schema, user=actor)
+
+    # Two-way sync: update InspectionRequest with certificate details
+    if saved.inspection_request_id:
+        from modules.inspection_requests.service import sync_certificate_from_review_session_service
+        sync_certificate_from_review_session_service(
+            db,
+            request_id=saved.inspection_request_id,
+            certificate_number=saved.certificate_number,
+            issue_date=saved.issue_date,
+            expiry_date=saved.expiry_date,
+            user=actor,
+        )
 
     # Advance Central Lifecycle (STEP_08_COC -> STEP_09)
     if saved.status in _INSPECTION_APPROVED_STATUSES:
@@ -710,6 +1225,18 @@ def update_inspection_review_service(
     clean.reviewed_by = _actor(user)
     clean.reviewed_at = datetime.now(timezone.utc)
     saved = repo.update_inspection_review(db, review_id, clean, user=_actor(user))
+
+    # Two-way sync: update InspectionRequest with certificate details
+    if saved.inspection_request_id:
+        from modules.inspection_requests.service import sync_certificate_from_review_session_service
+        sync_certificate_from_review_session_service(
+            db,
+            request_id=saved.inspection_request_id,
+            certificate_number=saved.certificate_number,
+            issue_date=saved.issue_date,
+            expiry_date=saved.expiry_date,
+            user=_actor(user),
+        )
 
     # Advance Central Lifecycle (STEP_08_COC -> STEP_09)
     if saved.status in _INSPECTION_APPROVED_STATUSES:

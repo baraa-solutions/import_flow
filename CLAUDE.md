@@ -19,6 +19,7 @@ Opus 5.5 (`claude-opus-5-5`) except `flutter-developer` and `qa-verifier`, which
 
 ## Gotchas
 
+- Database safety: The ONLY active database is `sorour_logistics.db`. Run `python scripts/check_schema_drift.py` before reporting any missing table or column. Never use files in `db_archive/` or stale DBs (`uat.db`, `dev.db`) for audits or dry runs; copy `sorour_logistics.db` to a temporary file instead.
 - Python 3.12 evaluates annotations eagerly: a missing `typing` import breaks the boot even if it works on 3.14.
 - After `import main`, pytest's final "N passed" line is suppressed: read `--junitxml` and the exit code.
 - Daily work is Track 1 (`docs/DEV_WORKFLOW.md`): no version bumps, no `version.json` edits, no packaging.

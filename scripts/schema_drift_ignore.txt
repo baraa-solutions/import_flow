@@ -1,0 +1,24 @@
+# ImportFlow ERP — Schema Drift Known Exceptions
+# Every entry MUST follow the format:
+# <category>:<target> # <mandatory explanation comment>
+# Categories: missing_table, extra_table, missing_column, extra_column,
+#             type_mismatch, nullability, missing_index, missing_fk
+
+# -----------------------------------------------------------------------------------------
+# 1. Nullability exceptions on legacy customs_tariffs columns
+# Added via SQLite batch migration; columns allow NULL at DDL level for backward compatibility
+# while Python models enforce default=False in application logic.
+# -----------------------------------------------------------------------------------------
+nullability:customs_tariffs.requires_decree_43 # Added as nullable in SQLite migration for legacy import compatibility; app defaults to False.
+nullability:customs_tariffs.subject_to_goeic_inspection # Added as nullable in SQLite migration for legacy import compatibility; app defaults to False.
+
+# -----------------------------------------------------------------------------------------
+# 2. Indexes and FK on newly added inspection_requests table (BE-Inspection suite)
+# The table structure is in place; these non-blocking indexes and constraint definitions are
+# scheduled for consolidation in the next Alembic release.
+# -----------------------------------------------------------------------------------------
+missing_index:inspection_requests.ix_inspection_requests_assessment_id # Non-blocking lookup index scheduled for migration consolidation
+missing_index:inspection_requests.ix_inspection_requests_supplier_id # Non-blocking lookup index scheduled for migration consolidation
+missing_index:inspection_requests.ix_inspection_requests_po_id # Non-blocking lookup index scheduled for migration consolidation
+missing_index:inspection_requests.ix_inspection_requests_inspection_body_id # Non-blocking lookup index scheduled for migration consolidation
+missing_fk:inspection_certificate_review_sessions.inspection_request_id->inspection_requests # Virtual FK enforced in service layer

@@ -135,4 +135,43 @@ class BankForm4Localizer {
 
   static String exportExcel(BuildContext context) =>
       isArabic(context) ? 'تصدير إكسيل' : 'Export Excel';
+
+  // WP-2D: Form 4 Sequence Timeline Localizations
+  static String timelineTitle(BuildContext context) =>
+      isArabic(context)
+          ? 'المسار الزمني لاعتماد وإصدار نموذج 4'
+          : 'Bank Form 4 Sequence Timeline';
+
+  static String timelineSubtitle(BuildContext context) =>
+      isArabic(context)
+          ? 'اعتماد المستندات ← التقديم للبنك ← إصدار النموذج (تاريخ الشحن مرجعي)'
+          : 'Final Docs Approved → Bank Submission → Form 4 Issued (On-Board as Reference)';
+
+  static String timelineStep1(BuildContext context) =>
+      isArabic(context) ? '1. اعتماد المستندات النهائية' : '1. Final Docs Approved';
+
+  static String timelineStep2(BuildContext context) =>
+      isArabic(context) ? '2. تقديم الملف للبنك' : '2. Submitted to Bank';
+
+  static String timelineStep3(BuildContext context) =>
+      isArabic(context) ? '3. إصدار استمارة 4' : '3. Form 4 Issued';
+
+  static String timelineRefOnBoard(BuildContext context) =>
+      isArabic(context) ? 'تاريخ الشحن (مرجعي)' : 'On-Board (Ref)';
+
+  static String timelineRefNotice(BuildContext context) =>
+      isArabic(context)
+          ? 'ملاحظة: من الطبيعي صدور نموذج 4 بعد تاريخ الشحن على الباخرة للحصول على أصول المستندات المعتمدة من البنك.'
+          : 'Note: Form 4 is normally issued after on-board date to obtain stamped final documents from the bank.';
+
+  static String timelineWarningBeforeDocs(BuildContext context) =>
+      isArabic(context)
+          ? 'تحذير تسلسل زمني: تاريخ إصدار استمارة 4 يسبق تاريخ اعتماد المستندات النهائية للشحن.'
+          : 'Sequence Warning: Form 4 issue date is earlier than final shipping documents approval date.';
+
+  static String statusPending(BuildContext context) =>
+      isArabic(context) ? 'قيد الانتظار' : 'Pending';
+
+  static String statusCompleted(BuildContext context) =>
+      isArabic(context) ? 'مكتمل' : 'Completed';
 }

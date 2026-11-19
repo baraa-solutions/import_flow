@@ -9,9 +9,11 @@ import '../../../currencies/providers/currencies_provider.dart';
 import '../../../import_companies/providers/import_companies_provider.dart';
 import '../../../projects/models/project_model.dart';
 import '../../../projects/providers/projects_provider.dart';
+import '../../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../../../suppliers/providers/suppliers_provider.dart';
 
 import '../import_file_form_dialog.dart';
+import 'import_file_po_picker.dart';
 
 /// 🚢 Tab 1: General & Commercial Information for [ImportFileFormDialog].
 ///
@@ -86,12 +88,11 @@ class _ImportFileFormGeneralTabState extends ConsumerState<ImportFileFormGeneral
                   onChanged: (val) {
                     if (val != null) {
                       final comp = companies.firstWhere((c) => c.companyId == val);
+                      final allPos = ref.read(purchaseOrdersProvider).purchaseOrders;
                       dialog.setState(() {
-                        dialog.selectedCompanyId = val;
                         dialog.companyName = comp.importerName;
-                        dialog.selectedProjectIds.clear();
+                        dialog.onCompanyChanged(val, allPos);
                       });
-                      dialog.markDirty();
                     }
                   },
                 ),
@@ -100,68 +101,35 @@ class _ImportFileFormGeneralTabState extends ConsumerState<ImportFileFormGeneral
           ),
           const SizedBox(height: 12),
 
-          // ── Row 2: Supplier, PO No, PI No ──────────────────────────────
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: SearchableDropdownField<int?>(
-                  value: dialog.selectedSupplierId,
-                  labelText: '${l.foreignSupplier} *',
-                  searchHintText: l.searchByShipmentOrCompany,
-                  items: suppliers
-                      .map((s) => SearchableDropdownItem<int?>(
-                            value: s.supplierId,
-                            label: s.companyName,
-                            subtitle: s.foreignExporterCountry,
-                          ))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      final sup = suppliers.firstWhere((s) => s.supplierId == val);
-                      dialog.setState(() {
-                        dialog.selectedSupplierId = val;
-                        dialog.supplierName = sup.companyName;
-                        final fullAddr = [sup.address, sup.foreignExporterCountry].where((s) => s.isNotEmpty).join(', ');
-                        dialog.pickupAddressController.text = fullAddr.isNotEmpty ? fullAddr : sup.address;
-                      });
-                      dialog.markDirty();
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: dialog.poNoController,
-                  decoration: InputDecoration(
-                    labelText: '${l.purchaseOrder} *',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.copy_rounded, size: 16),
-                      tooltip: isArabic ? 'نسخ أمر الشراء' : 'Copy PO No',
-                      onPressed: () => CopyHelper.copy(context, dialog.poNoController.text),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: dialog.piNoController,
-                  decoration: InputDecoration(
-                    labelText: '${l.poInvoiceLabel} *',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.copy_rounded, size: 16),
-                      tooltip: isArabic ? 'نسخ الفاتورة المبدئية' : 'Copy PI No',
-                      onPressed: () => CopyHelper.copy(context, dialog.piNoController.text),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          // ── Row 2: Supplier Dropdown ────────────────────────────────────
+          SearchableDropdownField<int?>(
+            value: dialog.selectedSupplierId,
+            labelText: '${l.foreignSupplier} *',
+            searchHintText: l.searchByShipmentOrCompany,
+            items: suppliers
+                .map((s) => SearchableDropdownItem<int?>(
+                      value: s.supplierId,
+                      label: s.companyName,
+                      subtitle: s.foreignExporterCountry,
+                    ))
+                .toList(),
+            onChanged: (val) {
+              if (val != null) {
+                final sup = suppliers.firstWhere((s) => s.supplierId == val);
+                final allPos = ref.read(purchaseOrdersProvider).purchaseOrders;
+                dialog.setState(() {
+                  dialog.supplierName = sup.companyName;
+                  final fullAddr = [sup.address, sup.foreignExporterCountry].where((s) => s.isNotEmpty).join(', ');
+                  dialog.pickupAddressController.text = fullAddr.isNotEmpty ? fullAddr : sup.address;
+                  dialog.onSupplierChanged(val, allPos);
+                });
+              }
+            },
           ),
+          const SizedBox(height: 12),
+
+          // ── Multi-PO Consistency Picker ─────────────────────────────────
+          ImportFilePoPicker(dialog: dialog),
           const SizedBox(height: 12),
 
           // ── Multi Invoices & Packing Lists Bar ─────────────────────────

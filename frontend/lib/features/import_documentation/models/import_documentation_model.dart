@@ -1371,6 +1371,7 @@ class DraftBLReviewModel {
   final double measurementCbm;
   final double netWeightKg;
   final int packagesCount;
+  final int? originalsIssued;
   final String? containerSummary;
   final int versionNumber;
   final int? parentSessionId;
@@ -1423,6 +1424,7 @@ class DraftBLReviewModel {
     this.measurementCbm = 0.0,
     this.netWeightKg = 0.0,
     this.packagesCount = 0,
+    this.originalsIssued,
     this.containerSummary,
     this.versionNumber = 1,
     this.parentSessionId,
@@ -1482,6 +1484,7 @@ class DraftBLReviewModel {
       measurementCbm: (json['measurement_cbm'] as num?)?.toDouble() ?? 0.0,
       netWeightKg: (json['net_weight_kg'] as num?)?.toDouble() ?? 0.0,
       packagesCount: (json['packages_count'] as num?)?.toInt() ?? 0,
+      originalsIssued: (json['originals_issued'] as num?)?.toInt(),
       containerSummary: json['container_summary'],
       versionNumber: (json['version_number'] as num?)?.toInt() ?? 1,
       parentSessionId: json['parent_session_id'],
@@ -1535,6 +1538,7 @@ class DraftBLReviewModel {
     'measurement_cbm': measurementCbm,
     'net_weight_kg': netWeightKg,
     'packages_count': packagesCount,
+    'originals_issued': originalsIssued,
     'container_summary': containerSummary,
     'version_number': versionNumber,
     'parent_session_id': parentSessionId,

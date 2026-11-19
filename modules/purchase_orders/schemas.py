@@ -44,8 +44,8 @@ def _upper_code(value: Optional[str]) -> Optional[str]:
 class POLineItemBase(BaseModel):
     item_code: Optional[str] = Field(None, max_length=50)
     main_description: Optional[str] = Field(None, max_length=250, description="الوصف الرئيسي للصنف / Main Description")
-    description_ar: str = Field(..., min_length=2, max_length=250)
-    description_en: Optional[str] = Field(None, max_length=250)
+    description_ar: Optional[str] = Field(None, max_length=250, description="الوصف بالعربية (اختياري)")
+    description_en: Optional[str] = Field(None, max_length=250, description="الوصف بالإنجليزية")
     country_of_origin: Optional[str] = Field(None, max_length=100, description="بلد المنشأ للصنف")
     tariff_id: Optional[int] = None
     quantity: float = Field(1.0, gt=0)
@@ -211,6 +211,9 @@ class PurchaseOrderCreate(PurchaseOrderBase):
     _po_number = field_validator("po_number")(lambda cls, v: _upper_code(v))
     items: List[POLineItemCreate] = Field(default_factory=list)
     packing_list_items: List[PackingListItemCreate] = Field(default_factory=list)
+    # Supplier credit limit governance (Trello GzFff0Pc): reason of an ADMIN override when the supplier's BLOCK
+    # credit limit would be exceeded. Ignored when the PO stays within the limit.
+    credit_limit_override_reason: Optional[str] = Field(None, max_length=500)
 
 
 class PurchaseOrderUpdate(BaseModel):
@@ -464,7 +467,7 @@ POAllocationResponse = POShipmentAllocationResponse
 class POLineItemBalanceItem(LegacyRowTolerantModel):
     item_id: int
     item_code: Optional[str] = None
-    description_ar: str
+    description_ar: Optional[str] = None
     ordered_qty: Optional[float] = None
     contracted_qty: Optional[float] = None
     shipped_qty: Optional[float] = None

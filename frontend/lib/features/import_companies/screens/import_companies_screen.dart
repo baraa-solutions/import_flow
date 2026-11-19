@@ -185,8 +185,8 @@ class _ImportCompaniesScreenState extends ConsumerState<ImportCompaniesScreen> {
                   data: (companies) {
                     final filtered = companies.where((c) {
                       return c.importerName.toLowerCase().contains(_searchQuery) ||
-                          c.importerId.toLowerCase().contains(_searchQuery) ||
-                          c.registrationNumber.toLowerCase().contains(_searchQuery) ||
+                          (c.importerId != null && c.importerId!.toLowerCase().contains(_searchQuery)) ||
+                          (c.registrationNumber != null && c.registrationNumber!.toLowerCase().contains(_searchQuery)) ||
                           (c.primaryEmail != null && c.primaryEmail!.toLowerCase().contains(_searchQuery)) ||
                           (c.secondaryEmail != null && c.secondaryEmail!.toLowerCase().contains(_searchQuery)) ||
                           (c.phone != null && c.phone!.toLowerCase().contains(_searchQuery)) ||

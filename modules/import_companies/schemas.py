@@ -1,5 +1,6 @@
 from datetime import date
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
@@ -14,18 +15,18 @@ from pydantic import model_validator
 class ImportCompanyBase(BaseModel):
 
     importer_name: str
+    entity_type: Literal["LOCAL_IMPORTER", "FOREIGN_EXPORTER"] = "LOCAL_IMPORTER"
     address: str = "Cairo, Egypt"
     country: str = "Egypt"
-    foreign_exporter_registration_type: str | None = None
 
-    importer_id: str = "IMP-REG-001"
-    importer_id_expiry: date = date(2030, 12, 31)
+    importer_id: str | None = None
+    importer_id_expiry: date | None = None
 
-    vat_id: str = "000000000"
-    vat_id_expiry: date = date(2030, 12, 31)
+    vat_id: str | None = None
+    vat_id_expiry: date | None = None
 
-    registration_number: str = "000000"
-    registration_expiry: date = date(2030, 12, 31)
+    registration_number: str | None = None
+    registration_expiry: date | None = None
 
     phone: str | None = None
     mobile: str | None = None
@@ -76,10 +77,9 @@ class ImportCompanyCreate(ImportCompanyBase):
 class ImportCompanyUpdate(BaseModel):
 
     importer_name: str | None = None
+    entity_type: Literal["LOCAL_IMPORTER", "FOREIGN_EXPORTER"] | None = None
     address: str | None = None
     country: str | None = None
-
-    foreign_exporter_registration_type: str | None = None
 
     importer_id: str | None = None
     importer_id_expiry: date | None = None

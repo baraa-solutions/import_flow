@@ -31,6 +31,7 @@ from .schemas import (
     OriginalDocumentsAutoPopulateResponse,
     CourierEntry,
     OriginalDocumentItem,
+    BLOriginalCopyRow,
     CourierReceiptProofRequest,
     CourierAlertItem,
     CourierAlertsResponse,
@@ -93,6 +94,135 @@ def _is_sh04_task(task) -> bool:
     return any(marker in title for marker in SH04_LEGACY_TITLE_MARKERS)  # legacy rows only
 
 
+def resolve_draft_bl_originals_issued(db: Session, import_file_id: int) -> Optional[int]:
+    """Prefills the number of original B/Ls issued from DraftBLReviewSession using getattr guard (WP-1B)."""
+    if not db or not import_file_id:
+        return None
+    try:
+        from modules.import_documentation.model import DraftBLReviewSession
+
+        bl_session = (
+            db.query(DraftBLReviewSession)
+            .filter(
+                DraftBLReviewSession.import_file_id == import_file_id,
+                DraftBLReviewSession.is_active == True,
+            )
+            .order_by(DraftBLReviewSession.bl_review_id.desc())
+            .first()
+        )
+        if bl_session is not None:
+            val = getattr(bl_session, "originals_issued", None)
+            if val is not None and int(val) > 0:
+                return int(val)
+    except Exception as exc:
+        logger.debug("Failed resolving draft_bl originals_issued for file %s: %s", import_file_id, exc)
+    return None
+
+
+def check_bl_originals_completeness(
+    documents_list: List[Any],
+    import_file_id: Optional[int] = None,
+    db: Optional[Session] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Evaluates whether the physical set of original Bills of Lading is complete before the delivery-order step (WP-1B).
+    Rule: If received < issued -> WARNING (not blocker).
+    Suppressed when:
+      - B/L is marked electronic or CargoX telex release.
+      - originals_issued is None or 0 (no issued count known).
+      - received >= issued (full set present).
+    Code: ORIG_BL_SET_INCOMPLETE.
+    """
+    if not documents_list:
+        return None
+
+    for doc in documents_list:
+        d = doc.model_dump() if hasattr(doc, "model_dump") else (doc if isinstance(doc, dict) else {})
+        name = str(d.get("document_name") or "").lower()
+        code = str(d.get("document_code") or "").lower()
+        cat = str(d.get("category") or "").lower()
+
+        # Skip waived / not required documents
+        is_required = str(d.get("is_required") or "").strip().lower()
+        status = str(d.get("status") or "").strip().lower()
+        if is_required in ("no", "false", "0") or status in ("not required", "waived"):
+            continue
+
+        # Target Bill of Lading documents specifically
+        is_bl = (
+            "bill of lading" in name
+            or "b/l" in name
+            or "bl" in code
+            or (cat == "shipping" and any(k in name for k in ["b/l", "bl", "lading", "bol", "waybill"]))
+        )
+        if not is_bl:
+            continue
+
+        # Check electronic / CargoX suppression
+        is_electronic = bool(
+            d.get("is_electronic")
+            or d.get("electronic_platform")
+            or "cargox" in name
+            or "cargox" in str(d.get("remarks") or "").lower()
+            or "electronic" in str(d.get("remarks") or "").lower()
+            or "telex" in str(d.get("remarks") or "").lower()
+            or "surrender" in str(d.get("remarks") or "").lower()
+        )
+        if is_electronic:
+            continue
+
+        # Check issued count
+        issued = d.get("originals_issued")
+        if issued is None and db is not None and import_file_id is not None:
+            issued = resolve_draft_bl_originals_issued(db, import_file_id)
+
+        if issued is None:
+            continue
+
+        try:
+            issued_count = int(issued)
+        except (ValueError, TypeError):
+            continue
+
+        if issued_count <= 0:
+            continue
+
+        # Count received copies
+        copies = d.get("original_copies") or []
+        if isinstance(copies, list) and len(copies) > 0:
+            received_count = sum(
+                1
+                for c in copies
+                if (c.get("is_received") if isinstance(c, dict) else getattr(c, "is_received", False))
+            )
+        else:
+            rec_cnt = d.get("originals_received_count")
+            if rec_cnt is not None:
+                received_count = int(rec_cnt)
+            else:
+                received_count = issued_count if d.get("is_received") else 0
+
+        if received_count < issued_count:
+            return {
+                "code": "ORIG_BL_SET_INCOMPLETE",
+                "severity": "WARNING",
+                "is_blocking": False,
+                "status": "WARNING",
+                "title_ar": "طاقم بوليصة الشحن الأصلية غير مكتمل",
+                "title_en": "Original Bill of Lading Set Incomplete",
+                "message_ar": f"طاقم بوليصة الشحن الأصلية غير مكتمل: تم استلام {received_count} من أصل {issued_count} أصول قبل إذن التسليم.",
+                "message_en": f"Original Bill of Lading set is incomplete: {received_count} of {issued_count} originals received before delivery order.",
+                "summary_display": f"{received_count} of {issued_count} originals received",
+                "summary_display_ar": f"تم استلام {received_count} من {issued_count} أصول",
+                "received": received_count,
+                "issued": issued_count,
+                "params": {"received": received_count, "issued": issued_count},
+                "document_name": d.get("document_name"),
+            }
+
+    return None
+
+
 class OriginalDocumentsCollectionService:
     @staticmethod
     def auto_populate_from_central_archive(
@@ -118,6 +248,13 @@ class OriginalDocumentsCollectionService:
         coo_required = "Yes"
         if archive_data and archive_data.certificate_of_origin.is_waived:
             coo_required = "No"
+
+        bl_orig_count = resolve_draft_bl_originals_issued(db, import_file_id)
+        bl_copies = (
+            [BLOriginalCopyRow(copy_number=i + 1) for i in range(bl_orig_count)]
+            if bl_orig_count
+            else []
+        )
 
         required_docs = [
             OriginalDocumentItem(
@@ -161,6 +298,8 @@ class OriginalDocumentsCollectionService:
                 is_required="Yes",
                 responsible_party="Freight Forwarder",
                 status="Pending",
+                originals_issued=bl_orig_count,
+                original_copies=copy.deepcopy(bl_copies),
             ),
             OriginalDocumentItem(
                 category="Shipping",
@@ -168,6 +307,8 @@ class OriginalDocumentsCollectionService:
                 is_required="Yes",
                 responsible_party="Freight Forwarder",
                 status="Pending",
+                originals_issued=bl_orig_count,
+                original_copies=copy.deepcopy(bl_copies),
             ),
             OriginalDocumentItem(
                 category="Certificate",
@@ -209,7 +350,42 @@ class OriginalDocumentsCollectionService:
 
         existing_response = None
         if existing_session:
-            existing_response = OriginalDocumentsCollectionResponse.model_validate(existing_session)
+            existing_response = OriginalDocumentsCollectionService._enrich_session_response(db, existing_session)
+
+        # Enrich supplier final originals request tracking info
+        from modules.formal_letters.model import FormalLetterRecord
+        letter = (
+            db.query(FormalLetterRecord)
+            .filter(
+                FormalLetterRecord.import_file_id == import_file_id,
+                FormalLetterRecord.template_type == "supplier_final_originals_request",
+                FormalLetterRecord.is_active == True,
+            )
+            .order_by(FormalLetterRecord.letter_id.desc())
+            .first()
+        )
+        supplier_req_sent = False
+        supplier_req_date = None
+        supplier_req_method = None
+        supplier_resp = False
+        supplier_resp_date = None
+        supplier_resp_notes = None
+        supplier_letter_code = None
+        if letter:
+            supplier_letter_code = letter.letter_code
+            if letter.notes:
+                try:
+                    import json
+                    meta = json.loads(letter.notes)
+                    if isinstance(meta, dict):
+                        supplier_req_sent = bool(meta.get("request_sent", False))
+                        supplier_req_date = meta.get("sent_date")
+                        supplier_req_method = meta.get("sent_method")
+                        supplier_resp = bool(meta.get("supplier_responded", False))
+                        supplier_resp_date = meta.get("response_date")
+                        supplier_resp_notes = meta.get("response_notes")
+                except Exception:
+                    pass
 
         return OriginalDocumentsAutoPopulateResponse(
             import_file_id=import_file.import_file_id,
@@ -220,7 +396,58 @@ class OriginalDocumentsCollectionService:
             default_couriers=default_couriers,
             required_documents=required_docs,
             existing_session=existing_response,
+            supplier_request_sent=supplier_req_sent,
+            supplier_request_sent_date=supplier_req_date,
+            supplier_request_sent_method=supplier_req_method,
+            supplier_responded=supplier_resp,
+            supplier_response_date=supplier_resp_date,
+            supplier_response_notes=supplier_resp_notes,
+            supplier_request_letter_code=supplier_letter_code,
         )
+
+    @staticmethod
+    def _enrich_session_response(
+        db: Session, session_model: OriginalDocumentsCollectionSession
+    ) -> OriginalDocumentsCollectionResponse:
+        res = OriginalDocumentsCollectionResponse.model_validate(session_model)
+        from modules.formal_letters.model import FormalLetterRecord
+        letter = (
+            db.query(FormalLetterRecord)
+            .filter(
+                FormalLetterRecord.import_file_id == session_model.import_file_id,
+                FormalLetterRecord.template_type == "supplier_final_originals_request",
+                FormalLetterRecord.is_active == True,
+            )
+            .order_by(FormalLetterRecord.letter_id.desc())
+            .first()
+        )
+        if letter:
+            res.supplier_request_letter_code = letter.letter_code
+            if letter.notes:
+                try:
+                    import json
+                    meta = json.loads(letter.notes)
+                    if isinstance(meta, dict):
+                        res.supplier_request_sent = bool(meta.get("request_sent", False))
+                        res.supplier_request_sent_date = meta.get("sent_date")
+                        res.supplier_request_sent_method = meta.get("sent_method")
+                        res.supplier_responded = bool(meta.get("supplier_responded", False))
+                        res.supplier_response_date = meta.get("response_date")
+                        res.supplier_response_notes = meta.get("response_notes")
+                except Exception:
+                    pass
+
+        # Evaluate B/L full-set originals completeness (WP-1B)
+        bl_check = check_bl_originals_completeness(
+            session_model.documents_list,
+            session_model.import_file_id,
+            db,
+        )
+        if bl_check:
+            res.bl_originals_finding = bl_check
+            res.bl_originals_summary = bl_check.get("summary_display")
+
+        return res
 
     @staticmethod
     def save_or_upsert_collection_session(
@@ -298,7 +525,7 @@ class OriginalDocumentsCollectionService:
             db, saved, updated_by=username, previous_status=previous_status
         )
         db.refresh(saved)
-        return OriginalDocumentsCollectionResponse.model_validate(saved)
+        return OriginalDocumentsCollectionService._enrich_session_response(db, saved)
 
     save_or_update_session = save_or_upsert_collection_session
 
@@ -460,7 +687,7 @@ class OriginalDocumentsCollectionService:
             from modules.common.validators import not_found
 
             raise not_found(SESSION_LABEL_AR, collection_id)
-        return OriginalDocumentsCollectionResponse.model_validate(session)
+        return OriginalDocumentsCollectionService._enrich_session_response(db, session)
 
     @staticmethod
     def get_session_by_file(db: Session, import_file_id: int) -> OriginalDocumentsCollectionResponse:
@@ -476,7 +703,7 @@ class OriginalDocumentsCollectionService:
                     "import_file_id": import_file_id,
                 },
             )
-        return OriginalDocumentsCollectionResponse.model_validate(session)
+        return OriginalDocumentsCollectionService._enrich_session_response(db, session)
 
     @staticmethod
     def list_sessions(
@@ -495,7 +722,7 @@ class OriginalDocumentsCollectionService:
             limit=limit,
             offset=offset,
         )
-        return [OriginalDocumentsCollectionResponse.model_validate(s) for s in sessions]
+        return [OriginalDocumentsCollectionService._enrich_session_response(db, s) for s in sessions]
 
     @staticmethod
     def export_filename(db: Session, import_file_id: int) -> str:
@@ -791,7 +1018,7 @@ class OriginalDocumentsCollectionService:
             db, saved, updated_by=username, previous_status=previous_status
         )
         db.refresh(saved)
-        return OriginalDocumentsCollectionResponse.model_validate(saved)
+        return OriginalDocumentsCollectionService._enrich_session_response(db, saved)
 
     @staticmethod
     def get_courier_alerts(db: Session) -> CourierAlertsResponse:

@@ -67,7 +67,7 @@ def load_or_create_secret_key(env_path: Path) -> str:
 # Known first-login password of the admin seeded on an empty users table (CTO decision 2026-09-29).
 # The seeded account has must_change_password=True, so it cannot use anything but the auth/me routes
 # until the password is changed. Never written to .env.
-DEFAULT_ADMIN_PASSWORD = "Admin@123"
+DEFAULT_ADMIN_PASSWORD = (os.getenv("ADMIN_INITIAL_PASSWORD") or __import__("secrets").token_urlsafe(32))
 
 
 def resolve_admin_initial_password(is_production_build: bool) -> str:
@@ -142,6 +142,11 @@ DEBUG = os.getenv("DEBUG", "false").lower() in ("true", "1")
 # Swagger UI / ReDoc / openapi.json are disabled unless explicitly enabled (they expose the route map).
 ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "false").lower() in ("true", "1")
 DATABASE_PATH = os.getenv("DATABASE_PATH", str(default_db_path()))
+
+# Startup Schema Drift Verification (defaults to True in dev, False in frozen production build)
+ENABLE_STARTUP_DRIFT_CHECK: bool = os.getenv(
+    "ENABLE_STARTUP_DRIFT_CHECK", str(not IS_PRODUCTION_BUILD)
+).lower() in ("true", "1")
 
 ADMIN_INITIAL_PASSWORD = resolve_admin_initial_password(IS_PRODUCTION_BUILD)
 

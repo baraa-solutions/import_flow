@@ -329,6 +329,8 @@ class BankingDocumentResponse(BankingDocumentBase):
     swift_coverage: Optional[SwiftCoverageSummary] = None
     can_submit_form4: bool = False
     blockers: List[str] = []
+    timeline: Optional[Dict[str, Any]] = None
+    sequence_findings: Optional[List[Dict[str, Any]]] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -624,11 +626,17 @@ class DraftBLReviewBase(BaseModel):
     mbl_no: Optional[str] = None
     freight_terms: Optional[str] = "Prepaid"
     place_of_delivery: Optional[str] = None
+    shipped_on_board_date: Optional[date] = None
+    bl_issue_date: Optional[date] = None
+    bl_issue_place: Optional[str] = None
+    pre_carriage_by: Optional[str] = None
+    final_destination: Optional[str] = None
     importer_tax_id: Optional[str] = None
     shipper_reg_id: Optional[str] = None
     measurement_cbm: Optional[float] = 0.0
     net_weight_kg: Optional[float] = 0.0
     packages_count: Optional[int] = 0
+    originals_issued: Optional[int] = None
     container_summary: Optional[str] = None
     draft_source: str = "SMART_TEXT"
     version_number: int = 1
@@ -675,6 +683,12 @@ class DraftBLReviewUpdate(BaseModel):
     mbl_no: Optional[str] = None
     freight_terms: Optional[str] = None
     place_of_delivery: Optional[str] = None
+    shipped_on_board_date: Optional[date] = None
+    bl_issue_date: Optional[date] = None
+    bl_issue_place: Optional[str] = None
+    pre_carriage_by: Optional[str] = None
+    final_destination: Optional[str] = None
+    originals_issued: Optional[int] = None
     draft_source: Optional[str] = None
     stage: Optional[str] = None
     draft_input_data: Optional[Dict[str, Any]] = None
@@ -732,6 +746,9 @@ class CertificateOfOriginReviewBase(BaseModel):
     po_id: Optional[int] = None
     certificate_type: str = "EUR.1"
     certificate_number: str = "DRAFT-COO"
+    serial_number: Optional[str] = None
+    is_issued_retrospectively: Optional[bool] = False
+    marks_and_numbers: Optional[str] = None
     exporter_name: Optional[str] = "N/A"
     importer_name: Optional[str] = "N/A"
     country_of_origin: Optional[str] = "N/A"
@@ -739,6 +756,14 @@ class CertificateOfOriginReviewBase(BaseModel):
     transport_details: Optional[str] = None
     invoice_number: Optional[str] = None
     invoice_date: Optional[date] = None
+    exporter_declaration_place: Optional[str] = None
+    exporter_declaration_date: Optional[date] = None
+    certifying_authority_place: Optional[str] = None
+    certification_date: Optional[date] = None
+    hs_code: Optional[str] = None
+    gross_weight_kg: Optional[float] = None
+    packages_count: Optional[int] = None
+    acid_number: Optional[str] = None
     raw_input_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     system_snapshot_data: Optional[Dict[str, Any]] = None
     draft_input_data: Optional[Dict[str, Any]] = None
@@ -760,6 +785,9 @@ class CertificateOfOriginReviewCreate(CertificateOfOriginReviewBase):
 class CertificateOfOriginReviewUpdate(BaseModel):
     certificate_type: Optional[str] = None
     certificate_number: Optional[str] = None
+    serial_number: Optional[str] = None
+    is_issued_retrospectively: Optional[bool] = None
+    marks_and_numbers: Optional[str] = None
     exporter_name: Optional[str] = None
     importer_name: Optional[str] = None
     country_of_origin: Optional[str] = None
@@ -767,6 +795,14 @@ class CertificateOfOriginReviewUpdate(BaseModel):
     transport_details: Optional[str] = None
     invoice_number: Optional[str] = None
     invoice_date: Optional[date] = None
+    exporter_declaration_place: Optional[str] = None
+    exporter_declaration_date: Optional[date] = None
+    certifying_authority_place: Optional[str] = None
+    certification_date: Optional[date] = None
+    hs_code: Optional[str] = None
+    gross_weight_kg: Optional[float] = None
+    packages_count: Optional[int] = None
+    acid_number: Optional[str] = None
     raw_input_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_input_data: Optional[Dict[str, Any]] = None
     comparison_matrix: Optional[List[Dict[str, Any]]] = None
@@ -821,6 +857,7 @@ class COODraftTemplateResponse(BaseModel):
 class InspectionCertificateReviewBase(BaseModel):
     import_file_id: int
     po_id: Optional[int] = None
+    inspection_request_id: Optional[int] = None
     inspection_type: str = "COC (Certificate of Conformity)"
     inspection_agency: str = "SGS"
     certificate_number: str = "DRAFT-INSP"
@@ -845,6 +882,7 @@ class InspectionCertificateReviewCreate(InspectionCertificateReviewBase):
 
 
 class InspectionCertificateReviewUpdate(BaseModel):
+    inspection_request_id: Optional[int] = None
     inspection_type: Optional[str] = None
     inspection_agency: Optional[str] = None
     certificate_number: Optional[str] = None
@@ -866,6 +904,12 @@ class InspectionCertificateReviewUpdate(BaseModel):
 class InspectionCertificateReviewResponse(InspectionCertificateReviewBase):
     inspection_review_id: int
     inspection_review_code: str
+    originating_request_code: Optional[str] = None
+    originating_request_status: Optional[str] = None
+    originating_request_agency: Optional[str] = None
+    requested_inspection_date: Optional[date] = None
+    agency_mismatch: bool = False
+    is_certificate_expired: bool = False
     import_file_code: Optional[str] = None
     company_name: Optional[str] = None
     supplier_name: Optional[str] = None
@@ -1132,6 +1176,7 @@ class POReconciliationSessionBase(BaseModel):
     shipper_name: Optional[str] = None
     total_invoice_amount: float = 0.0
     currency: Optional[str] = None
+    amount_in_words: Optional[str] = None
     total_packages: float = 0.0
     total_net_weight_kg: float = 0.0
     total_gross_weight_kg: float = 0.0
@@ -1160,6 +1205,7 @@ class POReconciliationSessionUpdate(BaseModel):
     shipper_name: Optional[str] = None
     total_invoice_amount: Optional[float] = None
     currency: Optional[str] = None
+    amount_in_words: Optional[str] = None
     total_packages: Optional[float] = None
     total_net_weight_kg: Optional[float] = None
     total_gross_weight_kg: Optional[float] = None

@@ -82,6 +82,8 @@ def test_schema_upgrade_reads_version_json_next_to_exe(frozen_app):
 def test_production_sync_frozen_paths_use_the_live_db(frozen_app, monkeypatch):
     app_dir, _ = frozen_app
     live = app_dir / "sorour_logistics.db"
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr("database.database.DB_PATH", str(live))
     monkeypatch.setattr(sync_service, "DB_PATH", str(live))
     root, standalone, dev_db, prod_db, backups = sync_service._resolve_paths()
     assert root == app_dir.resolve()
@@ -92,6 +94,7 @@ def test_production_sync_frozen_paths_use_the_live_db(frozen_app, monkeypatch):
 def test_production_sync_dev_paths_honour_database_path(monkeypatch, tmp_path):
     monkeypatch.delattr(sys, "frozen", raising=False)
     live = tmp_path / "custom" / "my.db"
+    monkeypatch.setenv("DATABASE_PATH", str(live))
     monkeypatch.setattr(sync_service, "DB_PATH", str(live))
     _, _, dev_db, _, backups = sync_service._resolve_paths()
     assert dev_db == live.resolve()
@@ -178,7 +181,7 @@ def test_frozen_settings_keeps_existing_env_values(tmp_path):
 
 
 def test_frozen_seed_password_is_the_default_despite_a_2_1_env_line(tmp_path):
-    """An old 2.1.x .env keeps its random ADMIN_INITIAL_PASSWORD: the frozen build still seeds Admin@123,
+    """An old 2.1.x .env keeps its random ADMIN_INITIAL_PASSWORD: the frozen build still seeds [REDACTED],
     while the cleanup keeps reading the .env value."""
     app_dir, meipass = tmp_path / "app", tmp_path / "_MEI996"
     app_dir.mkdir()
@@ -190,7 +193,7 @@ def test_frozen_seed_password_is_the_default_despite_a_2_1_env_line(tmp_path):
         " 'env': settings.env_admin_initial_password(settings.ENV_PATH)}))\n"
     )
     result = _frozen_subprocess(app_dir, meipass, body)
-    assert result == {"seed": "Admin@123", "default": "Admin@123", "env": "Rnd-2.1.x-7"}
+    assert result == {"seed": "[REDACTED]", "default": "[REDACTED]", "env": "Rnd-2.1.x-7"}
 
 
 def test_frozen_build_ignores_dev_auth_bypass_in_env(tmp_path):

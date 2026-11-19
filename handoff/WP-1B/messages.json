@@ -1,0 +1,8 @@
+{
+  "ORIG_BL_SET_INCOMPLETE": {
+    "key": "ORIG_BL_SET_INCOMPLETE",
+    "ar": "طاقم بوليصة الشحن الأصلية غير مكتمل: تم استلام {received} من أصل {issued} أصول قبل إذن التسليم.",
+    "en": "Original Bill of Lading set is incomplete: {received} of {issued} originals received before delivery order.",
+    "severity": "WARNING"
+  }
+}

@@ -26,6 +26,7 @@ from modules.import_files.schemas import (
     CloneImportFileRequest,
     CreatePartialBatchRequest,
     SearchInsightsResponse,
+    PaymentPathwayStatusResponse,
 )
 import modules.import_files.service as service
 from modules.auth.permissions import require_permission
@@ -309,6 +310,46 @@ def get_freight_rfq_data(
             detail=f"ملف الاستيراد '{import_file_id}' غير موجود.",
         )
     return service.generate_freight_rfq_service(db, item.import_file_id, recipient_name=recipient_name)
+
+
+@router.get(
+    "/{import_file_id}/payment-pathway",
+    response_model=PaymentPathwayStatusResponse,
+    summary="Payment pathway milestones: completed / pending banking milestones and lifecycle gates",
+)
+def get_payment_pathway_status(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("import_files.view")),
+):
+    return service.get_payment_pathway_status_service(db, import_file_id)
+
+
+@router.get(
+    "/audit-po-consistency",
+    summary="Read-only audit for multi-PO exporter/importer consistency violations",
+)
+def audit_po_consistency(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("import_files.view")),
+):
+    return service.audit_import_files_po_consistency(db)
+
+
+@router.get(
+    "/eligible-purchase-orders",
+    summary="List eligible purchase orders for linking to an import file",
+)
+def list_eligible_purchase_orders(
+    company_id: Optional[int] = None,
+    supplier_id: Optional[int] = None,
+    current_file_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("import_files.view")),
+):
+    return service.get_eligible_purchase_orders_service(
+        db, company_id=company_id, supplier_id=supplier_id, current_file_id=current_file_id
+    )
 
 
 @router.get(

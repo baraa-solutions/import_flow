@@ -9,6 +9,7 @@ import 'stages/bank_form4_readiness_badge.dart';
 import 'stages/bank_form4_stage1_card.dart';
 import 'stages/bank_form4_stage2_card.dart';
 import 'stages/bank_form4_stage3_card.dart';
+import 'stages/bank_form4_timeline_card.dart';
 
 /// Pre-Form 4 Readiness Pipeline (BP-015) & Bank SWIFT Linkage Card.
 class BankForm4SwiftCard extends StatelessWidget {
@@ -199,6 +200,12 @@ class BankForm4SwiftCard extends StatelessWidget {
                   ),
                 ),
               ],
+              // WP-2D: Read-only Sequence Timeline Card
+              BankForm4TimelineCard(
+                doc: doc,
+                isDark: isDark,
+                isMobile: isMobile,
+              ),
               const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

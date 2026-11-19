@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../inspection_requests/screens/inspection_requests_screen.dart';
+import '../../../inspection_requests/widgets/inspection_request_form_dialog.dart';
 
 /// 🔍 Pillar 3 Widget: Pre-Shipment Inspection (PSI)
 ///
 /// Handles pre-shipment inspection mandates, accredited inspection companies
 /// (SGS, Bureau Veritas, TÜV, Intertek, QIMA, ILAC ISO 17025), and certificate logs.
 class Pillar3InspectionWidget extends StatelessWidget {
+  final int? importFileId;
   final bool inspectionRequired;
   final String? inspectionBody;
   final String inspectionStatus;
@@ -19,6 +22,7 @@ class Pillar3InspectionWidget extends StatelessWidget {
 
   const Pillar3InspectionWidget({
     super.key,
+    this.importFileId,
     required this.inspectionRequired,
     required this.inspectionBody,
     required this.inspectionStatus,
@@ -139,6 +143,32 @@ class Pillar3InspectionWidget extends StatelessWidget {
               ),
             ],
           ),
+          if (importFileId != null) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                AppButton(
+                  label: 'إصدار طلب فحص معتمد (Step 7)',
+                  icon: Icons.assignment_turned_in,
+                  variant: AppButtonVariant.primary,
+                  onPressed: () => InspectionRequestFormDialog.show(context, importFileId: importFileId!),
+                ),
+                const SizedBox(width: 8),
+                AppButton(
+                  label: 'سجل طلبات الفحص والمطابقة',
+                  icon: Icons.history,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => InspectionRequestsScreen(initialImportFileId: importFileId),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

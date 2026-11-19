@@ -1,0 +1,8 @@
+{
+  "PO_LINE_DESC_AR_OPTIONAL": {
+    "key": "PO_LINE_DESC_AR_OPTIONAL",
+    "ar": "الوصف بالعربية اختياري لبنود أمر التوريد",
+    "en": "Arabic description is optional for purchase order line items",
+    "severity": "INFO"
+  }
+}

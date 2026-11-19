@@ -604,6 +604,80 @@
       "note"
     ]
   },
+  "COO_BL_MARKS_MISMATCH": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_CERTIFICATION_BEFORE_DECLARATION": {
+    "params": [
+      "cert_date",
+      "decl_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_CERTIFICATION_BEFORE_INVOICE": {
+    "params": [
+      "cert_date",
+      "inv_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_DECLARATION_BEFORE_INVOICE": {
+    "params": [
+      "decl_date",
+      "inv_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_ISSUED_RETROSPECTIVELY": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_REQUEST_AUTO_CLOSED": {
+    "params": [
+      "cert_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_REQUEST_OVERDUE": {
+    "params": [],
+    "parts": [
+      "title"
+    ]
+  },
+  "COO_REQUEST_SENT": {
+    "params": [
+      "sent_date",
+      "sent_method"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_REQUEST_TASK_TITLE": {
+    "params": [],
+    "parts": [
+      "title"
+    ]
+  },
+  "COO_REQUEST_TASK_UNKNOWN_FLAG": {
+    "params": [],
+    "parts": [
+      "title"
+    ]
+  },
   "CT_AGREEMENT_DATA_INVALID": {
     "params": [
       "reason"
@@ -1155,6 +1229,29 @@
       "draft_qty",
       "system_qty"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_DRAFT_ON_BOARD_DATE_MATCH": {
+    "params": [
+      "on_board_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_DRAFT_ON_BOARD_DATE_MISMATCH": {
+    "params": [
+      "booking_date",
+      "draft_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_DRAFT_ON_BOARD_DATE_MISSING": {
+    "params": [],
     "parts": [
       "note"
     ]
@@ -2341,6 +2438,61 @@
       "note"
     ]
   },
+  "FOB_CUSTOMS_DATE_PENDING": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_CUSTOMS_RATE_MISSING": {
+    "params": [
+      "currency",
+      "on_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_DOUBLE_COUNT_DETECTED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_DUPLICATE_INVOICE_IGNORED": {
+    "params": [
+      "invoice_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_MTM_RATE_MISSING": {
+    "params": [
+      "currency",
+      "on_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_NET_VALUE_INVALID": {
+    "params": [
+      "invoice_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_BEFORE_FINAL_DOCS": {
+    "params": [
+      "docs_approval_date",
+      "form4_issue_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "FS_INVOICES_SETTLED": {
     "params": [
       "import_file_code",
@@ -2537,6 +2689,12 @@
     "params": [
       "status"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "INV_AMOUNT_WORDS_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
     ]
@@ -3276,6 +3434,16 @@
       "action"
     ]
   },
+  "NA_PAYMENT_MILESTONE_PENDING": {
+    "params": [
+      "gate",
+      "missing_milestones",
+      "payment_term_enum_payment_term"
+    ],
+    "parts": [
+      "action"
+    ]
+  },
   "NA_PAY_DUTIES_RELEASE_CARGO": {
     "params": [],
     "parts": [
@@ -3809,6 +3977,21 @@
       "note"
     ]
   },
+  "ORIGINALS_ISSUED_FIELD": {
+    "params": [],
+    "parts": [
+      "title"
+    ]
+  },
+  "ORIG_BL_SET_INCOMPLETE": {
+    "params": [
+      "issued",
+      "received"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "OVER_SHIPPED": {
     "params": [
       "item_code",
@@ -3820,10 +4003,65 @@
       "note"
     ]
   },
+  "PAYMENT_INSTRUMENT_ALREADY_OPEN": {
+    "params": [
+      "import_file_code",
+      "instrument_number"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PAYMENT_MILESTONE_GATE_BLOCKED": {
+    "params": [
+      "gate",
+      "import_file_code",
+      "payment_term"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PAYMENT_MILESTONE_GATE_HOLD": {
+    "params": [
+      "gate",
+      "import_file_code",
+      "missing_milestones",
+      "payment_term_enum_payment_term"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "PAYMENT_PATHWAY_CONFLICT": {
+    "params": [
+      "import_file_code",
+      "requested_type"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PAYMENT_PATHWAY_LOCKED": {
+    "params": [
+      "import_file_code",
+      "payment_term"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "PAYMENT_STATUS_UNKNOWN": {
     "params": [
       "invoice_no"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PL_VARIANT_SUM_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
     ]
@@ -3850,6 +4088,12 @@
     ],
     "parts": [
       "note"
+    ]
+  },
+  "PO_LINE_DESC_AR_OPTIONAL": {
+    "params": [],
+    "parts": [
+      "title"
     ]
   },
   "PO_NOT_EDITABLE": {
@@ -4335,6 +4579,49 @@
       "note"
     ]
   },
+  "SUPPLIER_CREDIT_LIMIT_EXCEEDED": {
+    "params": [
+      "currency",
+      "limit_amount",
+      "requested_amount",
+      "utilization_amount"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_CREDIT_LIMIT_INVALID": {
+    "params": [
+      "field"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_CREDIT_OVERRIDE_FORBIDDEN": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_LEDGER_EGP_PAYMENT_NOT_CONVERTED": {
+    "params": [
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_LEDGER_FILE_NOT_VALUED": {
+    "params": [
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "SUPPLIER_NOT_FOUND": {
     "params": [],
     "parts": [
@@ -4647,6 +4934,14 @@
   "XCHK_CONSIGNEE_MISMATCH": {
     "params": [
       "similarity_pct"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "XCHK_EXW_FREIGHT_BLANK": {
+    "params": [
+      "incoterm"
     ],
     "parts": [
       "note"
