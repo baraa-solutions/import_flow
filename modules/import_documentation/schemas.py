@@ -629,6 +629,7 @@ class DraftBLReviewBase(BaseModel):
     measurement_cbm: Optional[float] = 0.0
     net_weight_kg: Optional[float] = 0.0
     packages_count: Optional[int] = 0
+    originals_issued: Optional[int] = None
     container_summary: Optional[str] = None
     draft_source: str = "SMART_TEXT"
     version_number: int = 1
@@ -675,6 +676,7 @@ class DraftBLReviewUpdate(BaseModel):
     mbl_no: Optional[str] = None
     freight_terms: Optional[str] = None
     place_of_delivery: Optional[str] = None
+    originals_issued: Optional[int] = None
     draft_source: Optional[str] = None
     stage: Optional[str] = None
     draft_input_data: Optional[Dict[str, Any]] = None

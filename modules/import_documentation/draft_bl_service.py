@@ -749,6 +749,13 @@ def _sync_model_extra_fields(saved: DraftBLReviewSession, source: Any) -> None:
     if fd_val is not None:
         saved.final_destination = str(fd_val).strip()
 
+    orig_val = getattr(source, "originals_issued", None) or draft_dict.get("originals_issued")
+    if orig_val is not None:
+        try:
+            saved.originals_issued = int(orig_val)
+        except (ValueError, TypeError):
+            pass
+
 
 def _checklist_has_blocking(checklist: List[Any]) -> bool:
     return any(
@@ -1179,6 +1186,11 @@ def create_new_draft_version_service(
         measurement_cbm=parent.measurement_cbm,
         net_weight_kg=parent.net_weight_kg,
         packages_count=parent.packages_count,
+        originals_issued=(
+            (request.draft_fields or {}).get("originals_issued")
+            if request.draft_fields and "originals_issued" in request.draft_fields
+            else parent.originals_issued
+        ),
         container_summary=parent.container_summary,
         draft_source=request.draft_source,
         version_number=new_version_num,

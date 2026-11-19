@@ -388,6 +388,83 @@ def _extract_gross_weight(text: str, spatial_boxes: Optional[dict] = None) -> fl
     return 0.0
 
 
+_ORIGINALS_WORD_MAP = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "واحد": 1, "اثنان": 2, "اثنين": 2, "ثلاثة": 3, "ثلاث": 3,
+    "اربعة": 4, "أربعة": 4, "خمسة": 5, "ستة": 6,
+    "١": 1, "٢": 2, "٣": 3, "٤": 4, "٥": 5, "٦": 6,
+}
+
+
+def extract_number_of_originals(raw_text: str) -> Optional[int]:
+    """
+    Extracts the number of original Bills of Lading issued from raw text (WP-1A).
+    Handles:
+      - 'Number of original B/Ls: THREE' -> 3
+      - 'Number of original B/L: 3' -> 3
+      - 'No. of original Bs/L: 3/3' -> 3
+      - 'Number of original Bills of Lading: THREE (3)' -> 3
+      - 'عدد بوالص الشحن الأصلية: ثلاثة' -> 3
+      - '3 original B/Ls' -> 3
+    Returns None if missing, zero, or unparseable.
+    """
+    if not raw_text or not raw_text.strip():
+        return None
+
+    # 1. Label-based regex patterns
+    label_pat = re.compile(
+        r'(?:'
+        r'number\s+of\s+original\s*(?:b/?l(?:s)?|bills?\s+of\s+lading|bs/?l)?|'
+        r'no\.?\s*of\s*original\s*(?:b/?l(?:s)?|bills?\s+of\s+lading|bs/?l)?|'
+        r'total\s+number\s+of\s+original\s*(?:b/?l(?:s)?|bills?\s+of\s+lading|bs/?l)?|'
+        r'original\s*b/?l(?:s)?\s*(?:issued)?|'
+        r'originals\s+issued|'
+        r'عدد\s+(?:بوالص\s+الشحن\s+الأصلية|البوالص\s+الأصلية|الأصول|النسخ\s+الأصلية)'
+        r')[:\s]+([^\n\r,;]+)',
+        re.IGNORECASE,
+    )
+    m = label_pat.search(raw_text)
+    if m:
+        raw_val = m.group(1).strip()
+        # Pattern like: THREE (3) or 3 (THREE)
+        m_paren = re.search(r'\b([A-Za-z]+)\s*\(\s*(\d+)\s*\)|\b(\d+)\s*\(\s*([A-Za-z]+)\s*\)', raw_val)
+        if m_paren:
+            d = int(m_paren.group(2) or m_paren.group(3))
+            if 1 <= d <= 10:
+                return d
+        # Pattern like: 3/3 or 3 / 3
+        m_frac = re.search(r'\b(\d+)\s*/\s*(\d+)\b', raw_val)
+        if m_frac:
+            d = int(m_frac.group(1))
+            if 1 <= d <= 10:
+                return d
+        # First word or token
+        first_token = raw_val.split()[0].lower().strip('.')
+        if first_token in _ORIGINALS_WORD_MAP:
+            return _ORIGINALS_WORD_MAP[first_token]
+        if first_token.isdigit():
+            d = int(first_token)
+            if 1 <= d <= 10:
+                return d
+
+    # 2. Contextual pattern: e.g., '3 original B/Ls' or 'THREE original Bills of Lading'
+    m_ctx = re.search(
+        r'\b(ONE|TWO|THREE|FOUR|FIVE|SIX|[1-6])\s+original\s+(?:b/?l(?:s)?|bills?\s+of\s+lading)',
+        raw_text,
+        re.IGNORECASE,
+    )
+    if m_ctx:
+        val = m_ctx.group(1).lower()
+        if val in _ORIGINALS_WORD_MAP:
+            return _ORIGINALS_WORD_MAP[val]
+        if val.isdigit():
+            d = int(val)
+            if 1 <= d <= 10:
+                return d
+
+    return None
+
+
 def _heuristic_multi_carrier_extractor(raw_text: str, spatial_boxes: Optional[dict] = None) -> dict:
     """
     Advanced multi-carrier heuristic parser supporting MSC, CMA CGM, Maersk,
@@ -661,6 +738,11 @@ def _heuristic_multi_carrier_extractor(raw_text: str, spatial_boxes: Optional[di
     elif re.search(r'\b(?:FCL|FCL/FCL|CY/CY|FULL\s+CONTAINER)\b', raw_text, re.IGNORECASE) or "40HC" in raw_text or "20DC" in raw_text:
         parsed["shipment_type"] = "FCL"
 
+    # 11.C Number of Original B/Ls Issued (WP-1A)
+    orig_count = extract_number_of_originals(raw_text)
+    if orig_count is not None:
+        parsed["originals_issued"] = orig_count
+
     # 12. Containers & Seals
     c_matches = re.findall(r'\b([A-Z]{3}[UJZ]\d{7}|[A-Z]{4}\d{7})\b', raw_text)
     filtered_c_matches = []
@@ -777,6 +859,7 @@ __all__ = [
     "_extract_consignee_entity",
     "_extract_notify_party_entity",
     "_extract_gross_weight",
+    "extract_number_of_originals",
     "_heuristic_multi_carrier_extractor",
     "extract_draft_bl_with_ai",
     "validate_extraction_safety_and_confidence",

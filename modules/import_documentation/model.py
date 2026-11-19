@@ -352,6 +352,7 @@ class DraftBLReviewSession(Base):
     measurement_cbm: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
     net_weight_kg: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
     packages_count: Mapped[int] = mapped_column(Integer, default=0, nullable=True)
+    originals_issued: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=None)
     container_summary: Mapped[str] = mapped_column(String(500), nullable=True)
 
     # Draft source: 'MANUAL_ENTRY', 'SMART_TEXT', 'EXCEL_UPLOAD', 'PDF_EXTRACT'
@@ -454,9 +455,9 @@ class CertificateOfOriginReviewSession(Base):
     invoice_date: Mapped[date] = mapped_column(Date, nullable=True)
 
     # Box 11 & Box 12 Declaration / Certification (WP-2C-1)
-    exporter_declaration_place: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    exporter_declaration_place: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
     exporter_declaration_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    certifying_authority_place: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    certifying_authority_place: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
     certification_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
 
     # Cargo specifications (WP-2C-1)
