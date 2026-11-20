@@ -95,11 +95,14 @@ class CargoXValidators:
     def validate_acid_importer_tax_match(
         acid_number: str | None,
         importer_tax_id: str | None,
+        enforce_blocking: bool = False,
     ) -> dict | None:
         """
         Validates 19-digit ACID against importer 9-digit tax ID.
         Delegates to modules.common.acid_rules.
         """
         from modules.common.acid_rules import validate_acid_importer_tax_match
-        return validate_acid_importer_tax_match(acid_number, importer_tax_id)
+        return validate_acid_importer_tax_match(
+            acid_number, importer_tax_id, enforce_blocking=enforce_blocking
+        )
 

@@ -1,0 +1,8 @@
+{
+  "ACID_TAX_ID_MISMATCH": {
+    "key": "ACID_TAX_ID_MISMATCH",
+    "ar": "أول 9 أرقام من رقم القيد الجمركي (ACID) لا تتطابق مع البطاقة الضريبية للشركة المستوردة.",
+    "en": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID.",
+    "severity": "WARNING"
+  }
+}

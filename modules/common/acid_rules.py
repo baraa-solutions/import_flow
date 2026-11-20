@@ -55,7 +55,8 @@ def get_acid_tax_mismatch_severity() -> str:
 
 def validate_acid_importer_tax_match(
     acid: Optional[str],
-    company_tax_id: Optional[str],
+    company_tax_id: Optional[str] = None,
+    enforce_blocking: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """
     Validates that the first 9 digits of a 19-digit Egyptian ACID match
@@ -64,13 +65,15 @@ def validate_acid_importer_tax_match(
     Args:
         acid: The 19-digit ACID number string (or None/empty).
         company_tax_id: The importer's 9-digit Egyptian tax number (or None/empty).
+        enforce_blocking: If True, raises finding severity to 'BLOCKING'.
+                          Defaults to False ('WARNING' or env var).
 
     Returns:
         Dict describing finding 'ACID_TAX_ID_MISMATCH' if mismatch is detected.
         Returns None if:
         - Either acid or company_tax_id is missing/empty.
         - The acid does not contain exactly 19 digits (non-19-digit ignored).
-        - The clean first 9 digits of the acid match the clean 9 digits of the tax ID.
+        - The clean first 9 digits of the acid match clean_tax_id[:9].
     """
     if not acid or not company_tax_id:
         return None
@@ -87,12 +90,16 @@ def validate_acid_importer_tax_match(
         return None
 
     acid_prefix = clean_acid[:9]
+    tax_prefix = clean_tax_id[:9]
 
     # Matching prefix passes with no finding
-    if acid_prefix == clean_tax_id:
+    if acid_prefix == tax_prefix:
         return None
 
-    severity = get_acid_tax_mismatch_severity()
+    if enforce_blocking:
+        severity = "BLOCKING"
+    else:
+        severity = get_acid_tax_mismatch_severity()
 
     return {
         "code": "ACID_TAX_ID_MISMATCH",
