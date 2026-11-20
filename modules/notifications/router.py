@@ -83,7 +83,7 @@ async def create_notification(
     db: Session = Depends(get_db),
 ):
     service = NotificationService(db)
-    created = service.create_notification(payload)
+    created = await run_in_threadpool(service.create_notification, payload)
     
     # Broadcast to all connected clients via WebSocket
     await websocket_manager.broadcast({
