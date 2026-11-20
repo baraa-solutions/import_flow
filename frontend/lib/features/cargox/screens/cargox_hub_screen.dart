@@ -247,6 +247,27 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
         ),
         body: Column(
           children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: Colors.amber.shade50,
+              child: Row(
+                children: [
+                  Icon(Icons.science_outlined, size: 16, color: Colors.amber.shade900),
+                  const SizedBox(width: 8),
+                  Text(
+                    Localizations.localeOf(context).languageCode == 'ar'
+                        ? 'وضع المحاكاة مفعل (SIMULATION MODE) — جميع المعاملات والتوقيعات الإلكترونية تجريبية وليست حقيقية'
+                        : 'SIMULATION MODE ACTIVE — All transactions and PKI signatures are simulated.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.amber.shade900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const IntegrationPendingBanner(
               messageAr: 'التكامل المباشر غير مفعّل — أدخل البيانات يدوياً',
               messageEn: 'Direct CargoX integration is not enabled — enter data manually.',

@@ -238,13 +238,13 @@ def sync_rates_from_cbe(
     summary="Import official CBE Sell exchange rates from an exported CBE Excel/HTML/CSV file",
     dependencies=[Depends(require_permission("master_data.edit"))],
 )
-async def import_rates_from_cbe_excel(
+def import_rates_from_cbe_excel(
     file: UploadFile = File(...),
     create_missing: bool = Query(False, description="Create active currency master rows if missing"),
     db: Session = Depends(get_db),
 ):
     max_bytes = 10 * 1024 * 1024
-    file_bytes = await file.read(max_bytes + 1)
+    file_bytes = file.file.read(max_bytes + 1)
     if len(file_bytes) > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,

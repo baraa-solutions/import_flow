@@ -97,6 +97,8 @@ class CargoXEnvelopeResponse(BaseModel):
     updated_at: datetime
     updated_by: str
     documents: List[CargoXDocumentResponse] = []
+    mock: bool = True
+    is_simulated: bool = True
 
 
 class CargoXSealAndTransferRequest(BaseModel):
@@ -116,6 +118,8 @@ class CargoXSealAndTransferResponse(BaseModel):
     transferred_at: datetime
     customs_confirmation_receipt: str
     message: str
+    mock: bool = True
+    is_simulated: bool = True
 
 
 class ACIDDocumentVerificationItem(BaseModel):
@@ -136,6 +140,8 @@ class CargoXAcidVerificationReport(BaseModel):
     total_documents: int
     verification_status: str
     items: List[ACIDDocumentVerificationItem] = []
+    mock: bool = True
+    is_simulated: bool = True
 
 
 class DigitalManifestPayload(BaseModel):

@@ -90,3 +90,16 @@ class CargoXValidators:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"لا يمكن إغلاق المظروف للجمارك: المستندات الإلزامية التالية مفقودة: {', '.join(missing)}.",
             )
+
+    @staticmethod
+    def validate_acid_importer_tax_match(
+        acid_number: str | None,
+        importer_tax_id: str | None,
+    ) -> dict | None:
+        """
+        Validates 19-digit ACID against importer 9-digit tax ID.
+        Delegates to modules.common.acid_rules.
+        """
+        from modules.common.acid_rules import validate_acid_importer_tax_match
+        return validate_acid_importer_tax_match(acid_number, importer_tax_id)
+

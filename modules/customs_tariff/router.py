@@ -408,11 +408,11 @@ def create_preferential_agreement(
 
 
 @customs_tariff_router.post("/upload-excel", dependencies=[can_edit])
-async def upload_customs_tariffs(file: UploadFile = File(...), db: Session = Depends(get_db)):
+def upload_customs_tariffs(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """
     Upload Excel/CSV file containing Nafeza/Egyptian Customs Tariffs (HS Codes) for bulk creation or update.
     """
-    contents = await file.read()
+    contents = file.file.read()
     res = bulk_import_tariffs_service(db, contents, file.filename or "uploaded.csv")
     memory_cache.clear_prefix("customs_tariff:")
     return res

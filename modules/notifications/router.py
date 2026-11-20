@@ -135,7 +135,7 @@ async def trigger_expiry_check(
         _LAST_EXPIRY_CHECK_TIMESTAMP = now
 
     service = NotificationService(db)
-    new_notifs = service.trigger_expiry_check()
+    new_notifs = await run_in_threadpool(service.trigger_expiry_check)
     for notif in new_notifs:
         await websocket_manager.broadcast({
             "event": "EXPIRY_ALERT",

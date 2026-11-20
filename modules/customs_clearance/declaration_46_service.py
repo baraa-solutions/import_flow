@@ -284,7 +284,8 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
             )
             .first()
         )
-    except Exception:
+    except Exception as exc:
+        logger.warning("ShipmentBooking lookup failed for import_file_id=%s: %s", import_file_id, exc)
         booking = None
 
     if booking:
@@ -299,7 +300,8 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
                 from modules.currencies.service import CurrencyService
                 curr_svc = CurrencyService(db)
                 rate_used = curr_svc._get_rate_to_egp("USD", rate_type="CUSTOMS")
-            except Exception:
+            except Exception as exc:
+                logger.warning("Customs currency rate lookup failed for import_file_id=%s: %s", import_file_id, exc)
                 rate_used = None
 
         freight_egp = round(freight_usd * float(rate_used), 2) if rate_used and freight_usd > 0 else None
@@ -353,8 +355,8 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
                 "source": "ShippingScenarioItem",
                 "notes": item.notes,
             }
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("ShippingScenario lookup failed for import_file_id=%s: %s", import_file_id, exc)
 
     return {
         "has_booking": False,
