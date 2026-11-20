@@ -752,7 +752,7 @@ def record_delivery_order_payment_service(
             if bl_finding:
                 logger.warning("Delivery order recorded with incomplete B/L set: %s", bl_finding["message_en"])
     except Exception as exc:
-        logger.debug("Failed checking original B/L completeness: %s", exc)
+        logger.warning("Failed checking original B/L completeness for import_file_id=%s: %s", payload.import_file_id, exc)
 
     def write():
         imp_file = _require_import_file(db, payload.import_file_id)
@@ -860,7 +860,11 @@ def record_tariff_coding_service(
                     bdoc.tax_coding_sheet_file_url = payload.tax_coding_sheet_url
                 _touch(bdoc, user)
         except Exception as e:
-            logger.warning("Optional sync with BankingDocumentSession skipped: %s", e)
+            logger.warning(
+                "Optional sync with BankingDocumentSession skipped for import_file_id=%s: %s",
+                payload.import_file_id,
+                e,
+            )
 
         return record, _file_label(imp_file)
 
@@ -913,7 +917,11 @@ def record_bank_link_accepted_service(
                     bdoc.nafeza_linked_bank_id = payload.linked_bank_id
                 _touch(bdoc, user)
         except Exception as e:
-            logger.warning("Optional sync with BankingDocumentSession skipped: %s", e)
+            logger.warning(
+                "Optional sync with BankingDocumentSession skipped for import_file_id=%s: %s",
+                payload.import_file_id,
+                e,
+            )
 
         return record, _file_label(imp_file)
 
@@ -1593,6 +1601,7 @@ def record_lab_result_and_lift_quarantine_service(
                 from modules.warehouse_receiving.service import release_quarantine_lock_for_file
                 release_quarantine_lock_for_file(db, record.import_file_id, user=user)
             except Exception as exc:
+                db.rollback()
                 logger.exception("Failed to lift warehouse quarantine lock for import_file_id=%s: %s", record.import_file_id, exc)
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

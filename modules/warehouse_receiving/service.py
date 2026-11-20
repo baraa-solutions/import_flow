@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException, Response
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from modules.common.pagination import PageParams
@@ -523,24 +523,39 @@ def release_quarantine_lock_for_file(
     db: Session, import_file_id: int, user: str = "System"
 ) -> List[WarehouseReceivingRecord]:
     """Release quarantine and dispatch lock on all active GRNs of the file when customs lifts the lock."""
-    grns = db.query(WarehouseReceivingRecord).filter(
-        WarehouseReceivingRecord.import_file_id == import_file_id,
-        WarehouseReceivingRecord.is_active == True,
-        WarehouseReceivingRecord.quarantine_lock_active == True,
-    ).all()
-    released = []
-    for record in grns:
-        record.quarantine_lock_active = False
-        record.dispatch_blocked = False
-        if record.status == "Under Bond Quarantine":
-            record.status = "Goods Received"
-        note = record.discrepancy_notes or ""
-        if "Quarantine lock lifted after lab approval" not in note:
-            record.discrepancy_notes = (note + " | Quarantine lock lifted after lab approval").lstrip(" | ")
-        record.updated_by = user
-        record.updated_at = datetime.now(timezone.utc)
-        released.append(record)
-    return released
+    try:
+        grns = db.query(WarehouseReceivingRecord).filter(
+            WarehouseReceivingRecord.import_file_id == import_file_id,
+            WarehouseReceivingRecord.is_active == True,
+            WarehouseReceivingRecord.quarantine_lock_active == True,
+        ).all()
+        released = []
+        for record in grns:
+            record.quarantine_lock_active = False
+            record.dispatch_blocked = False
+            if record.status == "Under Bond Quarantine":
+                record.status = "Goods Received"
+            note = record.discrepancy_notes or ""
+            if "Quarantine lock lifted after lab approval" not in note:
+                record.discrepancy_notes = (note + " | Quarantine lock lifted after lab approval").lstrip(" | ")
+            record.updated_by = user
+            record.updated_at = datetime.now(timezone.utc)
+            released.append(record)
+        return released
+    except SQLAlchemyError as exc:
+        logger.exception(
+            "Database error releasing quarantine lock for import_file_id=%s: %s",
+            import_file_id,
+            exc,
+        )
+        raise
+    except Exception as exc:
+        logger.exception(
+            "Unexpected error releasing quarantine lock for import_file_id=%s: %s",
+            import_file_id,
+            exc,
+        )
+        raise
 
 
 def refresh_quarantine_lock(
@@ -549,14 +564,33 @@ def refresh_quarantine_lock(
     """If a GRN is still marked quarantine_lock_active but its customs clearance lifted the lock, sync & commit."""
     if record.quarantine_lock_active:
         from modules.customs_clearance.model import CustomsClearanceRecord
-        clearance = db.query(CustomsClearanceRecord).filter(
-            CustomsClearanceRecord.import_file_id == record.import_file_id,
-            CustomsClearanceRecord.is_active == True,
-        ).order_by(CustomsClearanceRecord.customs_clearance_id.desc()).first()
-        if clearance is not None and clearance.quarantine_lock is False:
-            release_quarantine_lock_for_file(db, record.import_file_id, user=user)
-            db.commit()
-            db.refresh(record)
+        try:
+            clearance = db.query(CustomsClearanceRecord).filter(
+                CustomsClearanceRecord.import_file_id == record.import_file_id,
+                CustomsClearanceRecord.is_active == True,
+            ).order_by(CustomsClearanceRecord.customs_clearance_id.desc()).first()
+            if clearance is not None and clearance.quarantine_lock is False:
+                release_quarantine_lock_for_file(db, record.import_file_id, user=user)
+                db.commit()
+                db.refresh(record)
+        except SQLAlchemyError as exc:
+            db.rollback()
+            logger.exception(
+                "Database error refreshing quarantine lock for receiving_id=%s, import_file_id=%s: %s",
+                getattr(record, "receiving_id", None),
+                getattr(record, "import_file_id", None),
+                exc,
+            )
+            raise
+        except Exception as exc:
+            db.rollback()
+            logger.exception(
+                "Unexpected error refreshing quarantine lock for receiving_id=%s, import_file_id=%s: %s",
+                getattr(record, "receiving_id", None),
+                getattr(record, "import_file_id", None),
+                exc,
+            )
+            raise
     return record
 
 
