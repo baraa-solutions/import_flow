@@ -20,7 +20,6 @@ from modules.smart_email_listener.crypto import (
     encrypt_email_password,
     decrypt_email_password,
     reencrypt_legacy_credentials_one_off,
-    LEGACY_FALLBACK_SECRET,
     ENC_PREFIX,
 )
 
@@ -142,3 +141,44 @@ def test_scanner_catches_leaked_secret_negative_test(tmp_path):
     violations_key = _scan_files_for_pattern([dummy_file], key_pattern)
     assert len(violations_key) == 1
     assert "-----BEGIN RSA PRIVATE KEY-----" in violations_key[0][2]  # guardrails: allow-secret
+
+
+def test_removed_legacy_key_does_not_exist_in_active_code():
+    """
+    Contract test: Verifies that the removed hardcoded secret key string
+    does NOT exist in any active module, database, or utility file.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    # Build target pattern without writing literal secret in code
+    part1 = "ImportFlow_ERP_Secret_Key"
+    part2 = "2026_Secure_RBAC"
+    target_key = f"{part1}_{part2}"
+
+    violating_files = []
+    # Scan modules, database, utils, scripts
+    for folder in ["modules", "database", "utils", "scripts"]:
+        for py_path in (repo_root / folder).glob("**/*.py"):
+            text = py_path.read_text(encoding="utf-8", errors="ignore")
+            if target_key in text:
+                violating_files.append(str(py_path))
+
+    assert not violating_files, (
+        f"CRITICAL: Removed legacy fallback key was found in active codebase: {violating_files}. "
+        f"The key must never return to source code."
+    )
+
+
+def test_smart_email_crypto_has_no_hardcoded_secrets():
+    """
+    Contract test: Verifies that smart_email_listener/crypto.py does NOT
+    contain generic hardcoded secret assignments (e.g. SECRET = '...', KEY = '...').
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    crypto_file = repo_root / "modules" / "smart_email_listener" / "crypto.py"
+    text = crypto_file.read_text(encoding="utf-8")
+
+    # Match assignments like FOO_SECRET = "...", BAR_KEY = "..." (except ENC_PREFIX)
+    secret_assign = re.compile(r'^[A-Z0-9_]*(?:SECRET|KEY|PASSWORD|TOKEN)\s*=\s*["\'][^"\']+["\']', re.MULTILINE)
+    matches = [m.group(0) for m in secret_assign.finditer(text) if "ENC_PREFIX" not in m.group(0)]
+
+    assert not matches, f"Hardcoded secret pattern found in crypto.py: {matches}"

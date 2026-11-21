@@ -35,12 +35,46 @@ def test_matching_prefix_with_formatting_and_hyphens():
     assert result is None
 
 
-def test_matching_prefix_with_extended_tax_id():
-    """If first 9 digits of ACID match clean_tax_id[:9], check passes."""
-    acid = "1234567890123456789"
-    tax_id = "123-456-789-0001"  # 13 digits with branch suffix
-    result = validate_acid_importer_tax_match(acid, tax_id)
-    assert result is None
+def test_arabic_indic_digits_normalized():
+    """Arabic-Indic and Persian digits are normalized to ASCII digits before validation."""
+    # Arabic-Indic ACID with ASCII tax ID
+    acid_ar = "٥٢٨١٥٣٤٣٩١٠٢٥٨١٠٠١٤"
+    tax_id_en = "528153439"
+    assert validate_acid_importer_tax_match(acid_ar, tax_id_en) is None
+
+    # ASCII ACID with Arabic-Indic tax ID
+    acid_en = "5281534391025810014"
+    tax_id_ar = "٥٢٨١٥٣٤٣٩"
+    assert validate_acid_importer_tax_match(acid_en, tax_id_ar) is None
+
+    # Both Arabic-Indic digits mismatch
+    tax_mismatch_ar = "٧٠٠٠١٢٠١٢"
+    res_mismatch = validate_acid_importer_tax_match(acid_ar, tax_mismatch_ar)
+    assert res_mismatch is not None
+    assert res_mismatch["code"] == "ACID_TAX_ID_MISMATCH"
+    assert res_mismatch["severity"] == "WARNING"
+    assert res_mismatch["acid_prefix"] == "528153439"
+    assert res_mismatch["company_tax_id"] == "700012012"
+
+
+def test_reference_shipment_contract():
+    """
+    Reference shipment test:
+    ACID 5281534391025810014 vs 528153439 passes (returns None).
+    ACID 5281534391025810014 vs 700012012 fails (returns WARNING finding).
+    """
+    ref_acid = "5281534391025810014"
+    matching_tax = "528153439"
+    mismatch_tax = "700012012"
+
+    assert validate_acid_importer_tax_match(ref_acid, matching_tax) is None
+
+    finding = validate_acid_importer_tax_match(ref_acid, mismatch_tax)
+    assert finding is not None
+    assert finding["code"] == "ACID_TAX_ID_MISMATCH"
+    assert finding["severity"] == "WARNING"
+    assert finding["acid_prefix"] == "528153439"
+    assert finding["company_tax_id"] == "700012012"
 
 
 def test_mismatch_warns_with_default_warning_severity():

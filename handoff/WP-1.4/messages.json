@@ -1,0 +1,8 @@
+{
+  "ACID_TAX_ID_MISMATCH": {
+    "key": "ACID_TAX_ID_MISMATCH",
+    "ar": "أول 9 أرقام من رقم القيد الجمركي (ACID) تطابق عادة البطاقة الضريبية للمستورد. يرجى التحقق والتأكد من البيانات.",
+    "en": "The first 9 digits of the ACID normally equal the importer's Tax ID. Please verify the details.",
+    "severity": "WARNING"
+  }
+}

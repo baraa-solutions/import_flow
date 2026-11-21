@@ -15,6 +15,7 @@ from modules.common.secrets_config import get_secret_key, mask_secret, sanitize_
 from modules.smart_email_listener.crypto import (
     encrypt_email_password,
     decrypt_email_password,
+    rotate_email_password,
     reencrypt_legacy_credentials_one_off,
     _fernet_for,
     ENC_PREFIX,
@@ -109,3 +110,102 @@ def test_repo_secret_scan_unit_test():
             violations.append(str(py_file))
 
     assert not violations, f"Insecure SECRET_KEY fallback default found in: {violations}"
+
+
+def test_previous_key_decrypt_and_rotation(monkeypatch):
+    """
+    Key rotation test:
+    - Values encrypted with key1 can be decrypted when key1 is in PREVIOUS_SECRET_KEYS.
+    - Encrypting with new SECRET_KEY (key2) uses key2.
+    - rotate_email_password re-encrypts old value to key2.
+    """
+    key1 = "HistoricalSecretKey_2025_Alpha!!"
+    key2 = "RotatedNewSecretKey_2026_Beta!!!"
+
+    # 1. Encrypt with key1
+    monkeypatch.setenv("SECRET_KEY", key1)
+    monkeypatch.delenv("PREVIOUS_SECRET_KEYS", raising=False)
+    original_plaintext = "SecretEnterpriseCredential99"
+    token_under_key1 = encrypt_email_password(original_plaintext)
+
+    # 2. Rotate keys: key2 is primary, key1 is previous
+    monkeypatch.setenv("SECRET_KEY", key2)
+    monkeypatch.setenv("PREVIOUS_SECRET_KEYS", key1)
+
+    # Decrypt works seamlessly via MultiFernet
+    decrypted = decrypt_email_password(token_under_key1)
+    assert decrypted == original_plaintext
+
+    # New encryptions strictly use key2
+    new_token = encrypt_email_password("NewCredential")
+    assert decrypt_email_password(new_token) == "NewCredential"
+
+    # Re-encrypt old value with key2 via rotate_email_password
+    rotated_token = rotate_email_password(token_under_key1)
+    assert rotated_token.startswith(ENC_PREFIX)
+    assert rotated_token != token_under_key1
+
+    # Remove key1 from previous keys: rotated token still decrypts!
+    monkeypatch.delenv("PREVIOUS_SECRET_KEYS", raising=False)
+    assert decrypt_email_password(rotated_token) == original_plaintext
+
+
+def test_check_encrypted_values_script_read_only(tmp_path, monkeypatch):
+    """
+    Contract test: Verifies that scripts/check_encrypted_values.py
+    accurately audits encrypted values and NEVER mutates the database file (hash unchanged).
+    """
+    import sqlite3
+    from scripts.check_encrypted_values import check_encrypted_values, compute_file_sha256
+
+    db_file = tmp_path / "test_copy.db"
+    key1 = "Key1_Secret_32_Bytes_For_Test!!"
+    key2 = "Key2_Secret_32_Bytes_For_Test!!"
+
+    # Create test SQLite database
+    conn = sqlite3.connect(db_file)
+    c = conn.cursor()
+    c.execute("""
+        CREATE TABLE email_settings (
+            settings_id INTEGER PRIMARY KEY,
+            email_address TEXT,
+            password TEXT
+        )
+    """)
+
+    # Row 1: plaintext
+    c.execute("INSERT INTO email_settings VALUES (1, 'plain@example.com', 'PlainPassword123')")
+
+    # Row 2: encrypted with key1
+    cipher1 = _fernet_for(key1)
+    tok1 = cipher1.encrypt(b"SecretUnderKey1").decode("utf-8")
+    c.execute("INSERT INTO email_settings VALUES (2, 'enc1@example.com', ?)", (f"{ENC_PREFIX}{tok1}",))
+
+    # Row 3: encrypted with key2
+    cipher2 = _fernet_for(key2)
+    tok2 = cipher2.encrypt(b"SecretUnderKey2").decode("utf-8")
+    c.execute("INSERT INTO email_settings VALUES (3, 'enc2@example.com', ?)", (f"{ENC_PREFIX}{tok2}",))
+
+    conn.commit()
+    conn.close()
+
+    initial_hash = compute_file_sha256(db_file)
+
+    # Configure environment: SECRET_KEY = key1, PREVIOUS_SECRET_KEYS = key2
+    monkeypatch.setenv("SECRET_KEY", key1)
+    monkeypatch.setenv("PREVIOUS_SECRET_KEYS", key2)
+
+    report = check_encrypted_values(db_file)
+
+    assert report["hash_unchanged"] is True
+    assert report["hash_before"] == initial_hash
+    assert report["hash_after"] == initial_hash
+    assert compute_file_sha256(db_file) == initial_hash  # ZERO writes!
+
+    es = report["email_settings"]
+    assert es["total_rows"] == 3
+    assert es["plaintext_passwords"] == 1
+    assert es["encrypted_passwords"] == 2
+    assert es["decryptable_with_current_key"] == 1
+    assert es["decryptable_with_previous_keys"] == 1
+    assert es["undecryptable"] == 0

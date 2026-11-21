@@ -25,6 +25,22 @@ def get_secret_key() -> str:
     return secret
 
 
+def get_previous_secret_keys() -> list[str]:
+    """
+    Retrieve optional previous secret keys for decrypt-only key rotation.
+    Reads from PREVIOUS_SECRET_KEYS or SECRET_KEY_FALLBACKS (comma-separated list).
+    Filters out empty values and current SECRET_KEY duplicates.
+    """
+    raw = os.getenv("PREVIOUS_SECRET_KEYS") or os.getenv("SECRET_KEY_FALLBACKS") or ""
+    current = os.getenv("SECRET_KEY", "").strip()
+    keys: list[str] = []
+    for item in raw.split(","):
+        k = item.strip()
+        if k and k != current and k not in keys:
+            keys.append(k)
+    return keys
+
+
 def mask_secret(value: Optional[str], visible_chars: int = 4) -> str:
     """
     Safely masks a secret string for logging or UI display.
