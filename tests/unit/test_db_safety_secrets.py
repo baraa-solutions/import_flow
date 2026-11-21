@@ -378,3 +378,32 @@ def test_frozen_rejected_weak_password_keeps_initial_password(admin_env, monkeyp
     with pytest.raises(HTTPException):
         _change_password(session, admin, admin, "short")
     assert "ADMIN_INITIAL_PASSWORD=" in env_file.read_text(encoding="utf-8")
+
+
+def test_load_or_create_secret_key_fails_closed_when_active_db_exists_without_secret(tmp_path, monkeypatch):
+    """When an active DB exists with data and SECRET_KEY is missing, silent regeneration is blocked."""
+    dummy_db = tmp_path / "sorour_logistics.db"
+    dummy_db.write_text("dummy-database-content-with-data")
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
+
+    with pytest.raises(RuntimeError, match="CRITICAL SECURITY SAFETY VIOLATION"):
+        settings.load_or_create_secret_key(env_file)
+
+
+def test_load_or_create_secret_key_generates_on_clean_first_run(tmp_path, monkeypatch):
+    """On a pristine first run where no active DB exists, generating and persisting a key succeeds."""
+    dummy_db = tmp_path / "non_existent_db.db"
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
+
+    generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
