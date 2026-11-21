@@ -6,6 +6,7 @@ import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/providers/navigation_provider.dart';
 import 'package:frontend/features/home/home_screen.dart';
+import 'package:frontend/features/home/widgets/home_sidebar_nav_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/features/transport_locations/providers/transport_locations_provider.dart';
 import 'package:frontend/features/freight_quotations/providers/freight_quotations_provider.dart';
@@ -194,14 +195,24 @@ void main() {
       expect(find.text('أوامر الشراء وإثبات المنشأ'), findsOneWidget);
 
       // Expand Phase 1: المرحلة 1: التخطيط والدراسات المسبقة
-      await tester.ensureVisible(find.text('المرحلة 1: التخطيط والدراسات المسبقة'));
-      await tester.tap(find.text('المرحلة 1: التخطيط والدراسات المسبقة'));
+      final phase1Finder = find.descendant(
+        of: find.byType(HomeSidebarNavList),
+        matching: find.text('المرحلة 1: التخطيط والدراسات المسبقة'),
+      );
+      await tester.ensureVisible(phase1Finder);
+      await tester.tap(phase1Finder);
       await tester.pumpAndSettle();
 
       // Phase 1 contains Freight Studies, Customs Studies, Import Regulatory
       expect(find.text('دراسة النولون والجدول الزمني والسجلات المحفوظة'), findsOneWidget);
       expect(find.text('الدراسات الجمركية وعروض التخليص ومراجعة الضرائب'), findsOneWidget);
-      expect(find.text('متطلبات واشتراطات الاستيراد للشحنة'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(HomeSidebarNavList),
+          matching: find.text('متطلبات واشتراطات الاستيراد للشحنة'),
+        ),
+        findsOneWidget,
+      );
 
       // Confirm exactly 0 duplicate occurrences of old items in expanded Hub 2 and Phase 1
       expect(find.text('CBM & Container Loading'), findsNothing);

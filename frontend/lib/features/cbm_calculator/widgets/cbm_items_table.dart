@@ -67,12 +67,12 @@ class CbmItemsTable extends StatelessWidget {
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: shipmentMode == 'air' ? 1380 : 1260,
+              constraints: const BoxConstraints(
+                minWidth: 1460,
               ),
               child: SizedBox(
                 width: math.max(
-                  shipmentMode == 'air' ? 1380.0 : 1260.0,
+                  1460.0,
                   MediaQuery.of(context).size.width - 64,
                 ),
                 child: Column(
