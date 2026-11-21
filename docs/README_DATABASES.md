@@ -7,8 +7,8 @@ The ImportFlow ERP application is architected around **ONE canonical production 
 ```
 Path: F:\Sorour_Logistics\sorour_logistics.db
 Resolved URL: sqlite:///F:/Sorour_Logistics/sorour_logistics.db
-Alembic Head: f5a6b7c8d9e0
-Tables: 171
+Alembic Head: 31d07e809725
+Tables: 172
 ```
 
 ### Environment Resolution Matrix
@@ -35,7 +35,7 @@ Tables: 171
 
 | Relative Path | Size | Last Modified | Tables | Alembic Rev | Key Rows (`files/po/sup/comp/f4`) | References | Classification | Recommended Action |
 |---|:---:|:---:|:---:|:---:|:---:|---|:---:|:---:|
-| `sorour_logistics.db` | 4.20 MB | 2026-11-18 | **171** | `f5a6b7c8d9e0` (HEAD) | `0 / 0 / 2 / 2 / 0` | `database.py`, `alembic.ini`, `db_safety.py` | **ACTIVE** | **KEEP AS LIVE PRODUCTION** |
+| `sorour_logistics.db` | 4.23 MB | 2026-11-21 | **172** | `31d07e809725` (HEAD) | `0 / 0 / 2 / 2 / 0` | `database.py`, `alembic.ini`, `db_safety.py` | **ACTIVE** | **KEEP AS LIVE PRODUCTION** |
 | `sorour_logistics_uat.db` | 8.49 MB | 2026-09-19 | **110** | `a9c2e4f1b308` (58 behind) | `0 / 0 / 2 / 2 / N/A` | `prepare_uat_environment.py`, QA docs | **STALE-COPY** | **ARCHIVE to `db_archive/`** |
 | `dev_data/dev.db` | 8.61 MB | 2026-10-06 | **113** | `f6a7b8c9d0e1` (50 behind) | `5 / 5 / 5 / 2 / N/A` | `.env` (`DATABASE_PATH`) | **STALE-COPY** | **ARCHIVE to `db_archive/`**; update `.env` |
 | `sorour_logistics_OLD.db.db` | 10.32 MB | 2026-11-03 | **164** | `ee66aa77bb88` (13 behind) | `5 / 5 / 2 / 2 / 0` | Legacy restore scripts | **STALE-COPY** | **ARCHIVE to `db_archive/`** |
