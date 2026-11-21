@@ -598,12 +598,13 @@ def test_guard_handles_windows_path_with_spaces_and_non_ascii_characters(tmp_pat
     assert "قاعدة_بيانات_اللوجستيات.db" in str(exc_info.value)
 
 
-def test_guard_detects_encrypted_nafeza_token_in_import_companies(tmp_path, monkeypatch):
-    """The guard fails closed when import_companies has an encrypted nafeza_token."""
+def test_guard_allows_generation_when_only_nafeza_token_is_present(tmp_path, monkeypatch):
+    """When a DB contains only an encrypted nafeza_token and no encrypted email_settings rows, SECRET_KEY generation succeeds."""
     import sqlite3
 
     scratch_db = tmp_path / "sorour_logistics.db"
     conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE email_settings (id INTEGER PRIMARY KEY, password TEXT);")
     conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
     conn.execute("INSERT INTO import_companies VALUES (1, 'enc:AES256GCM_dummy_token_payload');")
     conn.commit()
@@ -616,9 +617,8 @@ def test_guard_detects_encrypted_nafeza_token_in_import_companies(tmp_path, monk
     monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
-    with pytest.raises(RuntimeError, match="import_companies.nafeza_token") as exc_info:
-        settings.load_or_create_secret_key(env_file)
-
-    assert "import_companies.nafeza_token" in str(exc_info.value)
+    generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
 
 

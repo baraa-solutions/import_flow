@@ -81,10 +81,9 @@ def load_or_create_secret_key(env_path: Path) -> str:
                 import sqlite3
                 conn = sqlite3.connect(active_db.resolve().as_uri() + "?mode=ro", uri=True)
                 cursor = conn.cursor()
-                # Check every table/column using encryption at rest:
-                # 1. modules.smart_email_listener.model.EmailSettings (table: email_settings, column: password)
-                # 2. modules.import_companies.model.ImportCompany (table: import_companies, column: nafeza_token)
-                targets = [("email_settings", "password"), ("import_companies", "nafeza_token")]
+                # Check tables/columns encrypted with the SECRET_KEY-derived mechanism:
+                # Model: modules.smart_email_listener.model.EmailSettings (table: email_settings, column: password)
+                targets = [("email_settings", "password")]
                 for table_name, column_name in targets:
                     cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
                     if cursor.fetchone()[0] > 0:
