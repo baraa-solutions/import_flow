@@ -49,13 +49,14 @@ def validate_acid_expiry(expiry_date: date | None, issue_date: date | None = Non
 def validate_acid_importer_tax_match(
     acid: Optional[str],
     company_tax_id: Optional[str],
+    enforce_blocking: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """
     Validates Egyptian Nafeza ACID 19-digit number against Egyptian Importer Tax ID (first 9 digits).
     Delegates to modules.common.acid_rules.validate_acid_importer_tax_match.
     """
     from modules.common.acid_rules import validate_acid_importer_tax_match as _validate
-    return _validate(acid, company_tax_id)
+    return _validate(acid, company_tax_id, enforce_blocking=enforce_blocking)
 
 
 
