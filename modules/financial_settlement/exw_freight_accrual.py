@@ -106,17 +106,12 @@ def resolve_awarded_freight_estimate(
             .first()
         )
         if booking:
-            b_cost = float(booking.total_freight_cost_usd or booking.original_freight_cost_usd or 0.0)
-            if b_cost > 0:
-                return {
-                    "amount": b_cost,
-                    "currency": "USD",
-                    "source": "ShipmentBooking",
-                    "provider_name": booking.freight_forwarder_name or booking.shipping_line_name or "Carrier",
-                }
+            # 2a. Check inside cost_charges_data first using explicit freight category/type charges
+            freight_charges_sum = 0.0
+            freight_charges_curr = "USD"
+            found_freight_breakdown = False
 
-            # Check inside cost_charges_data using explicit freight field / charge type (no substring match)
-            if isinstance(booking.cost_charges_data, list):
+            if isinstance(booking.cost_charges_data, list) and booking.cost_charges_data:
                 for ch in booking.cost_charges_data:
                     if isinstance(ch, dict):
                         cat = str(ch.get("charge_category") or "").strip().upper()
@@ -125,12 +120,32 @@ def resolve_awarded_freight_estimate(
                         if cat == "FREIGHT" or ctype in ("OCEAN_FREIGHT", "AIR_FREIGHT", "FREIGHT") or is_base:
                             amt = float(ch.get("amount") or ch.get("amount_usd") or ch.get("freight_amount") or 0.0)
                             if amt > 0:
-                                return {
-                                    "amount": amt,
-                                    "currency": (ch.get("currency") or "USD").strip().upper(),
-                                    "source": "ShipmentBooking (cost_charges_data)",
-                                    "provider_name": booking.freight_forwarder_name or "Carrier",
-                                }
+                                freight_charges_sum += amt
+                                freight_charges_curr = (ch.get("currency") or freight_charges_curr).strip().upper()
+                                found_freight_breakdown = True
+
+            if found_freight_breakdown and freight_charges_sum > 0:
+                return {
+                    "amount": round(freight_charges_sum, 2),
+                    "currency": freight_charges_curr,
+                    "source": "ShipmentBooking (cost_charges_data)",
+                    "provider_name": booking.freight_forwarder_name or booking.shipping_line_name or "Carrier",
+                    "includes_port_charges": False,
+                    "notes": "Sourced from booking cost_charges_data (pure freight)",
+                }
+
+            # 2b. If no breakdown exists, fallback to total_freight_cost_usd or original_freight_cost_usd
+            # but mark the estimate as 'includes port charges' rather than silent!
+            b_cost = float(booking.total_freight_cost_usd or booking.original_freight_cost_usd or 0.0)
+            if b_cost > 0:
+                return {
+                    "amount": b_cost,
+                    "currency": "USD",
+                    "source": "ShipmentBooking",
+                    "provider_name": booking.freight_forwarder_name or booking.shipping_line_name or "Carrier",
+                    "includes_port_charges": True,
+                    "notes": "[ESTIMATED - INCLUDES PORT CHARGES] Unsegregated booking freight total",
+                }
     except SQLAlchemyError as exc:
         logger.exception("Failed querying shipment booking freight estimate for import_file_id=%s: %s", import_file_id, exc)
         raise
@@ -341,12 +356,18 @@ def sync_exw_freight_accrual(
         effective_est_egp = round(full_est_egp - actual_invoiced_egp, 2)
         effective_amount_fc = round(effective_est_egp / est_fx, 2) if est_fx > 0 else effective_est_egp
         accrual_id = "EST-FRT-REMAINDER"
-        accrual_notes = f"[ESTIMATED REMAINDER] نولون شحن تقديري متبقي بعد فاتورة فعلية جزئية ({actual_invoiced_egp:.2f} ج.م)"
+        if awarded.get("includes_port_charges"):
+            accrual_notes = f"[ESTIMATED REMAINDER - INCLUDES PORT CHARGES] نولون شحن تقديري متبقي (يشمل مصاريف الميناء) بعد فاتورة فعلية جزئية ({actual_invoiced_egp:.2f} ج.م)"
+        else:
+            accrual_notes = f"[ESTIMATED REMAINDER] نولون شحن تقديري متبقي بعد فاتورة فعلية جزئية ({actual_invoiced_egp:.2f} ج.م)"
     else:
         effective_est_egp = full_est_egp
         effective_amount_fc = quote_amount
         accrual_id = "EST-FRT-ACCRUAL"
-        accrual_notes = "[ESTIMATED] استحقاق نولون شحن تقديري من عرض الأسعار المعتمد"
+        if awarded.get("includes_port_charges"):
+            accrual_notes = "[ESTIMATED - INCLUDES PORT CHARGES] استحقاق نولون شحن تقديري من حجز الشحن (يشمل مصاريف الميناء وغير مفصل)"
+        else:
+            accrual_notes = "[ESTIMATED] استحقاق نولون شحن تقديري من عرض الأسعار المعتمد"
 
     # Determine schema mode vs dict mode
     is_schema_mode = as_schema if as_schema is not None else any(not isinstance(x, dict) for x in existing_expenses)

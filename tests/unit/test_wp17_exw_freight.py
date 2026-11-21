@@ -590,6 +590,64 @@ def test_wp17_booking_estimate_explicit_freight_field_no_substring_match(mock_db
     assert est is not None
     assert est["amount"] == 2200.0
     assert est["currency"] == "USD"
+    assert est.get("includes_port_charges") is False
+
+    # 3. Booking has total_freight_cost_usd without charge breakdown -> marked includes_port_charges=True
+    booking_flat = ShipmentBooking(
+        booking_id=3,
+        import_file_id=101,
+        total_freight_cost_usd=3500.0,
+        original_freight_cost_usd=3500.0,
+        is_active=True,
+        cost_charges_data=[],
+    )
+
+    db.query.return_value.filter.return_value.order_by.return_value.first.side_effect = [
+        None,  # No RFQ
+        booking_flat,  # Booking
+    ]
+
+    est = resolve_awarded_freight_estimate(db, 101)
+    assert est is not None
+    assert est["amount"] == 3500.0
+    assert est.get("includes_port_charges") is True
+    assert "[ESTIMATED - INCLUDES PORT CHARGES]" in est.get("notes", "")
+
+    # 4. Booking has total_freight_cost_usd (3500) AND cost_charges_data breakdown (2200 pure freight + 400 port fee)
+    # -> Must prefer pure FREIGHT-category charge (2200) and set includes_port_charges=False
+    booking_both = ShipmentBooking(
+        booking_id=4,
+        import_file_id=101,
+        total_freight_cost_usd=3500.0,
+        original_freight_cost_usd=3500.0,
+        is_active=True,
+        cost_charges_data=[
+            {
+                "charge_name": "Basic Ocean Freight",
+                "charge_category": "FREIGHT",
+                "charge_type": "OCEAN_FREIGHT",
+                "amount": 2200.0,
+                "currency": "USD",
+            },
+            {
+                "charge_name": "Port Handling Charge",
+                "charge_category": "PORT_FEES",
+                "charge_type": "PORT_HANDLING",
+                "amount": 400.0,
+                "currency": "USD",
+            },
+        ],
+    )
+
+    db.query.return_value.filter.return_value.order_by.return_value.first.side_effect = [
+        None,  # No RFQ
+        booking_both,  # Booking
+    ]
+
+    est = resolve_awarded_freight_estimate(db, 101)
+    assert est is not None
+    assert est["amount"] == 2200.0
+    assert est.get("includes_port_charges") is False
 
 
 def test_wp17_actual_settlement_baseline_shows_no_estimate_when_missing(mock_db_and_exw_file):
