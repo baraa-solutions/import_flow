@@ -59,7 +59,8 @@ def load_or_create_secret_key(env_path: Path) -> str:
     # Fail-closed guard: if an active database already exists with encrypted credentials,
     # NEVER silently regenerate SECRET_KEY!
     # Silent regeneration renders all previously encrypted database fields (SMTP passwords) permanently undecryptable.
-    active_db = default_db_path()
+    custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+    active_db = Path(custom_db_env) if custom_db_env else default_db_path()
     allow_unsafe_reset = os.getenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", "").lower() in ("true", "1", "yes")
     if active_db.exists() and active_db.stat().st_size > 0:
         if allow_unsafe_reset:
@@ -80,9 +81,10 @@ def load_or_create_secret_key(env_path: Path) -> str:
                 import sqlite3
                 conn = sqlite3.connect(active_db.resolve().as_uri() + "?mode=ro", uri=True)
                 cursor = conn.cursor()
-                # Check every table/column using SECRET_KEY-derived encryption:
-                # Model: modules.smart_email_listener.model.EmailSettings (table: email_settings, column: password)
-                targets = [("email_settings", "password")]
+                # Check every table/column using encryption at rest:
+                # 1. modules.smart_email_listener.model.EmailSettings (table: email_settings, column: password)
+                # 2. modules.import_companies.model.ImportCompany (table: import_companies, column: nafeza_token)
+                targets = [("email_settings", "password"), ("import_companies", "nafeza_token")]
                 for table_name, column_name in targets:
                     cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
                     if cursor.fetchone()[0] > 0:

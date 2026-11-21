@@ -394,6 +394,7 @@ def test_scenario_a_pristine_first_run_generates_key(tmp_path, monkeypatch):
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
     generated = settings.load_or_create_secret_key(env_file)
@@ -410,6 +411,7 @@ def test_scenario_b_zero_byte_db_generates_key(tmp_path, monkeypatch):
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
     generated = settings.load_or_create_secret_key(env_file)
@@ -431,6 +433,7 @@ def test_scenario_c_db_with_tables_no_encrypted_table_generates_key(tmp_path, mo
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
     generated = settings.load_or_create_secret_key(env_file)
@@ -452,6 +455,7 @@ def test_scenario_d_db_with_email_settings_empty_or_plaintext_generates_key(tmp_
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
     generated = settings.load_or_create_secret_key(env_file)
@@ -474,6 +478,7 @@ def test_scenario_e_db_with_encrypted_credentials_fails_closed(tmp_path, monkeyp
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
     with pytest.raises(RuntimeError, match="contains encrypted credentials") as exc_info:
@@ -494,6 +499,7 @@ def test_scenario_f_unreadable_corrupted_db_fails_closed_with_check_failed_messa
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
     with pytest.raises(RuntimeError, match="Database inspection failed") as exc_info:
@@ -520,6 +526,7 @@ def test_scenario_g_unsafe_override_generates_key_with_loud_bilingual_warning(tm
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.setenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", "true")
     monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
@@ -535,4 +542,83 @@ def test_scenario_g_unsafe_override_generates_key_with_loud_bilingual_warning(tm
         for r in caplog.records
     )
     assert warning_logged, f"Expected loud bilingual warning in log records, got: {[r.message for r in caplog.records]}"
+
+
+def test_guard_inspects_custom_database_path_when_configured(tmp_path, monkeypatch):
+    """When DATABASE_PATH points to a custom DB location, the guard inspects that database."""
+    import sqlite3
+
+    custom_db = tmp_path / "custom_tenant_db.sqlite"
+    conn = sqlite3.connect(custom_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("INSERT INTO email_settings VALUES (1, 'enc:gAAAAABn...dummy-encrypted-token...');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", str(custom_db))
+    # Point default_db_path away to an empty file to prove custom_db is inspected
+    empty_default = tmp_path / "empty_default.db"
+    empty_default.write_bytes(b"")
+    monkeypatch.setattr(settings, "default_db_path", lambda: empty_default)
+
+    with pytest.raises(RuntimeError, match="contains encrypted credentials") as exc_info:
+        settings.load_or_create_secret_key(env_file)
+
+    assert "custom_tenant_db.sqlite" in str(exc_info.value)
+
+
+def test_guard_handles_windows_path_with_spaces_and_non_ascii_characters(tmp_path, monkeypatch):
+    """The guard correctly inspects SQLite databases located at Windows paths containing spaces and Arabic/non-ASCII characters."""
+    import sqlite3
+
+    unicode_dir = tmp_path / "مجلد بيانات التجربة with spaces"
+    unicode_dir.mkdir(parents=True, exist_ok=True)
+    unicode_db = unicode_dir / "قاعدة_بيانات_اللوجستيات.db"
+
+    conn = sqlite3.connect(unicode_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("INSERT INTO email_settings VALUES (1, 'enc:gAAAAABn...dummy-encrypted-token...');")
+    conn.commit()
+    conn.close()
+
+    env_file = unicode_dir / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: unicode_db)
+
+    with pytest.raises(RuntimeError, match="contains encrypted credentials") as exc_info:
+        settings.load_or_create_secret_key(env_file)
+
+    assert "قاعدة_بيانات_اللوجستيات.db" in str(exc_info.value)
+
+
+def test_guard_detects_encrypted_nafeza_token_in_import_companies(tmp_path, monkeypatch):
+    """The guard fails closed when import_companies has an encrypted nafeza_token."""
+    import sqlite3
+
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
+    conn.execute("INSERT INTO import_companies VALUES (1, 'enc:AES256GCM_dummy_token_payload');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    with pytest.raises(RuntimeError, match="import_companies.nafeza_token") as exc_info:
+        settings.load_or_create_secret_key(env_file)
+
+    assert "import_companies.nafeza_token" in str(exc_info.value)
+
 
