@@ -55,6 +55,19 @@ def load_or_create_secret_key(env_path: Path) -> str:
     secret = os.getenv("SECRET_KEY", "")
     if secret and len(secret) >= 32:
         return secret
+
+    # Fail-closed guard: if an active database already exists with data, NEVER silently regenerate SECRET_KEY!
+    # Silent regeneration renders all previously encrypted database fields (SMTP passwords, tokens) permanently undecryptable.
+    active_db = default_db_path()
+    allow_unsafe_reset = os.getenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", "").lower() in ("true", "1", "yes")
+    if active_db.exists() and active_db.stat().st_size > 0 and not allow_unsafe_reset:
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION: Existing database found at '{active_db}', "
+            f"but SECRET_KEY is missing from environment and '{env_path}'. "
+            f"Silent key regeneration is blocked to prevent irreversible corruption/loss of encrypted database credentials. "
+            f"Restore your .env file containing the original SECRET_KEY or set ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true if intentional."
+        )
+
     secret = secrets.token_hex(32)
     new_lines = {"SECRET_KEY": secret}
     if not env_file_defines(env_path, "ALLOW_DEV_AUTH_BYPASS"):
