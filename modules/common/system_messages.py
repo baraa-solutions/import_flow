@@ -1379,6 +1379,7 @@ CATALOG: Dict[str, Dict[str, str]] = {
     # Same text as smart_document_upload.cross_checker.XCHK_TEMPLATES_EN (cross-check issues[]).
     "XCHK_ACID_MISMATCH": {"note": "ACID number mismatch between the commercial invoice and the bill of lading"},
     "XCHK_TAX_ID_MISMATCH": {"note": "Egyptian importer tax ID mismatch between the invoice and the bill of lading"},
+    "ACID_TAX_ID_MISMATCH": {"note": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID."},
     "XCHK_SHIPPER_MISMATCH": {"note": "Shipper / exporter name differs (similarity {similarity_pct}%)"},
     "XCHK_CONSIGNEE_MISMATCH": {"note": "Consignee / importer name differs (similarity {similarity_pct}%)"},
     "XCHK_WEIGHT_OVER": {
