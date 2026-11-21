@@ -13,7 +13,12 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from fastapi import HTTPException, status
 
-from .mock_mode import is_cargox_mock_mode, is_pki_signer_configured, format_verification_result
+from .mock_mode import (
+    is_cargox_mock_mode,
+    is_pki_signer_configured,
+    format_verification_result,
+    VerificationResult,
+)
 
 
 class CargoXPKISigner:
@@ -72,24 +77,26 @@ class CargoXPKISigner:
             "mock": False,
         }
 
-    def verify_signature(self, payload: Dict[str, Any], signature_b64: str) -> Dict[str, Any]:
+    def verify_signature(self, payload: Dict[str, Any], signature_b64: str) -> VerificationResult:
         """
         Verifies PKI signature integrity.
-        Never falsely returns verified for simulated signatures.
+        Never falsely returns True or verified for simulated signatures.
+        With MOCK_MODE ON: returns a SIMULATED result object (not True).
+        With MOCK_MODE OFF and no real signer configured: raises clear signer not configured error.
         """
         if not signature_b64:
             return format_verification_result(False, "Empty signature provided.")
 
         if self.mode == "MOCK" or is_cargox_mock_mode():
-            return format_verification_result(False, "Signature generated in SIMULATION MODE; not valid for production legal attestation.")
+            return format_verification_result(
+                False,
+                "Signature evaluated in SIMULATION MODE; not valid for production legal attestation."
+            )
 
         if not is_pki_signer_configured():
-            return {
-                "verified": False,
-                "status": "REFUSED_NO_KEY",
-                "mock": False,
-                "message": "Cannot verify production signature: PKI signing key is unconfigured.",
-            }
+            raise RuntimeError(
+                "Signer not configured: production PKI certificate or hardware token key (EGY_TRUST_PKI_KEY) is missing."
+            )
 
         pki_key = os.getenv("EGY_TRUST_PKI_KEY", "").strip().encode("utf-8")
         serialized_bytes = json.dumps(payload, sort_keys=True).encode("utf-8")

@@ -111,6 +111,12 @@ from .actual_settlement_service import (
     get_shipment_fx_reconciliation,
 )
 
+from .exw_freight_accrual import (
+    sync_exw_freight_accrual,
+    resolve_awarded_freight_estimate,
+    determine_freight_status,
+)
+
 __all__ = [
     "resolve_fob_valuation",
     "snapshot_fob_valuation",
@@ -152,6 +158,9 @@ __all__ = [
     "settlement_item_row",
     "approve_actual_landed_cost_service",
     "get_shipment_fx_reconciliation",
+    "sync_exw_freight_accrual",
+    "resolve_awarded_freight_estimate",
+    "determine_freight_status",
 ]
 
 # Module-level constants re-exported so the facade keeps the pre-decomposition API.

@@ -60,8 +60,12 @@ class CargoXEnvelopeService:
                     foreign_exporter_cargox_id=payload.supplier_cargox_id or "CARGOX-EXPORTER",
                     document_types=doc_type_names,
                 )
-            except Exception:
-                cx_res = {}
+            except Exception as exc:
+                logger.exception("Failed creating CargoX envelope for acid_number=%s: %s", payload.acid_number, exc)
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"فشل إنشاء مظروف CargoX على البلوكتشين للرقم الجمركي ACID {payload.acid_number}: {exc}",
+                )
 
         import_file_code = None
         if payload.import_file_id:

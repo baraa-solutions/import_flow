@@ -12,10 +12,14 @@ Guarantees:
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Dict, List, Optional, Union
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+
+logger = logging.getLogger(__name__)
 
 # ACC2-T08 / WP-1.7: Safely register is_estimated on AggregatedInvoiceItemSchema if imported
 try:
@@ -84,8 +88,9 @@ def resolve_awarded_freight_estimate(
                         "source": "FreightRFQ",
                         "provider_name": winning_q.provider_name or "RFQ Winner",
                     }
-    except Exception:
-        pass
+    except SQLAlchemyError as exc:
+        logger.exception("Failed querying awarded freight RFQ estimate for import_file_id=%s: %s", import_file_id, exc)
+        raise
 
     # 2. Check confirmed ShipmentBooking
     try:
@@ -122,8 +127,9 @@ def resolve_awarded_freight_estimate(
                                 "source": "ShipmentBooking (cost_charges_data)",
                                 "provider_name": booking.freight_forwarder_name or "Carrier",
                             }
-    except Exception:
-        pass
+    except SQLAlchemyError as exc:
+        logger.exception("Failed querying shipment booking freight estimate for import_file_id=%s: %s", import_file_id, exc)
+        raise
 
     # No real awarded quote or booking figure found -> return None (never invent)
     return None
@@ -205,10 +211,17 @@ def has_actual_freight_invoice(
                 )
                 .count()
             )
-            if count > 0:
+            if isinstance(count, (int, float)) and count > 0:
                 return True
-        except Exception:
-            pass
+            elif not isinstance(count, (int, float)):
+                try:
+                    if int(count) > 0:
+                        return True
+                except (TypeError, ValueError):
+                    pass
+        except SQLAlchemyError as exc:
+            logger.exception("Failed querying actual freight invoices for import_file_id=%s: %s", import_file_id, exc)
+            raise
 
     return False
 
@@ -332,3 +345,40 @@ def sync_exw_freight_accrual(
         result.append(accrual_item)
 
     return result
+
+
+def determine_freight_status(
+    incoterm: Optional[str],
+    existing_expenses: Optional[List[Any]] = None,
+    db: Optional[Session] = None,
+    import_file_id: Optional[int] = None,
+) -> str:
+    """
+    Determines freight status:
+    - 'ACTUAL': An actual, non-estimated freight invoice exists in existing_expenses or database.
+    - 'ESTIMATED': An estimated freight accrual line is present (e.g. from awarded quote/booking).
+    - 'MISSING': Importer pays freight (EXW, FOB, FCA, FAS) but no actual or estimated freight exists.
+    - 'NOT_APPLICABLE': Foreign seller pays freight (CIF, CFR, CIP, CPT, DDP, DAP, DPU, etc.) and no separate freight invoice is charged.
+    """
+    inco = str(incoterm or "FOB").strip().upper()
+    if has_actual_freight_invoice(db, import_file_id, existing_expenses):
+        return "ACTUAL"
+
+    if existing_expenses:
+        for exp in existing_expenses:
+            if _is_estimated_freight(exp):
+                return "ESTIMATED"
+
+    if inco in IMPORTER_PAYS_FREIGHT:
+        return "MISSING"
+
+    return "NOT_APPLICABLE"
+
+
+__all__ = [
+    "resolve_awarded_freight_estimate",
+    "has_actual_freight_invoice",
+    "sync_exw_freight_accrual",
+    "determine_freight_status",
+]
+

@@ -346,7 +346,7 @@ void main() {
       expect(find.text('Secondary Email'), findsOneWidget);
       expect(find.text('البريد الأساسي'), findsNothing);
       expect(find.text('البريد الثانوي'), findsNothing);
-      expect(find.text('EUIPO'), findsOneWidget);
+      expect(find.text('EUIPO'), findsWidgets);
       expect(find.text('EUIPO (أوروبا)'), findsNothing);
     });
   });

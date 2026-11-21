@@ -19,6 +19,7 @@ Business Rules & Invariants:
 from datetime import date, datetime
 import logging
 from typing import Any, Dict, List, Optional, Union
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from modules.common.doc_sequence import (
@@ -149,8 +150,9 @@ def build_form4_timeline(
             imp = db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
             if imp and getattr(imp, "form4_request_date", None):
                 resolved_request_date = _to_date(imp.form4_request_date)
-        except Exception as exc:
-            logger.debug("Failed querying ImportFile for form4_request_date: %s", exc)
+        except SQLAlchemyError as exc:
+            logger.exception("Failed querying ImportFile for form4_request_date for import_file_id=%s: %s", import_file_id, exc)
+            raise
 
     # 5. Resolve Form 4 Issue / Received Date
     resolved_f4_date = _to_date(form4_issue_date)
@@ -171,8 +173,9 @@ def build_form4_timeline(
             )
             if f4_rec and f4_rec.form4_issue_date:
                 resolved_f4_date = _to_date(f4_rec.form4_issue_date)
-        except Exception as exc:
-            logger.debug("Failed querying BankForm4Record for form4_issue_date: %s", exc)
+        except SQLAlchemyError as exc:
+            logger.exception("Failed querying BankForm4Record for form4_issue_date for import_file_id=%s: %s", import_file_id, exc)
+            raise
 
     # 6. Evaluate sequence validation rules
     findings = validate_form4_sequence(

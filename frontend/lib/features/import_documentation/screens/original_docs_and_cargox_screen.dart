@@ -7,6 +7,7 @@ import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/integration_pending_banner.dart';
 import '../../../core/widgets/vertical_stage_scaffold.dart';
 import '../../cargox/screens/cargox_hub_screen.dart';
+import '../../cargox/widgets/cargox_simulation_banner.dart';
 import '../../import_documentation/providers/import_documentation_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../widgets/original_documents_collection_tab.dart';
@@ -135,6 +136,7 @@ class _OriginalDocsAndCargoXScreenState
         body: _selectedSubTab == 1
             ? Column(
                 children: [
+                  const CargoXSimulationBanner(),
                   const IntegrationPendingBanner(
                     messageAr:
                         'الربط الحي مع منظومة CargoX Blockchain غير مفعّل — البيانات المسجلة هنا للتوثيق والمتابعة الداخلية فقط.',

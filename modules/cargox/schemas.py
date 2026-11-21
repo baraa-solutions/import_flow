@@ -163,6 +163,8 @@ class DigitalManifestResponse(BaseModel):
     manifest_json: Dict[str, Any]
     exported_at: datetime
     formatted_summary: str
+    mock: bool = True
+    is_simulated: bool = True
 
 
 # ============================================================================

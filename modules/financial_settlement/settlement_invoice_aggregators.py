@@ -1,0 +1,809 @@
+"""
+Settlement Invoice Aggregators
+modules/financial_settlement/settlement_invoice_aggregators.py
+
+Extracted sub-aggregators for aggregate_shipment_invoices_service,
+scans specific operational modules (Freight, Insurance, Customs, Clearance,
+Logistics Services, Inland Transport, Demurrage) to generate unified ledger items.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from modules.financial_settlement.landed_cost_engine_service import (
+    DUTY_COMPONENT_CATEGORIES,
+    PAYMENT_STATUS_UNKNOWN,
+    SettlementFx,
+    WHT_RATE_MISSING_WARNING,
+    _as_date,
+    cairo_date,
+    cairo_today,
+)
+from modules.financial_settlement.model import (
+    WHT_CLEARANCE_SERVICES,
+    WHT_TRANSPORT_SERVICES,
+)
+
+WHT_RATE_NOT_CONFIGURED = "WHT_RATE_NOT_CONFIGURED"
+
+from modules.common import enum_codes
+from modules.cargo_insurance.model import CargoInsuranceCertificate
+from modules.customs_clearance.model import ClearanceExpenseInvoice, CustomsClearanceRecord
+from modules.demurrage_detention.model import DemurrageTracking
+from modules.financial_settlement.schemas import (
+    AggregatedInvoiceItemSchema,
+    CustomsDutyComponentSchema,
+    SettlementMessage,
+)
+from modules.financial_settlement.validators import currency_missing_error
+from modules.freight_booking.model import ShipmentBooking
+from modules.inland_transport.model import InlandTransportBooking
+from modules.logistics_invoices.model import LogisticsServiceInvoice
+from modules.financial_settlement.repository import get_effective_tax_rate
+
+def get_wht_rate_percent(db: Session, tax_code: str, on_date: Optional[date] = None) -> Optional[float]:
+    record = get_effective_tax_rate(db, tax_code, on_date or cairo_today())
+    return float(record.rate_percent) if record is not None else None
+
+logger = logging.getLogger(__name__)
+
+
+def _wht_missing_warning(tax_code: str, on_date: date, invoice_no: Optional[str]) -> str:
+    return (
+        f"لا توجد نسبة خصم من المنبع ({tax_code}) سارية بتاريخ {on_date.isoformat()}: "
+        f"لم يتم احتساب خصم على الفاتورة {invoice_no or '-'}"
+    )
+
+
+def _calc_wht_amount(amount_egp: float, rate_percent: float) -> float:
+    return round(amount_egp * (rate_percent / 100.0), 2)
+
+
+def aggregate_freight_invoices(
+    db: Session,
+    import_file_id: int,
+    fx: SettlementFx,
+    imp: Any,
+) -> List[AggregatedInvoiceItemSchema]:
+    """Scans ShipmentBooking records and extracts freight, CFS stripping, and specialized storage invoices."""
+    invoices: List[AggregatedInvoiceItemSchema] = []
+    bookings = (
+        db.query(ShipmentBooking)
+        .filter(
+            ShipmentBooking.import_file_id == import_file_id,
+            ShipmentBooking.is_active == True,
+        )
+        .all()
+    )
+
+    for b in bookings:
+        amt_usd = float(b.total_freight_cost_usd or 0.0)
+        if amt_usd > 0:
+            frt_rate = fx.rate("USD", cairo_date(b.booking_confirmation_date))
+            amt_egp = round(amt_usd * frt_rate, 2)
+            invoices.append(
+                AggregatedInvoiceItemSchema(
+                    invoice_id=f"FRT-{b.booking_id}",
+                    invoice_no=b.booking_confirmation_no or f"FRT-{b.booking_code}",
+                    invoice_date=(
+                        str(b.booking_confirmation_date.date())
+                        if b.booking_confirmation_date
+                        else (str(b.created_at.date()) if b.created_at else str(cairo_today()))
+                    ),
+                    party_type="CARRIER",
+                    party_type_ar="وكيل الشحن / الخط الملاحي",
+                    party_name=b.freight_forwarder_name or b.shipping_line_name or "وكيل الشحن الدولي",
+                    category="Ocean/Air Freight",
+                    category_ar="نولون الشحن الدولي ومصاريف الشحن",
+                    currency="USD",
+                    exchange_rate=frt_rate,
+                    amount_fc=amt_usd,
+                    amount_egp=amt_egp,
+                    paid_amount_egp=amt_egp,
+                    remaining_amount_egp=0.0,
+                    payment_status="PAID",
+                    payment_reference=b.bill_of_lading_no or b.booking_code,
+                    withholding_tax_rate=0.0,
+                    withholding_tax_amount_egp=0.0,
+                    net_payable_egp=amt_egp,
+                    source_module="Freight Booking",
+                    notes=f"نولون بوليصة {b.bill_of_lading_no or b.booking_code}",
+                )
+            )
+
+        # CFS Stripping Fees (SEA_LCL Modalities)
+        strip_fee = float(getattr(b, "stripping_fees_egp", 0.0) or 0.0)
+        if strip_fee > 0:
+            invoices.append(
+                AggregatedInvoiceItemSchema(
+                    invoice_id=f"CFS-STRIP-{b.booking_id}",
+                    invoice_no=f"CFS-STRIP-{b.booking_code}",
+                    invoice_date=(
+                        str(b.booking_confirmation_date.date())
+                        if b.booking_confirmation_date
+                        else (str(b.created_at.date()) if b.created_at else str(cairo_today()))
+                    ),
+                    party_type="CARRIER",
+                    party_type_ar="محطة الحاويات / وكيل الشحن",
+                    party_name=b.cfs_terminal_name or b.freight_forwarder_name or "محطة فرز وتفريغ الحاويات (CFS)",
+                    category="CFS Stripping & Deconsolidation",
+                    category_ar="رسوم الفرز بمحطة الحاويات",
+                    category_code="CFS_STRIPPING_FEE",
+                    currency="EGP",
+                    exchange_rate=1.0,
+                    amount_fc=strip_fee,
+                    amount_egp=strip_fee,
+                    paid_amount_egp=strip_fee,
+                    remaining_amount_egp=0.0,
+                    payment_status="PAID",
+                    payment_reference=b.bill_of_lading_no or b.booking_code,
+                    withholding_tax_rate=0.0,
+                    withholding_tax_amount_egp=0.0,
+                    net_payable_egp=strip_fee,
+                    source_module="Freight Booking (CFS)",
+                    notes=f"رسوم تفريغ وفرز الحاوية المشتركة (LCL CFS) - بوليصة {b.bill_of_lading_no or b.booking_code}",
+                )
+            )
+
+        # Specialized storage charges excluded from freight total (AIRPORT_STORAGE, CFS_STORAGE_FEE)
+        if getattr(b, "cost_charges_data", None):
+            for ch_idx, charge in enumerate(b.cost_charges_data):
+                c_dict = dict(charge if isinstance(charge, dict) else charge.model_dump())
+                c_cat = str(c_dict.get("charge_category") or "").strip().upper()
+                c_type = str(c_dict.get("charge_type") or "").strip()
+                c_type_upper = c_type.upper()
+                c_type_lower = c_type.lower()
+                if c_cat == "STORAGE" or any(s in c_type_upper for s in ["STORAGE", "أرضيات", "تخزين", "قرية البضائع", "مستودع الفرز"]):
+                    ch_amt_usd = float(c_dict.get("amount_usd") or 0.0)
+                    ch_total = float(c_dict.get("total") or 0.0)
+                    ch_ccy = str(c_dict.get("currency") or "USD").upper()
+                    if ch_amt_usd > 0 or ch_total > 0:
+                        frt_rate = fx.rate("USD", cairo_date(b.booking_confirmation_date))
+                        if ch_ccy == "USD":
+                            ch_egp = round(ch_amt_usd * frt_rate, 2)
+                            ch_fc = ch_amt_usd
+                            ch_rate = frt_rate
+                        elif ch_ccy == "EGP":
+                            ch_egp = round(ch_total, 2)
+                            ch_fc = ch_total
+                            ch_rate = 1.0
+                        else:
+                            ch_rate = fx.rate(ch_ccy, cairo_date(b.booking_confirmation_date))
+                            ch_egp = round(ch_total * ch_rate, 2)
+                            ch_fc = ch_total
+
+                        ship_mode = (getattr(imp, "shipment_mode", None) or getattr(imp, "shipping_mode", None) or "").lower()
+                        if any(w in c_type_lower for w in ["airport", "مطار", "قرية البضائع"]) or "air" in ship_mode:
+                            spec_code = "AIRPORT_STORAGE"
+                            spec_cat = "Airport Cargo Storage"
+                            spec_ar = "أرضيات قرية البضائع بالمطار"
+                        else:
+                            spec_code = "CFS_STORAGE_FEE"
+                            spec_cat = "CFS Warehouse Storage"
+                            spec_ar = "أرضيات مستودع الفرز الجمركي"
+
+                        invoices.append(
+                            AggregatedInvoiceItemSchema(
+                                invoice_id=f"FRT-STOR-{b.booking_id}-{ch_idx+1}",
+                                invoice_no=f"STOR-{b.booking_confirmation_no or b.booking_code}-{ch_idx+1}",
+                                invoice_date=(
+                                    str(b.booking_confirmation_date.date())
+                                    if b.booking_confirmation_date
+                                    else (str(b.created_at.date()) if b.created_at else str(cairo_today()))
+                                ),
+                                party_type="CARRIER",
+                                party_type_ar="وكيل الشحن / مستودع التخزين",
+                                party_name=b.freight_forwarder_name or b.shipping_line_name or "مستودع التخزين والأرضيات",
+                                category=spec_cat,
+                                category_ar=spec_ar,
+                                category_code=spec_code,
+                                currency=ch_ccy,
+                                exchange_rate=ch_rate,
+                                amount_fc=ch_fc,
+                                amount_egp=ch_egp,
+                                paid_amount_egp=ch_egp,
+                                remaining_amount_egp=0.0,
+                                payment_status="PAID",
+                                payment_reference=b.bill_of_lading_no or b.booking_code,
+                                withholding_tax_rate=0.0,
+                                withholding_tax_amount_egp=0.0,
+                                net_payable_egp=ch_egp,
+                                source_module="Freight Booking (Storage)",
+                                notes=f"{c_type} - بوليصة {b.bill_of_lading_no or b.booking_code}",
+                            )
+                        )
+
+    return invoices
+
+
+def aggregate_insurance_invoices(
+    db: Session,
+    import_file_id: int,
+    fx: SettlementFx,
+) -> List[AggregatedInvoiceItemSchema]:
+    """Scans CargoInsuranceCertificate records and builds insurance ledger rows."""
+    invoices: List[AggregatedInvoiceItemSchema] = []
+    certs = (
+        db.query(CargoInsuranceCertificate)
+        .filter(
+            CargoInsuranceCertificate.import_file_id == import_file_id,
+            CargoInsuranceCertificate.is_active == True,
+        )
+        .all()
+    )
+
+    for c in certs:
+        prem = float(c.total_payable_premium or 0.0)
+        if prem > 0:
+            ins_ccy = (c.currency or "EGP").upper()
+            if ins_ccy == "EGP":
+                c_rate = 1.0
+            elif c.exchange_rate and float(c.exchange_rate) != 1.0:
+                c_rate = float(c.exchange_rate)
+            else:
+                c_rate = fx.rate(ins_ccy, cairo_date(c.created_at))
+            amt_egp = round(prem * c_rate, 2)
+            invoices.append(
+                AggregatedInvoiceItemSchema(
+                    invoice_id=f"INS-{c.certificate_id}",
+                    invoice_no=c.policy_number or c.certificate_code,
+                    invoice_date=str(c.created_at.date()),
+                    party_type="INSURANCE",
+                    party_type_ar="شركة التأمين البحري",
+                    party_name=c.insurance_company_name or "شركة التأمين البحري",
+                    category="Marine Insurance",
+                    category_ar="وثيقة التأمين البحري الشامل",
+                    currency=c.currency or "EGP",
+                    exchange_rate=c_rate,
+                    amount_fc=prem,
+                    amount_egp=amt_egp,
+                    paid_amount_egp=amt_egp,
+                    remaining_amount_egp=0.0,
+                    payment_status="PAID",
+                    payment_reference=c.policy_number or c.certificate_code,
+                    withholding_tax_rate=0.0,
+                    withholding_tax_amount_egp=0.0,
+                    net_payable_egp=amt_egp,
+                    source_module="Cargo Insurance",
+                    notes=f"وثيقة تأمين بحري تغطية {c.coverage_clause}",
+                )
+            )
+
+    return invoices
+
+
+def aggregate_customs_invoices(
+    db: Session,
+    import_file_id: int,
+    fx: SettlementFx,
+    imp: Any,
+) -> List[AggregatedInvoiceItemSchema]:
+    """Scans CustomsClearanceRecord and fallback import file records for duties and delivery order fees."""
+    invoices: List[AggregatedInvoiceItemSchema] = []
+    clearances = (
+        db.query(CustomsClearanceRecord)
+        .filter(
+            CustomsClearanceRecord.import_file_id == import_file_id,
+            CustomsClearanceRecord.is_active == True,
+        )
+        .all()
+    )
+
+    has_customs_inv = False
+    for cl in clearances:
+        assessed_total = float(cl.actual_duty_total or cl.total_duty_payable or 0.0)
+        paid = float(cl.duty_paid_amount or 0.0)
+        c_duty = round(assessed_total or paid, 2)
+        if c_duty > 0:
+            has_customs_inv = True
+            rem = max(0.0, c_duty - paid)
+            p_stat = "PAID" if rem == 0 else ("PARTIAL" if paid > 0 else "UNPAID")
+            customs_components: List[CustomsDutyComponentSchema] = []
+            for field_name, cat in DUTY_COMPONENT_CATEGORIES:
+                val = float(getattr(cl, field_name, 0.0) or 0.0)
+                if val > 0:
+                    customs_components.append(
+                        CustomsDutyComponentSchema(
+                            component=field_name,
+                            category=cat,
+                            amount_egp=val,
+                        )
+                    )
+            invoices.append(
+                AggregatedInvoiceItemSchema(
+                    invoice_id=f"CUST-{cl.customs_clearance_id}",
+                    invoice_no=cl.sadad_number or cl.declaration_46_no or cl.bank_receipt_no or f"DECL46-{imp.import_file_code}",
+                    invoice_date=(
+                        str(cl.payment_date.date())
+                        if cl.payment_date
+                        else (str(cl.declaration_46_date.date()) if cl.declaration_46_date else None)
+                    ),
+                    party_type="CUSTOMS",
+                    party_type_ar="مصلحة الجمارك المصرية",
+                    party_name=cl.customs_office_name or "مصلحة الجمارك المصرية (منظومة نافذة)",
+                    category="Customs Duties & Taxes",
+                    category_ar="الرسوم والضرائب الجمركية (إقرار 46 / سداد)",
+                    currency="EGP",
+                    exchange_rate=1.0,
+                    amount_fc=c_duty,
+                    amount_egp=c_duty,
+                    paid_amount_egp=paid,
+                    remaining_amount_egp=rem,
+                    payment_status=p_stat,
+                    payment_reference=cl.sadad_number or cl.bank_receipt_no or "إيصال سداد إلكتروني",
+                    withholding_tax_rate=0.0,
+                    withholding_tax_amount_egp=0.0,
+                    net_payable_egp=c_duty,
+                    source_module="Customs Declaration 46",
+                    notes=f"سداد جمركي إقرار 46 رقم {cl.declaration_46_no or 'سداد'}",
+                    components=customs_components,
+                )
+            )
+
+        # Delivery order fees (converted at delivery order date when not in EGP, FS-10)
+        if cl.delivery_order_fees and cl.delivery_order_fees > 0:
+            do_fees = float(cl.delivery_order_fees)
+            do_ccy = (cl.delivery_order_currency or "EGP").upper()
+            do_rate = fx.rate(do_ccy, cairo_date(cl.delivery_order_date)) if do_ccy != "EGP" else 1.0
+            do_egp = round(do_fees * do_rate, 2) if do_ccy != "EGP" else do_fees
+            is_do_paid = (cl.delivery_order_status or "").lower() in ("paid and received", "paid & received", "paid", "مسدد")
+            do_paid = do_egp if is_do_paid else 0.0
+            do_rem = max(0.0, do_egp - do_paid)
+            do_stat = "PAID" if do_rem == 0 else "UNPAID"
+            invoices.append(
+                AggregatedInvoiceItemSchema(
+                    invoice_id=f"DO-{cl.customs_clearance_id}",
+                    invoice_no=cl.delivery_order_number or f"DO-{imp.import_file_code}",
+                    invoice_date=str(cl.delivery_order_date.date()) if cl.delivery_order_date else None,
+                    party_type="CARRIER",
+                    party_type_ar="التوكيل الملاحي",
+                    party_name=cl.shipping_agent_name or "التوكيل الملاحي",
+                    category="Delivery Order Fees",
+                    category_ar="رسوم إذن التسليم ومصروفات التوكيل الملاحي",
+                    currency=cl.delivery_order_currency or "EGP",
+                    exchange_rate=do_rate,
+                    amount_fc=do_fees,
+                    amount_egp=do_egp,
+                    paid_amount_egp=do_paid,
+                    remaining_amount_egp=do_rem,
+                    payment_status=do_stat,
+                    payment_reference=cl.delivery_order_payment_ref or cl.delivery_order_number or "إيصال التوكيل",
+                    withholding_tax_rate=0.0,
+                    withholding_tax_amount_egp=0.0,
+                    net_payable_egp=do_egp,
+                    source_module="Delivery Order (CS-02)",
+                    notes="رسوم ومصاريف إذن تسليم الشحنة",
+                )
+            )
+
+    if not has_customs_inv and imp.customs_duty_paid_amount and imp.customs_duty_paid_amount > 0:
+        c_duty = round(float(imp.customs_duty_paid_amount), 2)
+        invoices.append(
+            AggregatedInvoiceItemSchema(
+                invoice_id="CUST-IMP",
+                invoice_no=imp.customs_duty_sadad_no or imp.customs_duty_receipt_no or f"CUST-{imp.import_file_code}",
+                invoice_date=str(imp.customs_duty_payment_date.date()) if imp.customs_duty_payment_date else None,
+                party_type="CUSTOMS",
+                party_type_ar="مصلحة الجمارك المصرية",
+                party_name="مصلحة الجمارك المصرية (سداد)",
+                category="Customs Duties & Taxes",
+                category_ar="الرسوم والضرائب الجمركية (سداد)",
+                currency="EGP",
+                exchange_rate=1.0,
+                amount_fc=c_duty,
+                amount_egp=c_duty,
+                paid_amount_egp=c_duty,
+                remaining_amount_egp=0.0,
+                payment_status="PAID",
+                payment_reference=imp.customs_duty_sadad_no or imp.customs_duty_receipt_no or "سداد إلكتروني",
+                withholding_tax_rate=0.0,
+                withholding_tax_amount_egp=0.0,
+                net_payable_egp=c_duty,
+                source_module="Customs Declaration 46",
+                notes="رسوم جمركية مسددة بنظام سداد",
+            )
+        )
+
+    return invoices
+
+
+def aggregate_clearance_invoices(
+    db: Session,
+    import_file_id: int,
+    fx: SettlementFx,
+    imp: Any,
+    messages: List[SettlementMessage],
+    wht_warnings: List[str],
+) -> List[AggregatedInvoiceItemSchema]:
+    """Scans ClearanceExpenseInvoice (CL-05) and fallback broker expenses."""
+    invoices: List[AggregatedInvoiceItemSchema] = []
+    cl_invoices = (
+        db.query(ClearanceExpenseInvoice)
+        .filter(
+            ClearanceExpenseInvoice.import_file_id == import_file_id,
+            ClearanceExpenseInvoice.is_active == True,
+        )
+        .all()
+    )
+
+    has_broker_inv = False
+    for cl_inv in cl_invoices:
+        has_broker_inv = True
+        inv_ref = cl_inv.invoice_number or cl_inv.invoice_code
+        inv_ccy = (cl_inv.currency or "EGP").upper()
+        reported_rate = float(cl_inv.exchange_rate or 1.0)
+        if cl_inv.amount_egp:
+            amt = round(float(cl_inv.amount_egp), 2)
+        else:
+            stored_rate = float(cl_inv.exchange_rate or 0.0)
+            if inv_ccy == "EGP":
+                inv_rate = stored_rate or 1.0
+            elif stored_rate > 0 and stored_rate != 1.0:
+                inv_rate = stored_rate
+            else:
+                inv_rate = fx.rate(inv_ccy, cairo_date(cl_inv.invoice_date))
+            reported_rate = inv_rate
+            amt = round(float(cl_inv.amount_fx * inv_rate), 2)
+
+        is_p = (cl_inv.payment_status or "").lower() in ("paid", "مسدد")
+        is_part = "part" in (cl_inv.payment_status or "").lower()
+
+        wht_rate = 0.0
+        if cl_inv.wht_deducted:
+            wht_date = cairo_date(cl_inv.invoice_date) or cairo_today()
+            configured = get_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, wht_date)
+            if configured is None and not cl_inv.wht_amount:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": WHT_RATE_NOT_CONFIGURED,
+                        "message": (
+                            f"لا توجد نسبة خصم من المنبع سارية بتاريخ {wht_date.isoformat()} لفاتورة التخليص "
+                            f"{cl_inv.invoice_number or cl_inv.invoice_code}. يرجى ضبط النسبة ({WHT_CLEARANCE_SERVICES}) "
+                            "أو إدخال قيمة الخصم على الفاتورة."
+                        ),
+                        "tax_code": WHT_CLEARANCE_SERVICES,
+                        "on_date": wht_date.isoformat(),
+                        "invoice_code": cl_inv.invoice_code,
+                    },
+                )
+            wht_rate = configured or 0.0
+
+        wht_amt = float(cl_inv.wht_amount or (_calc_wht_amount(amt, wht_rate) if cl_inv.wht_deducted else 0.0))
+        net = float(cl_inv.net_payable_egp or (amt - wht_amt))
+
+        paid = net if is_p else 0.0
+        if is_part:
+            messages.append(
+                SettlementMessage(
+                    code=PAYMENT_STATUS_UNKNOWN,
+                    message=f"فاتورة {inv_ref} للجهة {cl_inv.provider_name or '-'} مسددة جزئياً بدون تحديد للمبلغ المسدد بدقة",
+                )
+            )
+        rem = max(0.0, net - paid)
+
+        invoices.append(
+            AggregatedInvoiceItemSchema(
+                invoice_id=f"BROKER-{cl_inv.invoice_id}",
+                invoice_no=inv_ref,
+                invoice_date=str(cl_inv.invoice_date.date()) if cl_inv.invoice_date else None,
+                party_type="BROKER",
+                party_type_ar="المخلص الجمركي / هيئة الميناء",
+                party_name=cl_inv.provider_name or "المخلص الجمركي",
+                category=(
+                    enum_codes.label_en(enum_codes.CLEARANCE_EXPENSE_CATEGORY, cl_inv.expense_category)
+                    or "Clearance & Port Expenses"
+                ),
+                category_ar=(
+                    enum_codes.label_ar(enum_codes.CLEARANCE_EXPENSE_CATEGORY, cl_inv.expense_category)
+                    or "أتعاب التخليص ومصاريف الميناء والعتالة"
+                ),
+                category_code=(
+                    cl_inv.expense_category
+                    if enum_codes.is_code(enum_codes.CLEARANCE_EXPENSE_CATEGORY, cl_inv.expense_category)
+                    else None
+                ),
+                currency=cl_inv.currency or "EGP",
+                exchange_rate=reported_rate,
+                amount_fc=float(cl_inv.amount_fx or amt),
+                amount_egp=amt,
+                paid_amount_egp=paid,
+                remaining_amount_egp=rem,
+                payment_status="PAID" if is_p else ("PARTIAL" if is_part else "UNPAID"),
+                payment_reference=cl_inv.payment_ref or cl_inv.invoice_code,
+                withholding_tax_rate=wht_rate,
+                withholding_tax_amount_egp=wht_amt,
+                net_payable_egp=net,
+                source_module="Clearance Invoice CL-05",
+                notes=cl_inv.notes or f"فاتورة تخليص ومصاريف ميناء رقم {cl_inv.invoice_number}",
+            )
+        )
+
+    if not has_broker_inv and imp.total_clearance_expenses_egp and imp.total_clearance_expenses_egp > 0:
+        amt = float(imp.total_clearance_expenses_egp)
+        clearances = (
+            db.query(CustomsClearanceRecord)
+            .filter(
+                CustomsClearanceRecord.import_file_id == import_file_id,
+                CustomsClearanceRecord.is_active == True,
+            )
+            .all()
+        )
+        release_dates = [c.release_date for c in clearances if c.release_date]
+        wht_date = (
+            cairo_date(imp.customs_released_at)
+            or (cairo_date(max(release_dates)) if release_dates else None)
+            or cairo_today()
+        )
+        configured = get_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, wht_date)
+        if configured is None:
+            wht_warnings.append(_wht_missing_warning(WHT_CLEARANCE_SERVICES, wht_date, f"BROK-{imp.import_file_code}"))
+            messages.append(
+                SettlementMessage(
+                    code=WHT_RATE_MISSING_WARNING,
+                    message=_wht_missing_warning(WHT_CLEARANCE_SERVICES, wht_date, f"BROK-{imp.import_file_code}"),
+                )
+            )
+        wht_rate = configured or 0.0
+        wht_amt = _calc_wht_amount(amt, wht_rate)
+        net = round(amt - wht_amt, 2)
+        invoices.append(
+            AggregatedInvoiceItemSchema(
+                invoice_id="BROKER-IMP",
+                invoice_no=f"BROK-{imp.import_file_code}",
+                invoice_date=str(datetime.now(timezone.utc).date()),
+                party_type="BROKER",
+                party_type_ar="المخلص الجمركي / هيئة الميناء",
+                party_name=imp.broker_name or "المخلص الجمركي المعتمد",
+                category="Customs Clearance & Port Expenses",
+                category_ar="إجمالي أتعاب التخليص ومصاريف الميناء",
+                currency="EGP",
+                exchange_rate=1.0,
+                amount_fc=amt,
+                amount_egp=amt,
+                paid_amount_egp=net,
+                remaining_amount_egp=0.0,
+                payment_status="PAID",
+                payment_reference="سند صرف مكتب التخليص",
+                withholding_tax_rate=wht_rate,
+                withholding_tax_amount_egp=wht_amt,
+                net_payable_egp=net,
+                source_module="Clearance Invoice CL-05",
+                notes="إجمالي مصاريف التخليص والخدمات بالميناء",
+            )
+        )
+
+    return invoices
+
+
+def aggregate_logistics_service_invoices(
+    db: Session,
+    import_file_id: int,
+) -> List[AggregatedInvoiceItemSchema]:
+    """Scans LogisticsServiceInvoice records."""
+    invoices: List[AggregatedInvoiceItemSchema] = []
+    lsi_invoices = (
+        db.query(LogisticsServiceInvoice)
+        .filter(
+            LogisticsServiceInvoice.shipment_id == import_file_id,
+            LogisticsServiceInvoice.is_active == True,
+        )
+        .all()
+    )
+
+    for lsi in lsi_invoices:
+        pt_map = {
+            "freight": ("SHIPPING_LINE", "خط الشحن / وكيل النولون", "Freight Forwarding"),
+            "clearance": ("BROKER", "مخلص جمركي", "Customs Clearance"),
+            "inspection": ("INSPECTION", "شركة فحص وتفتيش", "Inspection & Testing"),
+            "insurance": ("INSURANCE", "شركة تأمين بحري", "Marine Insurance"),
+        }
+        pt_code, pt_ar, cat_desc = pt_map.get(lsi.partner_type, ("OTHER", "شريك لوجستي", "Logistics Service"))
+        invoices.append(
+            AggregatedInvoiceItemSchema(
+                invoice_id=f"LSI-{lsi.invoice_id}",
+                invoice_no=lsi.invoice_number or lsi.invoice_code,
+                invoice_date=str(lsi.invoice_date.date() if hasattr(lsi.invoice_date, "date") else lsi.invoice_date),
+                party_type=pt_code,
+                party_type_ar=pt_ar,
+                party_name=lsi.partner_name,
+                category=cat_desc,
+                category_ar=cat_desc,
+                currency=lsi.currency,
+                exchange_rate=float(lsi.exchange_rate or 1.0),
+                amount_fc=float(lsi.total_amount_fx or 0.0),
+                amount_egp=float(lsi.total_amount_egp or 0.0),
+                paid_amount_egp=float(lsi.paid_amount_egp or 0.0),
+                remaining_amount_egp=float(lsi.remaining_amount_egp or 0.0),
+                payment_status=lsi.payment_status.upper(),
+                payment_reference=lsi.invoice_code,
+                withholding_tax_rate=0.0,
+                withholding_tax_amount_egp=float(lsi.wht_amount or 0.0),
+                net_payable_egp=float(lsi.net_payable_egp or 0.0),
+                source_module="Logistics Service Invoice LSI",
+                notes=lsi.notes or f"فاتورة خدمات لوجستية {lsi.partner_type} رقم {lsi.invoice_number}",
+            )
+        )
+
+    return invoices
+
+
+def aggregate_inland_transport_invoices(
+    db: Session,
+    import_file_id: int,
+    imp: Any,
+    messages: List[SettlementMessage],
+    wht_warnings: List[str],
+) -> List[AggregatedInvoiceItemSchema]:
+    """Scans InlandTransportBooking (TR-01) and fallback transport costs."""
+    invoices: List[AggregatedInvoiceItemSchema] = []
+    transports = (
+        db.query(InlandTransportBooking)
+        .filter(
+            InlandTransportBooking.import_file_id == import_file_id,
+            InlandTransportBooking.is_active == True,
+        )
+        .all()
+    )
+
+    has_trans_inv = False
+    for tr in transports:
+        amt = round(float(tr.transport_fare_egp or 0.0), 2)
+        if amt > 0:
+            has_trans_inv = True
+            wht_date = cairo_date(tr.booking_date) or cairo_today()
+            configured = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date)
+            if configured is None:
+                wht_warnings.append(_wht_missing_warning(WHT_TRANSPORT_SERVICES, wht_date, tr.waybill_number or tr.transport_code))
+                messages.append(
+                    SettlementMessage(
+                        code=WHT_RATE_MISSING_WARNING,
+                        message=_wht_missing_warning(WHT_TRANSPORT_SERVICES, wht_date, tr.waybill_number or tr.transport_code),
+                    )
+                )
+            wht_rate = configured or 0.0
+            wht = _calc_wht_amount(amt, wht_rate)
+            net = round(amt - wht, 2)
+            is_p = tr.status in ("Delivered", "Arrived at Warehouse", "COMPLETED")
+            invoices.append(
+                AggregatedInvoiceItemSchema(
+                    invoice_id=f"TR-{tr.transport_id}",
+                    invoice_no=tr.waybill_number or tr.transport_code,
+                    invoice_date=str(tr.booking_date.date()) if tr.booking_date else None,
+                    party_type="TRANSPORT",
+                    party_type_ar="شركة النقل الداخلي",
+                    party_name=tr.carrier_name or "الناقل الداخلي",
+                    category="Inland Trucking",
+                    category_ar="نولون النقل البري إلى المستودعات",
+                    currency="EGP",
+                    exchange_rate=1.0,
+                    amount_fc=amt,
+                    amount_egp=amt,
+                    paid_amount_egp=net if is_p else 0.0,
+                    remaining_amount_egp=0.0 if is_p else net,
+                    payment_status="PAID" if is_p else "UNPAID",
+                    payment_reference=tr.waybill_number or tr.transport_code,
+                    withholding_tax_rate=wht_rate,
+                    withholding_tax_amount_egp=wht,
+                    net_payable_egp=net,
+                    source_module="Inland Transport TR-01",
+                    notes=f"نولون شاحنة {tr.truck_plate_number} السائق {tr.driver_name}",
+                )
+            )
+
+    if not has_trans_inv and imp.inland_transport_cost_egp and imp.inland_transport_cost_egp > 0:
+        amt = float(imp.inland_transport_cost_egp)
+        wht_date = cairo_date(imp.inland_departure_date) or cairo_today()
+        configured = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date)
+        if configured is None:
+            wht_warnings.append(
+                _wht_missing_warning(
+                    WHT_TRANSPORT_SERVICES, wht_date, imp.inland_transport_booking_no or f"TR-{imp.import_file_code}"
+                )
+            )
+            messages.append(
+                SettlementMessage(
+                    code=WHT_RATE_MISSING_WARNING,
+                    message=_wht_missing_warning(
+                        WHT_TRANSPORT_SERVICES, wht_date, imp.inland_transport_booking_no or f"TR-{imp.import_file_code}"
+                    ),
+                )
+            )
+        wht_rate = configured or 0.0
+        wht = _calc_wht_amount(amt, wht_rate)
+        net = round(amt - wht, 2)
+        invoices.append(
+            AggregatedInvoiceItemSchema(
+                invoice_id="TR-IMP",
+                invoice_no=imp.inland_transport_booking_no or f"TR-{imp.import_file_code}",
+                invoice_date=str(imp.inland_departure_date.date()) if imp.inland_departure_date else None,
+                party_type="TRANSPORT",
+                party_type_ar="شركة النقل الداخلي",
+                party_name=imp.inland_carrier_name or "شركة النقل الداخلي",
+                category="Inland Trucking",
+                category_ar="نولون النقل البري للشحنة",
+                currency="EGP",
+                exchange_rate=1.0,
+                amount_fc=amt,
+                amount_egp=amt,
+                paid_amount_egp=net,
+                remaining_amount_egp=0.0,
+                payment_status="PAID",
+                payment_reference=imp.inland_transport_booking_no or "بوليصة نقل بري",
+                withholding_tax_rate=wht_rate,
+                withholding_tax_amount_egp=wht,
+                net_payable_egp=net,
+                source_module="Inland Transport TR-01",
+                notes=f"نولون نقل الشحنة إلى المستودع {imp.inland_truck_plate_no or ''}",
+            )
+        )
+
+    return invoices
+
+
+def aggregate_demurrage_invoices(
+    db: Session,
+    import_file_id: int,
+    fx: SettlementFx,
+) -> List[AggregatedInvoiceItemSchema]:
+    """Scans DemurrageTracking (TR-02 & TR-05) records."""
+    invoices: List[AggregatedInvoiceItemSchema] = []
+    trackings = (
+        db.query(DemurrageTracking)
+        .filter(
+            DemurrageTracking.import_file_id == import_file_id,
+            DemurrageTracking.is_active == True,
+        )
+        .all()
+    )
+
+    for d in trackings:
+        cost = float(d.total_cost_egp or 0.0)
+        tot_fx = float(d.total_demurrage_fx or 0.0) + float(d.total_detention_fx or 0.0)
+        if cost > 0 or tot_fx > 0:
+            if tot_fx > 0 and (not d.currency or not str(d.currency).strip()):
+                raise currency_missing_error("Demurrage Tracking", d.tracking_code or str(d.tracking_id))
+            d_ccy = (d.currency or "EGP").upper()
+            if d.exchange_rate:
+                d_rate = float(d.exchange_rate)
+            elif d_ccy == "EGP":
+                d_rate = 1.0
+            elif cost <= 0:
+                d_rate = fx.rate(d_ccy, _as_date(d.discharge_date))
+            else:
+                d_rate = 0.0
+            amt_egp = round(cost if cost > 0 else (tot_fx * d_rate + float(d.total_storage_egp or 0.0)), 2)
+            is_p = bool(d.is_pushed_to_settlement or d.status in ("Closed", "Settled"))
+            invoices.append(
+                AggregatedInvoiceItemSchema(
+                    invoice_id=f"DND-{d.tracking_id}",
+                    invoice_no=f"DND-{d.tracking_code}",
+                    invoice_date=str(d.empty_return_date or d.discharge_date or d.created_at.date()),
+                    party_type="DEMURRAGE",
+                    party_type_ar="غرامات وأرضيات الحاويات",
+                    party_name=d.carrier_name or "الخط الملاحي",
+                    category="Demurrage & Detention",
+                    category_ar="غرامات تأخير الحاويات ورسوم الأرضيات",
+                    currency=d.currency or "EGP",
+                    exchange_rate=d_rate,
+                    amount_fc=tot_fx,
+                    amount_egp=amt_egp,
+                    paid_amount_egp=amt_egp if is_p else 0.0,
+                    remaining_amount_egp=0.0 if is_p else amt_egp,
+                    payment_status="PAID" if is_p else "UNPAID",
+                    payment_reference=d.bill_of_lading_no or d.tracking_code,
+                    withholding_tax_rate=0.0,
+                    withholding_tax_amount_egp=0.0,
+                    net_payable_egp=amt_egp,
+                    source_module="Demurrage TR-02/TR-05",
+                    notes=f"غرامات تأخير الحاويات بوليصة {d.bill_of_lading_no}",
+                )
+            )
+
+    return invoices

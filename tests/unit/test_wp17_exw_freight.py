@@ -1,0 +1,543 @@
+"""
+Unit and Integration Tests for WP-1.7: EXW Freight Wiring & Removal of Invented Fallback
+tests/unit/test_wp17_exw_freight.py
+
+Verifies:
+1. Real settlement service (aggregate_shipment_invoices_service & calculate_actual_landed_cost_service):
+   - EXW + blank freight + awarded quote -> estimated line labeled [ESTIMATED], freight_status == "ESTIMATED".
+   - EXW + blank freight + no quote -> freight absent/0.0, freight_status == "MISSING", warning XCHK_EXW_FREIGHT_BLANK.
+   - Actual forwarder invoice posted -> replaces estimated line, freight_status == "ACTUAL", totals reflect actual invoice.
+   - Settlement called twice -> idempotent, no duplicate lines.
+   - CIF/CFR -> untouched, no estimated accrual created, freight_status == "NOT_APPLICABLE".
+   - Negative test: Fails if any fabricated-percentage fallback exists (assert totals != total_fob_egp * 0.02).
+2. Simulation service (simulate_estimated_landed_cost_service):
+   - Unquoted EXW/FOB -> total_freight_egp == 0.0, freight_status == "MISSING", warning present.
+   - Quoted EXW/FOB -> total_freight_egp == quote * rate, freight_status == "ESTIMATED".
+   - CIF -> total_freight_egp == 0.0, freight_status == "NOT_APPLICABLE".
+"""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from unittest.mock import MagicMock, patch
+import pytest
+
+from modules.import_files.model import ImportFile
+from modules.financial_settlement.actual_settlement_service import (
+    aggregate_shipment_invoices_service,
+    calculate_actual_landed_cost_service,
+)
+from modules.financial_settlement.landed_cost_simulation_service import (
+    simulate_estimated_landed_cost_service,
+)
+from modules.financial_settlement.schemas import (
+    InvoicesAggregationResponse,
+    ActualLandedCostCalculationResponse,
+)
+
+
+@pytest.fixture
+def mock_db_and_exw_file():
+    db = MagicMock()
+    imp = ImportFile(
+        import_file_id=101,
+        import_file_code="IMP-EXW-2026-001",
+        incoterm_code="EXW",
+        supplier_name="Suzhou Yuheng Textile Co., Ltd.",
+        company_name="SCAS FOR CONSTRUCTION",
+        is_active=True,
+    )
+    return db, imp
+
+
+def test_wp17_real_settlement_exw_with_awarded_quote(mock_db_and_exw_file):
+    """
+    Requirement 1: EXW + blank freight + awarded quote
+    Through REAL settlement aggregation service:
+    -> Estimated line labeled [ESTIMATED], is_estimated=True, freight_status='ESTIMATED'.
+    """
+    db, imp = mock_db_and_exw_file
+
+    with patch("modules.financial_settlement.actual_settlement_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.actual_settlement_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.financial_settlement.actual_settlement_service.resolve_fob_valuation") as mock_val, \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+
+        mock_fx = MagicMock()
+        mock_fx.rate_or_none.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_val.return_value = MagicMock(
+            lines=[], messages=[], basis="INVOICE", fob_total_egp=0.0, financing_markup_egp=0.0
+        )
+        mock_est.return_value = {
+            "amount": 2800.0,
+            "currency": "USD",
+            "provider_name": "Vertex Express",
+            "source": "FreightRFQ",
+        }
+
+        db.query.return_value.filter.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.count.return_value = 0
+
+        res = aggregate_shipment_invoices_service(db, 101)
+
+        assert isinstance(res, InvoicesAggregationResponse)
+        assert res.freight_status == "ESTIMATED"
+
+        est_invoices = [i for i in res.invoices if i.invoice_no == "EST-FRT-ACCRUAL"]
+        assert len(est_invoices) == 1
+        est = est_invoices[0]
+        assert est.amount_fc == 2800.0
+        assert est.currency == "USD"
+        assert est.amount_egp == 134400.0  # 2800 * 48.0
+        assert est.is_estimated is True
+        assert "[ESTIMATED]" in est.notes
+        assert est.party_name == "Vertex Express"
+
+
+def test_wp17_real_settlement_exw_no_quote_missing_state_and_warning(mock_db_and_exw_file):
+    """
+    Requirement 2: EXW + blank freight + no quote
+    Through REAL settlement aggregation service:
+    -> No number created, freight_status='MISSING', warning XCHK_EXW_FREIGHT_BLANK present,
+       and strictly NO 2% figure anywhere.
+    """
+    db, imp = mock_db_and_exw_file
+
+    with patch("modules.financial_settlement.actual_settlement_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.actual_settlement_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.financial_settlement.actual_settlement_service.resolve_fob_valuation") as mock_val, \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate", return_value=None):
+
+        mock_fx = MagicMock()
+        mock_fx.rate_or_none.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_val.return_value = MagicMock(
+            lines=[], messages=[], basis="INVOICE", fob_total_egp=0.0, financing_markup_egp=0.0
+        )
+
+        db.query.return_value.filter.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.count.return_value = 0
+
+        res = aggregate_shipment_invoices_service(db, 101)
+
+        assert isinstance(res, InvoicesAggregationResponse)
+        assert res.freight_status == "MISSING"
+
+        # No estimated line fabricated
+        est_invoices = [i for i in res.invoices if i.invoice_no == "EST-FRT-ACCRUAL"]
+        assert len(est_invoices) == 0
+
+        # Warning must be emitted
+        msg_codes = [m.code for m in res.messages]
+        assert "XCHK_EXW_FREIGHT_BLANK" in msg_codes
+
+        # Total amount must NOT include any 2% deemed freight
+        assert res.total_amount_egp == 0.0
+
+
+def test_wp17_real_settlement_actual_forwarder_invoice_posted(mock_db_and_exw_file):
+    """
+    Requirement 3: Actual forwarder invoice arrives
+    Through REAL settlement aggregation service:
+    -> Estimated line is replaced/omitted, actual invoice is present, freight_status='ACTUAL',
+       totals reflect actual invoice.
+    """
+    db, imp = mock_db_and_exw_file
+
+    with patch("modules.financial_settlement.actual_settlement_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.actual_settlement_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.financial_settlement.actual_settlement_service.resolve_fob_valuation") as mock_val, \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+
+        mock_fx = MagicMock()
+        mock_fx.rate.return_value = 48.0
+        mock_fx.rate_or_none.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_val.return_value = MagicMock(
+            lines=[], messages=[], basis="INVOICE", fob_total_egp=0.0, financing_markup_egp=0.0
+        )
+        mock_est.return_value = {"amount": 2800.0, "currency": "USD", "provider_name": "Vertex Express"}
+
+        # Simulate actual booking invoice for $2,850 USD
+        from datetime import datetime, timezone
+        from modules.freight_booking.model import ShipmentBooking
+        actual_booking = ShipmentBooking(
+            booking_id=1,
+            import_file_id=101,
+            booking_code="BKG-001",
+            booking_confirmation_no="CONF-VERTEX-2609",
+            total_freight_cost_usd=2850.0,
+            is_active=True,
+            created_at=datetime.now(timezone.utc),
+        )
+
+        def query_side_effect(model_cls):
+            m = MagicMock()
+            if "ShipmentBooking" in str(model_cls):
+                m.filter.return_value.all.return_value = [actual_booking]
+            else:
+                m.filter.return_value.all.return_value = []
+                m.filter.return_value.order_by.return_value.all.return_value = []
+            m.filter.return_value.count.return_value = 0
+            return m
+
+        db.query.side_effect = query_side_effect
+
+        res = aggregate_shipment_invoices_service(db, 101)
+
+        assert res.freight_status == "ACTUAL"
+
+        # Estimated accrual is replaced
+        est_lines = [i for i in res.invoices if i.invoice_no == "EST-FRT-ACCRUAL"]
+        assert len(est_lines) == 0
+
+        # Actual invoice present
+        actual_lines = [i for i in res.invoices if i.invoice_no == "CONF-VERTEX-2609"]
+        assert len(actual_lines) == 1
+        assert actual_lines[0].amount_fc == 2850.0
+        assert actual_lines[0].amount_egp == 136800.0  # 2850 * 48.0
+        assert res.total_amount_egp == 136800.0
+
+
+def test_wp17_real_settlement_idempotent_called_twice(mock_db_and_exw_file):
+    """
+    Requirement 4: Settlement called twice
+    -> No duplicate line, identical totals.
+    """
+    db, imp = mock_db_and_exw_file
+
+    with patch("modules.financial_settlement.actual_settlement_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.actual_settlement_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.financial_settlement.actual_settlement_service.resolve_fob_valuation") as mock_val, \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+
+        mock_fx = MagicMock()
+        mock_fx.rate_or_none.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_val.return_value = MagicMock(lines=[], messages=[], basis="INVOICE", fob_total_egp=0.0, financing_markup_egp=0.0)
+        mock_est.return_value = {"amount": 2800.0, "currency": "USD", "provider_name": "Vertex Express"}
+
+        db.query.return_value.filter.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.count.return_value = 0
+
+        res1 = aggregate_shipment_invoices_service(db, 101)
+        res2 = aggregate_shipment_invoices_service(db, 101)
+
+        assert len([i for i in res1.invoices if i.invoice_no == "EST-FRT-ACCRUAL"]) == 1
+        assert len([i for i in res2.invoices if i.invoice_no == "EST-FRT-ACCRUAL"]) == 1
+        assert res1.total_amount_egp == res2.total_amount_egp == 134400.0
+
+
+def test_wp17_real_settlement_cif_untouched(mock_db_and_exw_file):
+    """
+    Requirement 5: CIF / CFR shipment
+    -> Untouched, no estimated accrual created, freight_status='NOT_APPLICABLE'.
+    """
+    db, imp = mock_db_and_exw_file
+    imp.incoterm_code = "CIF"
+
+    with patch("modules.financial_settlement.actual_settlement_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.actual_settlement_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.financial_settlement.actual_settlement_service.resolve_fob_valuation") as mock_val, \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+
+        mock_fx = MagicMock()
+        mock_fx.rate_or_none.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_val.return_value = MagicMock(lines=[], messages=[], basis="INVOICE", fob_total_egp=0.0, financing_markup_egp=0.0)
+        mock_est.return_value = {"amount": 2800.0, "currency": "USD"}
+
+        db.query.return_value.filter.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.count.return_value = 0
+
+        res = aggregate_shipment_invoices_service(db, 101)
+
+        assert res.freight_status == "NOT_APPLICABLE"
+        assert len([i for i in res.invoices if i.invoice_no == "EST-FRT-ACCRUAL"]) == 0
+        assert not any(m.code == "XCHK_EXW_FREIGHT_BLANK" for m in res.messages)
+
+
+def test_wp17_simulation_removes_2pct_fallback(mock_db_and_exw_file):
+    """
+    Requirement 6: In simulation engine, unquoted EXW shipment must NOT invent 2% deemed freight!
+    Fails if total_freight_egp == total_fob_egp * 0.02.
+    Asserts total_freight_egp == 0.0, freight_status='MISSING', and warning XCHK_EXW_FREIGHT_BLANK.
+    """
+    db, imp = mock_db_and_exw_file
+    imp.estimated_cost = 39820.0
+    imp.estimated_cost_currency = "USD"
+    imp.hs_code = "6304.92"
+
+    mock_customs = MagicMock()
+    mock_customs.total_customs_duty_egp = Decimal("50000.0")
+    mock_customs.total_taxes_and_fees_egp = Decimal("100000.0")
+    mock_customs.line_breakdowns = [MagicMock(duty_egp=Decimal("50000.0"), total_taxes_egp=Decimal("100000.0"))]
+
+    with patch("modules.financial_settlement.landed_cost_simulation_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.landed_cost_simulation_service.file_po_line_shares", return_value=[]), \
+         patch("modules.financial_settlement.landed_cost_simulation_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.customs_tariff.service.estimate_multi_item_customs_duty_service", return_value=mock_customs), \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate", return_value=None):
+
+        mock_fx = MagicMock()
+        mock_fx.rate.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        db.query.return_value.filter.return_value.order_by.return_value.first.return_value = None
+
+        res = simulate_estimated_landed_cost_service(db, 101)
+
+        fob_egp = 39820.0 * 48.0  # 1,911,360.0 EGP
+        assert res.total_fob_egp == fob_egp
+
+        # STRICT NEGATIVE ASSERTION: Never invent 2% fallback!
+        assert res.total_freight_egp != round(fob_egp * 0.02, 2)
+        assert res.total_freight_egp == 0.0
+        assert res.freight_status == "MISSING"
+
+        # Warning must be in messages
+        msg_codes = [m.code for m in res.messages]
+        assert "XCHK_EXW_FREIGHT_BLANK" in msg_codes
+
+        # Freight expense item in breakdown shows 0.0 and missing status
+        freight_item = next(e for e in res.expenses_breakdown if e.category == "Ocean/Air Freight")
+        assert freight_item.amount_egp == 0.0
+        assert "Missing Freight" in freight_item.source
+
+
+def test_wp17_simulation_with_awarded_quote(mock_db_and_exw_file):
+    """
+    Requirement 7: Simulation with awarded quote
+    -> Uses exact quote, freight_status='ESTIMATED', labeled [ESTIMATED].
+    """
+    db, imp = mock_db_and_exw_file
+    imp.estimated_cost = 39820.0
+    imp.estimated_cost_currency = "USD"
+    imp.hs_code = "6304.92"
+
+    mock_customs = MagicMock()
+    mock_customs.total_customs_duty_egp = Decimal("50000.0")
+    mock_customs.total_taxes_and_fees_egp = Decimal("100000.0")
+    mock_customs.line_breakdowns = [MagicMock(duty_egp=Decimal("50000.0"), total_taxes_egp=Decimal("100000.0"))]
+
+    with patch("modules.financial_settlement.landed_cost_simulation_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.landed_cost_simulation_service.file_po_line_shares", return_value=[]), \
+         patch("modules.financial_settlement.landed_cost_simulation_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.customs_tariff.service.estimate_multi_item_customs_duty_service", return_value=mock_customs), \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+
+        mock_fx = MagicMock()
+        mock_fx.rate.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_est.return_value = {
+            "amount": 2800.0,
+            "currency": "USD",
+            "provider_name": "Vertex Express",
+            "source": "FreightRFQ",
+        }
+
+        db.query.return_value.filter.return_value.order_by.return_value.first.return_value = None
+
+        res = simulate_estimated_landed_cost_service(db, 101)
+
+        assert res.freight_status == "ESTIMATED"
+        assert res.total_freight_egp == 134400.0  # 2800 * 48.0
+        freight_item = next(e for e in res.expenses_breakdown if e.category == "Ocean/Air Freight")
+        assert freight_item.amount_egp == 134400.0
+        assert "[ESTIMATED]" in freight_item.source
+        assert "Vertex Express" in freight_item.source
+
+
+def test_wp17_actual_landed_cost_calculation_exposes_freight_status(mock_db_and_exw_file):
+    """
+    Requirement 8: Actual landed cost calculation exposes freight_status.
+    """
+    db, imp = mock_db_and_exw_file
+
+    with patch("modules.financial_settlement.actual_settlement_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.actual_settlement_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.financial_settlement.actual_settlement_service.resolve_fob_valuation") as mock_val, \
+         patch("modules.financial_settlement.actual_settlement_service.simulate_estimated_landed_cost_service") as mock_sim, \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+
+        mock_fx = MagicMock()
+        mock_fx.rate.return_value = 48.0
+        mock_fx.rate_or_none.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_val.return_value = MagicMock(lines=[], messages=[], basis="INVOICE", fob_total_egp=0.0, financing_markup_egp=0.0)
+        mock_sim.return_value = MagicMock(
+            total_fob_egp=0.0,
+            total_freight_egp=134400.0,
+            total_insurance_egp=25000.0,
+            total_customs_and_taxes_egp=100000.0,
+            total_customs_duty_egp=50000.0,
+            total_vat_and_fees_egp=50000.0,
+            total_clearance_and_port_egp=9500.0,
+            total_inland_transport_egp=7500.0,
+            total_other_expenses_egp=4500.0,
+            total_expenses_egp=330900.0,
+            total_landed_cost_egp=330900.0,
+            average_markup_factor=1.173,
+            items_breakdown=[],
+        )
+        mock_est.return_value = {"amount": 2800.0, "currency": "USD", "provider_name": "Vertex Express"}
+
+        db.query.return_value.filter.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+        db.query.return_value.filter.return_value.count.return_value = 0
+
+        res = calculate_actual_landed_cost_service(db, 101)
+
+        assert isinstance(res, ActualLandedCostCalculationResponse)
+        assert res.freight_status == "ESTIMATED"
+
+
+
+def test_wp17_partial_forwarder_invoice_replaces_estimate_no_double_count(mock_db_and_exw_file):
+    """
+    Requirement 5a: Partial forwarder invoice posted
+    -> The estimated accrual ($2,800) is purged; only the actual invoice ($1,000) is recognized.
+       Guarantees ZERO double-counting (does not add $2,800 estimate + $1,000 invoice).
+    """
+    db, imp = mock_db_and_exw_file
+
+    with patch("modules.financial_settlement.actual_settlement_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.actual_settlement_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.financial_settlement.actual_settlement_service.resolve_fob_valuation") as mock_val, \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+
+        mock_fx = MagicMock()
+        mock_fx.rate.return_value = 48.0
+        mock_fx.rate_or_none.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_val.return_value = MagicMock(lines=[], messages=[], basis="INVOICE", fob_total_egp=0.0, financing_markup_egp=0.0)
+        # Quote is $2,800 USD
+        mock_est.return_value = {"amount": 2800.0, "currency": "USD", "provider_name": "Vertex Express"}
+
+        # Forwarder posts partial advance invoice of $1,000 USD
+        from datetime import datetime, timezone
+        from modules.freight_booking.model import ShipmentBooking
+        partial_booking = ShipmentBooking(
+            booking_id=1,
+            import_file_id=101,
+            booking_code="BKG-PARTIAL-01",
+            booking_confirmation_no="INV-PARTIAL-1000",
+            total_freight_cost_usd=1000.0,
+            is_active=True,
+            created_at=datetime.now(timezone.utc),
+        )
+
+        def query_side_effect(model_cls):
+            m = MagicMock()
+            if "ShipmentBooking" in str(model_cls):
+                m.filter.return_value.all.return_value = [partial_booking]
+            else:
+                m.filter.return_value.all.return_value = []
+                m.filter.return_value.order_by.return_value.all.return_value = []
+            m.filter.return_value.count.return_value = 0
+            return m
+
+        db.query.side_effect = query_side_effect
+
+        res = aggregate_shipment_invoices_service(db, 101)
+
+        assert res.freight_status == "ACTUAL"
+
+        # Estimated line must be completely absent (no double-counting)
+        est_lines = [i for i in res.invoices if i.invoice_no == "EST-FRT-ACCRUAL"]
+        assert len(est_lines) == 0
+
+        # Only partial invoice is present
+        actual_lines = [i for i in res.invoices if i.invoice_no == "INV-PARTIAL-1000"]
+        assert len(actual_lines) == 1
+        assert actual_lines[0].amount_fc == 1000.0
+        assert actual_lines[0].amount_egp == 48000.0  # 1000 * 48.0
+
+        # Total amount must be strictly 48,000 EGP, NOT 134,400 + 48,000 = 182,400 EGP
+        assert res.total_amount_egp == 48000.0
+        assert res.total_amount_egp != (134400.0 + 48000.0)
+
+
+def test_wp17_non_ocean_freight_invoice_does_not_suppress_estimate_no_double_count(mock_db_and_exw_file):
+    """
+    Requirement 5b: Non-ocean freight invoice posted (e.g. Customs Clearance or Inland Transport)
+    -> Does NOT suppress the estimated ocean freight accrual line.
+       Both invoices coexist under their respective categories with zero double counting.
+    """
+    db, imp = mock_db_and_exw_file
+
+    with patch("modules.financial_settlement.actual_settlement_service.require_active", return_value=imp), \
+         patch("modules.financial_settlement.actual_settlement_service.SettlementFx") as mock_fx_cls, \
+         patch("modules.financial_settlement.actual_settlement_service.resolve_fob_valuation") as mock_val, \
+         patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+
+        mock_fx = MagicMock()
+        mock_fx.rate.return_value = 48.0
+        mock_fx.rate_or_none.return_value = 48.0
+        mock_fx_cls.return_value = mock_fx
+
+        mock_val.return_value = MagicMock(lines=[], messages=[], basis="INVOICE", fob_total_egp=0.0, financing_markup_egp=0.0)
+        # Awarded ocean freight quote: $2,800 USD (@ 48.0 = 134,400 EGP)
+        mock_est.return_value = {"amount": 2800.0, "currency": "USD", "provider_name": "Vertex Express"}
+
+        # Non-ocean freight invoice: Customs Clearance Brokerage Invoice (50,000 EGP)
+        from modules.customs_clearance.model import ClearanceExpenseInvoice
+        mock_clearance_inv = ClearanceExpenseInvoice(
+            invoice_id=99,
+            invoice_code="INV-CLR-099",
+            import_file_id=101,
+            invoice_number="INV-BROKER-500",
+            provider_name="Speedy Brokerage",
+            expense_category="Customs Clearance",
+            amount_egp=50000.0,
+            net_payable_egp=50000.0,
+            currency="EGP",
+            is_active=True,
+            payment_status="Paid",
+            created_at=datetime.now(timezone.utc),
+            invoice_date=datetime.now(timezone.utc),
+        )
+
+        def query_side_effect(model_cls):
+            m = MagicMock()
+            if "ClearanceExpenseInvoice" in str(model_cls):
+                m.filter.return_value.all.return_value = [mock_clearance_inv]
+            else:
+                m.filter.return_value.all.return_value = []
+                m.filter.return_value.order_by.return_value.all.return_value = []
+            m.filter.return_value.count.return_value = 0
+            return m
+
+        db.query.side_effect = query_side_effect
+
+        res = aggregate_shipment_invoices_service(db, 101)
+
+        # Freight is still ESTIMATED because the non-ocean invoice is not an ocean freight invoice
+        assert res.freight_status == "ESTIMATED"
+
+        # Ocean freight accrual is KEPT
+        est_lines = [i for i in res.invoices if i.invoice_no == "EST-FRT-ACCRUAL"]
+        assert len(est_lines) == 1
+        assert est_lines[0].amount_egp == 134400.0
+        assert est_lines[0].category == "Ocean/Air Freight"
+
+        # Customs clearance invoice is KEPT under its own category
+        broker_lines = [i for i in res.invoices if i.invoice_no == "INV-BROKER-500"]
+        assert len(broker_lines) == 1
+        assert broker_lines[0].amount_egp == 50000.0
+        assert broker_lines[0].party_type == "BROKER"
+
+        # Grand total is 134,400 + 50,000 = 184,400 EGP with zero cross-bucket double counting
+        assert res.total_amount_egp == (134400.0 + 50000.0)

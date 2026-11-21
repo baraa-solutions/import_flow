@@ -1,0 +1,8 @@
+[
+  {
+    "key": "XCHK_EXW_FREIGHT_BLANK",
+    "ar": "شروط الشحن {incoterm} (المستورد يسدد النولون) ولكن خانة النولون في البوليصة فارغة ولم يتم تسجيل فاتورة شحن معتمدة.",
+    "en": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
+    "severity": "warning"
+  }
+]

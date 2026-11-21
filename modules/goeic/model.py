@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
 import json
+import logging
 from typing import Any, List, Optional
+
+logger = logging.getLogger(__name__)
 from sqlalchemy import (
     Boolean,
     Column,
@@ -145,7 +148,8 @@ class CompanyGoeicRegistration(Base):
             return []
         try:
             return json.loads(self.approved_factories_and_origins)
-        except Exception:
+        except (json.JSONDecodeError, TypeError) as exc:
+            logger.exception("Failed deserializing approved_factories_and_origins for registration_id=%s: %s", getattr(self, "registration_id", None), exc)
             return []
 
     @property
@@ -155,7 +159,8 @@ class CompanyGoeicRegistration(Base):
             return []
         try:
             return json.loads(self.approved_hs_codes)
-        except Exception:
+        except (json.JSONDecodeError, TypeError) as exc:
+            logger.exception("Failed deserializing approved_hs_codes for registration_id=%s: %s", getattr(self, "registration_id", None), exc)
             return []
 
 

@@ -1,6 +1,8 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, status
 from modules.auth.router import get_current_user, require_admin
+from modules.auth.permissions import require_permission
+from database.models import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -39,7 +41,10 @@ def _annotate_simulated_result(result: dict, mode: str, channel_name: str) -> di
 
 
 @router.post("/nafeza/request-acid")
-def request_acid_from_nafeza(request: ACIDLiveRequest):
+def request_acid_from_nafeza(
+    request: ACIDLiveRequest,
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
+):
     client = NafezaIntegrationClient(mode=request.mode)
     res = client.request_acid_number(
         importer_id=request.importer_id,
@@ -52,7 +57,10 @@ def request_acid_from_nafeza(request: ACIDLiveRequest):
 
 
 @router.post("/cargox/create-envelope")
-def create_cargox_envelope(request: CargoXEnvelopeLiveRequest):
+def create_cargox_envelope(
+    request: CargoXEnvelopeLiveRequest,
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
+):
     client = CargoXIntegrationClient(mode=request.mode)
     res = client.create_envelope(
         acid_number=request.acid_number,
@@ -64,7 +72,10 @@ def create_cargox_envelope(request: CargoXEnvelopeLiveRequest):
 
 
 @router.post("/cargox/transfer-envelope")
-def transfer_cargox_envelope(request: CargoXTransferLiveRequest):
+def transfer_cargox_envelope(
+    request: CargoXTransferLiveRequest,
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
+):
     client = CargoXIntegrationClient(mode=request.mode)
     res = client.transfer_envelope_to_customs(
         envelope_id=request.envelope_id,
@@ -88,6 +99,7 @@ def sign_payload_with_pki(request: PKISignPayloadRequest):
 def parse_and_sync_nafeza_tariff(
     request: NafezaTariffParseRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("customs_tariff.edit")),
 ):
     """
     محلل ومزامن بنود التعريفة الجمركية من موقع نافذة (Smart Nafeza Tariff Sync).
@@ -102,6 +114,7 @@ def parse_and_sync_nafeza_tariff(
 def get_nafeza_tariff_details(
     hs_code: str,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("customs_tariff.view")),
 ):
     """
     استرجاع بيانات بند التعريفة الجمركية والاتفاقيات التفضيلية من منظومة نافذة/النظام.
@@ -114,6 +127,7 @@ def get_nafeza_tariff_details(
 def sync_customs_exchange_rates(
     rates_override: Optional[dict] = None,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("customs_tariff.edit")),
 ):
     """
     مزامنة أسعار الصرف الجمركية الرسمية (سعر الصرف الجمركي) الصادرة عن مصلحة الجمارك المصرية.
@@ -126,6 +140,7 @@ def sync_customs_exchange_rates(
 @router.get("/nafeza/exchange-rates/latest", response_model=List[CustomsExchangeRateItem])
 def get_latest_customs_exchange_rates(
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("customs_tariff.view")),
 ):
     """
     استعراض أحدث أسعار صرف العملات الجمركية الرسمية المعتمدة في النظام.
@@ -142,6 +157,7 @@ def get_latest_customs_exchange_rates(
 def verify_goeic_compliance(
     request: GOEICComplianceCheckRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("master_data.view")),
 ):
     """
     بوابة التحقق الاستباقي لهيئة الرقابة على الصادرات والواردات (GOEIC Compliance Hub).
@@ -154,7 +170,9 @@ def verify_goeic_compliance(
 
 
 @router.get("/goeic/accredited-inspection-bodies", response_model=List[AccreditedInspectionBody])
-def get_goeic_accredited_inspection_bodies():
+def get_goeic_accredited_inspection_bodies(
+    current_user: User = Depends(require_permission("master_data.view")),
+):
     """
     قائمة شركات التفتيش والفحص الدولية المعتمدة رسمياً لدى الهيئة العامة للرقابة على الصادرات والواردات.
     """

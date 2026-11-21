@@ -3,9 +3,12 @@ Smart SWIFT MT103 & Bank Transfer Advice Parser and Reconciliation Engine
 (BP-012 / BP-013 / SWIFT-AI-EXTRACTOR)
 """
 
+import logging
 import re
 from typing import Optional, Dict, Any, List
 from datetime import datetime, date
+
+logger = logging.getLogger(__name__)
 
 
 KNOWN_SWIFT_LABELS_BLACKLIST = {
@@ -80,7 +83,7 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
     value_date_str = None
     value_date = None
     currency = "USD"
-    amount = 0.0
+    amount: Optional[float] = None
 
     # A. Standard Tagged SWIFT 32A:
     # Matches :32A: 260818USD43704,00 or :32A/Value Date... : 260818USD43704,00
@@ -125,19 +128,22 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
                 clean_amount = raw_amount_str.replace('.', '').replace(',', '.')
             try:
                 amount = float(clean_amount)
-            except ValueError:
-                amount = 0.0
+            except ValueError as exc:
+                logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", clean_amount, exc)
+                amount = None
         elif ',' in raw_amount_str:
             clean_amount = raw_amount_str.replace(',', '.')
             try:
                 amount = float(clean_amount)
-            except ValueError:
-                amount = 0.0
+            except ValueError as exc:
+                logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", clean_amount, exc)
+                amount = None
         elif '.' in raw_amount_str:
             try:
                 amount = float(raw_amount_str)
-            except ValueError:
-                amount = 0.0
+            except ValueError as exc:
+                logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", raw_amount_str, exc)
+                amount = None
         else:
             # Integer string without dot or comma
             # In SWIFT MT103 field 32A, decimals are standard (e.g. ,00).
@@ -145,13 +151,15 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
             if len(raw_amount_str) > 4 and raw_amount_str.endswith('00'):
                 try:
                     amount = float(raw_amount_str) / 100.0
-                except ValueError:
-                    amount = 0.0
+                except ValueError as exc:
+                    logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", raw_amount_str, exc)
+                    amount = None
             else:
                 try:
                     amount = float(raw_amount_str)
-                except ValueError:
-                    amount = 0.0
+                except ValueError as exc:
+                    logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", raw_amount_str, exc)
+                    amount = None
 
         try:
             yy = int(raw_date[0:2])
@@ -182,8 +190,9 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
                 clean_amount = raw_amount_str
             try:
                 amount = float(clean_amount)
-            except ValueError:
-                amount = 0.0
+            except ValueError as exc:
+                logger.exception("Failed parsing SWIFT MT103 32B amount '%s': %s", clean_amount, exc)
+                amount = None
         else:
             # D. Fallback: Labeled or Unlabeled advice slips
             # Look for "Currency Amount" first (amount is AFTER currency!)
@@ -203,8 +212,9 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
                     clean_a = clean_a.replace(',', '.')
                 try:
                     amount = float(clean_a)
-                except ValueError:
-                    amount = 0.0
+                except ValueError as exc:
+                    logger.exception("Failed parsing SWIFT advice amount '%s': %s", clean_a, exc)
+                    amount = None
             else:
                 # Look for "Amount Currency" (e.g. 43,704.00 USD) - ONLY if it has decimal or comma!
                 amt_then_curr = re.search(
@@ -223,8 +233,9 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
                         clean_a = clean_a.replace(',', '.')
                     try:
                         amount = float(clean_a)
-                    except ValueError:
-                        amount = 0.0
+                    except ValueError as exc:
+                        logger.exception("Failed parsing SWIFT advice amount '%s': %s", clean_a, exc)
+                        amount = None
 
         # Fallback date lookup if not yet found
         if not value_date:
@@ -446,9 +457,9 @@ def extract_swift_fields_breakdown(raw_text: str) -> Dict[str, Any]:
             "swift_field_code": ":32A",
             "label_en": "Transferred Amount",
             "label_ar": "مبلغ التحويل الفعلي",
-            "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?(?:32A|[B8]2A|3ZA|BZA)[^\n]*\n?[^\n]*', str(parsed.get("amount", ""))),
-            "parsed_value": str(parsed.get("amount", 0.0)) if parsed.get("amount") else "",
-            "confidence_score": 0.98 if (parsed.get("amount") or 0.0) > 0.0 else 0.0,
+            "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?(?:32A|[B8]2A|3ZA|BZA)[^\n]*\n?[^\n]*', str(parsed.get("amount") if parsed.get("amount") is not None else "")),
+            "parsed_value": str(parsed.get("amount")) if parsed.get("amount") is not None else "",
+            "confidence_score": 0.98 if (parsed.get("amount") is not None and float(parsed.get("amount")) > 0.0) else 0.0,
             "is_mandatory": True,
         },
         {
@@ -627,7 +638,7 @@ def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_re
     req_title = (getattr(payment_req, 'title', '') or '').strip()
     req_code = getattr(payment_req, 'payment_code', '')
 
-    swift_amt = parsed_swift.get("amount", 0.0)
+    swift_amt = parsed_swift.get("amount")
     swift_curr = (parsed_swift.get("currency", "") or "USD").upper()
     swift_ben = (parsed_swift.get("beneficiary_name", "") or "").strip()
     swift_swift = (parsed_swift.get("beneficiary_bank_swift", "") or "").strip().upper()
@@ -639,13 +650,18 @@ def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_re
 
     # 1. Amount Match
     # Auto-recover OCR dropped decimal separator (e.g. 4370400 vs 43704.00)
-    if req_amount > 0 and abs(swift_amt - req_amount * 100) < 0.01:
-        swift_amt = req_amount
-        parsed_swift["amount"] = req_amount
+    if swift_amt is not None:
+        if req_amount > 0 and abs(swift_amt - req_amount * 100) < 0.01:
+            swift_amt = req_amount
+            parsed_swift["amount"] = req_amount
 
-    amount_variance = swift_amt - req_amount
-    is_amount_exact = abs(amount_variance) < 0.01
-    is_currency_match = req_curr == swift_curr
+        amount_variance = swift_amt - req_amount
+        is_amount_exact = abs(amount_variance) < 0.01
+        is_currency_match = req_curr == swift_curr
+    else:
+        amount_variance = None
+        is_amount_exact = False
+        is_currency_match = req_curr == swift_curr
 
     # 2. Supplier / Beneficiary Match
     # Fuzzy or substring match
@@ -681,7 +697,7 @@ def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_re
     score = 0
     if is_amount_exact and is_currency_match:
         score += 40
-    elif abs(amount_variance) / max(req_amount, 1) < 0.05:
+    elif swift_amt is not None and amount_variance is not None and abs(amount_variance) / max(req_amount, 1) < 0.05:
         score += 25
 
     if is_beneficiary_match:
@@ -712,6 +728,7 @@ def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_re
             "currency": swift_curr,
             "variance": amount_variance,
             "is_matched": is_amount_exact and is_currency_match,
+            "status": "VALID" if swift_amt is not None else "UNPARSEABLE_AMOUNT",
         },
         "beneficiary_matching": {
             "requested_beneficiary": req_supplier,

@@ -8764,29 +8764,29 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get dynColUpdatedAt => 'تاريخ آخر تحديث';
   @override
-  String get dynColEcoBroker => 'Custom Broker Name';
+  String get dynColEcoBroker => 'اسم المخلص الجمركي';
   @override
-  String get dynColEcoShipmentNo => 'Shipment No';
+  String get dynColEcoShipmentNo => 'رقم الشحنة';
   @override
-  String get dynColEcoSupplier => 'Supp. Name';
+  String get dynColEcoSupplier => 'اسم المورد';
   @override
-  String get dynColEcoProject => 'Project Name';
+  String get dynColEcoProject => 'اسم المشروع';
   @override
-  String get dynColEcoPiValue => 'PI Value';
+  String get dynColEcoPiValue => 'قيمة الفاتورة المبدئية (PI)';
   @override
-  String get dynColEcoShippingDate => 'Shipping Date';
+  String get dynColEcoShippingDate => 'تاريخ الشحن';
   @override
-  String get dynColEcoArrivalPort => 'Arrival Port';
+  String get dynColEcoArrivalPort => 'ميناء الوصول';
   @override
-  String get dynColEcoArrivalWarehouse => 'Arrival Warehouse';
+  String get dynColEcoArrivalWarehouse => 'مستودع الوصول';
   @override
   String get dynColEcoSara => 'المسئول عن المشروع';
   @override
   String get dynColEcoMaro => 'مالك المشروع';
   @override
-  String get dynColEcoReadyToPickUp => 'Ready to Pick Up Date';
+  String get dynColEcoReadyToPickUp => 'تاريخ جاهزية الاستلام';
   @override
-  String get dynColEcoLatestUpdate => 'Latest Update for Pending Shipment';
+  String get dynColEcoLatestUpdate => 'آخر تحديث للشحنة المعلقة';
   @override
   String get dynColEcoSwiftDate => 'تاريخ السويفت';
   @override
@@ -8794,37 +8794,37 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get dynColEcoShippingCompany => 'شركة الشحن';
   @override
-  String get dynColEcoAcid => 'ACID';
+  String get dynColEcoAcid => 'رقم القيد الجمركي (ACID)';
   @override
-  String get dynColScasProjectFileAcid => 'Project';
+  String get dynColScasProjectFileAcid => 'المشروع';
   @override
-  String get dynColScasExFactory => 'EX Factory';
+  String get dynColScasExFactory => 'جاهزية المصنع (EXW)';
   @override
-  String get dynColScasOrderToOrigin => 'Order to Origin for Pick Up';
+  String get dynColScasOrderToOrigin => 'أمر الاستلام لوكيل المنشأ';
   @override
-  String get dynColScasPickUpDate => 'Pick Up Date from Gind';
+  String get dynColScasPickUpDate => 'تاريخ الاستلام';
   @override
   String get dynColScasDeparturePort => 'تاريخ الإبحار الفعلي من ميناء الشحن';
   @override
   String get dynColScasArrivalAlexPort => 'تاريخ الوصول المتوقع لميناء الإسكندرية';
   @override
-  String get dynColScasOrigInvoice => 'Original Commercial Invoice';
+  String get dynColScasOrigInvoice => 'الفاتورة التجارية الأصلية';
   @override
-  String get dynColScasOrigPackingList => 'Original Packing List';
+  String get dynColScasOrigPackingList => 'قائمة التعبئة الأصلية';
   @override
-  String get dynColScasOrigCoo => 'Original Certificate of Origin';
+  String get dynColScasOrigCoo => 'شهادة المنشأ الأصلية';
   @override
-  String get dynColScasOrigBl => 'Original Bill of Lading';
+  String get dynColScasOrigBl => 'بوليصة الشحن الأصلية';
   @override
-  String get dynColScasOrigInsurance => 'Original Insurance Certificate';
+  String get dynColScasOrigInsurance => 'وثيقة التأمين الأصلية';
   @override
-  String get dynColScasInsertNafeza => 'Insert on Nafeza';
+  String get dynColScasInsertNafeza => 'الإدراج على نافذة';
   @override
   String get dynColScasBankForm4 => 'اسم البنك ونموذج 4';
   @override
-  String get dynColScasDeclare3A => 'Declare to 3A';
+  String get dynColScasDeclare3A => 'الإقرار لشركة 3A';
   @override
-  String get dynColScasMaterialReceived => 'Material Received';
+  String get dynColScasMaterialReceived => 'استلام البضاعة بالمستودع';
   @override
   String get dynRefreshTooltip => 'تحديث البيانات والوقت';
   @override
