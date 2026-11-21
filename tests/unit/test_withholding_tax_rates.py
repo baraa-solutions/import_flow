@@ -323,3 +323,51 @@ def test_regression_wht_date_prefers_clearance_record_over_cairo_today_when_cust
     # 2025-08-15 is before 2026-01-01, so rate must be 1.0%, NOT 3.0% (today)
     assert broker_inv.withholding_tax_rate == 1.0
 
+
+def test_regression_wht_date_prefers_customs_released_at_over_clearance_release_date(db):
+    """When both customs_released_at and release_date are present but different, customs_released_at takes precedence."""
+    _seed(db)
+    _new_period(db, WHT_CLEARANCE_SERVICES, 3, date(2026, 1, 1))
+
+    imp = _import_file(db, code="IMP-WHT-PRECEDENCE", transport=0.0)
+    # customs_released_at is in 2025 (1% period)
+    imp.customs_released_at = datetime(2025, 6, 15, 10, 0)
+
+    # clearance release_date is in 2026 (3% period)
+    db.add(CustomsClearanceRecord(
+        clearance_code="CLR-WHT-PRECEDENCE-1",
+        import_file_id=imp.import_file_id,
+        release_date=datetime(2026, 2, 20, 12, 0),
+        is_active=True,
+    ))
+    db.commit()
+
+    invoices = _by_id(aggregate_shipment_invoices_service(db, imp.import_file_id))
+    broker_inv = invoices["BROKER-IMP"]
+    # Precedence of customs_released_at means rate is 1.0%, ignoring the 2026 clearance record date
+    assert broker_inv.withholding_tax_rate == 1.0
+
+
+def test_regression_wht_date_falls_back_to_cairo_today_when_neither_date_set(db):
+    """When neither customs_released_at nor clearance release_date is set, wht_date falls back to cairo_today()."""
+    _seed(db)
+    _new_period(db, WHT_CLEARANCE_SERVICES, 3, date(2026, 1, 1))
+
+    imp = _import_file(db, code="IMP-WHT-NEITHER", transport=0.0)
+    assert imp.customs_released_at is None
+
+    # Clearance record without release_date
+    db.add(CustomsClearanceRecord(
+        clearance_code="CLR-WHT-NEITHER-1",
+        import_file_id=imp.import_file_id,
+        release_date=None,
+        is_active=True,
+    ))
+    db.commit()
+
+    invoices = _by_id(aggregate_shipment_invoices_service(db, imp.import_file_id))
+    broker_inv = invoices["BROKER-IMP"]
+    # Falls back to cairo_today() (2026 -> 3.0%)
+    assert broker_inv.withholding_tax_rate == 3.0
+
+
