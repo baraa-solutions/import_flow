@@ -299,3 +299,27 @@ def test_lookup_ignores_inactive_deleted_and_out_of_range_rows(db):
     assert resolve_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, on) == 0.0
 
     assert resolve_wht_rate_percent(db, "UNKNOWN_TAX", on) == 0.0
+
+
+def test_regression_wht_date_prefers_clearance_record_over_cairo_today_when_customs_released_at_is_none(db):
+    """Regression test: when imp.customs_released_at is None, cairo_date(None) must not short-circuit
+    the chain; clearance release_date (2025-08-15) must take precedence over cairo_today()."""
+    _seed(db)
+    _new_period(db, WHT_CLEARANCE_SERVICES, 3, date(2026, 1, 1))
+
+    imp = _import_file(db, code="IMP-WHT-REGRESS-NONE", transport=0.0)
+    assert imp.customs_released_at is None
+
+    db.add(CustomsClearanceRecord(
+        clearance_code="CLR-WHT-REGRESS-1",
+        import_file_id=imp.import_file_id,
+        release_date=datetime(2025, 8, 15, 12, 0),
+        is_active=True,
+    ))
+    db.commit()
+
+    invoices = _by_id(aggregate_shipment_invoices_service(db, imp.import_file_id))
+    broker_inv = invoices["BROKER-IMP"]
+    # 2025-08-15 is before 2026-01-01, so rate must be 1.0%, NOT 3.0% (today)
+    assert broker_inv.withholding_tax_rate == 1.0
+
