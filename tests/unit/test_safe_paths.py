@@ -9,6 +9,7 @@ import pytest
 from fastapi import HTTPException
 
 from modules.common.safe_paths import (
+    resolve_inside,
     resolve_safe_path,
     sanitize_filename,
     validate_upload,
@@ -40,17 +41,17 @@ def test_path_traversal_windows_backslash_rejected(temp_base_dir):
 
 
 def test_path_traversal_absolute_path_rejected(temp_base_dir):
-    """Negative: Absolute path rejected."""
-    with pytest.raises(ValueError, match="Absolute and drive-letter paths are forbidden"):
+    """Negative: Absolute path outside base rejected."""
+    with pytest.raises(ValueError, match="Absolute and drive-letter paths are forbidden|escapes base|Cross-drive|Path traversal detected"):
         resolve_safe_path("/etc/passwd", temp_base_dir)
 
 
 def test_path_traversal_drive_letter_rejected(temp_base_dir):
-    """Negative: Windows drive letter path rejected."""
-    with pytest.raises(ValueError, match="Absolute and drive-letter paths are forbidden"):
+    """Negative: Windows drive letter path outside base rejected."""
+    with pytest.raises(ValueError, match="Absolute and drive-letter paths are forbidden|escapes base|Cross-drive|Path traversal detected"):
         resolve_safe_path("C:\\Windows\\System32\\cmd.exe", temp_base_dir)
 
-    with pytest.raises(ValueError, match="Absolute and drive-letter paths are forbidden"):
+    with pytest.raises(ValueError, match="Absolute and drive-letter paths are forbidden|escapes base|Cross-drive|Path traversal detected"):
         resolve_safe_path("D:config.ini", temp_base_dir)
 
 
@@ -144,3 +145,64 @@ def test_stage_notes_resolve_attachment_path_blocks_traversal():
         _resolve_attachment_path("..\\..\\secret.db")
     assert exc_info.value.status_code in (400, 403)
     assert "invalid file path" in exc_info.value.detail.lower()
+
+
+def test_resolve_inside_negative_variants(temp_base_dir):
+    """Negative tests first for resolve_inside contract."""
+    # ../x
+    with pytest.raises(ValueError, match="Directory traversal sequence '..' detected|escapes"):
+        resolve_inside(temp_base_dir, "../x")
+
+    # ..\x
+    with pytest.raises(ValueError, match="Directory traversal sequence '..' detected|escapes"):
+        resolve_inside(temp_base_dir, "..\\x")
+
+    # absolute path outside
+    with pytest.raises(ValueError, match="Path traversal detected|escapes base|Cross-drive"):
+        resolve_inside(temp_base_dir, "C:\\Windows\\win.ini")
+
+    with pytest.raises(ValueError, match="Path traversal detected|escapes base|Cross-drive"):
+        resolve_inside(temp_base_dir, "/etc/passwd")
+
+    # UNC path
+    with pytest.raises(ValueError, match="UNC network paths are forbidden"):
+        resolve_inside(temp_base_dir, "\\\\server\\share\\evil.pdf")
+
+    # URL-encoded variants
+    with pytest.raises(ValueError, match="Directory traversal sequence '..' detected"):
+        resolve_inside(temp_base_dir, "%2e%2e/x")
+
+    with pytest.raises(ValueError, match="Directory traversal sequence '..' detected"):
+        resolve_inside(temp_base_dir, "%2e%2e\\x")
+
+    # Null byte
+    with pytest.raises(ValueError, match="null byte"):
+        resolve_inside(temp_base_dir, "safe.pdf\x00.exe")
+
+
+def test_resolve_inside_symlink_escape(temp_base_dir, tmp_path):
+    """Negative: Symlink escape rejected by resolve_inside."""
+    target_file = tmp_path / "sensitive.txt"
+    target_file.write_text("secret", encoding="utf-8")
+    symlink_file = temp_base_dir / "symlink_test.txt"
+    try:
+        os.symlink(target_file, symlink_file)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation not supported or permitted on this OS.")
+
+    with pytest.raises(ValueError, match="Symlink escapes|escapes base"):
+        resolve_inside(temp_base_dir, "symlink_test.txt")
+
+
+def test_resolve_inside_positive_valid_and_legacy_absolute(temp_base_dir):
+    """Positive: Valid relative file inside base and legacy absolute path inside base pass."""
+    # Valid relative file
+    doc_file = temp_base_dir / "statement.pdf"
+    doc_file.write_text("dummy statement", encoding="utf-8")
+
+    res_rel = resolve_inside(temp_base_dir, "statement.pdf")
+    assert res_rel == doc_file.resolve()
+
+    # Legacy absolute path inside base directory must be accepted!
+    res_abs = resolve_inside(temp_base_dir, str(doc_file.resolve()))
+    assert res_abs == doc_file.resolve()
