@@ -93,8 +93,14 @@ def test_api_cross_check():
 
 
 def test_api_apply_invoice_and_bl():
+    from modules.incoterms.model import Incoterm
+
     db = SessionLocal()
     try:
+        if not db.query(Incoterm).filter_by(incoterm_code="CIF").first():
+            db.add(Incoterm(incoterm_code="CIF", incoterm_name="Cost, Insurance and Freight", is_active=True))
+            db.commit()
+
         imp = ImportFile(
             import_file_code="IMP-API-TEST-99",
             company_name="Test Company",
