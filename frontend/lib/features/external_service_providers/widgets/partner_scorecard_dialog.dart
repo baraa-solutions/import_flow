@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/network/api_client.dart';
+import '../providers/partners_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -65,14 +65,13 @@ class _PartnerScorecardDialogState extends ConsumerState<PartnerScorecardDialog>
       _error = null;
     });
     try {
-      final dio = ref.read(dioProvider);
-      final res = await dio.get(
-        '/external-service-providers/${widget.providerId}/scorecard',
+      final data = await ref.read(partnersProvider.notifier).fetchPartnerScorecard(
+        widget.providerId,
         cancelToken: cancelToken,
       );
       if (mounted) {
         setState(() {
-          _scorecard = res.data is Map<String, dynamic> ? res.data : null;
+          _scorecard = data;
           _isLoading = false;
         });
       }

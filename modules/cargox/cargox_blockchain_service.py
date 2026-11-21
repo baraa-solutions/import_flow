@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from .model import CargoXEnvelope
 from .schemas import DigitalManifestResponse
 from .repository import CargoXRepository
+from .mock_mode import is_cargox_mock_mode, format_verification_result
 
 logger = logging.getLogger(__name__)
 
@@ -54,16 +55,17 @@ class CargoXBlockchainService:
         Verify that the envelope has a valid PKI digital signature and is sealed.
         Honest simulation enforcement: In simulation mode, returns labeled SIMULATED, never 'verified'.
         """
-        from .mock_mode import is_cargox_mock_mode, format_verification_result
         sig = signature or envelope.pki_signature
         if not sig:
             return format_verification_result(False, "No PKI signature attached to envelope.")
 
-        if is_cargox_mock_mode():
+        is_mock = is_cargox_mock_mode()
+        if is_mock:
             return {
                 "verified": False,
                 "status": "SIMULATED",
                 "mock": True,
+                "is_simulated": True,
                 "message": "Attestation evaluated under SIMULATION MODE. Not an official customs verification.",
                 "all_documents_sealed": bool(envelope.all_documents_sealed),
                 "customs_confirmation_receipt": envelope.customs_confirmation_receipt,
@@ -109,11 +111,14 @@ class CargoXBlockchainService:
         """
         Build Egyptian Customs ACI Digital Manifest JSON payload from envelope.
         """
+        is_mock = is_cargox_mock_mode()
         return {
             "manifest_id": f"MTS-MAN-{envelope.envelope_code.replace('CGX-ENV-', '')}",
             "envelope_code": envelope.envelope_code,
             "acid_number": envelope.acid_number,
             "generated_at": datetime.now(timezone.utc).isoformat(),
+            "mock": is_mock,
+            "is_simulated": is_mock,
             "importer": {
                 "company_id": envelope.importer_company_id,
                 "company_name": envelope.importer_company_name,
@@ -135,6 +140,8 @@ class CargoXBlockchainService:
                 "customs_dispatch_status": envelope.status,
                 "customs_confirmation_receipt": envelope.customs_confirmation_receipt or "N/A",
                 "transferred_at": envelope.transferred_to_customs_at.isoformat() if envelope.transferred_to_customs_at else None,
+                "mock": is_mock,
+                "is_simulated": is_mock,
             },
             "documents": [
                 {
@@ -166,6 +173,7 @@ class CargoXBlockchainService:
             )
 
         payload = CargoXBlockchainService.build_digital_manifest_payload(envelope)
+        is_mock = is_cargox_mock_mode()
 
         formatted_summary = (
             f"=== EGYPTIAN CUSTOMS ACI DIGITAL MANIFEST ===\n"
@@ -188,4 +196,6 @@ class CargoXBlockchainService:
             manifest_json=payload,
             exported_at=datetime.now(timezone.utc),
             formatted_summary=formatted_summary,
+            mock=is_mock,
+            is_simulated=is_mock,
         )

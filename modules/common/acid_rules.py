@@ -41,7 +41,59 @@ from __future__ import annotations
 
 import os
 import re
+from enum import Enum
 from typing import Any, Dict, Optional
+
+_ARABIC_INDIC_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+class AcidSeverity(str, Enum):
+    WARNING = "WARNING"
+    BLOCKING = "BLOCKING"
+
+
+class AcidMismatchFinding(dict):
+    """Hybrid dict and object holding an ACID-to-Tax-ID mismatch finding."""
+
+    @property
+    def finding_code(self) -> str:
+        return self.get("code", "ACID_TAX_ID_MISMATCH")
+
+    @property
+    def code(self) -> str:
+        return self.get("code", "ACID_TAX_ID_MISMATCH")
+
+    @property
+    def severity(self) -> AcidSeverity:
+        s = str(self.get("severity", "WARNING")).upper()
+        return AcidSeverity.BLOCKING if s == "BLOCKING" else AcidSeverity.WARNING
+
+    @property
+    def message_ar(self) -> str:
+        return self.get("message_ar", "")
+
+    @property
+    def message_en(self) -> str:
+        return self.get("message_en", "")
+
+    @property
+    def acid(self) -> str:
+        return self.get("acid", self.get("params", {}).get("acid", ""))
+
+    @property
+    def company_tax_id(self) -> str:
+        return self.get("company_tax_id", "")
+
+
+def normalize_acid_digits(value: Optional[str]) -> str:
+    """
+    Normalizes string by converting Arabic-Indic and Persian digits to ASCII digits,
+    stripping whitespace, and removing non-digit characters.
+    """
+    if not value:
+        return ""
+    s = str(value).strip().translate(_ARABIC_INDIC_MAP)
+    return re.sub(r"[^0-9]", "", s)
 
 
 def get_acid_tax_mismatch_severity() -> str:
@@ -64,7 +116,7 @@ def validate_acid_importer_tax_match(
 
     Args:
         acid: The 19-digit ACID number string (or None/empty).
-        company_tax_id: The importer's 9-digit Egyptian tax number (or None/empty).
+        company_tax_id: The importer's Egyptian tax number (or None/empty).
         enforce_blocking: If True, raises finding severity to 'BLOCKING'.
                           Defaults to False ('WARNING' or env var).
 
@@ -78,8 +130,8 @@ def validate_acid_importer_tax_match(
     if not acid or not company_tax_id:
         return None
 
-    clean_acid = re.sub(r"[^0-9]", "", str(acid).strip())
-    clean_tax_id = re.sub(r"[^0-9]", "", str(company_tax_id).strip())
+    clean_acid = normalize_acid_digits(acid)
+    clean_tax_id = normalize_acid_digits(company_tax_id)
 
     # Non-19-digit ACIDs are ignored (e.g. pending, drafts, or malformed)
     if len(clean_acid) != 19:
@@ -101,20 +153,23 @@ def validate_acid_importer_tax_match(
     else:
         severity = get_acid_tax_mismatch_severity()
 
-    return {
+    return AcidMismatchFinding({
         "code": "ACID_TAX_ID_MISMATCH",
         "severity": severity,
+        "acid": clean_acid,
         "params": {
             "acid": clean_acid,
             "acid_prefix": acid_prefix,
             "company_tax_id": clean_tax_id,
         },
         "message_en": (
-            f"First 9 digits of ACID ({acid_prefix}) do not match importer Tax ID ({clean_tax_id})."
+            f"The first 9 digits of the ACID ({acid_prefix}) normally equal the importer's Tax ID ({clean_tax_id}). "
+            f"Please verify the details."
         ),
         "message_ar": (
-            f"أول 9 أرقام من الـ ACID ({acid_prefix}) لا تتطابق مع البطاقة الضريبية للشركة المستوردة ({clean_tax_id})."
+            f"أول 9 أرقام من الـ ACID ({acid_prefix}) تطابق عادة البطاقة الضريبية للمستورد ({clean_tax_id}). "
+            f"يرجى التحقق والتأكد من البيانات."
         ),
         "acid_prefix": acid_prefix,
         "company_tax_id": clean_tax_id,
-    }
+    })

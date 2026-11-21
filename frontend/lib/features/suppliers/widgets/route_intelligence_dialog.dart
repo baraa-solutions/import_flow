@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/network/api_client.dart';
 import '../../../core/widgets/widgets.dart';
+import '../providers/suppliers_provider.dart';
 import 'route_intelligence/route_intelligence_sections.dart';
 
 void showRouteIntelligenceDialog(
@@ -51,11 +51,10 @@ class _RouteIntelligenceDialogState extends ConsumerState<RouteIntelligenceDialo
       _error = null;
     });
     try {
-      final dio = ref.read(dioProvider);
-      final res = await dio.get('/route-intelligence/supplier/${widget.supplierId}');
+      final data = await ref.read(suppliersProvider.notifier).fetchRouteIntelligence(widget.supplierId);
       if (mounted) {
         setState(() {
-          _card = res.data is Map<String, dynamic> ? res.data : null;
+          _card = data;
           _isLoading = false;
         });
       }

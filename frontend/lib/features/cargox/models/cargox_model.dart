@@ -102,6 +102,8 @@ class CargoXEnvelopeModel {
   final DateTime updatedAt;
   final String updatedBy;
   final List<CargoXDocumentModel> documents;
+  final bool isSimulated;
+  final bool mock;
 
   CargoXEnvelopeModel({
     required this.envelopeId,
@@ -131,6 +133,8 @@ class CargoXEnvelopeModel {
     required this.updatedAt,
     required this.updatedBy,
     this.documents = const [],
+    this.isSimulated = true,
+    this.mock = true,
   });
 
   factory CargoXEnvelopeModel.fromJson(Map<String, dynamic> json) {
@@ -165,6 +169,8 @@ class CargoXEnvelopeModel {
               ?.map((e) => CargoXDocumentModel.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
+      isSimulated: json['is_simulated'] as bool? ?? json['mock'] as bool? ?? true,
+      mock: json['mock'] as bool? ?? true,
     );
   }
 
@@ -197,6 +203,8 @@ class CargoXEnvelopeModel {
       'updated_at': updatedAt.toIso8601String(),
       'updated_by': updatedBy,
       'documents': documents.map((e) => e.toJson()).toList(),
+      'is_simulated': isSimulated,
+      'mock': mock,
     };
   }
 }

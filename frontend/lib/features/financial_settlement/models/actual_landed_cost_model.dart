@@ -283,6 +283,7 @@ class ActualLandedCostCalculationResponseModel {
   final String summaryNotes;
   final double reconciliationDifferenceEgp;
   final List<SettlementMessageModel> messages;
+  final String? freightStatus;
 
   ActualLandedCostCalculationResponseModel({
     required this.importFileId,
@@ -306,6 +307,7 @@ class ActualLandedCostCalculationResponseModel {
     required this.summaryNotes,
     this.reconciliationDifferenceEgp = 0.0,
     this.messages = const [],
+    this.freightStatus,
   });
 
   factory ActualLandedCostCalculationResponseModel.fromJson(Map<String, dynamic> json) {
@@ -338,6 +340,7 @@ class ActualLandedCostCalculationResponseModel {
           .map((i) => ActualLandedCostItemLineModel.fromJson(i as Map<String, dynamic>))
           .toList(),
       summaryNotes: json['summary_notes'] ?? '',
+      freightStatus: json['freight_status']?.toString(),
     );
   }
 

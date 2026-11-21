@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
-import '../../../core/network/api_client.dart';
+import '../providers/suppliers_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 
@@ -68,21 +68,17 @@ class _GOEICVerificationDialogState extends ConsumerState<GOEICVerificationDialo
     });
 
     try {
-      final dio = ref.read(dioProvider);
-      final res = await dio.post(
-        '/goeic/verify-compliance',
-        data: {
-          'supplier_id': widget.supplierId,
-          'hs_code': hsCode,
-          'has_coi_certificate': _hasCoi,
-          'coi_inspection_agency': _hasCoi ? _coiAgencyController.text.trim() : null,
-          'coi_certificate_number': _hasCoi ? _coiNumberController.text.trim() : null,
-        },
-      );
+      final resData = await ref.read(suppliersProvider.notifier).verifyGoeicCompliance({
+        'supplier_id': widget.supplierId,
+        'hs_code': hsCode,
+        'has_coi_certificate': _hasCoi,
+        'coi_inspection_agency': _hasCoi ? _coiAgencyController.text.trim() : null,
+        'coi_certificate_number': _hasCoi ? _coiNumberController.text.trim() : null,
+      });
 
       if (mounted) {
         setState(() {
-          _result = res.data is Map<String, dynamic> ? res.data : null;
+          _result = resData;
           _isChecking = false;
         });
       }

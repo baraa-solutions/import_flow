@@ -19,7 +19,14 @@ from modules.stage_notes.schemas import (
     StageNotesSummaryResponse,
 )
 
-from modules.common.safe_paths import resolve_safe_path, sanitize_filename
+from modules.common.safe_paths import (
+    resolve_inside,
+    resolve_safe_path,
+    sanitize_filename,
+    validate_upload,
+    ALLOWED_DOCUMENT_EXTENSIONS,
+    MAX_FILE_SIZE_BYTES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +44,13 @@ def _ensure_storage_dir():
 def _resolve_attachment_path(stored_path: str) -> str:
     """Resolve attachment path strictly inside STORAGE_DIR. Traversal or escape attempts are rejected."""
     try:
-        resolved = resolve_safe_path(stored_path, STORAGE_DIR)
+        resolved = resolve_inside(STORAGE_DIR, stored_path)
         return str(resolved)
     except ValueError as exc:
         logger.warning("Blocked potential path traversal attempt: %s", exc)
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid attachment file path.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: invalid file path.",
         )
 
 
@@ -53,12 +60,22 @@ def _read_validated_uploads(files: Optional[List[UploadFile]]) -> List[Tuple[Upl
     for file in files or []:
         if not file.filename:
             continue
-        ext = validators.validate_attachment_file(file)
-        content = file.file.read()
-        if len(content) > validators.MAX_FILE_SIZE_BYTES:
+        try:
+            ext = validate_upload(
+                filename=file.filename,
+                max_size_bytes=MAX_FILE_SIZE_BYTES,
+                allowed_extensions=ALLOWED_DOCUMENT_EXTENSIONS,
+            )
+        except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"File '{file.filename}' exceeds maximum allowed size of 50 MB",
+                detail=str(exc),
+            )
+        content = file.file.read()
+        if len(content) > MAX_FILE_SIZE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"File '{file.filename}' exceeds maximum allowed size of 25 MB",
             )
         validated.append((file, ext, content))
     return validated
@@ -206,8 +223,14 @@ def get_attachment_file_for_download_service(
     Returns: (file_path, file_name, media_type)
     """
     att = repo.get_attachment_by_id(db, attachment_id)
-    file_path = _resolve_attachment_path(att.file_path) if att else ""
-    if not att or not os.path.exists(file_path):
+    if not att:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Attachment file not found",
+        )
+
+    file_path = _resolve_attachment_path(att.file_path)
+    if not os.path.exists(file_path):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Attachment file not found",

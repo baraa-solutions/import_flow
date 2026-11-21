@@ -104,4 +104,19 @@ class SuppliersNotifier extends StateNotifier<AsyncValue<List<SupplierModel>>> {
       return false;
     }
   }
+
+  Future<Map<String, dynamic>?> fetchSupplierScorecard(int supplierId) async {
+    final res = await _dio.get('${ApiConstants.baseUrl}/suppliers/$supplierId/scorecard');
+    return res.data is Map<String, dynamic> ? res.data as Map<String, dynamic> : null;
+  }
+
+  Future<Map<String, dynamic>?> fetchRouteIntelligence(int supplierId) async {
+    final res = await _dio.get('${ApiConstants.baseUrl}/route-intelligence/supplier/$supplierId');
+    return res.data is Map<String, dynamic> ? res.data as Map<String, dynamic> : null;
+  }
+
+  Future<Map<String, dynamic>?> verifyGoeicCompliance(Map<String, dynamic> payload) async {
+    final res = await _dio.post('${ApiConstants.baseUrl}/goeic/verify-compliance', data: payload);
+    return res.data is Map<String, dynamic> ? res.data as Map<String, dynamic> : null;
+  }
 }

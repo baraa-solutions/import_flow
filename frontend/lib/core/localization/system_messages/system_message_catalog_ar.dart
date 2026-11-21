@@ -5,6 +5,9 @@
 // ignore_for_file: lines_longer_than_80_chars
 
 const Map<String, Map<String, String>> systemMessageCatalogAr = {
+  'ACID_TAX_ID_MISMATCH': {
+    'note': 'الـ 9 أرقام الأولى من رقم ACID لا تطابق الرقم الضريبي للمستورد المصري.',
+  },
   'ALERT_ACID_EXPIRY_RADAR': {
     'title': 'أرقام ACID تقترب من انتهاء الصلاحية',
     'body': 'يوجد عدد {count} رقم ACID ستنتهي صلاحيتها خلال 7 أيام أو أقل ({acid_numbers}). يرجى سرعة استكمال الإجراءات الجمركية.',

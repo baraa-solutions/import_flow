@@ -83,13 +83,36 @@ class ActualLandedCostTables {
                   ],
                 ),
               ),
-              DataCell(SettlementMoneyText(
-                  cat.estimatedAmountEgp != null
-                      ? '${formatSettlementMoney(cat.estimatedAmountEgp!)} $egp'
-                      : '-',
-                  style: const TextStyle(fontSize: 12))),
-              DataCell(SettlementMoneyText('${formatSettlementMoney(cat.actualAmountEgp)} $egp',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+              DataCell(
+                cat.estimatedAmountEgp != null
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SettlementMoneyText('${formatSettlementMoney(cat.estimatedAmountEgp!)} $egp', style: const TextStyle(fontSize: 12)),
+                          if (cat.category.toLowerCase() == 'freight' && (calc.freightStatus == 'ESTIMATED' || calc.freightStatus == 'INCOMPLETE')) ...[
+                            const SizedBox(width: 4),
+                            const FreightStatusBadge(status: 'ESTIMATED'),
+                          ],
+                        ],
+                      )
+                    : (cat.category.toLowerCase() == 'freight'
+                        ? const FreightStatusBadge(status: 'MISSING')
+                        : const SettlementMoneyText('-', style: TextStyle(fontSize: 12))),
+              ),
+              DataCell(
+                (cat.category.toLowerCase() == 'freight' && (calc.freightStatus == 'MISSING' || (cat.actualAmountEgp == 0.0 && cat.invoicesCount == 0 && cat.estimatedAmountEgp == null)))
+                    ? const FreightStatusBadge(status: 'MISSING')
+                    : (cat.category.toLowerCase() == 'freight' && calc.freightStatus == 'ESTIMATED')
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SettlementMoneyText('${formatSettlementMoney(cat.actualAmountEgp)} $egp', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                              const SizedBox(width: 4),
+                              const FreightStatusBadge(status: 'ESTIMATED'),
+                            ],
+                          )
+                        : SettlementMoneyText('${formatSettlementMoney(cat.actualAmountEgp)} $egp', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
               DataCell(
                 SettlementMoneyText(
                   cat.varianceEgp != null

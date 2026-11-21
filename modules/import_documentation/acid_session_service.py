@@ -65,13 +65,26 @@ from modules.import_documentation.doc_common import (
 def enrich_acid_response(db: Session, item: AcidRegistrationSession, import_files_map: dict = None) -> AcidRegistrationResponse:
     today = date.today()
     # Safely compute days remaining — expiry_date can be None for legacy/pending records
+    days_rem = 0
+    valid_expiry = None
     if item.expiry_date:
         try:
-            days_rem = (item.expiry_date - today).days
-        except Exception:
+            exp_d = item.expiry_date
+            if hasattr(exp_d, "date"):
+                exp_d = exp_d.date()
+            elif isinstance(exp_d, str):
+                exp_d = date.fromisoformat(exp_d[:10])
+            days_rem = (exp_d - today).days
+            valid_expiry = exp_d
+        except (TypeError, ValueError, AttributeError) as exc:
+            logger.exception(
+                "Failed calculating remaining ACID validity days for acid_id=%s, expiry_date=%s: %s",
+                getattr(item, "acid_id", None),
+                item.expiry_date,
+                exc,
+            )
             days_rem = 0
-    else:
-        days_rem = 0
+            valid_expiry = None
     is_ver = (
         item.status in ["Verified", "Discrepancy_Accepted"]
         and item.is_importer_matched
@@ -124,7 +137,7 @@ def enrich_acid_response(db: Session, item: AcidRegistrationSession, import_file
         customs_broker_phone=item.customs_broker_phone,
         requested_date=item.requested_date,
         generated_date=item.generated_date,
-        expiry_date=item.expiry_date,
+        expiry_date=valid_expiry,
         raw_nafeza_text=item.raw_nafeza_text,
         requested_data=item.requested_data,
         generated_data=item.generated_data,
@@ -370,11 +383,54 @@ def _apply_acid_derived_fields(item: AcidRegistrationSession) -> bool:
     return changed
 
 
+def _validate_acid_session_importer_tax_match(
+    db: Session, acid_number: Optional[str], import_file_id: Optional[int], po_id: Optional[int]
+) -> None:
+    if not acid_number or _acid_number_is_pending(acid_number):
+        return
+    vat_id = None
+    if import_file_id:
+        from modules.import_files.model import ImportFile
+        from modules.import_companies.model import ImportCompany
+        f = db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
+        if f and f.company_id:
+            c = db.query(ImportCompany).filter(ImportCompany.company_id == f.company_id).first()
+            if c and c.vat_id:
+                vat_id = c.vat_id
+    if not vat_id and po_id:
+        from modules.purchase_orders.model import PurchaseOrder
+        from modules.import_companies.model import ImportCompany
+        p = db.query(PurchaseOrder).filter(PurchaseOrder.po_id == po_id).first()
+        if p and p.company_id:
+            c = db.query(ImportCompany).filter(ImportCompany.company_id == p.company_id).first()
+            if c and c.vat_id:
+                vat_id = c.vat_id
+    if vat_id:
+        from modules.common.acid_rules import validate_acid_importer_tax_match
+        finding = validate_acid_importer_tax_match(acid_number, vat_id)
+        if finding:
+            if str(finding.get("severity", "")).upper() == "BLOCKING":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": finding.get("code", "ACID_TAX_ID_MISMATCH"),
+                        "message": finding.get("message_ar"),
+                        "message_ar": finding.get("message_ar"),
+                        "message_en": finding.get("message_en"),
+                        "severity": "BLOCKING",
+                        "acid": finding.get("params", {}).get("acid"),
+                        "company_tax_id": finding.get("company_tax_id"),
+                    },
+                )
+            logger.warning("ACID Importer Tax ID Match Warning: %s", finding.get("message_en"))
+
+
 def create_acid_session_service(
     db: Session, schema: AcidRegistrationCreate, user: Optional[str] = None
 ) -> AcidRegistrationResponse:
     validate_acid_number(schema.acid_number, allow_pending=True)
     validate_acid_expiry(schema.expiry_date, schema.requested_date)
+    _validate_acid_session_importer_tax_match(db, schema.acid_number, schema.import_file_id, schema.po_id)
     if schema.import_file_id is not None:
         _active_import_file(db, schema.import_file_id)
         _check_acid_conflict(db, schema.import_file_id, schema.acid_number)
@@ -452,6 +508,14 @@ def update_acid_session_service(
 
     if schema.acid_number:
         validate_acid_number(schema.acid_number, allow_pending=True)
+
+    if schema.acid_number or "po_id" in schema.model_fields_set or "import_file_id" in schema.model_fields_set:
+        _validate_acid_session_importer_tax_match(
+            db,
+            schema.acid_number or db_item.acid_number,
+            target_file_id,
+            schema.po_id if "po_id" in schema.model_fields_set else db_item.po_id,
+        )
 
     # DOC-15: the expiry rule applies on update too, whenever a date changes.
     if {"expiry_date", "requested_date"} & schema.model_fields_set:

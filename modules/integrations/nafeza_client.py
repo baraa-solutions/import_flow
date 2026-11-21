@@ -53,13 +53,23 @@ class NafezaIntegrationClient:
             "message": "ACID Number successfully issued by Nafeza Customs Authority System.",
         }
 
-    def verify_webhook_signature(self, webhook_body: str, signature_header: str) -> bool:
+    def verify_webhook_signature(
+        self,
+        webhook_body: str,
+        signature_header: str,
+        is_mock_request: bool = False,
+    ):
         """
-        Verifies HMAC / RSA signature on incoming Nafeza webhook payloads.
+        Verifies HMAC signature on incoming Nafeza webhook payloads with constant-time comparison.
+        Never accepts arbitrary headers based on length.
         """
-        if self.mode == "MOCK":
-            return True
-        return len(signature_header) > 10
+        from modules.cargox.nafeza_client import verify_nafeza_webhook
+        return verify_nafeza_webhook(
+            webhook_body=webhook_body,
+            signature_header=signature_header,
+            is_mock_request=is_mock_request,
+            mode=self.mode,
+        )
 
     # =========================================================================
     # INT-NAFEZA-008: Tariff Parse & Sync + Customs Exchange Rates

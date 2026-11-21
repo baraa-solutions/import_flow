@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.errors import CodedHTTPException
 from modules.common.validators import ensure_file_open
 from . import repository
 from .schemas import (
@@ -215,24 +216,20 @@ def _customs_rate(
     try:
         r_val, r_date, r_id = c_service._get_rate_to_egp(code, rate_type="customs", as_of_date=ref_date)
     except HTTPException:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={
-                "code": "CT_CUSTOMS_RATE_MISSING",
-                "message": f"لا يوجد سعر صرف جمركي مسجل للعملة {code} بتاريخ {ref_date}.",
-                "currency": code,
-                "on_date": ref_date.isoformat() if isinstance(ref_date, (date, datetime)) else str(ref_date),
-            },
+        raise CodedHTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "CT_CUSTOMS_RATE_MISSING",
+            f"لا يوجد سعر صرف جمركي مسجل للعملة {code} بتاريخ {ref_date}.",
+            currency=code,
+            on_date=ref_date.isoformat() if isinstance(ref_date, (date, datetime)) else str(ref_date),
         )
     if r_id is None or r_val is None or r_val <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={
-                "code": "CT_CUSTOMS_RATE_MISSING",
-                "message": f"لا يوجد سعر صرف جمركي مسجل للعملة {code} بتاريخ {ref_date}.",
-                "currency": code,
-                "on_date": ref_date.isoformat() if isinstance(ref_date, (date, datetime)) else str(ref_date),
-            },
+        raise CodedHTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "CT_CUSTOMS_RATE_MISSING",
+            f"لا يوجد سعر صرف جمركي مسجل للعملة {code} بتاريخ {ref_date}.",
+            currency=code,
+            on_date=ref_date.isoformat() if isinstance(ref_date, (date, datetime)) else str(ref_date),
         )
     return Decimal(str(r_val)), r_date, r_id
 
@@ -729,12 +726,17 @@ def simulate_import_file_customs_duty_service(
     # Pre-scan distinct PO currencies upfront to safely handle manual exchange_rate override
     po_currencies: Dict[int, Optional[str]] = {}
     distinct_non_egp_currencies: Set[str] = set()
+    missing_curr_ids = [po.currency_id for po in pos if not (po.currency and po.currency.currency_code) and getattr(po, "currency_id", None)]
+    curr_code_map: Dict[int, str] = {}
+    if missing_curr_ids:
+        for cid, ccode in db.query(Currency.currency_id, Currency.currency_code).filter(Currency.currency_id.in_(missing_curr_ids)).all():
+            if ccode:
+                curr_code_map[cid] = ccode.upper().strip()
+
     for po in pos:
         c_code = (po.currency.currency_code if po.currency and po.currency.currency_code else getattr(po, "currency_code", None) or "").upper().strip()
         if not c_code and getattr(po, "currency_id", None):
-            c_obj = db.query(Currency).filter(Currency.currency_id == po.currency_id).first()
-            if c_obj and c_obj.currency_code:
-                c_code = c_obj.currency_code.upper().strip()
+            c_code = curr_code_map.get(po.currency_id, "")
         po_currencies[po.po_id] = c_code if c_code else None
         if c_code and c_code != "EGP":
             distinct_non_egp_currencies.add(c_code)
@@ -892,12 +894,10 @@ def simulate_import_file_customs_duty_service(
 
     # If no lines exist, fail with 422 CT_SIMULATION_NO_LINES
     if not estimate_lines:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={
-                "code": "CT_SIMULATION_NO_LINES",
-                "message": "لا توجد أصناف بها بند جمركي وقيمة لاحتساب الرسوم التقديرية.",
-            },
+        raise CodedHTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "CT_SIMULATION_NO_LINES",
+            "لا توجد أصناف بها بند جمركي وقيمة لاحتساب الرسوم التقديرية.",
         )
 
     # 2. Resolve Freight & Insurance

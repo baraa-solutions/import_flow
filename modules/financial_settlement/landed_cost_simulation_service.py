@@ -282,49 +282,52 @@ def simulate_estimated_landed_cost_service(
     total_fob_fc = sum(i["fob_total_fc"] for i in items_raw)
     total_fob_egp = total_fob_fc * fx_rate
 
-    deemed_freight_pct = _estimate_parameter(db, PARAM_DEEMED_FREIGHT_PCT)
     deemed_insurance_pct = _estimate_parameter(db, PARAM_DEEMED_INSURANCE_PCT)
 
-    # 3. Resolve Freight (RFQ or Deemed %)
+    # 3. Resolve Freight (WP-1.7: Awarded quote/booking, user override, or explicit MISSING; never fabricated)
+    from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+    from modules.financial_settlement.exw_freight_accrual import resolve_awarded_freight_estimate
+
+    incoterm_code = str(getattr(imp_file, "incoterm_code", None) or getattr(imp_file, "incoterm", "") or "FOB").strip().upper()
     expenses_breakdown: List[EstimatedLandedCostExpenseItem] = []
     has_freight_doc = False
-    deemed_freight_src = f"نولون حكمي جمركي ({deemed_freight_pct:.1f}% من قيمة FOB)"
+
     if req.freight_amount_egp_override is not None and req.freight_amount_egp_override >= 0:
         freight_egp = float(req.freight_amount_egp_override)
         freight_src = "تعديل يدوي (User Override)"
+        freight_status = "ESTIMATED" if freight_egp > 0 else "MISSING"
+        has_freight_doc = True
+    elif incoterm_code not in IMPORTER_PAYS_FREIGHT:
+        freight_egp = 0.0
+        freight_src = f"نولون الشحن مدفوع من المورد (مضمن في قيمة البضاعة {incoterm_code})"
+        freight_status = "NOT_APPLICABLE"
         has_freight_doc = True
     else:
-        awarded_rfq = (
-            db.query(FreightRFQRequest)
-            .filter(
-                FreightRFQRequest.import_file_id == import_file_id,
-                FreightRFQRequest.is_active == True,
-            )
-            .order_by(FreightRFQRequest.rfq_id.desc())
-            .first()
-        )
-        winning_q = None
-        if awarded_rfq and awarded_rfq.selected_quotation_id:
-            winning_q = db.query(FreightQuotationItem).filter(
-                FreightQuotationItem.quotation_id == awarded_rfq.selected_quotation_id,
-                FreightQuotationItem.rfq_id == awarded_rfq.rfq_id,
-            ).first()
-
-        q_cost = float(winning_q.ocean_freight_cost or 0.0) if winning_q else 0.0
-        if winning_q and q_cost > 0:
-            q_curr = winning_q.currency_code or currency
-            if q_curr.upper() == "EGP":
+        # Importer pays freight (EXW, FOB, FCA, FAS):
+        # Sourced strictly from awarded quote or confirmed booking; never invent figures.
+        awarded = resolve_awarded_freight_estimate(db, import_file_id)
+        if awarded and float(awarded.get("amount") or 0.0) > 0:
+            q_cost = float(awarded["amount"])
+            q_curr = (awarded.get("currency") or currency or "USD").strip().upper()
+            if q_curr == "EGP":
                 freight_egp = q_cost
-            elif q_curr.upper() == (currency or "").upper():
+            elif q_curr == (currency or "").upper():
                 freight_egp = q_cost * fx_rate
             else:  # quote in another currency than the goods: its own customs rate (review 2 #1)
                 freight_egp = q_cost * SettlementFx(db, "customs").rate(q_curr, calc_date)
-            p_name = getattr(winning_q, "provider_name", None) or getattr(winning_q, "carrier_name", "RFQ Winner")
-            freight_src = f"نولون الشحن البحري للعرض الفائز في المناقصة ({p_name})"
+            p_name = awarded.get("provider_name") or "RFQ Winner"
+            freight_src = f"نولون الشحن البحري للعرض الفائز في المناقصة ({p_name}) [ESTIMATED]"
+            freight_status = "ESTIMATED"
             has_freight_doc = True
         else:
-            freight_egp = total_fob_egp * (deemed_freight_pct / 100.0)
-            freight_src = deemed_freight_src
+            # REMOVED 2% DEEMED FREIGHT FALLBACK (WP-1.7):
+            # When no awarded quote or booking exists, return an explicit "freight unknown" state (0.0 flagged MISSING)
+            # plus the XCHK_EXW_FREIGHT_BLANK warning. NEVER fabricate total_fob_egp * 0.02.
+            freight_egp = 0.0
+            freight_src = "نولون الشحن غير محدد (Missing Freight)"
+            freight_status = "MISSING"
+            has_freight_doc = False
+            messages.append(_message("XCHK_EXW_FREIGHT_BLANK", severity="warning", incoterm=incoterm_code))
 
     ship_mode = (getattr(imp_file, "shipment_mode", None) or getattr(imp_file, "shipping_mode", None) or "").lower()
     is_air = "air" in ship_mode or "طيران" in ship_mode or "جوي" in ship_mode
@@ -341,7 +344,7 @@ def simulate_estimated_landed_cost_service(
     expenses_breakdown.append(EstimatedLandedCostExpenseItem(
         category="Ocean/Air Freight",
         description="النولون والشحن الدولي التقديري",
-        amount_fc=round(freight_egp / fx_rate, 2),
+        amount_fc=round(freight_egp / fx_rate, 2) if fx_rate > 0 else 0.0,
         currency=currency,
         amount_egp=round(freight_egp, 2),
         is_estimated=True,
@@ -654,6 +657,7 @@ def simulate_estimated_landed_cost_service(
         executive_summary_ar=summary_ar,
         total_customs_duty_egp=total_customs_duty_rounded,
         total_vat_and_fees_egp=round(total_customs_and_taxes_rounded - total_customs_duty_rounded, 2),
+        freight_status=freight_status,
         messages=messages,
     )
 

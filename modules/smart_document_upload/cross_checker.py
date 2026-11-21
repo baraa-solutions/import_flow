@@ -24,11 +24,16 @@ XCHK_TEMPLATES_EN: Dict[str, str] = {
     "XCHK_INCOTERM_COLLECT_CONFLICT": "Shipping terms conflict: invoice term {incoterm} includes freight but the bill of lading is Freight Collect",
     "XCHK_PACKAGES_MISMATCH": "Package count differs between the invoice ({invoice_packages}) and the bill of lading ({bl_packages})",
     "XCHK_EXW_FREIGHT_BLANK": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
+    "ACID_TAX_ID_MISMATCH": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID",
 }
 
 
 def render_issue_en(code: str, params: Dict[str, Any]) -> str:
-    return XCHK_TEMPLATES_EN[code].format(**params)
+    template = XCHK_TEMPLATES_EN.get(code, code)
+    try:
+        return template.format(**params) if params else template
+    except Exception:
+        return template
 
 
 def cross_check_invoice_vs_bl(
@@ -143,6 +148,22 @@ def cross_check_invoice_vs_bl(
         "disagreeing_sources": disagreeing_tax or None,
         "details_ar": tax_details,
     })
+
+    # ─── Cross-Check: ACID vs Egyptian Importer Tax ID (WP-1.8) ─────────────────
+    from modules.common.acid_rules import validate_acid_importer_tax_match
+
+    target_acid = inv_acid or bl_acid or sys_acid
+    target_tax = inv_tax or bl_tax or sys_tax
+
+    if target_acid and target_tax:
+        acid_tax_finding = validate_acid_importer_tax_match(target_acid, target_tax)
+        if acid_tax_finding:
+            warnings.append(acid_tax_finding["message_ar"])
+            issue(
+                acid_tax_finding["code"],
+                severity="warning" if acid_tax_finding["severity"] == "WARNING" else "critical",
+                **acid_tax_finding.get("params", {}),
+            )
 
     # ─── 3. Exporter / Shipper Name ───────────────────────────────────────────
     sys_shp = sys_d.get("supplier_name") or sys_d.get("shipper") or ""

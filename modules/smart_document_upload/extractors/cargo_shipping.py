@@ -6,10 +6,13 @@ Reuses and extends the existing ai_document_parser engine from import_documentat
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, Dict, List, Optional
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+
+logger = logging.getLogger(__name__)
 
 
 class CargoShippingExtractor(BaseExtractor):
@@ -32,16 +35,22 @@ class CargoShippingExtractor(BaseExtractor):
 
         # 2. Delegate to the comprehensive ai_document_parser B/L extraction engine
         bl_fields: Dict[str, Any] = {}
+        extraction_warn = None
         try:
             from modules.import_documentation.ai_document_parser import (
                 _heuristic_multi_carrier_extractor,
             )
             bl_fields = _heuristic_multi_carrier_extractor(text, spatial_boxes=spatial_boxes)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.exception("Carrier-specific heuristic extraction failed: %s", exc)
+            extraction_warn = f"Heuristic extraction failed: {exc}"
+            bl_fields = {"extraction_warning": extraction_warn}
 
         if not bl_fields or not bl_fields.get("bl_number"):
-            bl_fields = self._fallback_extract(text, is_air=is_air)
+            fallback = self._fallback_extract(text, is_air=is_air)
+            if extraction_warn:
+                fallback["extraction_warning"] = extraction_warn
+            bl_fields = fallback
 
         # Remove internal guardrail keys
         bl_fields.pop("_guardrails", None)
@@ -142,6 +151,8 @@ class CargoShippingExtractor(BaseExtractor):
             ], text),
             "containers": self._extract_containers(bl_fields, text),
         }
+        if extraction_warn or "extraction_warning" in bl_fields:
+            result["extraction_warning"] = extraction_warn or bl_fields.get("extraction_warning")
         return result
 
     def _fallback_extract(self, text: str, is_air: bool = False) -> Dict[str, Any]:

@@ -225,3 +225,91 @@ def test_delete_missing_stage_note_returns_404(db_session):
     with pytest.raises(HTTPException) as exc:
         service.delete_note_service(db_session, 999, user_name="Admin", is_admin=True)
     assert exc.value.status_code == 404
+
+
+def test_download_attachment_traversal_db_row_blocked(db_session, tmp_path, monkeypatch):
+    """Negative test: A tampered or legacy DB record with traversal path is blocked with 403."""
+    monkeypatch.setattr(service, "STORAGE_DIR", str(tmp_path))
+
+    note = StageNote(
+        screen_code="import_files",
+        note_text="Note with tampered attachment",
+        created_by="attacker",
+    )
+    db_session.add(note)
+    db_session.commit()
+    db_session.refresh(note)
+
+    # Inject traversal path into DB attachment row
+    traversal_att = StageNoteAttachment(
+        note_id=note.id,
+        file_name="passwd",
+        file_path="../../etc/passwd",
+        file_size_bytes=100,
+        file_type="document",
+    )
+    db_session.add(traversal_att)
+    db_session.commit()
+    db_session.refresh(traversal_att)
+
+    with pytest.raises(HTTPException) as exc:
+        service.get_attachment_file_for_download_service(db_session, traversal_att.id)
+    assert exc.value.status_code == 403
+    assert "Access denied: invalid file path." in exc.value.detail
+
+
+def test_download_attachment_absolute_db_row_blocked(db_session, tmp_path, monkeypatch):
+    """Negative test: A tampered or legacy DB record with absolute path is blocked with 403."""
+    monkeypatch.setattr(service, "STORAGE_DIR", str(tmp_path))
+
+    note = StageNote(
+        screen_code="import_files",
+        note_text="Note with absolute path attachment",
+        created_by="attacker",
+    )
+    db_session.add(note)
+    db_session.commit()
+    db_session.refresh(note)
+
+    abs_att = StageNoteAttachment(
+        note_id=note.id,
+        file_name="win.ini",
+        file_path="C:\\Windows\\win.ini",
+        file_size_bytes=100,
+        file_type="document",
+    )
+    db_session.add(abs_att)
+    db_session.commit()
+    db_session.refresh(abs_att)
+
+    with pytest.raises(HTTPException) as exc:
+        service.get_attachment_file_for_download_service(db_session, abs_att.id)
+    assert exc.value.status_code == 403
+    assert "Access denied: invalid file path." in exc.value.detail
+
+
+def test_upload_filename_traversal_sanitized(db_session, tmp_path, monkeypatch):
+    """Verify that uploading a file with path traversal in filename is sanitized."""
+    monkeypatch.setattr(service, "STORAGE_DIR", str(tmp_path))
+
+    fake_file = UploadFile(
+        filename="../../../sneaky_invoice.pdf",
+        file=io.BytesIO(b"%PDF content"),
+    )
+
+    res = service.create_note_with_attachments_service(
+        db=db_session,
+        screen_code="import_files",
+        note_text="Note with traversal filename",
+        created_by="User",
+        files=[fake_file],
+    )
+
+    assert len(res.attachments) == 1
+    # Filename should be cleanly stripped of traversal
+    assert res.attachments[0].file_name == "sneaky_invoice.pdf"
+
+    att_in_db = db_session.query(StageNoteAttachment).first()
+    assert ".." not in att_in_db.file_path
+    assert not os.path.isabs(att_in_db.file_path)
+

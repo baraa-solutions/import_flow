@@ -118,6 +118,52 @@ class SettlementStatusChip extends StatelessWidget {
   }
 }
 
+/// Renders freight status badge (e.g. "freight not set" badge for MISSING, "ESTIMATED" for ESTIMATED)
+class FreightStatusBadge extends StatelessWidget {
+  const FreightStatusBadge({
+    super.key,
+    required this.status,
+    this.dense = true,
+  });
+
+  final String status;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = status.trim().toUpperCase();
+    if (s == 'MISSING') {
+      return SettlementStatusChip(
+        label: 'freight not set',
+        color: AppTheme.orange,
+        icon: Icons.warning_amber_rounded,
+        dense: dense,
+      );
+    } else if (s == 'ESTIMATED') {
+      return SettlementStatusChip(
+        label: 'ESTIMATED',
+        color: AppTheme.cobalt,
+        dense: dense,
+      );
+    } else if (s == 'INCOMPLETE' || s == 'PARTIAL') {
+      return SettlementStatusChip(
+        label: 'PARTIAL',
+        color: AppTheme.orange,
+        icon: Icons.pie_chart_outline,
+        dense: dense,
+      );
+    } else if (s == 'ACTUAL') {
+      return SettlementStatusChip(
+        label: 'ACTUAL',
+        color: AppTheme.wcagEmerald,
+        icon: Icons.check_circle_outline,
+        dense: dense,
+      );
+    }
+    return const SizedBox.shrink();
+  }
+}
+
 /// Section title with a leading accent bar and optional trailing widget.
 class SettlementSectionHeader extends StatelessWidget {
   const SettlementSectionHeader({

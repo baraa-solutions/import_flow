@@ -7,10 +7,12 @@ import '../settlement_ui.dart';
 
 class LandedCostIncotermRuleCard extends StatelessWidget {
   final String incoterm;
+  final String? freightStatus;
 
   const LandedCostIncotermRuleCard({
     super.key,
     required this.incoterm,
+    this.freightStatus,
   });
 
   @override
@@ -114,6 +116,26 @@ class LandedCostIncotermRuleCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (freightStatus == 'MISSING') ...[
+                const SizedBox(width: 8),
+                Container(
+                  key: const Key('freight_not_set_badge'),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.crimson.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppTheme.crimson.withValues(alpha: 0.5)),
+                  ),
+                  child: const Text(
+                    'freight not set',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.crimson,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(width: 10),
               Expanded(
                 child: Text(

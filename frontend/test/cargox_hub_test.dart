@@ -246,6 +246,34 @@ void main() {
       expect(find.textContaining('تجهيز المظروف'), findsAtLeastNWidgets(1));
       expect(find.textContaining('تتبع البلوك تشين'), findsAtLeastNWidgets(1));
       expect(find.textContaining('المانيفست الرقمي'), findsAtLeastNWidgets(1));
+      expect(find.byKey(const Key('cargox_simulation_banner')), findsOneWidget);
+    });
+
+    testWidgets('CargoXHubScreen renders SIMULATION MODE banner in embedded mode (isEmbedded: true)', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cargoxEnvelopesProvider.overrideWith((ref) => _MockCargoXNotifier([])),
+            importFilesProvider.overrideWith((ref) => _MockImportFilesNotifier([])),
+            suppliersProvider.overrideWith((ref) => _MockSuppliersNotifier([])),
+            importCompaniesProvider.overrideWith((ref) => _MockImportCompaniesNotifier([])),
+            standardInvoiceSessionsProvider.overrideWith((ref) => _MockStandardInvoiceNotifier()),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: CargoXHubScreen(
+                isEmbedded: true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byKey(const Key('cargox_simulation_banner')), findsOneWidget);
+      expect(find.textContaining('SIMULATION MODE ACTIVE'), findsOneWidget);
     });
 
     testWidgets('CargoXHubScreen auto-populates ACID, B/L, Importer, Supplier, and CargoX ID on file selection', (tester) async {

@@ -94,6 +94,29 @@ class ActualLandedCostSummary extends StatelessWidget {
             ],
           ),
         ),
+        if (calc.freightStatus == 'MISSING')
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+            child: Container(
+              key: const Key('freight_not_set_banner'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.flatCrimson.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(SettlementTokens.radius),
+                border: Border.all(color: AppTheme.flatCrimson.withValues(alpha: 0.4)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 16, color: AppTheme.flatCrimson),
+                  SizedBox(width: 8),
+                  Text(
+                    'freight not set',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.flatCrimson),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (lines.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),

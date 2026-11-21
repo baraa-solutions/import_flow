@@ -1,6 +1,10 @@
+import logging
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from database.database import Base
 from modules.import_companies.model import ImportCompany
@@ -149,8 +153,9 @@ def _fetch_company_certificates(db: Session, company_id: int) -> List[Dict[str, 
                             "name": str(c_name),
                             "expiry_date": c_exp,
                         })
-            except Exception:
-                pass
+            except SQLAlchemyError as exc:
+                logger.exception("Failed querying certificates from %s for company_id=%s: %s", tbl_name, company_id, exc)
+                raise
 
     # 2. Extract from ImportCompany
     company = db.query(ImportCompany).filter(ImportCompany.company_id == company_id).first()

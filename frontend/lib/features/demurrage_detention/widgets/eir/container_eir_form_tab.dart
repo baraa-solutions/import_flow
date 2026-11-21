@@ -213,7 +213,7 @@ class ContainerEirFormTab extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 AppButton(
-                  label: l.cancelBtn,
+                  label: l.cancel,
                   variant: AppButtonVariant.secondary,
                   onPressed: onCancel,
                 ),

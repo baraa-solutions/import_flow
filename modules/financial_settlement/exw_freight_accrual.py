@@ -12,10 +12,14 @@ Guarantees:
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Dict, List, Optional, Union
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+
+logger = logging.getLogger(__name__)
 
 # ACC2-T08 / WP-1.7: Safely register is_estimated on AggregatedInvoiceItemSchema if imported
 try:
@@ -84,8 +88,9 @@ def resolve_awarded_freight_estimate(
                         "source": "FreightRFQ",
                         "provider_name": winning_q.provider_name or "RFQ Winner",
                     }
-    except Exception:
-        pass
+    except SQLAlchemyError as exc:
+        logger.exception("Failed querying awarded freight RFQ estimate for import_file_id=%s: %s", import_file_id, exc)
+        raise
 
     # 2. Check confirmed ShipmentBooking
     try:
@@ -110,20 +115,25 @@ def resolve_awarded_freight_estimate(
                     "provider_name": booking.freight_forwarder_name or booking.shipping_line_name or "Carrier",
                 }
 
-            # Check inside cost_charges_data
+            # Check inside cost_charges_data using explicit freight field / charge type (no substring match)
             if isinstance(booking.cost_charges_data, list):
                 for ch in booking.cost_charges_data:
-                    if isinstance(ch, dict) and "freight" in str(ch.get("charge_name", "")).lower():
-                        amt = float(ch.get("amount") or ch.get("amount_usd") or 0.0)
-                        if amt > 0:
-                            return {
-                                "amount": amt,
-                                "currency": (ch.get("currency") or "USD").strip().upper(),
-                                "source": "ShipmentBooking (cost_charges_data)",
-                                "provider_name": booking.freight_forwarder_name or "Carrier",
-                            }
-    except Exception:
-        pass
+                    if isinstance(ch, dict):
+                        cat = str(ch.get("charge_category") or "").strip().upper()
+                        ctype = str(ch.get("charge_type") or "").strip().upper()
+                        is_base = bool(ch.get("is_base_freight"))
+                        if cat == "FREIGHT" or ctype in ("OCEAN_FREIGHT", "AIR_FREIGHT", "FREIGHT") or is_base:
+                            amt = float(ch.get("amount") or ch.get("amount_usd") or ch.get("freight_amount") or 0.0)
+                            if amt > 0:
+                                return {
+                                    "amount": amt,
+                                    "currency": (ch.get("currency") or "USD").strip().upper(),
+                                    "source": "ShipmentBooking (cost_charges_data)",
+                                    "provider_name": booking.freight_forwarder_name or "Carrier",
+                                }
+    except SQLAlchemyError as exc:
+        logger.exception("Failed querying shipment booking freight estimate for import_file_id=%s: %s", import_file_id, exc)
+        raise
 
     # No real awarded quote or booking figure found -> return None (never invent)
     return None
@@ -205,12 +215,49 @@ def has_actual_freight_invoice(
                 )
                 .count()
             )
-            if count > 0:
+            if isinstance(count, (int, float)) and count > 0:
                 return True
-        except Exception:
-            pass
+            elif not isinstance(count, (int, float)):
+                try:
+                    if int(count) > 0:
+                        return True
+                except (TypeError, ValueError):
+                    pass
+        except SQLAlchemyError as exc:
+            logger.exception("Failed querying actual freight invoices for import_file_id=%s: %s", import_file_id, exc)
+            raise
 
     return False
+
+
+def get_actual_freight_invoiced_egp(
+    existing_expenses: Optional[List[Union[Dict[str, Any], Any]]] = None,
+) -> float:
+    """Returns the sum of actual (non-estimated) freight amounts in EGP from existing expenses."""
+    total = 0.0
+    if not existing_expenses:
+        return total
+    for exp in existing_expenses:
+        if _is_estimated_freight(exp):
+            continue
+        cat = str(exp.get("category") if isinstance(exp, dict) else getattr(exp, "category", "")).lower()
+        bucket = str(exp.get("bucket") if isinstance(exp, dict) else getattr(exp, "bucket", "")).lower()
+        cat_code = str(exp.get("category_code") if isinstance(exp, dict) else getattr(exp, "category_code", "")).lower()
+        source_mod = str(exp.get("source_module") if isinstance(exp, dict) else getattr(exp, "source_module", "")).lower()
+
+        if "storage" in cat or "demurrage" in cat or "detention" in cat:
+            continue
+
+        if (
+            "freight" in cat
+            or "freight" in bucket
+            or cat_code in ("freight", "ocean_freight", "air_freight", "ocean/air freight")
+            or "freight booking" in source_mod
+            or ("logistics service invoice" in source_mod and "freight" in cat)
+        ):
+            amt_egp = float(exp.get("amount_egp") if isinstance(exp, dict) else getattr(exp, "amount_egp", 0.0) or 0.0)
+            total += amt_egp
+    return round(total, 2)
 
 
 def sync_exw_freight_accrual(
@@ -225,23 +272,25 @@ def sync_exw_freight_accrual(
     Synchronizes estimated ocean freight accrual in existing_expenses.
 
     Rules:
-    - If an actual freight invoice exists: removes any existing estimated freight accrual line.
     - If incoterm is not in IMPORTER_PAYS_FREIGHT: removes any existing estimated freight accrual line.
-    - If incoterm is in IMPORTER_PAYS_FREIGHT and no actual invoice exists:
+    - If incoterm is in IMPORTER_PAYS_FREIGHT:
         - Resolves awarded freight estimate strictly from awarded RFQs or confirmed bookings.
-        - If estimate found: adds or updates line with invoice_number/invoice_no='EST-FRT-ACCRUAL', is_estimated=True, labeled [ESTIMATED].
         - If no estimate found: does NOT create any estimated line (never invents figures).
+        - If an actual freight invoice exists:
+            - If actual invoice covers full estimate: removes all estimated accrual lines.
+            - If actual invoice is partial (uncovered remainder): keeps the uncovered remainder ESTIMATED.
+        - If no actual invoice exists: adds/updates full estimated line labeled [ESTIMATED].
     - Idempotency: ensures calling aggregation repeatedly produces no duplicate accrual lines.
     """
     inco = str(incoterm or "").strip().upper()
     actual_exists = has_actual_freight_invoice(db, import_file_id, existing_expenses)
 
-    # If actual invoice exists or incoterm does not require importer to pay freight:
+    # If incoterm does not require importer to pay freight:
     # Purge any estimated accrual line.
-    if actual_exists or (inco not in IMPORTER_PAYS_FREIGHT):
+    if inco not in IMPORTER_PAYS_FREIGHT:
         return [item for item in existing_expenses if not _is_estimated_freight(item)]
 
-    # Incoterm requires importer to pay, and no actual invoice registered yet:
+    # Incoterm requires importer to pay freight:
     awarded = resolve_awarded_freight_estimate(db, import_file_id)
     if not awarded:
         # Never fabricate numbers!
@@ -249,6 +298,43 @@ def sync_exw_freight_accrual(
 
     quote_amount = float(awarded["amount"])
     quote_curr = (awarded.get("currency") or "USD").strip().upper()
+
+    # Determine fx rate to convert quote to EGP
+    if quote_curr == "EGP":
+        est_fx = 1.0
+    elif fx is not None and hasattr(fx, "rate_or_none"):
+        est_fx = fx.rate_or_none(quote_curr) or 1.0
+    elif fx is not None and hasattr(fx, "rate"):
+        try:
+            est_fx = fx.rate(quote_curr)
+        except Exception:
+            est_fx = 1.0
+    else:
+        try:
+            from modules.financial_settlement.service import SettlementFx
+            fx_inst = SettlementFx(db, "commercial")
+            est_fx = fx_inst.rate_or_none(quote_curr) or 1.0
+        except Exception:
+            est_fx = 1.0
+
+    full_est_egp = round(quote_amount * est_fx, 2)
+    actual_invoiced_egp = get_actual_freight_invoiced_egp(existing_expenses)
+
+    # If full actual freight invoice has arrived (covers or exceeds estimate), purge estimated lines
+    if actual_invoiced_egp >= full_est_egp and actual_exists:
+        return [item for item in existing_expenses if not _is_estimated_freight(item)]
+
+    # If partial actual invoice exists, keep uncovered remainder ESTIMATED
+    if actual_invoiced_egp > 0:
+        effective_est_egp = round(full_est_egp - actual_invoiced_egp, 2)
+        effective_amount_fc = round(effective_est_egp / est_fx, 2) if est_fx > 0 else effective_est_egp
+        accrual_id = "EST-FRT-REMAINDER"
+        accrual_notes = f"[ESTIMATED REMAINDER] نولون شحن تقديري متبقي بعد فاتورة فعلية جزئية ({actual_invoiced_egp:.2f} ج.م)"
+    else:
+        effective_est_egp = full_est_egp
+        effective_amount_fc = quote_amount
+        accrual_id = "EST-FRT-ACCRUAL"
+        accrual_notes = "[ESTIMATED] استحقاق نولون شحن تقديري من عرض الأسعار المعتمد"
 
     # Determine schema mode vs dict mode
     is_schema_mode = as_schema if as_schema is not None else any(not isinstance(x, dict) for x in existing_expenses)
@@ -262,28 +348,9 @@ def sync_exw_freight_accrual(
             from datetime import date
             today_str = str(date.today())
 
-        if quote_curr == "EGP":
-            est_fx = 1.0
-        elif fx is not None and hasattr(fx, "rate_or_none"):
-            est_fx = fx.rate_or_none(quote_curr) or 1.0
-        elif fx is not None and hasattr(fx, "rate"):
-            try:
-                est_fx = fx.rate(quote_curr)
-            except Exception:
-                est_fx = 1.0
-        else:
-            try:
-                from modules.financial_settlement.service import SettlementFx
-                fx_inst = SettlementFx(db, "commercial")
-                est_fx = fx_inst.rate_or_none(quote_curr) or 1.0
-            except Exception:
-                est_fx = 1.0
-
-        est_egp = round(quote_amount * est_fx, 2)
-
         accrual_item = AggregatedInvoiceItemSchema(
-            invoice_id="EST-FRT-ACCRUAL",
-            invoice_no="EST-FRT-ACCRUAL",
+            invoice_id=accrual_id,
+            invoice_no=accrual_id,
             invoice_date=today_str,
             party_type="CARRIER",
             party_type_ar="وكيل الشحن / الخط الملاحي",
@@ -292,29 +359,30 @@ def sync_exw_freight_accrual(
             category_ar="نولون الشحن الدولي ومصاريف الشحن",
             currency=quote_curr,
             exchange_rate=est_fx,
-            amount_fc=quote_amount,
-            amount_egp=est_egp,
+            amount_fc=effective_amount_fc,
+            amount_egp=effective_est_egp,
             paid_amount_egp=0.0,
-            remaining_amount_egp=est_egp,
+            remaining_amount_egp=effective_est_egp,
             payment_status="UNPAID",
             payment_reference="ESTIMATED-ACCRUAL",
             withholding_tax_rate=0.0,
             withholding_tax_amount_egp=0.0,
-            net_payable_egp=est_egp,
+            net_payable_egp=effective_est_egp,
             source_module="Estimated Freight Accrual",
-            notes="[ESTIMATED] استحقاق نولون شحن تقديري من عرض الأسعار المعتمد",
+            notes=accrual_notes,
             is_estimated=True,
         )
     else:
         accrual_item = {
-            "invoice_number": "EST-FRT-ACCRUAL",
-            "invoice_no": "EST-FRT-ACCRUAL",
+            "invoice_number": accrual_id,
+            "invoice_no": accrual_id,
             "category": "Freight",
             "bucket": "Freight",
-            "amount": quote_amount,
+            "amount": effective_amount_fc,
+            "amount_egp": effective_est_egp,
             "currency": quote_curr,
             "is_estimated": True,
-            "notes": "[ESTIMATED] ocean freight accrual from awarded quote/booking",
+            "notes": accrual_notes,
         }
 
     # Idempotent replacement: replace first estimated line in place or append; drop duplicates
@@ -332,3 +400,50 @@ def sync_exw_freight_accrual(
         result.append(accrual_item)
 
     return result
+
+
+def determine_freight_status(
+    incoterm: Optional[str],
+    existing_expenses: Optional[List[Any]] = None,
+    db: Optional[Session] = None,
+    import_file_id: Optional[int] = None,
+) -> str:
+    """
+    Determines freight status:
+    - 'INCOMPLETE': A partial freight invoice exists and uncovered remainder is kept as ESTIMATED.
+    - 'ACTUAL': An actual, non-estimated freight invoice fully covers freight.
+    - 'ESTIMATED': An estimated freight accrual line is present (no actual invoice yet).
+    - 'MISSING': Importer pays freight (EXW, FOB, FCA, FAS) but no actual or estimated freight exists.
+    - 'NOT_APPLICABLE': Foreign seller pays freight (CIF, CFR, CIP, CPT, DDP, DAP, DPU, etc.) and no separate freight invoice is charged.
+    """
+    inco = str(incoterm or "FOB").strip().upper()
+    has_actual = has_actual_freight_invoice(db, import_file_id, existing_expenses)
+    has_estimated = False
+    if existing_expenses:
+        for exp in existing_expenses:
+            if _is_estimated_freight(exp):
+                has_estimated = True
+                break
+
+    if has_actual and has_estimated:
+        return "INCOMPLETE"
+
+    if has_actual:
+        return "ACTUAL"
+
+    if has_estimated:
+        return "ESTIMATED"
+
+    if inco in IMPORTER_PAYS_FREIGHT:
+        return "MISSING"
+
+    return "NOT_APPLICABLE"
+
+
+__all__ = [
+    "resolve_awarded_freight_estimate",
+    "has_actual_freight_invoice",
+    "sync_exw_freight_accrual",
+    "determine_freight_status",
+]
+

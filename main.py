@@ -232,6 +232,75 @@ setup_query_listener(engine)
 
 import logging as _logging
 import settings as _settings
+from contextlib import asynccontextmanager
+
+_startup_upgrade_done = False
+
+
+def run_startup_database_upgrade() -> None:
+    """Execute safe incremental schema upgrade and startup drift check once during app lifecycle."""
+    global _startup_upgrade_done
+    if _startup_upgrade_done:
+        return
+    _startup_upgrade_done = True
+    try:
+        from database.schema_upgrade_service import SchemaUpgradeService
+
+        SchemaUpgradeService.execute_safe_startup_upgrade(
+            target_engine=engine,
+            metadata=Base.metadata,
+        )
+    except Exception as _startup_exc:  # noqa: BLE001 - any failure must block writes, not crash silently
+        _logging.getLogger("main").critical(
+            "Startup database upgrade raised %s: %s", type(_startup_exc).__name__, _startup_exc, exc_info=True
+        )
+        enter_maintenance_mode(f"startup upgrade raised {type(_startup_exc).__name__}: {_startup_exc}")
+
+    # Non-blocking Schema Drift Verification & Startup Guard
+    if getattr(_settings, "ENABLE_STARTUP_DRIFT_CHECK", False):
+        try:
+            import time
+            from pathlib import Path
+            from scripts.check_schema_drift import check_schema_drift, DEFAULT_IGNORE_FILE
+
+            _t0 = time.perf_counter()
+            _report = check_schema_drift(
+                Path(DB_PATH),
+                strict=False,
+                ignore_file_path=DEFAULT_IGNORE_FILE,
+            )
+            _elapsed = time.perf_counter() - _t0
+
+            if _report["has_drift"]:
+                _logging.getLogger("main").warning(
+                    "SCHEMA DRIFT DETECTED at startup (in %.2fs): %d missing columns, %d missing tables (DB=%s, rev=%s vs head=%s)",
+                    _elapsed,
+                    len(_report["diffs"]["missing_columns"]),
+                    len(_report["diffs"]["missing_tables"]),
+                    Path(DB_PATH).name,
+                    _report["alembic_version_db"],
+                    _report["alembic_version_head"],
+                )
+            else:
+                _logging.getLogger("main").info(
+                    "Startup database check passed (%.2fs): 0 drift on %s (rev=%s)",
+                    _elapsed,
+                    Path(DB_PATH).name,
+                    _report["alembic_version_db"],
+                )
+
+            if _report["warnings"]:
+                for _w in _report["warnings"]:
+                    _logging.getLogger("main").warning("Database Warning: %s", _w)
+        except Exception as _drift_exc:
+            _logging.getLogger("main").warning("Startup schema drift check skipped due to error: %s", _drift_exc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    run_startup_database_upgrade()
+    yield
+
 
 # Interactive API docs expose the full route map: served only when ENABLE_API_DOCS is set.
 INSTALLED_VERSION = read_installed_version()  # "unknown" when version.json is missing/malformed
@@ -242,6 +311,7 @@ app = FastAPI(
     docs_url="/docs" if _settings.ENABLE_API_DOCS else None,
     redoc_url="/redoc" if _settings.ENABLE_API_DOCS else None,
     openapi_url="/openapi.json" if _settings.ENABLE_API_DOCS else None,
+    lifespan=lifespan,
 )
 
 if _settings.ALLOW_DEV_AUTH_BYPASS:
@@ -500,63 +570,11 @@ app.include_router(compliance_router)
 
 
 # ==================================================
-# Create & Incrementally Upgrade Database Tables Safely
+# Database Lifecycle & Startup Upgrade
 # ==================================================
-
-from database.schema_upgrade_service import SchemaUpgradeService
-
-# Automated Safe In-Place Schema Upgrade and Master Data Synchronization.
-# A failure never crashes the import silently or lets the app keep writing to a half-upgraded DB:
-# it is logged at CRITICAL level and the app starts in maintenance mode (writes return 503).
-try:
-    SchemaUpgradeService.execute_safe_startup_upgrade(
-        target_engine=engine,
-        metadata=Base.metadata,
-    )
-except Exception as _startup_exc:  # noqa: BLE001 - any failure must block writes, not crash silently
-    _logging.getLogger("main").critical(
-        "Startup database upgrade raised %s: %s", type(_startup_exc).__name__, _startup_exc, exc_info=True
-    )
-    enter_maintenance_mode(f"startup upgrade raised {type(_startup_exc).__name__}: {_startup_exc}")
-
-# Non-blocking Schema Drift Verification & Startup Guard
-if getattr(_settings, "ENABLE_STARTUP_DRIFT_CHECK", False):
-    try:
-        import time
-        from pathlib import Path
-        from scripts.check_schema_drift import check_schema_drift, DEFAULT_IGNORE_FILE
-
-        _t0 = time.perf_counter()
-        _report = check_schema_drift(
-            Path(DB_PATH),
-            strict=False,
-            ignore_file_path=DEFAULT_IGNORE_FILE,
-        )
-        _elapsed = time.perf_counter() - _t0
-
-        if _report["has_drift"]:
-            _logging.getLogger("main").warning(
-                "SCHEMA DRIFT DETECTED at startup (in %.2fs): %d missing columns, %d missing tables (DB=%s, rev=%s vs head=%s)",
-                _elapsed,
-                len(_report["diffs"]["missing_columns"]),
-                len(_report["diffs"]["missing_tables"]),
-                Path(DB_PATH).name,
-                _report["alembic_version_db"],
-                _report["alembic_version_head"],
-            )
-        else:
-            _logging.getLogger("main").info(
-                "Startup database check passed (%.2fs): 0 drift on %s (rev=%s)",
-                _elapsed,
-                Path(DB_PATH).name,
-                _report["alembic_version_db"],
-            )
-
-        if _report["warnings"]:
-            for _w in _report["warnings"]:
-                _logging.getLogger("main").warning("Database Warning: %s", _w)
-    except Exception as _drift_exc:
-        _logging.getLogger("main").warning("Startup schema drift check skipped due to error: %s", _drift_exc)
+# Note: Schema upgrade and startup drift checks are managed cleanly
+# inside the FastAPI `lifespan` context manager above (see `run_startup_database_upgrade`).
+# Importing `main.py` is safe and side-effect free (no import-time DDL or migrations).
 
 
 

@@ -95,10 +95,14 @@ class EstLandedCostSummary extends StatelessWidget {
             ),
             MetricCardData(
               title: l10n.settlementEstKpiFreightIns,
-              value: '${whole(d.totalFreightEgp + d.totalInsuranceEgp)} $egp',
+              value: (d.freightStatus == 'MISSING' && d.totalFreightEgp == 0.0)
+                  ? 'freight not set'
+                  : '${whole(d.totalFreightEgp + d.totalInsuranceEgp)} $egp',
               icon: Icons.sailing,
               color: AppTheme.wcagEmerald,
-              tooltip: l10n.settlementEstKpiFreightSub(whole(d.totalFreightEgp)),
+              tooltip: (d.freightStatus == 'MISSING' && d.totalFreightEgp == 0.0)
+                  ? 'freight not set'
+                  : l10n.settlementEstKpiFreightSub(whole(d.totalFreightEgp)),
             ),
             MetricCardData(
               title: l10n.settlementEstKpiCustoms,

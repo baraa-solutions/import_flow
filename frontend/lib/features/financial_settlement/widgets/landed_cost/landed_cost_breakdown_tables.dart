@@ -91,11 +91,27 @@ class LandedCostExpenseTable extends StatelessWidget {
           id: 'amount_egp',
           title: l10n.colExpenseAmountEgp,
           isNumeric: true,
-          exportValue: (e) => (e['amount_egp'] ?? 0).toString(),
-          cellBuilder: (ctx, e, _) => SettlementMoneyText(
-            (e['amount_egp'] ?? 0).toString(),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
+          exportValue: (e) {
+            final cat = e['category']?.toString().toLowerCase() ?? '';
+            final status = e['freight_status']?.toString().toUpperCase() ?? '';
+            final amt = (e['amount_egp'] as num?)?.toDouble() ?? 0.0;
+            if (cat == 'freight' && (status == 'MISSING' || (amt == 0.0 && e['is_missing'] == true))) {
+              return 'freight not set';
+            }
+            return (e['amount_egp'] ?? 0).toString();
+          },
+          cellBuilder: (ctx, e, _) {
+            final cat = e['category']?.toString().toLowerCase() ?? '';
+            final status = e['freight_status']?.toString().toUpperCase() ?? '';
+            final amt = (e['amount_egp'] as num?)?.toDouble() ?? 0.0;
+            if (cat == 'freight' && (status == 'MISSING' || (amt == 0.0 && e['is_missing'] == true))) {
+              return const Text('freight not set', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.orange));
+            }
+            return SettlementMoneyText(
+              (e['amount_egp'] ?? 0).toString(),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            );
+          },
         ),
       ],
       data: expenses,

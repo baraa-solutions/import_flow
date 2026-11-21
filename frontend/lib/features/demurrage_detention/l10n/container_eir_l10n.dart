@@ -47,8 +47,6 @@ extension ContainerEirLocalizationsExtension on AppLocalizations {
 
   String get customsSealHint => isArabic ? 'مثال: سي يو إس 5544' : 'e.g. CUS-5544';
 
-  String get gateOutDateLabel => isArabic ? 'تاريخ خروج البوابة' : 'Gate Out Date';
-
   String get demurrageFreezeNotice => isArabic
       ? 'تنبيه نظامي صارم: بمجرد اعتماد إيصال الإرجاع، يتوقف عداد غرامات التأخير وحبس الحاوية لهذه الحاوية فوراً، بينما يستمر احتساب باقي الحاويات غير المرتجعة.'
       : 'Strict System Notice: Upon validating this EIR receipt, daily demurrage and detention accumulation halts immediately for this container, while unreturned containers continue accruing fines.';
@@ -60,10 +58,6 @@ extension ContainerEirLocalizationsExtension on AppLocalizations {
   String get confirmEirBtn => isArabic ? 'اعتماد إيصال الإرجاع وتجميد الغرامة' : 'Confirm EIR Return and Freeze Demurrage';
 
   String get gateOutBtn => isArabic ? 'تسجيل خروج البوابة' : 'Register Gate Out';
-
-  String get cancelBtn => isArabic ? 'إلغاء' : 'Cancel';
-
-  String get closeBtn => isArabic ? 'إغلاق' : 'Close';
 
   String get saveSuccessNotice => isArabic
       ? 'تم توثيق إيصال الإرجاع وإيقاف احتساب غرامة الحاوية بنجاح'

@@ -2,15 +2,31 @@
 ImportFlow ERP — Smart Email Listener Credential Encryption Helper
 Provides symmetric encryption for stored mailbox and SMTP passwords at rest using Fernet.
 Strictly requires SECRET_KEY in the environment; fails closed if missing.
+
+Key Rotation Procedure:
+1. Set the new primary encryption key in environment variable `SECRET_KEY`.
+2. Add the old primary key(s) to environment variable `PREVIOUS_SECRET_KEYS`
+   (or `SECRET_KEY_FALLBACKS`) as a comma-separated list.
+3. During normal operations:
+   - All NEW encryptions (`encrypt_email_password`) use `SECRET_KEY`.
+   - Decryptions (`decrypt_email_password`) attempt `SECRET_KEY` first; if that fails,
+     they iterate through `PREVIOUS_SECRET_KEYS` using MultiFernet.
+4. Existing records can be re-encrypted to the new key on-demand via `rotate_email_password(stored_val)`
+   or by running the re-encryption utility on a database copy.
+5. Once all records are re-encrypted, old keys can be safely retired from `PREVIOUS_SECRET_KEYS`.
+
+Security Notice:
+Historical fallback keys previously stored in source code are considered compromised because
+they resided in Git history. They must never be used in production environments.
 """
 import base64
 import hashlib
 import logging
-from typing import Optional
+from typing import Optional, List
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
-from modules.common.secrets_config import get_secret_key
+from modules.common.secrets_config import get_secret_key, get_previous_secret_keys
 
 logger = logging.getLogger("smart_email_listener.crypto")
 
@@ -35,12 +51,17 @@ def _get_fernet_cipher() -> Fernet:
     return _fernet_for(_current_secret())
 
 
-def _get_decrypt_cipher() -> Fernet:
+def _get_decrypt_cipher() -> MultiFernet:
     """
-    Cipher for decryptions: uses the configured SECRET_KEY.
+    Cipher for decryptions: uses MultiFernet with current SECRET_KEY first,
+    followed by any keys configured in PREVIOUS_SECRET_KEYS / SECRET_KEY_FALLBACKS.
     Fails closed if SECRET_KEY is missing.
     """
-    return _fernet_for(_current_secret())
+    current_key = _current_secret()
+    ciphers = [_fernet_for(current_key)]
+    for prev_key in get_previous_secret_keys():
+        ciphers.append(_fernet_for(prev_key))
+    return MultiFernet(ciphers)
 
 
 def is_encrypted_with_current_key(stored_password: str) -> bool:
@@ -104,7 +125,7 @@ def decrypt_email_password(stored_password: str) -> str:
 
 def reencrypt_legacy_credentials_one_off(
     db_session,
-    legacy_key: str,
+    legacy_key: Optional[str] = None,
     current_key: Optional[str] = None,
 ) -> int:
     """
@@ -112,10 +133,13 @@ def reencrypt_legacy_credentials_one_off(
     CAUTION: Must be run explicitly by the system owner on a database backup copy FIRST.
     NEVER executed automatically during application startup.
 
-    Decrypts existing credentials previously encrypted under `legacy_key` and re-encrypts
-    them using `current_key` (defaults to current SECRET_KEY).
+    Decrypts existing credentials previously encrypted under `legacy_key` (must be explicitly provided)
+    and re-encrypts them using `current_key` (defaults to current SECRET_KEY).
     Returns the number of credential records updated.
     """
+    if not legacy_key:
+        raise ValueError("A legacy decryption key must be explicitly provided for migration.")
+
     from modules.smart_email_listener.model import EmailSettings
 
     active_current_key = current_key or _current_secret()

@@ -5,6 +5,9 @@
 // ignore_for_file: lines_longer_than_80_chars
 
 const Map<String, Map<String, String>> systemMessageCatalogEn = {
+  'ACID_TAX_ID_MISMATCH': {
+    'note': "First 9 digits of ACID do not match the Egyptian importer's tax registration ID.",
+  },
   'ALERT_ACID_EXPIRY_RADAR': {
     'title': 'ACID numbers close to expiry',
     'body': '{count} ACID numbers expire within 7 days ({acid_numbers}). Complete the customs procedures quickly.',

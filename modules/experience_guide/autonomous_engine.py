@@ -133,9 +133,19 @@ class AutonomousLearningEngine:
                 delayed_files: List[Dict[str, Any]] = []
                 total_delay_days = 0
 
+                # Batch query linked POs and bookings upfront to avoid N+1 queries in loop
+                f_ids = [f.import_file_id for f in file_list if f.import_file_id]
+                po_map: Dict[int, PurchaseOrder] = {}
+                booking_map: Dict[int, ShipmentBooking] = {}
+                if f_ids:
+                    for po in db.query(PurchaseOrder).filter(PurchaseOrder.import_file_id.in_(f_ids)).all():
+                        po_map.setdefault(po.import_file_id, po)
+                    for b in db.query(ShipmentBooking).filter(ShipmentBooking.import_file_id.in_(f_ids)).all():
+                        booking_map.setdefault(b.import_file_id, b)
+
                 for f in file_list:
                     # Check linked PO expected delivery date vs cargo ready date
-                    po = db.query(PurchaseOrder).filter(PurchaseOrder.import_file_id == f.import_file_id).first()
+                    po = po_map.get(f.import_file_id)
                     expected_date: Optional[date] = None
                     if po and po.expected_delivery_date:
                         expected_date = po.expected_delivery_date.date() if isinstance(po.expected_delivery_date, datetime) else po.expected_delivery_date
@@ -149,7 +159,7 @@ class AutonomousLearningEngine:
                             delay = delta
                     elif f.vessel_name or f.bl_number:
                         # Check freight booking departure delay
-                        booking = db.query(ShipmentBooking).filter(ShipmentBooking.import_file_id == f.import_file_id).first()
+                        booking = booking_map.get(f.import_file_id)
                         if booking and booking.departure_delay_days and booking.departure_delay_days > 2:
                             delay = booking.departure_delay_days
 
@@ -229,6 +239,15 @@ class AutonomousLearningEngine:
                 delayed_transits: List[Dict[str, Any]] = []
                 total_extra_days = 0
 
+                # Batch query linked import file codes upfront to avoid N+1 queries in loop
+                b_file_ids = [b.import_file_id for b in b_list if b.import_file_id]
+                file_code_map: Dict[int, str] = {}
+                if b_file_ids:
+                    for fid, fcode in db.query(ImportFile.import_file_id, ImportFile.import_file_code).filter(
+                        ImportFile.import_file_id.in_(b_file_ids)
+                    ).all():
+                        file_code_map[fid] = fcode
+
                 for b in b_list:
                     quoted_transit = b.transit_time_days or 0
                     actual_transit = 0
@@ -240,11 +259,7 @@ class AutonomousLearningEngine:
                     extra = actual_transit - quoted_transit if quoted_transit > 0 else (b.departure_delay_days or 0)
                     if extra >= 3:
                         total_extra_days += extra
-                        imp_code = "SHP-UNKNOWN"
-                        if b.import_file_id:
-                            f = db.query(ImportFile).filter(ImportFile.import_file_id == b.import_file_id).first()
-                            if f:
-                                imp_code = f.import_file_code
+                        imp_code = file_code_map.get(b.import_file_id, "SHP-UNKNOWN") if b.import_file_id else "SHP-UNKNOWN"
                         delayed_transits.append({
                             "booking_id": b.booking_id,
                             "import_file_id": b.import_file_id,

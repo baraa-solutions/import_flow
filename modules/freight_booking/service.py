@@ -281,8 +281,16 @@ def calculate_transit_time_and_costs(booking: ShipmentBooking, db: Optional[Sess
                 rate_from = fx.rate(c, ref_date)
                 rate_usd = fx.rate("USD", ref_date)
                 return round(amt * (rate_from / rate_usd), 2)
-            except Exception:
-                return 0.0
+            except Exception as exc:
+                logger.exception(
+                    "Failed converting freight quote amount %s %s to USD on %s for booking_id=%s: %s",
+                    amt,
+                    c,
+                    ref_date,
+                    getattr(booking, "booking_id", None),
+                    exc,
+                )
+                raise
         return 0.0
 
     # Determine original quote amount

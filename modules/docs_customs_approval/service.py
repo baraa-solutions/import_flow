@@ -16,6 +16,8 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from modules.common.errors import CodedHTTPException
+
 from modules.docs_customs_approval.model import (
     CustomsDocumentApproval,
     DiscrepancyRectificationTicket,
@@ -983,13 +985,11 @@ def create_customs_approval_session_service(
 
     existing = repo.get_session_by_file_id(db, payload.import_file_id, include_drafts=True)
     if existing is not None and not existing.is_draft:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "DCA_SESSION_FINAL_LOCKED",
-                "message": f"جلسة الموافقة الجمركية {existing.session_code} معتمدة نهائياً ولا يمكن تعديلها.",
-                "session_code": existing.session_code,
-            },
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "DCA_SESSION_FINAL_LOCKED",
+            f"جلسة الموافقة الجمركية {existing.session_code} معتمدة نهائياً ولا يمكن تعديلها.",
+            session_code=existing.session_code,
         )
 
     open_tickets = repo.count_tickets_with_status(db, payload.import_file_id, validators.OPEN_TICKET_STATUSES)

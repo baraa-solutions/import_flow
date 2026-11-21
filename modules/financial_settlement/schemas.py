@@ -270,6 +270,7 @@ class EstimatedLandedCostSimulationResponse(BaseModel):
     # Additive (phase 09): the real import-duty / VAT-and-fees split of total_customs_and_taxes_egp.
     total_customs_duty_egp: float = 0.0
     total_vat_and_fees_egp: float = 0.0
+    freight_status: Optional[str] = Field("MISSING", description="Freight status: ACTUAL, ESTIMATED, MISSING, or NOT_APPLICABLE")
     messages: List[SettlementMessage] = []
 
 
@@ -308,6 +309,7 @@ class AggregatedInvoiceItemSchema(BaseModel):
     notes: Optional[str] = None
     # ACC2-T03: Additive customs components breakdown
     components: List[CustomsDutyComponentSchema] = Field(default_factory=list, description="Customs components breakdown")
+    is_estimated: bool = Field(False, description="Whether this invoice line is an estimated accrual")
 
 
 class InvoicesPartySummary(BaseModel):
@@ -339,6 +341,7 @@ class InvoicesAggregationResponse(BaseModel):
     parties_summary: List[InvoicesPartySummary] = []
     invoices: List[AggregatedInvoiceItemSchema] = []
     unsettled_warnings: List[str] = []  # deprecated (Arabic text): render ``messages``
+    freight_status: Optional[str] = Field("MISSING", description="Freight status: ACTUAL, ESTIMATED, MISSING, or NOT_APPLICABLE")
     messages: List[SettlementMessage] = []
 
 
@@ -451,6 +454,7 @@ class ActualLandedCostCalculationResponse(BaseModel):
     executive_summary_ar: str = ""
     # Additive (phase 09): header landed cost minus the sum of the rounded item landed costs (not redistributed).
     reconciliation_difference_egp: float = 0.0
+    freight_status: Optional[str] = Field("MISSING", description="Freight status: ACTUAL, ESTIMATED, MISSING, or NOT_APPLICABLE")
     messages: List[SettlementMessage] = []
 
 

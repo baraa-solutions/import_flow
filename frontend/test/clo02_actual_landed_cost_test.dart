@@ -309,5 +309,79 @@ void main() {
       // Verify SnackBar message displayed
       expect(find.text('تم اعتماد تكلفة الوصول الفعلية للشحنة IMP-2026-0044 بنجاح.'), findsOneWidget);
     });
+
+    testWidgets('Displays "freight not set" instead of 0.00 when freightStatus is MISSING', (tester) async {
+      final missingFreightCategory = ActualLandedCostCategoryBreakdownModel(
+        category: 'Freight',
+        categoryAr: 'النولون والشحن الدولي',
+        estimatedAmountEgp: null,
+        actualAmountEgp: 0.0,
+        varianceEgp: null,
+        variancePct: null,
+        varianceStatus: 'NO_ESTIMATE',
+        invoicesCount: 0,
+        sourceNote: 'freight not set',
+      );
+
+      final missingCalculation = ActualLandedCostCalculationResponseModel(
+        importFileId: 45,
+        importFileCode: 'IMP-2026-0045',
+        financialSettlementStatus: 'DRAFT',
+        currency: 'USD',
+        fxRate: 48.0,
+        allocationPreference: 'Value-Based',
+        fobBasis: 'INVOICE',
+        totalFobEgp: 500000.0,
+        totalActualExpensesEgp: 0.0,
+        actualTotalLandedCostEgp: 500000.0,
+        actualMarkupFactor: 1.0,
+        varianceStatus: 'NO_ESTIMATE',
+        varianceStatusAr: 'لا يوجد تقدير',
+        categoriesBreakdown: [missingFreightCategory],
+        itemsBreakdown: [sampleItem],
+        summaryNotes: '',
+        freightStatus: 'MISSING',
+      );
+
+      final mockNotifier = _MockFinancialSettlementNotifier(
+        missingCalculation,
+        sampleApproveResponse,
+      );
+
+      Widget createTestWidget() {
+        return ProviderScope(
+          overrides: [
+            financialSettlementProvider.overrideWith((ref) => mockNotifier),
+          ],
+          child: localizedApp(
+            locale: AppLocales.arabic,
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => Center(
+                  child: ElevatedButton(
+                    key: const Key('openDialogBtnMissing'),
+                    onPressed: () => ActualLandedCostDialog.show(
+                      ctx,
+                      importFileId: 45,
+                      importFileCode: 'IMP-2026-0045',
+                    ),
+                    child: const Text('Open Dialog Missing'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('openDialogBtnMissing')));
+      await tester.pumpAndSettle();
+
+      // Verify that "freight not set" is displayed on the screen for freight category
+      expect(find.text('freight not set'), findsWidgets);
+    });
   });
 }

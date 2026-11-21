@@ -177,6 +177,7 @@ class EstimatedLandedCostSimulationModel {
   final double totalCustomsDutyEgp;
   final double totalVatAndFeesEgp;
   final List<SettlementMessageModel> messages;
+  final String? freightStatus;
 
   EstimatedLandedCostSimulationModel({
     required this.importFileId,
@@ -203,6 +204,7 @@ class EstimatedLandedCostSimulationModel {
     this.totalCustomsDutyEgp = 0.0,
     this.totalVatAndFeesEgp = 0.0,
     this.messages = const [],
+    this.freightStatus,
   });
 
   factory EstimatedLandedCostSimulationModel.fromJson(Map<String, dynamic> json) {
@@ -237,6 +239,7 @@ class EstimatedLandedCostSimulationModel {
       totalCustomsDutyEgp: (json['total_customs_duty_egp'] as num?)?.toDouble() ?? 0.0,
       totalVatAndFeesEgp: (json['total_vat_and_fees_egp'] as num?)?.toDouble() ?? 0.0,
       messages: SettlementMessageModel.listFrom(json['messages']),
+      freightStatus: json['freight_status']?.toString(),
     );
   }
 

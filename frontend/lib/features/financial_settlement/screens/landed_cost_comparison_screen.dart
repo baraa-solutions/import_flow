@@ -212,7 +212,10 @@ class _LandedCostComparisonScreenState extends ConsumerState<LandedCostCompariso
             estimatedLandedCostEgp: _estimatedLandedCostEgp,
           ),
           const SizedBox(height: 16),
-          LandedCostIncotermRuleCard(incoterm: _selectedIncoterm),
+          LandedCostIncotermRuleCard(
+            incoterm: _selectedIncoterm,
+            freightStatus: _settlementRecord?['freight_status']?.toString() ?? 'MISSING',
+          ),
           const SizedBox(height: 16),
           LandedCostSummaryCards(
             totalFob: totalFobEgp,
