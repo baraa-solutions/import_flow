@@ -149,17 +149,15 @@ def test_removed_legacy_key_does_not_exist_in_active_code():
     does NOT exist in any active module, database, or utility file.
     """
     repo_root = Path(__file__).resolve().parents[2]
-    # Build target pattern without writing literal secret in code
-    part1 = "ImportFlow_ERP_Secret_Key"
-    part2 = "2026_Secure_RBAC"
-    target_key = f"{part1}_{part2}"
+    # Regex pattern detecting the removed legacy fallback secret pattern
+    legacy_key_pattern = re.compile(r"ImportFlow.*Secret.*Key.*2026.*Secure.*RBAC", re.IGNORECASE)
 
     violating_files = []
     # Scan modules, database, utils, scripts
     for folder in ["modules", "database", "utils", "scripts"]:
         for py_path in (repo_root / folder).glob("**/*.py"):
             text = py_path.read_text(encoding="utf-8", errors="ignore")
-            if target_key in text:
+            if legacy_key_pattern.search(text):
                 violating_files.append(str(py_path))
 
     assert not violating_files, (
