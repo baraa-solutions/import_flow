@@ -380,23 +380,106 @@ def test_frozen_rejected_weak_password_keeps_initial_password(admin_env, monkeyp
     assert "ADMIN_INITIAL_PASSWORD=" in env_file.read_text(encoding="utf-8")
 
 
-def test_load_or_create_secret_key_fails_closed_when_active_db_exists_without_secret(tmp_path, monkeypatch):
-    """When an active DB exists with data and SECRET_KEY is missing, silent regeneration is blocked."""
+def test_load_or_create_secret_key_fails_closed_when_active_db_has_encrypted_credentials(tmp_path, monkeypatch):
+    """When an active DB exists with encrypted email_settings password and SECRET_KEY is missing, silent regeneration is blocked."""
+    import sqlite3
     dummy_db = tmp_path / "sorour_logistics.db"
-    dummy_db.write_text("dummy-database-content-with-data")
+    conn = sqlite3.connect(dummy_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("INSERT INTO email_settings VALUES (1, 'gAAAAABn...encrypted-credential...');")
+    conn.commit()
+    conn.close()
+
     env_file = tmp_path / ".env"
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
     monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
 
-    with pytest.raises(RuntimeError, match="CRITICAL SECURITY SAFETY VIOLATION"):
+    with pytest.raises(RuntimeError, match="contains encrypted credentials"):
         settings.load_or_create_secret_key(env_file)
+
+
+def test_load_or_create_secret_key_succeeds_when_db_has_data_but_no_encrypted_rows(tmp_path, monkeypatch):
+    """When an active DB has tables/rows but NO encrypted credentials, key generation succeeds (e.g. restored master DB)."""
+    import sqlite3
+    dummy_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(dummy_db)
+    conn.execute("CREATE TABLE system_parameters (param_key TEXT PRIMARY KEY, param_value TEXT);")
+    conn.execute("INSERT INTO system_parameters VALUES ('company_name', 'Sorour Logistics');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
+
+    generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
+
+def test_load_or_create_secret_key_fails_closed_on_unreadable_corrupted_db(tmp_path, monkeypatch):
+    """When an active DB exists with data but cannot be inspected, startup is blocked with inspection failure notice."""
+    dummy_db = tmp_path / "sorour_logistics.db"
+    dummy_db.write_text("corrupted-not-a-sqlite-database")
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
+
+    with pytest.raises(RuntimeError, match="Database inspection failed"):
+        settings.load_or_create_secret_key(env_file)
+
+
+def test_load_or_create_secret_key_override_flag_allows_generation_with_warning(tmp_path, monkeypatch, caplog):
+    """When ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true, regeneration proceeds over encrypted DB with a loud warning."""
+    import sqlite3
+    dummy_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(dummy_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("INSERT INTO email_settings VALUES (1, 'gAAAAABn...encrypted...');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.setenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", "true")
+    monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
+
+    import logging
+    with caplog.at_level(logging.WARNING):
+        generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+    assert any("CRITICAL SECURITY OVERRIDE" in r.message for r in caplog.records)
 
 
 def test_load_or_create_secret_key_generates_on_clean_first_run(tmp_path, monkeypatch):
     """On a pristine first run where no active DB exists, generating and persisting a key succeeds."""
     dummy_db = tmp_path / "non_existent_db.db"
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
+
+    generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
+
+def test_load_or_create_secret_key_generates_on_empty_zero_byte_db(tmp_path, monkeypatch):
+    """On an empty 0-byte DB file, it is treated as a clean first run."""
+    dummy_db = tmp_path / "sorour_logistics.db"
+    dummy_db.write_bytes(b"")
+
     env_file = tmp_path / ".env"
     env_file.write_text("")
 

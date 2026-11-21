@@ -56,17 +56,65 @@ def load_or_create_secret_key(env_path: Path) -> str:
     if secret and len(secret) >= 32:
         return secret
 
-    # Fail-closed guard: if an active database already exists with data, NEVER silently regenerate SECRET_KEY!
-    # Silent regeneration renders all previously encrypted database fields (SMTP passwords, tokens) permanently undecryptable.
+    # Fail-closed guard: if an active database already exists with encrypted credentials,
+    # NEVER silently regenerate SECRET_KEY!
+    # Silent regeneration renders all previously encrypted database fields (SMTP passwords) permanently undecryptable.
     active_db = default_db_path()
     allow_unsafe_reset = os.getenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", "").lower() in ("true", "1", "yes")
-    if active_db.exists() and active_db.stat().st_size > 0 and not allow_unsafe_reset:
-        raise RuntimeError(
-            f"CRITICAL SECURITY SAFETY VIOLATION: Existing database found at '{active_db}', "
-            f"but SECRET_KEY is missing from environment and '{env_path}'. "
-            f"Silent key regeneration is blocked to prevent irreversible corruption/loss of encrypted database credentials. "
-            f"Restore your .env file containing the original SECRET_KEY or set ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true if intentional."
-        )
+    if active_db.exists() and active_db.stat().st_size > 0:
+        if allow_unsafe_reset:
+            import logging
+            logging.getLogger("settings").warning(
+                "CRITICAL SECURITY OVERRIDE: ALLOW_UNSAFE_SECRET_KEY_REGENERATION is enabled. "
+                "A new SECRET_KEY is being generated over an existing database. "
+                "Any previously encrypted data in the database will no longer be decryptable! / "
+                "تحذير أمني حرج: تم تفعيل تجاوز الأمان. جاري توليد مفتاح تشفير جديد لقاعدة بيانات موجودة مسبقاً، "
+                "مما يجعل أي بيانات مشفرة سابقة غير قابلة للفك!"
+            )
+        else:
+            has_encrypted_data = False
+            inspection_error = None
+            try:
+                import sqlite3
+                conn = sqlite3.connect(f"file:{active_db}?mode=ro", uri=True)
+                try:
+                    cursor = conn.cursor()
+                    cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='email_settings'")
+                    if cursor.fetchone()[0] > 0:
+                        cursor.execute(
+                            "SELECT count(*) FROM email_settings WHERE password IS NOT NULL AND length(password) > 0"
+                        )
+                        if cursor.fetchone()[0] > 0:
+                            has_encrypted_data = True
+                finally:
+                    conn.close()
+            except Exception as exc:
+                inspection_error = str(exc)
+
+            if inspection_error:
+                raise RuntimeError(
+                    f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+                    f"Existing database found at '{active_db}', but SECRET_KEY is missing from environment and '{env_path}'.\n"
+                    f"Database inspection failed ({inspection_error}); unable to verify whether encrypted credentials exist.\n"
+                    f"قاعدة البيانات الموجودة في '{active_db}' لا يمكن فحصها للتأكد من وجود بيانات مشفرة ({inspection_error})، بينما مفتاح SECRET_KEY مفقود.\n"
+                    f"Startup is blocked for safety. To recover / للاستعادة:\n"
+                    f"  1. Restore the original .env containing SECRET_KEY to: {env_path}\n"
+                    f"  2. Or set ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true if intentional."
+                )
+
+            if has_encrypted_data:
+                raise RuntimeError(
+                    f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+                    f"Existing database at '{active_db}' contains encrypted credentials ('email_settings.password'), "
+                    f"but SECRET_KEY is missing from environment and '{env_path}'.\n"
+                    f"قاعدة البيانات الموجودة في '{active_db}' تحتوي على بيانات اعتماد مشفرة ('email_settings.password')، "
+                    f"ولكن مفتاح SECRET_KEY مفقود من ملف الإعدادات '{env_path}'.\n"
+                    f"Silent key regeneration is blocked to prevent irreversible loss of encrypted credentials.\n"
+                    f"تم إيقاف توليد مفتاح جديد تلقائياً لمنع فقدان بيانات الاعتماد المشفرة بشكل نهائي.\n"
+                    f"To recover / خطوات الاستعادة:\n"
+                    f"  1. Restore the original .env containing SECRET_KEY to: {env_path}\n"
+                    f"  2. Or set ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true to force generating a new key (requires re-entering mailbox passwords)."
+                )
 
     secret = secrets.token_hex(32)
     new_lines = {"SECRET_KEY": secret}
