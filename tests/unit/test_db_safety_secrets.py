@@ -42,12 +42,12 @@ def _restore_env():
             os.environ[k] = v
 
 
-HISTORICAL_LEGACY_KEY = "[REDACTED]"  # guardrails: allow-secret
+LEGACY_MIGRATION_FIXTURE_KEY = "legacy-test-fixture-key-for-migration-testing"
 
 
 def _legacy_token(plain: str) -> str:
     """What the old frozen build stored: SECRET_KEY absent -> hard-coded fallback key."""
-    return "enc:" + email_crypto._fernet_for(HISTORICAL_LEGACY_KEY).encrypt(plain.encode()).decode()
+    return "enc:" + email_crypto._fernet_for(LEGACY_MIGRATION_FIXTURE_KEY).encrypt(plain.encode()).decode()
 
 
 # ---------------------------------------------------------------- mailbox passwords
@@ -71,7 +71,7 @@ def test_password_encrypted_by_old_frozen_build_requires_one_off_migration(tmp_p
 
         # Explicit one-off migration runs on DB copy
         updated = email_crypto.reencrypt_legacy_credentials_one_off(
-            session, legacy_key=HISTORICAL_LEGACY_KEY, current_key=NEW_SECRET
+            session, legacy_key=LEGACY_MIGRATION_FIXTURE_KEY, current_key=NEW_SECRET
         )
         assert updated == 1
 
@@ -105,7 +105,7 @@ def test_legacy_password_is_moved_to_current_key_on_save(monkeypatch):
 def test_new_encryptions_never_use_the_legacy_key(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", NEW_SECRET)
     token = email_crypto.encrypt_email_password("x")[4:].encode()
-    legacy_only = email_crypto._fernet_for(HISTORICAL_LEGACY_KEY)
+    legacy_only = email_crypto._fernet_for(LEGACY_MIGRATION_FIXTURE_KEY)
     with pytest.raises(Exception):
         legacy_only.decrypt(token)
 
@@ -279,7 +279,7 @@ def test_empty_password_update_moves_legacy_value_to_current_key(full_db, monkey
     assert saved.settings_id == row.settings_id
 
     # Running one-off migration migrates it cleanly to current SECRET_KEY
-    updated = email_crypto.reencrypt_legacy_credentials_one_off(full_db, legacy_key=HISTORICAL_LEGACY_KEY)
+    updated = email_crypto.reencrypt_legacy_credentials_one_off(full_db, legacy_key=LEGACY_MIGRATION_FIXTURE_KEY)
     assert updated == 1
     assert email_crypto.is_encrypted_with_current_key(saved._password)
     assert saved.password == "mailbox-secret"
