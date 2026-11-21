@@ -73,41 +73,54 @@ def load_or_create_secret_key(env_path: Path) -> str:
             )
         else:
             has_encrypted_data = False
+            detected_targets = []
             inspection_error = None
+            conn = None
             try:
                 import sqlite3
-                conn = sqlite3.connect(f"file:{active_db}?mode=ro", uri=True)
-                try:
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='email_settings'")
+                conn = sqlite3.connect(active_db.resolve().as_uri() + "?mode=ro", uri=True)
+                cursor = conn.cursor()
+                # Check every table/column using SECRET_KEY-derived encryption:
+                # Model: modules.smart_email_listener.model.EmailSettings (table: email_settings, column: password)
+                targets = [("email_settings", "password")]
+                for table_name, column_name in targets:
+                    cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
                     if cursor.fetchone()[0] > 0:
+                        # Encrypted passwords start with 'enc:' (Fernet prefixed) or 'gAAAAA' (legacy raw Fernet token)
                         cursor.execute(
-                            "SELECT count(*) FROM email_settings WHERE password IS NOT NULL AND length(password) > 0"
+                            f"SELECT count(*) FROM {table_name} "
+                            f"WHERE {column_name} LIKE 'enc:%' OR {column_name} LIKE 'gAAAAA%'"
                         )
                         if cursor.fetchone()[0] > 0:
                             has_encrypted_data = True
-                finally:
-                    conn.close()
+                            detected_targets.append(f"{table_name}.{column_name}")
             except Exception as exc:
                 inspection_error = str(exc)
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
 
             if inspection_error:
                 raise RuntimeError(
                     f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
                     f"Existing database found at '{active_db}', but SECRET_KEY is missing from environment and '{env_path}'.\n"
                     f"Database inspection failed ({inspection_error}); unable to verify whether encrypted credentials exist.\n"
-                    f"قاعدة البيانات الموجودة في '{active_db}' لا يمكن فحصها للتأكد من وجود بيانات مشفرة ({inspection_error})، بينما مفتاح SECRET_KEY مفقود.\n"
+                    f"فشل فحص قاعدة البيانات للتأكد من وجود بيانات اعتماد مشفرة ({inspection_error}). تم رفض التشغيل لمنع أي فقدان للبيانات.\n"
                     f"Startup is blocked for safety. To recover / للاستعادة:\n"
                     f"  1. Restore the original .env containing SECRET_KEY to: {env_path}\n"
                     f"  2. Or set ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true if intentional."
                 )
 
             if has_encrypted_data:
+                targets_str = ", ".join(detected_targets)
                 raise RuntimeError(
                     f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
-                    f"Existing database at '{active_db}' contains encrypted credentials ('email_settings.password'), "
+                    f"Existing database at '{active_db}' contains encrypted credentials ({targets_str}), "
                     f"but SECRET_KEY is missing from environment and '{env_path}'.\n"
-                    f"قاعدة البيانات الموجودة في '{active_db}' تحتوي على بيانات اعتماد مشفرة ('email_settings.password')، "
+                    f"قاعدة البيانات الموجودة في '{active_db}' تحتوي على بيانات اعتماد مشفرة ({targets_str})، "
                     f"ولكن مفتاح SECRET_KEY مفقود من ملف الإعدادات '{env_path}'.\n"
                     f"Silent key regeneration is blocked to prevent irreversible loss of encrypted credentials.\n"
                     f"تم إيقاف توليد مفتاح جديد تلقائياً لمنع فقدان بيانات الاعتماد المشفرة بشكل نهائي.\n"
