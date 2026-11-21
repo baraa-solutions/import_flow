@@ -240,21 +240,21 @@ def test_maintenance_allow_list(method, path, allowed):
 def test_main_app_returns_503_for_writes_in_maintenance():
     import main
 
-    client = TestClient(main.app)
-    db_safety.enter_maintenance_mode("test")
-    blocked = client.post("/api/v1/production-sync/backup?target=dev")
-    assert blocked.status_code == 503
-    assert blocked.json()["detail"] == MAINTENANCE_DETAIL
-    assert client.get("/api/v1/system/version").status_code == 200
-    assert client.post("/api/v1/auth/login", json={}).status_code != 503
-    assert client.post("/api/v1/auth/register", json={}).status_code == 503
-    assert client.post("/api/v1/__no_such_route__").status_code == 503
-    db_safety.clear_maintenance_mode()
-    assert client.post("/api/v1/__no_such_route__").status_code == 404
+    with TestClient(main.app) as client:
+        db_safety.enter_maintenance_mode("test")
+        blocked = client.post("/api/v1/production-sync/backup?target=dev")
+        assert blocked.status_code == 503
+        assert blocked.json()["detail"] == MAINTENANCE_DETAIL
+        assert client.get("/api/v1/system/version").status_code == 200
+        assert client.post("/api/v1/auth/login", json={}).status_code != 503
+        assert client.post("/api/v1/auth/register", json={}).status_code == 503
+        assert client.post("/api/v1/__no_such_route__").status_code == 503
+        db_safety.clear_maintenance_mode()
+        assert client.post("/api/v1/__no_such_route__").status_code == 404
 
 
 def test_import_main_on_corrupt_db_boots_in_maintenance_mode(tmp_path):
-    """End-to-end: `import main` on an unreadable DB must not crash nor continue writing."""
+    """End-to-end: running the app on an unreadable DB must not crash nor continue writing and must enter maintenance mode."""
     db_file = tmp_path / "sorour_logistics.db"
     db_file.write_bytes(b"SQLite format 3\x00" + b"\xff" * 8192)
     before = db_file.read_bytes()
@@ -265,7 +265,12 @@ def test_import_main_on_corrupt_db_boots_in_maintenance_mode(tmp_path):
     # `import main` pulls in numpy; OpenBLAS pre-allocates one buffer per core and aborts with
     # "Memory allocation still failed" when the full suite has exhausted commit memory.
     env.setdefault("OPENBLAS_NUM_THREADS", "1")
-    code = "import main; print('MAINT=' + str(main.is_maintenance_mode()))"
+    code = (
+        "import main\n"
+        "from fastapi.testclient import TestClient\n"
+        "with TestClient(main.app):\n"
+        "    print('MAINT=' + str(main.is_maintenance_mode()))\n"
+    )
     proc = subprocess.run(
         [sys.executable, "-c", code], cwd=str(REPO_ROOT), env=env,
         capture_output=True, text=True, timeout=600,
