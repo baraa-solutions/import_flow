@@ -5,9 +5,12 @@ validates weight integrity, injects preferential trade agreements (EUR.1), and e
 """
 
 from datetime import date
+import logging
 from typing import List, Optional, Tuple, Dict, Any
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from modules.freight_quotations.schemas import (
     SmartRFQGenerateRequest,
@@ -243,6 +246,7 @@ class SmartRFQService:
         manual_gross = req.manual_gross_weight_kg
         manual_net = req.manual_net_weight_kg
         manual_cbm = req.manual_volume_cbm
+        pl_parse_warning: Optional[str] = None
 
         if not packages and not manual_gross and import_file and import_file.packing_lists_data:
             try:
@@ -258,12 +262,14 @@ class SmartRFQService:
                     getattr(import_file, "import_file_id", None),
                     exc,
                 )
+                pl_parse_warning = f"Warning: Failed to extract cargo measurements from packing list data due to invalid numbers: {exc}"
             except Exception as exc:
                 logger.exception(
                     "Unexpected error parsing packing_lists_data for import_file_id=%s: %s",
                     getattr(import_file, "import_file_id", None),
                     exc,
                 )
+                pl_parse_warning = f"Warning: Failed to parse packing list data from shipment file: {exc}"
 
         # Compute cargo metrics
         metrics = cls.calculate_cargo_metrics(
@@ -315,6 +321,8 @@ class SmartRFQService:
         )
 
         warnings: List[str] = []
+        if pl_parse_warning:
+            warnings.append(pl_parse_warning)
         if metrics.road_weight_warning:
             warnings.append(metrics.road_weight_warning)
         if metrics.dead_freight_applied:
