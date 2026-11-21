@@ -24,11 +24,16 @@ XCHK_TEMPLATES_EN: Dict[str, str] = {
     "XCHK_INCOTERM_COLLECT_CONFLICT": "Shipping terms conflict: invoice term {incoterm} includes freight but the bill of lading is Freight Collect",
     "XCHK_PACKAGES_MISMATCH": "Package count differs between the invoice ({invoice_packages}) and the bill of lading ({bl_packages})",
     "XCHK_EXW_FREIGHT_BLANK": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
+    "ACID_TAX_ID_MISMATCH": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID",
 }
 
 
 def render_issue_en(code: str, params: Dict[str, Any]) -> str:
-    return XCHK_TEMPLATES_EN[code].format(**params)
+    template = XCHK_TEMPLATES_EN.get(code, code)
+    try:
+        return template.format(**params) if params else template
+    except Exception:
+        return template
 
 
 def cross_check_invoice_vs_bl(
