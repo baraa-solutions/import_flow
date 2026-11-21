@@ -13,13 +13,15 @@ from typing import Optional, Set, Union
 
 
 # Common allowlist for business documents and attachments
-DEFAULT_ALLOWED_EXTENSIONS: Set[str] = {
+ALLOWED_DOCUMENT_EXTENSIONS: Set[str] = {
     ".pdf", ".png", ".jpg", ".jpeg", ".webp",
     ".xlsx", ".xls", ".csv",
     ".docx", ".doc", ".txt",
 }
+DEFAULT_ALLOWED_EXTENSIONS = ALLOWED_DOCUMENT_EXTENSIONS
 
-DEFAULT_MAX_FILE_SIZE_BYTES: int = 50 * 1024 * 1024  # 50 MB
+MAX_FILE_SIZE_BYTES: int = 25 * 1024 * 1024  # 25 MB
+DEFAULT_MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_BYTES
 
 
 def sanitize_filename(filename: Optional[str]) -> str:
@@ -82,12 +84,18 @@ def resolve_safe_path(untrusted_path: Union[str, Path], base_dir: Union[str, Pat
     if path_str.startswith(("\\\\", "//")):
         raise ValueError("UNC network paths are forbidden")
 
-    # 3. Reject absolute or drive-letter paths
-    if os.path.isabs(path_str) or re.match(r'^[a-zA-Z]:', path_str):
+    # 3. Reject absolute or drive-letter paths (POSIX and Windows)
+    if path_str.startswith(("/", "\\")) or os.path.isabs(path_str) or re.match(r'^[a-zA-Z]:', path_str):
         raise ValueError("Absolute and drive-letter paths are forbidden")
 
     # 4. Check for URL-encoded traversal variants
     decoded = urllib.parse.unquote(path_str)
+    if "\x00" in decoded:
+        raise ValueError("Path contains forbidden null byte")
+    if decoded.startswith(("\\\\", "//")):
+        raise ValueError("UNC network paths are forbidden")
+    if decoded.startswith(("/", "\\")) or os.path.isabs(decoded) or re.match(r'^[a-zA-Z]:', decoded):
+        raise ValueError("Absolute and drive-letter paths are forbidden")
     if ".." in decoded.replace("\\", "/").split("/"):
         raise ValueError("Directory traversal sequence '..' detected")
 
@@ -119,7 +127,7 @@ def resolve_safe_path(untrusted_path: Union[str, Path], base_dir: Union[str, Pat
 def validate_upload(
     filename: Optional[str],
     content_length: Optional[int] = None,
-    max_size_bytes: int = DEFAULT_MAX_FILE_SIZE_BYTES,
+    max_size_bytes: int = MAX_FILE_SIZE_BYTES,
     allowed_extensions: Optional[Set[str]] = None,
 ) -> str:
     """
@@ -133,7 +141,7 @@ def validate_upload(
     safe_name = sanitize_filename(filename)
     _, ext = os.path.splitext(safe_name.lower())
 
-    allowlist = allowed_extensions or DEFAULT_ALLOWED_EXTENSIONS
+    allowlist = allowed_extensions or ALLOWED_DOCUMENT_EXTENSIONS
     if ext not in allowlist:
         raise ValueError(f"File extension '{ext}' is not permitted. Allowed: {sorted(allowlist)}")
 

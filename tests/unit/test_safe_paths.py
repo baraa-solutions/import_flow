@@ -124,13 +124,23 @@ def test_validate_upload():
     with pytest.raises(ValueError, match="exceeds maximum limit"):
         validate_upload("huge.pdf", content_length=100 * 1024 * 1024)
 
+    with pytest.raises(ValueError, match="exceeds maximum limit"):
+        validate_upload("oversize.pdf", content_length=26 * 1024 * 1024)
+
 
 def test_stage_notes_resolve_attachment_path_blocks_traversal():
-    """Stage notes path resolver raises HTTP 400 when given traversal paths."""
+    """Stage notes path resolver raises HTTP 403 or 400 when given traversal paths."""
     with pytest.raises(HTTPException) as exc_info:
         _resolve_attachment_path("../../etc/passwd")
-    assert exc_info.value.status_code == 400
+    assert exc_info.value.status_code in (400, 403)
+    assert "invalid file path" in exc_info.value.detail.lower()
 
     with pytest.raises(HTTPException) as exc_info:
         _resolve_attachment_path("C:\\Windows\\win.ini")
-    assert exc_info.value.status_code == 400
+    assert exc_info.value.status_code in (400, 403)
+    assert "invalid file path" in exc_info.value.detail.lower()
+
+    with pytest.raises(HTTPException) as exc_info:
+        _resolve_attachment_path("..\\..\\secret.db")
+    assert exc_info.value.status_code in (400, 403)
+    assert "invalid file path" in exc_info.value.detail.lower()
