@@ -1592,8 +1592,12 @@ def record_lab_result_and_lift_quarantine_service(
             try:
                 from modules.warehouse_receiving.service import release_quarantine_lock_for_file
                 release_quarantine_lock_for_file(db, record.import_file_id, user=user)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.exception("Failed to lift warehouse quarantine lock for import_file_id=%s: %s", record.import_file_id, exc)
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"فشل فك حظر الحجر الصحي بالمستودع لملف الشحنة {record.import_file_id}: {exc}",
+                )
             if can_release and is_duty_fully_paid(record):
                 record.dispatch_authorized = True
                 record.status = FINAL_RELEASE_STATUS

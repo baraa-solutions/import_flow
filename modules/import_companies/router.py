@@ -128,8 +128,8 @@ def download_excel_template():
 
 
 @import_router.post("/import-excel")
-async def import_excel_companies(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    file_bytes = await file.read()
+def import_excel_companies(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    file_bytes = file.file.read()
     cols = ['importer_name', 'address', 'country', 'importer_id', 'importer_id_expiry', 'vat_id', 'vat_id_expiry', 'registration_number', 'registration_expiry', 'phone', 'email']
     rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
 

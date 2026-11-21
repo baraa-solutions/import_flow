@@ -362,7 +362,7 @@ def aggregate_shipment_invoices_service(
             invoices.append(AggregatedInvoiceItemSchema(
                 invoice_id=f"FRT-{b.booking_id}",
                 invoice_no=b.booking_confirmation_no or f"FRT-{b.booking_code}",
-                invoice_date=str(b.booking_confirmation_date.date()) if b.booking_confirmation_date else str(b.created_at.date()),
+                invoice_date=str(b.booking_confirmation_date.date()) if b.booking_confirmation_date else (str(b.created_at.date()) if b.created_at else str(cairo_today())),
                 party_type="CARRIER",
                 party_type_ar="وكيل الشحن / الخط الملاحي",
                 party_name=b.freight_forwarder_name or b.shipping_line_name or "وكيل الشحن الدولي",
@@ -389,7 +389,7 @@ def aggregate_shipment_invoices_service(
             invoices.append(AggregatedInvoiceItemSchema(
                 invoice_id=f"CFS-STRIP-{b.booking_id}",
                 invoice_no=f"CFS-STRIP-{b.booking_code}",
-                invoice_date=str(b.booking_confirmation_date.date()) if b.booking_confirmation_date else str(b.created_at.date()),
+                invoice_date=str(b.booking_confirmation_date.date()) if b.booking_confirmation_date else (str(b.created_at.date()) if b.created_at else str(cairo_today())),
                 party_type="CARRIER",
                 party_type_ar="محطة الحاويات / وكيل الشحن",
                 party_name=b.cfs_terminal_name or b.freight_forwarder_name or "محطة فرز وتفريغ الحاويات (CFS)",
@@ -451,7 +451,7 @@ def aggregate_shipment_invoices_service(
                         invoices.append(AggregatedInvoiceItemSchema(
                             invoice_id=f"FRT-STOR-{b.booking_id}-{ch_idx+1}",
                             invoice_no=f"STOR-{b.booking_confirmation_no or b.booking_code}-{ch_idx+1}",
-                            invoice_date=str(b.booking_confirmation_date.date()) if b.booking_confirmation_date else str(b.created_at.date()),
+                            invoice_date=str(b.booking_confirmation_date.date()) if b.booking_confirmation_date else (str(b.created_at.date()) if b.created_at else str(cairo_today())),
                             party_type="CARRIER",
                             party_type_ar="وكيل الشحن / مستودع التخزين",
                             party_name=b.freight_forwarder_name or b.shipping_line_name or "مستودع التخزين والأرضيات",
@@ -922,6 +922,48 @@ def aggregate_shipment_invoices_service(
 
     # Zero double-counting guarantee: the goods value is in the ledger exactly once (qJZNzixC).
     ensure_no_fob_double_count(invoices, valuation)
+
+    # EXW / Importer-Pays Freight Accrual Wiring (WP-1.7):
+    # Sourced only from awarded quote/booking; labeled [ESTIMATED]; auto-replaced when actual invoice arrives.
+    from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+    from modules.financial_settlement.exw_freight_accrual import resolve_awarded_freight_estimate
+
+    incoterm_code = str(getattr(imp, "incoterm_code", None) or getattr(imp, "incoterm", "") or "").strip().upper()
+    has_actual_freight = any(
+        inv.category in ("Ocean/Air Freight", "Freight") and inv.invoice_no != "EST-FRT-ACCRUAL"
+        for inv in invoices
+    )
+
+    if not has_actual_freight and incoterm_code in IMPORTER_PAYS_FREIGHT:
+        awarded = resolve_awarded_freight_estimate(db, import_file_id)
+        if awarded and float(awarded.get("amount") or 0.0) > 0:
+            est_fc = float(awarded["amount"])
+            est_ccy = (awarded.get("currency") or "USD").strip().upper()
+            est_fx = fx.rate_or_none(est_ccy) or 1.0
+            est_egp = round(est_fc * est_fx, 2)
+            invoices.append(AggregatedInvoiceItemSchema(
+                invoice_id="EST-FRT-ACCRUAL",
+                invoice_no="EST-FRT-ACCRUAL",
+                invoice_date=str(cairo_today()),
+                party_type="CARRIER",
+                party_type_ar="وكيل الشحن / الخط الملاحي",
+                party_name=awarded.get("provider_name") or "تقديري - وكيل الشحن",
+                category="Ocean/Air Freight",
+                category_ar="نولون الشحن الدولي ومصاريف الشحن",
+                currency=est_ccy,
+                exchange_rate=est_fx,
+                amount_fc=est_fc,
+                amount_egp=est_egp,
+                paid_amount_egp=0.0,
+                remaining_amount_egp=est_egp,
+                payment_status="UNPAID",
+                payment_reference="ESTIMATED-ACCRUAL",
+                withholding_tax_rate=0.0,
+                withholding_tax_amount_egp=0.0,
+                net_payable_egp=est_egp,
+                source_module="Estimated Freight Accrual",
+                notes="[ESTIMATED] استحقاق نولون شحن تقديري من عرض الأسعار المعتمد",
+            ))
 
     # Summarize by party
     parties_map: Dict[str, Dict[str, Any]] = {}

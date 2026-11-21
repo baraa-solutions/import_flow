@@ -49,14 +49,28 @@ class CargoXBlockchainService:
         return len(clean_hash) == 64 and all(c in "0123456789abcdefABCDEF" for c in clean_hash)
 
     @staticmethod
-    def verify_cryptographic_attestation(envelope: CargoXEnvelope, signature: Optional[str] = None) -> bool:
+    def verify_cryptographic_attestation(envelope: CargoXEnvelope, signature: Optional[str] = None) -> Dict[str, Any]:
         """
         Verify that the envelope has a valid PKI digital signature and is sealed.
+        Honest simulation enforcement: In simulation mode, returns labeled SIMULATED, never 'verified'.
         """
+        from .mock_mode import is_cargox_mock_mode, format_verification_result
         sig = signature or envelope.pki_signature
         if not sig:
-            return False
-        return envelope.all_documents_sealed and bool(envelope.customs_confirmation_receipt)
+            return format_verification_result(False, "No PKI signature attached to envelope.")
+
+        if is_cargox_mock_mode():
+            return {
+                "verified": False,
+                "status": "SIMULATED",
+                "mock": True,
+                "message": "Attestation evaluated under SIMULATION MODE. Not an official customs verification.",
+                "all_documents_sealed": bool(envelope.all_documents_sealed),
+                "customs_confirmation_receipt": envelope.customs_confirmation_receipt,
+            }
+
+        valid = bool(envelope.all_documents_sealed and envelope.customs_confirmation_receipt)
+        return format_verification_result(valid)
 
     @staticmethod
     def record_smart_contract_audit_trail(

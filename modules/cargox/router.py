@@ -5,6 +5,8 @@ FastAPI Router for CargoX & ACI Dispatch Hub (CGX-001)
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from modules.auth.router import get_current_user
+from modules.auth.permissions import require_permission
+from database.models import User
 from sqlalchemy.orm import Session
 from database.database import get_db
 
@@ -63,11 +65,12 @@ def get_cargox_envelope_by_id(
 def create_cargox_envelope(
     payload: CargoXEnvelopeCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     Create a new CargoX Blockchain Envelope with PKI Signature & initial attestation.
     """
-    return CargoXService.create_envelope(db, payload, created_by="ADMIN")
+    return CargoXService.create_envelope(db, payload, created_by=current_user.username)
 
 
 @router.put("/envelopes/{envelope_id}", response_model=CargoXEnvelopeResponse)
@@ -75,11 +78,12 @@ def update_cargox_envelope(
     envelope_id: int,
     payload: CargoXEnvelopeUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     Update CargoX envelope details.
     """
-    return CargoXService.update_envelope(db, envelope_id, payload, updated_by="ADMIN")
+    return CargoXService.update_envelope(db, envelope_id, payload, updated_by=current_user.username)
 
 
 @router.post("/envelopes/{envelope_id}/seal-and-transfer", response_model=CargoXSealAndTransferResponse)
@@ -87,11 +91,12 @@ def seal_and_transfer_to_customs(
     envelope_id: int,
     request: CargoXSealAndTransferRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     Seal CargoX envelope, verify mandatory documents, sign with PKI, and transfer to Egyptian Customs (Nafeza).
     """
-    return CargoXService.seal_and_transfer_to_customs(db, envelope_id, request, updated_by="ADMIN")
+    return CargoXService.seal_and_transfer_to_customs(db, envelope_id, request, updated_by=current_user.username)
 
 
 @router.post("/envelopes/{envelope_id}/verify-acid", response_model=CargoXAcidVerificationReport)
@@ -120,22 +125,24 @@ def generate_digital_manifest(
 def soft_delete_cargox_envelope(
     envelope_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     Soft delete a CargoX envelope.
     """
-    return CargoXService.soft_delete_envelope(db, envelope_id, deleted_by="ADMIN")
+    return CargoXService.soft_delete_envelope(db, envelope_id, deleted_by=current_user.username)
 
 
 @router.post("/envelopes/{envelope_id}/restore", response_model=CargoXEnvelopeResponse)
 def restore_cargox_envelope(
     envelope_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     Restore a soft-deleted CargoX envelope.
     """
-    return CargoXService.restore_envelope(db, envelope_id, restored_by="ADMIN")
+    return CargoXService.restore_envelope(db, envelope_id, restored_by=current_user.username)
 
 
 # ============================================================================
@@ -173,14 +180,14 @@ def generate_standard_invoice_excel(
 
 
 @router.post("/standard-invoice/parse", response_model=StandardInvoicePayload)
-async def parse_supplier_invoice_excel(
+def parse_supplier_invoice_excel(
     file: UploadFile = File(...),
 ):
     """
     Upload and parse supplier's completed Excel Commercial Invoice template
     using openpyxl Defined Names and the InvoiceItems table.
     """
-    file_bytes = await file.read()
+    file_bytes = file.file.read()
     return CargoXStandardInvoiceService.parse_excel_file(file_bytes)
 
 
@@ -200,12 +207,13 @@ def compare_standard_invoice(
 def save_or_upsert_standard_invoice_session(
     payload: StandardInvoiceSessionCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     Create or update (Upsert) a Standard Commercial Invoice Review Session.
     Enforces mandatory override justification if approved with discrepancies.
     """
-    return CargoXStandardInvoiceService.save_or_upsert_session(db, payload, created_by="ADMIN")
+    return CargoXStandardInvoiceService.save_or_upsert_session(db, payload, created_by=current_user.username)
 
 
 @router.get("/standard-invoice/session/by-file/{import_file_id}", response_model=Optional[StandardInvoiceSessionResponse])
@@ -241,11 +249,12 @@ def update_standard_invoice_session_status(
     session_id: int,
     payload: StandardInvoiceStatusUpdateRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     Update session status (Approve, Reject, Under Review) with mandatory justification validation.
     """
-    return CargoXStandardInvoiceService.update_session_status(db, session_id, payload, updated_by="ADMIN")
+    return CargoXStandardInvoiceService.update_session_status(db, session_id, payload, updated_by=current_user.username)
 
 
 # ============================================================================
@@ -344,12 +353,13 @@ def generate_invoice_zip(
 def create_customs_invoice_track(
     payload: CustomsInvoiceTrackCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     CGX-003: إنشاء وحفظ نسخة جمركية (Customs Invoice Track) مستقلة.
     يتم تطبيق weighted average price لكل HS Code وحفظ الـ snapshot في DB.
     """
-    return CargoXExtractionEngine.create_customs_track(db, payload, created_by="ADMIN")
+    return CargoXExtractionEngine.create_customs_track(db, payload, created_by=current_user.username)
 
 
 @router.get("/customs-track/by-file/{import_file_id}", response_model=List[CustomsInvoiceTrackResponse])
@@ -379,12 +389,13 @@ def update_customs_track_by_id(
     track_id: int,
     payload: CustomsInvoiceTrackUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     تعديل مسار جمركي (الحالة، الملاحظات، القيم).
     """
     return CargoXExtractionEngine.update_customs_track(
-        db, track_id, payload.model_dump(exclude_unset=True), updated_by="ADMIN"
+        db, track_id, payload.model_dump(exclude_unset=True), updated_by=current_user.username
     )
 
 
@@ -392,11 +403,12 @@ def update_customs_track_by_id(
 def delete_customs_track_by_id(
     track_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     حذف منطقي (Soft Delete) لمسار جمركي.
     """
-    CargoXExtractionEngine.delete_customs_track(db, track_id, deleted_by="ADMIN")
+    CargoXExtractionEngine.delete_customs_track(db, track_id, deleted_by=current_user.username)
     return {"status": "success", "message": f"تم حذف المسار الجمركي {track_id} بنجاح."}
 
 
@@ -597,10 +609,11 @@ def generate_dual_zip(
 def create_dual_customs_track(
     payload: DualCustomsTrackCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
 ):
     """
     CGX-004: إنشاء مسار جمركي مزدوج.
     يحفظ فاتورة جمركية + قائمة تعبئة جمركية بمسارات استخراج مستقلة في DB.
     """
-    return CargoXDualExtractionEngine.create_dual_customs_track(db, payload, created_by="ADMIN")
+    return CargoXDualExtractionEngine.create_dual_customs_track(db, payload, created_by=current_user.username)
 

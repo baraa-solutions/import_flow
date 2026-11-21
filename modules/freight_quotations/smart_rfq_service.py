@@ -252,8 +252,18 @@ class SmartRFQService:
                     manual_gross = float(first_pl.get("gross_weight_kg") or 0.0)
                     manual_net = float(first_pl.get("net_weight_kg") or 0.0)
                     manual_cbm = float(first_pl.get("cbm") or 0.0)
-            except Exception:
-                pass
+            except (ValueError, TypeError, KeyError) as exc:
+                logger.warning(
+                    "Invalid numerical data in packing_lists_data for import_file_id=%s: %s",
+                    getattr(import_file, "import_file_id", None),
+                    exc,
+                )
+            except Exception as exc:
+                logger.exception(
+                    "Unexpected error parsing packing_lists_data for import_file_id=%s: %s",
+                    getattr(import_file, "import_file_id", None),
+                    exc,
+                )
 
         # Compute cargo metrics
         metrics = cls.calculate_cargo_metrics(

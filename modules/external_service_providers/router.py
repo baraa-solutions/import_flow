@@ -82,8 +82,8 @@ def download_partners_excel_template():
 
 
 @router.post("/import-excel")
-async def import_excel_partners(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    file_bytes = await file.read()
+def import_excel_partners(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    file_bytes = file.file.read()
     cols = ['partner_name', 'partner_type', 'tax_id', 'commercial_register']
     rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
 

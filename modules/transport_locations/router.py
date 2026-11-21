@@ -86,8 +86,8 @@ def download_locations_excel_template():
 
 
 @router.post("/import-excel", dependencies=[Depends(require_permission("master_data.edit"))])
-async def import_excel_locations(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    file_bytes = await file.read()
+def import_excel_locations(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    file_bytes = file.file.read()
     cols = ['location_name', 'un_locode', 'location_type', 'country', 'city']
     rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
     service = TransportLocationService(db)

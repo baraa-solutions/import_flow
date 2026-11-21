@@ -1,0 +1,113 @@
+"""
+Egyptian Nafeza ACID Validation Rules
+modules/common/acid_rules.py
+
+Governs the cross-validation between the 19-digit Egyptian Nafeza ACID number
+and the Egyptian Importer Tax Card Number (بطاقة ضريبية).
+
+Rule Specification:
+- An issued Nafeza ACID consists of exactly 19 digits.
+- The first 9 digits correspond to the Egyptian Importer's statutory Tax ID.
+- If the first 9 digits do not match, emit finding ACID_TAX_ID_MISMATCH.
+- Severity is configurable via ACID_TAX_ID_MISMATCH_SEVERITY setting (default: WARNING).
+- Non-19-digit ACIDs (e.g. "PENDING", draft strings, or incomplete inputs) are ignored.
+- Missing Tax ID is ignored (no finding produced).
+
+Integration Hook Points for Integrator:
+1. Invoice vs B/L Cross-Checker (modules/smart_document_upload/cross_checker.py):
+   Hook in evaluate_document_consistency:
+   >>> acid_finding = validate_acid_importer_tax_match(extracted_acid, importer_tax_id)
+   >>> if acid_finding:
+   >>>     findings.append(acid_finding)
+
+2. Packing List Validator:
+   Hook in packing list ingestion/cross-check:
+   >>> acid_finding = validate_acid_importer_tax_match(pl_acid, company_tax_id)
+
+3. Certificate of Origin (COO) Validator:
+   Hook in COO compliance audit:
+   >>> acid_finding = validate_acid_importer_tax_match(coo_acid, company_tax_id)
+
+4. ACID Session Management (modules/import_documentation/acid_session_service.py):
+   Hook in create_acid_request / update_acid_session:
+   >>> acid_finding = validate_acid_importer_tax_match(schema.acid_number, company.tax_id)
+
+5. Import File Lifecycle / Save (modules/import_files/service.py):
+   Hook in update_import_file when acid_number or company_id changes:
+   >>> acid_finding = validate_acid_importer_tax_match(file_acid, company.tax_id)
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Any, Dict, Optional
+
+
+def get_acid_tax_mismatch_severity() -> str:
+    """
+    Returns the configured severity for ACID tax ID mismatch.
+    Default: 'WARNING' (non-blocking).
+    Product owner may set ACID_TAX_ID_MISMATCH_SEVERITY='BLOCKING'.
+    """
+    return os.environ.get("ACID_TAX_ID_MISMATCH_SEVERITY", "WARNING").strip().upper()
+
+
+def validate_acid_importer_tax_match(
+    acid: Optional[str],
+    company_tax_id: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """
+    Validates that the first 9 digits of a 19-digit Egyptian ACID match
+    the importer's statutory Tax ID (البطاقة الضريبية).
+
+    Args:
+        acid: The 19-digit ACID number string (or None/empty).
+        company_tax_id: The importer's 9-digit Egyptian tax number (or None/empty).
+
+    Returns:
+        Dict describing finding 'ACID_TAX_ID_MISMATCH' if mismatch is detected.
+        Returns None if:
+        - Either acid or company_tax_id is missing/empty.
+        - The acid does not contain exactly 19 digits (non-19-digit ignored).
+        - The clean first 9 digits of the acid match the clean 9 digits of the tax ID.
+    """
+    if not acid or not company_tax_id:
+        return None
+
+    clean_acid = re.sub(r"[^0-9]", "", str(acid).strip())
+    clean_tax_id = re.sub(r"[^0-9]", "", str(company_tax_id).strip())
+
+    # Non-19-digit ACIDs are ignored (e.g. pending, drafts, or malformed)
+    if len(clean_acid) != 19:
+        return None
+
+    # Missing or empty tax ID is ignored
+    if not clean_tax_id:
+        return None
+
+    acid_prefix = clean_acid[:9]
+
+    # Matching prefix passes with no finding
+    if acid_prefix == clean_tax_id:
+        return None
+
+    severity = get_acid_tax_mismatch_severity()
+
+    return {
+        "code": "ACID_TAX_ID_MISMATCH",
+        "severity": severity,
+        "params": {
+            "acid": clean_acid,
+            "acid_prefix": acid_prefix,
+            "company_tax_id": clean_tax_id,
+        },
+        "message_en": (
+            f"First 9 digits of ACID ({acid_prefix}) do not match importer Tax ID ({clean_tax_id})."
+        ),
+        "message_ar": (
+            f"أول 9 أرقام من الـ ACID ({acid_prefix}) لا تتطابق مع البطاقة الضريبية للشركة المستوردة ({clean_tax_id})."
+        ),
+        "acid_prefix": acid_prefix,
+        "company_tax_id": clean_tax_id,
+    }

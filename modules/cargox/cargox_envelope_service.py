@@ -23,8 +23,9 @@ from .schemas import (
 from .repository import CargoXRepository
 from .validators import CargoXValidators
 from .cargox_blockchain_service import CargoXBlockchainService, normalize_pki_signature
+from .mock_mode import is_cargox_mock_mode
+from .pki_signer import CargoXPKISigner
 from ..integrations.cargox_client import CargoXIntegrationClient
-from ..integrations.pki_signer import PKISignerService
 from ..import_files.model import ImportFile
 from modules.common.system_messages import msg, render_en
 from modules.common.file_tracking import set_file_tracking
@@ -196,7 +197,7 @@ class CargoXEnvelopeService:
             bl_number=bl_num,
         )
 
-        signer = PKISignerService(mode=request.mode)
+        signer = CargoXPKISigner(mode=request.mode)
         pki_sig = signer.sign_payload({
             "envelope_code": envelope.envelope_code,
             "acid_number": envelope.acid_number,
@@ -223,6 +224,7 @@ class CargoXEnvelopeService:
         if envelope.import_file_id:
             CargoXEnvelopeService._handle_cargox_seal_transfer_workflow(db, envelope, updated_by=updated_by)
 
+        is_mock = is_cargox_mock_mode()
         return CargoXSealAndTransferResponse(
             success=True,
             envelope_id=envelope.envelope_id,
@@ -234,7 +236,9 @@ class CargoXEnvelopeService:
             pki_signature=envelope.pki_signature,
             transferred_at=envelope.transferred_to_customs_at,
             customs_confirmation_receipt=envelope.customs_confirmation_receipt,
-            message="تم إغلاق وتوثيق مظروف CargoX والتوقيع الإلكتروني بنجاح وتحويل المستندات لمصلحة الجمارك المصرية (Nafeza).",
+            message="تم إغلاق وتوثيق مظروف CargoX والتوقيع الإلكتروني بنجاح وتحويل المستندات لمصلحة الجمارك المصرية (Nafeza)." if not is_mock else "تمت محاكاة إغلاق وتوثيق مظروف CargoX في وضع التجربة (SIMULATION MODE).",
+            mock=is_mock,
+            is_simulated=is_mock,
         )
 
     @staticmethod

@@ -143,8 +143,8 @@ def download_projects_excel_template():
 
 
 @router.post("/import-excel", dependencies=[Depends(require_permission("master_data.edit"))])
-async def import_excel_projects(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    file_bytes = await file.read()
+def import_excel_projects(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    file_bytes = file.file.read()
     cols = ['project_code', 'project_name', 'client_name', 'manager_name', 'budget', 'currency', 'company_id', 'description']
     rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
     service = ProjectService(db)

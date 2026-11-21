@@ -35,6 +35,32 @@ class CargoXHubEmbeddedHeader extends StatelessWidget {
                 color: AppTheme.charcoal,
               ),
             ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade100,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Colors.amber.shade600),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.science_outlined, size: 13, color: Colors.amber.shade900),
+                  const SizedBox(width: 4),
+                  Text(
+                    Localizations.localeOf(context).languageCode == 'ar'
+                        ? 'وضع المحاكاة'
+                        : 'SIMULATION MODE',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.amber.shade900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(width: 24),
             SegmentedButton<int>(
               segments: [

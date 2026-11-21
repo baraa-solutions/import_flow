@@ -19,6 +19,8 @@ from modules.stage_notes.schemas import (
     StageNotesSummaryResponse,
 )
 
+from modules.common.safe_paths import resolve_safe_path, sanitize_filename
+
 logger = logging.getLogger(__name__)
 
 # Base storage path for uploaded stage attachments: next to backend.exe when frozen, repo root in dev.
@@ -33,10 +35,16 @@ def _ensure_storage_dir():
 
 
 def _resolve_attachment_path(stored_path: str) -> str:
-    """Stored paths are file names relative to STORAGE_DIR; absolute paths from older rows are used as-is."""
-    if os.path.isabs(stored_path):
-        return stored_path
-    return os.path.join(STORAGE_DIR, stored_path)
+    """Resolve attachment path strictly inside STORAGE_DIR. Traversal or escape attempts are rejected."""
+    try:
+        resolved = resolve_safe_path(stored_path, STORAGE_DIR)
+        return str(resolved)
+    except ValueError as exc:
+        logger.warning("Blocked potential path traversal attempt: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid attachment file path.",
+        )
 
 
 def _read_validated_uploads(files: Optional[List[UploadFile]]) -> List[Tuple[UploadFile, str, bytes]]:
@@ -159,8 +167,9 @@ def create_note_with_attachments_service(
 
         # 2. Save the already-validated attachments
         for file, ext, content in uploads:
-            safe_filename = f"{uuid.uuid4().hex[:12]}_{os.path.basename(file.filename)}"
-            destination_path = os.path.join(STORAGE_DIR, safe_filename)
+            safe_base = sanitize_filename(file.filename)
+            safe_filename = f"{uuid.uuid4().hex[:12]}_{safe_base}"
+            destination_path = str(resolve_safe_path(safe_filename, STORAGE_DIR))
             with open(destination_path, "wb") as f_out:
                 f_out.write(content)
             written_paths.append(destination_path)
@@ -168,7 +177,7 @@ def create_note_with_attachments_service(
             repo.create_attachment(
                 db=db,
                 note_id=note.id,
-                file_name=file.filename,
+                file_name=safe_base,
                 file_path=safe_filename,
                 file_size_bytes=len(content),
                 file_type=validators.determine_file_type(ext),
