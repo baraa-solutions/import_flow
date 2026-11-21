@@ -65,13 +65,26 @@ from modules.import_documentation.doc_common import (
 def enrich_acid_response(db: Session, item: AcidRegistrationSession, import_files_map: dict = None) -> AcidRegistrationResponse:
     today = date.today()
     # Safely compute days remaining — expiry_date can be None for legacy/pending records
+    days_rem = 0
+    valid_expiry = None
     if item.expiry_date:
         try:
-            days_rem = (item.expiry_date - today).days
-        except Exception:
+            exp_d = item.expiry_date
+            if hasattr(exp_d, "date"):
+                exp_d = exp_d.date()
+            elif isinstance(exp_d, str):
+                exp_d = date.fromisoformat(exp_d[:10])
+            days_rem = (exp_d - today).days
+            valid_expiry = exp_d
+        except (TypeError, ValueError, AttributeError) as exc:
+            logger.exception(
+                "Failed calculating remaining ACID validity days for acid_id=%s, expiry_date=%s: %s",
+                getattr(item, "acid_id", None),
+                item.expiry_date,
+                exc,
+            )
             days_rem = 0
-    else:
-        days_rem = 0
+            valid_expiry = None
     is_ver = (
         item.status in ["Verified", "Discrepancy_Accepted"]
         and item.is_importer_matched
@@ -124,7 +137,7 @@ def enrich_acid_response(db: Session, item: AcidRegistrationSession, import_file
         customs_broker_phone=item.customs_broker_phone,
         requested_date=item.requested_date,
         generated_date=item.generated_date,
-        expiry_date=item.expiry_date,
+        expiry_date=valid_expiry,
         raw_nafeza_text=item.raw_nafeza_text,
         requested_data=item.requested_data,
         generated_data=item.generated_data,

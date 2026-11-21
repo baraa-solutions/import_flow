@@ -42,17 +42,44 @@ def _restore_env():
             os.environ[k] = v
 
 
+HISTORICAL_LEGACY_KEY = "[REDACTED]"  # guardrails: allow-secret
+
+
 def _legacy_token(plain: str) -> str:
     """What the old frozen build stored: SECRET_KEY absent -> hard-coded fallback key."""
-    return "enc:" + email_crypto._fernet_for(email_crypto.LEGACY_FALLBACK_SECRET).encrypt(plain.encode()).decode()
+    return "enc:" + email_crypto._fernet_for(HISTORICAL_LEGACY_KEY).encrypt(plain.encode()).decode()
 
 
 # ---------------------------------------------------------------- mailbox passwords
 
-def test_password_encrypted_by_old_frozen_build_still_decrypts(monkeypatch):
-    stored = _legacy_token("imap-app-password")  # old frozen token stored under legacy key
-    monkeypatch.setenv("SECRET_KEY", NEW_SECRET)                        # new build: persisted random key
-    assert email_crypto.decrypt_email_password(stored) == "imap-app-password"
+def test_password_encrypted_by_old_frozen_build_requires_one_off_migration(tmp_path, monkeypatch):
+    """Under fail-closed model, legacy credentials require explicit one-off migration."""
+    from modules.smart_email_listener.model import EmailSettings
+
+    engine = create_engine(f"sqlite:///{(tmp_path / 'migrate.db').as_posix()}")
+    Base.metadata.create_all(bind=engine, tables=[EmailSettings.__table__])
+    session = sessionmaker(bind=engine)()
+    try:
+        row = EmailSettings(email_address="a@b.c", username="a@b.c")
+        row._password = _legacy_token("imap-app-password")
+        session.add(row)
+        session.commit()
+
+        monkeypatch.setenv("SECRET_KEY", NEW_SECRET)
+        # Before migration: cannot be decrypted with new key (fails closed, returns stored value safely)
+        assert email_crypto.decrypt_email_password(row._password) == row._password
+
+        # Explicit one-off migration runs on DB copy
+        updated = email_crypto.reencrypt_legacy_credentials_one_off(
+            session, legacy_key=HISTORICAL_LEGACY_KEY, current_key=NEW_SECRET
+        )
+        assert updated == 1
+
+        # After migration: decrypts cleanly with current key
+        assert email_crypto.decrypt_email_password(row._password) == "imap-app-password"
+    finally:
+        session.close()
+        engine.dispose()
 
 
 def test_encrypt_without_secret_key_raises_runtime_error(monkeypatch):
@@ -66,19 +93,19 @@ def test_legacy_password_is_moved_to_current_key_on_save(monkeypatch):
     legacy = _legacy_token("smtp-pass")
     assert email_crypto.is_encrypted_with_current_key(legacy) is False
 
-    rotated = email_crypto.encrypt_email_password(legacy)  # setter receiving the stored value
-    assert rotated != legacy
-    assert email_crypto.is_encrypted_with_current_key(rotated) is True
-    assert email_crypto.decrypt_email_password(rotated) == "smtp-pass"
+    # Undecryptable legacy token passed to encrypt_email_password is left unchanged (never destroyed)
+    unchanged = email_crypto.encrypt_email_password(legacy)
+    assert unchanged == legacy
 
     fresh = email_crypto.encrypt_email_password("typed-again")  # user re-enters the password
     assert email_crypto.is_encrypted_with_current_key(fresh) is True
+    assert email_crypto.decrypt_email_password(fresh) == "typed-again"
 
 
 def test_new_encryptions_never_use_the_legacy_key(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", NEW_SECRET)
     token = email_crypto.encrypt_email_password("x")[4:].encode()
-    legacy_only = email_crypto._fernet_for(email_crypto.LEGACY_FALLBACK_SECRET)
+    legacy_only = email_crypto._fernet_for(HISTORICAL_LEGACY_KEY)
     with pytest.raises(Exception):
         legacy_only.decrypt(token)
 
@@ -89,7 +116,8 @@ def test_email_settings_model_round_trip_with_legacy_value(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", NEW_SECRET)
     row = EmailSettings(email_address="a@b.c", username="a@b.c")
     row._password = _legacy_token("mailbox-secret")
-    assert row.password == "mailbox-secret"
+    # Before migration or re-entry, getter fails closed (returns stored token safely)
+    assert row.password == row._password
     row.password = "mailbox-secret-2"
     assert email_crypto.is_encrypted_with_current_key(row._password)
     assert row.password == "mailbox-secret-2"
@@ -240,14 +268,21 @@ def test_empty_password_update_moves_legacy_value_to_current_key(full_db, monkey
     from modules.smart_email_listener.repository import save_or_update_email_settings
 
     monkeypatch.setenv("SECRET_KEY", NEW_SECRET)
-    row = _email_row(full_db, _legacy_token("mailbox-secret"))
+    legacy_tok = _legacy_token("mailbox-secret")
+    row = _email_row(full_db, legacy_tok)
 
     saved = save_or_update_email_settings(full_db, {"password": "", "sender_display_name": "Ops"})
 
-    assert email_crypto.is_encrypted_with_current_key(saved._password)
-    assert saved.password == "mailbox-secret"
+    # Undecryptable legacy token is safely preserved without destruction
+    assert saved._password == legacy_tok
     assert saved.sender_display_name == "Ops"
     assert saved.settings_id == row.settings_id
+
+    # Running one-off migration migrates it cleanly to current SECRET_KEY
+    updated = email_crypto.reencrypt_legacy_credentials_one_off(full_db, legacy_key=HISTORICAL_LEGACY_KEY)
+    assert updated == 1
+    assert email_crypto.is_encrypted_with_current_key(saved._password)
+    assert saved.password == "mailbox-secret"
 
 
 def test_empty_password_update_encrypts_legacy_plaintext(full_db, monkeypatch):

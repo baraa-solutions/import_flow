@@ -142,6 +142,13 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
     }
   }
 
+  /// Syncs official customs exchange rates from Nafeza integration endpoint and refreshes currencies.
+  Future<Map<String, dynamic>> syncOfficialCustomsExchangeRates() async {
+    final res = await _dio.post('/integrations/nafeza/exchange-rates/sync');
+    await fetchCurrencies();
+    return res.data is Map<String, dynamic> ? res.data as Map<String, dynamic> : <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>?> convertCurrency({
     required double amount,
     required String fromCurrency,

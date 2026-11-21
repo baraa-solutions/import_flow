@@ -243,6 +243,23 @@ class CustomsTariffNotifier
     }
   }
 
+  /// Parses Nafeza tariff block text and syncs duty schedule and preferential agreements.
+  Future<Map<String, dynamic>?> parseAndSyncNafezaTariff(String rawText) async {
+    try {
+      final response = await _dio.post(
+        '/integrations/nafeza/tariffs/parse-and-sync',
+        data: {'raw_text': rawText},
+      );
+      ref.invalidate(systemAuditLogsProvider);
+      await fetchTariffs();
+      return response.data is Map<String, dynamic> ? response.data as Map<String, dynamic> : null;
+    } on DioException catch (e) {
+      throw Exception(_formatDioError(e, 'فشل في استخراج البيانات ومزامنة جدول التعريفة والاتفاقيات.'));
+    } catch (e) {
+      throw Exception('حدث خطأ أثناء مزامنة التعريفة: $e');
+    }
+  }
+
   Future<String?> verifyTariff(String hsCode, Map<String, dynamic> data) async {
     try {
       await _dio.post(

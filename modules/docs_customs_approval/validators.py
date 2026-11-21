@@ -12,6 +12,7 @@ from typing import Any, Dict, Optional, Sequence
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+from modules.common.errors import CodedHTTPException
 from modules.common.validators import require_active
 from modules.import_files.model import ImportFile
 
@@ -179,26 +180,21 @@ def validate_distinct_reviewers(approval, actor: Optional[str], other_reviewer: 
     if not actor or not other_reviewer:
         return
     if actor.strip().lower() == other_reviewer.strip().lower():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "DCA_SAME_REVIEWER",
-                "message": f"لا يمكن لنفس المستخدم ({actor}) اعتماد المراجعتين التجارية والجمركية لنفس المستند "
-                f"({approval.approval_code}).",
-                "approval_code": approval.approval_code,
-                "reviewer": actor,
-            },
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "DCA_SAME_REVIEWER",
+            f"لا يمكن لنفس المستخدم ({actor}) اعتماد المراجعتين التجارية والجمركية لنفس المستند ({approval.approval_code}).",
+            approval_code=approval.approval_code,
+            reviewer=actor,
         )
 
 
 def validate_ticket_open(ticket) -> None:
     if ticket.status not in OPEN_TICKET_STATUSES:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "DCA_TICKET_CLOSED",
-                "message": f"تذكرة الاستدراك {ticket.ticket_code} مغلقة بالفعل (الحالة: {ticket.status}).",
-                "ticket_code": ticket.ticket_code,
-                "status": ticket.status,
-            },
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "DCA_TICKET_CLOSED",
+            f"تذكرة الاستدراك {ticket.ticket_code} مغلقة بالفعل (الحالة: {ticket.status}).",
+            ticket_code=ticket.ticket_code,
+            status=ticket.status,
         )

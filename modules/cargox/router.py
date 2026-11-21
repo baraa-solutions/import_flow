@@ -34,6 +34,7 @@ def get_cargox_envelopes(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     List all CargoX envelopes with advanced search and status filtering.
@@ -54,6 +55,7 @@ def get_cargox_envelopes(
 def get_cargox_envelope_by_id(
     envelope_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     Get detailed CargoX envelope by ID with all attached document items.
@@ -103,6 +105,7 @@ def seal_and_transfer_to_customs(
 def verify_envelope_acid_consistency(
     envelope_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     Perform 100% automated ACID consistency verification across all envelope documents.
@@ -114,6 +117,7 @@ def verify_envelope_acid_consistency(
 def generate_digital_manifest(
     envelope_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     Generate and export official ACI Digital Manifest JSON & structured payload.
@@ -164,6 +168,7 @@ from .service import CargoXStandardInvoiceService
 def generate_standard_invoice_excel(
     import_file_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     Generate and download the official Standard Commercial Invoice (.xlsx)
@@ -182,6 +187,7 @@ def generate_standard_invoice_excel(
 @router.post("/standard-invoice/parse", response_model=StandardInvoicePayload)
 def parse_supplier_invoice_excel(
     file: UploadFile = File(...),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     Upload and parse supplier's completed Excel Commercial Invoice template
@@ -196,6 +202,7 @@ def compare_standard_invoice(
     import_file_id: int,
     supplier_data: StandardInvoicePayload,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     Run the side-by-side comparison engine between System Baseline Snapshot vs Supplier Uploaded Excel.
@@ -220,6 +227,7 @@ def save_or_upsert_standard_invoice_session(
 def get_standard_invoice_session_by_file(
     import_file_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     Retrieve the active Standard Commercial Invoice Review Session for an import file.
@@ -235,6 +243,7 @@ def list_standard_invoice_sessions(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     List all Standard Commercial Invoice Review Sessions with search and status filtering.
@@ -291,6 +300,7 @@ def extract_invoice_multi_mode(
     import_file_id: int,
     request: ExtractionRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     CGX-003: محرك الاستخراج متعدد المسارات.
@@ -309,6 +319,7 @@ def generate_invoice_zip(
     import_file_id: int,
     request: ExtractionRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     CGX-003: تحميل ملفات Excel كـ ZIP أو ملف Excel أصلي مباشرة.
@@ -366,6 +377,7 @@ def create_customs_invoice_track(
 def list_customs_tracks_by_file(
     import_file_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     CGX-003: قائمة كافة النسخ الجمركية المحفوظة لملف استيراد معين.
@@ -377,6 +389,7 @@ def list_customs_tracks_by_file(
 def get_customs_track_by_id(
     track_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     الحصول على تفاصيل مسار جمركي معين.
@@ -416,6 +429,7 @@ def delete_customs_track_by_id(
 def export_customs_track_excel(
     track_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     تحميل ملف Excel التجاري المعتمد الخاص بالمسار الجمركي.
@@ -444,6 +458,7 @@ def export_customs_track_packing_list_excel(
     track_id: int,
     structure: str = Query("by_hs_code", description="هيكل الطرود: by_hs_code | flat | by_pallet | by_carton"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     CGX-003/CGX-004: تحميل Excel قائمة التعبئة الجمركية.
@@ -546,6 +561,7 @@ def extract_dual_mode(
     import_file_id: int,
     request: DualExtractionRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     CGX-004: محرك الاستخراج المزدوج.
@@ -562,6 +578,7 @@ def generate_dual_zip(
     import_file_id: int,
     request: DualExtractionRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
     """
     CGX-004: تحميل ZIP يحتوي على ملفات Excel للفاتورة والباكينج ليست بشكل مستقل.

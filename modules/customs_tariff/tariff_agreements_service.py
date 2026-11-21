@@ -17,6 +17,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
+from modules.common.errors import CodedHTTPException
+
 from modules.audit_logs.model import AuditLog
 from modules.audit_logs.service import AuditLogService
 from modules.transport_locations.model import Country
@@ -58,37 +60,31 @@ def _agreement_duty_rate(standard_rate: Decimal, ag: Any) -> Decimal:
     elif red_type == "fixed_rate":
         pref_rate = getattr(ag, "preferential_duty_rate", None)
         if pref_rate is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={
-                    "code": "CT_AGREEMENT_DATA_INVALID",
-                    "message": "نسبة الضريبة التفضيلية المحددة غير مسجلة للاتفاقية ذات الفئة الثابتة.",
-                    "reason": "missing preferential_duty_rate for fixed_rate agreement",
-                },
+            raise CodedHTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "CT_AGREEMENT_DATA_INVALID",
+                "نسبة الضريبة التفضيلية المحددة غير مسجلة للاتفاقية ذات الفئة الثابتة.",
+                reason="missing preferential_duty_rate for fixed_rate agreement",
             )
         return _round(Decimal(str(pref_rate)))
     elif red_type == "percentage_of_duty":
         raw_pct = getattr(ag, "reduction_percentage", None)
         pct = Decimal(str(raw_pct if raw_pct is not None else "1.00"))
         if pct > Decimal("1.00") or pct < Decimal("0.00"):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={
-                    "code": "CT_AGREEMENT_DATA_INVALID",
-                    "message": f"نسبة التخفيض يجب أن تكون بين 0 و 1 (القيمة الحالية: {pct}).",
-                    "reason": f"reduction_percentage out of range (0..1): {pct}",
-                },
+            raise CodedHTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "CT_AGREEMENT_DATA_INVALID",
+                f"نسبة التخفيض يجب أن تكون بين 0 و 1 (القيمة الحالية: {pct}).",
+                reason=f"reduction_percentage out of range (0..1): {pct}",
             )
         eff = _round(standard_rate * (Decimal("1.00") - pct))
         return max(Decimal("0.00"), eff)
     else:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={
-                "code": "CT_AGREEMENT_DATA_INVALID",
-                "message": f"نوع التخفيض غير معروف: {red_type}.",
-                "reason": f"unknown reduction_type: {red_type}",
-            },
+        raise CodedHTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "CT_AGREEMENT_DATA_INVALID",
+            f"نوع التخفيض غير معروف: {red_type}.",
+            reason=f"unknown reduction_type: {red_type}",
         )
 
 

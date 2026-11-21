@@ -95,10 +95,6 @@ extension ValuationUpliftL10n on AppLocalizations {
       ? 'رقم شهادة نافذة المرجعية'
       : 'MTS Certificate Number';
 
-  String get exchangeRateLabel => isArabic
-      ? 'سعر الصرف الجمركي'
-      : 'Customs Exchange Rate';
-
   String get isValuationUpliftedSwitch => isArabic
       ? 'تطبيق تحسين السعر الاسترشادي'
       : 'Apply Valuation Uplift';

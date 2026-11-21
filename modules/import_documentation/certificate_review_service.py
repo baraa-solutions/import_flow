@@ -1067,7 +1067,8 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
             if isinstance(sailing_val, str):
                 try:
                     sailing_val = date.fromisoformat(sailing_val[:10])
-                except Exception:
+                except (ValueError, TypeError) as exc:
+                    logger.warning("Failed parsing sailing date '%s' for import_file_id=%s: %s", sailing_val, request.import_file_id, exc)
                     sailing_val = None
             ref_date = sailing_val or date.today()
             if exp_date < ref_date:
@@ -1082,8 +1083,18 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
                     "severity": "BLOCKING",
                     "details": f"شهادة الفحص منتهية الصلاحية ({exp_date}) قبل أو أثناء موعد الإبحار/الشحن ({ref_date}).",
                 })
-        except Exception:
-            pass
+        except (ValueError, TypeError, AttributeError) as exc:
+            logger.exception("Failed parsing certificate expiry date '%s' for import_file_id=%s: %s", cert_expiry_str, request.import_file_id, exc)
+            has_discrepancies = True
+            matrix.append({
+                "field_key": "expiry_date",
+                "field_label_ar": "صلاحية شهادة الفحص وتاريخ الإبحار (Certificate Validity vs Sailing)",
+                "system_value": "تاريخ صالح بصيغة YYYY-MM-DD",
+                "draft_value": f"تنسيق تاريخ غير قياسي: {cert_expiry_str}",
+                "match_status": "MISMATCH_WARNING",
+                "severity": "WARNING",
+                "details": f"تعذر قراءة تاريخ انتهاء شهادة الفحص آلياً بسبب تنسيق غير قياسي ({cert_expiry_str}) — تنبيه (WARNING) يتطلب مراجعة بشرية يدوية قبل الشحن ولا يمنع الاعتماد آلياً.",
+            })
 
     status_calc = "Verified" if not has_discrepancies else ("Discrepancy_Accepted" if not has_critical else "Correction Requested")
 

@@ -332,10 +332,17 @@ def match_reviewed_batch_service(db: Session, batch_id: int, target_payment_id: 
 
     confirmed = {f.field_key: f.final_value for f in batch.fields}
     parsed = dict(confirmed)
+    raw_amount = confirmed.get("amount")
     try:
-        parsed["amount"] = float(confirmed.get("amount") or 0.0)
-    except (TypeError, ValueError):
-        parsed["amount"] = 0.0
+        if raw_amount is None or str(raw_amount).strip() == "":
+            raise ValueError(f"Amount is missing or empty in confirmed SWIFT batch {batch.batch_code}")
+        parsed["amount"] = float(raw_amount)
+    except (TypeError, ValueError) as exc:
+        logger.exception("Failed parsing confirmed SWIFT batch amount for batch_id=%s, batch_code=%s: %s", batch.batch_id, batch.batch_code, exc)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"قيمة المبلغ غير صالحة في دفعة السويفت {batch.batch_code}: {raw_amount}",
+        )
 
     best_match, top = _rank_candidates(repo.get_matchable_payment_requests(db, target_payment_id), parsed, target_payment_id)
     return SwiftBatchMatchResponse(
@@ -397,10 +404,25 @@ def reconcile_reviewed_batch_service(
             batch_code=batch.batch_code,
             value=raw_date_str,
         )
+    raw_amount = field_map.get("amount")
     try:
-        amount = float(field_map.get("amount") or db_item.requested_amount)
-    except (TypeError, ValueError):
-        amount = float(db_item.requested_amount)
+        if raw_amount is None or str(raw_amount).strip() == "":
+            raise ValueError(f"Amount is missing or empty in SWIFT batch {batch.batch_code}")
+        amount = float(raw_amount)
+    except (TypeError, ValueError) as exc:
+        logger.exception(
+            "Failed parsing SWIFT reconciliation amount for batch_id=%s, payment_id=%s: %s",
+            batch.batch_id,
+            payload.payment_id,
+            exc,
+        )
+        raise fa_error(
+            status.HTTP_400_BAD_REQUEST,
+            "FA_SWIFT_AMOUNT_INVALID",
+            f"مبلغ السويفت غير صالح في دفعة السويفت {batch.batch_code}: '{raw_amount}'.",
+            batch_code=batch.batch_code,
+            value=str(raw_amount),
+        )
     currency = field_map.get("currency") or db_item.currency_code
     require_same_currency(currency, db_item.currency_code)
     _ensure_swift_ref_unused(db, swift_ref, db_item)

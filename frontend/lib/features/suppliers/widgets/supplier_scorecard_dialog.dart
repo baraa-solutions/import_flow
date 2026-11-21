@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../providers/suppliers_provider.dart';
 import 'scorecard/supplier_scorecard_sections.dart';
 
 void showSupplierScorecardDialog(
@@ -56,11 +56,10 @@ class _SupplierScorecardDialogState extends ConsumerState<SupplierScorecardDialo
       _error = null;
     });
     try {
-      final dio = ref.read(dioProvider);
-      final res = await dio.get('/suppliers/${widget.supplierId}/scorecard');
+      final data = await ref.read(suppliersProvider.notifier).fetchSupplierScorecard(widget.supplierId);
       if (mounted) {
         setState(() {
-          _scorecard = res.data is Map<String, dynamic> ? res.data : null;
+          _scorecard = data;
           _isLoading = false;
         });
       }

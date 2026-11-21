@@ -4,6 +4,8 @@ from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.errors import CodedHTTPException
+
 from modules.currencies.model import Currency, ExchangeRate
 from modules.currencies.repository import CurrencyRepository
 
@@ -40,13 +42,11 @@ class CurrencyValidator:
         )
         for existing in base_currencies:
             if exclude_id is None or existing.currency_id != exclude_id:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail={
-                        "code": "CURRENCY_BASE_EXISTS",
-                        "message": f"A base currency ({existing.currency_code}) already exists; cannot set a second base currency.",
-                        "base_currency": existing.currency_code,
-                    },
+                raise CodedHTTPException(
+                    status.HTTP_409_CONFLICT,
+                    "CURRENCY_BASE_EXISTS",
+                    f"A base currency ({existing.currency_code}) already exists; cannot set a second base currency.",
+                    base_currency=existing.currency_code,
                 )
 
     def validate_no_active_rate(self, currency_id: int, effective_date: date, replace: bool = False) -> Optional[ExchangeRate]:
@@ -63,13 +63,11 @@ class CurrencyValidator:
             currency = self.repo.get_currency_by_id(currency_id)
             code = currency.currency_code if currency else str(currency_id)
             eff_str = effective_date.isoformat() if isinstance(effective_date, (date, datetime)) else str(effective_date)
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "code": "CURRENCY_RATE_EXISTS",
-                    "message": f"An active exchange rate already exists for {code} on {eff_str}. Pass replace=true to overwrite.",
-                    "currency": code,
-                    "effective_date": eff_str,
-                },
+            raise CodedHTTPException(
+                status.HTTP_409_CONFLICT,
+                "CURRENCY_RATE_EXISTS",
+                f"An active exchange rate already exists for {code} on {eff_str}. Pass replace=true to overwrite.",
+                currency=code,
+                effective_date=eff_str,
             )
         return existing

@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from fastapi import HTTPException, status
 
+from modules.common.errors import CodedHTTPException
 from modules.common.validators import ensure_file_open
 
 # Payment amounts are EGP with 2 decimals: a difference below one piastre is rounding noise.
@@ -266,23 +267,21 @@ def validate_release_regulatory_requirements(db: Any, import_file_id: int) -> No
                 f"فحص ومعاينة البضاعة مطلوب ({body}) وحالته الحالية '{inspection_status}' وليست 'Completed' أو 'Waived'."
             )
 
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "code": "CC_REGULATORY_REQUIREMENTS_NOT_MET",
-                "message": (
-                    "لا يمكن إصدار الإفراج الجمركي: لم تكتمل موافقات الجهات الرقابية أو فحص ومعاينة البضاعة "
-                    "(GOEIC / سلامة الغذاء / الفحص الفني)."
-                ),
-                "errors": errors,
-                "import_file_id": import_file_id,
-                "assessment_id": assessment.assessment_id,
-                "assessment_code": assessment.assessment_code,
-                "import_permit_required": import_permit_required,
-                "permit_status": permit_status,
-                "permit_issuing_authority": assessment.permit_issuing_authority,
-                "inspection_required": inspection_required,
-                "inspection_status": inspection_status,
-                "inspection_body": assessment.inspection_body,
-            },
+        raise CodedHTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "CC_REGULATORY_REQUIREMENTS_NOT_MET",
+            (
+                "لا يمكن إصدار الإفراج الجمركي: لم تكتمل موافقات الجهات الرقابية أو فحص ومعاينة البضاعة "
+                "(GOEIC / سلامة الغذاء / الفحص الفني)."
+            ),
+            errors=errors,
+            import_file_id=import_file_id,
+            assessment_id=assessment.assessment_id,
+            assessment_code=assessment.assessment_code,
+            import_permit_required=import_permit_required,
+            permit_status=permit_status,
+            permit_issuing_authority=assessment.permit_issuing_authority,
+            inspection_required=inspection_required,
+            inspection_status=inspection_status,
+            inspection_body=assessment.inspection_body,
         )

@@ -256,7 +256,7 @@ class _CustomsDeclaration46ScreenState
                           Expanded(
                             child: CustomTextField(
                               controller: _exchangeRateController,
-                              label: l.exchangeRateLabel,
+                              label: l.customsExchangeRate,
                               isRequired: true,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               icon: Icons.currency_exchange,

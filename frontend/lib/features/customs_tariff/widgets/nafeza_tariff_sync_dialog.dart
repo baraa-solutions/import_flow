@@ -1,7 +1,6 @@
 import '../../../core/widgets/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../providers/customs_tariff_provider.dart';
@@ -55,18 +54,13 @@ class _NafezaTariffSyncDialogState extends ConsumerState<NafezaTariffSyncDialog>
     });
 
     try {
-      final dio = ref.read(dioProvider);
-      final payload = {'raw_text': _rawTextController.text.trim()};
-      final res = await dio.post('/integrations/nafeza/tariffs/parse-and-sync', data: payload);
+      final resData = await ref.read(customsTariffProvider.notifier).parseAndSyncNafezaTariff(_rawTextController.text.trim());
 
       if (mounted) {
         setState(() {
-          _result = res.data is Map<String, dynamic> ? res.data : null;
+          _result = resData;
           _isSyncing = false;
         });
-
-        // Invalidate tariff providers to refresh UI live
-        ref.invalidate(customsTariffProvider);
 
         ScaffoldMessenger.of(context).showSnackBar(AppTheme.snackBar(context, isArabic ? 'تم استخراج البيانات ومزامنة جدول التعريفة والاتفاقيات بنجاح' : 'Data extracted and tariff schedule synced successfully', severity: AppSeverity.success));
       }

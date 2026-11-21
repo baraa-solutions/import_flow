@@ -12,6 +12,7 @@ import '../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../../suppliers/providers/suppliers_provider.dart';
 import '../models/cargox_model.dart';
 import '../providers/cargox_provider.dart';
+import '../widgets/cargox_simulation_banner.dart';
 import '../widgets/standard_invoice_hub_tab.dart';
 import '../widgets/cargox_hub/cargox_acid_verification_dialog.dart';
 import '../widgets/cargox_hub/cargox_create_envelope_view.dart';
@@ -222,6 +223,11 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
               onTabSelected: (idx) => setState(() => _selectedSubTab = idx),
             ),
             const Divider(height: 1),
+            const CargoXSimulationBanner(compact: true),
+            const IntegrationPendingBanner(
+              messageAr: 'التكامل المباشر غير مفعّل — أدخل البيانات يدوياً',
+              messageEn: 'Direct CargoX integration is not enabled — enter data manually.',
+            ),
             Expanded(child: bodyContent),
           ],
         ),
@@ -247,27 +253,7 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
         ),
         body: Column(
           children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: Colors.amber.shade50,
-              child: Row(
-                children: [
-                  Icon(Icons.science_outlined, size: 16, color: Colors.amber.shade900),
-                  const SizedBox(width: 8),
-                  Text(
-                    Localizations.localeOf(context).languageCode == 'ar'
-                        ? 'وضع المحاكاة مفعل (SIMULATION MODE) — جميع المعاملات والتوقيعات الإلكترونية تجريبية وليست حقيقية'
-                        : 'SIMULATION MODE ACTIVE — All transactions and PKI signatures are simulated.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.amber.shade900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const CargoXSimulationBanner(),
             const IntegrationPendingBanner(
               messageAr: 'التكامل المباشر غير مفعّل — أدخل البيانات يدوياً',
               messageEn: 'Direct CargoX integration is not enabled — enter data manually.',

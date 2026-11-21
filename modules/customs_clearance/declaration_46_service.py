@@ -8,10 +8,14 @@ Handles:
 - Downstream task creation and lifecycle step progression (STEP_13 -> STEP_14 -> STEP_15)
 """
 from datetime import datetime
+import logging
 from typing import Optional, Any
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from modules.common import enum_codes
 from modules.common.file_tracking import set_file_tracking
@@ -284,9 +288,12 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
             )
             .first()
         )
-    except Exception as exc:
-        logger.warning("ShipmentBooking lookup failed for import_file_id=%s: %s", import_file_id, exc)
-        booking = None
+    except SQLAlchemyError as exc:
+        logger.exception("ShipmentBooking lookup failed for import_file_id=%s: %s", import_file_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Database error querying shipment booking for file {import_file_id}: {exc}",
+        )
 
     if booking:
         freight_usd = float(booking.total_freight_cost_usd or 0.0)
@@ -300,9 +307,12 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
                 from modules.currencies.service import CurrencyService
                 curr_svc = CurrencyService(db)
                 rate_used = curr_svc._get_rate_to_egp("USD", rate_type="CUSTOMS")
-            except Exception as exc:
-                logger.warning("Customs currency rate lookup failed for import_file_id=%s: %s", import_file_id, exc)
-                rate_used = None
+            except (HTTPException, SQLAlchemyError, ValueError) as exc:
+                logger.exception("Customs currency rate lookup failed for import_file_id=%s: %s", import_file_id, exc)
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Customs currency rate lookup failed for import_file_id {import_file_id}: {exc}",
+                )
 
         freight_egp = round(freight_usd * float(rate_used), 2) if rate_used and freight_usd > 0 else None
 
@@ -355,8 +365,12 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
                 "source": "ShippingScenarioItem",
                 "notes": item.notes,
             }
-    except Exception as exc:
-        logger.warning("ShippingScenario lookup failed for import_file_id=%s: %s", import_file_id, exc)
+    except SQLAlchemyError as exc:
+        logger.exception("ShippingScenario lookup failed for import_file_id=%s: %s", import_file_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Database error querying shipping scenario for file {import_file_id}: {exc}",
+        )
 
     return {
         "has_booking": False,

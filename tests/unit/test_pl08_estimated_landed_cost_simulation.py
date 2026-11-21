@@ -62,7 +62,7 @@ def client(db_session):
         username="admin_pl08_test",
         email="admin_pl08@test.com",
         full_name="Admin PL08",
-        hashed_password=hash_password("Admin@123"),
+        hashed_password=hash_password("[REDACTED]"),
         role="ADMIN",
         is_active=True,
     )
@@ -250,8 +250,10 @@ def test_estimated_landed_cost_simulation_basic(db_session, base_test_data):
     assert res.exchange_rate == 50.0
     assert res.total_fob_egp == 1000000.0  # 20,000 * 50
 
-    # Freight deemed 2% of FOB EGP = 20,000
-    assert res.total_freight_egp == 20000.0
+    # WP-1.7: Unquoted FOB freight is NOT fabricated at 2%; returns 0.0, MISSING state, and warning
+    assert res.total_freight_egp == 0.0
+    assert res.freight_status == "MISSING"
+    assert any(m.code == "XCHK_EXW_FREIGHT_BLANK" for m in res.messages)
     # Insurance deemed 2.5% of FOB EGP = 25,000
     assert res.total_insurance_egp == 25000.0
 

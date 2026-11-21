@@ -10,6 +10,40 @@ import os
 from typing import Dict, Any, Optional
 
 
+class VerificationResult(dict):
+    """
+    Structured verification result that evaluates truthy only if verified=True.
+    When mock=True, status is 'SIMULATED' and verified is False.
+    """
+
+    def __init__(
+        self,
+        verified: bool,
+        status: str,
+        mock: bool,
+        message: str,
+        is_simulated: Optional[bool] = None,
+        **kwargs: Any,
+    ):
+        sim = is_simulated if is_simulated is not None else mock
+        super().__init__(
+            verified=verified,
+            status=status,
+            mock=mock,
+            is_simulated=sim,
+            message=message,
+            **kwargs,
+        )
+        self.verified = verified
+        self.status = status
+        self.mock = mock
+        self.is_simulated = sim
+        self.message = message
+
+    def __bool__(self) -> bool:
+        return bool(self.verified)
+
+
 def is_mock_mode() -> bool:
     """
     Returns True if CargoX is operating in MOCK / SIMULATION mode.
@@ -34,25 +68,38 @@ def is_pki_signer_configured() -> bool:
     return True
 
 
+def get_nafeza_webhook_secret() -> str:
+    """
+    Retrieve configured shared secret for Nafeza incoming webhooks.
+    Placeholder demo secrets are rejected in production mode.
+    """
+    secret = os.getenv("NAFEZA_WEBHOOK_SECRET", "").strip()
+    if secret in ("NAFEZA_DEMO_SECRET", "DEMO_SECRET", ""):
+        return ""
+    return secret
+
+
 def format_verification_result(
     is_valid: bool,
     details: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> VerificationResult:
     """
     Formats signature or blockchain verification result honestly.
     If in mock mode, labels result as SIMULATED, never falsely claiming 'verified'.
     """
-    mock = is_cargox_mock_mode()
+    mock = is_mock_mode()
     if mock:
-        return {
-            "verified": False,
-            "status": "SIMULATED",
-            "mock": True,
-            "message": details or "Operation executed in SIMULATION MODE. Not valid for official customs submission.",
-        }
-    return {
-        "verified": is_valid,
-        "status": "VERIFIED" if is_valid else "FAILED",
-        "mock": False,
-        "message": details or ("Cryptographic attestation verified." if is_valid else "Verification failed."),
-    }
+        return VerificationResult(
+            verified=False,
+            status="SIMULATED",
+            mock=True,
+            is_simulated=True,
+            message=details or "Operation executed in SIMULATION MODE. Not valid for official customs submission.",
+        )
+    return VerificationResult(
+        verified=is_valid,
+        status="VERIFIED" if is_valid else "FAILED",
+        mock=False,
+        is_simulated=False,
+        message=details or ("Cryptographic attestation verified." if is_valid else "Verification failed."),
+    )

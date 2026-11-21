@@ -6,6 +6,8 @@ from typing import List, Optional, Dict, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.errors import CodedHTTPException
+
 from modules.common.clock import cairo_today
 from modules.currencies.model import Currency, ExchangeRate
 from modules.currencies.repository import CurrencyRepository
@@ -175,27 +177,23 @@ class CurrencyService:
 
         currency = self.repo.get_currency_by_code(code)
         if not currency:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={
-                    "code": "CURRENCY_NOT_FOUND",
-                    "message": f"العملة الكود '{code}' غير مسجلة في النظام.",
-                    "currency": code,
-                },
+            raise CodedHTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "CURRENCY_NOT_FOUND",
+                f"العملة الكود '{code}' غير مسجلة في النظام.",
+                currency=code,
             )
 
         rate_obj = self.repo.get_latest_rate(currency.currency_id, target_date=ref_date)
         if not rate_obj:
             as_of_str = ref_date.isoformat() if isinstance(ref_date, (date, datetime)) else str(ref_date)
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "code": "CURRENCY_RATE_MISSING",
-                    "message": f"لا يوجد سعر صرف مسجل للعملة '{code}' من نوع '{rate_type}' بتاريخ {ref_date}.",
-                    "currency": code,
-                    "rate_type": rate_type,
-                    "as_of_date": as_of_str,
-                },
+            raise CodedHTTPException(
+                status.HTTP_409_CONFLICT,
+                "CURRENCY_RATE_MISSING",
+                f"لا يوجد سعر صرف مسجل للعملة '{code}' من نوع '{rate_type}' بتاريخ {ref_date}.",
+                currency=code,
+                rate_type=rate_type,
+                as_of_date=as_of_str,
             )
 
         rate_val = float(rate_obj.commercial_rate) if rate_type == "commercial" else float(rate_obj.customs_rate)

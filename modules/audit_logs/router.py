@@ -55,6 +55,11 @@ def get_all_audit_logs(limit: int = Query(100, ge=1, le=500), db: Session = Depe
 
 
 @router.get("/{entity_type}/{entity_id}", response_model=List[AuditLogResponse])
-def get_entity_audit_timeline(entity_type: str, entity_id: int, db: Session = Depends(get_db)):
+def get_entity_audit_timeline(
+    entity_type: str,
+    entity_id: int,
+    limit: int = Query(200, ge=1, le=1000, description="Max logs to return"),
+    db: Session = Depends(get_db),
+):
     service = AuditLogService(db)
-    return service.get_logs_for_entity(entity_type=entity_type, entity_id=entity_id)
+    return service.get_logs_for_entity(entity_type=entity_type, entity_id=entity_id, limit=limit)

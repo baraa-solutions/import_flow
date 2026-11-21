@@ -47,6 +47,7 @@ class CargoXEnvelopesTable extends StatelessWidget {
     }
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: envelopes.map((env) => _buildEnvelopeCard(context, env)).toList(),
     );
   }
@@ -161,19 +162,25 @@ class CargoXEnvelopesTable extends StatelessWidget {
                     const SizedBox(width: 4),
                     AppStatusBadge(
                       label: switch (env.status) {
-                        'ACCEPTED_BY_CUSTOMS' => context.l10n.cargoxFilterAccepted,
+                        'ACCEPTED_BY_CUSTOMS' => env.isSimulated
+                            ? (isAr ? 'معتمد جمركياً (محاكاة)' : 'Accepted by Customs (Simulated)')
+                            : context.l10n.cargoxFilterAccepted,
                         'UPLOADED_BY_SUPPLIER' => context.l10n.cargoxFilterUploaded,
-                        'SEALED_AND_TRANSFERRED' => context.l10n.cargoxFilterAccepted,
+                        'SEALED_AND_TRANSFERRED' => env.isSimulated
+                            ? (isAr ? 'تم النقل للجمارك (محاكاة)' : 'Transferred to Customs (Simulated)')
+                            : context.l10n.cargoxFilterAccepted,
                         'DRAFT' => context.l10n.cargoxFilterDraft,
                         _ => env.status,
                       },
-                      severity: switch (env.status) {
-                        'ACCEPTED_BY_CUSTOMS' => AppSeverity.success,
-                        'UPLOADED_BY_SUPPLIER' => AppSeverity.info,
-                        'SEALED_AND_TRANSFERRED' => AppSeverity.info,
-                        'DRAFT' => AppSeverity.warning,
-                        _ => AppSeverity.info,
-                      },
+                      severity: env.isSimulated && (env.status == 'ACCEPTED_BY_CUSTOMS' || env.status == 'SEALED_AND_TRANSFERRED')
+                          ? AppSeverity.info
+                          : switch (env.status) {
+                              'ACCEPTED_BY_CUSTOMS' => AppSeverity.success,
+                              'UPLOADED_BY_SUPPLIER' => AppSeverity.info,
+                              'SEALED_AND_TRANSFERRED' => AppSeverity.info,
+                              'DRAFT' => AppSeverity.warning,
+                              _ => AppSeverity.info,
+                            },
                     ),
                   ],
                 ),
@@ -206,6 +213,7 @@ class CargoXEnvelopesTable extends StatelessWidget {
                     '${env.blockchainTxHash!.substring(0, 16)}...',
                     isCopyable: true,
                     fullValue: env.blockchainTxHash,
+                    isSimulated: env.isSimulated,
                   ),
                 if (env.customsConfirmationReceipt != null)
                   _buildMetaItem(
@@ -213,6 +221,7 @@ class CargoXEnvelopesTable extends StatelessWidget {
                     context.l10n.cargoxMetaCustomsReceipt,
                     env.customsConfirmationReceipt!,
                     isCopyable: true,
+                    isSimulated: env.isSimulated,
                   ),
               ],
             ),
@@ -314,6 +323,7 @@ class CargoXEnvelopesTable extends StatelessWidget {
     String value, {
     bool isCopyable = false,
     String? fullValue,
+    bool isSimulated = false,
   }) {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -324,6 +334,25 @@ class CargoXEnvelopesTable extends StatelessWidget {
           value,
           style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
         ),
+        if (isSimulated) ...[
+          const SizedBox(width: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(
+              color: Colors.amber.shade100,
+              borderRadius: BorderRadius.circular(3),
+              border: Border.all(color: Colors.amber.shade300, width: 0.5),
+            ),
+            child: Text(
+              Localizations.localeOf(context).languageCode == 'ar' ? 'محاكاة' : 'Simulated',
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.bold,
+                color: Colors.amber.shade900,
+              ),
+            ),
+          ),
+        ],
         if (isCopyable) ...[
           const SizedBox(width: 2),
           InkWell(

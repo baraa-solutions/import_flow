@@ -165,7 +165,27 @@ class PartnersNotifier extends StateNotifier<AsyncValue<List<PartnerModel>>> {
       return null;
     }
   }
+
+  Future<Map<String, dynamic>?> fetchPartnerScorecard(int providerId, {CancelToken? cancelToken}) async {
+    final response = await _dio.get(
+      '${ApiConstants.baseUrl}/external-service-providers/$providerId/scorecard',
+      cancelToken: cancelToken,
+    );
+    return response.data is Map<String, dynamic> ? response.data as Map<String, dynamic> : null;
+  }
 }
+
+final partnerScorecardProvider = FutureProvider.family<Map<String, dynamic>?, int>((ref, providerId) async {
+  final dio = ref.watch(dioProvider);
+  try {
+    final response = await dio.get(
+      '${ApiConstants.baseUrl}/external-service-providers/$providerId/scorecard',
+    );
+    return response.data is Map<String, dynamic> ? response.data as Map<String, dynamic> : null;
+  } catch (e) {
+    return null;
+  }
+});
 
 final partnerStatementOfAccountProvider = FutureProvider.family<PartnerStatementOfAccountModel?, int>((ref, providerId) async {
   final dio = ref.watch(dioProvider);

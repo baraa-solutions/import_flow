@@ -13,7 +13,10 @@ class TestIntegrationsAndPKIModule:
         assert sig["algorithm"] == "SHA256withRSA"
         assert "signature_b64" in sig
         assert sig["pki_mode"] == "MOCK"
-        assert signer.verify_signature(payload, sig["signature_b64"]) is True
+        verification = signer.verify_signature(payload, sig["signature_b64"])
+        assert verification["status"] == "SIMULATED"
+        assert verification["mock"] is True
+        assert verification["verified"] is False
 
     def test_nafeza_client_acid_request(self):
         client = NafezaIntegrationClient(mode="MOCK")

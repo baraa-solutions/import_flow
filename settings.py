@@ -14,11 +14,20 @@ from typing import Optional
 
 from dotenv import dotenv_values, load_dotenv
 
-from utils.db_safety import default_db_path, env_file_path, is_frozen_build
+from utils.db_safety import (
+    app_base_dir,
+    default_db_path,
+    env_file_path,
+    is_frozen_build,
+    user_config_dir,
+    user_env_file_path,
+)
 
 _logger = logging.getLogger("settings")
 
 ENV_PATH = env_file_path()
+USER_ENV_PATH = user_env_file_path()
+LOCAL_ENV_PATH = app_base_dir() / ".env"
 
 # True only inside the PyInstaller executable. Deliberately not overridable by env (R7).
 IS_PRODUCTION_BUILD: bool = is_frozen_build()
@@ -130,8 +139,11 @@ def resolve_dev_auth_bypass(is_production_build: bool) -> bool:
     return requested
 
 
-if ENV_PATH.exists():
-    load_dotenv(ENV_PATH)
+# Load .env configuration: local file first, then user config (%APPDATA%) if present.
+if LOCAL_ENV_PATH.exists():
+    load_dotenv(LOCAL_ENV_PATH)
+if USER_ENV_PATH.exists() and USER_ENV_PATH != LOCAL_ENV_PATH:
+    load_dotenv(USER_ENV_PATH, override=True)
 
 SECRET_KEY: str = load_or_create_secret_key(ENV_PATH)
 

@@ -6,10 +6,13 @@ from Commercial Invoices (PDF, Excel, Word, or plain text) for ImportFlow ERP.
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, Dict, List, Optional
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+
+logger = logging.getLogger(__name__)
 
 
 class CommercialInvoiceExtractor(BaseExtractor):
@@ -31,8 +34,9 @@ class CommercialInvoiceExtractor(BaseExtractor):
                 extract_commercial_invoice_data,
             )
             parsed = extract_commercial_invoice_data(text)
-        except Exception:
-            parsed = {}
+        except Exception as exc:
+            logger.exception("AI commercial invoice extraction failed: %s", exc)
+            parsed = {"extraction_warning": f"AI extraction failed: {exc}"}
 
         # 2. Extract or supplement fields with robust regex fallbacks
         invoice_number = parsed.get("invoice_number") or self.find_first([
@@ -154,6 +158,8 @@ class CommercialInvoiceExtractor(BaseExtractor):
             "items": items,
             "items_count": len(items),
         }
+        if "extraction_warning" in parsed:
+            result["extraction_warning"] = parsed["extraction_warning"]
 
         return result
 

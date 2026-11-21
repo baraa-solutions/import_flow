@@ -1,0 +1,20 @@
+[
+  {
+    "key": "attachment_path_traversal_blocked",
+    "ar": "تم رفض الوصول: مسار الملف غير صالح أو خارج النطاق المسموح.",
+    "en": "Access denied: invalid file path.",
+    "severity": "ERROR"
+  },
+  {
+    "key": "attachment_size_exceeded",
+    "ar": "حجم الملف يتجاوز الحد الأقصى المسموح به (25 ميجابايت).",
+    "en": "File exceeds maximum allowed size of 25 MB.",
+    "severity": "ERROR"
+  },
+  {
+    "key": "attachment_type_disallowed",
+    "ar": "نوع الملف أو امتداده غير مسموح به.",
+    "en": "File extension is not permitted.",
+    "severity": "ERROR"
+  }
+]

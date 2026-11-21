@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/helpers/master_data_action_helper.dart';
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
@@ -170,13 +169,11 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
   Future<void> _syncOfficialCustomsExchangeRates(BuildContext context) async {
     final l10n = context.l10n;
     try {
-      final dio = ref.read(dioProvider);
-      final res = await dio.post('/integrations/nafeza/exchange-rates/sync');
-      ref.read(currenciesProvider.notifier).fetchCurrencies();
+      final resData = await ref.read(currenciesProvider.notifier).syncOfficialCustomsExchangeRates();
       if (context.mounted) {
         final serverMsg = (Localizations.localeOf(context).languageCode == 'ar'
-                ? res.data['message_ar']
-                : res.data['message_en']) ??
+                ? resData['message_ar']
+                : resData['message_en']) ??
             l10n.syncRatesSuccess;
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(context, serverMsg, severity: AppSeverity.success),

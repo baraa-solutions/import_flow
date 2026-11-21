@@ -6,10 +6,13 @@ package counts, pallets, gross/net weights, dimensions, CBM, and line items.
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, Dict, List, Optional
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+
+logger = logging.getLogger(__name__)
 
 
 class PackingListExtractor(BaseExtractor):
@@ -33,8 +36,9 @@ class PackingListExtractor(BaseExtractor):
                 extract_packing_list_data,
             )
             parsed = extract_packing_list_data(text)
-        except Exception:
-            parsed = {}
+        except Exception as exc:
+            logger.exception("AI packing list extraction failed: %s", exc)
+            parsed = {"extraction_warning": f"AI extraction failed: {exc}"}
 
         # 2. Extract or supplement fields with robust regex fallbacks
         packing_list_number = parsed.get("packing_list_number") or self.find_first([
@@ -145,4 +149,5 @@ class PackingListExtractor(BaseExtractor):
             "items_count": len(items),
             "pallets": pallets,
             "pallets_manifest_count": len(pallets),
+            **({"extraction_warning": parsed["extraction_warning"]} if "extraction_warning" in parsed else {}),
         }
