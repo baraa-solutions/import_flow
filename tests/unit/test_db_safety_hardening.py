@@ -152,7 +152,9 @@ def test_startup_rotation_moves_legacy_and_plaintext_only(full_engine, monkeypat
     from modules.smart_email_listener.model import EmailSettings
 
     monkeypatch.setenv("SECRET_KEY", NEW_SECRET)
-    legacy = "enc:" + email_crypto._fernet_for(email_crypto.LEGACY_FALLBACK_SECRET).encrypt(b"legacy-pw").decode()
+    legacy_key = "l" * 64
+    monkeypatch.setenv("PREVIOUS_SECRET_KEYS", legacy_key)
+    legacy = "enc:" + email_crypto._fernet_for(legacy_key).encrypt(b"legacy-pw").decode()
     current = email_crypto.encrypt_email_password("current-pw")
     foreign = "enc:" + Fernet(Fernet.generate_key()).encrypt(b"x").decode()
     session = sessionmaker(bind=full_engine)()

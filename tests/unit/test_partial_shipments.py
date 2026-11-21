@@ -13,6 +13,8 @@ from modules.import_companies.model import ImportCompany
 from modules.suppliers.model import Supplier
 from modules.incoterms.model import Incoterm
 from modules.projects.model import Project
+from modules.purchase_orders.model import PurchaseOrder
+from modules.currencies.model import Currency
 from modules.import_files.model import ImportFile
 from modules.import_files.schemas import (
     ImportFileCreate,
@@ -70,7 +72,24 @@ def db_session():
         incoterm_id=1,
         import_type="Direct Commercial",
     )
-    db.add_all([comp1, sup1, inco1, proj1])
+    curr1 = Currency(
+        currency_id=1,
+        currency_code="USD",
+        currency_name="US Dollar",
+        currency_symbol="$",
+    )
+    po1 = PurchaseOrder(
+        po_id=101,
+        po_number="PO-7788",
+        project_id=1,
+        company_id=1,
+        supplier_id=1,
+        incoterm_id=1,
+        currency_id=1,
+        exchange_rate=50.0,
+        status="APPROVED",
+    )
+    db.add_all([comp1, sup1, inco1, proj1, curr1, po1])
     db.commit()
 
     try:

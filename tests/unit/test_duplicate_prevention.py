@@ -1,4 +1,5 @@
 import unittest
+from datetime import date, timedelta
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -61,13 +62,17 @@ class TestMasterDataDuplicatePrevention(unittest.TestCase):
         self.assertIn("مسجل بالفعل بالنظام", ctx.exception.detail)
 
     def test_prevent_duplicate_import_company(self):
+        exp = date.today() + timedelta(days=365)
         comp1 = ImportCompanyCreate(
             importer_name="المصرية للاستيراد والتصدير ش.م.م",
             address="القاهرة - مصر",
             country="Egypt",
             importer_id="IMP-REG-100",
+            importer_id_expiry=exp,
             vat_id="123456789",
+            vat_id_expiry=exp,
             registration_number="554433",
+            registration_expiry=exp,
         )
         create_import_company(self.db, comp1)
 
@@ -77,8 +82,11 @@ class TestMasterDataDuplicatePrevention(unittest.TestCase):
             address="القاهرة - مصر",
             country="Egypt",
             importer_id="IMP-REG-101",
+            importer_id_expiry=exp,
             vat_id="987654321",
+            vat_id_expiry=exp,
             registration_number="998877",
+            registration_expiry=exp,
         )
         with self.assertRaises(HTTPException) as ctx:
             create_import_company(self.db, comp_dup)

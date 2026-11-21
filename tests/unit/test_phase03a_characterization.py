@@ -249,7 +249,8 @@ def test_05_draft_bl_compare_golden_matrix(db, monkeypatch):
     )
     m = {r["field_key"]: r for r in res["comparison_matrix"]}
     assert [r["field_key"] for r in res["comparison_matrix"]][:3] == ["shipper", "consignee", "notify_party"]
-    assert len(res["comparison_matrix"]) == 20
+    assert len(res["comparison_matrix"]) == 21
+    assert "shipped_on_board_date" in m
     assert (m["shipper"]["match_status"], m["shipper"]["severity"]) == ("MATCH", "NONE")
     assert (m["consignee"]["match_status"], m["consignee"]["severity"]) == ("MISMATCH_CRITICAL", "BLOCKING")
     assert (m["booking_no"]["match_status"], m["booking_no"]["severity"]) == ("MISSING_IN_DRAFT", "BLOCKING")

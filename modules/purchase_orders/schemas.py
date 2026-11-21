@@ -44,7 +44,7 @@ def _upper_code(value: Optional[str]) -> Optional[str]:
 class POLineItemBase(BaseModel):
     item_code: Optional[str] = Field(None, max_length=50)
     main_description: Optional[str] = Field(None, max_length=250, description="الوصف الرئيسي للصنف / Main Description")
-    description_ar: Optional[str] = Field(None, max_length=250, description="الوصف بالعربية (اختياري)")
+    description_ar: Optional[str] = Field(None, min_length=2, max_length=250, description="الوصف بالعربية (اختياري)")
     description_en: Optional[str] = Field(None, max_length=250, description="الوصف بالإنجليزية")
     country_of_origin: Optional[str] = Field(None, max_length=100, description="بلد المنشأ للصنف")
     tariff_id: Optional[int] = None
