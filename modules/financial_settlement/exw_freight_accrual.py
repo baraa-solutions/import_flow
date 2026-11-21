@@ -232,6 +232,7 @@ def has_actual_freight_invoice(
 
 def get_actual_freight_invoiced_egp(
     existing_expenses: Optional[List[Union[Dict[str, Any], Any]]] = None,
+    default_fx: float = 1.0,
 ) -> float:
     """Returns the sum of actual (non-estimated) freight amounts in EGP from existing expenses."""
     total = 0.0
@@ -255,7 +256,18 @@ def get_actual_freight_invoiced_egp(
             or "freight booking" in source_mod
             or ("logistics service invoice" in source_mod and "freight" in cat)
         ):
-            amt_egp = float(exp.get("amount_egp") if isinstance(exp, dict) else getattr(exp, "amount_egp", 0.0) or 0.0)
+            raw_egp = exp.get("amount_egp") if isinstance(exp, dict) else getattr(exp, "amount_egp", None)
+            if raw_egp is not None:
+                amt_egp = float(raw_egp or 0.0)
+            else:
+                raw_amt = exp.get("amount") if isinstance(exp, dict) else getattr(exp, "amount", None)
+                if raw_amt is None:
+                    raw_amt = exp.get("amount_fc") if isinstance(exp, dict) else getattr(exp, "amount_fc", 0.0)
+                curr = str(exp.get("currency") if isinstance(exp, dict) else getattr(exp, "currency", "")).upper()
+                if curr and curr != "EGP":
+                    amt_egp = float(raw_amt or 0.0) * (default_fx if default_fx > 0 else 1.0)
+                else:
+                    amt_egp = float(raw_amt or 0.0)
             total += amt_egp
     return round(total, 2)
 
@@ -318,7 +330,7 @@ def sync_exw_freight_accrual(
             est_fx = 1.0
 
     full_est_egp = round(quote_amount * est_fx, 2)
-    actual_invoiced_egp = get_actual_freight_invoiced_egp(existing_expenses)
+    actual_invoiced_egp = get_actual_freight_invoiced_egp(existing_expenses, default_fx=est_fx)
 
     # If full actual freight invoice has arrived (covers or exceeds estimate), purge estimated lines
     if actual_invoiced_egp >= full_est_egp and actual_exists:
