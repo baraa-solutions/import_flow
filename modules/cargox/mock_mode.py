@@ -10,14 +10,17 @@ import os
 from typing import Dict, Any, Optional
 
 
-def is_cargox_mock_mode() -> bool:
+def is_mock_mode() -> bool:
     """
     Returns True if CargoX is operating in MOCK / SIMULATION mode.
     Defaults to True (fail-safe simulation).
-    Only returns False when CARGOX_MOCK_MODE is explicitly set to 'false' or '0'.
+    Reads os.getenv("CARGOX_MOCK_MODE", "true").lower() in ("true", "1", "yes").
     """
-    val = os.getenv("CARGOX_MOCK_MODE", "true").strip().lower()
-    return val not in ("false", "0", "no", "off")
+    return os.getenv("CARGOX_MOCK_MODE", "true").strip().lower() in ("true", "1", "yes")
+
+
+# Backward compatibility alias
+is_cargox_mock_mode = is_mock_mode
 
 
 def is_pki_signer_configured() -> bool:
