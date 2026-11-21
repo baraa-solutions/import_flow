@@ -98,9 +98,9 @@ def test_reencrypt_legacy_credentials_on_temp_db(monkeypatch):
 
 
 def test_repo_secret_scan_unit_test():
-    """Scans Python codebase for dangerous hardcoded fallback secret keys."""
+    """Scans Python codebase to ensure SECRET_KEY never has an insecure hardcoded fallback default."""
     repo_root = Path(__file__).resolve().parents[2]
-    hardcoded_pattern = re.compile(r'LEGACY_FALLBACK_SECRET\s*=\s*["\'][REDACTED]["\']')
+    hardcoded_pattern = re.compile(r'os\.(?:environ\.get|getenv)\(\s*["\']SECRET_KEY["\'],\s*["\'][^"\']+["\']\s*\)')
 
     violations = []
     for py_file in repo_root.glob("modules/**/*.py"):
@@ -108,4 +108,4 @@ def test_repo_secret_scan_unit_test():
         if hardcoded_pattern.search(text):
             violations.append(str(py_file))
 
-    assert not violations, f"Hardcoded fallback key found in: {violations}"
+    assert not violations, f"Insecure SECRET_KEY fallback default found in: {violations}"

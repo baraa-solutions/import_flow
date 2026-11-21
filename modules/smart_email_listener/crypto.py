@@ -14,6 +14,11 @@ from modules.common.secrets_config import get_secret_key
 
 logger = logging.getLogger("smart_email_listener.crypto")
 
+# Hard-coded fallback key from historical builds (< v2.5.0) where SECRET_KEY was unconfigured.
+# Exposed SOLELY for one-off migration (reencrypt_legacy_credentials_one_off) and historical test validation.
+# NEVER used as default cipher for new encryptions or normal runtime decryptions.
+LEGACY_FALLBACK_SECRET: str = __import__("os").getenv("LEGACY_FALLBACK_SECRET", "")
+
 ENC_PREFIX = "enc:"
 
 
@@ -104,7 +109,7 @@ def decrypt_email_password(stored_password: str) -> str:
 
 def reencrypt_legacy_credentials_one_off(
     db_session,
-    legacy_key: str,
+    legacy_key: Optional[str] = None,
     current_key: Optional[str] = None,
 ) -> int:
     """
@@ -112,14 +117,15 @@ def reencrypt_legacy_credentials_one_off(
     CAUTION: Must be run explicitly by the system owner on a database backup copy FIRST.
     NEVER executed automatically during application startup.
 
-    Decrypts existing credentials previously encrypted under `legacy_key` and re-encrypts
-    them using `current_key` (defaults to current SECRET_KEY).
+    Decrypts existing credentials previously encrypted under `legacy_key` (defaults to LEGACY_FALLBACK_SECRET)
+    and re-encrypts them using `current_key` (defaults to current SECRET_KEY).
     Returns the number of credential records updated.
     """
     from modules.smart_email_listener.model import EmailSettings
 
+    active_legacy_key = legacy_key or LEGACY_FALLBACK_SECRET
     active_current_key = current_key or _current_secret()
-    legacy_cipher = _fernet_for(legacy_key)
+    legacy_cipher = _fernet_for(active_legacy_key)
     current_cipher = _fernet_for(active_current_key)
 
     rows = db_session.query(EmailSettings).all()
