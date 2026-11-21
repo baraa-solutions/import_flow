@@ -26,7 +26,7 @@ void main() {
       expect(frozenRef['phase_count'], equals(6));
       expect(frozenRef['step_count'], equals(25));
 
-      final phaseTitles = SystemMessageRenderer.phaseTitles;
+      const phaseTitles = SystemMessageRenderer.phaseTitles;
       expect(phaseTitles.length, equals(6), reason: 'Must have exactly 6 phases in phaseTitles');
       expect(phaseTitles.containsKey(7), isFalse);
       expect(phaseTitles.containsKey(8), isFalse);

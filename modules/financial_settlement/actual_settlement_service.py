@@ -865,7 +865,13 @@ def _calculate_actual_landed_cost(
     # Estimated numbers from simulation (duty / VAT split = the simulation's own totals, FS-07)
     if sim:
         est_total_fob = sim.total_fob_egp
-        est_freight = sim.total_freight_egp
+        # Baseline shows "no estimate" (None) when freight is MISSING (WP-1.7)
+        if getattr(sim, "freight_status", None) == "MISSING" or (
+            sim.total_freight_egp == 0.0 and getattr(sim, "incoterm", "FOB") in IMPORTER_PAYS_FREIGHT
+        ):
+            est_freight = None
+        else:
+            est_freight = sim.total_freight_egp
         est_ins = sim.total_insurance_egp
         est_taxes = sim.total_customs_and_taxes_egp
         est_duty = sim.total_customs_duty_egp
@@ -1010,12 +1016,17 @@ def _calculate_actual_landed_cost(
     for c_key, c_data in cat_expenses.items():
         act_val = c_data["actual"]
         if sim is not None:
-            est_val = cat_est_map.get(c_key, 0.0)
-            v_egp = round(act_val - est_val, 2)
-            v_pct = round((v_egp / est_val * 100.0), 2) if est_val > 0 else (100.0 if act_val > 0 else 0.0)
-            c_est_egp: Optional[float] = round(est_val, 2)
-            c_var_egp: Optional[float] = v_egp
-            c_var_pct: Optional[float] = v_pct
+            est_val = cat_est_map.get(c_key)
+            if est_val is None:
+                c_est_egp = None
+                c_var_egp = None
+                c_var_pct = None
+            else:
+                v_egp = round(act_val - est_val, 2)
+                v_pct = round((v_egp / est_val * 100.0), 2) if est_val > 0 else (100.0 if act_val > 0 else 0.0)
+                c_est_egp = round(est_val, 2)
+                c_var_egp = v_egp
+                c_var_pct = v_pct
         else:
             c_est_egp = None
             c_var_egp = None

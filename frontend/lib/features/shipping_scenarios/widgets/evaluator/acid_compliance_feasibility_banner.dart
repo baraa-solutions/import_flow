@@ -39,10 +39,10 @@ class AcidComplianceFeasibilityBanner extends StatelessWidget {
 
     final alertText = exempt
         ? (isArabic
-            ? 'ميزة جمركية: الشحنة مؤهلة للإفراج المباشر للطرود البريدية. معفاة من التسجيل المسبق (ACID) ونموذج 4 البنكي ومحفظة CargoX.'
+            ? 'ميزة جمركية: الشحنة مؤهلة للإفراج المباشر للطرود البريدية. معفاة من التسجيل المسبق للشحنات ونموذج 4 البنكي ومحفظة CargoX.'
             : 'Customs Advantage: Cargo is eligible for direct postal parcel release. Exempt from ACID registration, Bank Form 4, and CargoX wallet filing.')
         : (isArabic
-            ? 'تنبيه تنظيمي: الشحنة تتجاوز حدود البريد السريع المعفى (الوزن > 50 كجم أو القيمة > 2000 دولار). يلزم استخراج رقم تسجيل مسبق للشحنات (ACID) وإجراءات استيرادية كاملة عبر نافذة.'
+            ? 'تنبيه تنظيمي: الشحنة تتجاوز حدود البريد السريع المعفى (الوزن > 50 كجم أو القيمة > 2000 دولار). يلزم استخراج رقم تسجيل مسبق للشحنات وإجراءات استيرادية كاملة عبر نافذة.'
             : 'Regulatory Alert: Cargo exceeds exempt express courier parcel limits (Gross Weight > 50 kg or Value > \$2,000). Advance Cargo Information (ACID) registration and full import procedures via Nafeza are mandatory.');
 
     final weightUnit = isArabic ? 'كجم' : 'kg';

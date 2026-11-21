@@ -422,3 +422,40 @@ def validate_pos_exporter_importer_consistency(
 
     return effective_company_id, effective_supplier_id, ordered_pos
 
+
+def validate_acid_tax_id_for_import_file(
+    db: Session, acid_number: Optional[str], company_id: Optional[int]
+) -> Optional[Any]:
+    """
+    WP-1.4: Validates that the first 9 digits of the 19-digit ACID match the importer's tax ID (vat_id).
+    Default severity is WARNING (logs warning). If ACID_TAX_ID_MISMATCH_SEVERITY="BLOCKING", raises HTTP 400.
+    """
+    if not acid_number or not company_id:
+        return None
+    from modules.import_companies.model import ImportCompany
+
+    comp = db.query(ImportCompany).filter(ImportCompany.company_id == company_id).first()
+    if not comp or not comp.vat_id:
+        return None
+
+    from modules.common.acid_rules import validate_acid_importer_tax_match
+    finding = validate_acid_importer_tax_match(acid_number, comp.vat_id)
+    if finding:
+        if str(finding.get("severity", "")).upper() == "BLOCKING":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": finding.get("code", "ACID_TAX_ID_MISMATCH"),
+                    "message": finding.get("message_ar"),
+                    "message_ar": finding.get("message_ar"),
+                    "message_en": finding.get("message_en"),
+                    "severity": "BLOCKING",
+                    "acid": finding.get("params", {}).get("acid"),
+                    "company_tax_id": finding.get("company_tax_id"),
+                },
+            )
+        import logging
+        logging.getLogger(__name__).warning("ACID Importer Tax ID Match Warning: %s", finding.get("message_en"))
+    return finding
+
+

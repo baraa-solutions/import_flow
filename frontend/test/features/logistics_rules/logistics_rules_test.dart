@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/features/logistics_rules/models/logistics_rule.dart';
-import 'package:frontend/features/logistics_rules/screens/logistics_rules_screen.dart';
 import 'package:frontend/features/logistics_rules/widgets/logistics_rules_export_dialog.dart';
 
 Widget _wrapWithMaterial(Widget child) {
@@ -116,7 +115,7 @@ void main() {
                     DataCell(Text(rule.ruleNameAr)),
                     DataCell(Text(rule.valueUnit)),
                     DataCell(Text(rule.conservativeDefault ?? '—')),
-                    DataCell(
+                    const DataCell(
                       Text(
                         'غير محدد (NULL)',
                         style: TextStyle(
@@ -158,12 +157,12 @@ void main() {
                 DataColumn(label: Text('المرجع')),
                 DataColumn(label: Text('الإجراءات')),
               ],
-              rows: [
+              rows: const [
                 DataRow(
                   cells: [
-                    const DataCell(Text('تغطية التأمين البحري')),
-                    const DataCell(Text('PERCENTAGE')),
-                    const DataCell(Text('110')),
+                    DataCell(Text('تغطية التأمين البحري')),
+                    DataCell(Text('PERCENTAGE')),
+                    DataCell(Text('110')),
                     DataCell(
                       Text(
                         '110',
@@ -173,9 +172,9 @@ void main() {
                         ),
                       ),
                     ),
-                    const DataCell(Text('WARNING')),
-                    const DataCell(Text('ICC A')),
-                    const DataCell(SizedBox()),
+                    DataCell(Text('WARNING')),
+                    DataCell(Text('ICC A')),
+                    DataCell(SizedBox()),
                   ],
                 ),
               ],

@@ -1,12 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
-import 'package:frontend/core/services/file_save_helper.dart';
 
 import 'package:frontend/core/export/export_language.dart';
-import 'package:frontend/core/export/export_language_resolver.dart';
-import 'package:frontend/core/export/export_translations.dart';
 
 import 'package:frontend/features/import_companies/models/import_company_model.dart';
 import 'package:frontend/features/suppliers/models/supplier_model.dart';
@@ -74,8 +68,6 @@ class MasterDataExportService {
     }
     return str;
   }
-
-  static String _formatDate(dynamic dt) => formatDateSafe(dt);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // // 1. EGYPTIAN IMPORT COMPANIES (الشركات المستوردة)

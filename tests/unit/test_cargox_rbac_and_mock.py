@@ -166,6 +166,120 @@ def test_seeded_roles_permission_linkage_in_database():
         db.close()
 
 
+def test_real_seeded_customs_officer_and_logistics_operator_tokens_against_routes(monkeypatch):
+    """
+    Real seeded CUSTOMS_OFFICER token is allowed (200 on read, 201 on create)
+    while LOGISTICS_OPERATOR token receives 403 on both routes.
+    """
+    from database.database import SessionLocal
+    from modules.users.model import User, Role
+    from modules.auth.security import create_access_token, hash_password
+    from modules.auth.seed_rbac import seed_rbac
+    from unittest.mock import patch
+    from modules.cargox.schemas import CargoXEnvelopeResponse
+    from datetime import datetime, timezone
+
+    monkeypatch.setattr("modules.auth.permissions.ALLOW_DEV_AUTH_BYPASS", False)
+    db = SessionLocal()
+    try:
+        seed_rbac(db)
+        customs_role = db.query(Role).filter(Role.role_code == "CUSTOMS_OFFICER").first()
+        op_role = db.query(Role).filter(Role.role_code == "LOGISTICS_OPERATOR").first()
+        assert customs_role is not None
+        assert op_role is not None
+
+        # Seed or get CUSTOMS_OFFICER user
+        officer = db.query(User).filter(User.username == "seeded_customs_officer").first()
+        if not officer:
+            officer = User(
+                username="seeded_customs_officer",
+                email="officer@importflow.internal",
+                hashed_password=hash_password("OfficerPass123!"),
+                full_name="Customs Clearance Officer",
+                role="CUSTOMS_OFFICER",
+                role_id=customs_role.role_id,
+                is_active=True,
+                must_change_password=False,
+                token_version=0,
+            )
+            db.add(officer)
+            db.commit()
+            db.refresh(officer)
+
+        # Seed or get LOGISTICS_OPERATOR user
+        operator = db.query(User).filter(User.username == "seeded_logistics_operator").first()
+        if not operator:
+            operator = User(
+                username="seeded_logistics_operator",
+                email="operator@importflow.internal",
+                hashed_password=hash_password("OperatorPass123!"),
+                full_name="Logistics Operations Specialist",
+                role="LOGISTICS_OPERATOR",
+                role_id=op_role.role_id,
+                is_active=True,
+                must_change_password=False,
+                token_version=0,
+            )
+            db.add(operator)
+            db.commit()
+            db.refresh(operator)
+
+        officer_token = create_access_token({"sub": str(officer.user_id), "role": officer.role, "tv": officer.token_version or 0})
+        op_token = create_access_token({"sub": str(operator.user_id), "role": operator.role, "tv": operator.token_version or 0})
+
+        client = TestClient(app)
+
+        # 1. READ ROUTE: GET /api/v1/cargox/envelopes (requires cargox_nafeza.view)
+        # CUSTOMS_OFFICER -> Allowed (200)
+        resp_officer_read = client.get("/api/v1/cargox/envelopes", headers={"Authorization": f"Bearer {officer_token}"})
+        assert resp_officer_read.status_code == 200, f"Expected 200 for officer, got {resp_officer_read.status_code}: {resp_officer_read.json()}"
+
+        # LOGISTICS_OPERATOR -> Forbidden (403)
+        resp_op_read = client.get("/api/v1/cargox/envelopes", headers={"Authorization": f"Bearer {op_token}"})
+        assert resp_op_read.status_code == 403, f"Expected 403 for operator, got {resp_op_read.status_code}: {resp_op_read.json()}"
+
+        # 2. WRITE ROUTE: POST /api/v1/cargox/envelopes (requires cargox_nafeza.manage)
+        payload = {
+            "acid_number": "2026112100000000001",
+            "importer_company_name": "El-Nasr Trading",
+            "supplier_name": "Shanghai Global",
+            "supplier_cargox_id": "CGX-CN-8877",
+            "notes": "Test envelope"
+        }
+
+        # LOGISTICS_OPERATOR -> Forbidden (403)
+        resp_op_write = client.post("/api/v1/cargox/envelopes", json=payload, headers={"Authorization": f"Bearer {op_token}"})
+        assert resp_op_write.status_code == 403, f"Expected 403 for operator write, got {resp_op_write.status_code}: {resp_op_write.json()}"
+
+        # CUSTOMS_OFFICER -> Allowed (201)
+        mock_resp = CargoXEnvelopeResponse(
+            envelope_id=999,
+            envelope_code="CGX-ENV-999",
+            acid_number=payload["acid_number"],
+            importer_company_name=payload["importer_company_name"],
+            supplier_name=payload["supplier_name"],
+            supplier_cargox_id=payload["supplier_cargox_id"],
+            status="DRAFT",
+            is_acid_verified=False,
+            all_documents_sealed=False,
+            is_active=True,
+            created_at=datetime.now(timezone.utc),
+            created_by=officer.username,
+            updated_at=datetime.now(timezone.utc),
+            updated_by=officer.username,
+            documents=[],
+            mock=True,
+            is_simulated=True,
+        )
+        with patch("modules.cargox.service.CargoXService.create_envelope", return_value=mock_resp) as mock_create:
+            resp_officer_write = client.post("/api/v1/cargox/envelopes", json=payload, headers={"Authorization": f"Bearer {officer_token}"})
+            assert resp_officer_write.status_code == 201, f"Expected 201 for officer write, got {resp_officer_write.status_code}: {resp_officer_write.json()}"
+            mock_create.assert_called_once()
+            assert mock_create.call_args[1].get("created_by") == "seeded_customs_officer"
+    finally:
+        db.close()
+
+
 def test_authorized_cargox_mutation_records_audit_username():
     """Authorized mutation records the authenticated user's username, never hardcoded ADMIN."""
     from modules.cargox.service import CargoXService

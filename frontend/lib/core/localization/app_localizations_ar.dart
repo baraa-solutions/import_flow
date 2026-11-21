@@ -8794,7 +8794,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get dynColEcoShippingCompany => 'شركة الشحن';
   @override
-  String get dynColEcoAcid => 'رقم القيد الجمركي (ACID)';
+  String get dynColEcoAcid => 'ACID';
   @override
   String get dynColScasProjectFileAcid => 'المشروع';
   @override

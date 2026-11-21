@@ -1466,6 +1466,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'XCHK_TAX_ID_MISMATCH': {
     'note': 'عدم تطابق الرقم الضريبي للمستورد المصري بين الفاتورة وبوليصة الشحن',
   },
+  'ACID_TAX_ID_MISMATCH': {
+    'note': 'أول 9 أرقام من الرقم التعريفي المبدئي لا تطابق رقم التسجيل الضريبي للمستورد المصري.',
+  },
   'XCHK_SHIPPER_MISMATCH': {
     'note': 'اسم الشاحن / المصدّر مختلف (نسبة التشابه {similarity_pct}%)',
   },

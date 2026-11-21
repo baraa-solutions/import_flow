@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_locales.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
-import 'package:frontend/features/comprehensive_report/models/carrier_booking_dossier_model.dart';
 import 'package:frontend/features/comprehensive_report/models/comprehensive_dossier_model.dart';
 import 'package:frontend/features/comprehensive_report/widgets/carrier_tracking/confirmed_booking_details_card.dart';
 import 'package:frontend/features/comprehensive_report/widgets/carrier_tracking/multi_leg_schedule_table.dart';
@@ -132,19 +131,19 @@ void main() {
   });
 
   group('Confirmed Carrier Booking UI Widgets Tests', () {
-    final sampleBooking = CarrierBookingDossierModel(
+    const sampleBooking = CarrierBookingDossierModel(
       bookingConfirmationNo: 'BK-MSC-2026-991',
       carrierLine: 'Mediterranean Shipping Company (MSC)',
       forwarderAgentEgypt: 'Sorour Logistics Egypt',
       isDirectRoute: false,
-      originAgent: const OriginAgentModel(
+      originAgent: OriginAgentModel(
         companyName: 'Cosco Logistics China',
         contactPerson: 'Mr. Zhang Wei',
         email: 'ops@cosco.cn',
         phone: '+86 21 8888 9999',
         emptyPickupDepot: 'Yangshan Depot 3',
       ),
-      cutOffDates: const CutOffDatesModel(
+      cutOffDates: CutOffDatesModel(
         docCutoffDate: '2026-10-25 18:00',
         vgmCutoffDate: '2026-10-26 12:00',
         cargoCutoffDate: '2026-10-27 23:59',
@@ -152,7 +151,7 @@ void main() {
         polTerminalName: 'Yangshan Terminal',
         podTerminalName: 'Dekheila DCT',
       ),
-      multiLegSchedule: const [
+      multiLegSchedule: [
         MultiLegScheduleItemModel(
           legSequence: 1,
           legType: 'MAIN_CARRIAGE',
@@ -163,14 +162,14 @@ void main() {
           delayVarianceDays: 0,
         ),
       ],
-      periodicTracking: const PeriodicTrackingSummaryModel(
+      periodicTracking: PeriodicTrackingSummaryModel(
         reviewStatus: 'UP_TO_DATE',
         lastAuditTimestamp: '2026-11-09 10:00',
         lastAuditedBy: 'م. أحمد إبراهيم',
         containerNumber: 'MSCU-9081234',
         currentLocationStatus: 'مبحرة نحو ميناء بيريوس',
       ),
-      siteDelivery: const SiteDeliveryEngineModel(
+      siteDelivery: SiteDeliveryEngineModel(
         podEta: '2026-11-10',
         calculatedSiteArrivalDate: '2026-11-23',
         plannedSiteArrivalDate: '2026-11-23',
@@ -184,7 +183,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(wrapWithTheme(ConfirmedBookingDetailsCard(booking: sampleBooking)));
+      await tester.pumpWidget(wrapWithTheme(const ConfirmedBookingDetailsCard(booking: sampleBooking)));
       await tester.pumpAndSettle();
 
       expect(find.text('BK-MSC-2026-991'), findsOneWidget);

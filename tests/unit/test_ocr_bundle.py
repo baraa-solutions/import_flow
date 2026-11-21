@@ -153,6 +153,12 @@ def fake_rapidocr(monkeypatch):
     monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime", module)
     monkeypatch.setattr(arabic_engine, "_arabic_ocr_engine", None)
     monkeypatch.setattr(arabic_engine, "_arabic_rec_loaded", False)
+    try:
+        import modules.common.ocr_engine as common_ocr
+        monkeypatch.setattr(common_ocr, "_shared_ocr_engine", None)
+        monkeypatch.setattr(common_ocr, "_arabic_rec_loaded", False)
+    except (ImportError, AttributeError):
+        pass
     return _FakeRapidOCR
 
 

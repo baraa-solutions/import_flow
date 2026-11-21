@@ -59,8 +59,8 @@ void main() {
 
       // C&F EGP = (100,000 * 50) + (10,000 * 50) = 5,000,000 + 500,000 = 5,500,000 EGP
       // Deemed insurance = 0.5% * 5,500,000 = 27,500 EGP
-      final candfEgp = (invoiceValue * exchangeRate) + (freightCost * freightExchangeRate);
-      final deemedEgp = candfEgp * deemedInsuranceRate;
+      const candfEgp = (invoiceValue * exchangeRate) + (freightCost * freightExchangeRate);
+      const deemedEgp = candfEgp * deemedInsuranceRate;
 
       expect(isUninsured, true);
       expect(candfEgp, 5500000.0);

@@ -6,14 +6,12 @@ import 'package:frontend/core/services/file_save_helper.dart';
 
 import 'package:frontend/core/export/export_language.dart';
 import 'package:frontend/core/export/export_language_resolver.dart';
-import 'package:frontend/core/export/export_translations.dart';
 
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/external_service_providers/models/partner_model.dart';
 
 class PartnerExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 3. PARTNERS & SERVICE PROVIDERS & BANKS (الشركاء والبنوك ومقدمو الخدمات)

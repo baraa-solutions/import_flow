@@ -1,16 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/utils/container_requirement_engine.dart';
 import 'package:frontend/core/widgets/cargo_load_planner/cargo_load_planner_header.dart';
 import 'package:frontend/core/widgets/cargo_load_planner/cargo_load_planner_metrics_strip.dart';
-import 'package:frontend/core/widgets/cargo_load_planner/cargo_load_planner_scenario_bar.dart';
 import 'package:frontend/core/widgets/cargo_load_planner/cargo_load_planner_table.dart';
 import 'package:frontend/core/widgets/cargo_load_planner/cargo_load_planner_viewport.dart';
-import 'package:frontend/core/widgets/container_load_plan_painter.dart';
 import 'package:frontend/features/cbm_calculator/models/cbm_calculator_model.dart';
 import 'package:frontend/features/cbm_calculator/widgets/cbm_results_summary_header.dart';
 

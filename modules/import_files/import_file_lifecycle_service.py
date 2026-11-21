@@ -759,6 +759,9 @@ def create_import_file_service(
             if pis:
                 payload.pi_number = ", ".join(pis)
 
+    # 3.8. Validate ACID first 9 digits importer tax match (WP-1.4)
+    validators.validate_acid_tax_id_for_import_file(db, payload.acid_number, payload.company_id)
+
     explicit_custom_num = bool(payload.custom_file_number and payload.custom_file_number.strip())
 
     created_file = None
@@ -949,6 +952,12 @@ def update_import_file_service(
             pis = [p.proforma_invoice_number for p in linked_pos_upd if p.proforma_invoice_number]
             if pis:
                 update_dict["pi_number"] = ", ".join(pis)
+
+    # Validate ACID first 9 digits importer tax match (WP-1.4)
+    if "acid_number" in update_dict or "company_id" in update_dict:
+        eff_acid = update_dict.get("acid_number", existing.acid_number)
+        eff_comp = update_dict.get("company_id", existing.company_id)
+        validators.validate_acid_tax_id_for_import_file(db, eff_acid, eff_comp)
 
     # Never overwrite tracking fields or status directly via update
     update_dict.pop("status", None)

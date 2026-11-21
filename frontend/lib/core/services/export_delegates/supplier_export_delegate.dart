@@ -13,7 +13,6 @@ import 'package:frontend/features/suppliers/models/supplier_model.dart';
 
 class SupplierExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 2. FOREIGN SUPPLIERS (الموردون الأجانب)
