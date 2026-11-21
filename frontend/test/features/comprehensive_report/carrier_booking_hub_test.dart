@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_locales.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
-import 'package:frontend/features/comprehensive_report/models/carrier_booking_dossier_model.dart';
 import 'package:frontend/features/comprehensive_report/models/comprehensive_dossier_model.dart';
 import 'package:frontend/features/comprehensive_report/widgets/carrier_tracking/confirmed_booking_details_card.dart';
 import 'package:frontend/features/comprehensive_report/widgets/carrier_tracking/multi_leg_schedule_table.dart';

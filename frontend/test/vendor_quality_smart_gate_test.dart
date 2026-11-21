@@ -8,7 +8,6 @@ import 'package:frontend/features/vendor_quality/models/inspection_gate_model.da
 import 'package:frontend/features/vendor_quality/vendor_quality_provider.dart';
 import 'package:frontend/features/vendor_quality/widgets/import_precedents_table.dart';
 import 'package:frontend/features/vendor_quality/widgets/inspection_feasibility_banner.dart';
-import 'package:frontend/features/vendor_quality/widgets/inspection_shipment_selector.dart';
 
 void main() {
   const testPrecedent = CustomsPrecedentModel(

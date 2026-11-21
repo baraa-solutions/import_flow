@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/features/logistics_rules/models/logistics_rule.dart';
-import 'package:frontend/features/logistics_rules/screens/logistics_rules_screen.dart';
 import 'package:frontend/features/logistics_rules/widgets/logistics_rules_export_dialog.dart';
 
 Widget _wrapWithMaterial(Widget child) {

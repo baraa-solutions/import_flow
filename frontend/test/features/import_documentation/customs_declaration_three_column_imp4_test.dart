@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/app_localizations_en.dart';
 import 'package:frontend/features/currencies/models/currency_model.dart';
 import 'package:frontend/features/customs_tariff/models/customs_tariff_model.dart';
