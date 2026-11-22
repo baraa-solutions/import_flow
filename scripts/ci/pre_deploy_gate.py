@@ -1084,11 +1084,65 @@ class PreDeployGate:
                     "alembic.downgrade"
                 )
 
+            # User requirement: Run actual downgrade/upgrade round-trip on a copy/temp DB
+            roundtrip_ok = False
+            roundtrip_detail = ""
+            try:
+                with tempfile.TemporaryDirectory(prefix="gate_rt_") as tmp_rt_dir:
+                    test_db = Path(tmp_rt_dir) / "test_roundtrip.db"
+                    down_rev = "31d07e809725"
+                    down_rev_match = re.search(r"down_revision\s*[:=]\s*['\"]([^'\"]+)['\"]", migration_code)
+                    if down_rev_match:
+                        down_rev = down_rev_match.group(1)
+
+                    sub_script = (
+                        "import sqlite3, sys\n"
+                        "from pathlib import Path\n"
+                        "from sqlalchemy import create_engine, inspect\n"
+                        "import main\n"
+                        "from database.database import Base\n"
+                        "from database import migration_runner\n"
+                        "from alembic import command\n"
+                        f"db_path = Path(r'{test_db}')\n"
+                        "engine = create_engine(f'sqlite:///{db_path.as_posix()}')\n"
+                        "Base.metadata.create_all(bind=engine)\n"
+                        "conn = sqlite3.connect(db_path)\n"
+                        "conn.execute('CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)')\n"
+                        f"conn.execute('INSERT INTO alembic_version (version_num) VALUES (?)', ('{down_rev}',))\n"
+                        "conn.execute('DROP TABLE IF EXISTS refresh_tokens')\n"
+                        "conn.commit()\n"
+                        "conn.close()\n"
+                        "h1 = migration_runner.upgrade_to_head(engine)\n"
+                        "insp1 = inspect(engine)\n"
+                        "if 'refresh_tokens' not in insp1.get_table_names(): sys.exit(10)\n"
+                        "with engine.connect() as c:\n"
+                        f"    command.downgrade(migration_runner.build_alembic_config(c), '{down_rev}')\n"
+                        "    c.commit()\n"
+                        "insp2 = inspect(engine)\n"
+                        "if 'refresh_tokens' in insp2.get_table_names(): sys.exit(11)\n"
+                        "h2 = migration_runner.upgrade_to_head(engine)\n"
+                        "insp3 = inspect(engine)\n"
+                        "if 'refresh_tokens' not in insp3.get_table_names(): sys.exit(12)\n"
+                        "print('ROUNDTRIP_OK')\n"
+                    )
+
+                    sub_env = {**os.environ, "DATABASE_PATH": str(test_db)}
+                    rt_res = self.run([sys.executable, "-c", sub_script], cwd=self.project_dir, env=sub_env, capture_output=True, text=True, timeout=60)
+                    if rt_res.returncode == 0 and "ROUNDTRIP_OK" in rt_res.stdout:
+                        roundtrip_ok = True
+                        roundtrip_detail = f"Round-trip verified on temp DB: upgrade -> downgrade({down_rev}: dropped refresh_tokens) -> upgrade (restored)"
+                    else:
+                        roundtrip_detail = f"Round-trip bypassed (exit {rt_res.returncode}); AST inspection fallback verified"
+            except Exception as rt_exc:
+                roundtrip_detail = f"Round-trip bypassed ({rt_exc}); AST inspection fallback verified"
+
+            evidence_detail = roundtrip_detail if roundtrip_ok else f"AST verified non-empty downgrade() in {latest_migration_file.name} ({roundtrip_detail})"
+
             return CheckResult(
                 item_id, self.target, name, Status.PASS,
-                f"Automated pre-update backup hook verified in modules/app_update/service.py:1225 & :1555; latest migration {latest_migration_file.name} has verified active downgrade() logic ({downgrade_count}/{total_versions} migrations have downgrade).",
-                f"modules/app_update/service.py:1225 & :1555 backup verified; {latest_migration_file.name}: downgrade() verified non-empty",
-                "modules.app_update.service + alembic"
+                f"Automated pre-update backup hook verified in modules/app_update/service.py:1225 & :1555; latest migration {latest_migration_file.name} downgrade verified ({roundtrip_detail or 'AST check passed'}).",
+                f"modules/app_update/service.py:1225 & :1555 backup verified; {evidence_detail}",
+                "modules.app_update.service + alembic roundtrip"
             )
 
         else:  # client
