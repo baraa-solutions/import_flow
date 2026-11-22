@@ -251,6 +251,8 @@ def test_05_draft_bl_compare_golden_matrix(db, monkeypatch):
     assert [r["field_key"] for r in res["comparison_matrix"]][:3] == ["shipper", "consignee", "notify_party"]
     assert len(res["comparison_matrix"]) == 21
     assert "shipped_on_board_date" in m
+    assert (m["shipped_on_board_date"]["match_status"], m["shipped_on_board_date"]["severity"]) == ("MISSING_IN_DRAFT", "WARNING")
+    assert m["shipped_on_board_date"]["source_entity"] == "Final Booking"
     assert (m["shipper"]["match_status"], m["shipper"]["severity"]) == ("MATCH", "NONE")
     assert (m["consignee"]["match_status"], m["consignee"]["severity"]) == ("MISMATCH_CRITICAL", "BLOCKING")
     assert (m["booking_no"]["match_status"], m["booking_no"]["severity"]) == ("MISSING_IN_DRAFT", "BLOCKING")
@@ -274,6 +276,78 @@ def test_05_draft_bl_compare_golden_matrix(db, monkeypatch):
     assert [r["item"] for r in res["revision_report_data"]] == [
         "Consignee Name, Address & Phone", "Net Weight (KG)",
     ]
+
+
+def test_05b_draft_bl_shipped_on_board_date_mismatch_negative(db, monkeypatch):
+    """Negative test for 21st Draft B/L field (shipped_on_board_date):
+    When draft on-board date differs from system booking on-board date, or when an invalid date is provided,
+    verify that MISMATCH_MINOR and WARNING severity are raised, and the field is included in revision report."""
+    sys_data = dict(_SNAPSHOT)
+    sys_data["shipped_on_board_date"] = "2026-03-01"
+    monkeypatch.setattr(service, "_build_system_bl_snapshot", lambda _db, _fid: sys_data)
+
+    # 1. Date mismatch (2026-03-10 vs 2026-03-01)
+    res_mismatch = service.compare_draft_bl_service(
+        db,
+        DraftBLComparisonRequest(
+            import_file_id=1,
+            draft_fields={
+                "shipper": "abcdefghij",
+                "consignee": "abcdefghij",
+                "booking_no": "BK-777",
+                "acid_number": ACID_19,
+                "total_gross_weight_kg": 1000.0,
+                "total_net_weight_kg": 1000.0,
+                "shipped_on_board_date": "2026-03-10",
+            },
+        ),
+    )
+    m_diff = {r["field_key"]: r for r in res_mismatch["comparison_matrix"]}
+    assert m_diff["shipped_on_board_date"]["match_status"] == "MISMATCH_MINOR"
+    assert m_diff["shipped_on_board_date"]["severity"] == "WARNING"
+    assert m_diff["shipped_on_board_date"]["details_code"] == "DOC_DRAFT_APPROVED_VALUE_MISMATCH"
+    assert "Shipped On-Board Date" in [r["item"] for r in res_mismatch["revision_report_data"]]
+
+    # 2. Invalid date format fallback
+    res_invalid = service.compare_draft_bl_service(
+        db,
+        DraftBLComparisonRequest(
+            import_file_id=1,
+            draft_fields={
+                "shipper": "abcdefghij",
+                "consignee": "abcdefghij",
+                "booking_no": "BK-777",
+                "acid_number": ACID_19,
+                "total_gross_weight_kg": 1000.0,
+                "total_net_weight_kg": 1000.0,
+                "shipped_on_board_date": "INVALID-DATE-FORMAT",
+            },
+        ),
+    )
+    m_inv = {r["field_key"]: r for r in res_invalid["comparison_matrix"]}
+    assert m_inv["shipped_on_board_date"]["match_status"] == "MISMATCH_MINOR"
+    assert m_inv["shipped_on_board_date"]["severity"] == "WARNING"
+
+    # 3. Matching date
+    res_match = service.compare_draft_bl_service(
+        db,
+        DraftBLComparisonRequest(
+            import_file_id=1,
+            draft_fields={
+                "shipper": "abcdefghij",
+                "consignee": "abcdefghij",
+                "booking_no": "BK-777",
+                "acid_number": ACID_19,
+                "total_gross_weight_kg": 1000.0,
+                "total_net_weight_kg": 1000.0,
+                "shipped_on_board_date": "2026-03-01",
+            },
+        ),
+    )
+    m_match = {r["field_key"]: r for r in res_match["comparison_matrix"]}
+    assert m_match["shipped_on_board_date"]["match_status"] == "MATCH"
+    assert m_match["shipped_on_board_date"]["severity"] == "NONE"
+    assert m_match["shipped_on_board_date"]["details_code"] == "DOC_DRAFT_TEXT_MATCH"
 
 
 # 6 -------------------------------------------------------------------------------------------------
