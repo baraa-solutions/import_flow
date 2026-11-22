@@ -100,17 +100,22 @@ jobs:
       - name: Security Dependency Audit (pip-audit)
         run: python scripts/ci/run_pip_audit.py
 
-      # Secret scan via certified industry tool (R-06)
-      - name: Run Gitleaks Secret Scan
-        uses: gitleaks/gitleaks-action@7374b4869c9be412f11ecce3c4fe8e7054f15d16 # v2.3.9
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      # Install certified secret scanner tool (R-06)
+      - name: Install Gitleaks
+        run: |
+          choco install gitleaks --no-progress -y
 
-      # Pre-Deploy Verification Gate (Backend Track - R-04, R-05, R-06, without --strict on PRs)
+      # Pre-Deploy Verification Gate (Backend Track - R-04, R-05, R-06 Zero-Tolerance)
       - name: Pre-Deploy Verification Gate (Backend Track)
-        env:
-          GITLEAKS_ACTIVE: "1"
         run: python scripts/ci/pre_deploy_gate.py --target backend --json dist/gate-backend-pr.json
+
+      # Upload gate verification report
+      - name: Upload Gate Verification Report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pre-deploy-gate-backend-pr
+          path: dist/gate-backend-pr.json
 
       # Boot check, single Alembic head, append-only history, guard tests + tests of the touched modules.
       - name: Guardrails PR gate
@@ -141,10 +146,10 @@ jobs:
         working-directory: ./frontend
         run: flutter pub get
 
-      # Compile errors fail the PR; warnings and infos are reported but do not block.
+      # Zero-tolerance static analysis: compile errors, warnings, and info all block PR merge.
       - name: Analyze
         working-directory: ./frontend
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: flutter analyze --fatal-infos --fatal-warnings
 
       # Backend <-> Flutter contract: every message / enum code in docs/*.json must exist in the Dart
       # catalogs. A backend-only code addition passes analyze but breaks these on main (seen with BE67-T02).
