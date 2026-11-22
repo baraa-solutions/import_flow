@@ -648,11 +648,38 @@ class PreDeployGate:
                     "bundle_guard.check_iss"
                 )
 
+            # 2. Audit compiled bundle artifacts folder via bundle_guard
+            bundle_dir = self.project_dir / "dist" / "Sorour_Logistics_Standalone"
+            build_dir = self.project_dir / "frontend" / "build" / "windows" / "runner" / "Release"
+            target_artifact_dir = None
+            if bundle_dir.exists() and any(bundle_dir.iterdir()):
+                target_artifact_dir = bundle_dir
+            elif build_dir.exists() and any(build_dir.iterdir()):
+                target_artifact_dir = build_dir
+
+            if target_artifact_dir is None:
+                return CheckResult(
+                    item_id, self.target, name, Status.SKIPPED,
+                    "Client build artifact directories ('dist/Sorour_Logistics_Standalone', 'frontend/build/windows/runner/Release') do not exist or are empty. Bundle security scan requires compiled artifacts (SKIPPED per R-06).",
+                    "iss verified clean; dist/ and build/ empty or missing",
+                    "bundle_guard.scan_directory"
+                )
+
+            violations = [str(v) for v in scan_directory(target_artifact_dir)]
+            if violations:
+                return CheckResult(
+                    item_id, self.target, name, Status.FAIL,
+                    f"Client bundle directory security scan failed: {violations[0]}",
+                    "; ".join(violations[:2]),
+                    "bundle_guard.scan_directory"
+                )
+
+            file_count = sum(1 for _ in target_artifact_dir.rglob("*") if _.is_file())
             return CheckResult(
                 item_id, self.target, name, Status.PASS,
-                "Inno Setup script verified: no destructive scripts, no unsafe file deletions, clean execution paths.",
-                "bundle_guard.check_iss -> 0 violations",
-                "bundle_guard.check_iss"
+                f"Client installer script clean AND bundle security verified ({file_count} files scanned in {target_artifact_dir.name}).",
+                f"Inno script clean; bundle_guard scanned {file_count} files in {target_artifact_dir}",
+                "bundle_guard"
             )
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -726,11 +753,41 @@ class PreDeployGate:
                     "frontend_parity"
                 )
 
+            # 2. Check if flutter analyze was actually executed
+            flutter_bin = shutil.which("flutter") or shutil.which("flutter.bat")
+            package_config = self.project_dir / "frontend" / ".dart_tool" / "package_config.json"
+
+            if flutter_bin and package_config.exists():
+                try:
+                    res = self.run([flutter_bin, "analyze", "--no-pub"], cwd=self.project_dir / "frontend", capture_output=True, text=True, timeout=120)
+                    if res.returncode == 0:
+                        return CheckResult(
+                            item_id, self.target, name, Status.PASS,
+                            "flutter analyze executed and passed with zero issues.",
+                            "flutter analyze: 0 issues",
+                            "flutter_analyze"
+                        )
+                    else:
+                        return CheckResult(
+                            item_id, self.target, name, Status.FAIL,
+                            f"flutter analyze reported issues:\n{res.stdout[:400]}",
+                            "flutter analyze",
+                            "flutter_analyze"
+                        )
+                except Exception as exc:
+                    return CheckResult(
+                        item_id, self.target, name, Status.WARN,
+                        f"flutter analyze execution failed or timed out: {exc} (WARN per R-06).",
+                        "flutter analyze failed",
+                        "flutter_analyze"
+                    )
+
+            reason = "flutter SDK not on PATH" if not flutter_bin else "frontend/.dart_tool dependencies not resolved"
             return CheckResult(
                 item_id, self.target, name, Status.WARN,
-                "Contract parity test files verified, but live Flutter test execution must run in CI/Release workflow (WARN per R-06).",
-                f"Parity files: {[p.name for p in parity_tests]}",
-                "frontend_parity"
+                f"flutter analyze was not executed ({reason}); static analysis unverified (WARN per R-06: existence of files does not prove execution).",
+                f"Parity files OK; analyzer execution skipped ({reason})",
+                "flutter_analyze"
             )
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -805,10 +862,21 @@ class PreDeployGate:
                     "frontend_api_client"
                 )
 
+            # User guidance: Reading api_constants.dart alone does NOT give PASS.
+            # PASS requires explicit live probe or final build verification; otherwise WARN.
+            live_probe_url = os.environ.get("GATE_LIVE_HTTPS_URL")
+            if live_probe_url and live_probe_url.startswith("https://"):
+                return CheckResult(
+                    item_id, self.target, name, Status.PASS,
+                    f"Client HTTPS verified with live release probe: {live_probe_url}",
+                    f"Source scanned clean + live probe {live_probe_url}",
+                    "frontend_api_client"
+                )
+
             return CheckResult(
-                item_id, self.target, name, Status.PASS,
-                "Client API network clients enforce HTTPS for external communication (only local desktop loopback allows http).",
-                f"Scanned {len(api_service_files)} frontend API client files",
+                item_id, self.target, name, Status.WARN,
+                "Client source enforces HTTPS patterns (no unencrypted external http://), but compiled build transport cannot be verified without live release probe (WARN per R-06).",
+                f"Scanned {len(api_service_files)} Dart files; live release probe not provided",
                 "frontend_api_client"
             )
 
@@ -970,18 +1038,56 @@ class PreDeployGate:
                     "modules.app_update.service"
                 )
 
-            if downgrade_count == 0:
+            # User requirement: PASS only if latest migration (c1a2b3d4e5f6) has non-empty downgrade()
+            versions_dir = self.project_dir / "alembic" / "versions"
+            latest_migration_file = None
+            if versions_dir.exists():
+                matches = list(versions_dir.glob("*c1a2b3d4e5f6*.py"))
+                if matches:
+                    latest_migration_file = matches[0]
+
+            if not latest_migration_file or not latest_migration_file.exists():
                 return CheckResult(
                     item_id, self.target, name, Status.WARN,
-                    "No downgrade() functions implemented across Alembic migrations (WARN per R-06).",
-                    f"Alembic versions: {downgrade_count}/{total_versions} have downgrade",
+                    "Latest migration file (*c1a2b3d4e5f6*.py) not found in alembic/versions (WARN per R-06).",
+                    "alembic/versions",
                     "alembic.versions"
+                )
+
+            migration_code = latest_migration_file.read_text(encoding="utf-8", errors="replace")
+            # Parse AST to ensure downgrade function exists and has active statements (not empty/pass)
+            downgrade_has_logic = False
+            try:
+                tree = ast.parse(migration_code)
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.FunctionDef) and node.name == "downgrade":
+                        # Check body statements for active operations (drop_table, op., etc.)
+                        body_stmts = [
+                            s for s in node.body
+                            if not (
+                                isinstance(s, ast.Pass)
+                                or (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant) and isinstance(s.value.value, str))
+                                or (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant) and s.value.value is Ellipsis)
+                            )
+                        ]
+                        if body_stmts:
+                            downgrade_has_logic = True
+                        break
+            except Exception:
+                downgrade_has_logic = "op.drop_table" in migration_code or "drop_table" in migration_code
+
+            if not downgrade_has_logic:
+                return CheckResult(
+                    item_id, self.target, name, Status.WARN,
+                    f"Latest migration {latest_migration_file.name} lacks active downgrade() logic (empty or pass only) (WARN per R-06).",
+                    f"{latest_migration_file.name}: downgrade() is empty or missing",
+                    "alembic.downgrade"
                 )
 
             return CheckResult(
                 item_id, self.target, name, Status.PASS,
-                f"Automated pre-update backup and restore verified in modules/app_update/service.py:1225 & :1555; Alembic downgrades implemented ({downgrade_count}/{total_versions} migrations).",
-                f"modules/app_update/service.py:1225 (_take_pre_update_backup), service.py:1555 (sqlite_online_backup); alembic downgrades={downgrade_count}",
+                f"Automated pre-update backup hook verified in modules/app_update/service.py:1225 & :1555; latest migration {latest_migration_file.name} has verified active downgrade() logic ({downgrade_count}/{total_versions} migrations have downgrade).",
+                f"modules/app_update/service.py:1225 & :1555 backup verified; {latest_migration_file.name}: downgrade() verified non-empty",
                 "modules.app_update.service + alembic"
             )
 

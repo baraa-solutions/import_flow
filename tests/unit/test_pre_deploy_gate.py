@@ -71,7 +71,7 @@ def temp_project():
         )
         (root / "alembic.ini").write_text("[alembic]\nscript_location = alembic\n", encoding="utf-8")
         (root / "alembic" / "versions" / "c1a2b3d4e5f6_create_refresh_tokens_table.py").write_text(
-            'revision = "c1a2b3d4e5f6"\ndef upgrade(): pass\ndef downgrade(): pass\n',
+            'revision = "c1a2b3d4e5f6"\ndef upgrade(): pass\ndef downgrade():\n    op.drop_table("refresh_tokens")\n',
             encoding="utf-8",
         )
         (root / "installer" / "importflow_setup.iss").write_text(
@@ -307,3 +307,50 @@ def test_cli_skip_item_with_reason(temp_project):
     res = gate.check_https()
     assert res.status == Status.SKIPPED
     assert res.details == "Local development"
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 11. Additional R-06 Rigorous Labeling Tests
+# ──────────────────────────────────────────────────────────────────────────────
+
+def test_client_security_skips_when_bundle_artifacts_missing(temp_project):
+    """Client security must return SKIPPED when build artifacts are missing (not false PASS)."""
+    gate = PreDeployGate(temp_project, target="client")
+    res = gate.check_security()
+    assert res.status == Status.SKIPPED
+    assert "Client build artifact directories" in res.details
+
+
+def test_client_validation_warns_when_analyzer_not_executed(temp_project):
+    """Client validation must return WARN when flutter analyze was not executed (not false PASS)."""
+    gate = PreDeployGate(temp_project, target="client")
+    res = gate.check_validation()
+    assert res.status == Status.WARN
+    assert "flutter analyze was not executed" in res.details
+
+
+def test_client_https_warns_without_live_probe(temp_project):
+    """Client HTTPS must return WARN when no live probe is performed (offline file reading != PASS)."""
+    gate = PreDeployGate(temp_project, target="client")
+    res = gate.check_https()
+    assert res.status == Status.WARN
+    assert "compiled build transport cannot be verified without live release probe" in res.details
+
+
+def test_backend_monitoring_passes_with_sentry_dsn(temp_project):
+    """Monitoring must reach PASS when a valid external SENTRY_DSN is configured."""
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch.dict(os.environ, {"SENTRY_DSN": "https://pubkey@sentry.example.com/123"}):
+        res = gate.check_monitoring()
+        assert res.status == Status.PASS
+        assert "external error tracking" in res.details
+
+
+def test_backend_rollback_warns_when_downgrade_is_empty(temp_project):
+    """Rollback must return WARN when the latest migration has an empty downgrade()."""
+    mig_file = temp_project / "alembic" / "versions" / "c1a2b3d4e5f6_create_refresh_tokens_table.py"
+    mig_file.write_text('revision = "c1a2b3d4e5f6"\ndef upgrade(): pass\ndef downgrade():\n    pass\n', encoding="utf-8")
+    gate = PreDeployGate(temp_project, target="backend")
+    res = gate.check_rollback()
+    assert res.status == Status.WARN
+    assert "lacks active downgrade() logic" in res.details
