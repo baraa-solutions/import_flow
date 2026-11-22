@@ -30,6 +30,9 @@ from modules.freight_booking.model import ShipmentBooking
 
 @pytest.fixture
 def db_session():
+    from datetime import date
+    from modules.currencies.model import Currency, ExchangeRate
+
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -39,6 +42,27 @@ def db_session():
     Base.metadata.create_all(bind=engine)
     session = TestingSessionLocal()
     try:
+        # Seed standard USD currency and exchange rate into test db
+        usd = Currency(
+            currency_code="USD",
+            currency_name="US Dollar",
+            currency_symbol="$",
+            is_base_currency=False,
+            decimal_places=2,
+            is_active=True,
+        )
+        session.add(usd)
+        session.flush()
+        session.add(
+            ExchangeRate(
+                currency_id=usd.currency_id,
+                effective_date=date.today(),
+                commercial_rate=50.0,
+                customs_rate=50.0,
+                is_active=True,
+            )
+        )
+        session.commit()
         yield session
     finally:
         session.close()
@@ -264,6 +288,15 @@ def test_api_save_revised_estimate_endpoint(client, sample_file):
 
 def test_api_approved_booking_freight_endpoint(client, db_session, sample_file):
     """Test GET /api/v1/customs-clearance/approved-booking-freight/{import_file_id} HTTP endpoint."""
+    # Pre-create clearance record with exchange rate
+    record = CustomsClearanceRecord(
+        clearance_code="CC-2026-API-BK",
+        import_file_id=sample_file.import_file_id,
+        revised_exchange_rate=50.0,
+        is_active=True,
+    )
+    db_session.add(record)
+
     booking = ShipmentBooking(
         booking_code="BK-2026-API-01",
         import_file_id=sample_file.import_file_id,
@@ -289,3 +322,25 @@ def test_api_approved_booking_freight_endpoint(client, db_session, sample_file):
     data_alias = response_alias.json()
     assert data_alias["has_booking"] is True
     assert data_alias["booking_code"] == "BK-2026-API-01"
+
+
+def test_save_revised_estimate_non_existent_file_raises_404(db_session):
+    """Negative test: submitting revised estimate for non-existent import file must raise 404."""
+    from fastapi import HTTPException
+    payload = RevisedEstimateSubmit(
+        import_file_id=999999,
+        revised_total_duties_egp=50000.0,
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        save_revised_estimate_service(db_session, payload, user="Auditor")
+    assert exc_info.value.status_code == 404
+
+
+def test_api_save_revised_estimate_non_existent_file_returns_404(client):
+    """Negative test: POST /revised-estimate with non-existent import_file_id returns 404."""
+    payload = {
+        "import_file_id": 999999,
+        "revised_total_duties_egp": 50000.0,
+    }
+    response = client.post("/api/v1/customs-clearance/revised-estimate", json=payload)
+    assert response.status_code == 404

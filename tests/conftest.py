@@ -118,6 +118,60 @@ def seed_standard_incoterms(setup_test_database):
         session.close()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def seed_standard_currencies(setup_test_database):
+    """Shared fixture: seeds standard currencies (USD, EGP) and default rate into the session test database."""
+    from datetime import date
+    from modules.currencies.model import Currency, ExchangeRate
+
+    session = SessionLocal()
+    try:
+        usd = session.query(Currency).filter_by(currency_code="USD").first()
+        if not usd:
+            usd = Currency(
+                currency_code="USD",
+                currency_name="US Dollar",
+                currency_symbol="$",
+                is_base_currency=False,
+                decimal_places=2,
+                is_active=True,
+            )
+            session.add(usd)
+            session.flush()
+
+        egp = session.query(Currency).filter_by(currency_code="EGP").first()
+        if not egp:
+            egp = Currency(
+                currency_code="EGP",
+                currency_name="Egyptian Pound",
+                currency_symbol="EGP",
+                is_base_currency=True,
+                decimal_places=2,
+                is_active=True,
+            )
+            session.add(egp)
+            session.flush()
+
+        if not session.query(ExchangeRate).filter_by(currency_id=usd.currency_id).first():
+            session.add(
+                ExchangeRate(
+                    currency_id=usd.currency_id,
+                    effective_date=date.today(),
+                    commercial_rate=50.0,
+                    customs_rate=50.0,
+                    is_active=True,
+                )
+            )
+
+        session.commit()
+        yield
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
 # ─── Dev-bypass test seam ─────────────────────────────────────────────────────
 # Most TestClient tests override get_db with an empty (or table-less) database and call routes without a
 # token, relying on ALLOW_DEV_AUTH_BYPASS=true. Now that routers require auth, the bypass would find no user

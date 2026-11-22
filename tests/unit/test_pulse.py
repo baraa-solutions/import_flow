@@ -61,7 +61,7 @@ def test_pulse_service_aggregates_all_three_alerts_and_pending_closure(db_sessio
 
     usd = db_session.query(Currency).filter(Currency.currency_code == "USD").first()
     if not usd:
-        usd = Currency(currency_code="USD", currency_name="US Dollar", is_active=True)
+        usd = Currency(currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True)
         db_session.add(usd)
         db_session.flush()
     db_session.add(
