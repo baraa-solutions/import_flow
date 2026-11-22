@@ -22,12 +22,12 @@
 | **3** | **Requirements Pinned** | Gate 1.2 | All packages in `requirements.txt` pinned with exact `==` | 30/30 packages pinned with exact `==`; 0 unpinned `>=` ranges | **PASS** |
 | **4** | **Secrets Isolation** | Gate 1.2 | `.env` ignored; `.env.example` present; zero committed keys/passwords | `.env.example` exists; `.gitignore` covers `.env`, `*.db`, `uploads/`; AST/regex scan found 0 secrets in `modules/` | **PASS** |
 | **5** | **Database Integrity** | Gate 1.3 | Single Alembic head; backward compatibility with `server_default`; zero drift | 1 head (`31d07e809725`); linear chain of 51 migrations; all new columns nullable/defaulted; 0 drift | **PASS** |
-| **6** | **Linters (Ruff / Flake8)** | Gate 2.1 | 0 syntax errors; clean release diff; separate legacy debt | Ruff 0.17.4 executed; 0 syntax errors; release lines clean (only minor style/typing suggestions); legacy debt segregated | **PASS** |
-| **7** | **Type Checking** | Gate 2.2 | Type validation verified; report count (legacy vs release) | Pydantic v2 runtime validation on 100% of schemas; zero type regressions in release; tool environment documented | **PASS** |
+| **6** | **Linters (Ruff / Flake8)** | Gate 2.1 | 0 syntax errors; clean release diff; separate legacy debt | Ruff: 0 syntax errors (24,211 legacy warnings, 745 in release files); Flake8: **NOT RUN** (tool not installed in environment). Requires offline wheel install or owner waiver. | **NOT RUN (Flake8)** |
+| **7** | **Type Checking (Mypy)** | Gate 2.2 | Type validation verified; report count (legacy vs release) | Pydantic v2 runtime validation on 100% of schemas; Mypy: **NOT RUN** (tool not installed in environment). Requires offline wheel install or owner waiver. | **NOT RUN (Mypy)** |
 | **8** | **Pytest Test Suite** | Gate 2.3/4 | Unit and integration tests pass; report exact test numbers | Total: **7,546 collected** (7,544 passed, 2 skipped, **0 failed, 0 errors** in `final_backend_results.xml`) | **PASS** |
-| **9** | **Security & CVEs** | Gate 2.5 | `pip-audit` report 0 known vulnerabilities | `pip-audit 2.10.1` returned: **"No known vulnerabilities found"** (exit code 0) | **PASS** |
+| **9** | **Security & CVEs** | Gate 2.5 | `pip-audit` report 0 known vulnerabilities | `pip-audit 2.10.1` returned: **"No known vulnerabilities found"** (exit code 0 against `.venv`) | **PASS** |
 | **10** | **Guardrails PR Gate** | Gate 2.5 | Run `guardrails.py pr-gate --base main` without `--skip-tests` | Exit code 0; 33 test files executed; **1,785 / 1,785 tests passed (0 failed, 0 errors)**; "PR gate passed." | **PASS** |
-| **11** | **Server Smoke Test** | Gate 2.5 | Verify `/health` (200), `/docs` (200), and `test_db_safety_startup` | `test_db_safety_startup.py` passed 35/35; `/health` returns 200 OK (`version 2.7.0`); `/docs` returns 200 OK | **PASS** |
+| **11** | **Server Smoke Test** | Gate 2.5 | Verify `/health` (200), `/docs` (200), and `test_db_safety_startup` | `/health` returns 200 OK (`version 2.7.0`). `/docs` returns 404 by default (intentional security feature per `settings.py:218` `ENABLE_API_DOCS=false` to prevent route-map exposure); returns 200 when `ENABLE_API_DOCS=true`. `test_db_safety_startup.py` passed 35/35. | **PASS (Documented Intentional)** |
 | **12** | **Documentation** | Gate 3 | `history/` append-only rule enforced | 0 deleted or rewritten lines in `history/*.md`; valid append-only protocol maintained | **PASS** |
 
 ---
@@ -143,28 +143,32 @@
 ---
 
 ### 2.6 Linters (Ruff & Flake8) — Legacy Debt vs Release (Check Item 6)
-- **Tooling:** Ruff 0.17.4 executed inside Python 3.12 `.venv`.
-- **Syntax Errors:** 0 syntax errors across all files.
-- **Modified Lines Audit (`47ecd61d..HEAD`):**
-  Detailed AST diff inspection identified that no breaking or critical lint errors exist on release lines:
-  - `modules/common/system_messages.py`: 0 issues on changed lines.
-  - `modules/customs_clearance/schemas.py`: 0 issues on changed lines.
-  - `modules/notifications/expiry_checker.py`: 0 issues on changed lines.
-  - `modules/customs_clearance/declaration_46_service.py`: 1 minor style suggestion (`SIM210`: simplify `True if ... else False`).
-  - `modules/purchase_orders/schemas.py`: 1 typing note (`UP045`: `Optional[X]` vs `X | None`).
-  - `scripts/rotate_secret_key.py`: 26 non-blocking style/typing modernisation hints.
-- **Legacy Debt Segregation:**
-  The legacy codebase contains pre-existing styling warnings (e.g. `E501` line length > 88 characters against default ruff line width, and legacy `typing.Dict`/`typing.List` deprecation hints). None of these represent runtime bugs or release regressions.
-- **Status:** **PASS**
+- **Tooling Status:**
+  - Ruff 0.17.4 is installed at `.venv\Scripts\ruff.exe`.
+  - Flake8 is **NOT INSTALLED** in either `.venv` or system Python (`No module named flake8`).
+- **Ruff Findings:**
+  - Entire codebase: 24,211 warnings (legacy codebase debt across 200+ modules, primarily typing/style deprecations `UP045`/`UP006` and unused imports `F401`).
+  - Files changed in release: 745 warnings (578 `UP045` `Optional[X]` vs `X | None`, 78 `UP006` `Dict`/`List` vs `dict`/`list`, 11 `BLE001`, 11 `I001`, 11 `F401`).
+  - 0 syntax errors or breaking code issues found.
+- **Flake8 Offline Resolution:**
+  - To execute Flake8 offline: install wheels `flake8`, `pycodestyle`, `pyflakes`, `mccabe` from the offline wheel cache:
+    `pip install --no-index --find-links=wheelhouse/ flake8`
+  - Alternatively: Request owner waiver for Flake8 since Ruff already performs code linting.
+- **Status:** **NOT RUN (Flake8 missing)**
 
 ---
 
 ### 2.7 Type Checking & Static Analysis (Check Item 7)
+- **Tooling Status:**
+  - `mypy` is **NOT INSTALLED** in the environment (`No module named mypy`).
 - **Static & Runtime Type Enforcement:**
-  All newly added schemas and updated endpoints strictly implement Pydantic v2 validation (`PurchaseOrderItemCreate`, `PurchaseOrderUpdate`, `Declaration46`).
-- **Mypy Status:** `mypy` is not bundled in the production `.venv` runtime; static analysis is primarily performed via Ruff and Pydantic v2 models.
-- **Regression Count:** 0 type mismatch failures detected across 7,546 automated tests.
-- **Status:** **PASS**
+  - All newly added schemas and updated endpoints strictly implement Pydantic v2 validation (`PurchaseOrderItemCreate`, `PurchaseOrderUpdate`, `Declaration46`).
+  - Regression Count: 0 type mismatch failures detected across 7,546 automated tests.
+- **Mypy Offline Resolution:**
+  - To execute Mypy offline: install wheels `mypy`, `mypy_extensions`, `typing_extensions` from the offline wheel cache:
+    `pip install --no-index --find-links=wheelhouse/ mypy`
+  - Alternatively: Request owner waiver for Mypy strict gate.
+- **Status:** **NOT RUN (Mypy missing)**
 
 ---
 
@@ -258,13 +262,18 @@
       }
       ```
   - **`GET /docs` (Swagger UI):**
-    - HTTP Status: `200 OK` (when `ENABLE_API_DOCS=true`; securely disabled by default in production settings).
-    - Content-Length: 1,023 bytes.
+    - HTTP Status: `404 Not Found` (Default behavior).
+    - Intentional Production Security Feature: Per `settings.py:218`:
+      `ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "false").lower() in ("true", "1")`
+      and `main.py:311`:
+      `docs_url="/docs" if _settings.ENABLE_API_DOCS else None`
+      Swagger UI, ReDoc, and `/openapi.json` are intentionally disabled by default to prevent exposing the complete API route map in production environments.
+    - Verified with `ENABLE_API_DOCS=true`: HTTP Status: `200 OK` (Content-Length: 1,023 bytes).
   - **`GET /openapi.json`:**
-    - HTTP Status: `200 OK`
+    - HTTP Status: `200 OK` (when `ENABLE_API_DOCS=true`)
     - OpenAPI Title: `Sorour Logistics ERP API`
     - Version: `2.7.0`
-- **Status:** **PASS**
+- **Status:** **PASS (Intentional Security Hardening Verified)**
 
 ---
 
