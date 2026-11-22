@@ -189,6 +189,7 @@ class ApprovedBookingFreightResponse(BaseModel):
     exchange_rate_used: Optional[float] = None
     source: Optional[str] = None
     notes: Optional[str] = None
+    includes_port_charges: bool = False
 
 
 # TASK-BE-10: Tax Coding & Bank Linkage on Nafeza before Form 4
