@@ -82,3 +82,11 @@
      - أي متطلب لا يتوفر له أي كود أو تكوين تنفيذي.
 - **كيف تتحقق منها:**  
   - مراجعة تقارير التدقيق: التأكد من عدم استخدام كلمة "متفعّل" على أي بند ما لم تتوفر فيه الشروط الأربعة أعلاه بالكامل.
+
+---
+
+### Database Drift & Migration Protocol Note
+- **استثناء جدول `refresh_tokens` المؤقت:**  
+  السطر `missing_table:refresh_tokens` المدرج في `scripts/schema_drift_ignore.txt` هو **استثناء مؤقت حصري لفترة التطوير والعزل (Stream A)** لمنع كسر فحص الـ drift أثناء الالتزام الصارم بقاعدة عدم تعديل أو ترحيل قاعدة البيانات الحية (`sorour_logistics.db`).  
+  **شرط الإزالة الإلزامي:** يُحذف هذا الاستثناء فوراً من `scripts/schema_drift_ignore.txt` بمجرد تطبيق ميجريشن `c1a2b3d4e5f6_create_refresh_tokens_table.py` على قاعدة البيانات في مرحلة الإصدار المعتمد (Release / Migration Execution).
+

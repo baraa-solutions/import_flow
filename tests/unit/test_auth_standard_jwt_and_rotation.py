@@ -292,6 +292,60 @@ class TestAuthStandardJwtAndRotation(unittest.TestCase):
             resolve_user(self.db, authorization=f"Bearer {new_access_token}")
         self.assertEqual(ctx2.exception.status_code, 401)
 
+    def test_13_user_deactivation_then_immediate_reactivation_clears_cache_without_waiting_30s(self):
+        """Verify invalidate_permission_cache clears auth_user:{id} on deactivation/reactivation, allowing immediate access."""
+        from utils.cache_manager import memory_cache
+        from modules.auth.security import hash_password
+
+        admin = User(
+            username="admin_reactivator",
+            email="admin_reactivator@importflow.com",
+            full_name="Admin Reactivator",
+            hashed_password=hash_password("AdminPass123!"),
+            role="ADMIN",
+            is_active=True,
+            token_version=1,
+        )
+        self.db.add(admin)
+        self.db.commit()
+        self.db.refresh(admin)
+
+        # 1. Active user with valid token resolves and populates auth_user cache
+        access_token, _, _ = self.auth_service.issue_tokens(self.test_user)
+        authed_user = resolve_user(self.db, authorization=f"Bearer {access_token}")
+        self.assertEqual(authed_user.user_id, self.test_user.user_id)
+
+        cache_key = f"auth_user:{self.test_user.user_id}"
+        cached = memory_cache.get(cache_key)
+        self.assertIsNotNone(cached)
+        self.assertTrue(cached.get("is_active"))
+
+        # 2. Deactivate user via toggle_user_status -> verify cache invalidated
+        self.auth_service.toggle_user_status(actor=admin, user_id=self.test_user.user_id)
+        self.db.refresh(self.test_user)
+        self.assertFalse(self.test_user.is_active)
+        self.assertIsNone(memory_cache.get(cache_key))
+
+        # 3. User attempts access while inactive -> 403 Forbidden, and negative cache (is_active: False) set
+        with self.assertRaises(HTTPException) as ctx:
+            resolve_user(self.db, authorization=f"Bearer {access_token}")
+        self.assertEqual(ctx.exception.status_code, 403)
+        neg_cached = memory_cache.get(cache_key)
+        self.assertIsNotNone(neg_cached)
+        self.assertFalse(neg_cached.get("is_active"))
+
+        # 4. Reactivate user immediately (0ms delay) -> verify invalidate_permission_cache wipes negative cache
+        self.auth_service.toggle_user_status(actor=admin, user_id=self.test_user.user_id)
+        self.db.refresh(self.test_user)
+        self.assertTrue(self.test_user.is_active)
+        self.assertIsNone(memory_cache.get(cache_key))
+
+        # 5. User issues new tokens and accesses immediately without waiting for 30s TTL
+        new_token, _, _ = self.auth_service.issue_tokens(self.test_user)
+        authed_user2 = resolve_user(self.db, authorization=f"Bearer {new_token}")
+        self.assertEqual(authed_user2.user_id, self.test_user.user_id)
+
+
 
 if __name__ == "__main__":
     unittest.main()
