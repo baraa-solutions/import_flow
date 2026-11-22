@@ -14,11 +14,17 @@ triggers:
 
 # 🏭 /انتاج — Production Gate Protocol
 
-> قبل أي Build أو PR أو Release اكتب:
+> **مصدر الحقيقة البرمجي الإلزامي (R-05):**  
+> البوابة المعتمدة برمجياً وقطعية الإيقاف هي `scripts/ci/pre_deploy_gate.py`.  
+> القوائم النصية استرشادية، وممنوع وسم أي بند بـ PASS ما لم يستوفِ شروط الكود البرمجي (R-06).  
+> ```cmd
+> # فحص مسار الخادم وقاعدة البيانات (قبل البناء)
+> python scripts/ci/pre_deploy_gate.py --target backend
+>
+> # فحص مسار العميل المكتبي والتثبيت (بعد خطوات البناء)
+> python scripts/ci/pre_deploy_gate.py --target client
 > ```
-> /انتاج
-> ```
-> **لا يُسمح بالمتابعة حتى تتجاوز كل البنود بالأخضر.**
+> **لا يُسمح بالدمج أو البناء حتى يعيد الاسكريبت exit code 0.**
 
 ---
 
@@ -304,7 +310,9 @@ taskkill /f /im uvicorn.exe
 
 ---
 
-## GATE 3 — Pre-Release Checklist ✅
+## GATE 3 — Pre-Release Checklist (استرشادي - الإنفاذ الفعلي عبر `pre_deploy_gate.py`) ✅
+
+> **تنبيه R-05 و R-06:** أي بند أدناه لا يُفحص ويُنفّذ عبر `scripts/ci/pre_deploy_gate.py` يعتبر بنداً يدوياً (يدوي - غير مفعّل برمجياً) ولا يُعتد به لاعتماد الإصدار.
 
 ```
 الكود

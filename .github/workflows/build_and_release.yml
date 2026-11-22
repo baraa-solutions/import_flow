@@ -49,6 +49,19 @@ jobs:
       - name: Security Dependency Audit (pip-audit)
         run: python scripts/ci/run_pip_audit.py
 
+      # Secret scan via certified industry tool (R-06)
+      - name: Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@7374b4869c9be412f11ecce3c4fe8e7054f15d16 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Unified Pre-Deploy Verification Gate (Backend Track - R-04, R-05, R-06)
+      - name: Pre-Deploy Verification Gate (Backend Track)
+        env:
+          GITLEAKS_ACTIVE: "1"
+        run: |
+          python scripts/ci/pre_deploy_gate.py --target backend --json dist/gate-backend-report.json
+
       - name: Set up Flutter
         # Installed with git, not subosito/flutter-action: that action calls actions/cache@v5 by tag,
         # which the org allow-list (full-SHA pinning) rejects even with cache disabled.
@@ -107,6 +120,14 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\importflow_setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Pre-Deploy Verification Gate (Client Track - R-04, R-05, R-06)
+      # Executed after packaging and installer build to inspect actual release artifacts.
+      - name: Pre-Deploy Verification Gate (Client Track)
+        env:
+          GITLEAKS_ACTIVE: "1"
+        run: |
+          python scripts/ci/pre_deploy_gate.py --target client --json dist/gate-client-report.json
+
       - name: Read Current Version
         id: get_version
         shell: pwsh
@@ -162,6 +183,13 @@ jobs:
           path: |
             dist/releases/Sorour_Logistics_Setup_v${{ env.APP_VERSION }}.exe
             dist/update/manifest.unsigned.json
+
+      - name: Upload Gate Verification Reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pre-deploy-gate-reports
+          path: dist/gate-*-report.json
 
   # The only job with write access: creates the GitHub Release from the build artifact. It checks out nothing
   # and runs no project code. Tag runs only: a manual dispatch from a branch creates no GitHub Release.

@@ -100,6 +100,18 @@ jobs:
       - name: Security Dependency Audit (pip-audit)
         run: python scripts/ci/run_pip_audit.py
 
+      # Secret scan via certified industry tool (R-06)
+      - name: Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@7374b4869c9be412f11ecce3c4fe8e7054f15d16 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # Pre-Deploy Verification Gate (Backend Track - R-04, R-05, R-06, without --strict on PRs)
+      - name: Pre-Deploy Verification Gate (Backend Track)
+        env:
+          GITLEAKS_ACTIVE: "1"
+        run: python scripts/ci/pre_deploy_gate.py --target backend --json dist/gate-backend-pr.json
+
       # Boot check, single Alembic head, append-only history, guard tests + tests of the touched modules.
       - name: Guardrails PR gate
         run: python scripts/ci/guardrails.py pr-gate --base origin/${{ github.base_ref || 'main' }}
