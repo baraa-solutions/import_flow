@@ -78,6 +78,7 @@ GUARD_TESTS = (
     "tests/unit/test_migration_system_message_codes.py",
     "tests/unit/test_check_schema_drift.py",
     "tests/unit/test_guardrails.py",
+    "tests/unit/test_pre_deploy_gate.py",
 )
 
 SECRET_PATTERNS = (
