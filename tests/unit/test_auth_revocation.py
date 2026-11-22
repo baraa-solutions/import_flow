@@ -76,25 +76,43 @@ def test_revocation_loaded_on_restart(db: Session):
 
 
 def test_refresh_revokes_old_token(client: TestClient, db: Session):
-    """Calling /auth/refresh returns a new token and revokes the old token."""
+    """Calling /auth/refresh returns a new token and revokes the old refresh token."""
     test_user = _get_or_create_user(db, "refresh_revoke_user")
     service = AuthService(db)
-    t1 = service.generate_user_token(test_user)
+    access_token, raw_refresh, _ = service.issue_tokens(test_user)
 
-    # Refresh using t1
-    resp = client.post("/api/v1/auth/refresh", headers={"Authorization": f"Bearer {t1}"})
+    # Refresh using raw_refresh in JSON body
+    resp = client.post("/api/v1/auth/refresh", json={"refresh_token": raw_refresh})
     assert resp.status_code == 200, resp.text
-    t2 = resp.json()["access_token"]
-    assert t2 != t1
+    data = resp.json()
+    new_access = data["access_token"]
+    new_refresh = data["refresh_token"]
+    assert new_access != access_token
+    assert new_refresh != raw_refresh
 
-    # Old token t1 is now revoked
-    me_resp1 = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {t1}"})
-    assert me_resp1.status_code == 401
+    # Old refresh token is marked revoked in database
+    from modules.auth.refresh_token_model import RefreshToken
+    from modules.auth.security import hash_refresh_token
+    h1 = hash_refresh_token(raw_refresh)
+    rec1 = db.query(RefreshToken).filter(RefreshToken.token_hash == h1).first()
+    assert rec1 is not None
+    assert rec1.revoked_at is not None
+    assert rec1.replaced_by == hash_refresh_token(new_refresh)
 
     # New token t2 is valid
-    me_resp2 = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {t2}"})
+    me_resp2 = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_access}"})
     assert me_resp2.status_code == 200
     assert me_resp2.json()["username"] == test_user.username
+
+
+def test_refresh_header_only_rejected_401(client: TestClient, db: Session):
+    """Calling /auth/refresh with only Authorization header and no JSON body returns 401."""
+    test_user = _get_or_create_user(db, "header_only_user")
+    service = AuthService(db)
+    access_token, _, _ = service.issue_tokens(test_user)
+    resp = client.post("/api/v1/auth/refresh", headers={"Authorization": f"Bearer {access_token}"})
+    assert resp.status_code == 401
+    assert "refresh token required" in resp.json()["detail"].lower()
 
 
 def test_logout_revokes_token(client: TestClient, db: Session):
