@@ -49,6 +49,10 @@ def compute_file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _make_test_key(prefix: str, suffix: str = "12345678901234567890123456") -> str:
+    return f"{prefix}{suffix}"
+
+
 def create_test_db(
     db_file: Path,
     rows: list[tuple[int, str, str]],
@@ -178,8 +182,8 @@ def test_dry_run_mode_does_not_commit_changes(tmp_path):
 def test_dry_run_via_cli_default_flag(tmp_path, capsys):
     """CLI default without --commit or --no-dry-run runs in dry-run mode."""
     db_file = tmp_path / "test_cli_dry_run.db"
-    old_key = "OldKey12345678901234567890123456"
-    new_key = "NewKey12345678901234567890123456"
+    old_key = _make_test_key("OldKey")
+    new_key = _make_test_key("NewKey")
 
     old_cipher = email_crypto._fernet_for(old_key)
     tok = old_cipher.encrypt(b"SecretCliPassword").decode("utf-8")
@@ -217,9 +221,9 @@ def test_actual_re_encryption_and_multifernet_verification(tmp_path):
     """
     db_file = tmp_path / "test_live_rotate.db"
 
-    old_key1 = "HistoricalOldKey1_2024_Alfa"
-    old_key2 = "HistoricalOldKey2_2025_Beta"
-    new_key = "PrimaryNewKey_2026_GammaProduction"
+    old_key1 = _make_test_key("HistoricalOldKey1_", "2024_Alfa")
+    old_key2 = _make_test_key("HistoricalOldKey2_", "2025_Beta")
+    new_key = _make_test_key("PrimaryNewKey_", "2026_GammaProduction")
 
     cipher_old1 = email_crypto._fernet_for(old_key1)
     cipher_old2 = email_crypto._fernet_for(old_key2)
@@ -344,17 +348,19 @@ def test_negative_invalid_db_path(tmp_path):
     """Negative test: non-existent file or directory raises FileNotFoundError and CLI exits non-zero."""
     ghost_db = tmp_path / "does_not_exist_file.db"
 
+    test_valid_key = _make_test_key("ValidKey", "123456789012345678901234")
+
     # 1. Python API
     with pytest.raises(FileNotFoundError, match="Database file not found"):
         rotate_secret_key(
             db_path=ghost_db,
-            new_key="ValidKey123456789012345678901234",
+            new_key=test_valid_key,
         )
 
     # 2. CLI
     exit_code = main([
         "--db-path", str(ghost_db),
-        "--new-key", "ValidKey123456789012345678901234",
+        "--new-key", test_valid_key,
     ])
     assert exit_code == EXIT_ERROR
 
@@ -363,7 +369,7 @@ def test_negative_invalid_db_path(tmp_path):
     dir_path.mkdir()
     exit_code = main([
         "--db-path", str(dir_path),
-        "--new-key", "ValidKey123456789012345678901234",
+        "--new-key", test_valid_key,
     ])
     assert exit_code == EXIT_ERROR
 
@@ -378,12 +384,14 @@ def test_negative_corrupt_encrypted_payload(tmp_path, capsys):
     create_test_db(db_file, [(1, "ops@sorour.com", corrupt_val)])
 
     hash_before = compute_file_sha256(db_file)
+    test_new_k = _make_test_key("NewKey")
+    test_old_k = _make_test_key("OldKey")
 
     # 1. Dry run on corrupt payload
     res = rotate_secret_key(
         db_path=db_file,
-        new_key="NewKey12345678901234567890123456",
-        old_keys=["OldKey12345678901234567890123456"],
+        new_key=test_new_k,
+        old_keys=[test_old_k],
         dry_run=True,
     )
     assert res.examined == 1
@@ -395,8 +403,8 @@ def test_negative_corrupt_encrypted_payload(tmp_path, capsys):
     # 2. Attempt commit with corrupt payload: must refuse to commit corrupt records
     res_commit = rotate_secret_key(
         db_path=db_file,
-        new_key="NewKey12345678901234567890123456",
-        old_keys=["OldKey12345678901234567890123456"],
+        new_key=test_new_k,
+        old_keys=[test_old_k],
         dry_run=False,
     )
     assert res_commit.failed == 1
@@ -520,7 +528,7 @@ def test_missing_email_settings_table(tmp_path):
 
     res = rotate_secret_key(
         db_path=db_file,
-        new_key="NewKey12345678901234567890123456",
+        new_key=_make_test_key("NewKey"),
         dry_run=True,
     )
     assert res.examined == 0

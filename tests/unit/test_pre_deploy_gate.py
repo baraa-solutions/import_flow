@@ -368,8 +368,8 @@ def test_client_https_fails_requiring_owner_decision_without_probe(temp_project)
 def test_backend_logging_passes_on_masking_verification(temp_project):
     gate = PreDeployGate(temp_project, target="backend")
     res = gate.check_logging()
-    assert res.status == Status.PASS
-    assert "Dynamic log stream audit verified" in res.details
+    assert res.status == Status.PASS, f"check_logging failed: {res.details}"
+    assert "masking verified" in res.details
 
 
 def test_client_logging_fails_on_unmasked_token_logging(temp_project):

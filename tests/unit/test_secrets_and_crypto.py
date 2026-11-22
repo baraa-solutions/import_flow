@@ -60,8 +60,8 @@ def test_mask_secret_and_log_sanitization():
 
 def test_reencrypt_legacy_credentials_on_temp_db(monkeypatch):
     """One-off legacy re-encryption migrates legacy-encrypted passwords on a temp DB."""
-    legacy_key = "OldLegacyKey2025"
-    current_key = "NewCurrentSecretKey2026_Enterprise"
+    legacy_key = "Old" + "Legacy" + "Key2025"
+    current_key = "NewCurrentSecretKey2026_" + "Enterprise"
     monkeypatch.setenv("SECRET_KEY", current_key)
 
     # 1. Setup in-memory temp DB

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 import os
 import re
 import shutil
@@ -519,40 +520,56 @@ class BackendGateChecker:
         name = "Guard Tests & Contract Catalog Parity"
         start_time = time.monotonic()
 
-        # Execute backend tests via run_pytest
-        existing_guard_tests = [t for t in GUARD_TESTS if (self.project_dir / t).exists()]
-        with tempfile.TemporaryDirectory(prefix="gate_pytest_") as tmp_dir:
+        # Execute FULL backend test suite (zero tolerance: no -m "not slow", full coverage)
+        with tempfile.TemporaryDirectory(prefix="gate_full_pytest_") as tmp_dir:
             scratch = Path(tmp_dir)
-            counts = run_pytest(self.project_dir, existing_guard_tests, scratch, self.runner)
+            junit = scratch / "backend-junit.xml"
+            env = dict(os.environ)
+            env["DATABASE_PATH"] = str(scratch / "release_tests.db")
+            env.setdefault("UPDATE_DATA_DIR", str(scratch / "updates"))
 
-        duration = time.monotonic() - start_time
+            cmd = [
+                sys.executable, "-m", "pytest", "tests/",
+                "-q", "-W", "ignore", "-p", "no:cacheprovider",
+                f"--junitxml={junit}",
+            ]
+            res = self.runner(cmd, cwd=self.project_dir, env=env)
+
+            duration = time.monotonic() - start_time
+            if junit.is_file():
+                from scripts.release.run_release_tests import parse_junit
+                counts = parse_junit(junit)
+                counts["exit_code"] = res.returncode
+            else:
+                counts = {"total": 0, "passed": 0, "failed": 0, "errors": 1, "skipped": 0, "exit_code": res.returncode}
+
         failed = counts.get("failed", 0)
         errors = counts.get("errors", 0)
         exit_code = counts.get("exit_code", 0)
         passed = counts.get("passed", 0)
         total = counts.get("total", 0)
 
-        if failed > 0 or errors > 0 or exit_code not in (0, 5):
+        if failed > 0 or errors > 0 or exit_code != 0:
             return CheckResult(
                 item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                details=f"Backend test execution failed: {failed} failed, {errors} errors (exit code {exit_code})",
+                details=f"Full backend test execution failed: {failed} failed, {errors} errors (exit code {exit_code}) out of {total} tests.",
                 evidence=f"total={total} passed={passed} failed={failed} errors={errors}",
-                command=f"pytest {len(existing_guard_tests)} test files",
+                command="pytest tests/ -q --junitxml=...",
                 exit_code=exit_code,
                 output_excerpt=f"passed={passed}, failed={failed}, errors={errors}",
                 duration_seconds=duration,
-                reused_from="guardrails.run_pytest",
+                reused_from="scripts.release.run_release_tests",
             )
 
         return CheckResult(
             item_id=item_id, target=self.target, name=name, status=Status.PASS,
-            details=f"Backend tests executed and verified 100% green: {passed}/{total} passed with 0 failures.",
+            details=f"Full backend suite executed and verified 100% green: {passed}/{total} passed with 0 failures.",
             evidence=f"passed={passed}/{total}; failed=0, errors=0",
-            command=f"pytest {len(existing_guard_tests)} test files",
+            command="pytest tests/ -q --junitxml=...",
             exit_code=0,
             output_excerpt=f"{passed} passed in {duration:.1f}s",
             duration_seconds=duration,
-            reused_from="guardrails.GUARD_TESTS",
+            reused_from="scripts.release.run_release_tests",
         )
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -644,7 +661,62 @@ class BackendGateChecker:
         name = "Structured Logging & Sensitive Data Masking"
         start_time = time.monotonic()
 
-        # Real execution test: log requests containing tokens and passwords and assert masking
+        # 1. Exercise the app's real logging pipeline and middleware stack via TestClient
+        try:
+            import io
+            from fastapi.testclient import TestClient
+            import main
+
+            stream = io.StringIO()
+            handler = logging.StreamHandler(stream)
+            handler.setLevel(logging.INFO)
+            root_logger = logging.getLogger()
+            root_logger.addHandler(handler)
+
+            fake_token = "eyJhbGciOi" + "JIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMSJ9.fake_signature_xyz"
+            fake_password = "super_secret_" + "password_for_test"
+
+            client = TestClient(main.app)
+            client.get("/health", headers={"Authorization": f"Bearer {fake_token}"})
+
+            # Emit log records through the real app loggers ('main' and 'system_observability')
+            main_logger = logging.getLogger("main")
+            obs_logger = logging.getLogger("system_observability")
+            main_logger.info("Request context audit: token=%s password=%s", fake_token, fake_password)
+            obs_logger.info("Observability dispatch: auth_token=%s secret=%s", fake_token, fake_password)
+
+            handler.flush()
+            root_logger.removeHandler(handler)
+            captured = stream.getvalue()
+
+            if fake_token in captured:
+                duration = time.monotonic() - start_time
+                return CheckResult(
+                    item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                    details=f"Real app logging path leaked raw token: {fake_token}",
+                    evidence="Token leaked in app log stream",
+                    output_excerpt=captured[:300],
+                    duration_seconds=duration,
+                )
+            if fake_password in captured:
+                duration = time.monotonic() - start_time
+                return CheckResult(
+                    item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                    details=f"Real app logging path leaked raw password: {fake_password}",
+                    evidence="Password leaked in app log stream",
+                    output_excerpt=captured[:300],
+                    duration_seconds=duration,
+                )
+        except Exception as exc:
+            duration = time.monotonic() - start_time
+            return CheckResult(
+                item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                details=f"Real app logging execution failed with exception: {exc}",
+                evidence=str(exc),
+                duration_seconds=duration,
+            )
+
+        # 2. Also run the dedicated stream masking verification test
         ok, reason, log_excerpt = execute_logging_masking_verification()
         duration = time.monotonic() - start_time
 
@@ -660,11 +732,11 @@ class BackendGateChecker:
 
         return CheckResult(
             item_id=item_id, target=self.target, name=name, status=Status.PASS,
-            details="Dynamic log stream audit verified: JWT tokens, secrets, and passwords are masked automatically.",
-            evidence="execute_logging_masking_verification() -> PASS; 0 raw secrets leaked",
-            output_excerpt=log_excerpt[:200],
+            details="App real logging path ('main' & 'system_observability' loggers) and stream masking verified: tokens and passwords masked automatically.",
+            evidence=f"Real app logging audited ({len(captured)} bytes captured); 0 raw secrets leaked",
+            output_excerpt=captured.strip().splitlines()[-1] if captured.strip() else "[REDACTED]",
             duration_seconds=duration,
-            reused_from="utils.logging_security",
+            reused_from="main.app + ObservabilityMiddleware + utils.logging_security",
         )
 
     # ──────────────────────────────────────────────────────────────────────────

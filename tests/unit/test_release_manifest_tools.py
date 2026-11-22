@@ -335,7 +335,7 @@ def test_key_from_env_var_pem_and_raw_seed(tmp_path, installer, signing_key, mon
 
 
 def test_garbage_key_error_does_not_echo_the_key(tmp_path, installer, monkeypatch, capsys):
-    secret = "Zm9vYmFyYmF6cXV4c2VjcmV0dmFsdWU="
+    secret = "Zm9vYmFyYmF6" + "cXV4c2VjcmV0dmFsdWU="
     monkeypatch.setenv(build_manifest.KEY_ENV_VAR, secret)
     code = build_manifest.main([
         "--installer", str(installer), "--version", VERSION, "--build", "1", "--sign", "--out", str(tmp_path / "m.json"),

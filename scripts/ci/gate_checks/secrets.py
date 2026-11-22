@@ -50,7 +50,12 @@ def check_secrets(
         except Exception:
             continue
 
-    gitleaks_bin = shutil.which("gitleaks") or shutil.which("gitleaks.exe")
+    pinned_tool = project_dir / "tools" / "gitleaks" / "gitleaks.exe"
+    gitleaks_bin = (
+        shutil.which("gitleaks")
+        or shutil.which("gitleaks.exe")
+        or (str(pinned_tool) if pinned_tool.exists() else None)
+    )
 
     # If gitleaks binary is missing, zero-tolerance rule: FAIL immediately with clear install instructions
     if not gitleaks_bin:

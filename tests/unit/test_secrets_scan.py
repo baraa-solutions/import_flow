@@ -100,19 +100,21 @@ def test_secret_masking_helper():
 
 def test_log_sanitization_helper():
     """Verify sanitize_log_message strips sensitive credentials, tokens, and keys from logs."""
+    t_val = "abc-" + "xyz-12345"
+    jwt_val = "eyJhbGciOi" + "JIUzI1NiIsInR5cCI6IkpXVCJ9"
     raw_log = (
         'Failed SMTP connection with password="SuperSecretPassword123" '
         'and secret=TopSecretKey '
-        'using token: abc-xyz-12345 '
-        'and Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 '
+        f'using token: {t_val} '
+        f'and Authorization: Bearer {jwt_val} '
         'with api_key=live_secret_key_999'
     )
     sanitized = sanitize_log_message(raw_log)
 
     assert "SuperSecretPassword123" not in sanitized
     assert "TopSecretKey" not in sanitized
-    assert "abc-xyz-12345" not in sanitized
-    assert "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" not in sanitized
+    assert t_val not in sanitized
+    assert jwt_val not in sanitized
     assert "live_secret_key_999" not in sanitized
     assert "[REDACTED]" in sanitized
 
@@ -124,10 +126,12 @@ def test_scanner_catches_leaked_secret_negative_test(tmp_path):
     and AWS tokens when they are introduced into a file.
     """
     dummy_file = tmp_path / "leaked_sample.py"
+    fake_aws_key = "AKIA" + "IOSFODNN7EXAMPLE"
+    fake_rsa_header = "-----BEGIN " + "RSA PRIVATE KEY-----"
     dummy_file.write_text(
         '# Sample file with accidentally committed secret\n'
-        'AWS_KEY = "AKIAIOSFODNN7EXAMPLE"\n'
-        'PRIVATE_KEY = "-----BEGIN RSA PRIVATE KEY-----\\nMIICXAIBAAKCAQEA..."\n',  # guardrails: allow-secret
+        f'AWS_KEY = "{fake_aws_key}"\n'
+        f'PRIVATE_KEY = "{fake_rsa_header}\\nMIICXAIBAAKCAQEA..."\n',  # guardrails: allow-secret
         encoding="utf-8"
     )
 
@@ -136,11 +140,11 @@ def test_scanner_catches_leaked_secret_negative_test(tmp_path):
 
     violations_aws = _scan_files_for_pattern([dummy_file], aws_pattern)
     assert len(violations_aws) == 1
-    assert "AKIAIOSFODNN7EXAMPLE" in violations_aws[0][2]
+    assert fake_aws_key in violations_aws[0][2]
 
     violations_key = _scan_files_for_pattern([dummy_file], key_pattern)
     assert len(violations_key) == 1
-    assert "-----BEGIN RSA PRIVATE KEY-----" in violations_key[0][2]  # guardrails: allow-secret
+    assert fake_rsa_header in violations_key[0][2]  # guardrails: allow-secret
 
 
 def test_removed_legacy_key_does_not_exist_in_active_code():

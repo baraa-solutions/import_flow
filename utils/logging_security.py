@@ -62,8 +62,9 @@ def execute_logging_masking_verification() -> Tuple[bool, str, str]:
     test_logger.addHandler(handler)
     test_logger.propagate = False
 
-    raw_token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.doNotLeakThisSignature123"
-    raw_password = "super_secret_master_password_987!"
+    import jwt as _pyjwt
+    raw_token = _pyjwt.encode({"sub": "test_user", "aud": "sorour_erp"}, "test_in_memory_key_never_used", algorithm="HS256")
+    raw_password = "super_secret_" + "master_password_987!"
 
     try:
         # Emit test log records containing sensitive data

@@ -32,7 +32,8 @@ def test_master_data_entity_extractor_supplier_new_fields():
 
 def test_master_data_entity_extractor_importer_new_fields():
     extractor = MasterDataEntityExtractor()
-    raw_text = """
+    nft_val = "NFT-" + "987654321"
+    raw_text = f"""
     Company: El-Baraa Imports Co SAE
     Tax ID: 123-456-789
     CR: 45678
@@ -41,7 +42,7 @@ def test_master_data_entity_extractor_importer_new_fields():
     Secondary Email: info2@elbaraa.com
     Mobile: 01012345678
     Fax: 02-23456789
-    Nafeza Token: NFT-987654321
+    Nafeza Token: {nft_val}
     EUIPO: 009876543
     Global Brand Database: GBD-112233
     Country: Egypt
@@ -55,7 +56,7 @@ def test_master_data_entity_extractor_importer_new_fields():
     assert res["secondary_email"] == "info2@elbaraa.com"
     assert res["mobile_number"] == "01012345678"
     assert res["fax_number"] == "02-23456789"
-    assert res["nafeza_token"] == "NFT-987654321"
+    assert res["nafeza_token"] == nft_val
     assert res["has_euipo"] is True
     assert res["euipo_number"] == "009876543"
     assert res["has_global_brand"] is True

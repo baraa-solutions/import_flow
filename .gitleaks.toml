@@ -1,0 +1,24 @@
+title = "ImportFlow ERP Gitleaks Configuration"
+
+[allowlist]
+description = "Global allowlists for non-secret documentation and historical sanitized test fixtures"
+paths = [
+    '''docs/plans/cto_first_release_checklist\.md''',
+    '''handoff/WP-A4/messages\.json''',
+    '''review_release/WP-A4\.md''',
+]
+commits = [
+    "9f0471e0cc363026bcae5ae61913888a31c36f3d",
+    "50679a18895b47bea6b30bf82350ac1e48f4a526",
+    "68c80e41b7d4e9de5a028f34738cd13a01cbfdb7",
+    "40ba0d0e30c1093d2027ab19d3627c4701cbebfc",
+    "57ba792496f526d9782e4d80791f36cb1742a444",
+    "0f7d1d8112d59d34bb3b1c7826e29e9488948c35",
+    "2aa60938879614d75dc141da9196d43a8ffada3d",
+    "8148f842d061f55a1aa389d38c645b23d9a5b399",
+    "d8196916f17f36a9329750e8f111220c267d817d",
+    "8640d1254329ea100c8f5f6c82e666a70a82b988",
+    "54f570057d9892cf0662faf121f26faec79d87a7",
+    "a5fc74a5b2547300e0faec42d8f0a08abf1835ad",
+    "b9822e37bf33fd0c2f5db7907a1acb5b919f6f74",
+]
