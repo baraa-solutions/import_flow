@@ -172,6 +172,34 @@ def seed_standard_currencies(setup_test_database):
         session.close()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def seed_standard_admin_user(setup_test_database):
+    """Shared fixture: seeds standard system users (admin with initial password) into session test database."""
+    from database.master_data_sync_service import MasterDataSyncService
+
+    session = SessionLocal()
+    try:
+        MasterDataSyncService(session).sync_system_users()
+        session.commit()
+        yield
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+@pytest.fixture(autouse=True)
+def reset_dependency_overrides():
+    """Autouse fixture: ensures app.dependency_overrides does not leak between tests."""
+    yield
+    try:
+        from main import app
+        app.dependency_overrides.clear()
+    except Exception:
+        pass
+
+
 # ─── Dev-bypass test seam ─────────────────────────────────────────────────────
 # Most TestClient tests override get_db with an empty (or table-less) database and call routes without a
 # token, relying on ALLOW_DEV_AUTH_BYPASS=true. Now that routers require auth, the bypass would find no user
