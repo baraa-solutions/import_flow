@@ -3,14 +3,18 @@ import hashlib
 import hmac
 import json
 import logging
-import secrets
-import time
 import re
+import secrets
+import threading
+import time
+from datetime import datetime, timezone
 from typing import Optional, Tuple
+
+import jwt
 
 logger = logging.getLogger(__name__)
 
-from settings import SECRET_KEY, JWT_ACCESS_TOKEN_EXPIRE_SECONDS, JWT_REFRESH_GRACE_PERIOD_SECONDS
+from settings import SECRET_KEY, JWT_ACCESS_TOKEN_EXPIRE_SECONDS
 
 
 def validate_password_strength(password: str) -> Tuple[bool, Optional[str]]:
@@ -83,30 +87,21 @@ def verify_password(plain_password: str, hashed_password: str, username: Optiona
 
 
 def create_access_token(data: dict, expires_in_seconds: Optional[int] = None) -> str:
+    """
+    R-02: RFC 7519 standard JWT access token signed with HMAC-SHA256 (HS256).
+    Base64URL header, payload, and signature.
+    """
     if expires_in_seconds is None:
         expires_in_seconds = JWT_ACCESS_TOKEN_EXPIRE_SECONDS
 
     to_encode = data.copy()
-    to_encode.update({"exp": int(time.time()) + expires_in_seconds})
-    if "jti" not in to_encode:
-        to_encode["jti"] = secrets.token_hex(8)
+    now = int(time.time())
+    to_encode.setdefault("iat", now)
+    to_encode["exp"] = now + expires_in_seconds
+    to_encode.setdefault("jti", secrets.token_hex(16))
+    to_encode.setdefault("type", "access")
 
-
-    header = json.dumps({"alg": "HS256", "typ": "JWT"}).encode('utf-8')
-    payload = json.dumps(to_encode).encode('utf-8')
-
-    b64_header = base64.urlsafe_b64encode(header).decode('utf-8').rstrip("=")
-    b64_payload = base64.urlsafe_b64encode(payload).decode('utf-8').rstrip("=")
-
-    signature_input = f"{b64_header}.{b64_payload}"
-    # S-006 fix: use proper HMAC-SHA256, not raw SHA256(data+key)
-    signature = hmac.new(
-        SECRET_KEY.encode('utf-8'),
-        signature_input.encode('utf-8'),
-        hashlib.sha256
-    ).hexdigest()
-
-    return f"{signature_input}.{signature}"
+    return jwt.encode(to_encode, SECRET_KEY, algorithm="HS256")
 
 
 def decode_access_token(
@@ -115,41 +110,32 @@ def decode_access_token(
     ignore_expiration: bool = False,
     max_grace_period_seconds: Optional[int] = None,
 ) -> Optional[dict]:
+    """
+    R-02: Cryptographically decodes and verifies RFC 7519 JWT access token.
+    Enforces strict HS256 algorithm validation and checks blacklist revocation.
+    """
     try:
-        parts = token.split(".")
-        if len(parts) != 3:
-            return None
-
-        b64_header, b64_payload, signature = parts
-        signature_input = f"{b64_header}.{b64_payload}"
-        # S-006 fix: verify with proper HMAC-SHA256
-        expected_signature = hmac.new(
-            SECRET_KEY.encode('utf-8'),
-            signature_input.encode('utf-8'),
-            hashlib.sha256
-        ).hexdigest()
-
-        if not hmac.compare_digest(signature, expected_signature):
-            return None
-
-        # Pad payload if needed
-        padded_payload = b64_payload + "=" * (-len(b64_payload) % 4)
-        payload_bytes = base64.urlsafe_b64decode(padded_payload)
-        payload = json.loads(payload_bytes.decode('utf-8'))
+        # Enforce exact HS256 algorithm to prevent "none" or algorithm substitution attacks
+        options = {
+            "verify_exp": not ignore_expiration,
+            "require": ["exp", "iat"],
+        }
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=["HS256"],
+            options=options,
+        )
 
         now = int(time.time())
         token_exp = payload.get("exp", 0)
 
-        if not ignore_expiration:
-            if token_exp < now:
-                return None  # Expired
-        else:
-            # Enforce max grace period even when ignoring expiration for silent refresh
-            grace = max_grace_period_seconds if max_grace_period_seconds is not None else JWT_REFRESH_GRACE_PERIOD_SECONDS
+        if ignore_expiration:
+            grace = max_grace_period_seconds if max_grace_period_seconds is not None else 0
             if token_exp + grace < now:
-                return None  # Expired beyond allowed refresh grace window
+                return None  # Expired beyond allowed grace window
 
-        # Check token revocation
+        # Check token revocation (blacklist)
         if check_revocation and token_revocation_manager.is_revoked(token):
             return None  # Token revoked via logout
 
@@ -158,14 +144,24 @@ def decode_access_token(
         return None
 
 
+def generate_refresh_token() -> str:
+    """
+    R-01: Generates a cryptographically secure, high-entropy URL-safe refresh token string.
+    """
+    return secrets.token_urlsafe(48)
+
+
+def hash_refresh_token(token: str) -> str:
+    """
+    R-01: Returns SHA-256 hash of a refresh token for safe database persistence.
+    """
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+
 # ─── Token Revocation & Server-Side Session Invalidation ─────────────────────
 
-import threading
-from datetime import datetime, timezone
-
-
 def hash_token(token: str) -> str:
-    """Returns SHA-256 hash of a JWT token string."""
+    """Returns SHA-256 hash of an access JWT token string for revocation blacklist."""
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 

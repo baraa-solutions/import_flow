@@ -22,3 +22,4 @@ missing_index:inspection_requests.ix_inspection_requests_supplier_id # Non-block
 missing_index:inspection_requests.ix_inspection_requests_po_id # Non-blocking lookup index scheduled for migration consolidation
 missing_index:inspection_requests.ix_inspection_requests_inspection_body_id # Non-blocking lookup index scheduled for migration consolidation
 missing_fk:inspection_certificate_review_sessions.inspection_request_id->inspection_requests # Virtual FK enforced in service layer
+missing_table:refresh_tokens # Pending migration c1a2b3d4e5f6; migration written but unapplied to ACTIVE DB per safety rules.

@@ -1,4 +1,6 @@
-from typing import Iterable, List, Optional, Dict, Any, Set
+from datetime import datetime, timezone, timedelta
+from typing import Iterable, List, Optional, Dict, Any, Set, Tuple
+import uuid
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 import settings
@@ -6,7 +8,15 @@ from utils.db_safety import is_frozen_build
 from modules.users.model import User, Role, Permission, RolePermission, UserPermission
 from modules.audit_logs.service import AuditLogService
 from .schemas import UserCreate, UserUpdate, UserPermissionsUpdatePayload
-from .security import hash_password, verify_password, create_access_token, validate_password_strength
+from .security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    validate_password_strength,
+    generate_refresh_token,
+    hash_refresh_token,
+)
+from .refresh_token_model import RefreshToken
 from .rate_limiter import login_limiter
 from .permissions import (
     get_user_permissions_breakdown,
@@ -253,6 +263,7 @@ class AuthService:
 
         if role_changed or password_changed:
             user.token_version = (user.token_version or 0) + 1
+            self.revoke_refresh_family(user_id=user.user_id)
 
         self.db.commit()
         self.db.refresh(user)
@@ -297,6 +308,7 @@ class AuthService:
         db_user.hashed_password = hash_password(new_password)
         db_user.must_change_password = False
         db_user.token_version = (db_user.token_version or 0) + 1
+        self.revoke_refresh_family(user_id=db_user.user_id)
         self.db.commit()
         self.db.refresh(db_user)
 
@@ -341,6 +353,8 @@ class AuthService:
         old_status = user.is_active
         user.is_active = not user.is_active
         user.token_version = (user.token_version or 0) + 1
+        if not user.is_active:
+            self.revoke_refresh_family(user_id=user.user_id)
         self.db.commit()
         self.db.refresh(user)
 
@@ -392,6 +406,180 @@ class AuthService:
             "tv": user.token_version or 0,
         }
         return create_access_token(payload)
+
+    def issue_tokens(
+        self,
+        user: User,
+        client_ip: Optional[str] = None,
+        family_id: Optional[str] = None,
+    ) -> Tuple[str, str, int]:
+        """
+        R-01/R-02: Issues a short-lived access token and a cryptographically secure refresh token.
+        Stores the SHA-256 hash in refresh_tokens table.
+        Returns: (access_token, raw_refresh_token, expires_in_seconds)
+        """
+        expires_in = settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS
+        access_token = create_access_token(
+            {
+                "sub": str(user.user_id),
+                "username": user.username,
+                "role": user.role,
+                "tv": user.token_version or 0,
+            },
+            expires_in_seconds=expires_in,
+        )
+
+        raw_refresh = generate_refresh_token()
+        t_hash = hash_refresh_token(raw_refresh)
+        family = family_id or str(uuid.uuid4())
+        refresh_expires = datetime.now(timezone.utc) + timedelta(seconds=settings.JWT_REFRESH_TOKEN_EXPIRE_SECONDS)
+
+        record = RefreshToken(
+            user_id=user.user_id,
+            token_hash=t_hash,
+            family_id=family,
+            expires_at=refresh_expires,
+            created_at=datetime.now(timezone.utc),
+            created_by_ip=client_ip,
+        )
+        self.db.add(record)
+        self.db.commit()
+
+        return access_token, raw_refresh, expires_in
+
+    def rotate_refresh_token(
+        self,
+        raw_refresh_token: str,
+        client_ip: Optional[str] = None,
+    ) -> Tuple[str, str, int, User]:
+        """
+        R-01: Rotates refresh token with reuse detection and short grace window.
+        1. If token not found -> 401.
+        2. If token already revoked:
+           - If revoked <= REFRESH_REUSE_GRACE_SECONDS ago: safe retry/concurrency window.
+             Revoke any orphan replacement in grace and issue fresh token in same family.
+           - If revoked > REFRESH_REUSE_GRACE_SECONDS ago: REUSE ATTACK DETECTED!
+             Revoke all tokens in family_id, increment user.token_version += 1 (killing all sessions),
+             log critical security event, and raise 401.
+        3. If unrevoked but expired -> 401.
+        4. Normal rotation: revoke presented token, link replaced_by, issue new child in family.
+        """
+        if not raw_refresh_token or not isinstance(raw_refresh_token, str):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
+
+        t_hash = hash_refresh_token(raw_refresh_token)
+        record = self.db.query(RefreshToken).filter(RefreshToken.token_hash == t_hash).first()
+        if not record:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
+
+        user = self.db.get(User, record.user_id)
+        if not user or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is inactive or not found.")
+
+        now_utc = datetime.now(timezone.utc)
+
+        # Check if already revoked
+        if record.revoked_at is not None:
+            rev_time = record.revoked_at if record.revoked_at.tzinfo else record.revoked_at.replace(tzinfo=timezone.utc)
+            revocation_age = (now_utc - rev_time).total_seconds()
+
+            if revocation_age <= settings.REFRESH_REUSE_GRACE_SECONDS:
+                # Safe concurrency grace window (e.g. 10s):
+                # Invalidate any pending replacement issued during grace and issue a fresh pair in same family.
+                if record.replaced_by:
+                    self.db.query(RefreshToken).filter(
+                        RefreshToken.token_hash == record.replaced_by,
+                        RefreshToken.revoked_at.is_(None),
+                    ).update({"revoked_at": now_utc})
+
+                access_token, new_refresh, expires_in = self.issue_tokens(
+                    user, client_ip=client_ip, family_id=record.family_id
+                )
+                record.replaced_by = hash_refresh_token(new_refresh)
+                self.db.commit()
+                return access_token, new_refresh, expires_in, user
+
+            # Genuine REUSE DETECTED!
+            # Revoke entire token family
+            self.db.query(RefreshToken).filter(
+                RefreshToken.family_id == record.family_id,
+                RefreshToken.revoked_at.is_(None),
+            ).update({"revoked_at": now_utc})
+
+            # Invalidate all access tokens across all devices for this user
+            user.token_version = (user.token_version or 0) + 1
+            self.db.commit()
+
+            AuditLogService(self.db).log_activity(
+                entity_type="Security",
+                entity_id=user.user_id,
+                entity_code=user.username,
+                action="REUSE_DETECTED",
+                performed_by="SYSTEM",
+                changes_summary=f"Refresh token reuse detected on family {record.family_id}. All user sessions terminated.",
+                new_data={"family_id": record.family_id, "token_version": user.token_version},
+            )
+            invalidate_permission_cache(user.user_id)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Security alert: refresh token reuse detected. All sessions terminated.",
+            )
+
+        # Check expiration
+        exp_time = record.expires_at if record.expires_at.tzinfo else record.expires_at.replace(tzinfo=timezone.utc)
+        if exp_time < now_utc:
+            record.revoked_at = now_utc
+            self.db.commit()
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has expired. Please log in again.")
+
+        # Normal rotation
+        access_token, new_refresh, expires_in = self.issue_tokens(
+            user, client_ip=client_ip, family_id=record.family_id
+        )
+        record.revoked_at = now_utc
+        record.replaced_by = hash_refresh_token(new_refresh)
+        self.db.commit()
+
+        return access_token, new_refresh, expires_in, user
+
+    def revoke_refresh_family(self, raw_refresh_token: Optional[str] = None, user_id: Optional[int] = None) -> int:
+        """
+        Revokes an entire refresh token family or all tokens for a user.
+        """
+        now_utc = datetime.now(timezone.utc)
+        count = 0
+        if raw_refresh_token:
+            t_hash = hash_refresh_token(raw_refresh_token)
+            record = self.db.query(RefreshToken).filter(RefreshToken.token_hash == t_hash).first()
+            if record:
+                count = self.db.query(RefreshToken).filter(
+                    RefreshToken.family_id == record.family_id,
+                    RefreshToken.revoked_at.is_(None),
+                ).update({"revoked_at": now_utc})
+                self.db.commit()
+                return count
+
+        if user_id is not None:
+            count = self.db.query(RefreshToken).filter(
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked_at.is_(None),
+            ).update({"revoked_at": now_utc})
+            self.db.commit()
+
+        return count
+
+    def cleanup_stale_refresh_tokens(self, max_age_days: int = 30) -> int:
+        """
+        R-01: Deletes expired or revoked refresh tokens older than max_age_days.
+        Purges historical IP information and keeps the table compact.
+        """
+        cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+        deleted = self.db.query(RefreshToken).filter(
+            (RefreshToken.expires_at < cutoff) |
+            ((RefreshToken.revoked_at.isnot(None)) & (RefreshToken.revoked_at < cutoff))
+        ).delete(synchronize_session=False)
+        self.db.commit()
+        return deleted
 
     def get_all_users(self) -> List[User]:
         return self.db.query(User).order_by(User.user_id).all()

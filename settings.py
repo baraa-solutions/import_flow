@@ -225,9 +225,10 @@ ENABLE_STARTUP_DRIFT_CHECK: bool = os.getenv(
 
 ADMIN_INITIAL_PASSWORD = resolve_admin_initial_password(IS_PRODUCTION_BUILD)
 
-# Authentication & Session Lifetime (7 days for Desktop ERP, 14 days refresh grace period)
-JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", str(86400 * 7)))
-JWT_REFRESH_GRACE_PERIOD_SECONDS = int(os.getenv("JWT_REFRESH_GRACE_PERIOD_SECONDS", str(86400 * 14)))
+# Authentication & Session Lifetime (R-01 & R-02: 30-min access token, 14-day refresh token, 10s reuse grace)
+JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "1800"))
+JWT_REFRESH_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRE_SECONDS", str(86400 * 14)))
+REFRESH_REUSE_GRACE_SECONDS = int(os.getenv("REFRESH_REUSE_GRACE_SECONDS", "10"))
 
 # Trusted reverse proxy IPs (for X-Forwarded-For evaluation in login limiter)
 raw_trusted = os.getenv("TRUSTED_PROXY_IPS", "")

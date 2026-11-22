@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from database.database import get_db
@@ -8,6 +8,8 @@ from .schemas import (
     ChangeOwnPasswordRequest,
     ChangeOwnPasswordResponse,
     LoginRequest,
+    LogoutRequest,
+    RefreshRequest,
     TokenResponse,
     UserCreate,
     UserResponse,
@@ -97,66 +99,54 @@ def login(request: Request, credentials: LoginRequest, db: Session = Depends(get
         )
     login_limiter.record_success(request)
     login_limiter.record_success_key(user_key)
-    token = service.generate_user_token(user)
-    return TokenResponse(access_token=token, user=user)
+
+    client_ip = request.client.host if request.client else None
+    access_token, refresh_token, expires_in = service.issue_tokens(user, client_ip=client_ip)
+
+    # Clean up stale tokens opportunistically (R-01 30-day cleanup)
+    try:
+        service.cleanup_stale_refresh_tokens(max_age_days=30)
+    except Exception:
+        pass
+
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        token_type="bearer",
+        expires_in=expires_in,
+        user=user,
+    )
 
 
 @router.post("/refresh", response_model=TokenResponse)
 def refresh_token(
-    authorization: str = Header(None),
+    request: Request,
+    payload: Optional[RefreshRequest] = None,
     db: Session = Depends(get_db),
 ):
     """
-    Refreshes an access token without requiring password re-entry.
-    Accepts valid unexpired tokens, as well as recently expired tokens (within the 14-day refresh grace period),
-    provided the cryptographic HMAC signature is valid, token_version matches, and the token has not been revoked.
-    Revokes the old token upon successful refresh.
+    R-01: Refreshes an access token using a valid refresh token.
+    Rotates the refresh token and returns a new (access_token, refresh_token) pair.
     """
-    token_revocation_manager.init_from_db(db)
-    if not authorization:
+    if not payload or not payload.refresh_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing Authorization header."
-        )
-
-    parts = authorization.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Authorization header format. Expected 'Bearer <token>'."
-        )
-
-    token = parts[1]
-    payload = decode_access_token(token, check_revocation=True, ignore_expiration=True)
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or revoked token."
-        )
-
-    user_id = int(payload.get("sub", 0))
-    user = db.get(User, user_id)
-    if not user or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account is inactive or not found."
-        )
-
-    if payload.get("tv", 0) != (user.token_version or 0):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token session expired or revoked."
+            detail="Refresh token required in request body. Re-authentication required.",
         )
 
     service = AuthService(db)
-    new_token = service.generate_user_token(user)
+    client_ip = request.client.host if request.client else None
+    new_access, new_refresh, expires_in, user = service.rotate_refresh_token(
+        payload.refresh_token, client_ip=client_ip
+    )
 
-    # Revoke old token on refresh
-    exp_ts = payload.get("exp")
-    expires_at = datetime.fromtimestamp(exp_ts, tz=timezone.utc) if exp_ts else datetime.now(timezone.utc) + timedelta(days=14)
-    token_revocation_manager.revoke(token, user.user_id, expires_at, db)
-
-    return TokenResponse(access_token=new_token, user=user)
+    return TokenResponse(
+        access_token=new_access,
+        refresh_token=new_refresh,
+        token_type="bearer",
+        expires_in=expires_in,
+        user=user,
+    )
 
 
 @router.get("/me", response_model=UserResponse)
@@ -166,28 +156,34 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 @router.post("/me/change-password", response_model=ChangeOwnPasswordResponse)
 def change_my_password(
+    request: Request,
     payload: ChangeOwnPasswordRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Change the logged-in user's own password; clears must_change_password and returns a new access_token."""
+    """Change the logged-in user's own password; clears must_change_password and returns a new token pair."""
     service = AuthService(db)
     updated_user = service.change_own_password(current_user, payload.current_password, payload.new_password)
-    new_token = service.generate_user_token(updated_user)
+    client_ip = request.client.host if request.client else None
+    new_access, new_refresh, expires_in = service.issue_tokens(updated_user, client_ip=client_ip)
     res = ChangeOwnPasswordResponse.model_validate(updated_user)
-    res.access_token = new_token
+    res.access_token = new_access
+    res.refresh_token = new_refresh
+    res.expires_in = expires_in
     return res
 
 
 @router.post("/logout")
 def logout(
+    request: Request,
+    body: Optional[LogoutRequest] = None,
     authorization: str = Header(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Terminates the user's active session and revokes the JWT token server-side.
-    Subsequent requests with this token will be immediately rejected with HTTP 401.
+    Terminates the user's active session and revokes both JWT access token (blacklist)
+    and the refresh token family server-side.
     """
     token_revocation_manager.init_from_db(db)
     token = None
@@ -199,6 +195,10 @@ def logout(
         exp_ts = payload.get("exp") if payload else None
         expires_at = datetime.fromtimestamp(exp_ts, tz=timezone.utc) if exp_ts else datetime.now(timezone.utc) + timedelta(days=1)
         token_revocation_manager.revoke(token, current_user.user_id, expires_at, db)
+
+    service = AuthService(db)
+    raw_refresh = body.refresh_token if body else None
+    service.revoke_refresh_family(raw_refresh_token=raw_refresh, user_id=current_user.user_id)
 
     return {
         "status": "success",

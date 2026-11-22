@@ -7,6 +7,7 @@
 | File | Loaded | Owns |
 |---|---|---|
 | [`.agents/rules.md`](.agents/rules.md) | single source | Master unified rules (Zero-Trust, Flutter standards, Pre-Build, Testing) |
+| [`.agents/rules/core-engineering-rules.md`](.agents/rules/core-engineering-rules.md) | every session | Core engineering & security rules (R-01 to R-06) |
 | [`.agents/rules/GUARDRAILS.md`](.agents/rules/GUARDRAILS.md) | read first | Hard limits (never / ask first), local git hooks, pre-PR gate |
 | [`.agents/rules/AI_WORKFLOW.md`](.agents/rules/AI_WORKFLOW.md) | read first | Task loop, run locally, tests, how to write the code, self-review |
 | [`.agents/rules/CORE_RULES.md`](.agents/rules/CORE_RULES.md) | every session | Stack, architecture, testing, security, forbidden practices |
