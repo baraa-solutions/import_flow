@@ -16,7 +16,7 @@ import 'package:frontend/features/deposits_recovery/deposits_recovery_screen.dar
 Widget _buildTestWrapper({required ProviderContainer container, required Locale locale}) {
   return UncontrolledProviderScope(
     container: container,
-    child: MaterialApp(
+    child: const MaterialApp(
       home: Scaffold(
         body: SizedBox(
           width: 350,

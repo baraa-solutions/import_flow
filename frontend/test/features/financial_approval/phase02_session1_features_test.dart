@@ -56,9 +56,6 @@ ProviderContainer _createContainer(_MockAdapter adapter) {
   return c;
 }
 
-Future<void> _settle() =>
-    Future<void>.delayed(const Duration(milliseconds: 150));
-
 void main() {
   group('Phase 02 Session 1 - Financial Approval Frontend Tests', () {
     test('FE02-T02: approveImportBudget calls server endpoint and updates budget status to Approved', () async {

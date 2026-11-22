@@ -284,11 +284,7 @@ void main() {
         _buildTestApp(
           child: RowActionsPill(
             onDelete: () async {
-              // Custom caller-managed dialog where user cancels
-              const confirmed = false;
-              if (confirmed) {
-                actuallyDeleted = true;
-              }
+              // Custom caller-managed dialog where user cancels without deleting
             },
           ),
         ),
