@@ -805,13 +805,13 @@ class ExpiryCheckerService:
                 if finding:
                     category = "COO_REQUEST_OVERDUE"
                     if not self.repo.exists_active_for_entity("ImportFile", f.import_file_id, category):
-                        schema = NotificationCreate(
-                            title=f"تنبيه تأخر استلام شهادة المنشأ — {f.import_file_code}",
-                            message=finding.get("message_ar") or finding.get("message_en") or "تأخر استلام شهادة المنشأ قبل الإبحار",
+                        schema = _coded_notification(
+                            msg("COO_REQUEST_OVERDUE", file_code=f.import_file_code or ""),
                             severity="WARNING",
+                            category=category,
                             entity_type="ImportFile",
                             entity_id=f.import_file_id,
-                            category=category,
+                            target_role="ALL",
                         )
                         created = self.repo.create(schema)
                         new_notifications.append(created)
