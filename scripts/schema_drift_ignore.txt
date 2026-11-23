@@ -22,4 +22,11 @@ missing_index:inspection_requests.ix_inspection_requests_supplier_id # Non-block
 missing_index:inspection_requests.ix_inspection_requests_po_id # Non-blocking lookup index scheduled for migration consolidation
 missing_index:inspection_requests.ix_inspection_requests_inspection_body_id # Non-blocking lookup index scheduled for migration consolidation
 missing_fk:inspection_certificate_review_sessions.inspection_request_id->inspection_requests # Virtual FK enforced in service layer
-missing_table:refresh_tokens # Pending migration c1a2b3d4e5f6; migration written but unapplied to ACTIVE DB per safety rules.
+
+# -----------------------------------------------------------------------------------------
+# 3. Pending migration c1a2b3d4e5f6 on un-migrated ACTIVE DB (Option b per Rule 5)
+# Migration script c1a2b3d4e5f6 creates refresh_tokens table. Active production DB cannot
+# be migrated on development branches per Rule 5. This entry MUST be removed immediately
+# upon release merge when migration c1a2b3d4e5f6 is applied to sorour_logistics.db.
+# -----------------------------------------------------------------------------------------
+missing_table:refresh_tokens # Option (b): Pending migration c1a2b3d4e5f6 unapplied to active DB per Rule 5. MUST be removed immediately upon release merge when migration c1a2b3d4e5f6 is executed on active DB.

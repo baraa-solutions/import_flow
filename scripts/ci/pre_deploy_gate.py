@@ -158,8 +158,8 @@ def format_table(results: List[CheckResult], target: str) -> str:
         "==========================================================================================",
         f"        IMPORTFLOW ZERO-TOLERANCE PRE-DEPLOY GATE REPORT [TARGET: {target.upper()}]",
         "==========================================================================================",
-        f"{'#':<3} | {'Check':<24} | {'Status':<14} | {'Details / Reason'}",
-        "----+--------------------------+----------------+-----------------------------------------"
+        f"{'#':<3} | {'Check':<32} | {'Status':<14} | {'Details / Reason'}",
+        "----+----------------------------------+----------------+-----------------------------------------"
     ]
 
     status_symbols = {
@@ -169,8 +169,9 @@ def format_table(results: List[CheckResult], target: str) -> str:
 
     for idx, r in enumerate(results, 1):
         sym = status_symbols.get(r.status, f"[ {r.status} ]")
-        detail_snippet = r.details.split("\n")[0][:60]
-        lines.append(f"{idx:<3} | {r.name[:24]:<24} | {sym:<14} | {detail_snippet}")
+        # Full untruncated details string
+        clean_details = r.details.replace("\r\n", " ").replace("\n", " ")
+        lines.append(f"{idx:<3} | {r.name:<32} | {sym:<14} | {clean_details}")
 
     lines.append("------------------------------------------------------------------------------------------")
 

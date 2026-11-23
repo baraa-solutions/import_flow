@@ -79,6 +79,11 @@ def temp_project():
             encoding="utf-8",
         )
         (root / "alembic.ini").write_text("[alembic]\nscript_location = alembic\n", encoding="utf-8")
+        (root / "alembic" / "versions" / "31d07e809725_base.py").write_text(
+            'revision = "31d07e809725"\ndown_revision = None\n'
+            'def upgrade(): pass\ndef downgrade(): pass\n',
+            encoding="utf-8",
+        )
         (root / "alembic" / "versions" / "c1a2b3d4e5f6_create_refresh_tokens_table.py").write_text(
             'revision = "c1a2b3d4e5f6"\ndown_revision = "31d07e809725"\n'
             'def upgrade(): pass\ndef downgrade():\n    op.drop_table("refresh_tokens")\n',
@@ -90,6 +95,7 @@ def temp_project():
         )
         (root / "frontend" / "test" / "enum_codes_parity_test.dart").write_text("// test\n", encoding="utf-8")
         (root / "frontend" / "test" / "system_message_catalog_parity_test.dart").write_text("// test\n", encoding="utf-8")
+        (root / "frontend" / "lib" / "main.dart").write_text('void main() { runApp(const ProviderScope(child: MyApp())); }\n', encoding="utf-8")
         (root / "frontend" / ".dart_tool" / "package_config.json").write_text('{"configVersion": 2}\n', encoding="utf-8")
 
         # Fake release binary in dist
@@ -222,6 +228,45 @@ def test_secrets_fails_on_exposed_secret(temp_project):
         assert "Exposed secret patterns detected" in res.details or "gitleaks" in res.details
 
 
+def test_gitleaks_toml_has_no_allowlist(temp_project):
+    """Zero-tolerance: .gitleaks.toml must contain NO [allowlist] section hiding findings."""
+    gitleaks_toml = REPO_ROOT / ".gitleaks.toml"
+    assert gitleaks_toml.exists(), ".gitleaks.toml must exist in repo root"
+    content = gitleaks_toml.read_text(encoding="utf-8")
+    assert "[allowlist]" not in content, ".gitleaks.toml must contain NO [allowlist] section (zero-tolerance: no waivers/allowlists)"
+
+
+def test_secrets_fails_on_corrupted_tools_gitleaks_sha(temp_project):
+    """If tools/gitleaks/gitleaks.exe exists but SHA does not match pinned, FAIL."""
+    tools_bin = temp_project / "tools" / "gitleaks" / "gitleaks.exe"
+    tools_bin.parent.mkdir(parents=True, exist_ok=True)
+    tools_bin.write_bytes(b"corrupted binary content")
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("shutil.which", return_value=None):
+        res = gate.check_secrets()
+        assert res.status == Status.FAIL
+        assert "SHA-256 mismatch" in res.details
+
+
+def test_secrets_passes_with_pinned_tools_gitleaks(temp_project):
+    """If tools/gitleaks/gitleaks.exe has matching SHA, it executes and passes."""
+    import hashlib
+    tools_bin = temp_project / "tools" / "gitleaks" / "gitleaks.exe"
+    tools_bin.parent.mkdir(parents=True, exist_ok=True)
+    valid_content = b"valid gitleaks binary"
+    tools_bin.write_bytes(valid_content)
+    valid_sha = hashlib.sha256(valid_content).hexdigest().lower()
+
+    gate = PreDeployGate(temp_project, target="backend")
+    mock_res = MagicMock(returncode=0, stdout="No leaks found", stderr="")
+    with patch("shutil.which", return_value=None), \
+         patch.dict("scripts.ci.gate_checks.secrets.GITLEAKS_BINARY_SHA256", {"windows_x64": valid_sha}), \
+         patch.object(gate, "runner", return_value=mock_res):
+        res = gate.check_secrets()
+        assert res.status == Status.PASS
+        assert "0 leaks" in res.details
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 4. DEBUG MODE Check (Positive & Negative)
 # ──────────────────────────────────────────────────────────────────────────────
@@ -277,6 +322,135 @@ def test_migrations_fails_when_applied_with_stale_exception(temp_project):
         assert "already-migrated table" in res.details or "refresh_tokens" in res.details
 
 
+def test_check_4_fails_if_refresh_tokens_ignore_remains_after_migration_applied(temp_project):
+    """
+    Check 4 must FAIL immediately if missing_table:refresh_tokens remains in
+    schema_drift_ignore.txt after migration c1a2b3d4e5f6 has been applied to the database.
+    """
+    ignore_file = temp_project / "scripts" / "schema_drift_ignore.txt"
+    ignore_file.write_text(
+        "missing_table:refresh_tokens # Option (b) pending migration\n",
+        encoding="utf-8",
+    )
+
+    migrated_db = temp_project / "sorour_logistics.db"
+    import sqlite3
+    conn = sqlite3.connect(migrated_db)
+    conn.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+    conn.execute("INSERT INTO alembic_version VALUES ('c1a2b3d4e5f6')")
+    conn.execute("CREATE TABLE refresh_tokens (id INTEGER PRIMARY KEY, token_hash VARCHAR(64) NOT NULL)")
+    conn.commit()
+    conn.close()
+
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch.dict(os.environ, {"DATABASE_PATH": str(migrated_db)}):
+        res = gate.check_migrations()
+        assert res.status == Status.FAIL
+        assert "already-migrated table(s)" in res.details
+        assert "missing_table:refresh_tokens" in res.details
+
+
+def test_check_4_migration_unapplied_and_exception_present_recorded_result(temp_project):
+    """
+    Scenario 1: Migration c1a2b3d4e5f6 unapplied to active DB, Option (b) exception present.
+    Check 4 records PASS on temp upgraded copy with documented pending exception.
+    """
+    ignore_file = temp_project / "scripts" / "schema_drift_ignore.txt"
+    ignore_file.write_text(
+        "missing_table:refresh_tokens # Option (b) pending migration\n",
+        encoding="utf-8",
+    )
+
+    unmigrated_db = temp_project / "sorour_logistics.db"
+    import sqlite3
+    conn = sqlite3.connect(unmigrated_db)
+    conn.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+    conn.execute("INSERT INTO alembic_version VALUES ('31d07e809725')")
+    conn.commit()
+    conn.close()
+
+    gate = PreDeployGate(temp_project, target="backend")
+    def mock_downgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("DROP TABLE IF EXISTS refresh_tokens")
+        conn.commit()
+        conn.close()
+
+    def mock_upgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("CREATE TABLE IF NOT EXISTS refresh_tokens (id INTEGER PRIMARY KEY, token_hash VARCHAR(64) NOT NULL)")
+        conn.commit()
+        conn.close()
+
+    with patch("alembic.command.upgrade", side_effect=mock_upgrade), \
+         patch("alembic.command.downgrade", side_effect=mock_downgrade), \
+         patch("scripts.check_schema_drift.check_schema_drift", return_value={"has_drift": False, "diffs": {}}), \
+         patch.dict(os.environ, {"DATABASE_PATH": str(unmigrated_db)}):
+        res = gate.check_migrations()
+        assert res.status == Status.PASS
+        assert "Option (b)" in res.details
+
+
+def test_check_4_passes_when_migration_applied_and_exception_removed(temp_project):
+    """
+    Scenario 2: Migration c1a2b3d4e5f6 is applied to DB and exception is removed.
+    Check 4 returns PASS with 0 stale drift exceptions.
+    """
+    ignore_file = temp_project / "scripts" / "schema_drift_ignore.txt"
+    ignore_file.write_text("# Clean ignore file with no refresh_tokens entry\n", encoding="utf-8")
+
+    migrated_db = temp_project / "sorour_logistics.db"
+    import sqlite3
+    conn = sqlite3.connect(migrated_db)
+    conn.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+    conn.execute("INSERT INTO alembic_version VALUES ('c1a2b3d4e5f6')")
+    conn.execute("CREATE TABLE refresh_tokens (id INTEGER PRIMARY KEY, token_hash VARCHAR(64) NOT NULL)")
+    conn.commit()
+    conn.close()
+
+    gate = PreDeployGate(temp_project, target="backend")
+    def mock_downgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("DROP TABLE IF EXISTS refresh_tokens")
+        conn.commit()
+        conn.close()
+
+    def mock_upgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("CREATE TABLE IF NOT EXISTS refresh_tokens (id INTEGER PRIMARY KEY, token_hash VARCHAR(64) NOT NULL)")
+        conn.commit()
+        conn.close()
+
+    with patch("alembic.command.upgrade", side_effect=mock_upgrade), \
+         patch("alembic.command.downgrade", side_effect=mock_downgrade), \
+         patch("scripts.check_schema_drift.check_schema_drift", return_value={"has_drift": False, "diffs": {}}), \
+         patch.dict(os.environ, {"DATABASE_PATH": str(migrated_db)}):
+        res = gate.check_migrations()
+        assert res.status == Status.PASS
+        assert "zero stale drift exceptions" in res.details
+
+
+def test_active_database_read_only_mode_blocks_writes(tmp_path):
+    """Prove that connecting with URI mode=ro strictly blocks any database writes."""
+    import sqlite3
+    db_path = REPO_ROOT / "sorour_logistics.db"
+    if not db_path.exists():
+        db_path = tmp_path / "probe.db"
+        sqlite3.connect(db_path).close()
+
+    ro_uri = f"file:{db_path.as_posix()}?mode=ro"
+    conn = sqlite3.connect(ro_uri, uri=True)
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="attempt to write a readonly database"):
+            conn.execute("CREATE TABLE test_readonly_probe (id INT)")
+    finally:
+        conn.close()
+
+
 def test_migrations_fails_on_multiple_heads(temp_project):
     gate = PreDeployGate(temp_project, target="backend")
     with patch("scripts.ci.gate_checks.backend_checks.alembic_heads", return_value=["rev1", "rev2"]):
@@ -299,13 +473,40 @@ def test_security_fails_on_missing_pyjwt(temp_project):
 
 def test_security_fails_on_token_exp_out_of_range(temp_project):
     (temp_project / "settings.py").write_text(
-        'JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "7200"))\n',
+        'import os\nJWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "7200"))\n',
         encoding="utf-8",
     )
     gate = PreDeployGate(temp_project, target="backend")
     res = gate.check_security()
     assert res.status == Status.FAIL
     assert "outside allowed [900, 3600] range" in res.details
+
+
+def test_security_fails_on_effective_token_exp_out_of_range_env_var(temp_project):
+    """Check 5 must FAIL if JWT_ACCESS_TOKEN_EXPIRE_SECONDS via env var is outside [900, 3600]."""
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch.dict(os.environ, {"JWT_ACCESS_TOKEN_EXPIRE_SECONDS": "100"}):
+        res = gate.check_security()
+        assert res.status == Status.FAIL
+        assert "outside allowed [900, 3600] range" in res.details
+
+
+def test_security_passes_on_effective_token_exp_default_without_env_var(temp_project):
+    """Check 5 must PASS reading default 1800s when env var is absent."""
+    gate = PreDeployGate(temp_project, target="backend")
+    real_runner = gate.runner
+    def mock_runner(cmd, **kwargs):
+        cmd_str = " ".join(cmd) if isinstance(cmd, list) else str(cmd)
+        if "pip_audit" in cmd_str or "pip-audit" in cmd_str:
+            return MagicMock(returncode=0, stdout="No known vulnerabilities found", stderr="")
+        return real_runner(cmd, **kwargs)
+
+    with patch.object(gate, "runner", side_effect=mock_runner), \
+         patch.dict(os.environ):
+        os.environ.pop("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", None)
+        res = gate.check_security()
+        assert res.status == Status.PASS
+        assert "TTL (1800s) verified" in res.details
 
 
 def test_security_fails_on_missing_algorithms_hs256(temp_project):
@@ -323,22 +524,42 @@ def test_security_fails_on_missing_algorithms_hs256(temp_project):
 
 def test_security_fails_on_pip_audit_vulnerability(temp_project):
     gate = PreDeployGate(temp_project, target="backend")
-    mock_audit = MagicMock(returncode=1, stdout="Found CVE-2026-99999", stderr="")
-    with patch.object(gate, "runner", return_value=mock_audit):
+    real_runner = gate.runner
+    def mock_runner(cmd, **kwargs):
+        cmd_str = " ".join(cmd) if isinstance(cmd, list) else str(cmd)
+        if "pip_audit" in cmd_str or "pip-audit" in cmd_str:
+            return MagicMock(returncode=1, stdout="Found CVE-2026-99999", stderr="")
+        return real_runner(cmd, **kwargs)
+
+    with patch.object(gate, "runner", side_effect=mock_runner):
         res = gate.check_security()
         assert res.status == Status.FAIL
         assert "pip-audit found unexempted dependency vulnerabilities" in res.details
 
 
+def test_validation_fails_if_any_tests_skipped(temp_project):
+    """Zero-tolerance: Check 6 must FAIL if skipped > 0 in backend test execution."""
+    gate = PreDeployGate(temp_project, target="backend")
+    mock_counts = {"total": 100, "passed": 98, "failed": 0, "errors": 0, "skipped": 2, "exit_code": 0}
+    with patch("scripts.release.run_release_tests.parse_junit", return_value=mock_counts), \
+         patch.object(gate, "runner", return_value=MagicMock(returncode=0)):
+        # Ensure junit file exists for parse_junit to trigger
+        with patch("pathlib.Path.is_file", return_value=True):
+            res = gate.check_validation()
+            assert res.status == Status.FAIL
+            assert "skipped tests detected" in res.details
+            assert res.exit_code == 1
+
+
 # ──────────────────────────────────────────────────────────────────────────────
-# 7. HTTPS Check (Desktop loopback & Live probe)
+# 7. HTTPS / Desktop Transport Policy Check (Positive & Negative)
 # ──────────────────────────────────────────────────────────────────────────────
 
 def test_https_passes_on_loopback_backend(temp_project):
     gate = PreDeployGate(temp_project, target="backend")
     res = gate.check_https()
     assert res.status == Status.PASS
-    assert "loopback 127.0.0.1" in res.details
+    assert "Desktop transport policy verified" in res.details or "loopback 127.0.0.1" in res.details
 
 
 def test_https_fails_on_non_loopback_bind(temp_project):
@@ -350,15 +571,33 @@ def test_https_fails_on_non_loopback_bind(temp_project):
     gate = PreDeployGate(temp_project, target="backend")
     res = gate.check_https()
     assert res.status == Status.FAIL
-    assert "Insecure network bind" in res.details
+    assert "Insecure network bind" in res.details or "0.0.0.0" in res.details
 
 
-def test_client_https_fails_requiring_owner_decision_without_probe(temp_project):
+def test_https_fails_on_external_http_url(temp_project):
+    bad_module = temp_project / "modules" / "insecure_client.py"
+    bad_module.write_text('API_URL = "http://api.external-clearance-partner.com/v1"\n', encoding="utf-8")
+    gate = PreDeployGate(temp_project, target="backend")
+    res = gate.check_https()
+    assert res.status == Status.FAIL
+    assert "unencrypted external http://" in res.details
+
+
+def test_client_https_fails_on_external_http_url(temp_project):
+    bad_dart = temp_project / "frontend" / "lib" / "bad_transport.dart"
+    bad_dart.write_text('const String kUrl = "http://insecure-third-party.com/feed";\n', encoding="utf-8")
     gate = PreDeployGate(temp_project, target="client")
-    with patch.dict(os.environ, {"GATE_LIVE_HTTPS_URL": ""}):
-        res = gate.check_https()
-        assert res.status == Status.FAIL
-        assert "owner decision required" in res.details
+    res = gate.check_https()
+    assert res.status == Status.FAIL
+    assert "unencrypted external http://" in res.details
+
+
+def test_client_https_fails_when_artifact_missing(temp_project):
+    shutil.rmtree(temp_project / "dist" / "Sorour_Logistics_Standalone")
+    gate = PreDeployGate(temp_project, target="client")
+    res = gate.check_https()
+    assert res.status == Status.FAIL
+    assert "build not available" in res.details
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -382,27 +621,76 @@ def test_client_logging_fails_on_unmasked_token_logging(temp_project):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 9. MONITORING Check (Health probe & Owner Decision on Sentry)
+# 9. MONITORING / Health & Local Observability Check (Positive & Negative & Meta)
 # ──────────────────────────────────────────────────────────────────────────────
 
-def test_monitoring_fails_requiring_owner_decision_without_sentry(temp_project):
+def test_monitoring_passes_on_health_and_local_observability(temp_project):
     gate = PreDeployGate(temp_project, target="backend")
-    with patch.dict(os.environ, {"SENTRY_DSN": ""}), \
-         patch("fastapi.testclient.TestClient.get") as mock_get:
-        mock_get.return_value = MagicMock(status_code=200, json=lambda: {"status": "ok"})
-        res = gate.check_monitoring()
-        assert res.status == Status.FAIL
-        assert "owner decision required: configure SENTRY_DSN" in res.details
-
-
-def test_backend_monitoring_passes_with_sentry_dsn(temp_project):
-    gate = PreDeployGate(temp_project, target="backend")
-    with patch.dict(os.environ, {"SENTRY_DSN": "https://pubkey@sentry.example.com/123"}), \
-         patch("fastapi.testclient.TestClient.get") as mock_get:
+    with patch("fastapi.testclient.TestClient.get") as mock_get:
         mock_get.return_value = MagicMock(status_code=200, json=lambda: {"status": "ok"})
         res = gate.check_monitoring()
         assert res.status == Status.PASS
-        assert "external error tracking" in res.details
+        assert "Health probe /health verified" in res.details
+        assert "Decision D1" in res.details
+
+
+def test_monitoring_fails_when_health_returns_500(temp_project):
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("fastapi.testclient.TestClient.get") as mock_get:
+        mock_get.return_value = MagicMock(status_code=500, text="Internal Server Error")
+        res = gate.check_monitoring()
+        assert res.status == Status.FAIL
+        assert "returned HTTP 500" in res.details
+
+
+def test_monitoring_fails_when_log_handler_or_masking_missing(temp_project):
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("fastapi.testclient.TestClient.get") as mock_get, \
+         patch("utils.logging_security.execute_logging_masking_verification", return_value=(False, "Masking filter unattached", "")):
+        mock_get.return_value = MagicMock(status_code=200, json=lambda: {"status": "ok"})
+        res = gate.check_monitoring()
+        assert res.status == Status.FAIL
+        assert "masking verification failed" in res.details
+
+
+def test_monitoring_meta_test_fails_if_check_reduced_to_constant_pass(temp_project):
+    """Meta-test: verify check_monitoring dynamically validates health and observability."""
+    import ast
+    backend_checks_file = REPO_ROOT / "scripts" / "ci" / "gate_checks" / "backend_checks.py"
+    tree = ast.parse(backend_checks_file.read_text(encoding="utf-8"))
+
+    # Locate check_monitoring function AST
+    found_monitoring = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "check_monitoring":
+            found_monitoring = True
+            # Assert it doesn't just return CheckResult(status=Status.PASS) immediately
+            returns = [n for n in ast.walk(node) if isinstance(n, ast.Return)]
+            assert len(returns) >= 2, "check_monitoring must contain multiple execution paths, not a single constant return"
+            break
+    assert found_monitoring, "check_monitoring function must be defined in BackendGateChecker"
+
+    # Runtime verification: check must return FAIL when health is broken
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("fastapi.testclient.TestClient.get") as mock_get:
+        mock_get.return_value = MagicMock(status_code=503, text="Service Unavailable")
+        res = gate.check_monitoring()
+        assert res.status == Status.FAIL, "check_monitoring must not be reduced to a constant PASS"
+
+
+def test_client_monitoring_passes_on_local_error_boundary(temp_project):
+    gate = PreDeployGate(temp_project, target="client")
+    res = gate.check_monitoring()
+    assert res.status == Status.PASS
+    assert "local observability verified" in res.details
+
+
+def test_client_monitoring_fails_when_main_dart_missing(temp_project):
+    (temp_project / "frontend" / "lib" / "main.dart").unlink()
+    gate = PreDeployGate(temp_project, target="client")
+    res = gate.check_monitoring()
+    assert res.status == Status.FAIL
+    assert "main.dart not found" in res.details
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -415,6 +703,34 @@ def test_rollback_fails_when_pre_update_backup_missing(temp_project):
     res = gate.check_rollback()
     assert res.status == Status.FAIL
     assert "lacks automated pre-update backup gate" in res.details
+
+
+def test_rollback_fails_when_service_file_missing_on_disk(temp_project):
+    """Check 10 must FAIL immediately if modules/app_update/service.py does not exist on disk."""
+    service_file = temp_project / "modules" / "app_update" / "service.py"
+    if service_file.exists():
+        service_file.unlink()
+    gate = PreDeployGate(temp_project, target="backend")
+    res = gate.check_rollback()
+    assert res.status == Status.FAIL
+    assert "modules/app_update/service.py not found on disk" in res.details
+
+
+def test_format_table_preserves_full_untruncated_details():
+    """format_table must not truncate details strings in table output."""
+    from scripts.ci.pre_deploy_gate import format_table
+    from scripts.ci.gate_checks.base import CheckResult, Status
+    long_details = "A" * 150 + " " + "B" * 50
+    mock_result = CheckResult(
+        item_id="1_TEST",
+        target="backend",
+        name="Test Check",
+        status=Status.PASS,
+        details=long_details,
+        evidence="evidence",
+    )
+    formatted = format_table([mock_result], target="backend")
+    assert long_details in formatted
 
 
 def test_client_rollback_fails_when_installer_missing(temp_project):

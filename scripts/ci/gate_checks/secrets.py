@@ -5,15 +5,74 @@ Missing gitleaks binary = FAIL with install instruction.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence, Tuple
 
 from scripts.ci.gate_checks.base import CheckResult, Status
 from scripts.ci.guardrails import secret_hits
+
+
+GITLEAKS_PINNED_VERSION = "8.18.4"
+GITLEAKS_ARCHIVE_SHA256 = {
+    "windows_x64": "9ba442ca7dda19885a2e569f43a127289feeb2b5fb0dfa251dafd277f4a0ba91",
+    "linux_x64": "ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d",
+}
+GITLEAKS_BINARY_SHA256 = {
+    "windows_x64": "b3ef977b1b8b3f6921e16759e7cfbd91cf738c4f6aa13e676d8e0ed264103912",
+}
+
+
+def resolve_gitleaks_binary(project_dir: Path) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Locate gitleaks binary from tools/ or PATH and verify its SHA-256 checksum.
+    Returns (binary_path_str, error_message).
+    """
+    pinned_tool = project_dir / "tools" / "gitleaks" / "gitleaks.exe"
+    env_tool = os.environ.get("GITLEAKS_PATH")
+    path_tool = shutil.which("gitleaks") or shutil.which("gitleaks.exe")
+
+    # Candidate order: env override -> pinned tools/gitleaks/gitleaks.exe -> system PATH
+    candidate: Optional[Path] = None
+    if env_tool and Path(env_tool).is_file():
+        candidate = Path(env_tool)
+    elif pinned_tool.is_file():
+        candidate = pinned_tool
+    elif path_tool and Path(path_tool).is_file():
+        candidate = Path(path_tool)
+    elif path_tool:
+        # Mocked or virtual runner path
+        return path_tool, None
+
+    if not candidate:
+        expected_sha = GITLEAKS_BINARY_SHA256.get("windows_x64", "")
+        msg = (
+            "gitleaks binary not found on PATH or in tools/gitleaks/gitleaks.exe. "
+            f"Certified SHA-256 required: {expected_sha}. "
+            "Install gitleaks (https://github.com/gitleaks/gitleaks/releases or 'choco install gitleaks') "
+            "to enable certified zero-tolerance secret scanning. R-06 requires real scanner execution evidence."
+        )
+        return None, msg
+
+    # Verify SHA-256 for real executable files on Windows
+    expected_sha = GITLEAKS_BINARY_SHA256.get("windows_x64")
+    if os.name == "nt" and expected_sha:
+        try:
+            actual_sha = hashlib.sha256(candidate.read_bytes()).hexdigest().lower()
+            if actual_sha != expected_sha:
+                msg = (
+                    f"Gitleaks binary SHA-256 mismatch for {candidate}! "
+                    f"Expected {expected_sha} but got {actual_sha}."
+                )
+                return None, msg
+        except Exception as exc:
+            return None, f"Failed to compute SHA-256 for {candidate}: {exc}"
+
+    return str(candidate), None
 
 
 def check_secrets(
@@ -50,34 +109,25 @@ def check_secrets(
         except Exception:
             continue
 
-    pinned_tool = project_dir / "tools" / "gitleaks" / "gitleaks.exe"
-    gitleaks_bin = (
-        shutil.which("gitleaks")
-        or shutil.which("gitleaks.exe")
-        or (str(pinned_tool) if pinned_tool.exists() else None)
-    )
+    gitleaks_bin, resolve_err = resolve_gitleaks_binary(project_dir)
 
-    # If gitleaks binary is missing, zero-tolerance rule: FAIL immediately with clear install instructions
+    # If gitleaks binary is missing or invalid SHA, zero-tolerance rule: FAIL immediately
     if not gitleaks_bin:
         duration = time.monotonic() - start_time
-        install_msg = (
-            "gitleaks binary not found on PATH. Install gitleaks "
-            "(https://github.com/gitleaks/gitleaks/releases or 'choco install gitleaks' / 'brew install gitleaks') "
-            "to enable certified zero-tolerance secret scanning. R-06 requires real scanner execution evidence."
-        )
+        fail_msg = resolve_err or "gitleaks binary not found on PATH."
         if regex_findings:
-            install_msg += f" Additional exposed secret pattern(s) detected: {'; '.join(regex_findings[:2])}"
+            fail_msg += f" Additional exposed secret pattern(s) detected: {'; '.join(regex_findings[:2])}"
 
         return CheckResult(
             item_id=item_id,
             target=target,
             name=name,
             status=Status.FAIL,
-            details=install_msg,
-            evidence="gitleaks missing on PATH; fallback scan cannot grant PASS",
+            details=fail_msg,
+            evidence="gitleaks missing or invalid; fallback scan cannot grant PASS",
             command="gitleaks detect --redact -v",
             exit_code=127,
-            output_excerpt="Executable 'gitleaks' not found on PATH.",
+            output_excerpt=fail_msg[:400],
             duration_seconds=duration,
             reused_from="gitleaks",
         )

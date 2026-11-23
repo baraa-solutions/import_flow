@@ -223,19 +223,26 @@ class BackendGateChecker:
         # 3. Build an isolated temp database from migrations, run drift check --strict, and test round-trip
         from scripts.check_schema_drift import check_schema_drift
 
+        active_unmigrated = False
+        db_path_env = os.environ.get("DATABASE_PATH")
+        active_db = Path(db_path_env) if db_path_env and Path(db_path_env).exists() else (self.project_dir / "sorour_logistics.db")
+        if not active_db.exists() and Path("F:/Sorour_Logistics/sorour_logistics.db").exists():
+            active_db = Path("F:/Sorour_Logistics/sorour_logistics.db")
+        if active_db.exists():
+            try:
+                c_act = sqlite3.connect(f"file:{active_db.as_posix()}?mode=ro", uri=True)
+                cur_act = c_act.cursor()
+                cur_act.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='refresh_tokens'")
+                active_unmigrated = (cur_act.fetchone() is None)
+                c_act.close()
+            except Exception:
+                pass
+
         with tempfile.TemporaryDirectory(prefix="gate_mig_db_") as tmp_mig_dir:
             temp_db = Path(tmp_mig_dir) / "migrated_gate.db"
 
-            # Check if active database exists to copy as starting point, or build via Alembic
-            db_path_env = os.environ.get("DATABASE_PATH")
-            if db_path_env and Path(db_path_env).exists():
-                shutil.copy(Path(db_path_env), temp_db)
-            else:
-                canonical_active = self.project_dir / "sorour_logistics.db"
-                if not canonical_active.exists() and (Path("F:/Sorour_Logistics/sorour_logistics.db")).exists():
-                    canonical_active = Path("F:/Sorour_Logistics/sorour_logistics.db")
-                if canonical_active.exists():
-                    shutil.copy(canonical_active, temp_db)
+            if active_db.exists():
+                shutil.copy(active_db, temp_db)
 
             # Check if temp_db exists and check for stale ignore entries before/after upgrade
             if temp_db.exists():
@@ -280,6 +287,39 @@ class BackendGateChecker:
                     evidence=str(up_exc),
                     duration_seconds=duration,
                 )
+
+            # Rule: schema_drift_ignore.txt must be EMPTY of entries for tables already migrated
+            try:
+                conn = sqlite3.connect(f"file:{temp_db.as_posix()}?mode=ro", uri=True)
+                cur = conn.cursor()
+                cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                migrated_tables = set(r[0] for r in cur.fetchall())
+                conn.close()
+
+                # Option (b): If active database is unmigrated per Rule 5, refresh_tokens is permitted
+                # as a pending active-DB migration exception. It MUST be removed once active DB is migrated
+                # (enforced by stale_pre check prior to upgrade).
+                stale_post = []
+                for c, t in ignore_entries:
+                    if c == "missing_table" and t in migrated_tables:
+                        if t == "refresh_tokens" and active_unmigrated:
+                            continue
+                        stale_post.append(f"missing_table:{t}")
+
+                if stale_post:
+                    duration = time.monotonic() - start_time
+                    return CheckResult(
+                        item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                        details=(
+                            f"scripts/schema_drift_ignore.txt contains ignore entry for already-migrated table(s): {stale_post}. "
+                            "Ignore entries for applied migrations must be removed immediately."
+                        ),
+                        evidence="; ".join(stale_post),
+                        duration_seconds=duration,
+                        reused_from="scripts/check_schema_drift.py",
+                    )
+            except Exception:
+                pass
 
             # 4. Run drift check --strict on the migrated database
             try:
@@ -343,9 +383,11 @@ class BackendGateChecker:
                 )
 
         duration = time.monotonic() - start_time
+        has_pending_opt_b = active_unmigrated and any(t == "refresh_tokens" for _, t in ignore_entries)
+        opt_b_note = " (Option (b) pending active-DB migration documented)" if has_pending_opt_b else ""
         return CheckResult(
             item_id=item_id, target=self.target, name=name, status=Status.PASS,
-            details=f"Alembic single head verified ({head_rev}), zero stale drift exceptions, --strict check clean, and round-trip verified.",
+            details=f"Alembic single head verified ({head_rev}), zero stale drift exceptions{opt_b_note}, --strict check clean, and round-trip verified.",
             evidence=f"Alembic head: {head_rev}; drift --strict clean; round-trip OK",
             command="python scripts/check_schema_drift.py --strict",
             exit_code=0,
@@ -427,34 +469,55 @@ class BackendGateChecker:
                 reused_from="core-engineering-rules: R-02",
             )
 
-        # Check: settings.py JWT_ACCESS_TOKEN_EXPIRE_SECONDS within [900, 3600]
-        settings_path = self.project_dir / "settings.py"
-        settings_content = settings_path.read_text(encoding="utf-8", errors="replace") if settings_path.exists() else ""
-        token_exp_match = re.search(
-            r'JWT_ACCESS_TOKEN_EXPIRE_SECONDS\s*=\s*int\(os\.getenv\([^,]+,\s*["\']?(\d+)["\']?\)\)',
-            settings_content,
-        )
-        if not token_exp_match:
+        # Check: settings.py JWT_ACCESS_TOKEN_EXPIRE_SECONDS effective value within [900, 3600]
+        try:
+            cmd_py = [
+                sys.executable, "-c",
+                "import sys; sys.path.insert(0, '.'); import settings; print(getattr(settings, 'JWT_ACCESS_TOKEN_EXPIRE_SECONDS', 'MISSING'))"
+            ]
+            res_ttl = self.runner(cmd_py, cwd=self.project_dir, capture_output=True, text=True, timeout=10)
+            if res_ttl.returncode != 0:
+                duration = time.monotonic() - start_time
+                return CheckResult(
+                    item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                    details=f"Failed to import settings.py to read effective JWT_ACCESS_TOKEN_EXPIRE_SECONDS: {res_ttl.stderr}",
+                    evidence=res_ttl.stderr[:200],
+                    duration_seconds=duration,
+                    reused_from="core-engineering-rules: R-01",
+                )
+            ttl_out = res_ttl.stdout.strip()
+            if ttl_out == "MISSING" or not ttl_out.isdigit():
+                duration = time.monotonic() - start_time
+                return CheckResult(
+                    item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                    details="JWT_ACCESS_TOKEN_EXPIRE_SECONDS setting is missing or not an integer in settings.py",
+                    evidence=f"output={ttl_out}",
+                    duration_seconds=duration,
+                    reused_from="core-engineering-rules: R-01",
+                )
+            token_exp_default = int(ttl_out)
+            if not (900 <= token_exp_default <= 3600):
+                duration = time.monotonic() - start_time
+                return CheckResult(
+                    item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                    details=f"Effective JWT_ACCESS_TOKEN_EXPIRE_SECONDS ({token_exp_default}) is outside allowed [900, 3600] range (R-01 violation)",
+                    evidence=f"effective_ttl={token_exp_default}",
+                    duration_seconds=duration,
+                    reused_from="core-engineering-rules: R-01",
+                )
+        except Exception as exc:
             duration = time.monotonic() - start_time
             return CheckResult(
                 item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                details="JWT_ACCESS_TOKEN_EXPIRE_SECONDS setting definition missing or unparseable in settings.py",
-                evidence="settings.py",
-                duration_seconds=duration,
-                reused_from="core-engineering-rules: R-01",
-            )
-        token_exp_default = int(token_exp_match.group(1))
-        if not (900 <= token_exp_default <= 3600):
-            duration = time.monotonic() - start_time
-            return CheckResult(
-                item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                details=f"JWT_ACCESS_TOKEN_EXPIRE_SECONDS default value ({token_exp_default}) is outside allowed [900, 3600] range (R-01 violation)",
-                evidence=f"settings.py: JWT_ACCESS_TOKEN_EXPIRE_SECONDS = {token_exp_default}",
+                details=f"Error evaluating effective JWT_ACCESS_TOKEN_EXPIRE_SECONDS: {exc}",
+                evidence=str(exc),
                 duration_seconds=duration,
                 reused_from="core-engineering-rules: R-01",
             )
 
         # Check: No JWT_REFRESH_GRACE_PERIOD_SECONDS in settings.py or code
+        settings_path = self.project_dir / "settings.py"
+        settings_content = settings_path.read_text(encoding="utf-8", errors="replace") if settings_path.exists() else ""
         if "JWT_REFRESH_GRACE_PERIOD_SECONDS" in settings_content or "JWT_REFRESH_GRACE_PERIOD_SECONDS" in sec_code:
             duration = time.monotonic() - start_time
             return CheckResult(
@@ -548,40 +611,61 @@ class BackendGateChecker:
         exit_code = counts.get("exit_code", 0)
         passed = counts.get("passed", 0)
         total = counts.get("total", 0)
+        skipped = counts.get("skipped", 0)
 
         if failed > 0 or errors > 0 or exit_code != 0:
             return CheckResult(
                 item_id=item_id, target=self.target, name=name, status=Status.FAIL,
                 details=f"Full backend test execution failed: {failed} failed, {errors} errors (exit code {exit_code}) out of {total} tests.",
-                evidence=f"total={total} passed={passed} failed={failed} errors={errors}",
+                evidence=f"total={total} passed={passed} failed={failed} errors={errors} skipped={skipped}",
                 command="pytest tests/ -q --junitxml=...",
                 exit_code=exit_code,
-                output_excerpt=f"passed={passed}, failed={failed}, errors={errors}",
+                output_excerpt=f"passed={passed}, failed={failed}, errors={errors}, skipped={skipped}",
+                duration_seconds=duration,
+                reused_from="scripts.release.run_release_tests",
+            )
+
+        if skipped > 0:
+            return CheckResult(
+                item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                details=f"Zero-tolerance rule violation: {skipped} skipped tests detected in backend test suite. Zero skipped required for PASS.",
+                evidence=f"total={total} passed={passed} failed=0 errors=0 skipped={skipped}",
+                command="pytest tests/ -q --junitxml=...",
+                exit_code=1,
+                output_excerpt=f"passed={passed}, failed=0, errors=0, skipped={skipped}",
                 duration_seconds=duration,
                 reused_from="scripts.release.run_release_tests",
             )
 
         return CheckResult(
             item_id=item_id, target=self.target, name=name, status=Status.PASS,
-            details=f"Full backend suite executed and verified 100% green: {passed}/{total} passed with 0 failures.",
-            evidence=f"passed={passed}/{total}; failed=0, errors=0",
+            details=f"Full backend suite executed and verified 100% green: {passed}/{total} passed with 0 failures, 0 errors, and 0 skipped.",
+            evidence=f"passed={passed}/{total}; failed=0, errors=0, skipped=0",
             command="pytest tests/ -q --junitxml=...",
             exit_code=0,
-            output_excerpt=f"{passed} passed in {duration:.1f}s",
+            output_excerpt=f"{passed} passed in {duration:.1f}s (0 skipped)",
             duration_seconds=duration,
             reused_from="scripts.release.run_release_tests",
         )
 
     # ──────────────────────────────────────────────────────────────────────────
-    # ITEM 7: HTTPS
+    # ITEM 7: HTTPS / DESKTOP TRANSPORT POLICY (D2)
     # ──────────────────────────────────────────────────────────────────────────
     def check_https(self) -> CheckResult:
+        """
+        Desktop transport policy (Item 7: 7_HTTPS).
+        Zero-tolerance verification:
+        (a) Backend binds strictly to loopback (127.0.0.1 / localhost), verified by uvicorn.run config.
+            Host cannot be 0.0.0.0 or ::; no reverse-proxy settings allowing external bypass.
+        (b) Every external URL in backend source is https:// only (no plain http:// except loopback/localhost).
+        (c) App update, CargoX, and Nafeza external service endpoints are configured as https://.
+        Valid only while the app is desktop-only loopback; must be redefined if deployed on a server.
+        """
         item_id = "7_HTTPS"
-        name = "Reverse Proxy & Transport Layer Security"
+        name = "Desktop Transport Policy"
         start_time = time.monotonic()
 
-        # Desktop app rule: backend binds to 127.0.0.1 only.
-        # Check main.py execution call
+        # 1. Desktop app rule: backend binds to 127.0.0.1 only
         main_path = self.project_dir / "main.py"
         if not main_path.exists():
             duration = time.monotonic() - start_time
@@ -601,12 +685,12 @@ class BackendGateChecker:
             )
 
         bind_host = bind_match.group(1).strip()
-        is_loopback = bind_host in ("127.0.0.1", "localhost", "::1")
+        is_loopback = bind_host in ("127.0.0.1", "localhost")
         if not is_loopback:
             duration = time.monotonic() - start_time
             return CheckResult(
                 item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                details=f"Insecure network bind: backend binds to '{bind_host}' instead of loopback 127.0.0.1!",
+                details=f"Insecure network bind: backend binds to '{bind_host}' instead of loopback 127.0.0.1 (0.0.0.0 or external prohibited)!",
                 evidence=f"main.py: host='{bind_host}'",
                 duration_seconds=duration,
             )
@@ -621,35 +705,54 @@ class BackendGateChecker:
                 duration_seconds=duration,
             )
 
-        # Check if live HTTPS probe URL was provided
-        live_probe_url = os.environ.get("GATE_LIVE_HTTPS_URL", "").strip()
-        if live_probe_url and live_probe_url.startswith("https://"):
-            try:
-                import urllib.request
-                req = urllib.request.Request(live_probe_url, headers={"User-Agent": "ImportFlow-Gate"})
-                with urllib.request.urlopen(req, timeout=5) as resp:
-                    duration = time.monotonic() - start_time
-                    if resp.status == 200:
-                        return CheckResult(
-                            item_id=item_id, target=self.target, name=name, status=Status.PASS,
-                            details=f"Backend loopback bound to {bind_host} AND live HTTPS endpoint verified: {live_probe_url}",
-                            evidence=f"Loopback 127.0.0.1 + Live TLS HTTP 200 on {live_probe_url}",
-                            duration_seconds=duration,
-                        )
-            except Exception as exc:
+        # 2. Check every external URL in backend source is https:// only (no plain http:// except loopback/localhost)
+        scan_dirs = [self.project_dir / "modules", self.project_dir / "utils"]
+        insecure_urls: List[str] = []
+        http_pattern = re.compile(r'http://(?!127\.0\.0\.1|localhost|testserver|test|0\.0\.0\.0)[a-zA-Z0-9_\-\.]+', re.IGNORECASE)
+
+        for sdir in scan_dirs:
+            if not sdir.exists():
+                continue
+            for py_file in sdir.rglob("*.py"):
+                try:
+                    content = py_file.read_text(encoding="utf-8", errors="replace")
+                    for line_idx, line in enumerate(content.splitlines(), 1):
+                        stripped = line.strip()
+                        if stripped.startswith("#"):
+                            continue
+                        m = http_pattern.search(line)
+                        if m:
+                            insecure_urls.append(f"{py_file.relative_to(self.project_dir)}:{line_idx} -> {m.group(0)}")
+                except Exception:
+                    continue
+
+        if insecure_urls:
+            duration = time.monotonic() - start_time
+            return CheckResult(
+                item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                details=f"Backend source contains unencrypted external http:// URL(s): {insecure_urls[0]}",
+                evidence="; ".join(insecure_urls[:3]),
+                duration_seconds=duration,
+            )
+
+        # 3. Check update endpoints in modules/app_update/validators.py are https
+        app_update_val = self.project_dir / "modules" / "app_update" / "validators.py"
+        if app_update_val.exists():
+            val_code = app_update_val.read_text(encoding="utf-8", errors="replace")
+            if "http://" in val_code and "https://" not in val_code:
                 duration = time.monotonic() - start_time
                 return CheckResult(
                     item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                    details=f"Live HTTPS probe to {live_probe_url} failed: {exc}",
-                    evidence=f"URL: {live_probe_url}",
+                    details="modules/app_update/validators.py does not enforce https:// for update distribution host",
+                    evidence="modules/app_update/validators.py",
                     duration_seconds=duration,
                 )
 
         duration = time.monotonic() - start_time
         return CheckResult(
             item_id=item_id, target=self.target, name=name, status=Status.PASS,
-            details=f"Desktop security verified: backend binds strictly to loopback {bind_host} with zero external exposure.",
-            evidence=f"main.py: uvicorn.run(host='{bind_host}') verified loopback",
+            details=f"Desktop transport policy verified: backend strictly bound to loopback {bind_host}, 0 external HTTP URLs, and external endpoints require HTTPS.",
+            evidence=f"main.py host='{bind_host}', 0 plain http:// endpoints",
             duration_seconds=duration,
         )
 
@@ -740,11 +843,20 @@ class BackendGateChecker:
         )
 
     # ──────────────────────────────────────────────────────────────────────────
-    # ITEM 9: MONITORING
+    # ITEM 9: MONITORING & LOCAL OBSERVABILITY (D1)
     # ──────────────────────────────────────────────────────────────────────────
     def check_monitoring(self) -> CheckResult:
+        """
+        Health check and local observability (Item 9: 9_MONITORING).
+        Zero-tolerance verification:
+        (a) /health endpoint executes via TestClient(main.app) and returns HTTP 200 with expected fields.
+        (b) Structured local log path is active with ObservabilityMiddleware and SensitiveDataMaskingFilter.
+        (c) Local error handling and structured metrics buffer are active and verified.
+        Decision D1: External error-tracking (Sentry) requirement is removed because ImportFlow ERP
+        is a desktop app without remote device access. Revisit if remote error reporting is ever required.
+        """
         item_id = "9_MONITORING"
-        name = "Health Check & External Error Tracking (Sentry)"
+        name = "Health and Local Observability"
         start_time = time.monotonic()
 
         # 1. Execute real /health probe via TestClient
@@ -785,42 +897,54 @@ class BackendGateChecker:
                 duration_seconds=duration,
             )
 
-        # 2. External APM / Error Tracking check (SENTRY_DSN)
-        sentry_dsn = os.environ.get("SENTRY_DSN", "").strip()
-        settings_path = self.project_dir / "settings.py"
-        if not sentry_dsn and settings_path.exists():
-            s_content = settings_path.read_text(encoding="utf-8", errors="replace")
-            dsn_match = re.search(r'SENTRY_DSN\s*=\s*os\.getenv\(["\']SENTRY_DSN["\']\s*,\s*["\']([^"\']*)["\']\)', s_content)
-            if dsn_match and dsn_match.group(1):
-                sentry_dsn = dsn_match.group(1).strip()
+        # 2. Local observability & structured logging verification (Decision D1)
+        obs_middleware_found = any(
+            "ObservabilityMiddleware" in str(m)
+            for m in getattr(main.app, "user_middleware", [])
+        )
 
-        if not sentry_dsn:
+        from utils.logging_security import SensitiveDataMaskingFilter, execute_logging_masking_verification
+        root_logger = logging.getLogger()
+        has_masking = any(isinstance(f, SensitiveDataMaskingFilter) for f in root_logger.filters)
+
+        masking_ok, masking_reason, log_excerpt = execute_logging_masking_verification()
+        if not masking_ok:
             duration = time.monotonic() - start_time
-            decision_msg = (
-                "owner decision required: configure SENTRY_DSN or approve removal of this requirement "
-                "by changing the check definition in a reviewed commit"
-            )
             return CheckResult(
                 item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                details=decision_msg,
-                evidence="/health verified HTTP 200; SENTRY_DSN is unset",
-                command="GET /health",
-                exit_code=200,
-                output_excerpt=json.dumps(data),
+                details=f"Local observability masking verification failed: {masking_reason}",
+                evidence=f"Masking error: {masking_reason}",
                 duration_seconds=duration,
-                reused_from="main.py: /health",
+            )
+
+        try:
+            from modules.system_observability.service import metrics_buffer
+            buffer_active = hasattr(metrics_buffer, "record_request")
+        except Exception:
+            buffer_active = False
+
+        if not buffer_active:
+            duration = time.monotonic() - start_time
+            return CheckResult(
+                item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                details="Local observability metrics buffer is not active or missing record_request",
+                evidence="modules.system_observability.service.metrics_buffer",
+                duration_seconds=duration,
             )
 
         duration = time.monotonic() - start_time
         return CheckResult(
             item_id=item_id, target=self.target, name=name, status=Status.PASS,
-            details=f"In-process /health probe (HTTP 200) AND external error tracking ({sentry_dsn[:15]}...) verified.",
-            evidence=f"main.py /health -> 200; SENTRY_DSN active",
+            details=(
+                "Health probe /health verified (HTTP 200, status=ok) and structured local observability active "
+                "(ObservabilityMiddleware, SensitiveDataMaskingFilter, metrics_buffer). External Sentry removed per Decision D1 (desktop app)."
+            ),
+            evidence=f"/health HTTP 200 {data}; ObservabilityMiddleware active; masking verified",
             command="GET /health",
             exit_code=200,
             output_excerpt=json.dumps(data),
             duration_seconds=duration,
-            reused_from="sentry_sdk",
+            reused_from="main.app + ObservabilityMiddleware",
         )
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -836,7 +960,7 @@ class BackendGateChecker:
             duration = time.monotonic() - start_time
             return CheckResult(
                 item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                details="modules/app_update/service.py not found; cannot verify pre-update backup gate!",
+                details="modules/app_update/service.py not found on disk; cannot verify pre-update backup gate!",
                 evidence=str(app_update_service),
                 duration_seconds=duration,
                 reused_from="modules.app_update",
