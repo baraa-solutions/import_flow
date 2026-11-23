@@ -171,7 +171,7 @@ class ChinaCcpitCooLayout extends StatelessWidget {
                       const SizedBox(height: 6),
                       const Align(
                         alignment: AlignmentDirectional.bottomEnd,
-                        child: Text('VERIFY URL: HTTP://CHECK.ECOCCPIT.NET/', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.0, color: AppTheme.textPrimary)),
+                        child: Text('VERIFY URL: HTTPS://CHECK.ECOCCPIT.NET/', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.0, color: AppTheme.textPrimary)),
                       ),
                     ],
                   ),

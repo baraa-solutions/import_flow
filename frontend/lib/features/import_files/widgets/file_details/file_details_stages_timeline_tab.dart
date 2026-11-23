@@ -254,7 +254,7 @@ class FileDetailsStagesTimelineTab extends ConsumerWidget {
         step: 7,
         titleAr: 'قيد إقرار 46 جمرك وتفويض المخلص',
         titleEn: 'Customs Declaration 46 & Broker',
-        actionKey: 'cs03_' + 'declaration_46',
+        actionKey: 'cs03_' 'declaration_46',
         actionLabelAr: 'إقرار 46',
         actionLabelEn: 'Declaration 46',
         icon: Icons.description_outlined,

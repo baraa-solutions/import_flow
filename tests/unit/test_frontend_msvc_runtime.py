@@ -6,8 +6,8 @@ A clean Windows (no Visual C++ Redistributable, e.g. Windows Sandbox) refused to
 installs the CRT of the building toolset (InstallRequiredSystemLibraries) next to frontend.exe and fails
 the build when msvcp140 / vcruntime140 / vcruntime140_1 can't be found.
 
-The build output is not in git, so the rule is checked statically; when a local Release build exists it is
-also checked for the DLLs.
+The build output is not in git, so the rule is checked statically in unit tests; runtime bundle
+verification of the built executable and its DLLs is enforced by the client pre-deploy gate.
 """
 import re
 from pathlib import Path
@@ -17,7 +17,6 @@ import pytest
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 CMAKE_PATH = PROJECT_DIR / "frontend" / "windows" / "CMakeLists.txt"
 CMAKE_TEXT = CMAKE_PATH.read_text(encoding="utf-8")
-RELEASE_DIR = PROJECT_DIR / "frontend" / "build" / "windows" / "x64" / "runner" / "Release"
 REQUIRED_DLLS = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 
 
@@ -63,9 +62,3 @@ def test_ucrt_is_not_bundled():
     # The Universal CRT is part of Windows 10+; bundling it is unnecessary.
     assert re.search(r"set\(\s*CMAKE_INSTALL_UCRT_LIBRARIES\s+FALSE\s*\)", _code_lines())
 
-
-@pytest.mark.skipif(not (RELEASE_DIR / "frontend.exe").exists(), reason="no local Release build")
-def test_local_release_build_contains_the_runtime():
-    present = {p.name.lower() for p in RELEASE_DIR.iterdir()}
-    missing = [dll for dll in REQUIRED_DLLS if dll not in present]
-    assert not missing, f"{RELEASE_DIR} lacks {missing}; rebuild with `flutter build windows --release`"

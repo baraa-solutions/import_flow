@@ -107,24 +107,56 @@ def test_publish_release_script_zero_drift():
     assert is_synchronized is True
 
 
-@pytest.mark.skipif(
-    not UAT_DB.exists(),
-    reason=f"UAT staging database not prepared on this machine ({UAT_DB}); run scripts/prepare_uat_environment.py",
-)
-def test_uat_environment_staging_integrity():
-    """Verifies that the UAT staging database exists, has 0 operational rows, and passes integrity checks."""
-    assert UAT_DB.exists()
-    assert status_uat() is True
+def test_uat_environment_staging_integrity(tmp_path):
+    """Verifies that create_uat_database produces an isolated staging database with 0 operational rows.
 
-    conn = sqlite3.connect(UAT_DB)
+    Constructs a hermetic source database fixture completely inside tmp_path (zero reliance
+    on any external database or live sorour_logistics.db).
+    """
+    from scripts.prepare_uat_environment import create_uat_database
+
+    source_db = tmp_path / "fixture_source.db"
+    conn_src = sqlite3.connect(source_db)
+    cur = conn_src.cursor()
+    # Master tables (should be preserved)
+    cur.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT);")
+    cur.execute("INSERT INTO users VALUES (1, 'admin');")
+    cur.execute("CREATE TABLE customs_tariffs (id INTEGER PRIMARY KEY, hs_code TEXT);")
+    cur.execute("INSERT INTO customs_tariffs VALUES (1, '8471300000');")
+    cur.execute("CREATE TABLE incoterms (code TEXT PRIMARY KEY);")
+    cur.execute("INSERT INTO incoterms VALUES ('FOB');")
+    cur.execute("CREATE TABLE currencies (code TEXT PRIMARY KEY);")
+    cur.execute("INSERT INTO currencies VALUES ('USD');")
+    cur.execute("CREATE TABLE import_companies (id INTEGER PRIMARY KEY, name TEXT);")
+    cur.execute("INSERT INTO import_companies VALUES (1, 'Sorour Logistics');")
+    # Operational tables (should be purged/truncated)
+    cur.execute("CREATE TABLE import_files (id INTEGER PRIMARY KEY, file_number TEXT);")
+    cur.execute("INSERT INTO import_files VALUES (1, 'IMP-2026-001');")
+    cur.execute("CREATE TABLE shipments (id INTEGER PRIMARY KEY, tracking_no TEXT);")
+    cur.execute("INSERT INTO shipments VALUES (1, 'SHP-001');")
+    conn_src.commit()
+    conn_src.close()
+
+    uat_target = tmp_path / "sorour_logistics_uat.db"
+    created = create_uat_database(uat_target, source_db=source_db, force=True, confirm=True)
+    assert created is True, f"Failed to prepare isolated UAT test database at {uat_target}"
+
+    assert uat_target.exists()
+    assert status_uat(uat_target) is True
+
+    conn = sqlite3.connect(f"file:{uat_target.as_posix()}?mode=ro", uri=True)
     cursor = conn.cursor()
     integrity = cursor.execute("PRAGMA integrity_check;").fetchall()
     fk_check = cursor.execute("PRAGMA foreign_key_check;").fetchall()
     tariff_count = cursor.execute("SELECT COUNT(*) FROM customs_tariffs;").fetchone()[0]
+    users_count = cursor.execute("SELECT COUNT(*) FROM users;").fetchone()[0]
     import_files_count = cursor.execute("SELECT COUNT(*) FROM import_files;").fetchone()[0]
+    shipments_count = cursor.execute("SELECT COUNT(*) FROM shipments;").fetchone()[0]
     conn.close()
 
     assert integrity == [('ok',)]
     assert len(fk_check) == 0, f"Foreign key check violations: {fk_check}"
     assert tariff_count > 0, "Customs tariffs must be preserved in UAT"
+    assert users_count > 0, "Users must be preserved in UAT"
     assert import_files_count == 0, "Operational import files must be 0 in clean UAT baseline"
+    assert shipments_count == 0, "Operational shipments must be 0 in clean UAT baseline"
