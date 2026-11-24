@@ -168,6 +168,7 @@ class InspectionGateResult(BaseModel):
     precedent_found: bool = False
     precedent_details: Optional[CustomsPrecedentItem] = None
     precedents_count: int = 0
+    alerts: List[dict] = []
 
 
 class ApplyInspectionDecisionRequest(BaseModel):

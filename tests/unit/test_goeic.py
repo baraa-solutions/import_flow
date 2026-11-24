@@ -165,90 +165,132 @@ def test_generate_default_steps_white_list_770(db_session):
 
 # ==================================================
 # Unit Tests: Dynamic Validity Calculation Engine
+# (Updated for source-of-truth columns & owner rule 1.1:
+#  - Reads ImportCompany.registered_decree_43 / decree_43_expiry & white_list_registered / white_list_expiry
+#  - Decree 43: >30d VALID, 0..30d EXPIRING_SOON (ACTIVE), -1..-30d GRACE_PERIOD, <-30d SUSPENDED_EXPIRED
+#  - White List 770: >30d VALID, 0..30d EXPIRING_SOON (ACTIVE), <0d SUSPENDED_EXPIRED immediately (0 grace))
 # ==================================================
 
 def test_compute_registration_status_decree_43_active(db_session):
-    """Decree 43 with nearest cert expiring in > 30 days is ACTIVE."""
+    """Decree 43 with decree_43_expiry > EXPIRY_WARNING_DAYS (30) is ACTIVE / VALID."""
     today = date.today()
     company = db_session.query(ImportCompany).filter(ImportCompany.company_id == 1).first()
-    company.iso_9001_expiry = today + timedelta(days=60)
-    company.wipo_expiry = today + timedelta(days=120)
+    company.registered_decree_43 = True
+    company.decree_43_expiry = today + timedelta(days=60)
     db_session.commit()
 
-    result = compute_registration_status(db_session, 1, GoeicRegistrationType.DECREE_43)
+    result = compute_registration_status(db_session, 1, GoeicRegistrationType.DECREE_43, reference_date=today)
     assert result["computed_status"] == GoeicRegistrationStatus.ACTIVE
+    assert result["validity_status"] == "VALID"
+    assert result["alert_code"] is None
     assert result["effective_expiry"] == today + timedelta(days=60)
     assert result["days_remaining"] == 60
-    assert "ISO 9001" in result["blocking_cert"]
+    assert "Decree 43" in result["blocking_cert"]
 
 
 def test_compute_registration_status_decree_43_grace_period(db_session):
-    """Decree 43 with nearest cert expiring in 0..30 days enters GRACE_PERIOD."""
+    """Decree 43 enters GRACE_PERIOD for 30 days AFTER expiry (-1..-30d); +15d is EXPIRING_SOON (ACTIVE)."""
     today = date.today()
     company = db_session.query(ImportCompany).filter(ImportCompany.company_id == 1).first()
-    company.iso_9001_expiry = today + timedelta(days=90)
-    company.wipo_expiry = today + timedelta(days=15)  # Bottleneck at 15 days
+    company.registered_decree_43 = True
+    company.decree_43_expiry = today + timedelta(days=15)
     db_session.commit()
 
-    result = compute_registration_status(db_session, 1, GoeicRegistrationType.DECREE_43)
+    soon = compute_registration_status(db_session, 1, GoeicRegistrationType.DECREE_43, reference_date=today)
+    assert soon["computed_status"] == GoeicRegistrationStatus.ACTIVE
+    assert soon["validity_status"] == "EXPIRING_SOON"
+    assert soon["alert_code"] == "REGISTRATION_EXPIRING_SOON"
+    assert soon["days_remaining"] == 15
+
+    company.decree_43_expiry = today - timedelta(days=15)
+    db_session.commit()
+
+    result = compute_registration_status(db_session, 1, GoeicRegistrationType.DECREE_43, reference_date=today)
     assert result["computed_status"] == GoeicRegistrationStatus.GRACE_PERIOD
-    assert result["effective_expiry"] == today + timedelta(days=15)
-    assert result["days_remaining"] == 15
-    assert "WIPO" in result["blocking_cert"]
+    assert result["validity_status"] == "GRACE"
+    assert result["alert_code"] == "REGISTRATION_IN_GRACE"
+    assert result["effective_expiry"] == today - timedelta(days=15)
+    assert result["days_remaining"] == -15
+    assert "Decree 43" in result["blocking_cert"]
 
 
 def test_compute_registration_status_decree_43_suspended_expired(db_session):
-    """Decree 43 with expired cert (< 0 days) is SUSPENDED_EXPIRED."""
+    """Decree 43 expired past DECREE43_GRACE_DAYS (< -30 days) is SUSPENDED_EXPIRED."""
     today = date.today()
     company = db_session.query(ImportCompany).filter(ImportCompany.company_id == 1).first()
-    company.iso_9001_expiry = today - timedelta(days=5)  # Expired 5 days ago
-    company.wipo_expiry = today + timedelta(days=100)
+    company.registered_decree_43 = True
+    company.decree_43_expiry = today - timedelta(days=31)
     db_session.commit()
 
-    result = compute_registration_status(db_session, 1, GoeicRegistrationType.DECREE_43)
+    result = compute_registration_status(db_session, 1, GoeicRegistrationType.DECREE_43, reference_date=today)
     assert result["computed_status"] == GoeicRegistrationStatus.SUSPENDED_EXPIRED
-    assert result["effective_expiry"] == today - timedelta(days=5)
-    assert result["days_remaining"] == -5
-    assert "ISO 9001" in result["blocking_cert"]
+    assert result["validity_status"] == "EXPIRED"
+    assert result["alert_code"] == "REGISTRATION_EXPIRED"
+    assert result["effective_expiry"] == today - timedelta(days=31)
+    assert result["days_remaining"] == -31
+    assert "Decree 43" in result["blocking_cert"]
 
 
 def test_compute_registration_status_white_list_770_active(db_session):
-    """White List 770 with ISO expiring in > 60 days is ACTIVE."""
+    """White List 770 with white_list_expiry > 30 days is ACTIVE / VALID."""
     today = date.today()
     company = db_session.query(ImportCompany).filter(ImportCompany.company_id == 1).first()
-    company.iso_expiry = today + timedelta(days=90)  # > 60 days
+    company.white_list_registered = True
+    company.white_list_expiry = today + timedelta(days=90)
     db_session.commit()
 
-    result = compute_registration_status(db_session, 1, GoeicRegistrationType.WHITE_LIST_770)
+    result = compute_registration_status(db_session, 1, GoeicRegistrationType.WHITE_LIST_770, reference_date=today)
     assert result["computed_status"] == GoeicRegistrationStatus.ACTIVE
+    assert result["validity_status"] == "VALID"
+    assert result["alert_code"] is None
     assert result["effective_expiry"] == today + timedelta(days=90)
     assert result["days_remaining"] == 90
-    assert "ISO" in result["blocking_cert"]
+    assert "White List" in result["blocking_cert"]
 
 
-def test_compute_registration_status_white_list_770_grace_period(db_session):
-    """White List 770 with ISO expiring between 0 and 60 days is in GRACE_PERIOD."""
+def test_compute_registration_status_white_list_770_no_grace_period(db_session):
+    """White List 770 has 30-day EXPIRY_WARNING_DAYS (not 60-day grace) and NO post-expiry grace."""
     today = date.today()
     company = db_session.query(ImportCompany).filter(ImportCompany.company_id == 1).first()
-    company.iso_expiry = today + timedelta(days=45)  # 0..60 days
+    company.white_list_registered = True
+    company.white_list_expiry = today + timedelta(days=45)
     db_session.commit()
 
-    result = compute_registration_status(db_session, 1, GoeicRegistrationType.WHITE_LIST_770)
-    assert result["computed_status"] == GoeicRegistrationStatus.GRACE_PERIOD
-    assert result["effective_expiry"] == today + timedelta(days=45)
-    assert result["days_remaining"] == 45
-    assert "ISO" in result["blocking_cert"]
+    valid_45 = compute_registration_status(db_session, 1, GoeicRegistrationType.WHITE_LIST_770, reference_date=today)
+    assert valid_45["computed_status"] == GoeicRegistrationStatus.ACTIVE
+    assert valid_45["validity_status"] == "VALID"
+    assert valid_45["alert_code"] is None
+
+    company.white_list_expiry = today + timedelta(days=15)
+    db_session.commit()
+
+    soon_15 = compute_registration_status(db_session, 1, GoeicRegistrationType.WHITE_LIST_770, reference_date=today)
+    assert soon_15["computed_status"] == GoeicRegistrationStatus.ACTIVE
+    assert soon_15["validity_status"] == "EXPIRING_SOON"
+    assert soon_15["alert_code"] == "REGISTRATION_EXPIRING_SOON"
+    assert soon_15["days_remaining"] == 15
+
+    company.white_list_expiry = today - timedelta(days=1)
+    db_session.commit()
+
+    expired_1 = compute_registration_status(db_session, 1, GoeicRegistrationType.WHITE_LIST_770, reference_date=today)
+    assert expired_1["computed_status"] == GoeicRegistrationStatus.SUSPENDED_EXPIRED
+    assert expired_1["validity_status"] == "EXPIRED"
+    assert expired_1["alert_code"] == "REGISTRATION_EXPIRED"
 
 
 def test_compute_registration_status_white_list_770_suspended_expired(db_session):
-    """White List 770 with expired ISO (< 0 days) is SUSPENDED_EXPIRED."""
+    """White List 770 with expired white_list_expiry (< 0 days) is SUSPENDED_EXPIRED immediately."""
     today = date.today()
     company = db_session.query(ImportCompany).filter(ImportCompany.company_id == 1).first()
-    company.iso_expiry = today - timedelta(days=2)  # Expired
+    company.white_list_registered = True
+    company.white_list_expiry = today - timedelta(days=2)
     db_session.commit()
 
-    result = compute_registration_status(db_session, 1, GoeicRegistrationType.WHITE_LIST_770)
+    result = compute_registration_status(db_session, 1, GoeicRegistrationType.WHITE_LIST_770, reference_date=today)
     assert result["computed_status"] == GoeicRegistrationStatus.SUSPENDED_EXPIRED
+    assert result["validity_status"] == "EXPIRED"
+    assert result["alert_code"] == "REGISTRATION_EXPIRED"
     assert result["effective_expiry"] == today - timedelta(days=2)
     assert result["days_remaining"] == -2
 

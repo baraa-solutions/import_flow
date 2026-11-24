@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+from datetime import date
 import json
 from typing import Any, List, Optional
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from modules.common.registration_validity import (
+    RegistrationValidityStatus,
+    evaluate_registration_validity,
+)
 from modules.compliance.schemas import (
     ComplianceAlert,
     PreAcidCheckRequest,
@@ -12,6 +17,7 @@ from modules.compliance.schemas import (
 )
 from modules.customs_tariff.model import CustomsTariff
 from modules.goeic.model import CompanyGoeicRegistration
+from modules.import_companies.model import ImportCompany
 
 
 # =========================================================================
@@ -173,15 +179,37 @@ def _find_tariff(db: Session, hs_code: str) -> Optional[CustomsTariff]:
 # Pre-ACID Compliance Check Engine
 # =========================================================================
 
-def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreAcidCheckResponse:
+def pre_acid_compliance_check(
+    db: Session,
+    request: PreAcidCheckRequest,
+    reference_date: Optional[date] = None,
+) -> PreAcidCheckResponse:
     """
     Evaluates Pre-ACID regulatory compliance for an import declaration.
-    Verifies Ministerial Decree 43/2016 factory registration and GOEIC White List 770/2005.
+    Verifies Ministerial Decree 43/2016 factory registration and GOEIC White List 770/2005
+    using source-of-truth ImportCompany validity columns alongside CompanyGoeicRegistration.
     """
     alerts: List[ComplianceAlert] = []
     is_commercial = (request.import_purpose == "COMMERCIAL")
 
-    # Fetch company registrations
+    company: Optional[ImportCompany] = db.query(ImportCompany).filter(
+        ImportCompany.company_id == request.company_id
+    ).first()
+
+    d43_col = evaluate_registration_validity(
+        bool(company and company.registered_decree_43),
+        getattr(company, "decree_43_expiry", None) if company else None,
+        reference_date=reference_date,
+        registration_type="DECREE_43",
+    )
+    wl_col = evaluate_registration_validity(
+        bool(company and company.white_list_registered),
+        getattr(company, "white_list_expiry", None) if company else None,
+        reference_date=reference_date,
+        registration_type="WHITE_LIST_770",
+    )
+
+    # Fetch legacy company registrations (kept alongside columns until Stage C unification)
     decree_43_reg: Optional[CompanyGoeicRegistration] = db.query(CompanyGoeicRegistration).filter(
         CompanyGoeicRegistration.company_id == request.company_id,
         CompanyGoeicRegistration.registration_type == "DECREE_43",
@@ -193,6 +221,88 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
         CompanyGoeicRegistration.registration_type == "WHITE_LIST_770",
         CompanyGoeicRegistration.is_active == True,
     ).first()
+
+    # Detect conflicts between ImportCompany columns and CompanyGoeicRegistration
+    d43_reg_active = bool(decree_43_reg and decree_43_reg.status in ("ACTIVE", "GRACE_PERIOD"))
+    if decree_43_reg is not None:
+        if d43_reg_active and d43_col.status == RegistrationValidityStatus.EXPIRED:
+            alerts.append(
+                ComplianceAlert(
+                    level="WARNING",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: ImportCompany Decree 43 expiry date is EXPIRED while company_goeic_registrations marks it active.",
+                    message_ar="تعارض مصادر: تاريخ انتهاء القرار 43 بالشركة منتهٍ بينما السجل القديم يظهره نشطاً.",
+                )
+            )
+        elif d43_reg_active and d43_col.status == RegistrationValidityStatus.NOT_REGISTERED:
+            alerts.append(
+                ComplianceAlert(
+                    level="INFO",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: company_goeic_registrations has an active Decree 43 row while ImportCompany.registered_decree_43 is False.",
+                    message_ar="تعارض مصادر: يوجد قيد قرار 43 نشط بالجدول القديم بينما خانة الشركة غير مفعّلة.",
+                )
+            )
+        elif not d43_reg_active and d43_col.is_valid:
+            alerts.append(
+                ComplianceAlert(
+                    level="INFO",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: ImportCompany Decree 43 is registered while company_goeic_registrations row is inactive/expired.",
+                    message_ar="تعارض مصادر: قيد القرار 43 مفعّل بالشركة بينما السجل القديم غير نشط/منتهٍ.",
+                )
+            )
+
+    wl_reg_active = bool(white_list_reg and white_list_reg.status == "ACTIVE")
+    if white_list_reg is not None:
+        if wl_reg_active and wl_col.status == RegistrationValidityStatus.EXPIRED:
+            alerts.append(
+                ComplianceAlert(
+                    level="WARNING",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: ImportCompany White List expiry date is EXPIRED while company_goeic_registrations marks it ACTIVE.",
+                    message_ar="تعارض مصادر: تاريخ انتهاء القائمة البيضاء بالشركة منتهٍ بينما السجل القديم يظهره نشطاً.",
+                )
+            )
+        elif wl_reg_active and wl_col.status == RegistrationValidityStatus.NOT_REGISTERED:
+            alerts.append(
+                ComplianceAlert(
+                    level="INFO",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: company_goeic_registrations has an ACTIVE White List row while ImportCompany.white_list_registered is False.",
+                    message_ar="تعارض مصادر: يوجد قيد قائمة بيضاء نشط بالجدول القديم بينما خانة الشركة غير مفعّلة.",
+                )
+            )
+        elif not wl_reg_active and wl_col.is_valid:
+            alerts.append(
+                ComplianceAlert(
+                    level="INFO",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: ImportCompany White List is registered while company_goeic_registrations row is inactive/expired.",
+                    message_ar="تعارض مصادر: القائمة البيضاء مفعّلة بالشركة بينما السجل القديم غير نشط/منتهٍ.",
+                )
+            )
+
+    # Effective validity combines columns (source of truth for expiry/validity) with transitional fallback when column flag is unset
+    if d43_col.status == RegistrationValidityStatus.EXPIRED:
+        d43_effective_valid = False
+    elif d43_col.is_valid:
+        d43_effective_valid = True
+    else:
+        d43_effective_valid = d43_reg_active
+
+    if wl_col.status == RegistrationValidityStatus.EXPIRED:
+        wl_effective_valid = False
+    elif wl_col.is_valid:
+        wl_effective_valid = True
+    else:
+        wl_effective_valid = wl_reg_active
 
     # Track overall regulatory coverage
     decree_43_needed_by_any = False
@@ -230,8 +340,18 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
             decree_43_needed_by_any = True
 
             if is_commercial:
-                # Must have an active registration or grace period
-                if not decree_43_reg or decree_43_reg.status not in ("ACTIVE", "GRACE_PERIOD"):
+                if d43_col.status == RegistrationValidityStatus.EXPIRED:
+                    decree_43_failed = True
+                    alerts.append(
+                        ComplianceAlert(
+                            level="ERROR",
+                            code="REGISTRATION_EXPIRED",
+                            hs_code=hs_code,
+                            message=f"Tariff item {hs_code}: {d43_col.message}",
+                            message_ar=f"البند الجمركي {hs_code}: {d43_col.message_ar}",
+                        )
+                    )
+                elif not d43_effective_valid:
                     decree_43_failed = True
                     alerts.append(
                         ComplianceAlert(
@@ -243,78 +363,134 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
                         )
                     )
                 else:
-                    # Registration exists: Check origin / factory match
-                    approved_origins = (
-                        decree_43_reg.parsed_factories_and_origins
-                        if hasattr(decree_43_reg, "parsed_factories_and_origins") and decree_43_reg.parsed_factories_and_origins
-                        else _parse_json_list(decree_43_reg.approved_factories_and_origins)
-                    )
-
-                    origin_matches = _match_origin_and_factory(
-                        approved_origins,
-                        request.country_of_origin,
-                        request.manufacturer_name,
-                    )
-
-                    if not origin_matches:
-                        decree_43_failed = True
-                        alerts.append(
-                            ComplianceAlert(
-                                level="ERROR",
-                                code="ORIGIN_MISMATCH",
-                                hs_code=hs_code,
-                                message=f"Country of origin '{request.country_of_origin}' or manufacturer '{request.manufacturer_name}' is not approved under Decree 43 registration.",
-                                message_ar=f"بلد المنشأ '{request.country_of_origin}' أو المصنع غير مدرج بقائمة المصانع والمناشئ المعتمدة بالقرار 43 للشركة.",
-                            )
+                    origin_matches = True
+                    hs_matches = True
+                    if decree_43_reg is not None:
+                        approved_origins = (
+                            decree_43_reg.parsed_factories_and_origins
+                            if hasattr(decree_43_reg, "parsed_factories_and_origins") and decree_43_reg.parsed_factories_and_origins
+                            else _parse_json_list(decree_43_reg.approved_factories_and_origins)
                         )
-                    else:
-                        # Check HS code match
-                        approved_hs = (
-                            decree_43_reg.parsed_hs_codes
-                            if hasattr(decree_43_reg, "parsed_hs_codes") and decree_43_reg.parsed_hs_codes
-                            else _parse_json_list(decree_43_reg.approved_hs_codes)
+                        origin_matches = _match_origin_and_factory(
+                            approved_origins,
+                            request.country_of_origin,
+                            request.manufacturer_name,
                         )
-
-                        hs_matches = _match_hs_code(approved_hs, hs_code)
-                        if not hs_matches:
+                        if not origin_matches:
                             decree_43_failed = True
                             alerts.append(
                                 ComplianceAlert(
                                     level="ERROR",
-                                    code="HS_MISMATCH",
+                                    code="ORIGIN_MISMATCH",
                                     hs_code=hs_code,
-                                    message=f"Tariff item {hs_code} is not among the approved HS codes in Decree 43 registration.",
-                                    message_ar=f"البند الجمركي {hs_code} غير مدرج ضمن بنود التعريفة المعتمدة في تسجيل القرار 43.",
+                                    message=f"Country of origin '{request.country_of_origin}' or manufacturer '{request.manufacturer_name}' is not approved under Decree 43 registration.",
+                                    message_ar=f"بلد المنشأ '{request.country_of_origin}' أو المصنع غير مدرج بقائمة المصانع والمناشئ المعتمدة بالقرار 43 للشركة.",
                                 )
                             )
                         else:
-                            # Both origin and HS code match!
-                            if decree_43_reg.status == "GRACE_PERIOD":
+                            approved_hs = (
+                                decree_43_reg.parsed_hs_codes
+                                if hasattr(decree_43_reg, "parsed_hs_codes") and decree_43_reg.parsed_hs_codes
+                                else _parse_json_list(decree_43_reg.approved_hs_codes)
+                            )
+                            hs_matches = _match_hs_code(approved_hs, hs_code)
+                            if not hs_matches:
+                                decree_43_failed = True
                                 alerts.append(
                                     ComplianceAlert(
-                                        level="WARNING",
-                                        code="GRACE_PERIOD",
+                                        level="ERROR",
+                                        code="HS_MISMATCH",
                                         hs_code=hs_code,
-                                        message=f"Decree 43 registration is within legal grace period. Immediate renewal of underlying certificate is required before expiry.",
-                                        message_ar=f"تسجيل القرار 43 في مهلة السماح القانونية (Grace Period). يرجى سرعة تجديد الشهادات الداعمة قبل انقضاء المهلة.",
+                                        message=f"Tariff item {hs_code} is not among the approved HS codes in Decree 43 registration.",
+                                        message_ar=f"البند الجمركي {hs_code} غير مدرج ضمن بنود التعريفة المعتمدة في تسجيل القرار 43.",
                                     )
                                 )
-                            else:
-                                alerts.append(
-                                    ComplianceAlert(
-                                        level="SUCCESS",
-                                        code="DECREE_43_COMPLIANT",
-                                        hs_code=hs_code,
-                                        message=f"Tariff item {hs_code} is fully compliant with Decree 43/2016 registration requirements.",
-                                        message_ar=f"البند الجمركي {hs_code} مستوفٍ بالكامل لمتطلبات القيد بالقرار 43 لسنة 2016.",
-                                    )
+
+                    if origin_matches and hs_matches:
+                        if d43_col.status == RegistrationValidityStatus.GRACE:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="REGISTRATION_IN_GRACE",
+                                    hs_code=hs_code,
+                                    message=d43_col.message,
+                                    message_ar=d43_col.message_ar,
                                 )
+                            )
+                        elif d43_col.status == RegistrationValidityStatus.NO_EXPIRY_DATE:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="REGISTRATION_EXPIRY_MISSING",
+                                    hs_code=hs_code,
+                                    message=d43_col.message,
+                                    message_ar=d43_col.message_ar,
+                                )
+                            )
+                        elif d43_col.status == RegistrationValidityStatus.EXPIRING_SOON:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="INFO",
+                                    code="REGISTRATION_EXPIRING_SOON",
+                                    hs_code=hs_code,
+                                    message=d43_col.message,
+                                    message_ar=d43_col.message_ar,
+                                )
+                            )
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="SUCCESS",
+                                    code="DECREE_43_COMPLIANT",
+                                    hs_code=hs_code,
+                                    message=f"Tariff item {hs_code} is compliant with Decree 43/2016 registration requirements (expiring soon).",
+                                    message_ar=f"البند الجمركي {hs_code} مستوفٍ لمتطلبات القيد بالقرار 43 لسنة 2016 (قارب على الانتهاء).",
+                                )
+                            )
+                        elif decree_43_reg is not None and decree_43_reg.status == "GRACE_PERIOD":
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="GRACE_PERIOD",
+                                    hs_code=hs_code,
+                                    message=f"Decree 43 registration is within legal grace period. Immediate renewal of underlying certificate is required before expiry.",
+                                    message_ar=f"تسجيل القرار 43 في مهلة السماح القانونية (Grace Period). يرجى سرعة تجديد الشهادات الداعمة قبل انقضاء المهلة.",
+                                )
+                            )
+                        else:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="SUCCESS",
+                                    code="DECREE_43_COMPLIANT",
+                                    hs_code=hs_code,
+                                    message=f"Tariff item {hs_code} is fully compliant with Decree 43/2016 registration requirements.",
+                                    message_ar=f"البند الجمركي {hs_code} مستوفٍ بالكامل لمتطلبات القيد بالقرار 43 لسنة 2016.",
+                                )
+                            )
 
         # ─── B) GOEIC Inspection & White List 770 Check ────────────────────
         if tariff.subject_to_goeic_inspection:
             goeic_inspection_needed = True
 
-            if white_list_reg and white_list_reg.status == "ACTIVE":
+            if wl_col.status == RegistrationValidityStatus.EXPIRED:
+                alerts.append(
+                    ComplianceAlert(
+                        level="WARNING",
+                        code="REGISTRATION_EXPIRED",
+                        hs_code=hs_code,
+                        message=f"White List 770 expired: ILAC/lab inspection exemption denied. {wl_col.message}",
+                        message_ar=f"انتهت القائمة البيضاء (770): لا يُمنح إعفاء الفحص الظاهري وتلزم شهادة ILAC/الفحص المعملي. {wl_col.message_ar}",
+                    )
+                )
+                alerts.append(
+                    ComplianceAlert(
+                        level="INFO",
+                        code="WHITE_LIST_INACTIVE",
+                        hs_code=hs_code,
+                        message=f"Tariff item {hs_code} is subject to GOEIC inspection and company White List registration is expired: requires full laboratory testing or accredited ILAC certificate.",
+                        message_ar=f"البند الجمركي {hs_code} خاضع لرقابة GOEIC والقائمة البيضاء منتهية: خاضع للفحص المعملي الكامل أو شهادة فحص ILAC معتمدة.",
+                    )
+                )
+            elif wl_effective_valid:
                 alerts.append(
                     ComplianceAlert(
                         level="INFO",
@@ -324,6 +500,16 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
                         message_ar=f"الشركة مدرجة بالقائمة البيضاء (قرار 770/2005): إفراج بفحص ظاهري فقط دون سحب عينات معملية روتينية.",
                     )
                 )
+                if wl_col.alert_code:
+                    alerts.append(
+                        ComplianceAlert(
+                            level=wl_col.alert_level,
+                            code=wl_col.alert_code,
+                            hs_code=hs_code,
+                            message=wl_col.message,
+                            message_ar=wl_col.message_ar,
+                        )
+                    )
             else:
                 alerts.append(
                     ComplianceAlert(
@@ -353,15 +539,12 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
     elif decree_43_needed_by_any:
         decree_43_covered = not decree_43_failed
     else:
-        decree_43_covered = bool(
-            decree_43_reg and decree_43_reg.status in ("ACTIVE", "GRACE_PERIOD")
-        )
+        decree_43_covered = d43_effective_valid
 
     # White List privilege determination
     white_list_benefited = bool(
         goeic_inspection_needed
-        and white_list_reg
-        and white_list_reg.status == "ACTIVE"
+        and wl_effective_valid
     )
 
     return PreAcidCheckResponse(

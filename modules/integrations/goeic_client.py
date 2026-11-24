@@ -1,7 +1,12 @@
+from datetime import date
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
+from modules.common.registration_validity import (
+    RegistrationValidityStatus,
+    evaluate_registration_validity,
+)
 from modules.suppliers.model import Supplier
 from modules.customs_tariff import repository as tariff_repo
 from .schemas import (
@@ -77,11 +82,16 @@ class GOEICIntegrationClient:
         """Returns the list of accredited international inspection companies recognized by GOEIC."""
         return ACCREDITED_INSPECTION_BODIES
 
-    def check_compliance(self, db: Session, request: GOEICComplianceCheckRequest) -> GOEICComplianceCheckResponse:
+    def check_compliance(
+        self,
+        db: Session,
+        request: GOEICComplianceCheckRequest,
+        reference_date: Optional[date] = None,
+    ) -> GOEICComplianceCheckResponse:
         """
         Validates whether the shipment and supplier meet Egyptian GOEIC compliance standards:
         1. Checks Decree 43 / 2016 applicability based on HS code.
-        2. Checks supplier factory white-list registration.
+        2. Checks supplier registration and expiry via registration_validity.
         3. Validates pre-shipment inspection requirement & COI validity.
         """
         supplier = db.query(Supplier).filter(
@@ -97,7 +107,7 @@ class GOEICIntegrationClient:
 
         # Determine if Decree 43 is mandated
         is_decree_43 = False
-        requires_preshipment_inspection = False
+        tariff_requires_psi = False
 
         if tariff:
             note = (tariff.prior_approval_note or "")
@@ -107,24 +117,67 @@ class GOEICIntegrationClient:
                 is_decree_43 = True
 
             if bool(tariff.requires_inspection) or "GOEIC" in reg_auth or "الرقابة" in reg_auth or is_decree_43:
-                requires_preshipment_inspection = True
+                tariff_requires_psi = True
 
         # Fallback check for well-known Decree 43 chapters:
         # Chapter 61-64 (Apparel/Footwear), 8414-8418 (AC/Fridges), 8509-8516 (Appliances), 6907-6908 (Ceramics)
         decree_43_prefixes = ["8415", "8418", "8509", "8516", "61", "62", "64", "6907", "6908"]
         if any(clean_hs.startswith(p) for p in decree_43_prefixes):
             is_decree_43 = True
-            requires_preshipment_inspection = True
+            tariff_requires_psi = True
 
-        # Check supplier registration status
-        is_registered = bool(
-            supplier.registered_decree_43 or
-            supplier.white_list_registered or
-            getattr(supplier, "foreign_exporter_id", None) and getattr(supplier, "foreign_exporter_id", "").startswith("GOEIC-")
+        # Evaluate Decree 43 & White List validity from Supplier source-of-truth columns
+        d43_val = evaluate_registration_validity(
+            bool(supplier.registered_decree_43),
+            getattr(supplier, "decree_43_expiry", None),
+            reference_date=reference_date,
+            registration_type="DECREE_43",
+        )
+        wl_val = evaluate_registration_validity(
+            bool(supplier.white_list_registered),
+            getattr(supplier, "white_list_expiry", None),
+            reference_date=reference_date,
+            registration_type="WHITE_LIST_770",
         )
 
+        # Only fall back to GOEIC- prefix if registered_decree_43 wasn't explicitly active/expired
+        legacy_prefix = bool(
+            not supplier.registered_decree_43
+            and getattr(supplier, "foreign_exporter_id", None)
+            and getattr(supplier, "foreign_exporter_id", "").startswith("GOEIC-")
+        )
+        is_registered = d43_val.is_valid or legacy_prefix
+
+        alerts: List[dict] = []
+        if d43_val.alert_code:
+            alerts.append({
+                "level": d43_val.alert_level,
+                "code": d43_val.alert_code,
+                "registration_type": "DECREE_43",
+                "status": d43_val.status,
+                "message": d43_val.message,
+                "message_ar": d43_val.message_ar,
+            })
+        if wl_val.alert_code:
+            alerts.append({
+                "level": wl_val.alert_level,
+                "code": wl_val.alert_code,
+                "registration_type": "WHITE_LIST_770",
+                "status": wl_val.status,
+                "message": wl_val.message,
+                "message_ar": wl_val.message_ar,
+            })
+
+        # White List active exemption eliminates routine pre-shipment inspection requirement
+        requires_preshipment_inspection = bool(tariff_requires_psi and not wl_val.is_valid)
+
         reg_no = supplier.foreign_exporter_id if is_registered else None
-        decree_status = "Registered" if is_registered else "Not Registered"
+        if d43_val.status == RegistrationValidityStatus.EXPIRED:
+            decree_status = "Expired"
+        elif is_registered:
+            decree_status = "Registered"
+        else:
+            decree_status = "Not Registered"
 
         # Check pre-shipment COI
         coi_valid = False
@@ -137,13 +190,18 @@ class GOEICIntegrationClient:
         # Determine Verdict
         if is_decree_43 and not is_registered:
             verdict = "BLOCKED_DECREE_43_VIOLATION"
-            warning = (
-                f"تحذير رقابي حاسم: البند الجمركي #{clean_hs} خاضع للقرار الوزاري 43 لسنة 2016، "
-                f"والمصنع [{supplier.company_name}] غير مقيد في القائمة البيضاء المعتمدة بهيئة الرقابة على الصادرات والواردات. "
-                f"يمنع إصدار أمر الشراء أو تحويل الدفعة أو الشحن لتفادي الرفض الجمركي وإلزامية إعادة التصدير."
-            )
+            if d43_val.status == RegistrationValidityStatus.EXPIRED:
+                warning = (
+                    f"تحذير رقابي حاسم: {d43_val.message_ar} البند الجمركي #{clean_hs} خاضع للقرار الوزاري 43 لسنة 2016."
+                )
+            else:
+                warning = (
+                    f"تحذير رقابي حاسم: البند الجمركي #{clean_hs} خاضع للقرار الوزاري 43 لسنة 2016، "
+                    f"والمصنع [{supplier.company_name}] غير مقيد في القائمة البيضاء المعتمدة بهيئة الرقابة على الصادرات والواردات. "
+                    f"يمنع إصدار أمر الشراء أو تحويل الدفعة أو الشحن لتفادي الرفض الجمركي وإلزامية إعادة التصدير."
+                )
             action = "مطالبة المورد بتقديم شهادة القيد بالهيئة وسجل المصنع المعتمد، أو الاستيراد من مصنع مسجل بالقائمة البيضاء."
-        elif requires_preshipment_inspection and not coi_valid:
+        elif tariff_requires_psi and not coi_valid:
             verdict = "PENDING_COI_CERTIFICATE"
             warning = (
                 f"البند الجمركي #{clean_hs} يستلزم إصدار شهادة فحص ما قبل الشحن (COI) معتمدة من إحدى شركات التفتيش الدولية "
@@ -152,7 +210,7 @@ class GOEICIntegrationClient:
             action = "تكليف شركة فحص معتمدة (مثل SGS أو Bureau Veritas أو TUV) بسحب عينات الشحنة وإصدار شهادة الفحص."
         else:
             verdict = "CLEARED_FOR_IMPORT"
-            warning = None
+            warning = d43_val.message_ar if d43_val.status == RegistrationValidityStatus.GRACE else None
             action = "الشحنة والمصنع مستوفيان لكافة متطلبات هيئة الرقابة على الصادرات والواردات وجاهزة للإبحار والاعتماد."
 
         return GOEICComplianceCheckResponse(
@@ -168,4 +226,5 @@ class GOEICIntegrationClient:
             overall_compliance_verdict=verdict,
             warning_message_ar=warning,
             recommended_action_ar=action,
+            alerts=alerts,
         )

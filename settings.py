@@ -171,3 +171,7 @@ JWT_REFRESH_GRACE_PERIOD_SECONDS = int(os.getenv("JWT_REFRESH_GRACE_PERIOD_SECON
 raw_trusted = os.getenv("TRUSTED_PROXY_IPS", "")
 TRUSTED_PROXY_IPS: list[str] = [ip.strip() for ip in raw_trusted.split(",") if ip.strip()]
 
+# Registration Expiry & Compliance Grace Windows (days)
+EXPIRY_WARNING_DAYS: int = int(os.getenv("EXPIRY_WARNING_DAYS", "30"))
+DECREE43_GRACE_DAYS: int = int(os.getenv("DECREE43_GRACE_DAYS", "30"))
+
