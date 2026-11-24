@@ -1398,6 +1398,15 @@
       "note"
     ]
   },
+  "DOC_IBL_HS_LENGTH_MISMATCH": {
+    "params": [
+      "bl_hs",
+      "invoice_hs"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "DOC_IBL_HS_MATCH": {
     "params": [],
     "parts": [
@@ -1415,6 +1424,15 @@
   },
   "DOC_IBL_HS_NOT_EXTRACTED": {
     "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_IBL_HS_SUBHEADING_DIFF": {
+    "params": [
+      "bl_hs",
+      "invoice_hs"
+    ],
     "parts": [
       "note"
     ]

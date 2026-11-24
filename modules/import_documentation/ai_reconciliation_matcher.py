@@ -932,6 +932,34 @@ def match_invoice_with_bl(
     bl_hs_clean = re.sub(r'\D', '', str(bl_hs or ''))
     sys_hs_clean = re.sub(r'\D', '', str(sys_hs or ''))
 
+    def _compare_full_hs(a_clean: str, b_clean: str, a_raw: str, b_raw: str):
+        if a_clean == b_clean:
+            return ("MATCH", "NONE", coded_text("details", "DOC_IBL_HS_MATCH"), None, None)
+        if len(a_clean) != len(b_clean) and (a_clean.startswith(b_clean) or b_clean.startswith(a_clean)):
+            return (
+                "MISMATCH_MINOR",
+                "WARNING",
+                coded_text("details", "DOC_IBL_HS_LENGTH_MISMATCH", invoice_hs=a_raw, bl_hs=b_raw),
+                ["Invoice", "B/L"],
+                "HS_LENGTH_MISMATCH",
+            )
+        if len(a_clean) >= 9 and len(b_clean) >= 9 and a_clean[:8] == b_clean[:8]:
+            return (
+                "MISMATCH_MINOR",
+                "WARNING",
+                coded_text("details", "DOC_IBL_HS_SUBHEADING_DIFF", invoice_hs=a_raw, bl_hs=b_raw),
+                ["Invoice", "B/L"],
+                None,
+            )
+        return (
+            "MISMATCH",
+            "WARNING",
+            coded_text("details", "DOC_IBL_HS_MISMATCH", invoice_hs=a_raw, bl_hs=b_raw),
+            ["Invoice", "B/L"],
+            None,
+        )
+
+    hs_warning_code = None
     if not inv_hs_clean and not bl_hs_clean:
         hs_status = "EXTRACTION_FAILED"
         hs_severity = "WARNING"
@@ -939,24 +967,22 @@ def match_invoice_with_bl(
         has_warning = True
         disagreeing_hs = None
     elif inv_hs_clean and bl_hs_clean:
-        if inv_hs_clean[:6] == bl_hs_clean[:6]:
-            hs_status = "MATCH"
-            hs_severity = "NONE"
-            hs_details = coded_text("details", "DOC_IBL_HS_MATCH")
-            disagreeing_hs = None
-        else:
-            hs_status = "MISMATCH_CRITICAL"
-            hs_severity = "BLOCKING"
-            hs_details = coded_text("details", "DOC_IBL_HS_MISMATCH", invoice_hs=inv_hs or "", bl_hs=bl_hs or "")
-            has_critical = True
-            disagreeing_hs = ["Invoice", "B/L"]
+        hs_status, hs_severity, hs_details, disagreeing_hs, hs_warning_code = _compare_full_hs(
+            inv_hs_clean, bl_hs_clean, str(inv_hs or inv_hs_clean), str(bl_hs or bl_hs_clean)
+        )
+        if hs_severity == "WARNING":
+            has_warning = True
     else:
         active_clean = inv_hs_clean or bl_hs_clean
-        if sys_hs_clean and active_clean and sys_hs_clean[:6] == active_clean[:6]:
-            hs_status = "MATCH"
-            hs_severity = "NONE"
-            hs_details = coded_text("details", "DOC_IBL_HS_MATCH")
-            disagreeing_hs = None
+        active_raw = str((inv_hs if inv_hs_clean else bl_hs) or active_clean)
+        if sys_hs_clean and active_clean:
+            hs_status, hs_severity, hs_details, disagreeing_hs, hs_warning_code = _compare_full_hs(
+                active_clean, sys_hs_clean, active_raw, str(sys_hs or sys_hs_clean)
+            )
+            if hs_severity == "WARNING":
+                has_warning = True
+            else:
+                disagreeing_hs = None
         else:
             hs_status = "MISMATCH_MINOR"
             hs_severity = "WARNING"
@@ -964,7 +990,7 @@ def match_invoice_with_bl(
             has_warning = True
             disagreeing_hs = None
 
-    matrix.append(finalize_structured_values({
+    hs_row = finalize_structured_values({
         "item_code": "CHK_HS_CODE",
         "field_name_ar": "كود البند الجمركي (HS Code)",
         "field_name_en": "Harmonized System (HS) Code",
@@ -977,7 +1003,10 @@ def match_invoice_with_bl(
         **coded_text("tolerance", "DOC_TOL_HS_CODE"),
         "disagreeing_sources": disagreeing_hs,
         **hs_details,
-    }))
+    })
+    if hs_warning_code:
+        hs_row["warning_code"] = hs_warning_code
+    matrix.append(hs_row)
 
     # 12. Currency Consistency - Critical
     sys_curr = sys_d.get("currency") or sys_d.get("estimated_cost_currency")

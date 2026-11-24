@@ -1164,6 +1164,12 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "DOC_IBL_CONTAINERS_ISO_INVALID": {"note": "Container number ({container_no}) fails ISO 6346 check digit validation"},
     "DOC_IBL_HS_MATCH": {"note": "Harmonized System (HS) code matches across invoice, B/L and system"},
     "DOC_IBL_HS_MISMATCH": {"note": "HS code mismatch: invoice ({invoice_hs}) vs B/L ({bl_hs})"},
+    "DOC_IBL_HS_LENGTH_MISMATCH": {
+        "note": "HS code length mismatch (HS_LENGTH_MISMATCH): invoice ({invoice_hs}) vs B/L ({bl_hs})",
+    },
+    "DOC_IBL_HS_SUBHEADING_DIFF": {
+        "note": "HS code differs in digits 9-10 only: invoice ({invoice_hs}) vs B/L ({bl_hs})",
+    },
     "DOC_IBL_HS_NOT_EXTRACTED": {"note": "HS classification code not found in one or more documents"},
     "DOC_IBL_CURRENCY_MATCH": {"note": "Currency matches across documents and system ({currency})"},
     "DOC_IBL_CURRENCY_MISMATCH": {"note": "Currency mismatch: invoice ({invoice_currency}) vs system ({system_currency})"},

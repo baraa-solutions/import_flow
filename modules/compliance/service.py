@@ -174,9 +174,11 @@ def _match_hs_code(approved_hs_list: list, target_hs: str) -> bool:
     """Checks whether the target HS code or its prefix exists within approved HS codes."""
     if not approved_hs_list:
         return False
-    clean_target = str(target_hs).replace(".", "").strip()
+    clean_target = re.sub(r"[\s.]+", "", str(target_hs or ""))
+    if not clean_target:
+        return False
     for app in approved_hs_list:
-        clean_app = str(app).replace(".", "").strip()
+        clean_app = re.sub(r"[\s.]+", "", str(app or ""))
         if not clean_app:
             continue
         if clean_target == clean_app or clean_target.startswith(clean_app) or clean_app.startswith(clean_target):
