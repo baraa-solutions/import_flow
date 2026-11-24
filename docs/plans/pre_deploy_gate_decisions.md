@@ -52,7 +52,13 @@ Check #7 has been redefined as **"Desktop Transport Policy"** (`7_HTTPS`). The l
 ### Implementation under Option (b):
 1. **Rule 5 Compliance:** Rule 5 strictly forbids modifying or migrating the active database (`sorour_logistics.db`) on development branches. The active DB remains at revision `31d07e809725`.
 2. **Pending Migration Documentation:** The line `missing_table:refresh_tokens` is preserved in `scripts/schema_drift_ignore.txt` strictly as a pending migration exception for unmigrated active DB under Option (b).
-3. **Mandatory Removal Condition:** This exception MUST be removed immediately upon release merge when migration `c1a2b3d4e5f6` is executed on the active production database.
-4. **Programmatic Fail-Closed Gate:** Check 4 in `scripts/ci/gate_checks/backend_checks.py` inspects the database prior to upgrade (`stale_pre`). If migration `c1a2b3d4e5f6` is applied to the active DB (table `refresh_tokens` exists) and the ignore line remains, Check 4 **FAILS immediately** with:
+3. **Mandatory Removal Timing (Release Step for Owner):** إزالة سطر `missing_table:refresh_tokens` من `scripts/schema_drift_ignore.txt` تتم حصراً عند تطبيق الميجريشن `c1a2b3d4e5f6` على القاعدة الحية (`sorour_logistics.db`) كخطوة release يدوية للمالك، وليس عند دمج الكود في git (code merge into main does not migrate the live database). الحالة تبقى صراحة "بانتظار موافقة المالك".
+4. **Programmatic Fail-Closed Gate:** Check 4 in `scripts/ci/gate_checks/backend_checks.py` inspects the database prior to upgrade (`stale_pre`). Once migration `c1a2b3d4e5f6` is applied to the active DB (table `refresh_tokens` exists) and the ignore line remains, Check 4 **FAILS immediately** with:
    `scripts/schema_drift_ignore.txt contains ignore entry for already-migrated table(s): ['missing_table:refresh_tokens']. Ignore entries for applied migrations must be removed immediately.`
 5. Verified by automated unit tests in `tests/unit/test_pre_deploy_gate.py`.
+
+---
+
+## Technical Note: File Permissions on Windows (SID Allowlist vs POSIX 0o600)
+- **Clarification:** Any historical reference to POSIX `0o600` octal file permissions was outdated and superseded. On Windows desktop environments, file access security for sensitive assets (`.env`, secrets, databases) is enforced via Windows Security Identifier (SID) allowlists (`SYSTEM`, `Administrators`, and Current User SID `S-1-5-...`).
+- **Separation of Concerns:** Decision D3 relates strictly to SQLite schema migration drift timing for `refresh_tokens`. There is zero connection or overlap between D3 database migration exceptions and Windows filesystem permission enforcement.
