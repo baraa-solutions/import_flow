@@ -279,7 +279,7 @@ def test_second_backend_process_exits_before_importing_main(tmp_path):
     lock_path = br.default_lock_file_path(PROJECT_DIR, frozen=False)
     holder = br.acquire_lock_file(lock_path)
     if holder is None:
-        pytest.skip("a dev backend_runner is running on this checkout")
+        pytest.fail("Cannot execute hermetic test: another dev backend_runner process is holding the project lock.")
     env = dict(os.environ)
     env["DATABASE_PATH"] = str(tmp_path / "must_not_be_created.db")  # safety net if the lock ever fails
     try:

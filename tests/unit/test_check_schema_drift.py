@@ -52,27 +52,44 @@ def test_missing_file_returns_error(tmp_path):
     assert "Database file does not exist" in res.stderr
 
 
-def test_read_only_guarantee_preserves_file_hash():
-    """Drift check must open SQLite in read-only mode and NEVER modify file contents."""
-    active_db = default_db_path().resolve()
-    if not active_db.exists():
-        pytest.skip("Active database not present")
+def test_read_only_guarantee_preserves_file_hash(tmp_path):
+    """
+    Drift check must open SQLite in read-only mode and NEVER modify file contents.
 
-    hash_before = compute_file_sha256(active_db)
-    report = check_schema_drift(active_db, strict=False, ignore_file_path=DEFAULT_IGNORE_FILE)
-    hash_after = compute_file_sha256(active_db)
+    Hermetic test: builds a verified schema in tmp_path, computes SHA-256 before/after,
+    and asserts that drift inspection leaves the file completely unaltered.
+    Note: Live operational database verification is the sole responsibility of Check 4
+    in the pre-deploy gate (scripts/ci/pre_deploy_gate.py), not this unit test.
+    """
+    target_db = tmp_path / "test_read_only.db"
+    eng = create_engine(f"sqlite:///{target_db.as_posix()}")
+    Base = register_all_models()
+    Base.metadata.create_all(bind=eng)
+    stamp_head(eng)
+    eng.dispose()
+
+    hash_before = compute_file_sha256(target_db)
+    report = check_schema_drift(target_db, strict=False, ignore_file_path=DEFAULT_IGNORE_FILE)
+    hash_after = compute_file_sha256(target_db)
 
     assert hash_before == hash_after, "Target database hash changed during drift check!"
-    assert report["is_active_database"] is True
 
 
-def test_clean_active_database_has_no_drift():
-    """Active production database passes standard drift check."""
-    active_db = default_db_path().resolve()
-    if not active_db.exists():
-        pytest.skip("Active database not present")
+def test_clean_active_database_has_no_drift(tmp_path):
+    """
+    Hermetic test verifying clean database stamped at head passes standard drift check.
 
-    report = check_schema_drift(active_db, strict=False, ignore_file_path=DEFAULT_IGNORE_FILE)
+    Note: Live operational database verification is the sole responsibility of Check 4
+    in the pre-deploy gate (scripts/ci/pre_deploy_gate.py), not this unit test.
+    """
+    clean_db = tmp_path / "clean_test.db"
+    eng = create_engine(f"sqlite:///{clean_db.as_posix()}")
+    Base = register_all_models()
+    Base.metadata.create_all(bind=eng)
+    stamp_head(eng)
+    eng.dispose()
+
+    report = check_schema_drift(clean_db, strict=False, ignore_file_path=DEFAULT_IGNORE_FILE)
     assert report["has_drift"] is False
     assert len(report["diffs"]["missing_tables"]) == 0
     assert len(report["diffs"]["missing_columns"]) == 0

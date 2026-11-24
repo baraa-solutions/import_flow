@@ -79,7 +79,7 @@ def test_path_traversal_url_encoded_variants_rejected(temp_base_dir):
         resolve_safe_path("%2e%2e%5csecret.txt", temp_base_dir)
 
 
-def test_path_traversal_symlink_escape_rejected(temp_base_dir, tmp_path):
+def test_path_traversal_symlink_escape_rejected(temp_base_dir, tmp_path, monkeypatch):
     """Negative: Symlink pointing outside base directory rejected."""
     outside_file = tmp_path / "outside.txt"
     outside_file.write_text("sensitive data", encoding="utf-8")
@@ -88,7 +88,14 @@ def test_path_traversal_symlink_escape_rejected(temp_base_dir, tmp_path):
     try:
         os.symlink(outside_file, link_path)
     except (OSError, NotImplementedError):
-        pytest.skip("Symlink creation not permitted or supported on this environment.")
+        # On environments lacking symlink creation privileges, test logic hermetically via realpath
+        link_path.write_text("stub", encoding="utf-8")
+        orig_realpath = os.path.realpath
+        monkeypatch.setattr(
+            os.path,
+            "realpath",
+            lambda p, *a, **kw: str(outside_file.resolve()) if str(link_path) in str(p) else orig_realpath(p, *a, **kw),
+        )
 
     with pytest.raises(ValueError, match="Symlink escapes|escapes base"):
         resolve_safe_path("symlink_escape.txt", temp_base_dir)
@@ -180,7 +187,7 @@ def test_resolve_inside_negative_variants(temp_base_dir):
         resolve_inside(temp_base_dir, "safe.pdf\x00.exe")
 
 
-def test_resolve_inside_symlink_escape(temp_base_dir, tmp_path):
+def test_resolve_inside_symlink_escape(temp_base_dir, tmp_path, monkeypatch):
     """Negative: Symlink escape rejected by resolve_inside."""
     target_file = tmp_path / "sensitive.txt"
     target_file.write_text("secret", encoding="utf-8")
@@ -188,10 +195,32 @@ def test_resolve_inside_symlink_escape(temp_base_dir, tmp_path):
     try:
         os.symlink(target_file, symlink_file)
     except (OSError, NotImplementedError):
-        pytest.skip("Symlink creation not supported or permitted on this OS.")
+        # On environments lacking symlink creation privileges, test logic hermetically via realpath
+        symlink_file.write_text("stub", encoding="utf-8")
+        orig_realpath = os.path.realpath
+        monkeypatch.setattr(
+            os.path,
+            "realpath",
+            lambda p, *a, **kw: str(target_file.resolve()) if str(symlink_file) in str(p) else orig_realpath(p, *a, **kw),
+        )
 
     with pytest.raises(ValueError, match="Symlink escapes|escapes base"):
         resolve_inside(temp_base_dir, "symlink_test.txt")
+
+
+def test_symlink_escape_detection_cannot_be_bypassed(temp_base_dir, tmp_path, monkeypatch):
+    """Hermetic: verify symlink escape check strictly raises ValueError when realpath escapes."""
+    escaping_target = tmp_path / "escaped.txt"
+    fake_link = temp_base_dir / "fake_symlink.txt"
+    fake_link.write_text("content", encoding="utf-8")
+    orig_realpath = os.path.realpath
+    monkeypatch.setattr(
+        os.path,
+        "realpath",
+        lambda p, *a, **kw: str(escaping_target.resolve()) if str(fake_link) in str(p) else orig_realpath(p, *a, **kw),
+    )
+    with pytest.raises(ValueError, match="Symlink escapes|escapes base"):
+        resolve_inside(temp_base_dir, "fake_symlink.txt")
 
 
 def test_resolve_inside_positive_valid_and_legacy_absolute(temp_base_dir):

@@ -613,6 +613,22 @@ class BackendGateChecker:
         total = counts.get("total", 0)
         skipped = counts.get("skipped", 0)
 
+        # Extract skipped test names and reasons from junit XML if available
+        skipped_items: List[str] = []
+        if junit.is_file():
+            try:
+                import xml.etree.ElementTree as ET
+                tree = ET.parse(junit)
+                for tc in tree.iter("testcase"):
+                    sk = tc.find("skipped")
+                    if sk is not None:
+                        cname = tc.get("classname", "")
+                        mname = tc.get("name", "")
+                        reason = sk.get("message") or (sk.text or "").strip() or "no reason"
+                        skipped_items.append(f"{cname}::{mname} [{reason}]")
+            except Exception:
+                pass
+
         if failed > 0 or errors > 0 or exit_code != 0:
             return CheckResult(
                 item_id=item_id, target=self.target, name=name, status=Status.FAIL,
@@ -626,13 +642,17 @@ class BackendGateChecker:
             )
 
         if skipped > 0:
+            skip_list_desc = "; ".join(skipped_items) if skipped_items else f"{skipped} skipped tests"
             return CheckResult(
                 item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                details=f"Zero-tolerance rule violation: {skipped} skipped tests detected in backend test suite. Zero skipped required for PASS.",
-                evidence=f"total={total} passed={passed} failed=0 errors=0 skipped={skipped}",
+                details=(
+                    f"Zero-tolerance rule violation: {skipped} skipped tests detected in backend test suite. "
+                    f"Zero skipped required for PASS. Skipped: {skip_list_desc}"
+                ),
+                evidence=f"total={total} passed={passed} failed=0 errors=0 skipped={skipped}; list: {skip_list_desc}",
                 command="pytest tests/ -q --junitxml=...",
                 exit_code=1,
-                output_excerpt=f"passed={passed}, failed=0, errors=0, skipped={skipped}",
+                output_excerpt=f"passed={passed}, failed=0, errors=0, skipped={skipped}\n" + "\n".join(f"  - {s}" for s in skipped_items),
                 duration_seconds=duration,
                 reused_from="scripts.release.run_release_tests",
             )

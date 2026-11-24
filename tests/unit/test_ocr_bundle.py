@@ -23,8 +23,20 @@ import modules.import_documentation.arabic_ocr_engine as arabic_engine
 import modules.smart_document_upload.ocr_pipeline as pipeline
 from modules.system_observability.service import DeepHealthProbeService
 
+import functools
+
 RAPIDOCR_INSTALLED = importlib.util.find_spec("rapidocr_onnxruntime") is not None
-requires_rapidocr = pytest.mark.skipif(not RAPIDOCR_INSTALLED, reason="rapidocr_onnxruntime is not installed")
+
+
+def requires_rapidocr(func):
+    """Zero-tolerance decorator: fail explicitly if rapidocr_onnxruntime is missing."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        if not RAPIDOCR_INSTALLED:
+            pytest.fail("rapidocr_onnxruntime is not installed. Full OCR runtime is required.")
+        return func(*args, **kwargs)
+
+    return wrapper
 
 
 def _pairs(cmd, flag):
