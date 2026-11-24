@@ -23,7 +23,8 @@ Tables: 172
 
 > [!CRITICAL]
 > **Cardinal Rule for Developers & AI Agents:**
-> **NEVER** audit, query, or dry-run against any `.db` file other than the ACTIVE database (`sorour_logistics.db`).
+> **NEVER** audit, query, or dry-run against any `.db` file other than the ACTIVE database (`sorour_logistics.db`), and work only on isolated temporary copies (never open live `.db`, `-wal`, or `-shm` files).
+> Never compare live `sorour_logistics.db` SHA256 hashes while the backend application (`uvicorn` / `backend.exe`) is running, and always record the app status (`RUNNING` / `STOPPED`) at the top of every raw evidence file.
 > All secondary files in root, `dev_data/`, `uat/`, or `db_archive/` are historical snapshots with obsolete schemas.
 > Auditing against stale files will produce **FALSE DEFECTS** (e.g. reporting missing tables or missing columns that already exist in the active schema).
 
