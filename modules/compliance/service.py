@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from datetime import date
 import json
-from typing import Any, List, Optional
+import re
+from typing import Any, List, Optional, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -46,33 +47,114 @@ def _parse_json_list(value: Any) -> list:
     return []
 
 
-_COUNTRY_ALIASES = {
+_CANONICAL_COUNTRIES = {
     "cn": "china",
-    "china": "cn",
+    "china": "china",
     "de": "germany",
-    "germany": "de",
+    "germany": "germany",
     "eg": "egypt",
-    "egypt": "eg",
+    "egypt": "egypt",
     "it": "italy",
-    "italy": "it",
+    "italy": "italy",
     "tr": "turkey",
-    "turkey": "tr",
+    "turkey": "turkey",
     "us": "usa",
-    "usa": "us",
-    "united states": "us",
+    "usa": "usa",
+    "united states": "usa",
     "uk": "united kingdom",
     "gb": "united kingdom",
+    "united kingdom": "united kingdom",
     "es": "spain",
-    "spain": "es",
+    "spain": "spain",
     "fr": "france",
-    "france": "fr",
+    "france": "france",
     "jp": "japan",
-    "japan": "jp",
+    "japan": "japan",
     "kr": "korea",
-    "korea": "kr",
+    "korea": "korea",
     "in": "india",
-    "india": "in",
+    "india": "india",
+    "cz": "czech republic",
+    "czech republic": "czech republic",
 }
+
+_LEGAL_SUFFIX_RE = re.compile(
+    r"\b(?:gmbh|s\.?\s*p\.?\s*a\.?|s\.?\s*a\.?\s*s\.?|s\.?\s*a\.?|sas|spa|co|kg|ltd|limited|inc)\b"
+)
+
+
+def _canonical_country(country: Optional[str]) -> str:
+    raw = " ".join((country or "").strip().lower().split())
+    if not raw:
+        return ""
+    return _CANONICAL_COUNTRIES.get(raw, raw)
+
+
+def _normalize_factory_name(name: Optional[str]) -> str:
+    if not name:
+        return ""
+    text = str(name).strip().lower()
+    # Strip dotted/non-dotted legal suffixes first (s.p.a., s.a.s., s.a., gmbh, co, kg, ltd, inc)
+    text = _LEGAL_SUFFIX_RE.sub(" ", text)
+    text = re.sub(r"[^\w\s]", " ", text)
+    text = _LEGAL_SUFFIX_RE.sub(" ", text)
+    return " ".join(text.split())
+
+
+def _evaluate_origin_and_factory(
+    approved_items: list,
+    country_of_origin: str,
+    manufacturer_name: Optional[str] = None,
+) -> Tuple[bool, str]:
+    """
+    Evaluates strict normalized `(factory, country)` pair matching.
+    Returns `(matched, status)` where `status` is one of:
+      - `MATCHED`: exact normalized `(factory, country)` pair matched
+      - `ENTRY_COUNTRY_ONLY`: approved entry has country only with no factory specified
+      - `FACTORY_NOT_SPECIFIED`: request lacks manufacturer_name against factory-listed entry for that country
+      - `MISMATCH`: no valid pair or country match
+    """
+    if not approved_items:
+        return (False, "MISMATCH")
+
+    req_country = _canonical_country(country_of_origin)
+    req_mfg = _normalize_factory_name(manufacturer_name)
+    if not req_country:
+        return (False, "MISMATCH")
+
+    country_only_matched = False
+    country_matched_missing_req_mfg = False
+
+    for item in approved_items:
+        if isinstance(item, dict):
+            item_country = _canonical_country(item.get("country") or item.get("origin"))
+            raw_factory = item.get("factory") or item.get("manufacturer") or item.get("name")
+            item_factory = _normalize_factory_name(raw_factory)
+
+            if not item_country or req_country != item_country:
+                continue
+
+            if not item_factory:
+                country_only_matched = True
+                continue
+
+            if not req_mfg:
+                country_matched_missing_req_mfg = True
+                continue
+
+            if req_mfg == item_factory:
+                return (True, "MATCHED")
+
+        elif isinstance(item, str):
+            item_country = _canonical_country(item)
+            if item_country and req_country == item_country:
+                country_only_matched = True
+
+    if country_only_matched:
+        return (True, "ENTRY_COUNTRY_ONLY")
+    if country_matched_missing_req_mfg:
+        return (False, "FACTORY_NOT_SPECIFIED")
+    return (False, "MISMATCH")
 
 
 def _match_origin_and_factory(
@@ -81,59 +163,11 @@ def _match_origin_and_factory(
     manufacturer_name: Optional[str] = None,
 ) -> bool:
     """
-    Checks if country_of_origin or manufacturer_name matches any approved origin/factory.
-    Matches against dicts: {'country': '...', 'factory': '...'} or plain strings.
+    Strict `(normalized_factory, canonical_country)` pair check.
+    Preserves legacy `True` only for country-only approved entries without factory names.
     """
-    if not approved_items:
-        return False
-
-    req_country = (country_of_origin or "").strip().lower()
-    req_mfg = (manufacturer_name or "").strip().lower() if manufacturer_name else None
-    req_alias = _COUNTRY_ALIASES.get(req_country)
-
-    for item in approved_items:
-        if isinstance(item, dict):
-            item_country = str(item.get("country") or item.get("origin") or "").strip().lower()
-            item_factory = str(item.get("factory") or item.get("manufacturer") or item.get("name") or "").strip().lower()
-
-            # Country matching
-            if req_country and item_country:
-                if (
-                    req_country == item_country
-                    or (req_alias and req_alias == item_country)
-                    or (_COUNTRY_ALIASES.get(item_country) == req_country)
-                    or req_country in item_country
-                    or item_country in req_country
-                ):
-                    return True
-
-            # Manufacturer matching
-            if req_mfg and item_factory:
-                if (
-                    req_mfg == item_factory
-                    or req_mfg in item_factory
-                    or item_factory in req_mfg
-                ):
-                    return True
-
-        elif isinstance(item, str):
-            item_str = item.strip().lower()
-            if req_country and (
-                req_country == item_str
-                or (req_alias and req_alias == item_str)
-                or (_COUNTRY_ALIASES.get(item_str) == req_country)
-                or req_country in item_str
-                or item_str in req_country
-            ):
-                return True
-            if req_mfg and (
-                req_mfg == item_str
-                or req_mfg in item_str
-                or item_str in req_mfg
-            ):
-                return True
-
-    return False
+    matched, _ = _evaluate_origin_and_factory(approved_items, country_of_origin, manufacturer_name)
+    return matched
 
 
 def _match_hs_code(approved_hs_list: list, target_hs: str) -> bool:
@@ -371,20 +405,21 @@ def pre_acid_compliance_check(
                             if hasattr(decree_43_reg, "parsed_factories_and_origins") and decree_43_reg.parsed_factories_and_origins
                             else _parse_json_list(decree_43_reg.approved_factories_and_origins)
                         )
-                        origin_matches = _match_origin_and_factory(
+                        origin_matches, origin_status = _evaluate_origin_and_factory(
                             approved_origins,
                             request.country_of_origin,
                             request.manufacturer_name,
                         )
-                        if not origin_matches:
+                        origin_proceeds = origin_matches or origin_status == "FACTORY_NOT_SPECIFIED"
+                        if not origin_proceeds:
                             decree_43_failed = True
                             alerts.append(
                                 ComplianceAlert(
                                     level="ERROR",
                                     code="ORIGIN_MISMATCH",
                                     hs_code=hs_code,
-                                    message=f"Country of origin '{request.country_of_origin}' or manufacturer '{request.manufacturer_name}' is not approved under Decree 43 registration.",
-                                    message_ar=f"بلد المنشأ '{request.country_of_origin}' أو المصنع غير مدرج بقائمة المصانع والمناشئ المعتمدة بالقرار 43 للشركة.",
+                                    message=f"Country of origin '{request.country_of_origin}' and manufacturer '{request.manufacturer_name}' do not match any approved (factory, country) pair under Decree 43.",
+                                    message_ar=f"بلد المنشأ '{request.country_of_origin}' مع المصنع '{request.manufacturer_name or '-'}' غير مدرج كزوج مطابق بقائمة المصانع والمناشئ المعتمدة بالقرار 43 للشركة.",
                                 )
                             )
                         else:
@@ -406,7 +441,7 @@ def pre_acid_compliance_check(
                                     )
                                 )
 
-                    if origin_matches and hs_matches:
+                    if (origin_matches or (decree_43_reg is not None and origin_status == "FACTORY_NOT_SPECIFIED")) and hs_matches:
                         if d43_col.status == RegistrationValidityStatus.GRACE:
                             alerts.append(
                                 ComplianceAlert(
@@ -464,6 +499,26 @@ def pre_acid_compliance_check(
                                     hs_code=hs_code,
                                     message=f"Tariff item {hs_code} is fully compliant with Decree 43/2016 registration requirements.",
                                     message_ar=f"البند الجمركي {hs_code} مستوفٍ بالكامل لمتطلبات القيد بالقرار 43 لسنة 2016.",
+                                )
+                            )
+                        if decree_43_reg is not None and origin_status == "FACTORY_NOT_SPECIFIED":
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="FACTORY_NOT_SPECIFIED",
+                                    hs_code=hs_code,
+                                    message=f"Manufacturer name not specified for country '{request.country_of_origin}': manual review required against Decree 43 factory list.",
+                                    message_ar=f"لم يُحدد اسم المصنع لبلد المنشأ '{request.country_of_origin}': يلزم مراجعة يدوية مقابل قائمة مصانع القرار 43.",
+                                )
+                            )
+                        elif decree_43_reg is not None and origin_status == "ENTRY_COUNTRY_ONLY":
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="ORIGIN_COUNTRY_ONLY_ENTRY",
+                                    hs_code=hs_code,
+                                    message=f"Decree 43 approved entry for '{request.country_of_origin}' specifies country without factory name: verify manufacturer manually.",
+                                    message_ar=f"إدخال القرار 43 لبلد '{request.country_of_origin}' مسجل بالدولة فقط بدون اسم مصنع: يرجى التحقق من المصنع يدوياً.",
                                 )
                             )
 
