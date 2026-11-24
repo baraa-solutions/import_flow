@@ -100,10 +100,24 @@ jobs:
       - name: Security Dependency Audit (pip-audit)
         run: python scripts/ci/run_pip_audit.py
 
-      # Install certified secret scanner tool (R-06)
-      - name: Install Gitleaks
+      # Install certified secret scanner tool (R-06: pinned v8.18.4 with SHA-256 verification)
+      - name: Install Pinned Gitleaks (v8.18.4)
+        shell: pwsh
         run: |
-          choco install gitleaks --no-progress -y
+          $version = "8.18.4"
+          $expectedSha = "9ba442ca7dda19885a2e569f43a127289feeb2b5fb0dfa251dafd277f4a0ba91"
+          $url = "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_windows_x64.zip"
+          $zipPath = "$env:RUNNER_TEMP\gitleaks.zip"
+          $destDir = "$env:RUNNER_TEMP\gitleaks"
+          Invoke-WebRequest -Uri $url -OutFile $zipPath
+          $actualSha = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          if ($actualSha -ne $expectedSha) {
+            Write-Error "Gitleaks SHA-256 checksum mismatch! Expected $expectedSha but got $actualSha"
+            exit 1
+          }
+          Expand-Archive -Path $zipPath -DestinationPath $destDir -Force
+          $destDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & "$destDir\gitleaks.exe" version
 
       # Pre-Deploy Verification Gate (Backend Track - R-04, R-05, R-06 Zero-Tolerance)
       - name: Pre-Deploy Verification Gate (Backend Track)
