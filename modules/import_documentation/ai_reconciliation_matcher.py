@@ -13,6 +13,7 @@ from modules.import_documentation.ai_parser_core import (
     _normalize_text,
     _fuzzy_match_strings,
     _numeric_tolerance_match,
+    _parse_flexible_number,
     validate_iso_container_number,
 )
 
@@ -853,29 +854,66 @@ def match_invoice_with_bl(
         **coded_text("details", "DOC_IBL_PACKAGES_MATCH" if pkg_matched else "DOC_IBL_PACKAGES_MISMATCH"),
     }))
 
-    # 8. Gross Cargo Weight (KG) - Tolerance 1.0%
+    # 8. Gross Cargo Weight (KG) - Zero Tolerance (A4)
     sys_gw = sys_d.get("total_gross_weight_kg")
     inv_gw = invoice_data.get("total_gross_weight_kg")
-    pl_gw = pl_d.get("total_gross_weight_kg") or inv_gw
+    pl_gw_explicit = pl_d.get("total_gross_weight_kg")
+    pl_gw = pl_gw_explicit or inv_gw
     bl_gw = bl_data.get("total_gross_weight_kg")
-    gw_matched, gw_pct, gw_diff = _numeric_tolerance_match(inv_gw, bl_gw, tolerance_pct=1.0)
-    if not gw_matched and (inv_gw and bl_gw):
-        has_critical = True
-    matrix.append(finalize_structured_values({
-        "item_code": "CHK_GROSS_WEIGHT",
-        "field_name_ar": "الوزن القائم الإجمالي (Gross Weight KG)",
-        "field_name_en": "Total Gross Weight (KG)",
-        "system_value": Measure(sys_gw, "KG") if sys_gw else Placeholder("NOT_SET"),
-        "packing_list_value": Measure(pl_gw, "KG") if pl_gw else Placeholder("NOT_IN_PACKING_LIST"),
-        "invoice_value": Measure(inv_gw, "KG") if inv_gw else Placeholder("NOT_SPECIFIED"),
-        "bl_value": Measure(bl_gw, "KG") if bl_gw else Placeholder("NOT_SPECIFIED"),
-        "match_status": "MATCH" if gw_matched else ("EXTRACTION_FAILED" if not inv_gw and not bl_gw else "MISMATCH_CRITICAL"),
-        "severity": "NONE" if gw_matched else "BLOCKING",
-        **coded_text("tolerance", "DOC_TOL_WEIGHT_DIFFERENCE", difference_qty=round(gw_diff, 2), difference_pct=round(gw_pct, 2)),
-        "disagreeing_sources": ["Invoice", "B/L"] if not gw_matched and inv_gw and bl_gw else None,
-        **(coded_text("details", "DOC_IBL_GROSS_WEIGHT_MATCH", tolerance_pct=1.0) if gw_matched
-            else coded_text("details", "DOC_IBL_GROSS_WEIGHT_EXCEEDS")),
-    }))
+
+    inv_gw_num = _parse_flexible_number(inv_gw) if inv_gw not in (None, "") else 0.0
+    bl_gw_num = _parse_flexible_number(bl_gw) if bl_gw not in (None, "") else 0.0
+    pl_gw_num = _parse_flexible_number(pl_gw_explicit) if pl_gw_explicit not in (None, "") else None
+
+    gw_matched, gw_pct, gw_diff = _numeric_tolerance_match(inv_gw, bl_gw, tolerance_pct=0.0)
+    gw_disagree = ["Invoice", "B/L"] if not gw_matched and inv_gw and bl_gw else []
+    diff_pair_a, diff_pair_b, diff_pair_val = inv_gw_num, bl_gw_num, gw_diff
+
+    # Also check Packing List vs Invoice / B/L when explicitly present
+    if gw_matched and pl_gw_num is not None and inv_gw_num > 0 and abs(pl_gw_num - inv_gw_num) > 1e-9:
+        gw_matched = False
+        diff_pair_a, diff_pair_b = inv_gw_num, pl_gw_num
+        diff_pair_val = abs(inv_gw_num - pl_gw_num)
+        gw_pct = (diff_pair_val / max(inv_gw_num, pl_gw_num)) * 100.0
+        gw_disagree = ["Invoice", "Packing List"]
+
+    if not gw_matched and (inv_gw and (bl_gw or pl_gw_num is not None)):
+        has_warning = True
+        a_fmt = f"{diff_pair_a:g}"
+        b_fmt = f"{diff_pair_b:g}"
+        d_fmt = f"{diff_pair_val:.4f}".rstrip("0").rstrip(".") or "0"
+        gw_row = finalize_structured_values({
+            "item_code": "CHK_GROSS_WEIGHT",
+            "field_name_ar": "الوزن القائم الإجمالي (Gross Weight KG)",
+            "field_name_en": "Total Gross Weight (KG)",
+            "system_value": Measure(sys_gw, "KG") if sys_gw else Placeholder("NOT_SET"),
+            "packing_list_value": Measure(pl_gw, "KG") if pl_gw else Placeholder("NOT_IN_PACKING_LIST"),
+            "invoice_value": Measure(inv_gw_num if inv_gw else inv_gw, "KG") if inv_gw else Placeholder("NOT_SPECIFIED"),
+            "bl_value": Measure(bl_gw_num if bl_gw else bl_gw, "KG") if bl_gw else Placeholder("NOT_SPECIFIED"),
+            "match_status": "MISMATCH_MINOR",
+            "severity": "WARNING",
+            "warning_code": "WEIGHT_DIFF",
+            **coded_text("tolerance", "DOC_TOL_WEIGHT_DIFFERENCE", difference_qty=round(diff_pair_val, 4), difference_pct=round(gw_pct, 4)),
+            "disagreeing_sources": gw_disagree or None,
+            **coded_text("details", "DOC_IBL_GROSS_WEIGHT_DIFF", inv_weight=a_fmt, bl_weight=b_fmt, diff_qty=d_fmt),
+        })
+    else:
+        gw_row = finalize_structured_values({
+            "item_code": "CHK_GROSS_WEIGHT",
+            "field_name_ar": "الوزن القائم الإجمالي (Gross Weight KG)",
+            "field_name_en": "Total Gross Weight (KG)",
+            "system_value": Measure(sys_gw, "KG") if sys_gw else Placeholder("NOT_SET"),
+            "packing_list_value": Measure(pl_gw, "KG") if pl_gw else Placeholder("NOT_IN_PACKING_LIST"),
+            "invoice_value": Measure(inv_gw_num if inv_gw else inv_gw, "KG") if inv_gw else Placeholder("NOT_SPECIFIED"),
+            "bl_value": Measure(bl_gw_num if bl_gw else bl_gw, "KG") if bl_gw else Placeholder("NOT_SPECIFIED"),
+            "match_status": "MATCH" if gw_matched else ("EXTRACTION_FAILED" if not inv_gw and not bl_gw else "MISMATCH_MINOR"),
+            "severity": "NONE" if gw_matched else "WARNING",
+            **coded_text("tolerance", "DOC_TOL_WEIGHT_DIFFERENCE", difference_qty=round(gw_diff, 4), difference_pct=round(gw_pct, 4)),
+            "disagreeing_sources": gw_disagree or None,
+            **(coded_text("details", "DOC_IBL_GROSS_WEIGHT_MATCH", tolerance_pct=0.0) if gw_matched
+                else coded_text("details", "DOC_IBL_GROSS_WEIGHT_EXCEEDS")),
+        })
+    matrix.append(gw_row)
 
     # 9. Net Cargo Weight (KG) - Tolerance 1.0%
     sys_nw = sys_d.get("total_net_weight_kg")
@@ -1084,6 +1122,51 @@ def match_invoice_with_bl(
         "disagreeing_sources": disagreeing_arith,
         **arith_details,
     }))
+
+    # 13b. Line-Item Weight Sum vs Header Weight (A5, Zero Tolerance)
+    inv_line_weights = [
+        _parse_flexible_number(it.get("gross_weight_kg"))
+        for it in (invoice_data.get("items") or [])
+        if isinstance(it, dict) and it.get("gross_weight_kg") not in (None, "")
+    ]
+    if inv_line_weights and inv_gw not in (None, ""):
+        inv_items_gw_sum = sum(inv_line_weights)
+        lw_diff = abs(inv_items_gw_sum - inv_gw_num)
+        if lw_diff > 1e-9:
+            has_warning = True
+            lw_status = "MISMATCH_MINOR"
+            lw_severity = "WARNING"
+            lw_details = coded_text(
+                "details",
+                "DOC_IBL_LINE_WEIGHT_SUM_MISMATCH",
+                items_qty=f"{inv_items_gw_sum:.4f}".rstrip("0").rstrip("."),
+                header_qty=f"{inv_gw_num:.4f}".rstrip("0").rstrip("."),
+                diff_qty=f"{lw_diff:.4f}".rstrip("0").rstrip("."),
+            )
+            lw_disagree = ["Invoice"]
+        else:
+            lw_status = "MATCH"
+            lw_severity = "NONE"
+            lw_details = coded_text(
+                "details",
+                "DOC_IBL_LINE_WEIGHT_SUM_MATCH",
+                header_qty=f"{inv_gw_num:.4f}".rstrip("0").rstrip("."),
+            )
+            lw_disagree = None
+        matrix.append(finalize_structured_values({
+            "item_code": "CHK_LINE_WEIGHT_SUM",
+            "field_name_ar": "تطابق مجموع أوزان البنود مع إجمالي الفاتورة",
+            "field_name_en": "Line-Item Weight Sum vs Header Weight",
+            "system_value": Placeholder("NOT_SET"),
+            "packing_list_value": Placeholder("NOT_IN_PACKING_LIST"),
+            "invoice_value": Measure(inv_items_gw_sum, "KG"),
+            "bl_value": Placeholder("NOT_IN_BL"),
+            "match_status": lw_status,
+            "severity": lw_severity,
+            **coded_text("tolerance", "DOC_TOL_EXACT"),
+            "disagreeing_sources": lw_disagree,
+            **lw_details,
+        }))
 
     # Overall Match Status
     overall_status = "FULLY_MATCHED" if (not has_critical and not has_warning) else ("ACCEPTED_WITH_WARNINGS" if not has_critical else "DISCREPANCY_DETECTED")

@@ -1384,6 +1384,16 @@
       "note"
     ]
   },
+  "DOC_IBL_GROSS_WEIGHT_DIFF": {
+    "params": [
+      "bl_weight",
+      "diff_qty",
+      "inv_weight"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "DOC_IBL_GROSS_WEIGHT_EXCEEDS": {
     "params": [],
     "parts": [
@@ -1441,6 +1451,24 @@
     "params": [
       "freight_terms",
       "incoterm"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_IBL_LINE_WEIGHT_SUM_MATCH": {
+    "params": [
+      "header_qty"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_IBL_LINE_WEIGHT_SUM_MISMATCH": {
+    "params": [
+      "diff_qty",
+      "header_qty",
+      "items_qty"
     ],
     "parts": [
       "note"
@@ -4766,6 +4794,16 @@
       "title"
     ]
   },
+  "WEIGHT_DIFF": {
+    "params": [
+      "bl_weight",
+      "diff_kg",
+      "inv_weight"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "WHT_RATE_MISSING_WARNING": {
     "params": [
       "invoice_no",
@@ -4982,6 +5020,16 @@
   "XCHK_INCOTERM_PREPAID_CONFLICT": {
     "params": [
       "incoterm"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "XCHK_LINE_WEIGHT_SUM_MISMATCH": {
+    "params": [
+      "diff_kg",
+      "header_weight",
+      "items_sum"
     ],
     "parts": [
       "note"

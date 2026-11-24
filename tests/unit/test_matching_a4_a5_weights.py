@@ -4,7 +4,7 @@ from modules.smart_document_upload.cross_checker import cross_check_invoice_vs_b
 
 
 def _weight_row_xchk(res):
-    return next(r for r in res["comparison_matrix"] if r["check_code"] == "CHK_GROSS_WEIGHT")
+    return next(r for r in res["audit_matrix"] if r["check_code"] == "CHK_GROSS_WEIGHT")
 
 
 def _weight_row_ibl(res):
@@ -78,7 +78,7 @@ def test_a5_invoice_line_weights_sum_mismatch_warns():
         tarkett_inv,
         {"acid_number": "1" * 19, "total_gross_weight_kg": 4197.38},
     )
-    assert any(r["check_code"] == "CHK_LINE_WEIGHT_SUM" and r["status"] == "WARNING" for r in res["comparison_matrix"])
+    assert any(r["check_code"] == "CHK_LINE_WEIGHT_SUM" and r["status"] == "WARNING" for r in res["audit_matrix"])
 
     ibl = match_invoice_with_bl(
         tarkett_inv,
@@ -102,6 +102,6 @@ def test_a5_matching_line_weights_sum_passes():
         inv,
         {"acid_number": "1" * 19, "total_gross_weight_kg": 4197.38},
     )
-    line_rows = [r for r in res["comparison_matrix"] if r["check_code"] == "CHK_LINE_WEIGHT_SUM"]
+    line_rows = [r for r in res["audit_matrix"] if r["check_code"] == "CHK_LINE_WEIGHT_SUM"]
     if line_rows:
         assert line_rows[0]["status"] == "PASS"

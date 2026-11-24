@@ -1154,6 +1154,15 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "DOC_IBL_PACKAGES_MISMATCH": {"note": "Package count or packing unit differs (carton vs pallet)."},
     "DOC_IBL_GROSS_WEIGHT_MATCH": {"note": "Gross weight matches within the allowed range (<= {tolerance_pct}%)"},
     "DOC_IBL_GROSS_WEIGHT_EXCEEDS": {"note": "Gross weight difference exceeds the customs tolerance."},
+    "DOC_IBL_GROSS_WEIGHT_DIFF": {
+        "note": "Weight difference (WEIGHT_DIFF): {inv_weight} kg vs {bl_weight} kg (difference: {diff_qty} kg)",
+    },
+    "DOC_IBL_LINE_WEIGHT_SUM_MATCH": {
+        "note": "Line items gross weight sum matches header total ({header_qty} kg)",
+    },
+    "DOC_IBL_LINE_WEIGHT_SUM_MISMATCH": {
+        "note": "Line items gross weight sum ({items_qty} kg) differs from header total ({header_qty} kg) by {diff_qty} kg",
+    },
     "DOC_IBL_NET_WEIGHT_MATCH": {"note": "Net weight matches"},
     "DOC_IBL_NET_WEIGHT_VARIANCE": {"note": "Net weight differs between the invoice and the draft B/L."},
     "DOC_IBL_NOTIFY_MATCH": {"note": "Notify party details match the consignee and shipment document"},
@@ -1393,6 +1402,12 @@ CATALOG: Dict[str, Dict[str, str]] = {
     },
     "XCHK_WEIGHT_MINOR": {
         "note": "Minor gross weight difference of {diff_kg} kg ({variance_pct}%) within the accepted tolerance",
+    },
+    "WEIGHT_DIFF": {
+        "note": "Weight difference detected: invoice {inv_weight} kg vs B/L {bl_weight} kg (difference {diff_kg} kg)",
+    },
+    "XCHK_LINE_WEIGHT_SUM_MISMATCH": {
+        "note": "Line items weight sum ({items_sum} kg) differs from document header weight ({header_weight} kg) by {diff_kg} kg",
     },
     "XCHK_PORTS_MISMATCH": {"note": "Port of loading or port of discharge does not fully match"},
     "XCHK_INCOTERM_PREPAID_CONFLICT": {

@@ -19,6 +19,8 @@ XCHK_TEMPLATES_EN: Dict[str, str] = {
     "XCHK_CONSIGNEE_MISMATCH": "Consignee / importer name differs (similarity {similarity_pct}%)",
     "XCHK_WEIGHT_OVER": "Gross weight variance of {diff_kg} kg ({variance_pct}%) exceeds the allowed tolerance ({tolerance_pct}%)",
     "XCHK_WEIGHT_MINOR": "Minor gross weight difference of {diff_kg} kg ({variance_pct}%) within the accepted tolerance",
+    "WEIGHT_DIFF": "Weight difference detected: invoice {inv_weight} kg vs B/L {bl_weight} kg (difference {diff_kg} kg)",
+    "XCHK_LINE_WEIGHT_SUM_MISMATCH": "Line items weight sum ({items_sum} kg) differs from document header weight ({header_weight} kg) by {diff_kg} kg",
     "XCHK_PORTS_MISMATCH": "Port of loading or port of discharge does not fully match",
     "XCHK_INCOTERM_PREPAID_CONFLICT": "Shipping terms conflict: invoice term {incoterm} but the bill of lading is Freight Prepaid",
     "XCHK_INCOTERM_COLLECT_CONFLICT": "Shipping terms conflict: invoice term {incoterm} includes freight but the bill of lading is Freight Collect",
@@ -241,20 +243,32 @@ def cross_check_invoice_vs_bl(
     weight_details = "الوزن القائم مطابق"
     disagreeing_gw: List[str] = []
 
-    if inv_gw and bl_gw:
-        weight_diff_kg = round(bl_gw - inv_gw, 2)
-        weight_var_pct = round((abs(weight_diff_kg) / inv_gw) * 100, 2)
-        if weight_var_pct > weight_tolerance_pct:
+    if inv_gw is not None and bl_gw is not None:
+        raw_diff_kg = bl_gw - inv_gw
+        abs_diff_kg = abs(raw_diff_kg)
+        raw_var_pct = (abs_diff_kg / inv_gw) * 100.0 if inv_gw > 0 else (100.0 if abs_diff_kg > 1e-9 else 0.0)
+        weight_diff_kg = round(raw_diff_kg, 4)
+        weight_var_pct = round(raw_var_pct, 4)
+        inv_fmt = f"{inv_gw:g}"
+        bl_fmt = f"{bl_gw:g}"
+        diff_fmt = f"{abs_diff_kg:.4f}".rstrip("0").rstrip(".") or "0"
+
+        if raw_var_pct > weight_tolerance_pct:
             weight_status = "CRITICAL"
             disagreeing_gw = ["Invoice", "B/L"]
-            critical_errors.append(f"انحراف في الوزن الإجمالي بمقدار {weight_diff_kg} كجم ({weight_var_pct}%) يتجاوز النسبة المسموحة ({weight_tolerance_pct}%)")
+            critical_errors.append(
+                f"انحراف في الوزن الإجمالي: الفاتورة {inv_fmt} كجم مقابل البوليصة {bl_fmt} كجم (الفرق {diff_fmt} كجم / {weight_var_pct}%) يتجاوز النسبة المسموحة ({weight_tolerance_pct}%)"
+            )
             issue("XCHK_WEIGHT_OVER", "critical", diff_kg=weight_diff_kg, variance_pct=weight_var_pct, tolerance_pct=weight_tolerance_pct)
-            weight_details = f"❌ تجاوز نسبة التفاوت المسموحة ({weight_tolerance_pct}%): فرق الوزن {weight_diff_kg} كجم قد يسبب محاضر فرق وزن وتعديل الإقرار الجمركي."
-        elif weight_var_pct > 0:
+            weight_details = f"❌ تجاوز نسبة التفاوت المسموحة ({weight_tolerance_pct}%): فرق الوزن {diff_fmt} كجم قد يسبب محاضر فرق وزن وتعديل الإقرار الجمركي."
+        elif abs_diff_kg > 1e-9:
             weight_status = "WARNING"
-            warnings.append(f"فرق وزن طفيف {weight_diff_kg} كجم ({weight_var_pct}%) ضمن حدود التفاوت المقبولة")
-            issue("XCHK_WEIGHT_MINOR", "warning", diff_kg=weight_diff_kg, variance_pct=weight_var_pct)
-            weight_details = f"⚠️ تفاوت طفيف مقداره {weight_diff_kg} كجم ({weight_var_pct}%) يقع ضمن النسبة المسموح بها."
+            disagreeing_gw = ["Invoice", "B/L"]
+            warnings.append(
+                f"فرق وزن بين الفاتورة ({inv_fmt} كجم) والبوليصة ({bl_fmt} كجم) بمقدار {diff_fmt} كجم"
+            )
+            issue("WEIGHT_DIFF", "warning", inv_weight=inv_fmt, bl_weight=bl_fmt, diff_kg=diff_fmt)
+            weight_details = f"⚠️ فرق وزن بمقدار {diff_fmt} كجم (الفاتورة {inv_fmt} كجم مقابل البوليصة {bl_fmt} كجم)."
         else:
             weight_details = "الوزن القائم متطابق تماماً بين الفاتورة وبوليصة الشحن."
     elif not inv_gw and bl_gw:
@@ -280,6 +294,70 @@ def cross_check_invoice_vs_bl(
         "disagreeing_sources": disagreeing_gw or None,
         "details_ar": weight_details,
     })
+
+    # ─── 5b. Line-Item Weight Sum vs Document Header Total (A5, Zero Tolerance) ──
+    def _doc_line_weight_check(doc_label: str, doc_dict: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        items = doc_dict.get("items") or []
+        header_w = _parse_float(doc_dict.get("total_gross_weight_kg"))
+        item_weights = []
+        for it in items:
+            if isinstance(it, dict):
+                w = _parse_float(it.get("gross_weight_kg"))
+                if w is not None:
+                    item_weights.append(w)
+        if not item_weights or header_w is None:
+            return None
+        sum_w = sum(item_weights)
+        diff_w = abs(sum_w - header_w)
+        return {
+            "doc_label": doc_label,
+            "items_sum": sum_w,
+            "header_w": header_w,
+            "diff_w": diff_w,
+            "mismatch": diff_w > 1e-9,
+        }
+
+    inv_lw = _doc_line_weight_check("Invoice", invoice_data)
+    pl_lw = _doc_line_weight_check("Packing List", pl_d) if pl_d else None
+    lw_checks = [c for c in (inv_lw, pl_lw) if c is not None]
+    if lw_checks:
+        mismatched_lw = [c for c in lw_checks if c["mismatch"]]
+        if mismatched_lw:
+            first_m = mismatched_lw[0]
+            sum_fmt = f"{first_m['items_sum']:.4f}".rstrip("0").rstrip(".")
+            hdr_fmt = f"{first_m['header_w']:.4f}".rstrip("0").rstrip(".")
+            diff_fmt = f"{first_m['diff_w']:.4f}".rstrip("0").rstrip(".")
+            warnings.append(
+                f"مجموع أوزان البنود ({sum_fmt} كجم) يختلف عن إجمالي {first_m['doc_label']} ({hdr_fmt} كجم) بمقدار {diff_fmt} كجم"
+            )
+            issue(
+                "XCHK_LINE_WEIGHT_SUM_MISMATCH",
+                "warning",
+                items_sum=sum_fmt,
+                header_weight=hdr_fmt,
+                diff_kg=diff_fmt,
+            )
+            lw_status = "WARNING"
+            lw_sev = "WARNING"
+            lw_details = f"⚠️ مجموع أوزان البنود ({sum_fmt} كجم) يختلف عن الإجمالي المصرّح ({hdr_fmt} كجم) بفارق {diff_fmt} كجم."
+        else:
+            lw_status = "PASS"
+            lw_sev = "NONE"
+            lw_details = "مجموع أوزان البنود يطابق الإجمالي القائم للمستند تماماً."
+        matrix.append({
+            "check_code": "CHK_LINE_WEIGHT_SUM",
+            "title_ar": "تطابق مجموع أوزان البنود مع الإجمالي",
+            "title_en": "Line-Item Weight Sum vs Header Total",
+            "system_value": "N/A",
+            "packing_list_value": f"{pl_lw['items_sum']:.2f} KG" if pl_lw else "غير محدد",
+            "invoice_value": f"{inv_lw['items_sum']:.2f} KG" if inv_lw else "غير محدد",
+            "bl_value": "N/A",
+            "status": lw_status,
+            "match_status": "MATCH" if lw_status == "PASS" else "MISMATCH_MINOR",
+            "severity": lw_sev,
+            "disagreeing_sources": [c["doc_label"] for c in mismatched_lw] or None,
+            "details_ar": lw_details,
+        })
 
     # ─── 6. Port of Loading & Port of Discharge ───────────────────────────────
     sys_pol = sys_d.get("loading_port") or sys_d.get("port_of_loading") or ""
@@ -747,8 +825,16 @@ def _clean_numeric(raw: Any) -> Optional[str]:
 def _parse_float(val: Any) -> Optional[float]:
     if val is None:
         return None
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).strip()
+    if not s:
+        return None
+    m = re.search(r"[-+]?\d[\d,]*(?:\.\d+)?", s)
+    if not m:
+        return None
     try:
-        return float(str(val).replace(",", "").strip())
+        return float(m.group(0).replace(",", ""))
     except ValueError:
         return None
 

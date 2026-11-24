@@ -123,15 +123,24 @@ def _fuzzy_match_strings(s1: Any, s2: Any, threshold: float = 0.75) -> Tuple[boo
 
 
 def _numeric_tolerance_match(v1: Any, v2: Any, tolerance_pct: float = 1.0) -> Tuple[bool, float, float]:
+    def _to_float(val: Any) -> float:
+        if val is None:
+            return 0.0
+        if isinstance(val, (int, float)):
+            return float(val)
+        return _parse_flexible_number(val)
+
     try:
-        f1 = float(str(v1 or "0").replace(",", ""))
-        f2 = float(str(v2 or "0").replace(",", ""))
+        f1 = _to_float(v1)
+        f2 = _to_float(v2)
     except (ValueError, TypeError):
         return False, 100.0, 0.0
     if f1 == 0.0 and f2 == 0.0:
         return True, 0.0, 0.0
     base = max(abs(f1), abs(f2))
     diff = abs(f1 - f2)
+    if diff <= 1e-9:
+        return True, 0.0, 0.0
     pct = (diff / base) * 100.0 if base > 0 else 0.0
     return pct <= tolerance_pct, pct, diff
 
