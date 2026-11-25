@@ -6,9 +6,12 @@ for Egyptian Customs (Nafeza) pre-clearance verification.
 
 from __future__ import annotations
 
+from datetime import date
 import difflib
 import re
 from typing import Any, Dict, List, Optional, Tuple
+
+from modules.common.doc_sequence import parse_flexible_date
 
 # English templates of the cross-check issues (SDU-06). The codes are a shared need (XCHK_*, see
 # docs/plans/review-shared-needs.md); until they are registered the English letter is rendered from here.
@@ -27,7 +30,26 @@ XCHK_TEMPLATES_EN: Dict[str, str] = {
     "XCHK_PACKAGES_MISMATCH": "Package count differs between the invoice ({invoice_packages}) and the bill of lading ({bl_packages})",
     "XCHK_EXW_FREIGHT_BLANK": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
     "ACID_TAX_ID_MISMATCH": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID",
+    "DATE_AMBIGUOUS": "Document date '{value}' uses an ambiguous format where day and month can be confused",
+    "DATE_IN_FUTURE": "Document date '{value}' is in the future relative to reference date {ref_date}",
+    "DATE_UNPARSEABLE": "Unable to parse date '{value}' for {field}",
+    "DATE_SEQUENCE_INVOICE_AFTER_BL": "Invoice date ({inv_date}) is after bill of lading date ({bl_date})",
+    "DATE_SEQUENCE_PL_AFTER_BL": "Packing list date ({pl_date}) is after bill of lading date ({bl_date})",
 }
+
+
+def _is_ambiguous_date_str(val: Any) -> bool:
+    """Flag date formats like DD-MM-YYYY or MM-DD-YYYY where day <= 12 and month <= 12 (ambiguous)."""
+    if not isinstance(val, str):
+        return False
+    s = val.strip()
+    m = re.match(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$", s)
+    if m:
+        p1 = int(m.group(1))
+        p2 = int(m.group(2))
+        if 1 <= p1 <= 12 and 1 <= p2 <= 12 and p1 != p2:
+            return True
+    return False
 
 
 def render_issue_en(code: str, params: Dict[str, Any]) -> str:
@@ -44,6 +66,7 @@ def cross_check_invoice_vs_bl(
     weight_tolerance_pct: float = 3.0,
     system_data: Optional[Dict[str, Any]] = None,
     packing_list_data: Optional[Dict[str, Any]] = None,
+    reference_date: Optional[date] = None,
 ) -> Dict[str, Any]:
     """
     Performs 10-point cross-comparison between System, Commercial Invoice, Packing List, and Draft B/L.
@@ -488,12 +511,106 @@ def cross_check_invoice_vs_bl(
         "details_ar": f"عملة الفاتورة المعتمدة هي {inv_curr}.",
     })
 
-    # ─── 10. Date Plausibility ────────────────────────────────────────────────
+    # ─── 10. Date Plausibility & Sequence (A7) ────────────────────────────────
     sys_date = sys_d.get("po_date") or sys_d.get("created_at") or "-"
     inv_date = invoice_data.get("invoice_date")
     pl_date = pl_d.get("packing_date") or inv_date
-    bl_date = bl_data.get("issue_date") or bl_data.get("etd")
-    date_ok = True
+    bl_date = bl_data.get("issue_date") or bl_data.get("etd") or bl_data.get("bl_date")
+    bl_status = str(bl_data.get("bl_status") or "FINAL").strip().upper()
+    ref_date = reference_date or date.today()
+
+    parsed_inv_date = parse_flexible_date(inv_date) if inv_date else None
+    parsed_pl_date = parse_flexible_date(pl_date) if pl_date else None
+    parsed_bl_date = parse_flexible_date(bl_date) if bl_date else None
+
+    date_warnings: List[str] = []
+    date_issues: List[Dict[str, Any]] = []
+
+    # Check unparseable dates
+    if inv_date and not parsed_inv_date:
+        msg = f"تعذر قراءة تاريخ الفاتورة: {inv_date}"
+        date_warnings.append(msg)
+        issue("DATE_UNPARSEABLE", "warning", field="invoice_date", value=str(inv_date))
+        date_issues.append({"code": "DATE_UNPARSEABLE", "severity": "warning"})
+
+    if bl_date and not parsed_bl_date:
+        msg = f"تعذر قراءة تاريخ بوليصة الشحن: {bl_date}"
+        date_warnings.append(msg)
+        issue("DATE_UNPARSEABLE", "warning", field="bl_date", value=str(bl_date))
+        date_issues.append({"code": "DATE_UNPARSEABLE", "severity": "warning"})
+
+    if pl_date and pl_date != inv_date and not parsed_pl_date:
+        msg = f"تعذر قراءة تاريخ بيان العبوة: {pl_date}"
+        date_warnings.append(msg)
+        issue("DATE_UNPARSEABLE", "warning", field="packing_date", value=str(pl_date))
+        date_issues.append({"code": "DATE_UNPARSEABLE", "severity": "warning"})
+
+    # Check ambiguous formats (DD-MM-YYYY vs MM-DD-YYYY where day <= 12)
+    for d_val, d_name, d_field in [
+        (inv_date, "الفاتورة", "invoice_date"),
+        (bl_date, "بوليصة الشحن", "bl_date"),
+        (pl_date if pl_date != inv_date else None, "بيان العبوة", "packing_date"),
+    ]:
+        if d_val and _is_ambiguous_date_str(d_val):
+            msg = f"تاريخ {d_name} ({d_val}) يحمل صيغة غامضة تقبل قراءتين لليوم والشهر (يجب استخدام YYYY-MM-DD)"
+            date_warnings.append(msg)
+            issue("DATE_AMBIGUOUS", "warning", field=d_field, value=str(d_val))
+            date_issues.append({"code": "DATE_AMBIGUOUS", "severity": "warning"})
+
+    # Check future dates relative to reference_date
+    for p_date, d_val, d_name, d_field in [
+        (parsed_inv_date, inv_date, "الفاتورة", "invoice_date"),
+        (parsed_bl_date, bl_date, "بوليصة الشحن", "bl_date"),
+        (parsed_pl_date if pl_date != inv_date else None, pl_date, "بيان العبوة", "packing_date"),
+    ]:
+        if p_date and p_date > ref_date:
+            if d_field == "bl_date" and bl_status == "DRAFT":
+                # Draft B/L future sailing/issue date is expected / informational
+                issue("DATE_IN_FUTURE", "info", field=d_field, value=str(d_val), ref_date=str(ref_date))
+                date_issues.append({"code": "DATE_IN_FUTURE", "severity": "info"})
+            else:
+                msg = f"تاريخ {d_name} ({d_val}) يقع في المستقبل بالنسبة لتاريخ المراجعة المعتمد ({ref_date})"
+                date_warnings.append(msg)
+                issue("DATE_IN_FUTURE", "warning", field=d_field, value=str(d_val), ref_date=str(ref_date))
+                date_issues.append({"code": "DATE_IN_FUTURE", "severity": "warning"})
+
+    # Check chronological sequence: invoice <= BL, packing <= BL
+    disagreeing_dates: List[str] = []
+    if parsed_inv_date and parsed_bl_date and parsed_inv_date > parsed_bl_date:
+        msg = f"تاريخ الفاتورة ({inv_date}) لاحق لتاريخ بوليصة الشحن ({bl_date}) وهو تسلسل زمني غير منطقي"
+        date_warnings.append(msg)
+        issue("DATE_SEQUENCE_INVOICE_AFTER_BL", "warning", inv_date=str(inv_date), bl_date=str(bl_date))
+        date_issues.append({"code": "DATE_SEQUENCE_INVOICE_AFTER_BL", "severity": "warning"})
+        disagreeing_dates.extend(["Invoice", "B/L"])
+
+    if parsed_pl_date and parsed_bl_date and parsed_pl_date > parsed_bl_date:
+        msg = f"تاريخ بيان العبوة ({pl_date}) لاحق لتاريخ بوليصة الشحن ({bl_date})"
+        date_warnings.append(msg)
+        issue("DATE_SEQUENCE_PL_AFTER_BL", "warning", pl_date=str(pl_date), bl_date=str(bl_date))
+        date_issues.append({"code": "DATE_SEQUENCE_PL_AFTER_BL", "severity": "warning"})
+        disagreeing_dates.extend(["Packing List", "B/L"])
+
+    warnings.extend(date_warnings)
+
+    has_date_warning = any(i["severity"] == "warning" for i in date_issues)
+    has_date_info = any(i["severity"] == "info" for i in date_issues)
+
+    if has_date_warning:
+        chk_dates_status = "WARNING"
+        chk_dates_match = "MISMATCH_MINOR"
+        chk_dates_severity = "WARNING"
+        chk_dates_details = "توجد ملاحظات على تواريخ المستندات أو تسلسلها الزمني."
+    elif has_date_info:
+        chk_dates_status = "PASS"
+        chk_dates_match = "MATCH"
+        chk_dates_severity = "INFO"
+        chk_dates_details = "تاريخ البوليصة مستقبلي لبوليصة مبدئية مسودة (مسار طبيعي لمراجعة المسودة)."
+    else:
+        chk_dates_status = "PASS"
+        chk_dates_match = "MATCH"
+        chk_dates_severity = "NONE"
+        chk_dates_details = "التسلسل الزمني منطقي لإجراءات التصدير والشحن."
+
     matrix.append({
         "check_code": "CHK_DATES",
         "title_ar": "التسلسل الزمني للإصدار والإبحار (Dates Sequence)",
@@ -502,11 +619,11 @@ def cross_check_invoice_vs_bl(
         "packing_list_value": f"تاريخ الباكينج: {pl_date or '-'}",
         "invoice_value": f"تاريخ الفاتورة: {inv_date or '-'}",
         "bl_value": f"تاريخ البوليصة: {bl_date or '-'}",
-        "status": "PASS" if date_ok else "WARNING",
-        "match_status": "MATCH" if date_ok else "MISMATCH_MINOR",
-        "severity": "NONE",
-        "disagreeing_sources": None,
-        "details_ar": "التسلسل الزمني منطقي لإجراءات التصدير والشحن.",
+        "status": chk_dates_status,
+        "match_status": chk_dates_match,
+        "severity": chk_dates_severity,
+        "disagreeing_sources": list(dict.fromkeys(disagreeing_dates)) if disagreeing_dates else None,
+        "details_ar": chk_dates_details,
     })
 
     # ─── 11. Headers & Basic Compliance Reconciliation ───────────────────────

@@ -7,7 +7,7 @@ REF_DATE = date(2026, 11, 24)
 
 
 def _date_row(res):
-    return next(r for r in res["comparison_matrix"] if r["check_code"] == "CHK_DATES")
+    return next(r for r in res["audit_matrix"] if r["check_code"] == "CHK_DATES")
 
 
 def test_a7_valid_past_iso_dates_pass():
@@ -78,3 +78,40 @@ def test_a7_invoice_after_shipping_date_warns():
     )
     assert _date_row(res)["status"] == "WARNING"
     assert len(res["warnings"]) >= 1
+
+
+def test_a7_ambiguous_invoice_date_warns():
+    res = cross_check_invoice_vs_bl(
+        {"acid_number": "1" * 19, "invoice_date": "03/04/2026"},
+        {"acid_number": "1" * 19, "bl_date": "2026-05-01", "bl_status": "FINAL"},
+        reference_date=REF_DATE,
+    )
+    row = _date_row(res)
+    assert row["status"] == "WARNING"
+    codes = {i["code"] for i in res["issues"]}
+    assert "DATE_AMBIGUOUS" in codes
+
+
+def test_a7_packing_list_after_shipping_date_warns():
+    res = cross_check_invoice_vs_bl(
+        {"acid_number": "1" * 19, "invoice_date": "2026-10-10"},
+        {"acid_number": "1" * 19, "bl_date": "2026-10-14", "bl_status": "FINAL"},
+        packing_list_data={"packing_date": "2026-10-18"},
+        reference_date=REF_DATE,
+    )
+    row = _date_row(res)
+    assert row["status"] == "WARNING"
+    codes = {i["code"] for i in res["issues"]}
+    assert "DATE_SEQUENCE_PL_AFTER_BL" in codes
+
+
+def test_a7_unparseable_bl_date_warns():
+    res = cross_check_invoice_vs_bl(
+        {"acid_number": "1" * 19, "invoice_date": "2026-10-10"},
+        {"acid_number": "1" * 19, "bl_date": "NOT-A-BL-DATE", "bl_status": "FINAL"},
+        reference_date=REF_DATE,
+    )
+    row = _date_row(res)
+    assert row["status"] == "WARNING"
+    codes = {i["code"] for i in res["issues"]}
+    assert "DATE_UNPARSEABLE" in codes
