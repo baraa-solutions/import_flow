@@ -222,52 +222,78 @@ class BackendGateChecker:
 
         # 3. Build an isolated temp database from migrations, run drift check --strict, and test round-trip
         from scripts.check_schema_drift import check_schema_drift
+        from utils.db_safety import app_base_dir, default_db_path, is_frozen_build
+
+        # Resolve live DB via DATABASE_PATH or canonical default_db_path() (no hardcoded machine path).
+        db_path_env = os.environ.get("DATABASE_PATH")
+        if db_path_env:
+            env_candidate = Path(db_path_env)
+            active_db: Optional[Path] = env_candidate if env_candidate.exists() else None
+        elif is_frozen_build() or self.project_dir.resolve() == app_base_dir().resolve():
+            candidate = default_db_path()
+            active_db = candidate if candidate.exists() else None
+        else:
+            candidate = self.project_dir / "sorour_logistics.db"
+            active_db = candidate if candidate.exists() else None
+
+        def _read_sqlite_tables(db_file: Path) -> set[str]:
+            conn_ro = sqlite3.connect(f"file:{db_file.as_posix()}?mode=ro", uri=True)
+            try:
+                cur_ro = conn_ro.cursor()
+                cur_ro.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                return {r[0] for r in cur_ro.fetchall()}
+            finally:
+                conn_ro.close()
 
         active_unmigrated = False
-        db_path_env = os.environ.get("DATABASE_PATH")
-        active_db = Path(db_path_env) if db_path_env and Path(db_path_env).exists() else (self.project_dir / "sorour_logistics.db")
-        if not active_db.exists() and Path("F:/Sorour_Logistics/sorour_logistics.db").exists():
-            active_db = Path("F:/Sorour_Logistics/sorour_logistics.db")
-        if active_db.exists():
+        if active_db is not None:
+            # Inspect live DB in read-only mode — any failure is a hard FAIL, never silent.
             try:
-                c_act = sqlite3.connect(f"file:{active_db.as_posix()}?mode=ro", uri=True)
-                cur_act = c_act.cursor()
-                cur_act.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='refresh_tokens'")
-                active_unmigrated = (cur_act.fetchone() is None)
-                c_act.close()
-            except Exception:
-                pass
+                active_unmigrated = "refresh_tokens" not in _read_sqlite_tables(active_db)
+            except Exception as db_exc:
+                duration = time.monotonic() - start_time
+                return CheckResult(
+                    item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                    details=f"Cannot open live database {active_db} in read-only mode: {db_exc}",
+                    evidence=str(db_exc),
+                    duration_seconds=duration,
+                )
+        # If no live DB exists, active_unmigrated stays False: stale-ignore check will decide
+        # from the freshly-migrated temp DB only (no silent skip).
 
         with tempfile.TemporaryDirectory(prefix="gate_mig_db_") as tmp_mig_dir:
             temp_db = Path(tmp_mig_dir) / "migrated_gate.db"
 
-            if active_db.exists():
+            if active_db is not None:
                 shutil.copy(active_db, temp_db)
+            # If no live DB exists, temp_db starts empty; Alembic upgrade from scratch creates all tables.
 
-            # Check if temp_db exists and check for stale ignore entries before/after upgrade
+            # Check if temp_db exists and check for stale ignore entries BEFORE upgrade
             if temp_db.exists():
                 try:
-                    conn = sqlite3.connect(f"file:{temp_db.as_posix()}?mode=ro", uri=True)
-                    cur = conn.cursor()
-                    cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
-                    existing_tables = set(r[0] for r in cur.fetchall())
-                    conn.close()
+                    existing_tables = _read_sqlite_tables(temp_db)
+                except Exception as pre_exc:
+                    duration = time.monotonic() - start_time
+                    return CheckResult(
+                        item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                        details=f"Cannot read tables from temporary database copy before upgrade: {pre_exc}",
+                        evidence=str(pre_exc),
+                        duration_seconds=duration,
+                    )
 
-                    stale_pre = [f"missing_table:{t}" for c, t in ignore_entries if c == "missing_table" and t in existing_tables]
-                    if stale_pre:
-                        duration = time.monotonic() - start_time
-                        return CheckResult(
-                            item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                            details=(
-                                f"scripts/schema_drift_ignore.txt contains ignore entry for already-migrated table(s): {stale_pre}. "
-                                "Ignore entries for applied migrations must be removed immediately."
-                            ),
-                            evidence="; ".join(stale_pre),
-                            duration_seconds=duration,
-                            reused_from="scripts/check_schema_drift.py",
-                        )
-                except Exception:
-                    pass
+                stale_pre = [f"missing_table:{t}" for c, t in ignore_entries if c == "missing_table" and t in existing_tables]
+                if stale_pre:
+                    duration = time.monotonic() - start_time
+                    return CheckResult(
+                        item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                        details=(
+                            f"scripts/schema_drift_ignore.txt contains ignore entry for already-migrated table(s): {stale_pre}. "
+                            "Ignore entries for applied migrations must be removed immediately."
+                        ),
+                        evidence="; ".join(stale_pre),
+                        duration_seconds=duration,
+                        reused_from="scripts/check_schema_drift.py",
+                    )
 
             # Upgrade temp DB to head using alembic runner
             from alembic.config import Config
@@ -290,36 +316,38 @@ class BackendGateChecker:
 
             # Rule: schema_drift_ignore.txt must be EMPTY of entries for tables already migrated
             try:
-                conn = sqlite3.connect(f"file:{temp_db.as_posix()}?mode=ro", uri=True)
-                cur = conn.cursor()
-                cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
-                migrated_tables = set(r[0] for r in cur.fetchall())
-                conn.close()
+                migrated_tables = _read_sqlite_tables(temp_db)
+            except Exception as post_exc:
+                duration = time.monotonic() - start_time
+                return CheckResult(
+                    item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                    details=f"Cannot read tables from upgraded temporary database: {post_exc}",
+                    evidence=str(post_exc),
+                    duration_seconds=duration,
+                )
 
-                # Option (b): If active database is unmigrated per Rule 5, refresh_tokens is permitted
-                # as a pending active-DB migration exception. It MUST be removed once active DB is migrated
-                # (enforced by stale_pre check prior to upgrade).
-                stale_post = []
-                for c, t in ignore_entries:
-                    if c == "missing_table" and t in migrated_tables:
-                        if t == "refresh_tokens" and active_unmigrated:
-                            continue
-                        stale_post.append(f"missing_table:{t}")
+            # Option (b): If active database is unmigrated per Rule 5, refresh_tokens is permitted
+            # as a pending active-DB migration exception. It MUST be removed once active DB is migrated
+            # (enforced by stale_pre check prior to upgrade).
+            stale_post = []
+            for c, t in ignore_entries:
+                if c == "missing_table" and t in migrated_tables:
+                    if t == "refresh_tokens" and active_unmigrated:
+                        continue
+                    stale_post.append(f"missing_table:{t}")
 
-                if stale_post:
-                    duration = time.monotonic() - start_time
-                    return CheckResult(
-                        item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                        details=(
-                            f"scripts/schema_drift_ignore.txt contains ignore entry for already-migrated table(s): {stale_post}. "
-                            "Ignore entries for applied migrations must be removed immediately."
-                        ),
-                        evidence="; ".join(stale_post),
-                        duration_seconds=duration,
-                        reused_from="scripts/check_schema_drift.py",
-                    )
-            except Exception:
-                pass
+            if stale_post:
+                duration = time.monotonic() - start_time
+                return CheckResult(
+                    item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                    details=(
+                        f"scripts/schema_drift_ignore.txt contains ignore entry for already-migrated table(s): {stale_post}. "
+                        "Ignore entries for applied migrations must be removed immediately."
+                    ),
+                    evidence="; ".join(stale_post),
+                    duration_seconds=duration,
+                    reused_from="scripts/check_schema_drift.py",
+                )
 
             # 4. Run drift check --strict on the migrated database
             try:

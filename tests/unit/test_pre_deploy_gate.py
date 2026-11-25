@@ -459,6 +459,73 @@ def test_migrations_fails_on_multiple_heads(temp_project):
         assert "exactly one head revision" in res.details
 
 
+def test_check_4_no_live_db_builds_from_migrations_and_fails_stale_ignore(temp_project):
+    """When no live DB exists, Check 4 builds temp DB from migrations and fails stale ignore entries."""
+    ignore_file = temp_project / "scripts" / "schema_drift_ignore.txt"
+    ignore_file.write_text("missing_table:refresh_tokens # stale if no unmigrated live DB\n", encoding="utf-8")
+
+    import sqlite3
+
+    def mock_upgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("CREATE TABLE IF NOT EXISTS refresh_tokens (id INTEGER PRIMARY KEY)")
+        conn.commit()
+        conn.close()
+
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("alembic.command.upgrade", side_effect=mock_upgrade), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res = gate.check_migrations()
+        assert res.status == Status.FAIL
+        assert "missing_table:refresh_tokens" in res.details
+
+
+def test_check_4_no_live_db_passes_when_migrations_clean_and_no_stale_ignore(temp_project):
+    """When no live DB exists and ignore file has no stale entries, migrated temp DB passes."""
+    ignore_file = temp_project / "scripts" / "schema_drift_ignore.txt"
+    ignore_file.write_text("# Clean ignore file\n", encoding="utf-8")
+
+    import sqlite3
+
+    def mock_upgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("CREATE TABLE IF NOT EXISTS refresh_tokens (id INTEGER PRIMARY KEY)")
+        conn.commit()
+        conn.close()
+
+    def mock_downgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("DROP TABLE IF EXISTS refresh_tokens")
+        conn.commit()
+        conn.close()
+
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("alembic.command.upgrade", side_effect=mock_upgrade), \
+         patch("alembic.command.downgrade", side_effect=mock_downgrade), \
+         patch("scripts.check_schema_drift.check_schema_drift", return_value={"has_drift": False, "diffs": {}}), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res = gate.check_migrations()
+        assert res.status == Status.PASS
+        assert "zero stale drift exceptions" in res.details
+
+
+def test_check_4_fails_closed_when_live_db_unreadable(temp_project):
+    """Corrupt/unreadable live DB must FAIL Check 4 explicitly, never silently pass."""
+    corrupt_db = temp_project / "sorour_logistics.db"
+    corrupt_db.write_bytes(b"not a valid sqlite database file at all")
+
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch.dict(os.environ, {"DATABASE_PATH": str(corrupt_db)}):
+        res = gate.check_migrations()
+        assert res.status == Status.FAIL
+        assert "Cannot open live database" in res.details
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 6. SECURITY & Stage 2 Auth Rules (Positive & Negative)
 # ──────────────────────────────────────────────────────────────────────────────
