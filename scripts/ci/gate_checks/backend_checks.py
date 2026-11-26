@@ -40,6 +40,20 @@ class BackendGateChecker:
         self.runner = runner
         self.target = "backend"
 
+    def _resolve_live_db(self) -> Optional[Path]:
+        """Resolve live DB via DATABASE_PATH or canonical default_db_path() (no hardcoded paths)."""
+        from utils.db_safety import app_base_dir, default_db_path, is_frozen_build
+
+        db_path_env = os.environ.get("DATABASE_PATH")
+        if db_path_env:
+            env_candidate = Path(db_path_env)
+            return env_candidate if env_candidate.exists() else None
+        if is_frozen_build() or self.project_dir.resolve() == app_base_dir().resolve():
+            candidate = default_db_path()
+            return candidate if candidate.exists() else None
+        candidate = self.project_dir / "sorour_logistics.db"
+        return candidate if candidate.exists() else None
+
     # ──────────────────────────────────────────────────────────────────────────
     # ITEM 1: ENV VARS
     # ──────────────────────────────────────────────────────────────────────────
@@ -222,19 +236,17 @@ class BackendGateChecker:
 
         # 3. Build an isolated temp database from migrations, run drift check --strict, and test round-trip
         from scripts.check_schema_drift import check_schema_drift
-        from utils.db_safety import app_base_dir, default_db_path, is_frozen_build
 
-        # Resolve live DB via DATABASE_PATH or canonical default_db_path() (no hardcoded machine path).
-        db_path_env = os.environ.get("DATABASE_PATH")
-        if db_path_env:
-            env_candidate = Path(db_path_env)
-            active_db: Optional[Path] = env_candidate if env_candidate.exists() else None
-        elif is_frozen_build() or self.project_dir.resolve() == app_base_dir().resolve():
-            candidate = default_db_path()
-            active_db = candidate if candidate.exists() else None
-        else:
-            candidate = self.project_dir / "sorour_logistics.db"
-            active_db = candidate if candidate.exists() else None
+        try:
+            active_db = self._resolve_live_db()
+        except Exception as resolve_exc:
+            duration = time.monotonic() - start_time
+            return CheckResult(
+                item_id=item_id, target=self.target, name=name, status=Status.FAIL,
+                details=f"Invalid live database path configuration: {resolve_exc}",
+                evidence=str(resolve_exc),
+                duration_seconds=duration,
+            )
 
         def _read_sqlite_tables(db_file: Path) -> set[str]:
             conn_ro = sqlite3.connect(f"file:{db_file.as_posix()}?mode=ro", uri=True)
@@ -1048,15 +1060,12 @@ class BackendGateChecker:
 
         with tempfile.TemporaryDirectory(prefix="gate_rb_") as tmp_rb_dir:
             temp_db = Path(tmp_rb_dir) / "test_rollback.db"
-            canonical_active = self.project_dir / "sorour_logistics.db"
-            if not canonical_active.exists() and (Path("F:/Sorour_Logistics/sorour_logistics.db")).exists():
-                canonical_active = Path("F:/Sorour_Logistics/sorour_logistics.db")
-
-            if canonical_active.exists():
-                shutil.copy(canonical_active, temp_db)
-
-            cfg.attributes["url"] = f"sqlite:///{temp_db.as_posix()}"
             try:
+                canonical_active = self._resolve_live_db()
+                if canonical_active is not None:
+                    shutil.copy(canonical_active, temp_db)
+
+                cfg.attributes["url"] = f"sqlite:///{temp_db.as_posix()}"
                 # 1. Upgrade to head
                 command.upgrade(cfg, "head")
 

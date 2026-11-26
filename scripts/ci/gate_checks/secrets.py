@@ -52,8 +52,9 @@ def resolve_gitleaks_binary(project_dir: Path) -> Tuple[Optional[str], Optional[
         expected_sha = GITLEAKS_BINARY_SHA256.get("windows_x64", "")
         msg = (
             "gitleaks binary not found on PATH or in tools/gitleaks/gitleaks.exe. "
-            f"Certified SHA-256 required: {expected_sha}. "
-            "Install gitleaks (https://github.com/gitleaks/gitleaks/releases or 'choco install gitleaks') "
+            f"Pinned version required: v{GITLEAKS_PINNED_VERSION} (binary SHA-256: {expected_sha}). "
+            f"Install gitleaks v{GITLEAKS_PINNED_VERSION} from "
+            f"https://github.com/gitleaks/gitleaks/releases/tag/v{GITLEAKS_PINNED_VERSION} "
             "to enable certified zero-tolerance secret scanning. R-06 requires real scanner execution evidence."
         )
         return None, msg

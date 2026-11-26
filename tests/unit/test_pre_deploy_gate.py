@@ -526,6 +526,72 @@ def test_check_4_fails_closed_when_live_db_unreadable(temp_project):
         assert "Cannot open live database" in res.details
 
 
+def test_check_4_resolves_via_default_db_path_for_existing_absent_and_corrupt_dir(temp_project):
+    """Check 4 uses default_db_path() when project_dir == app_base_dir() and handles existing, absent, and broken paths."""
+    import sqlite3
+
+    gate = PreDeployGate(temp_project, target="backend")
+    ignore_file = temp_project / "scripts" / "schema_drift_ignore.txt"
+
+    # 1. Existing DB via default_db_path() with stale ignore -> FAIL
+    existing_db = temp_project / "canonical_default.db"
+    conn = sqlite3.connect(existing_db)
+    conn.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+    conn.execute("INSERT INTO alembic_version VALUES ('c1a2b3d4e5f6')")
+    conn.execute("CREATE TABLE refresh_tokens (id INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+    ignore_file.write_text("missing_table:refresh_tokens # stale\n", encoding="utf-8")
+
+    with patch("utils.db_safety.app_base_dir", return_value=temp_project), \
+         patch("utils.db_safety.default_db_path", return_value=existing_db), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res_existing = gate.check_migrations()
+        assert res_existing.status == Status.FAIL
+        assert "missing_table:refresh_tokens" in res_existing.details
+
+    # 2. Absent DB via default_db_path() -> builds from migrations and fails stale ignore
+    absent_db = temp_project / "missing_default.db"
+    def mock_upgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        c = sqlite3.connect(db_file)
+        c.execute("CREATE TABLE IF NOT EXISTS refresh_tokens (id INTEGER PRIMARY KEY)")
+        c.commit()
+        c.close()
+
+    with patch("utils.db_safety.app_base_dir", return_value=temp_project), \
+         patch("utils.db_safety.default_db_path", return_value=absent_db), \
+         patch("alembic.command.upgrade", side_effect=mock_upgrade), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res_absent = gate.check_migrations()
+        assert res_absent.status == Status.FAIL
+        assert "missing_table:refresh_tokens" in res_absent.details
+
+    # 3. Broken path (directory instead of sqlite file) -> FAIL closed, never silent
+    broken_dir = temp_project / "broken_db_dir"
+    broken_dir.mkdir(exist_ok=True)
+    with patch("utils.db_safety.app_base_dir", return_value=temp_project), \
+         patch("utils.db_safety.default_db_path", return_value=broken_dir), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res_broken = gate.check_migrations()
+        assert res_broken.status == Status.FAIL
+        assert "Cannot open live database" in res_broken.details
+
+
+def test_check_10_rollback_has_no_hardcoded_path_and_fails_on_broken_db(temp_project):
+    """Check 10 must not fall back to hardcoded machine paths and fails cleanly on unreadable DB."""
+    broken_dir = temp_project / "broken_rb_dir"
+    broken_dir.mkdir(exist_ok=True)
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch.dict(os.environ, {"DATABASE_PATH": str(broken_dir)}):
+        res = gate.check_rollback()
+        assert res.status == Status.FAIL
+        assert "round-trip failed" in res.details
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 6. SECURITY & Stage 2 Auth Rules (Positive & Negative)
 # ──────────────────────────────────────────────────────────────────────────────
