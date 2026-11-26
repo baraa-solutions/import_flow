@@ -78,6 +78,8 @@ def test_a7_invoice_after_shipping_date_warns():
     )
     assert _date_row(res)["status"] == "WARNING"
     assert len(res["warnings"]) >= 1
+    codes = {i["code"] for i in res["issues"]}
+    assert "DATE_SEQUENCE_INVOICE_AFTER_BL" in codes
 
 
 def test_a7_ambiguous_invoice_date_warns():
