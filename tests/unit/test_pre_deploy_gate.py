@@ -592,6 +592,93 @@ def test_check_10_rollback_has_no_hardcoded_path_and_fails_on_broken_db(temp_pro
         assert "round-trip failed" in res.details
 
 
+def test_check_4_and_10_clean_db_app_bootstrap_create_all_stamp_head_drift_and_round_trip(tmp_path):
+    """
+    Clean DB (no live DB): Check 4 & Check 10 bootstrap via Base.metadata.create_all + stamp_head,
+    then run strict drift check and downgrade/upgrade round-trip from the latest revision.
+    """
+    proj = tmp_path / "clean_app_proj"
+    (proj / "database").mkdir(parents=True)
+    (proj / "scripts").mkdir(parents=True)
+    (proj / "modules" / "app_update").mkdir(parents=True)
+
+    shutil.copy2(REPO_ROOT / "alembic.ini", proj / "alembic.ini")
+    shutil.copytree(REPO_ROOT / "alembic", proj / "alembic")
+    shutil.copy2(REPO_ROOT / "database" / "migration_runner.py", proj / "database" / "migration_runner.py")
+    shutil.copy2(REPO_ROOT / "database" / "models.py", proj / "database" / "models.py")
+    shutil.copy2(REPO_ROOT / "modules" / "app_update" / "service.py", proj / "modules" / "app_update" / "service.py")
+
+    ignore_lines = [
+        line for line in (REPO_ROOT / "scripts" / "schema_drift_ignore.txt").read_text(encoding="utf-8").splitlines()
+        if not line.strip().startswith("missing_table:refresh_tokens")
+    ]
+    (proj / "scripts" / "schema_drift_ignore.txt").write_text("\n".join(ignore_lines) + "\n", encoding="utf-8")
+
+    absent_db = tmp_path / "nonexistent_live.db"
+    gate = PreDeployGate(proj, target="backend")
+    with patch.dict(os.environ, {"DATABASE_PATH": str(absent_db)}):
+        res4 = gate.check_migrations()
+        assert res4.status == Status.PASS, f"Check 4 failed on clean bootstrap: {res4.details}"
+        assert "round-trip verified" in res4.details
+
+        res10 = gate.check_rollback()
+        assert res10.status == Status.PASS, f"Check 10 failed on clean bootstrap: {res10.details}"
+        assert "round-trip verified" in res10.details
+
+
+def test_check_4_and_10_fail_on_incomplete_db(tmp_path):
+    """Incomplete DB (missing core tables or 0-byte empty file) must FAIL Check 4 and Check 10, never silently pass."""
+    import sqlite3
+
+    proj = tmp_path / "incomplete_proj"
+    (proj / "database").mkdir(parents=True)
+    (proj / "scripts").mkdir(parents=True)
+    (proj / "modules" / "app_update").mkdir(parents=True)
+    shutil.copy2(REPO_ROOT / "alembic.ini", proj / "alembic.ini")
+    shutil.copytree(REPO_ROOT / "alembic", proj / "alembic")
+    shutil.copy2(REPO_ROOT / "modules" / "app_update" / "service.py", proj / "modules" / "app_update" / "service.py")
+    (proj / "scripts" / "schema_drift_ignore.txt").write_text("# clean\n", encoding="utf-8")
+
+    # 1. Stamped at head with refresh_tokens only, missing core application tables -> drift FAIL
+    partial_db = tmp_path / "partial_schema.db"
+    conn = sqlite3.connect(partial_db)
+    conn.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+    conn.execute("INSERT INTO alembic_version VALUES ('c1a2b3d4e5f6')")
+    conn.execute("CREATE TABLE refresh_tokens (id INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+
+    gate = PreDeployGate(proj, target="backend")
+    with patch.dict(os.environ, {"DATABASE_PATH": str(partial_db)}):
+        res4_partial = gate.check_migrations()
+        assert res4_partial.status == Status.FAIL
+        assert "Schema drift detected" in res4_partial.details
+
+    # 2. Empty 0-byte SQLite file (incomplete/uninitialized DB) -> FAIL in both Check 4 and Check 10
+    empty_db = tmp_path / "empty_incomplete.db"
+    empty_db.write_bytes(b"")
+    with patch.dict(os.environ, {"DATABASE_PATH": str(empty_db)}):
+        res4_empty = gate.check_migrations()
+        assert res4_empty.status == Status.FAIL
+        assert "Alembic upgrade to head failed" in res4_empty.details
+
+        res10_empty = gate.check_rollback()
+        assert res10_empty.status == Status.FAIL
+        assert "round-trip failed" in res10_empty.details
+
+
+def test_check_10_fails_closed_on_corrupt_db(temp_project):
+    """Corrupt SQLite file must FAIL Check 10 explicitly, never silently pass."""
+    corrupt_db = temp_project / "corrupt_rollback.db"
+    corrupt_db.write_bytes(b"corrupt sqlite header bytes")
+
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch.dict(os.environ, {"DATABASE_PATH": str(corrupt_db)}):
+        res = gate.check_rollback()
+        assert res.status == Status.FAIL
+        assert "round-trip failed" in res.details
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 6. SECURITY & Stage 2 Auth Rules (Positive & Negative)
 # ──────────────────────────────────────────────────────────────────────────────

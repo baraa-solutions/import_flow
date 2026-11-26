@@ -18,7 +18,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from scripts.ci.gate_checks.base import CheckResult, Status
 from scripts.ci.guardrails import (
@@ -53,6 +53,32 @@ class BackendGateChecker:
             return candidate if candidate.exists() else None
         candidate = self.project_dir / "sorour_logistics.db"
         return candidate if candidate.exists() else None
+
+    def _build_temp_db_from_app_bootstrap(self, temp_db: Path, cfg: Any) -> None:
+        """
+        Bootstrap a fresh temp DB using the application's path:
+        Base.metadata.create_all + migration_runner.stamp_head when app modules exist,
+        falling back to alembic.command.upgrade(..., 'head') for minimal test fixtures.
+        """
+        migration_runner_path = self.project_dir / "database" / "migration_runner.py"
+        models_path = self.project_dir / "database" / "models.py"
+        if migration_runner_path.is_file() and models_path.is_file():
+            from sqlalchemy import create_engine
+            from sqlalchemy.pool import NullPool
+            from database.migration_runner import stamp_head
+            from scripts.check_schema_drift import register_all_models
+
+            base = register_all_models()
+            temp_engine = create_engine(f"sqlite:///{temp_db.as_posix()}", poolclass=NullPool)
+            try:
+                base.metadata.create_all(bind=temp_engine)
+                stamp_head(temp_engine)
+            finally:
+                temp_engine.dispose()
+        else:
+            from alembic import command
+
+            command.upgrade(cfg, "head")
 
     # ──────────────────────────────────────────────────────────────────────────
     # ITEM 1: ENV VARS
@@ -307,7 +333,7 @@ class BackendGateChecker:
                         reused_from="scripts/check_schema_drift.py",
                     )
 
-            # Upgrade temp DB to head using alembic runner
+            # Build or upgrade temp DB to head
             from alembic.config import Config
             from alembic import command
 
@@ -316,7 +342,10 @@ class BackendGateChecker:
             cfg.attributes["configure_logger"] = False
 
             try:
-                command.upgrade(cfg, "head")
+                if active_db is not None:
+                    command.upgrade(cfg, "head")
+                else:
+                    self._build_temp_db_from_app_bootstrap(temp_db, cfg)
             except Exception as up_exc:
                 duration = time.monotonic() - start_time
                 return CheckResult(
@@ -1062,12 +1091,14 @@ class BackendGateChecker:
             temp_db = Path(tmp_rb_dir) / "test_rollback.db"
             try:
                 canonical_active = self._resolve_live_db()
+                cfg.attributes["url"] = f"sqlite:///{temp_db.as_posix()}"
                 if canonical_active is not None:
                     shutil.copy(canonical_active, temp_db)
-
-                cfg.attributes["url"] = f"sqlite:///{temp_db.as_posix()}"
-                # 1. Upgrade to head
-                command.upgrade(cfg, "head")
+                    # 1. Upgrade to head
+                    command.upgrade(cfg, "head")
+                else:
+                    # Clean DB: bootstrap identically to app startup (create_all + stamp_head)
+                    self._build_temp_db_from_app_bootstrap(temp_db, cfg)
 
                 # 2. Downgrade to down revision
                 command.downgrade(cfg, down_rev)
