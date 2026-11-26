@@ -625,6 +625,9 @@ def test_check_4_and_10_clean_db_app_bootstrap_create_all_stamp_head_drift_and_r
         assert res10.status == Status.PASS, f"Check 10 failed on clean bootstrap: {res10.details}"
         assert "round-trip verified" in res10.details
 
+    import logging
+    assert logging.getLogger("modules.system_parameters.service").disabled is False
+
 
 def test_check_4_and_10_fail_on_incomplete_db(tmp_path):
     """Incomplete DB (missing core tables or 0-byte empty file) must FAIL Check 4 and Check 10, never silently pass."""

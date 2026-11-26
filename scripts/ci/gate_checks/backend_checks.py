@@ -54,6 +54,16 @@ class BackendGateChecker:
         candidate = self.project_dir / "sorour_logistics.db"
         return candidate if candidate.exists() else None
 
+    def _new_alembic_config(self, db_path: Optional[Path] = None) -> Any:
+        """Create an Alembic Config without reconfiguring/disabling in-process loggers."""
+        from alembic.config import Config
+
+        cfg = Config(str(self.project_dir / "alembic.ini"))
+        cfg.attributes["configure_logger"] = False
+        if db_path is not None:
+            cfg.attributes["url"] = f"sqlite:///{db_path.as_posix()}"
+        return cfg
+
     def _build_temp_db_from_app_bootstrap(self, temp_db: Path, cfg: Any) -> None:
         """
         Bootstrap a fresh temp DB using the application's path:
@@ -334,12 +344,9 @@ class BackendGateChecker:
                     )
 
             # Build or upgrade temp DB to head
-            from alembic.config import Config
             from alembic import command
 
-            cfg = Config(str(self.project_dir / "alembic.ini"))
-            cfg.attributes["url"] = f"sqlite:///{temp_db.as_posix()}"
-            cfg.attributes["configure_logger"] = False
+            cfg = self._new_alembic_config(temp_db)
 
             try:
                 if active_db is not None:
@@ -1068,11 +1075,10 @@ class BackendGateChecker:
             )
 
         # Verify live Alembic downgrade and upgrade round-trip on isolated temp DB
-        from alembic.config import Config
         from alembic import command
         from alembic.script import ScriptDirectory
 
-        cfg = Config(str(self.project_dir / "alembic.ini"))
+        cfg = self._new_alembic_config()
         sd = ScriptDirectory.from_config(cfg)
         head_rev = sd.get_current_head()
         if not head_rev:
