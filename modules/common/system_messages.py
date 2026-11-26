@@ -1830,6 +1830,21 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "XCHK_EXW_FREIGHT_BLANK": {
         "note": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
     },
+    "DATE_AMBIGUOUS": {
+        "note": "Document date '{value}' uses an ambiguous format where day and month can be confused",
+    },
+    "DATE_IN_FUTURE": {
+        "note": "Document date '{value}' is in the future relative to reference date {ref_date}",
+    },
+    "DATE_UNPARSEABLE": {
+        "note": "Unable to parse date '{value}' for {field}",
+    },
+    "DATE_SEQUENCE_INVOICE_AFTER_BL": {
+        "note": "Invoice date ({inv_date}) is after bill of lading date ({bl_date})",
+    },
+    "DATE_SEQUENCE_PL_AFTER_BL": {
+        "note": "Packing list date ({pl_date}) is after bill of lading date ({bl_date})",
+    },
 }
 
 

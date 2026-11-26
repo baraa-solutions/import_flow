@@ -29,7 +29,7 @@ XCHK_TEMPLATES_EN: Dict[str, str] = {
     "XCHK_INCOTERM_COLLECT_CONFLICT": "Shipping terms conflict: invoice term {incoterm} includes freight but the bill of lading is Freight Collect",
     "XCHK_PACKAGES_MISMATCH": "Package count differs between the invoice ({invoice_packages}) and the bill of lading ({bl_packages})",
     "XCHK_EXW_FREIGHT_BLANK": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
-    "ACID_TAX_ID_MISMATCH": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID",
+    "ACID_TAX_ID_MISMATCH": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID.",
     "DATE_AMBIGUOUS": "Document date '{value}' uses an ambiguous format where day and month can be confused",
     "DATE_IN_FUTURE": "Document date '{value}' is in the future relative to reference date {ref_date}",
     "DATE_UNPARSEABLE": "Unable to parse date '{value}' for {field}",
@@ -276,15 +276,7 @@ def cross_check_invoice_vs_bl(
         bl_fmt = f"{bl_gw:g}"
         diff_fmt = f"{abs_diff_kg:.4f}".rstrip("0").rstrip(".") or "0"
 
-        if raw_var_pct > weight_tolerance_pct:
-            weight_status = "CRITICAL"
-            disagreeing_gw = ["Invoice", "B/L"]
-            critical_errors.append(
-                f"انحراف في الوزن الإجمالي: الفاتورة {inv_fmt} كجم مقابل البوليصة {bl_fmt} كجم (الفرق {diff_fmt} كجم / {weight_var_pct}%) يتجاوز النسبة المسموحة ({weight_tolerance_pct}%)"
-            )
-            issue("XCHK_WEIGHT_OVER", "critical", diff_kg=weight_diff_kg, variance_pct=weight_var_pct, tolerance_pct=weight_tolerance_pct)
-            weight_details = f"❌ تجاوز نسبة التفاوت المسموحة ({weight_tolerance_pct}%): فرق الوزن {diff_fmt} كجم قد يسبب محاضر فرق وزن وتعديل الإقرار الجمركي."
-        elif abs_diff_kg > 1e-9:
+        if abs_diff_kg > 1e-9:
             weight_status = "WARNING"
             disagreeing_gw = ["Invoice", "B/L"]
             warnings.append(

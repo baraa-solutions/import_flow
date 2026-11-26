@@ -833,6 +833,50 @@
       "title"
     ]
   },
+  "DATE_AMBIGUOUS": {
+    "params": [
+      "value"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DATE_IN_FUTURE": {
+    "params": [
+      "ref_date",
+      "value"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DATE_SEQUENCE_INVOICE_AFTER_BL": {
+    "params": [
+      "bl_date",
+      "inv_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DATE_SEQUENCE_PL_AFTER_BL": {
+    "params": [
+      "bl_date",
+      "pl_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DATE_UNPARSEABLE": {
+    "params": [
+      "field",
+      "value"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "DCA_SAME_REVIEWER": {
     "params": [
       "approval_code",
