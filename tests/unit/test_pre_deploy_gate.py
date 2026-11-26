@@ -198,34 +198,64 @@ def test_client_env_vars_fails_if_dist_contains_env(temp_project):
 # 3. SECRETS Check (Zero-Tolerance gitleaks & Negative)
 # ──────────────────────────────────────────────────────────────────────────────
 
-def test_secrets_fails_without_gitleaks(temp_project):
-    """Under Zero-Tolerance, missing gitleaks binary must FAIL with install instruction."""
+def _make_fake_gitleaks(path: Path, content: bytes = b"valid gitleaks binary") -> str:
+    import hashlib
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    return hashlib.sha256(content).hexdigest().lower()
+
+
+def _gitleaks_runner(version_out: str = "8.18.4", detect_rc: int = 0, detect_stdout: str = "No leaks found"):
+    def _runner(cmd, **kwargs):
+        if len(cmd) >= 2 and cmd[1] == "version":
+            return MagicMock(returncode=0, stdout=version_out, stderr="")
+        return MagicMock(returncode=detect_rc, stdout=detect_stdout, stderr="")
+    return _runner
+
+
+def test_secrets_fails_without_gitleaks(temp_project, tmp_path, monkeypatch):
+    """Under Zero-Tolerance, missing gitleaks binary across all 4 sources must FAIL with install instruction."""
+    monkeypatch.delenv("GITLEAKS_PATH", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "empty_localappdata"))
     gate = PreDeployGate(temp_project, target="backend")
     with patch("shutil.which", return_value=None):
         res = gate.check_secrets()
         assert res.status == Status.FAIL
-        assert "gitleaks binary not found on PATH" in res.details
+        assert "Valid gitleaks v8.18.4 binary not found" in res.details
+        assert "sorour_gate_tools" in res.details
+        assert "One-time install" in res.details
 
 
-def test_secrets_passes_when_gitleaks_clean(temp_project):
+def test_secrets_passes_when_gitleaks_clean(temp_project, tmp_path, monkeypatch):
+    monkeypatch.delenv("GITLEAKS_PATH", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "empty_localappdata"))
+    path_bin = tmp_path / "path_bin" / "gitleaks.exe"
+    valid_sha = _make_fake_gitleaks(path_bin, b"path valid binary")
     gate = PreDeployGate(temp_project, target="backend")
-    mock_res = MagicMock(returncode=0, stdout="No leaks found", stderr="")
-    with patch("shutil.which", return_value="/usr/bin/gitleaks"), \
-         patch.object(gate, "runner", return_value=mock_res):
+    with patch("shutil.which", return_value=str(path_bin)), \
+         patch.dict("scripts.ci.gate_checks.secrets.GITLEAKS_BINARY_SHA256", {"windows_x64": valid_sha}), \
+         patch.object(gate, "runner", side_effect=_gitleaks_runner("v8.18.4", 0, "No leaks found")):
         res = gate.check_secrets()
         assert res.status == Status.PASS
         assert "0 leaks" in res.details
+        assert "via PATH" in res.details
 
 
-def test_secrets_fails_on_exposed_secret(temp_project):
+def test_secrets_fails_on_exposed_secret(temp_project, tmp_path, monkeypatch):
+    monkeypatch.delenv("GITLEAKS_PATH", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "empty_localappdata"))
     secret_file = temp_project / "modules" / "leaked.py"
     fake_key = "abcdef" + "123456789012345678901234"
     secret_file.write_text(f'api_key = "{fake_key}"\n', encoding="utf-8")  # guardrails: allow-secret
+    path_bin = tmp_path / "path_bin" / "gitleaks.exe"
+    valid_sha = _make_fake_gitleaks(path_bin, b"path valid binary")
     gate = PreDeployGate(temp_project, target="backend")
-    with patch("shutil.which", return_value="/usr/bin/gitleaks"):
+    with patch("shutil.which", return_value=str(path_bin)), \
+         patch.dict("scripts.ci.gate_checks.secrets.GITLEAKS_BINARY_SHA256", {"windows_x64": valid_sha}), \
+         patch.object(gate, "runner", side_effect=_gitleaks_runner("8.18.4", 1, "leaks found")):
         res = gate.check_secrets()
         assert res.status == Status.FAIL
-        assert "Exposed secret patterns detected" in res.details or "gitleaks" in res.details
+        assert "gitleaks detected potential secret leaks" in res.details
 
 
 def test_gitleaks_toml_has_no_allowlist(temp_project):
@@ -236,8 +266,10 @@ def test_gitleaks_toml_has_no_allowlist(temp_project):
     assert "[allowlist]" not in content, ".gitleaks.toml must contain NO [allowlist] section (zero-tolerance: no waivers/allowlists)"
 
 
-def test_secrets_fails_on_corrupted_tools_gitleaks_sha(temp_project):
-    """If tools/gitleaks/gitleaks.exe exists but SHA does not match pinned, FAIL."""
+def test_secrets_fails_on_corrupted_tools_gitleaks_sha(temp_project, tmp_path, monkeypatch):
+    """If tools/gitleaks/gitleaks.exe exists but SHA does not match pinned, FAIL and record reason."""
+    monkeypatch.delenv("GITLEAKS_PATH", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "empty_localappdata"))
     tools_bin = temp_project / "tools" / "gitleaks" / "gitleaks.exe"
     tools_bin.parent.mkdir(parents=True, exist_ok=True)
     tools_bin.write_bytes(b"corrupted binary content")
@@ -248,23 +280,21 @@ def test_secrets_fails_on_corrupted_tools_gitleaks_sha(temp_project):
         assert "SHA-256 mismatch" in res.details
 
 
-def test_secrets_passes_with_pinned_tools_gitleaks(temp_project):
-    """If tools/gitleaks/gitleaks.exe has matching SHA, it executes and passes."""
-    import hashlib
+def test_secrets_passes_with_pinned_tools_gitleaks(temp_project, tmp_path, monkeypatch):
+    """If tools/gitleaks/gitleaks.exe has matching SHA and v8.18.4 version, it executes and passes."""
+    monkeypatch.delenv("GITLEAKS_PATH", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "empty_localappdata"))
     tools_bin = temp_project / "tools" / "gitleaks" / "gitleaks.exe"
-    tools_bin.parent.mkdir(parents=True, exist_ok=True)
-    valid_content = b"valid gitleaks binary"
-    tools_bin.write_bytes(valid_content)
-    valid_sha = hashlib.sha256(valid_content).hexdigest().lower()
+    valid_sha = _make_fake_gitleaks(tools_bin, b"valid gitleaks binary")
 
     gate = PreDeployGate(temp_project, target="backend")
-    mock_res = MagicMock(returncode=0, stdout="No leaks found", stderr="")
     with patch("shutil.which", return_value=None), \
          patch.dict("scripts.ci.gate_checks.secrets.GITLEAKS_BINARY_SHA256", {"windows_x64": valid_sha}), \
-         patch.object(gate, "runner", return_value=mock_res):
+         patch.object(gate, "runner", side_effect=_gitleaks_runner("8.18.4", 0, "No leaks found")):
         res = gate.check_secrets()
         assert res.status == Status.PASS
         assert "0 leaks" in res.details
+        assert "via tools/gitleaks" in res.details
 
 
 # ──────────────────────────────────────────────────────────────────────────────
