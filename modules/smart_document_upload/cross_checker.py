@@ -63,7 +63,6 @@ def render_issue_en(code: str, params: Dict[str, Any]) -> str:
 def cross_check_invoice_vs_bl(
     invoice_data: Dict[str, Any],
     bl_data: Dict[str, Any],
-    weight_tolerance_pct: float = 3.0,
     system_data: Optional[Dict[str, Any]] = None,
     packing_list_data: Optional[Dict[str, Any]] = None,
     reference_date: Optional[date] = None,

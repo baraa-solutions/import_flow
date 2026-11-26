@@ -303,7 +303,7 @@ def test_cross_checker_acid_mismatch_golden():
 
 def test_cross_checker_weight_at_tolerance_edge():
     res = cross_check_invoice_vs_bl(
-        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1030}, weight_tolerance_pct=3.0
+        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1030}
     )
     w = next(m for m in res["audit_matrix"] if m["check_code"] == "CHK_GROSS_WEIGHT")
     assert w["status"] == "WARNING"
@@ -312,7 +312,7 @@ def test_cross_checker_weight_at_tolerance_edge():
     assert "فرق وزن بين الفاتورة (1000 كجم) والبوليصة (1030 كجم) بمقدار 30 كجم" in res["warnings"]
 
     over = cross_check_invoice_vs_bl(
-        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1031}, weight_tolerance_pct=3.0
+        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1031}
     )
     w2 = next(m for m in over["audit_matrix"] if m["check_code"] == "CHK_GROSS_WEIGHT")
     assert w2["status"] == "WARNING"

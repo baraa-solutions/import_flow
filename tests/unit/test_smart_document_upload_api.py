@@ -81,7 +81,6 @@ def test_api_cross_check():
             "total_gross_weight_kg": 12100.0,
             "freight_payment_term": "FREIGHT_COLLECT",
         },
-        "weight_tolerance_pct": 3.0,
     }
     response = client.post("/api/v1/smart-upload/cross-check/invoice-vs-bl", json=payload)
     assert response.status_code == 200

@@ -264,14 +264,6 @@ class CrossCheckRequest(BaseModel):
     bl_data: Optional[Dict[str, Any]] = None
     system_data: Optional[Dict[str, Any]] = None
     packing_list_data: Optional[Dict[str, Any]] = None
-    # DEPRECATED / INERT: Kept for API backward compatibility. Zero-tolerance policy applies:
-    # any weight discrepancy produces a non-blocking WEIGHT_DIFF warning regardless of this value.
-    weight_tolerance_pct: float = Field(
-        3.0,
-        ge=0,
-        le=20,
-        description="[DEPRECATED / INERT] Kept for API backward compatibility. Does not affect cross-check outcome; any weight discrepancy produces a non-blocking WEIGHT_DIFF warning."
-    )
 
 
 class InvoiceApplyData(BaseModel):
