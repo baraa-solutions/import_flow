@@ -1,0 +1,5 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "R-03 Dependency Audit Exceptions Registry. Any ignored vulnerability must have an ID, package, justification reason, and expiration date (YYYY-MM-DD). Expired exceptions will be rejected by run_pip_audit.py.",
+  "exceptions": []
+}

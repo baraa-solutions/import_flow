@@ -51,11 +51,22 @@ class UserResponse(UserBase):
 
 class ChangeOwnPasswordResponse(UserResponse):
     access_token: Optional[str] = None
+    refresh_token: Optional[str] = None
+    token_type: str = "bearer"
+    expires_in: Optional[int] = None
 
 
 class LoginRequest(BaseModel):
     username_or_email: str
     password: str
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class LogoutRequest(BaseModel):
+    refresh_token: Optional[str] = None
 
 
 class ChangeOwnPasswordRequest(BaseModel):
@@ -66,7 +77,9 @@ class ChangeOwnPasswordRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
+    refresh_token: Optional[str] = None
     token_type: str = "bearer"
+    expires_in: Optional[int] = None
     user: UserResponse
 
 

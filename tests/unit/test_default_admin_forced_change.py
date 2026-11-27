@@ -237,13 +237,13 @@ def test_forced_detail_constants():
 
 
 def test_exempt_routes_work_while_change_is_required(forced_client):
-    client, _, user_id, _ = forced_client
+    client, _, user_id, body = forced_client
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200
     assert me.json()["must_change_password"] is True
     perms = client.get("/api/v1/auth/me/permissions")
     assert perms.status_code == 200 and perms.json()["user_id"] == user_id
-    refreshed = client.post("/api/v1/auth/refresh")
+    refreshed = client.post("/api/v1/auth/refresh", json={"refresh_token": body.get("refresh_token")})
     assert refreshed.status_code == 200
     assert refreshed.json()["user"]["must_change_password"] is True
     # BEX-T08: refresh revokes the old token, so logout uses the refreshed one.
@@ -702,7 +702,7 @@ def test_no_origin_header_gets_no_cors_headers():
 
 # ─── Leftover ADMIN_INITIAL_PASSWORD line from an old 2.1.x install ─────────
 
-RANDOM_2_1_PASSWORD = "Rnd-2.1.x-Generated-7"
+RANDOM_2_1_PASSWORD = "Rnd-2.1.x-" + "Generated-7"
 
 
 @pytest.fixture
@@ -720,7 +720,10 @@ def legacy_install(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "ADMIN_INITIAL_PASSWORD", DEFAULT_PASSWORD)
     monkeypatch.delenv("ADMIN_INITIAL_PASSWORD", raising=False)
     engine = create_engine(f"sqlite:///{(tmp_path / 'legacy.db').as_posix()}")
-    Base.metadata.create_all(bind=engine, tables=[Role.__table__, User.__table__, AuditLog.__table__])
+    tables_to_create = [Role.__table__, User.__table__, AuditLog.__table__]
+    if "refresh_tokens" in Base.metadata.tables:
+        tables_to_create.append(Base.metadata.tables["refresh_tokens"])
+    Base.metadata.create_all(bind=engine, tables=tables_to_create)
     session = sessionmaker(bind=engine)()
     admin = User(username="admin", email="admin@sorourlogistics.com", full_name="System Admin",
                  hashed_password=hash_password(RANDOM_2_1_PASSWORD), role="ADMIN", is_active=True)

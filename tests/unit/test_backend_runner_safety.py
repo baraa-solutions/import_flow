@@ -279,7 +279,7 @@ def test_second_backend_process_exits_before_importing_main(tmp_path):
     lock_path = br.default_lock_file_path(PROJECT_DIR, frozen=False)
     holder = br.acquire_lock_file(lock_path)
     if holder is None:
-        pytest.skip("a dev backend_runner is running on this checkout")
+        pytest.fail("Cannot execute hermetic test: another dev backend_runner process is holding the project lock.")
     env = dict(os.environ)
     env["DATABASE_PATH"] = str(tmp_path / "must_not_be_created.db")  # safety net if the lock ever fails
     try:
@@ -496,9 +496,10 @@ def test_frontend_ancestor_is_found_through_a_real_process_chain(tmp_path):
     """Real chain: a copy of python named frontend.exe starts python, which reports its frontend ancestor."""
     import shutil
 
+    exe_to_copy = getattr(sys, "_base_executable", sys.executable)
     fake_frontend = tmp_path / "frontend.exe"
-    shutil.copy(sys.executable, fake_frontend)
-    for dll in Path(sys.executable).parent.glob("python*.dll"):
+    shutil.copy(exe_to_copy, fake_frontend)
+    for dll in Path(exe_to_copy).parent.glob("python*.dll"):
         shutil.copy(dll, tmp_path / dll.name)
     code = ("import subprocess, sys; "
             f"r = subprocess.run([{sys.executable!r}, '-c', "
@@ -506,7 +507,7 @@ def test_frontend_ancestor_is_found_through_a_real_process_chain(tmp_path):
             "capture_output=True, text=True); print(r.stdout.strip(), r.stderr[-300:]); import os; print(os.getpid())")
     env = dict(os.environ)
     env["PYTHONPATH"] = str(PROJECT_DIR) + os.pathsep + env.get("PYTHONPATH", "")
-    env["PYTHONHOME"] = str(Path(sys.executable).parent) if not env.get("PYTHONHOME") else env["PYTHONHOME"]
+    env["PYTHONHOME"] = str(Path(exe_to_copy).parent)
     result = subprocess.run([str(fake_frontend), "-c", code], capture_output=True, text=True, env=env, timeout=60)
     lines = result.stdout.split()
     assert result.returncode == 0, result.stderr

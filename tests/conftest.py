@@ -86,6 +86,120 @@ def setup_test_database():
         atexit.register(shutil.rmtree, test_db_dir, True)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def seed_standard_incoterms(setup_test_database):
+    """Shared fixture: seeds standard Incoterms (CIF, FOB, EXW, CFR, etc.) into the session test database."""
+    from modules.incoterms.model import Incoterm
+
+    session = SessionLocal()
+    try:
+        standard_incoterms = [
+            ("CIF", "Cost, Insurance and Freight"),
+            ("FOB", "Free On Board"),
+            ("EXW", "Ex Works"),
+            ("CFR", "Cost and Freight"),
+            ("CIP", "Carriage and Insurance Paid To"),
+            ("CPT", "Carriage Paid To"),
+            ("DAP", "Delivered at Place"),
+            ("DDP", "Delivered Duty Paid"),
+            ("DPU", "Delivered at Place Unloaded"),
+            ("FAS", "Free Alongside Ship"),
+            ("FCA", "Free Carrier"),
+        ]
+        for code, name in standard_incoterms:
+            if not session.query(Incoterm).filter_by(incoterm_code=code).first():
+                session.add(Incoterm(incoterm_code=code, incoterm_name=name, is_active=True))
+        session.commit()
+        yield
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def seed_standard_currencies(setup_test_database):
+    """Shared fixture: seeds standard currencies (USD, EGP) and default rate into the session test database."""
+    from datetime import date
+    from modules.currencies.model import Currency, ExchangeRate
+
+    session = SessionLocal()
+    try:
+        usd = session.query(Currency).filter_by(currency_code="USD").first()
+        if not usd:
+            usd = Currency(
+                currency_code="USD",
+                currency_name="US Dollar",
+                currency_symbol="$",
+                is_base_currency=False,
+                decimal_places=2,
+                is_active=True,
+            )
+            session.add(usd)
+            session.flush()
+
+        egp = session.query(Currency).filter_by(currency_code="EGP").first()
+        if not egp:
+            egp = Currency(
+                currency_code="EGP",
+                currency_name="Egyptian Pound",
+                currency_symbol="EGP",
+                is_base_currency=True,
+                decimal_places=2,
+                is_active=True,
+            )
+            session.add(egp)
+            session.flush()
+
+        if not session.query(ExchangeRate).filter_by(currency_id=usd.currency_id).first():
+            session.add(
+                ExchangeRate(
+                    currency_id=usd.currency_id,
+                    effective_date=date.today(),
+                    commercial_rate=50.0,
+                    customs_rate=50.0,
+                    is_active=True,
+                )
+            )
+
+        session.commit()
+        yield
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def seed_standard_admin_user(setup_test_database):
+    """Shared fixture: seeds standard system users (admin with initial password) into session test database."""
+    from database.master_data_sync_service import MasterDataSyncService
+
+    session = SessionLocal()
+    try:
+        MasterDataSyncService(session).sync_system_users()
+        session.commit()
+        yield
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+@pytest.fixture(autouse=True)
+def reset_dependency_overrides():
+    """Autouse fixture: ensures app.dependency_overrides does not leak between tests."""
+    yield
+    try:
+        from main import app
+        app.dependency_overrides.clear()
+    except Exception:
+        pass
+
+
 # ─── Dev-bypass test seam ─────────────────────────────────────────────────────
 # Most TestClient tests override get_db with an empty (or table-less) database and call routes without a
 # token, relying on ALLOW_DEV_AUTH_BYPASS=true. Now that routers require auth, the bypass would find no user

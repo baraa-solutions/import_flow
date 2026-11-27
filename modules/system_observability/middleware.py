@@ -6,11 +6,22 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from modules.system_observability.service import metrics_buffer
+from utils.logging_security import SensitiveDataMaskingFilter
 
 logger = logging.getLogger("system_observability")
+_masking_filter = SensitiveDataMaskingFilter()
+logger.addFilter(_masking_filter)
+logging.getLogger("main").addFilter(_masking_filter)
+logging.getLogger().addFilter(_masking_filter)
 
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app, dispatch=None):
+        super().__init__(app, dispatch=dispatch)
+        # Ensure every existing handler in the logging pipeline has sensitive data masking
+        for handler in logging.getLogger().handlers:
+            if not any(isinstance(f, SensitiveDataMaskingFilter) for f in handler.filters):
+                handler.addFilter(SensitiveDataMaskingFilter())
     async def dispatch(self, request: Request, call_next):
         # 1. Extract or generate Correlation ID
         req_id = request.headers.get("X-Request-ID")

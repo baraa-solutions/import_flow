@@ -11,7 +11,7 @@ import json
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -178,7 +178,7 @@ def events(data_dir: Path) -> List[str]:
 @dataclass
 class Env:
     tmp: Path
-    key: Ed25519PrivateKey
+    key: Any  # Ed25519 private signing key
     app_dir: Path
     db_path: Path
     data_dir: Path

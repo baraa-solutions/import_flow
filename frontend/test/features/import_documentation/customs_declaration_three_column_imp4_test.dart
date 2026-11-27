@@ -394,7 +394,7 @@ void main() {
         ],
       });
 
-      final l = AppLocalizationsEn();
+      const l = AppLocalizationsEn();
 
       final assessment = CustomsDeclarationAssessmentHelper.calculateAssessment(
         mockFile,

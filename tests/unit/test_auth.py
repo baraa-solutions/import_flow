@@ -175,7 +175,9 @@ class TestAuthAndRBAC(unittest.TestCase):
 
     def test_token_refresh_and_grace_period(self):
         from modules.auth.router import refresh_token
+        from modules.auth.schemas import RefreshRequest
         from fastapi import HTTPException
+        from starlette.requests import Request
 
         user_in = UserCreate(
             username="refreshuser",
@@ -186,28 +188,19 @@ class TestAuthAndRBAC(unittest.TestCase):
         )
         user = self.auth_service.register_user(user_in, actor=self.actor)
 
-        # 1. Test unexpired token refresh
-        token = self.auth_service.generate_user_token(user)
-        res = refresh_token(authorization=f"Bearer {token}", db=self.db)
+        # 1. Issue tokens (R-01)
+        access_token, raw_refresh, _ = self.auth_service.issue_tokens(user)
+        dummy_req = Request({"type": "http", "client": ("127.0.0.1", 12345)})
+
+        # 2. Test valid refresh token rotation
+        res = refresh_token(request=dummy_req, payload=RefreshRequest(refresh_token=raw_refresh), db=self.db)
         self.assertIsNotNone(res.access_token)
+        self.assertIsNotNone(res.refresh_token)
         self.assertEqual(res.user.username, "refreshuser")
 
-        # 2. Test expired token within grace period (e.g. expired 100 seconds ago)
-        expired_token = create_access_token({"sub": str(user.user_id), "role": user.role}, expires_in_seconds=-100)
-        # Standard decode should fail (expired)
-        self.assertIsNone(decode_access_token(expired_token))
-        # Refresh decode should succeed because it's within grace period
-        res_expired = refresh_token(authorization=f"Bearer {expired_token}", db=self.db)
-        self.assertIsNotNone(res_expired.access_token)
-        # New token is fresh and decodable without ignore_expiration
-        new_payload = decode_access_token(res_expired.access_token)
-        self.assertIsNotNone(new_payload)
-        self.assertEqual(new_payload["sub"], str(user.user_id))
-
-        # 3. Test token expired beyond grace period (e.g. expired 30 days ago)
-        way_too_old = create_access_token({"sub": str(user.user_id), "role": user.role}, expires_in_seconds=-(86400 * 30))
+        # 3. Access token presented as refresh token must be rejected (401)
         with self.assertRaises(HTTPException) as ctx:
-            refresh_token(authorization=f"Bearer {way_too_old}", db=self.db)
+            refresh_token(request=dummy_req, payload=RefreshRequest(refresh_token=access_token), db=self.db)
         self.assertEqual(ctx.exception.status_code, 401)
 
 

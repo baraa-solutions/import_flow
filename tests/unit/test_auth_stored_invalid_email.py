@@ -100,16 +100,22 @@ def test_login_refresh_me_succeed_for_stored_invalid_email(db, client, email):
     body = login.json()
     assert body["user"]["email"] == email
     assert body["user"]["username"] == "legacy_user"
-    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    assert "refresh_token" in body
+    raw_refresh = body["refresh_token"]
 
-    refresh = client.post("/api/v1/auth/refresh", headers=headers)
+    refresh = client.post("/api/v1/auth/refresh", json={"refresh_token": raw_refresh})
     assert refresh.status_code == 200, refresh.text
     assert refresh.json()["user"]["email"] == email
+    assert "refresh_token" in refresh.json()
     new_headers = {"Authorization": f"Bearer {refresh.json()['access_token']}"}
 
-    # Old token is revoked per BEX-T08
-    old_me = client.get("/api/v1/auth/me", headers=headers)
-    assert old_me.status_code == 401
+    # Old refresh token is marked revoked in database
+    from modules.auth.refresh_token_model import RefreshToken
+    from modules.auth.security import hash_refresh_token
+    h1 = hash_refresh_token(raw_refresh)
+    rec1 = db.query(RefreshToken).filter(RefreshToken.token_hash == h1).first()
+    assert rec1 is not None
+    assert rec1.revoked_at is not None
 
     me = client.get("/api/v1/auth/me", headers=new_headers)
     assert me.status_code == 200, me.text

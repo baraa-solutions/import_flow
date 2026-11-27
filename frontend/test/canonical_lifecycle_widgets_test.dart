@@ -310,7 +310,7 @@ void main() {
         _buildTestBoilerplate(
           child: StepActionDialog(
             shipment: shipment,
-            allPhases: [],
+            allPhases: const [],
           ),
         ),
       );

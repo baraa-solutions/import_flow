@@ -43,7 +43,35 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install "pydantic[email]" email-validator pyinstaller
+          pip install "pydantic[email]" email-validator pyinstaller pip-audit
+
+      # Dependency vulnerability audit (R-03: blocking step before building release binaries)
+      - name: Security Dependency Audit (pip-audit)
+        run: python scripts/ci/run_pip_audit.py
+
+      # Install certified secret scanner tool (R-06: pinned v8.18.4 with SHA-256 verification)
+      - name: Install Pinned Gitleaks (v8.18.4)
+        shell: pwsh
+        run: |
+          $version = "8.18.4"
+          $expectedSha = "9ba442ca7dda19885a2e569f43a127289feeb2b5fb0dfa251dafd277f4a0ba91"
+          $url = "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_windows_x64.zip"
+          $zipPath = "$env:RUNNER_TEMP\gitleaks.zip"
+          $destDir = "$env:RUNNER_TEMP\gitleaks"
+          Invoke-WebRequest -Uri $url -OutFile $zipPath
+          $actualSha = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          if ($actualSha -ne $expectedSha) {
+            Write-Error "Gitleaks SHA-256 checksum mismatch! Expected $expectedSha but got $actualSha"
+            exit 1
+          }
+          Expand-Archive -Path $zipPath -DestinationPath $destDir -Force
+          $destDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & "$destDir\gitleaks.exe" version
+
+      # Unified Pre-Deploy Verification Gate (Backend Track - R-04, R-05, R-06)
+      - name: Pre-Deploy Verification Gate (Backend Track)
+        run: |
+          python scripts/ci/pre_deploy_gate.py --target backend --json dist/gate-backend-report.json
 
       - name: Set up Flutter
         # Installed with git, not subosito/flutter-action: that action calls actions/cache@v5 by tag,
@@ -103,6 +131,12 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\importflow_setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Pre-Deploy Verification Gate (Client Track - R-04, R-05, R-06)
+      # Executed after packaging and installer build to inspect actual release artifacts.
+      - name: Pre-Deploy Verification Gate (Client Track)
+        run: |
+          python scripts/ci/pre_deploy_gate.py --target client --json dist/gate-client-report.json
+
       - name: Read Current Version
         id: get_version
         shell: pwsh
@@ -158,6 +192,13 @@ jobs:
           path: |
             dist/releases/Sorour_Logistics_Setup_v${{ env.APP_VERSION }}.exe
             dist/update/manifest.unsigned.json
+
+      - name: Upload Gate Verification Reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pre-deploy-gate-reports
+          path: dist/gate-*-report.json
 
   # The only job with write access: creates the GitHub Release from the build artifact. It checks out nothing
   # and runs no project code. Tag runs only: a manual dispatch from a branch creates no GitHub Release.

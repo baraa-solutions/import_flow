@@ -56,33 +56,33 @@ def isolated_db():
 
 @pytest.fixture
 def auth_client():
-    client = TestClient(app)
-    # Login to acquire admin token
-    res = client.post(
-        "/api/v1/auth/login",
-        json={"username_or_email": "admin", "password": ADMIN_INITIAL_PASSWORD},
-    )
-    assert res.status_code == 200
-    token = res.json()["access_token"]
-    client.headers = {"Authorization": f"Bearer {token}"}
-    if not res.json()["user"]["must_change_password"]:
+    with TestClient(app) as client:
+        # Login to acquire admin token
+        res = client.post(
+            "/api/v1/auth/login",
+            json={"username_or_email": "admin", "password": ADMIN_INITIAL_PASSWORD},
+        )
+        assert res.status_code == 200
+        token = res.json()["access_token"]
+        client.headers = {"Authorization": f"Bearer {token}"}
+        if not res.json()["user"]["must_change_password"]:
+            yield client
+            return
+        # The seeded admin must change its password before any other route works: change it for this test
+        # and put the initial password back afterwards (the flag stays cleared).
+        temp_password = "Obs-Report-Admin-7"
+        changed = client.post(
+            "/api/v1/auth/me/change-password",
+            json={"current_password": ADMIN_INITIAL_PASSWORD, "new_password": temp_password},
+        )
+        assert changed.status_code == 200
+        # BEX-T08: a password change bumps token_version; continue with the token it returns.
+        client.headers = {"Authorization": f"Bearer {changed.json()['access_token']}"}
         yield client
-        return
-    # The seeded admin must change its password before any other route works: change it for this test
-    # and put the initial password back afterwards (the flag stays cleared).
-    temp_password = "Obs-Report-Admin-7"
-    changed = client.post(
-        "/api/v1/auth/me/change-password",
-        json={"current_password": ADMIN_INITIAL_PASSWORD, "new_password": temp_password},
-    )
-    assert changed.status_code == 200
-    # BEX-T08: a password change bumps token_version; continue with the token it returns.
-    client.headers = {"Authorization": f"Bearer {changed.json()['access_token']}"}
-    yield client
-    restored = client.post(
-        "/api/v1/auth/me/change-password",
-        json={"current_password": temp_password, "new_password": ADMIN_INITIAL_PASSWORD},
-    )
+        restored = client.post(
+            "/api/v1/auth/me/change-password",
+            json={"current_password": temp_password, "new_password": ADMIN_INITIAL_PASSWORD},
+        )
     assert restored.status_code == 200
 
 

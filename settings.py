@@ -56,17 +56,79 @@ def load_or_create_secret_key(env_path: Path) -> str:
     if secret and len(secret) >= 32:
         return secret
 
-    # Fail-closed guard: if an active database already exists with data, NEVER silently regenerate SECRET_KEY!
-    # Silent regeneration renders all previously encrypted database fields (SMTP passwords, tokens) permanently undecryptable.
-    active_db = default_db_path()
+    # Fail-closed guard: if an active database already exists with encrypted credentials,
+    # NEVER silently regenerate SECRET_KEY!
+    # Silent regeneration renders all previously encrypted database fields (SMTP passwords) permanently undecryptable.
+    custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+    active_db = Path(custom_db_env) if custom_db_env else default_db_path()
     allow_unsafe_reset = os.getenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", "").lower() in ("true", "1", "yes")
-    if active_db.exists() and active_db.stat().st_size > 0 and not allow_unsafe_reset:
-        raise RuntimeError(
-            f"CRITICAL SECURITY SAFETY VIOLATION: Existing database found at '{active_db}', "
-            f"but SECRET_KEY is missing from environment and '{env_path}'. "
-            f"Silent key regeneration is blocked to prevent irreversible corruption/loss of encrypted database credentials. "
-            f"Restore your .env file containing the original SECRET_KEY or set ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true if intentional."
-        )
+    if active_db.exists() and active_db.stat().st_size > 0:
+        if allow_unsafe_reset:
+            import logging
+            logging.getLogger("settings").warning(
+                "CRITICAL SECURITY OVERRIDE: ALLOW_UNSAFE_SECRET_KEY_REGENERATION is enabled. "
+                "A new SECRET_KEY is being generated over an existing database. "
+                "Any previously encrypted data in the database will no longer be decryptable! / "
+                "تحذير أمني حرج: تم تفعيل تجاوز الأمان. جاري توليد مفتاح تشفير جديد لقاعدة بيانات موجودة مسبقاً، "
+                "مما يجعل أي بيانات مشفرة سابقة غير قابلة للفك!"
+            )
+        else:
+            has_encrypted_data = False
+            detected_targets = []
+            inspection_error = None
+            conn = None
+            try:
+                import sqlite3
+                conn = sqlite3.connect(active_db.resolve().as_uri() + "?mode=ro", uri=True)
+                cursor = conn.cursor()
+                # Check tables/columns encrypted with the SECRET_KEY-derived mechanism:
+                # Model: modules.smart_email_listener.model.EmailSettings (table: email_settings, column: password)
+                targets = [("email_settings", "password")]
+                for table_name, column_name in targets:
+                    cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
+                    if cursor.fetchone()[0] > 0:
+                        # Encrypted passwords start with 'enc:' (Fernet prefixed) or 'gAAAAA' (legacy raw Fernet token)
+                        cursor.execute(
+                            f"SELECT count(*) FROM {table_name} "
+                            f"WHERE {column_name} LIKE 'enc:%' OR {column_name} LIKE 'gAAAAA%'"
+                        )
+                        if cursor.fetchone()[0] > 0:
+                            has_encrypted_data = True
+                            detected_targets.append(f"{table_name}.{column_name}")
+            except Exception as exc:
+                inspection_error = str(exc)
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+            if inspection_error:
+                raise RuntimeError(
+                    f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+                    f"Existing database found at '{active_db}', but SECRET_KEY is missing from environment and '{env_path}'.\n"
+                    f"Database inspection failed ({inspection_error}); unable to verify whether encrypted credentials exist.\n"
+                    f"فشل فحص قاعدة البيانات للتأكد من وجود بيانات اعتماد مشفرة ({inspection_error}). تم رفض التشغيل لمنع أي فقدان للبيانات.\n"
+                    f"Startup is blocked for safety. To recover / للاستعادة:\n"
+                    f"  1. Restore the original .env containing SECRET_KEY to: {env_path}\n"
+                    f"  2. Or set ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true if intentional."
+                )
+
+            if has_encrypted_data:
+                targets_str = ", ".join(detected_targets)
+                raise RuntimeError(
+                    f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+                    f"Existing database at '{active_db}' contains encrypted credentials ({targets_str}), "
+                    f"but SECRET_KEY is missing from environment and '{env_path}'.\n"
+                    f"قاعدة البيانات الموجودة في '{active_db}' تحتوي على بيانات اعتماد مشفرة ({targets_str})، "
+                    f"ولكن مفتاح SECRET_KEY مفقود من ملف الإعدادات '{env_path}'.\n"
+                    f"Silent key regeneration is blocked to prevent irreversible loss of encrypted credentials.\n"
+                    f"تم إيقاف توليد مفتاح جديد تلقائياً لمنع فقدان بيانات الاعتماد المشفرة بشكل نهائي.\n"
+                    f"To recover / خطوات الاستعادة:\n"
+                    f"  1. Restore the original .env containing SECRET_KEY to: {env_path}\n"
+                    f"  2. Or set ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true to force generating a new key (requires re-entering mailbox passwords)."
+                )
 
     secret = secrets.token_hex(32)
     new_lines = {"SECRET_KEY": secret}
@@ -163,9 +225,10 @@ ENABLE_STARTUP_DRIFT_CHECK: bool = os.getenv(
 
 ADMIN_INITIAL_PASSWORD = resolve_admin_initial_password(IS_PRODUCTION_BUILD)
 
-# Authentication & Session Lifetime (7 days for Desktop ERP, 14 days refresh grace period)
-JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", str(86400 * 7)))
-JWT_REFRESH_GRACE_PERIOD_SECONDS = int(os.getenv("JWT_REFRESH_GRACE_PERIOD_SECONDS", str(86400 * 14)))
+# Authentication & Session Lifetime (R-01 & R-02: 30-min access token, 14-day refresh token, 10s reuse grace)
+JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "1800"))
+JWT_REFRESH_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRE_SECONDS", str(86400 * 14)))
+REFRESH_REUSE_GRACE_SECONDS = int(os.getenv("REFRESH_REUSE_GRACE_SECONDS", "10"))
 
 # Trusted reverse proxy IPs (for X-Forwarded-For evaluation in login limiter)
 raw_trusted = os.getenv("TRUSTED_PROXY_IPS", "")

@@ -678,6 +678,65 @@ def test_contractual_incoterm_responsibility_note_is_english():
         session.close()
 
 
+def test_coo_request_alert_is_coded_and_has_no_arabic_stored_write():
+    import pytest
+    from pydantic import ValidationError
+    import database.models
+    from modules.common.system_messages import msg
+    from modules.notifications.expiry_checker import _coded_notification
+    from modules.notifications.model import SystemNotification
+    from modules.notifications.repository import NotificationRepository
+    from modules.notifications.schemas import NotificationCreate
+
+    session = _session_with([SystemNotification])
+    try:
+        # Positive test: coded notification generates English text and stores clean code + params
+        schema = _coded_notification(
+            msg("COO_REQUEST_OVERDUE", file_code="IMP-2026-001"),
+            severity="WARNING",
+            category="COO_REQUEST_OVERDUE",
+            entity_type="ImportFile",
+            entity_id=42,
+            target_role="ALL",
+        )
+        assert schema.msg_code == "COO_REQUEST_OVERDUE"
+        assert schema.msg_params == {"file_code": "IMP-2026-001"}
+        assert not ARABIC.search(schema.title or "")
+        assert not ARABIC.search(schema.message or "")
+
+        repo = NotificationRepository(session)
+        created = repo.create(schema)
+        session.commit()
+
+        stored = session.query(SystemNotification).filter_by(notification_id=created.notification_id).one()
+        assert stored.msg_code == "COO_REQUEST_OVERDUE"
+        assert stored.msg_params == {"file_code": "IMP-2026-001"}
+        assert not ARABIC.search(stored.title or "")
+        assert not ARABIC.search(stored.message or "")
+
+        # Verify AST scan finds zero Arabic stored writes in expiry_checker.py
+        assert scan_file(ROOT / "modules/notifications/expiry_checker.py") == []
+
+        # Negative test 1: unknown code rejected by msg() catalog validator
+        with pytest.raises(KeyError):
+            msg("NON_EXISTENT_COO_CODE_XYZ", file_code="IMP-999")
+
+        # Negative test 2: unknown msg_code rejected by NotificationCreate schema
+        with pytest.raises(ValidationError):
+            NotificationCreate(msg_code="NON_EXISTENT_COO_CODE_XYZ")
+
+        # Negative test 3: missing code without title/message raises ValidationError
+        with pytest.raises(ValidationError):
+            NotificationCreate(
+                severity="WARNING",
+                category="COO_REQUEST_OVERDUE",
+                entity_type="ImportFile",
+                entity_id=42,
+            )
+    finally:
+        session.close()
+
+
 # --- msg() codes across the backend ----------------------------------------------------------------------
 MSG_SCAN_DIRS = ("modules", "database", "utils", "scripts", "app")
 MSG_FACTORY_NAMES = {"msg", "SysMsg", "render_en"}

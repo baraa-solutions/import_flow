@@ -1,6 +1,6 @@
 # 🤖 ImportFlow ERP — Master Rules (Unified Single Source)
 # يُحمَّل تلقائياً في كل محادثة. يجمع كل القواعد في ملف واحد.
-# المصادر الأصلية (read-only، لا تُعدَّل): .agents/rules/{GUARDRAILS,AI_WORKFLOW,CORE_RULES,DOMAIN_RULES}.md
+# المصادر الأصلية (read-only، لا تُعدَّل): .agents/rules/{GUARDRAILS,AI_WORKFLOW,CORE_RULES,DOMAIN_RULES,core-engineering-rules}.md
 
 ---
 

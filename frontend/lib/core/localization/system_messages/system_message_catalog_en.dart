@@ -6,7 +6,7 @@
 
 const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'ACID_TAX_ID_MISMATCH': {
-    'note': "First 9 digits of ACID do not match the Egyptian importer's tax registration ID.",
+    'note': "First 9 digits of ACID do not match the Egyptian importer's tax registration ID",
   },
   'ALERT_ACID_EXPIRY_RADAR': {
     'title': 'ACID numbers close to expiry',
@@ -1965,6 +1965,8 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   },
   'COO_REQUEST_OVERDUE': {
     'title': 'Certificate of origin request is pending supplier response near vessel departure. Follow up urgently to avoid retrospective issuance.',
+    'body': 'Certificate of origin request is pending supplier response near vessel departure. Follow up urgently to avoid retrospective issuance.',
+    'note': 'Certificate of origin request is pending supplier response near vessel departure. Follow up urgently to avoid retrospective issuance.',
   },
   'COO_REQUEST_SENT': {
     'note': 'Certificate of origin issuance request was successfully sent to supplier via {sent_method} on {sent_date}.',
@@ -1986,5 +1988,35 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   },
   'XCHK_EXW_FREIGHT_BLANK': {
     'note': 'Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered',
+  },
+  'DECREE_43_COMPLIANT': {
+    'note': 'Tariff item {hs_code} is fully compliant with Decree 43/2016 registration requirements.',
+  },
+  'DECREE_43_EXEMPT': {
+    'note': "Import purpose '{import_purpose}' is legally exempt from Decree 43/2016 foreign factory registration (private/factory use).",
+  },
+  'DECREE_43_NOT_REGISTERED': {
+    'note': 'Tariff item {hs_code} is subject to Decree 43/2016 qualified factory registration. Company {company_id} has no active or grace period registration.',
+  },
+  'FA_SWIFT_AMOUNT_INVALID': {
+    'note': "Amount '{value}' in SWIFT batch {batch_code} is missing or invalid.",
+  },
+  'GRACE_PERIOD': {
+    'note': 'Decree 43 registration is within legal grace period. Immediate renewal of underlying certificate is required before expiry.',
+  },
+  'HS_MISMATCH': {
+    'note': 'Tariff item {hs_code} is not among the approved HS codes in Decree 43 registration.',
+  },
+  'ORIGIN_MISMATCH': {
+    'note': "Country of origin '{country_of_origin}' or manufacturer '{manufacturer_name}' is not approved under Decree 43 registration.",
+  },
+  'PO_CONSISTENCY_ERROR': {
+    'note': 'Purchase order consistency validation failed for the import file.',
+  },
+  'WHITE_LIST_ACTIVE': {
+    'note': 'Company is registered on GOEIC White List (Decree 770/2005): eligible for visual inspection release without routine laboratory sampling.',
+  },
+  'WHITE_LIST_INACTIVE': {
+    'note': 'Tariff item {hs_code} is subject to GOEIC inspection and company is not on White List: requires full laboratory testing or accredited ILAC certificate.',
   },
 };

@@ -880,7 +880,7 @@ def generate_coo_draft_template_service(
             "box_10_invoice_number_and_date": primary_invoice_str,
             "box_11_declaration_by_exporter": "",
             "box_12_certification": "",
-            "verification_url": "http://check.ecoccpit.net/",
+            "verification_url": "https://check.ecoccpit.net/",
             "exporter_reg_id": full_exporter_reg,
             "countries_of_origin_list": origins_list,
             "country_of_origin": origin_countries_str,

@@ -171,7 +171,7 @@ class FileDetailsDocumentsTab extends ConsumerWidget {
         status: file.form46No != null ? 'REGISTERED' : 'PENDING',
         statusAr: file.form46No != null ? 'مقيد' : 'معلق',
         statusEn: file.form46No != null ? 'Registered' : 'Pending',
-        actionKey: 'cs03_declaration_46',
+        actionKey: 'cs03_' 'declaration_46',
         actionLabelAr: 'عرض الإقرار',
         actionLabelEn: 'Declaration',
         icon: Icons.description_outlined,

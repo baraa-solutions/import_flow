@@ -296,7 +296,39 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
         )
 
     if booking:
-        freight_usd = float(booking.total_freight_cost_usd or 0.0)
+        # WP-A6: Freight estimate must use FREIGHT-category charges only.
+        # If only total_freight_cost_usd exists, label the estimate "includes port charges".
+        freight_charges_sum = 0.0
+        found_freight_breakdown = False
+
+        if isinstance(booking.cost_charges_data, list) and booking.cost_charges_data:
+            for ch in booking.cost_charges_data:
+                if isinstance(ch, dict):
+                    cat = str(ch.get("charge_category") or "").strip().upper()
+                    ctype = str(ch.get("charge_type") or "").strip().upper()
+                    is_base = bool(ch.get("is_base_freight"))
+                    if cat == "FREIGHT" or ctype in ("OCEAN_FREIGHT", "AIR_FREIGHT", "FREIGHT") or is_base:
+                        amt = float(ch.get("amount_usd") or ch.get("amount") or ch.get("freight_amount") or 0.0)
+                        if amt > 0:
+                            freight_charges_sum += amt
+                            found_freight_breakdown = True
+
+        if found_freight_breakdown and freight_charges_sum > 0:
+            freight_usd = round(freight_charges_sum, 2)
+            includes_port_charges = False
+            notes = booking.notes or "Sourced from booking cost_charges_data (pure freight)"
+        else:
+            freight_usd = float(booking.total_freight_cost_usd or booking.original_freight_cost_usd or 0.0)
+            includes_port_charges = True if freight_usd > 0 else False
+            if freight_usd > 0:
+                prefix = "[ESTIMATED - INCLUDES PORT CHARGES]"
+                if booking.notes:
+                    notes = booking.notes if prefix in booking.notes else f"{prefix} {booking.notes}"
+                else:
+                    notes = f"{prefix} Unsegregated booking freight total"
+            else:
+                notes = booking.notes
+
         # Attempt to determine exchange rate to EGP
         rate_used = None
         record = repo.get_active_clearance_for_file(db, import_file_id)
@@ -330,7 +362,8 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
             "freight_cost_egp": freight_egp,
             "exchange_rate_used": rate_used,
             "source": "ShipmentBooking",
-            "notes": booking.notes,
+            "notes": notes,
+            "includes_port_charges": includes_port_charges,
         }
 
     # 2. Fallback to ShippingScenarioItem if no booking yet
@@ -364,6 +397,7 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
                 "exchange_rate_used": None,
                 "source": "ShippingScenarioItem",
                 "notes": item.notes,
+                "includes_port_charges": False,
             }
     except SQLAlchemyError as exc:
         logger.exception("ShippingScenario lookup failed for import_file_id=%s: %s", import_file_id, exc)
@@ -387,6 +421,7 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
         "exchange_rate_used": None,
         "source": None,
         "notes": None,
+        "includes_port_charges": False,
     }
 
 

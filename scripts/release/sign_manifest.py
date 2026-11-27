@@ -163,6 +163,48 @@ def load_private_key(key_file: Optional[str], env: Optional[Mapping[str, str]] =
     return parse_private_key(material)
 
 
+def _get_current_user_sid_windows() -> str:
+    """Retrieve the Windows SID of the current user via whoami."""
+    import csv
+    import io
+    import subprocess
+    try:
+        res = subprocess.run(
+            ["whoami", "/user", "/fo", "csv", "/nh"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        row = next(csv.reader(io.StringIO(res.stdout)))
+        if len(row) >= 2 and row[1].strip():
+            return row[1].strip()
+    except Exception as exc:
+        raise SignerError(f"failed to obtain current user SID: {exc}") from exc
+    raise SignerError("empty or invalid whoami output")
+
+
+def _secure_key_file_windows(path: Path) -> None:
+    """Restrict ACLs on Windows using SID so only the owner and SYSTEM have access.
+
+    If permission restriction fails, deletes the file immediately to avoid leaving
+    an insecure file on disk.
+    """
+    import subprocess
+    try:
+        owner_sid = _get_current_user_sid_windows()
+        subprocess.run(
+            ["icacls", str(path), "/inheritance:r", "/grant:r", f"*{owner_sid}:(F)", "*S-1-5-18:(F)"],
+            capture_output=True,
+            check=True,
+        )
+    except Exception as exc:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise SignerError(f"failed to secure Windows key permissions: {exc}") from exc
+
+
 def generate_key(key_out: str, key_id: str, public_out: Optional[str] = None) -> Dict[str, str]:
     """Write a new private key (0600, never overwrites) and return {key_id, public_key, key_file}."""
     validate_key_id(key_id)
@@ -176,9 +218,25 @@ def generate_key(key_out: str, key_id: str, public_out: Optional[str] = None) ->
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.NoEncryption(),
     )
+    # 1. Create the file empty with mode 0600 first
     fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(pem)
+    os.close(fd)
+
+    # 2. Lock ACLs on Windows before writing sensitive private key material
+    if os.name == "nt":
+        _secure_key_file_windows(path)
+
+    # 3. Write private key bytes into the pre-secured file
+    try:
+        with open(path, "wb") as fh:
+            fh.write(pem)
+    except Exception as exc:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise SignerError(f"failed to write key material: {exc}") from exc
+
     public = public_key_b64(private_key)
     if public_out:
         Path(public_out).write_text(f"{key_id} {public}\n", encoding="ascii")

@@ -274,7 +274,7 @@ def validate_release_regulatory_requirements(db: Any, import_file_id: int) -> No
                 "لا يمكن إصدار الإفراج الجمركي: لم تكتمل موافقات الجهات الرقابية أو فحص ومعاينة البضاعة "
                 "(GOEIC / سلامة الغذاء / الفحص الفني)."
             ),
-            errors=errors,
+            errors="; ".join(errors),
             import_file_id=import_file_id,
             assessment_id=assessment.assessment_id,
             assessment_code=assessment.assessment_code,

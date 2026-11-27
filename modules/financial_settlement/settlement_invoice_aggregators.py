@@ -536,11 +536,12 @@ def aggregate_clearance_invoices(
             .all()
         )
         release_dates = [c.release_date for c in clearances if c.release_date]
-        wht_date = (
-            cairo_date(imp.customs_released_at)
-            or (cairo_date(max(release_dates)) if release_dates else None)
-            or cairo_today()
-        )
+        if imp.customs_released_at is not None:
+            wht_date = cairo_date(imp.customs_released_at)
+        elif release_dates:
+            wht_date = cairo_date(max(release_dates))
+        else:
+            wht_date = cairo_today()
         configured = get_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, wht_date)
         if configured is None:
             wht_warnings.append(_wht_missing_warning(WHT_CLEARANCE_SERVICES, wht_date, f"BROK-{imp.import_file_code}"))

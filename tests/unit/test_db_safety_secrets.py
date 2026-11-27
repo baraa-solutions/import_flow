@@ -380,30 +380,245 @@ def test_frozen_rejected_weak_password_keeps_initial_password(admin_env, monkeyp
     assert "ADMIN_INITIAL_PASSWORD=" in env_file.read_text(encoding="utf-8")
 
 
-def test_load_or_create_secret_key_fails_closed_when_active_db_exists_without_secret(tmp_path, monkeypatch):
-    """When an active DB exists with data and SECRET_KEY is missing, silent regeneration is blocked."""
-    dummy_db = tmp_path / "sorour_logistics.db"
-    dummy_db.write_text("dummy-database-content-with-data")
+# ==============================================================================
+# Scenarios A-G: Fail-Closed vs Allowed SECRET_KEY Regeneration Guard Tests
+# ==============================================================================
+
+
+def test_scenario_a_pristine_first_run_generates_key(tmp_path, monkeypatch):
+    """Scenario A: On a pristine first run where no active DB exists, key generation succeeds."""
+    scratch_db = tmp_path / "sorour_logistics.db"
+    assert not scratch_db.exists()
+
     env_file = tmp_path / ".env"
     env_file.write_text("")
 
     monkeypatch.delenv("SECRET_KEY", raising=False)
-    monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
-
-    with pytest.raises(RuntimeError, match="CRITICAL SECURITY SAFETY VIOLATION"):
-        settings.load_or_create_secret_key(env_file)
-
-
-def test_load_or_create_secret_key_generates_on_clean_first_run(tmp_path, monkeypatch):
-    """On a pristine first run where no active DB exists, generating and persisting a key succeeds."""
-    dummy_db = tmp_path / "non_existent_db.db"
-    env_file = tmp_path / ".env"
-    env_file.write_text("")
-
-    monkeypatch.delenv("SECRET_KEY", raising=False)
-    monkeypatch.setattr(settings, "default_db_path", lambda: dummy_db)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
 
     generated = settings.load_or_create_secret_key(env_file)
     assert len(generated) == 64
     assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
+
+def test_scenario_b_zero_byte_db_generates_key(tmp_path, monkeypatch):
+    """Scenario B: On an empty 0-byte DB file, it is treated as a clean first run."""
+    scratch_db = tmp_path / "sorour_logistics.db"
+    scratch_db.write_bytes(b"")
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
+
+def test_scenario_c_db_with_tables_no_encrypted_table_generates_key(tmp_path, monkeypatch):
+    """Scenario C: DB exists with tables/rows but NO table with encrypted credentials (key generation succeeds)."""
+    import sqlite3
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE system_parameters (param_key TEXT PRIMARY KEY, param_value TEXT);")
+    conn.execute("INSERT INTO system_parameters VALUES ('company_name', 'Sorour Logistics');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
+
+def test_scenario_d_db_with_email_settings_empty_or_plaintext_generates_key(tmp_path, monkeypatch):
+    """Scenario D: DB exists with email_settings table, but 0 rows or only plaintext passwords (key generation succeeds)."""
+    import sqlite3
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("INSERT INTO email_settings VALUES (1, 'plaintext-unencrypted-secret');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
+
+def test_scenario_e_db_with_encrypted_credentials_fails_closed(tmp_path, monkeypatch):
+    """Scenario E: DB exists with email_settings containing encrypted credentials (fails closed with bilingual error)."""
+    import sqlite3
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    # Test both 'enc:' prefix and legacy 'gAAAAA' Fernet prefix
+    conn.execute("INSERT INTO email_settings VALUES (1, 'enc:gAAAAABn...dummy-encrypted-token...');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    with pytest.raises(RuntimeError, match="contains encrypted credentials") as exc_info:
+        settings.load_or_create_secret_key(env_file)
+
+    msg = str(exc_info.value)
+    assert "email_settings.password" in msg
+    assert "تحذير أمني حرج" in msg
+    assert "ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true" in msg
+
+
+def test_scenario_f_unreadable_corrupted_db_fails_closed_with_check_failed_message(tmp_path, monkeypatch):
+    """Scenario F: Unreadable/corrupted DB exists (fails closed with explicit message stating safety check failed)."""
+    scratch_db = tmp_path / "sorour_logistics.db"
+    scratch_db.write_text("corrupted-not-a-sqlite-database")
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    with pytest.raises(RuntimeError, match="Database inspection failed") as exc_info:
+        settings.load_or_create_secret_key(env_file)
+
+    msg = str(exc_info.value)
+    assert "فشل فحص قاعدة البيانات" in msg
+    assert "ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true" in msg
+
+
+def test_scenario_g_unsafe_override_generates_key_with_loud_bilingual_warning(tmp_path, monkeypatch, caplog):
+    """Scenario G: DB exists with encrypted credentials AND ALLOW_UNSAFE_SECRET_KEY_REGENERATION=true (generates key with loud warning)."""
+    import sqlite3
+    import logging
+
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("INSERT INTO email_settings VALUES (1, 'enc:gAAAAABn...dummy-encrypted-token...');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", "true")
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    with caplog.at_level(logging.WARNING):
+        generated = settings.load_or_create_secret_key(env_file)
+
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
+    # Assert loud bilingual warning is logged
+    warning_logged = any(
+        "CRITICAL SECURITY OVERRIDE" in r.message and "تحذير أمني حرج" in r.message
+        for r in caplog.records
+    )
+    assert warning_logged, f"Expected loud bilingual warning in log records, got: {[r.message for r in caplog.records]}"
+
+
+def test_guard_inspects_custom_database_path_when_configured(tmp_path, monkeypatch):
+    """When DATABASE_PATH points to a custom DB location, the guard inspects that database."""
+    import sqlite3
+
+    custom_db = tmp_path / "custom_tenant_db.sqlite"
+    conn = sqlite3.connect(custom_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("INSERT INTO email_settings VALUES (1, 'enc:gAAAAABn...dummy-encrypted-token...');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", str(custom_db))
+    # Point default_db_path away to an empty file to prove custom_db is inspected
+    empty_default = tmp_path / "empty_default.db"
+    empty_default.write_bytes(b"")
+    monkeypatch.setattr(settings, "default_db_path", lambda: empty_default)
+
+    with pytest.raises(RuntimeError, match="contains encrypted credentials") as exc_info:
+        settings.load_or_create_secret_key(env_file)
+
+    assert "custom_tenant_db.sqlite" in str(exc_info.value)
+
+
+def test_guard_handles_windows_path_with_spaces_and_non_ascii_characters(tmp_path, monkeypatch):
+    """The guard correctly inspects SQLite databases located at Windows paths containing spaces and Arabic/non-ASCII characters."""
+    import sqlite3
+
+    unicode_dir = tmp_path / "مجلد بيانات التجربة with spaces"
+    unicode_dir.mkdir(parents=True, exist_ok=True)
+    unicode_db = unicode_dir / "قاعدة_بيانات_اللوجستيات.db"
+
+    conn = sqlite3.connect(unicode_db)
+    conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("INSERT INTO email_settings VALUES (1, 'enc:gAAAAABn...dummy-encrypted-token...');")
+    conn.commit()
+    conn.close()
+
+    env_file = unicode_dir / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: unicode_db)
+
+    with pytest.raises(RuntimeError, match="contains encrypted credentials") as exc_info:
+        settings.load_or_create_secret_key(env_file)
+
+    assert "قاعدة_بيانات_اللوجستيات.db" in str(exc_info.value)
+
+
+def test_guard_allows_generation_when_only_nafeza_token_is_present(tmp_path, monkeypatch):
+    """When a DB contains only an encrypted nafeza_token and no encrypted email_settings rows, SECRET_KEY generation succeeds."""
+    import sqlite3
+
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE email_settings (id INTEGER PRIMARY KEY, password TEXT);")
+    conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
+    conn.execute("INSERT INTO import_companies VALUES (1, 'enc:AES256GCM_dummy_token_payload');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    generated = settings.load_or_create_secret_key(env_file)
+    assert len(generated) == 64
+    assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
 

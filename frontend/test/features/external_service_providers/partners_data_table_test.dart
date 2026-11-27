@@ -36,8 +36,6 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    PartnerModel? editedPartner;
-
     await tester.pumpWidget(
       localizedApp(
         home: Scaffold(
@@ -46,7 +44,7 @@ void main() {
             height: 900,
             child: PartnersDataTable(
               partners: samplePartners,
-              onEdit: (p) => editedPartner = p,
+              onEdit: (_) {},
             ),
           ),
         ),

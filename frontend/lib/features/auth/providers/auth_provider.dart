@@ -11,6 +11,7 @@ import '../models/user_model.dart';
 class AuthState {
   final UserModel? user;
   final String? token;
+  final String? refreshToken;
   final bool isAuthenticated;
   final bool isLoading;
   final String? errorMessage;
@@ -18,6 +19,7 @@ class AuthState {
   const AuthState({
     this.user,
     this.token,
+    this.refreshToken,
     this.isAuthenticated = false,
     this.isLoading = false,
     this.errorMessage,
@@ -26,6 +28,7 @@ class AuthState {
   AuthState copyWith({
     UserModel? user,
     String? token,
+    String? refreshToken,
     bool? isAuthenticated,
     bool? isLoading,
     String? errorMessage,
@@ -33,6 +36,7 @@ class AuthState {
     return AuthState(
       user: user ?? this.user,
       token: token ?? this.token,
+      refreshToken: refreshToken ?? this.refreshToken,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
@@ -45,7 +49,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final FlutterSecureStorage _storage;
 
   static const String _tokenKey = 'importflow_jwt_token';
+  static const String _refreshTokenKey = 'importflow_refresh_token';
   static const String _userKey = 'importflow_user_profile';
+
+  Completer<bool>? _refreshCompleter;
 
   AuthNotifier(this._dio, this._storage)
       : super(const AuthState(
@@ -76,6 +83,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> _initFromStorage() async {
     try {
       final savedToken = await _storage.read(key: _tokenKey);
+      final savedRefreshToken = await _storage.read(key: _refreshTokenKey);
       final savedUserJson = await _storage.read(key: _userKey);
 
       if (savedToken != null && savedToken.isNotEmpty && savedUserJson != null) {
@@ -85,6 +93,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (!isTokenExpired(savedToken)) {
           state = state.copyWith(
             token: savedToken,
+            refreshToken: savedRefreshToken,
             user: user,
             isAuthenticated: true,
           );
@@ -94,18 +103,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
           return;
         }
 
-        // Token expired -> attempt silent refresh before clearing
-        final refreshed = await _performTokenRefresh(savedToken);
-        if (refreshed) {
-          return;
+        // Token expired -> attempt silent refresh using refresh token before clearing
+        if (savedRefreshToken != null && savedRefreshToken.isNotEmpty) {
+          final refreshed = await _performTokenRefresh(savedRefreshToken);
+          if (refreshed) {
+            return;
+          }
         }
 
-        // Refresh failed -> clear stale token and prompt login
-        await _storage.delete(key: _tokenKey);
-        await _storage.delete(key: _userKey);
+        // Refresh failed -> clear stale tokens and prompt login
+        await _clearStorage();
         state = state.copyWith(
           user: null,
           token: null,
+          refreshToken: null,
           isAuthenticated: false,
           errorMessage: 'انتهت صلاحية جلسة العمل السابقة. يرجى تسجيل الدخول مجددًا.',
         );
@@ -114,6 +125,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         state = state.copyWith(
           user: null,
           token: null,
+          refreshToken: null,
           isAuthenticated: false,
         );
       }
@@ -121,41 +133,63 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(
         user: null,
         token: null,
+        refreshToken: null,
         isAuthenticated: false,
       );
     }
   }
 
+  /// Refreshes token with concurrency coalescing: concurrent 401s share the same in-flight future.
   Future<bool> refreshToken() async {
-    final currentToken = state.token;
-    if (currentToken == null || currentToken.isEmpty) {
-      final savedToken = await _storage.read(key: _tokenKey);
-      if (savedToken == null || savedToken.isEmpty) return false;
-      return _performTokenRefresh(savedToken);
+    if (_refreshCompleter != null) {
+      return _refreshCompleter!.future;
     }
-    return _performTokenRefresh(currentToken);
+
+    final completer = Completer<bool>();
+    _refreshCompleter = completer;
+
+    try {
+      final token = state.refreshToken ?? await _storage.read(key: _refreshTokenKey);
+      if (token == null || token.isEmpty) {
+        completer.complete(false);
+        return false;
+      }
+      final success = await _performTokenRefresh(token);
+      completer.complete(success);
+      return success;
+    } catch (e) {
+      completer.complete(false);
+      return false;
+    } finally {
+      _refreshCompleter = null;
+    }
   }
 
-  Future<bool> _performTokenRefresh(String token) async {
+  Future<bool> _performTokenRefresh(String refreshToken) async {
     try {
       final response = await _dio.post(
         '${ApiConstants.baseUrl}/auth/refresh',
-        options: Options(headers: {
-          'Authorization': 'Bearer $token',
-        }),
+        data: {
+          'refresh_token': refreshToken,
+        },
       );
 
-      final newToken = response.data['access_token'] as String?;
+      final newAccessToken = response.data['access_token'] as String?;
+      final newRefreshToken = response.data['refresh_token'] as String?;
       final userJson = response.data['user'] as Map<String, dynamic>?;
 
-      if (newToken != null && newToken.isNotEmpty && userJson != null) {
+      if (newAccessToken != null && newAccessToken.isNotEmpty && userJson != null) {
         final user = UserModel.fromJson(userJson);
-        await _storage.write(key: _tokenKey, value: newToken);
+        await _storage.write(key: _tokenKey, value: newAccessToken);
+        if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
+          await _storage.write(key: _refreshTokenKey, value: newRefreshToken);
+        }
         await _storage.write(key: _userKey, value: jsonEncode(userJson));
 
         state = state.copyWith(
           user: user,
-          token: newToken,
+          token: newAccessToken,
+          refreshToken: newRefreshToken ?? refreshToken,
           isAuthenticated: true,
           errorMessage: null,
         );
@@ -195,9 +229,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (!state.isAuthenticated) return;
     final user = UserModel.fromJson(userJson);
     final newToken = userJson['access_token'] as String?;
+    final newRefreshToken = userJson['refresh_token'] as String?;
     if (newToken != null && newToken.isNotEmpty) {
       await _storage.write(key: _tokenKey, value: newToken);
-      state = state.copyWith(user: user, token: newToken);
+      if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
+        await _storage.write(key: _refreshTokenKey, value: newRefreshToken);
+      }
+      state = state.copyWith(
+        user: user,
+        token: newToken,
+        refreshToken: newRefreshToken ?? state.refreshToken,
+      );
     } else {
       state = state.copyWith(user: user);
     }
@@ -221,15 +263,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (_) {}
   }
 
-  Future<void> handleSessionExpired() async {
+  Future<void> _clearStorage() async {
     try {
       await _storage.delete(key: _tokenKey);
+      await _storage.delete(key: _refreshTokenKey);
       await _storage.delete(key: _userKey);
     } catch (_) {}
+  }
+
+  Future<void> handleSessionExpired() async {
+    await _clearStorage();
     state = const AuthState(
       isAuthenticated: false,
       user: null,
       token: null,
+      refreshToken: null,
       errorMessage: 'انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.',
     );
   }
@@ -246,16 +294,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
 
       final token = response.data['access_token'] as String;
+      final refreshToken = response.data['refresh_token'] as String?;
       final userJson = response.data['user'] as Map<String, dynamic>;
       final user = UserModel.fromJson(userJson);
 
       // Persist to secure storage
       await _storage.write(key: _tokenKey, value: token);
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await _storage.write(key: _refreshTokenKey, value: refreshToken);
+      }
       await _storage.write(key: _userKey, value: jsonEncode(userJson));
 
       state = state.copyWith(
         user: user,
         token: token,
+        refreshToken: refreshToken,
         isAuthenticated: true,
         isLoading: false,
       );
@@ -318,20 +371,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> logout() async {
     try {
       if (state.token != null && state.token!.isNotEmpty) {
-        // Invalidate session on backend server (TokenRevocationManager)
+        // Invalidate session on backend server (TokenRevocationManager + Refresh family)
         await _dio.post(
           '${ApiConstants.baseUrl}/auth/logout',
+          data: {
+            if (state.refreshToken != null) 'refresh_token': state.refreshToken,
+          },
           options: Options(headers: {
             'Authorization': 'Bearer ${state.token}',
           }),
         );
       }
     } catch (_) {}
-    try {
-      await _storage.delete(key: _tokenKey);
-      await _storage.delete(key: _userKey);
-    } catch (_) {}
-    state = const AuthState(isAuthenticated: false, user: null, token: null);
+    await _clearStorage();
+    state = const AuthState(isAuthenticated: false, user: null, token: null, refreshToken: null);
   }
 }
 

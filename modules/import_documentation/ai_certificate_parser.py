@@ -106,7 +106,7 @@ def extract_coo_china_ccpit_text(raw_text: str) -> Dict[str, Any]:
 
     # 6. Certifying Authority & Verification URL (Box 5)
     authority = "CHINA COUNCIL FOR THE PROMOTION OF INTERNATIONAL TRADE (CCPIT)"
-    verify_url = "http://check.ecoccpit.net/"
+    verify_url = "https://check.ecoccpit.net/"
     m_url = re.search(r'(?:VERIFY\s*URL\s*:?\s*)?(https?://[^\s]+ecoccpit\.net[^\s]*)', text, re.IGNORECASE)
     if m_url:
         verify_url = m_url.group(1).strip()

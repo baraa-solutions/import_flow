@@ -51,15 +51,6 @@ class _Adapter implements HttpClientAdapter {
 
 Dio _dio(_Adapter a) => Dio(BaseOptions(validateStatus: (s) => s != null && s >= 200 && s < 300))..httpClientAdapter = a;
 
-ProviderContainer _container(_Adapter a) {
-  final c = ProviderContainer(overrides: [
-    dioProvider.overrideWithValue(_dio(a)),
-    uploadDioProvider.overrideWithValue(_dio(a)),
-  ]);
-  addTearDown(c.dispose);
-  return c;
-}
-
 Map<String, dynamic> _bookingJson({String status = 'Booking Confirmed'}) => {
       'transport_id': 4,
       'transport_code': 'TR-2026-0004',

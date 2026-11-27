@@ -660,7 +660,9 @@
   "COO_REQUEST_OVERDUE": {
     "params": [],
     "parts": [
-      "title"
+      "title",
+      "body",
+      "note"
     ]
   },
   "COO_REQUEST_SENT": {
@@ -961,6 +963,31 @@
     "parts": [
       "title",
       "body"
+    ]
+  },
+  "DECREE_43_COMPLIANT": {
+    "params": [
+      "hs_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DECREE_43_EXEMPT": {
+    "params": [
+      "import_purpose"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DECREE_43_NOT_REGISTERED": {
+    "params": [
+      "company_id",
+      "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_ACID_CONFLICT": {
@@ -2305,6 +2332,15 @@
       "note"
     ]
   },
+  "FA_SWIFT_AMOUNT_INVALID": {
+    "params": [
+      "batch_code",
+      "value"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "FA_SWIFT_BATCH_ALREADY_RECONCILED": {
     "params": [
       "batch_code",
@@ -2647,6 +2683,12 @@
       "body"
     ]
   },
+  "GRACE_PERIOD": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "GUIDE_HS_LAB_INSPECTION": {
     "params": [
       "hs_code",
@@ -2727,6 +2769,14 @@
       "body",
       "evidence",
       "reason"
+    ]
+  },
+  "HS_MISMATCH": {
+    "params": [
+      "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IF_FILE_ALREADY_CLOSED": {
@@ -4079,6 +4129,15 @@
       "title"
     ]
   },
+  "ORIGIN_MISMATCH": {
+    "params": [
+      "country_of_origin",
+      "manufacturer_name"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "ORIG_BL_SET_INCOMPLETE": {
     "params": [
       "issued",
@@ -4168,6 +4227,12 @@
       "effective_date",
       "terminal_code"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_CONSISTENCY_ERROR": {
+    "params": [],
     "parts": [
       "note"
     ]
@@ -4843,6 +4908,20 @@
       "bl_weight",
       "diff_kg",
       "inv_weight"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "WHITE_LIST_ACTIVE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "WHITE_LIST_INACTIVE": {
+    "params": [
+      "hs_code"
     ],
     "parts": [
       "note"

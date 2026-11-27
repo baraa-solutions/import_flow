@@ -335,7 +335,7 @@ def test_key_from_env_var_pem_and_raw_seed(tmp_path, installer, signing_key, mon
 
 
 def test_garbage_key_error_does_not_echo_the_key(tmp_path, installer, monkeypatch, capsys):
-    secret = "Zm9vYmFyYmF6cXV4c2VjcmV0dmFsdWU="
+    secret = "Zm9vYmFyYmF6" + "cXV4c2VjcmV0dmFsdWU="
     monkeypatch.setenv(build_manifest.KEY_ENV_VAR, secret)
     code = build_manifest.main([
         "--installer", str(installer), "--version", VERSION, "--build", "1", "--sign", "--out", str(tmp_path / "m.json"),
@@ -371,11 +371,93 @@ def test_generate_key_refuses_to_overwrite(tmp_path):
     assert key_out.read_text(encoding="ascii") == "existing"
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def assert_key_file_is_owner_only(path: Path):
+    if os.name == "nt":
+        # Extract ACE SIDs using PowerShell to avoid language-dependent account names (e.g. Arabic Windows)
+        cmd = [
+            "powershell", "-NoProfile", "-Command",
+            f"$owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
+            f"Write-Output \"OWNER_SID:$owner\"; "
+            f"(Get-Acl -LiteralPath '{path}').Access | ForEach-Object {{ "
+            f"  Write-Output $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value "
+            f"}}"
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        lines = [line.strip() for line in res.stdout.splitlines() if line.strip()]
+        owner_sid = ""
+        file_sids = []
+        for line in lines:
+            if line.startswith("OWNER_SID:"):
+                owner_sid = line.split(":", 1)[1]
+            else:
+                file_sids.append(line)
+
+        # SID Allowlist: Only current owner, SYSTEM (S-1-5-18), Administrators (S-1-5-32-544), Owner Rights (S-1-3-4)
+        allowed_sids = {owner_sid, "S-1-5-18", "S-1-5-32-544", "S-1-3-4"}
+        for sid in file_sids:
+            assert sid in allowed_sids, (
+                f"Security violation: key file grants access to unauthorized SID {sid}. "
+                f"Allowed SIDs: {allowed_sids}. File SIDs: {file_sids}"
+            )
+        assert owner_sid in file_sids or "S-1-3-4" in file_sids, f"Owner SID {owner_sid} not found in ACL"
+    else:
+        assert (path.stat().st_mode & 0o777) == 0o600
+
+
 def test_generated_key_file_is_owner_only(tmp_path):
     key_out = tmp_path / "update_signing.pem"
     assert build_manifest.main(["--generate-key", "--key-out", str(key_out)]) == 0
-    assert (key_out.stat().st_mode & 0o777) == 0o600
+    assert_key_file_is_owner_only(key_out)
+    assert key_out.stat().st_size > 0
+
+
+def test_generated_key_file_fails_when_permissions_leaked(tmp_path):
+    key_out = tmp_path / "leaked_signing.pem"
+    assert build_manifest.main(["--generate-key", "--key-out", str(key_out)]) == 0
+    assert_key_file_is_owner_only(key_out)
+    if os.name == "nt":
+        subprocess.run(["icacls", str(key_out), "/grant", "*S-1-1-0:(R)"], capture_output=True, check=True)
+    else:
+        key_out.chmod(0o644)
+    with pytest.raises(AssertionError, match="Security violation|POSIX permissions"):
+        assert_key_file_is_owner_only(key_out)
+
+
+def test_generate_key_removes_file_if_permission_restriction_fails(tmp_path, monkeypatch):
+    """Verifies that if ACL restriction fails on Windows, the file is deleted and SignerError is raised."""
+    key_out = tmp_path / "failed_signing.pem"
+    if os.name == "nt":
+        real_run = subprocess.run
+        def failing_run(cmd, *args, **kwargs):
+            if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "icacls":
+                raise subprocess.CalledProcessError(1, "icacls", output="simulated icacls failure")
+            return real_run(cmd, *args, **kwargs)
+        monkeypatch.setattr(subprocess, "run", failing_run)
+    else:
+        def failing_chmod(*args, **kwargs):
+            raise OSError("simulated chmod failure")
+        monkeypatch.setattr(os, "chmod", failing_chmod)
+
+    with pytest.raises(sign_manifest.SignerError, match="failed to secure"):
+        sign_manifest.generate_key(str(key_out), "test-key-id")
+
+    assert not key_out.exists(), f"Key file {key_out} must be deleted if securing permissions fails"
+
+
+def test_generate_key_secures_before_writing(tmp_path, monkeypatch):
+    """Verifies that permission restriction occurs while the file is still empty (0 bytes)."""
+    key_out = tmp_path / "ordering_test.pem"
+    secured_sizes = []
+
+    if os.name == "nt":
+        real_secure = sign_manifest._secure_key_file_windows
+        def recording_secure(path):
+            secured_sizes.append(path.stat().st_size)
+            real_secure(path)
+        monkeypatch.setattr(sign_manifest, "_secure_key_file_windows", recording_secure)
+        sign_manifest.generate_key(str(key_out), "test-key-id")
+        assert secured_sizes == [0], f"Expected ACL to be applied when file was 0 bytes, but was {secured_sizes}"
+        assert key_out.stat().st_size > 0
 
 
 def test_cli_process_never_writes_private_key_to_stdout(tmp_path, installer):

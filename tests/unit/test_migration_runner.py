@@ -770,3 +770,110 @@ def test_upgrade_from_legacy_import_files_with_quoted_default(tmp_path):
 
     assert new_rev == HEAD_REVISION
     assert _revisions(db_file) == [HEAD_REVISION]
+
+
+def test_upgrade_from_31d07e809725_creates_refresh_tokens_and_retains_data(tmp_path, monkeypatch):
+    """
+    D3 Upgrade-Path Test:
+    Verify upgrading an active database that was at revision 31d07e809725
+    (which predates migration c1a2b3d4e5f6 and lacks the refresh_tokens table).
+
+    Setup:
+      - Build a database via Base.metadata.create_all (standard pattern in test_migration_runner.py)
+      - Drop table refresh_tokens and its indexes
+      - Seed basic application data (currencies and sample user/legacy data)
+      - Stamp alembic_version to 31d07e809725
+      - Set DATABASE_PATH to this temporary database
+
+    Execution:
+      - Execute SchemaUpgradeService.execute_safe_startup_upgrade
+
+    Verifications:
+      - Result status is 'upgraded_successfully'
+      - Revision is updated to c1a2b3d4e5f6
+      - Table refresh_tokens is created
+      - All 7 indexes on refresh_tokens exist
+      - A pre_migration_* backup is created with revision 31d07e809725 and intact integrity
+      - Original seeded data is retained and uncorrupted
+    """
+    db_file = tmp_path / "sorour_logistics.db"
+    monkeypatch.setenv("DATABASE_PATH", str(db_file))
+
+    # 1. Create schema and drop refresh_tokens to reflect 31d07e809725
+    engine = _engine(db_file)
+    try:
+        Base.metadata.create_all(bind=engine)
+        session = sessionmaker(bind=engine)()
+        for code, name in (("EGP", "Egyptian Pound"), ("USD", "US Dollar"), ("EUR", "Euro")):
+            session.add(Currency(currency_code=code, currency_name=name, currency_symbol=code))
+        session.commit()
+        session.close()
+    finally:
+        engine.dispose()
+
+    conn = sqlite3.connect(db_file)
+    conn.execute("DROP TABLE IF EXISTS refresh_tokens")
+    conn.execute("CREATE TABLE legacy_user_data (id INTEGER PRIMARY KEY, username TEXT, payload TEXT)")
+    conn.executemany("INSERT INTO legacy_user_data (username, payload) VALUES (?, ?)", [
+        ("admin", "hash_admin_data_123"),
+        ("operator", "hash_operator_data_456"),
+    ])
+    conn.commit()
+    conn.close()
+
+    _set_revisions(db_file, "31d07e809725")
+
+    # Record counts before upgrade
+    counts_before = _row_counts(db_file)
+    assert counts_before["currencies"] == 3
+    assert counts_before["legacy_user_data"] == 2
+    assert "refresh_tokens" not in counts_before
+
+    # 2. Execute safe startup upgrade
+    res = _startup(db_file)
+
+    # 3. Assertions
+    assert res["status"] == "upgraded_successfully"
+    assert res["migration"]["state"] == "behind"
+    assert res["migration"]["action"] == "upgraded"
+    assert res["migration"]["from_revision"] == "31d07e809725"
+    assert res["migration"]["to_revision"] == "c1a2b3d4e5f6"
+
+    # Verify revision in DB is c1a2b3d4e5f6
+    assert _revisions(db_file) == ["c1a2b3d4e5f6"]
+
+    # Verify pre_migration backup exists and is valid
+    backups = _pre_migration_files(db_file)
+    assert len(backups) == 1
+    assert backups[0].name == res["migration"]["backup_file"]
+    assert backups[0].name.startswith("pre_migration_31d07e809725_to_c1a2b3d4e5f6_")
+    assert db_safety.check_integrity(backups[0]) == "ok"
+    assert _revisions(backups[0]) == ["31d07e809725"]
+    assert _row_counts(backups[0]) == counts_before
+
+    # Verify refresh_tokens table and indexes exist
+    conn = sqlite3.connect(db_file)
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert "refresh_tokens" in tables
+
+        indices = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='refresh_tokens'")}
+        expected_indices = {
+            "ix_refresh_tokens_user_id",
+            "ix_refresh_tokens_token_hash",
+            "ix_refresh_tokens_family_id",
+            "ix_refresh_tokens_expires_at",
+            "ix_refresh_tokens_revoked_at",
+            "ix_refresh_tokens_family_revoked",
+            "ix_refresh_tokens_hash_expires",
+        }
+        assert expected_indices.issubset(indices)
+
+        # Verify original seeded data is completely intact
+        currencies = sorted(r[0] for r in conn.execute("SELECT currency_code FROM currencies"))
+        assert currencies == ["EGP", "EUR", "USD"]
+        users = conn.execute("SELECT username, payload FROM legacy_user_data ORDER BY id").fetchall()
+        assert users == [("admin", "hash_admin_data_123"), ("operator", "hash_operator_data_456")]
+    finally:
+        conn.close()
+
