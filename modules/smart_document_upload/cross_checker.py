@@ -29,7 +29,7 @@ XCHK_TEMPLATES_EN: Dict[str, str] = {
     "XCHK_INCOTERM_COLLECT_CONFLICT": "Shipping terms conflict: invoice term {incoterm} includes freight but the bill of lading is Freight Collect",
     "XCHK_PACKAGES_MISMATCH": "Package count differs between the invoice ({invoice_packages}) and the bill of lading ({bl_packages})",
     "XCHK_EXW_FREIGHT_BLANK": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
-    "ACID_TAX_ID_MISMATCH": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID.",
+    "ACID_TAX_ID_MISMATCH": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID",
     "DATE_AMBIGUOUS": "Document date '{value}' uses an ambiguous format where day and month can be confused",
     "DATE_IN_FUTURE": "Document date '{value}' is in the future relative to reference date {ref_date}",
     "DATE_UNPARSEABLE": "Unable to parse date '{value}' for {field}",
