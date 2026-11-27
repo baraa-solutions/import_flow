@@ -510,3 +510,40 @@ def test_sync_demurrage_clock_api():
     # File 1 exists or test endpoint returns valid response or 404
     resp = client.post("/api/v1/vessel-tracking/sync-demurrage/1")
     assert resp.status_code in (200, 404)
+
+
+def test_latest_position_and_history_break_timestamp_ties_by_position_id(in_memory_db):
+    service = VesselTrackingService(in_memory_db)
+    vessel = service.register_or_get_vessel(
+        VesselCreate(vessel_name="MV TIE BREAKER", imo_number="9776432")
+    )
+    shared_ts = datetime(2026, 11, 27, 12, 0, 0, tzinfo=timezone.utc)
+    first_pos = service.repo.record_position(
+        VesselPositionCreate(
+            vessel_id=vessel.vessel_id,
+            timestamp=shared_ts,
+            latitude=33.5,
+            longitude=26.8,
+            speed_knots=15.0,
+            distance_remaining_nm=210.0,
+        )
+    )
+    second_pos = service.repo.record_position(
+        VesselPositionCreate(
+            vessel_id=vessel.vessel_id,
+            timestamp=shared_ts,
+            latitude=32.5,
+            longitude=28.0,
+            speed_knots=15.0,
+            distance_remaining_nm=120.0,
+        )
+    )
+    assert second_pos.position_id > first_pos.position_id
+
+    latest = service.repo.get_latest_position(vessel.vessel_id)
+    assert latest is not None
+    assert latest.position_id == second_pos.position_id
+    assert latest.distance_remaining_nm == 120.0
+
+    history = service.repo.get_position_history(vessel.vessel_id)
+    assert [p.position_id for p in history] == [second_pos.position_id, first_pos.position_id]

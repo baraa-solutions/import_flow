@@ -73,7 +73,7 @@ class VesselTrackingRepository:
         return (
             self.db.query(VesselPositionLog)
             .filter(VesselPositionLog.vessel_id == vessel_id)
-            .order_by(desc(VesselPositionLog.timestamp))
+            .order_by(desc(VesselPositionLog.timestamp), desc(VesselPositionLog.position_id))
             .first()
         )
 
@@ -81,7 +81,7 @@ class VesselTrackingRepository:
         return (
             self.db.query(VesselPositionLog)
             .filter(VesselPositionLog.vessel_id == vessel_id)
-            .order_by(desc(VesselPositionLog.timestamp))
+            .order_by(desc(VesselPositionLog.timestamp), desc(VesselPositionLog.position_id))
             .limit(limit)
             .all()
         )
