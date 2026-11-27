@@ -67,6 +67,36 @@ run: |
 - **Extracted Binary Hash**: `b3ef977b1b8b3f6921e16759e7cfbd91cf738c4f6aa13e676d8e0ed264103912`
 - **Linux x64 Tarball Hash**: `ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d`
 
+### Local Workstation / Clean Worktree Resolution Order & One-Time Setup (`scripts/ci/gate_checks/secrets.py`)
+To support running the pre-deploy gate inside clean Git worktrees without committing binaries to the repository, `resolve_gitleaks_binary()` searches in this exact order:
+1. System `PATH` (`gitleaks` / `gitleaks.exe`)
+2. Environment variable `GITLEAKS_PATH` (explicit binary path override)
+3. Repository-local pinned tool (`tools/gitleaks/gitleaks.exe`, untracked)
+4. Per-user outside-repo shared cache (`%LOCALAPPDATA%\sorour_gate_tools\gitleaks\v8.18.4\gitleaks.exe`)
+
+**Strict Zero-Tolerance Enforcement Across Every Source:**
+- Every discovered candidate MUST pass **both** extracted binary SHA-256 verification (`b3ef977b1b8b3f6921e16759e7cfbd91cf738c4f6aa13e676d8e0ed264103912`) **and** `<candidate> version` verification matching `v8.18.4`.
+- Rejected candidates and their failure reasons are recorded in gate details/evidence (never silently bypassed).
+- If no source yields a verified binary, Check 2 fails with all searched paths and install instructions.
+
+**One-Time Developer Workstation Install (Shared Cache):**
+```powershell
+$v = "8.18.4"
+$zip = "$env:TEMP\gitleaks_$v.zip"
+$dst = "$env:LOCALAPPDATA\sorour_gate_tools\gitleaks\v$v"
+Invoke-WebRequest -Uri "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_windows_x64.zip" -OutFile $zip
+if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne "9ba442ca7dda19885a2e569f43a127289feeb2b5fb0dfa251dafd277f4a0ba91") {
+  throw "Archive SHA-256 mismatch"
+}
+New-Item -ItemType Directory -Force -Path $dst | Out-Null
+Expand-Archive -Path $zip -DestinationPath $dst -Force
+if ((Get-FileHash "$dst\gitleaks.exe" -Algorithm SHA256).Hash.ToLower() -ne "b3ef977b1b8b3f6921e16759e7cfbd91cf738c4f6aa13e676d8e0ed264103912") {
+  throw "Binary SHA-256 mismatch"
+}
+& "$dst\gitleaks.exe" version
+```
+Alternatively, point `GITLEAKS_PATH` to an already-verified `v8.18.4` `gitleaks.exe`.
+
 ---
 
 ## 4. Secret Cleanliness in Workflow YAMLs

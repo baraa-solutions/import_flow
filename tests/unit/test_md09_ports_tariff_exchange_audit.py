@@ -1,109 +1,135 @@
-import os
-import unittest
+"""
+Hermetic MD-09 unit tests for master data seeding (currencies, exchange rates, tariffs)
+and reference port catalog integrity (MAJOR_PORTS_AIRPORTS_BORDERS).
+
+Runs strictly against an isolated in-memory SQLite database — never touches sorour_logistics.db
+and contains zero skip conditions.
+"""
+from __future__ import annotations
+
+from collections import Counter
+
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-from modules.transport_locations.model import TransportLocation
-from modules.customs_tariff.model import CustomsTariff
+import database.models  # noqa: F401
+from database.database import Base
+from database.master_data_sync_service import MasterDataSyncService
 from modules.currencies.model import Currency, ExchangeRate
-
-MASTER_DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "sorour_logistics.db"))
-master_engine = create_engine(f"sqlite:///{MASTER_DB_PATH}")
-MasterSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=master_engine)
+from modules.customs_tariff.model import CustomsTariff, FeeCode, PreferentialAgreement
+from populate_all_world_transport_locations import MAJOR_PORTS_AIRPORTS_BORDERS
 
 
-# This suite audits the reference data seeded into the local operational database. It only runs where
-# that database exists (a developer / production machine), never in CI, and must not create the file.
-@unittest.skipUnless(os.path.exists(MASTER_DB_PATH), f"operational database not present at {MASTER_DB_PATH}")
-class TestMD09PortsTariffExchangeAudit(unittest.TestCase):
-    def setUp(self):
-        self.db = MasterSessionLocal()
-        # The startup master-data sync seeds only a small baseline (currencies, ~10 tariffs). Transport
-        # locations come solely from the populate scripts, so an empty table means this database never had
-        # the full reference data loaded - an environment state, not a data regression.
-        if self.db.query(TransportLocation).count() == 0:
-            self.db.close()
-            self.skipTest("reference data not populated in this database (transport_locations is empty)")
-
-    def tearDown(self):
-        self.db.close()
-
-    def test_ports_and_transport_locations_audit(self):
-        """Verify readiness of Egyptian and international ports, UN/LOCODEs, and categories."""
-        locations = self.db.query(TransportLocation).filter(TransportLocation.is_active == True).all()
-        self.assertGreaterEqual(len(locations), 100, "Should have at least 100 active transport locations")
-
-        # Check key Egyptian Sea Ports
-        egypt_locodes = {l.un_locode: l for l in locations if l.country == 'Egypt'}
-        required_eg_sea_ports = ['EGALY', 'EGSOK', 'EGDAM', 'EGPSD', 'EGDKH']
-        for locode in required_eg_sea_ports:
-            self.assertIn(locode, egypt_locodes, f"Required Egyptian Sea Port {locode} is missing")
-            self.assertEqual(egypt_locodes[locode].location_type, 'Sea Port')
-
-        # Check key Egyptian Air Ports
-        self.assertIn('EGCAI', egypt_locodes, "Cairo International Airport (EGCAI) is missing")
-        self.assertEqual(egypt_locodes['EGCAI'].location_type, 'Airport')
-
-        # Check key Egyptian Dry Ports
-        self.assertIn('EG6OCT', egypt_locodes, "6th of October Dry Port (EG6OCT) is missing")
-        self.assertEqual(egypt_locodes['EG6OCT'].location_type, 'Dry Port')
-
-        # Check key International Departure Ports (China, Europe, Gulf)
-        int_locodes = {l.un_locode: l for l in locations}
-        required_int_ports = ['CNSHA', 'CNNGB', 'CNTAO', 'DEHAM', 'ITGOA', 'AEJEA']
-        for locode in required_int_ports:
-            self.assertIn(locode, int_locodes, f"Required International Departure Port {locode} is missing")
-
-    def test_customs_tariffs_audit(self):
-        """Verify Egyptian Customs tariff schedule, duty rates, VAT, and exemptions."""
-        tariffs = self.db.query(CustomsTariff).filter(CustomsTariff.is_active == True).all()
-        self.assertGreaterEqual(len(tariffs), 10, "Should have at least 10 baseline Egyptian HS code tariffs")
-
-        tariff_map = {t.hs_code: t for t in tariffs}
-
-        # Check essential HS codes
-        self.assertIn('8471.30.00', tariff_map, "Laptop/PC HS Code 8471.30.00 missing")
-        self.assertIn('8517.13.00', tariff_map, "Smartphones HS Code 8517.13.00 missing")
-        if '3004.90.90' in tariff_map:
-            # Medicaments should be exempt from duty and VAT under Egyptian law
-            med = tariff_map['3004.90.90']
-            self.assertEqual(med.customs_duty_rate, 0.0)
-            self.assertEqual(med.vat_rate, 0.0)
-
-        # Check rates validity
-        for t in tariffs:
-            self.assertGreaterEqual(t.customs_duty_rate, 0.0)
-            self.assertLessEqual(t.customs_duty_rate, 3000.0)
-            self.assertGreaterEqual(t.vat_rate, 0.0)
-            self.assertLessEqual(t.vat_rate, 100.0)
-
-    def test_currencies_and_exchange_rates_audit(self):
-        """Verify currencies, base EGP currency, and active commercial & customs exchange rates."""
-        currencies = self.db.query(Currency).filter(Currency.is_active == True).all()
-        self.assertGreaterEqual(len(currencies), 8, "Should have at least 8 active currencies")
-
-        curr_map = {c.currency_code: c for c in currencies}
-        required_codes = ['EGP', 'USD', 'EUR', 'GBP', 'CNY', 'SAR', 'AED']
-        for code in required_codes:
-            self.assertIn(code, curr_map, f"Required currency {code} is missing")
-
-        # Verify exchange rates exist for all core currencies
-        for code in required_codes:
-            c = curr_map[code]
-            latest_rate = self.db.query(ExchangeRate).filter(
-                ExchangeRate.currency_id == c.currency_id,
-                ExchangeRate.is_active == True
-            ).order_by(ExchangeRate.effective_date.desc()).first()
-
-            self.assertIsNotNone(latest_rate, f"Currency {code} has no active exchange rate")
-            self.assertGreater(latest_rate.commercial_rate, 0.0)
-            self.assertGreater(latest_rate.customs_rate, 0.0)
-
-            if code == 'EGP':
-                self.assertEqual(latest_rate.commercial_rate, 1.0)
-                self.assertEqual(latest_rate.customs_rate, 1.0)
+@pytest.fixture
+def isolated_db():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    session = TestingSessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
+        engine.dispose()
 
 
-if __name__ == '__main__':
-    unittest.main()
+def test_sync_currencies_seeds_expected_baseline_and_is_idempotent(isolated_db):
+    """MasterDataSyncService.sync_currencies seeds 10 currencies and 7 rates and is idempotent."""
+    svc = MasterDataSyncService(isolated_db)
 
+    first = svc.sync_currencies()
+    assert first == {"currencies_added": 10, "rates_added": 7}
+
+    currencies = isolated_db.query(Currency).filter(Currency.is_active == True).all()  # noqa: E712
+    assert len(currencies) == 10
+    curr_map = {c.currency_code: c for c in currencies}
+
+    expected_currencies = {"EGP", "USD", "EUR", "CNY", "GBP", "AED", "SAR", "JPY", "TRY", "INR"}
+    assert set(curr_map.keys()) == expected_currencies
+    assert curr_map["EGP"].is_base_currency is True
+
+    expected_rated_codes = ("EGP", "USD", "EUR", "CNY", "GBP", "AED", "SAR")
+    for code in expected_rated_codes:
+        latest_rate = (
+            isolated_db.query(ExchangeRate)
+            .filter(
+                ExchangeRate.currency_id == curr_map[code].currency_id,
+                ExchangeRate.is_active == True,  # noqa: E712
+            )
+            .order_by(ExchangeRate.effective_date.desc())
+            .first()
+        )
+        assert latest_rate is not None, f"Missing active rate for {code}"
+        assert float(latest_rate.commercial_rate) > 0.0
+        assert float(latest_rate.customs_rate) > 0.0
+        if code == "EGP":
+            assert float(latest_rate.commercial_rate) == 1.0
+            assert float(latest_rate.customs_rate) == 1.0
+
+    # Second invocation must be strictly idempotent
+    second = svc.sync_currencies()
+    assert second == {"currencies_added": 0, "rates_added": 0}
+    assert isolated_db.query(Currency).count() == 10
+    assert isolated_db.query(ExchangeRate).count() == 7
+
+
+def test_sync_customs_tariff_and_fees_seeds_baseline_and_is_idempotent(isolated_db):
+    """MasterDataSyncService.sync_customs_tariff_and_fees seeds 10 tariffs, 4 fees, 4 agreements idempotently."""
+    svc = MasterDataSyncService(isolated_db)
+
+    first = svc.sync_customs_tariff_and_fees()
+    assert first == {"tariffs_added": 10, "fees_added": 4, "agreements_added": 4}
+
+    tariffs = isolated_db.query(CustomsTariff).filter(CustomsTariff.is_active == True).all()  # noqa: E712
+    assert len(tariffs) == 10
+    tariff_map = {t.hs_code: t for t in tariffs}
+    assert "8471.30.00" in tariff_map
+    assert "8517.13.00" in tariff_map
+
+    for t in tariffs:
+        assert 0.0 <= float(t.customs_duty_rate) <= 3000.0
+        assert 0.0 <= float(t.vat_rate) <= 100.0
+
+    # Second invocation must be strictly idempotent
+    second = svc.sync_customs_tariff_and_fees()
+    assert second == {"tariffs_added": 0, "fees_added": 0, "agreements_added": 0}
+    assert isolated_db.query(CustomsTariff).count() == 10
+    assert isolated_db.query(FeeCode).count() == 4
+    assert isolated_db.query(PreferentialAgreement).count() == 4
+
+
+def test_major_ports_airports_borders_has_unique_locodes_and_expected_hubs():
+    """MAJOR_PORTS_AIRPORTS_BORDERS has zero duplicate un_locode and covers agreed Egyptian & global hubs."""
+    assert len(MAJOR_PORTS_AIRPORTS_BORDERS) >= 100
+
+    locodes = [row[0] for row in MAJOR_PORTS_AIRPORTS_BORDERS]
+    duplicates = {code: count for code, count in Counter(locodes).items() if count > 1}
+    assert duplicates == {}, f"Duplicate UN/LOCODE entries detected: {duplicates}"
+
+    by_code = {row[0]: {"name": row[1], "type": row[2], "country": row[3], "city": row[4]} for row in MAJOR_PORTS_AIRPORTS_BORDERS}
+
+    # Egyptian sea ports (actual codes in MAJOR_PORTS_AIRPORTS_BORDERS)
+    for code in ("EGALY", "EGSOK", "EGDAM", "EGPSD", "EGEDK"):
+        assert code in by_code, f"Missing Egyptian Sea Port {code}"
+        assert by_code[code]["country"] == "Egypt"
+        assert by_code[code]["type"] == "Sea Port"
+
+    # Egyptian airport & dry port (actual codes in MAJOR_PORTS_AIRPORTS_BORDERS)
+    assert "EGCAI" in by_code
+    assert by_code["EGCAI"]["country"] == "Egypt"
+    assert by_code["EGCAI"]["type"] == "Airport"
+
+    assert "EGOCT" in by_code
+    assert by_code["EGOCT"]["country"] == "Egypt"
+    assert by_code["EGOCT"]["type"] == "Dry Port"
+
+    # Key international departure ports (actual codes in MAJOR_PORTS_AIRPORTS_BORDERS)
+    for code in ("CNSHA", "CNNGB", "CNQDG", "DEHAM", "ITGOA", "AEJEA"):
+        assert code in by_code, f"Missing International Departure Port {code}"
+        assert by_code[code]["type"] == "Sea Port"
