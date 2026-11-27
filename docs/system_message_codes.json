@@ -2068,6 +2068,12 @@
       "note"
     ]
   },
+  "FACTORY_NOT_SPECIFIED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "FA_ADVANCE_PAYMENT_REQUESTED": {
     "params": [
       "currency_code",
@@ -4129,6 +4135,12 @@
       "title"
     ]
   },
+  "ORIGIN_COUNTRY_ONLY_ENTRY": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "ORIGIN_MISMATCH": {
     "params": [
       "country_of_origin",
@@ -4410,6 +4422,36 @@
     "params": [
       "threshold"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_EXPIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_EXPIRING_SOON": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_EXPIRY_MISSING": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_IN_GRACE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_SOURCE_CONFLICT": {
+    "params": [],
     "parts": [
       "note"
     ]

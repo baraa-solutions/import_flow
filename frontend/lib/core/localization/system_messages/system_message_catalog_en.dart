@@ -2055,4 +2055,25 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'XCHK_LINE_WEIGHT_SUM_MISMATCH': {
     'note': 'Line items weight sum ({items_sum} kg) differs from document header weight ({header_weight} kg) by {diff_kg} kg',
   },
+  'FACTORY_NOT_SPECIFIED': {
+    'note': 'Manufacturer name is not specified for the country of origin; manual review is required against the Decree 43 factory list.',
+  },
+  'ORIGIN_COUNTRY_ONLY_ENTRY': {
+    'note': 'Decree 43 approved entry specifies country of origin without a factory name; verify the manufacturer manually.',
+  },
+  'REGISTRATION_EXPIRED': {
+    'note': 'Regulatory registration has expired and is outside any applicable grace period.',
+  },
+  'REGISTRATION_EXPIRING_SOON': {
+    'note': 'Regulatory registration is approaching its expiry date; initiate renewal before expiration.',
+  },
+  'REGISTRATION_EXPIRY_MISSING': {
+    'note': 'Regulatory registration is marked active without a recorded expiry date.',
+  },
+  'REGISTRATION_IN_GRACE': {
+    'note': 'Regulatory registration has expired and is currently within the statutory post-expiry grace period.',
+  },
+  'REGISTRATION_SOURCE_CONFLICT': {
+    'note': 'Conflict detected between company registration columns and GOEIC registration table records.',
+  },
 };
