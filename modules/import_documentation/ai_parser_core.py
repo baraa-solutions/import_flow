@@ -3,7 +3,6 @@ Core AI and OCR Utilities, Normalization, and LLM Bridges
 Specialized for Egyptian Import Operations & Smart Document Extraction.
 """
 
-import os
 import re
 import io
 import json
@@ -11,7 +10,7 @@ import logging
 import urllib.request
 import urllib.error
 import difflib
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 

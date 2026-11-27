@@ -10,7 +10,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from modules.common.enum_codes import Measure, Placeholder, finalize_structured_values
 from modules.common.system_messages import coded_text
 from modules.import_documentation.ai_parser_core import (
-    _normalize_text,
     _fuzzy_match_strings,
     _numeric_tolerance_match,
     _parse_flexible_number,

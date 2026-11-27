@@ -37,7 +37,6 @@ from modules.import_documentation.schemas import (
     NewDraftVersionRequest,
     POExtractAndCompareRequest,
     POFinalAdjustmentRequest,
-    POReconciliationItem,
     POReconciliationSessionCreate,
     BankingDocumentCreate,
     BankingDocumentUpdate,

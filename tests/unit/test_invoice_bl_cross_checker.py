@@ -1,6 +1,4 @@
-import pytest
 from modules.smart_document_upload.cross_checker import cross_check_invoice_vs_bl
-from modules.smart_document_upload.service import cross_check_invoice_and_bl_service
 
 
 class TestInvoiceBLCrossChecker:

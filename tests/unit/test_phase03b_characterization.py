@@ -7,7 +7,7 @@ the SDU upload guards, the parse response shape and the cross-checker output. Wr
 pre-fix code; a test that changes on purpose says why.
 """
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi import HTTPException

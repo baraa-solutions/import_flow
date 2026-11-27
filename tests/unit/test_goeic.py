@@ -24,26 +24,20 @@ from modules.users.model import User
 from modules.auth.permissions import require_permission
 from modules.auth.router import get_current_user
 
-from modules.goeic.model import CompanyGoeicRegistration, CompanyRegistrationStep
+from modules.goeic.model import CompanyGoeicRegistration
 from modules.goeic.schemas import (
     CompanyGoeicRegistrationCreate,
-    CompanyGoeicRegistrationUpdate,
     CompanyRegistrationStepUpdate,
     GoeicRegistrationStatus,
     GoeicRegistrationType,
-    UploadDecreePdfRequest,
 )
 from modules.goeic.service import (
     compute_registration_status,
     create_registration_service,
     generate_default_steps,
-    get_company_registrations_service,
-    get_registration_by_type_service,
     get_registration_steps_service,
     on_decree_pdf_uploaded,
-    update_registration_service,
     update_registration_step_service,
-    upload_decree_pdf_service,
 )
 from modules.goeic.router import goeic_router
 
