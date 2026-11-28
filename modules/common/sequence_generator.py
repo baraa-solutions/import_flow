@@ -46,6 +46,24 @@ def generate_reference_code(
     return f"{prefix}-{next_num:0{zero_pad}d}"
 
 
+def _acquire_sqlite_write_lock(db: Session) -> None:
+    """
+    Acquire SQLite's RESERVED write lock via ``BEGIN IMMEDIATE`` before reading ``MAX(...)``.
+
+    In SQLite WAL mode, pysqlite leaves ``in_transaction`` as ``False`` across ``SELECT`` queries, so two
+    concurrent writers would otherwise read the same ``MAX(...)`` under ``BEGIN DEFERRED`` and collide on
+    ``INSERT``. Starting ``BEGIN IMMEDIATE`` serializes concurrent code generators up front and honors
+    ``PRAGMA busy_timeout`` cleanly.
+    """
+    connection = db.connection()
+    if connection.dialect.name != "sqlite":
+        return
+    raw_outer = getattr(connection, "connection", None)
+    dbapi_conn = getattr(raw_outer, "dbapi_connection", None) or raw_outer
+    if dbapi_conn is not None and not getattr(dbapi_conn, "in_transaction", True):
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+
 def next_yearly_code(
     db: Session,
     column: Any,
@@ -56,12 +74,13 @@ def next_yearly_code(
     """
     Next ``<prefix>-<year>-<NNN>`` code for a String column (e.g. ``PurchaseOrder.po_number`` -> "PO-2026-004").
 
-    The sequence restarts every year and continues from the highest numeric suffix already used that
-    year, so user-typed codes in the same pattern are skipped and deletions never reuse a number.
-    Suffixes that are not plain digits ("PO-2026-REF01", "PO-2026-001-COPY") are ignored. The unique
-    constraint on the column stays the final guard: callers retry on IntegrityError.
+    Acquires a SQLite ``BEGIN IMMEDIATE`` write lock when no DB transaction is active yet so concurrent
+    writers serialize before computing ``MAX(...) + 1``. The sequence restarts every year and ignores
+    non-digit suffixes ("PO-2026-REF01", "PO-2026-001-COPY"). Callers on non-SQLite backends or inside
+    pre-opened deferred transactions keep ``IntegrityError`` retry as a secondary guard.
     """
     year = year or datetime.now().year
+    _acquire_sqlite_write_lock(db)
     head = f"{prefix}-{year}-"
     suffix = func.substr(column, len(head) + 1)
     highest = (

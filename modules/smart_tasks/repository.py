@@ -4,6 +4,8 @@ Database Operations for Smart Tasks Repository
 
 from typing import Any, Dict, List, Optional
 from datetime import datetime, timezone
+import random
+import time
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_, func
 from sqlalchemy.exc import IntegrityError
@@ -67,6 +69,8 @@ def create_task(
                 db.rollback()
                 if attempt == 2:
                     raise
+                # Secondary guard for non-SQLite / pre-opened deferred transactions; SQLite serializes in next_yearly_code.
+                time.sleep(random.uniform(0.002, 0.012))
         else:
             try:
                 with savepoint(db):
@@ -76,6 +80,7 @@ def create_task(
             except IntegrityError:
                 if attempt == 2:
                     raise
+                time.sleep(random.uniform(0.002, 0.012))
 
 
 def get_task_by_id(db: Session, task_id: int) -> Optional[SmartTask]:
