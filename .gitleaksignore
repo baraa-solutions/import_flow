@@ -1,0 +1,38 @@
+# Verified historical false positives / synthetic test fixtures (zero real secrets).
+# Refactored/removed in HEAD; tracked here so gitleaks detect with useDefault=true
+# can scan real commits without rewriting git history.
+b9822e37bf33fd0c2f5db7907a1acb5b919f6f74:utils/logging_security.py:jwt:65
+a5fc74a5b2547300e0faec42d8f0a08abf1835ad:tests/unit/test_pre_deploy_gate.py:generic-api-key:146
+54f570057d9892cf0662faf121f26faec79d87a7:handoff/WP-A4/messages.json:generic-api-key:3
+54f570057d9892cf0662faf121f26faec79d87a7:review_release/WP-A4.md:generic-api-key:81
+d8196916f17f36a9329750e8f111220c267d817d:tests/unit/test_rotate_secret_key.py:generic-api-key:181
+d8196916f17f36a9329750e8f111220c267d817d:tests/unit/test_rotate_secret_key.py:generic-api-key:182
+d8196916f17f36a9329750e8f111220c267d817d:tests/unit/test_rotate_secret_key.py:generic-api-key:220
+d8196916f17f36a9329750e8f111220c267d817d:tests/unit/test_rotate_secret_key.py:generic-api-key:351
+d8196916f17f36a9329750e8f111220c267d817d:tests/unit/test_rotate_secret_key.py:generic-api-key:385
+d8196916f17f36a9329750e8f111220c267d817d:tests/unit/test_rotate_secret_key.py:generic-api-key:398
+d8196916f17f36a9329750e8f111220c267d817d:tests/unit/test_rotate_secret_key.py:generic-api-key:523
+8640d125575b9a1a4f30f319a3a902207d8ca3aa:tests/unit/test_rotate_secret_key.py:generic-api-key:181
+8640d125575b9a1a4f30f319a3a902207d8ca3aa:tests/unit/test_rotate_secret_key.py:generic-api-key:182
+8640d125575b9a1a4f30f319a3a902207d8ca3aa:tests/unit/test_rotate_secret_key.py:generic-api-key:220
+8640d125575b9a1a4f30f319a3a902207d8ca3aa:tests/unit/test_rotate_secret_key.py:generic-api-key:351
+8640d125575b9a1a4f30f319a3a902207d8ca3aa:tests/unit/test_rotate_secret_key.py:generic-api-key:385
+8640d125575b9a1a4f30f319a3a902207d8ca3aa:tests/unit/test_rotate_secret_key.py:generic-api-key:398
+8640d125575b9a1a4f30f319a3a902207d8ca3aa:tests/unit/test_rotate_secret_key.py:generic-api-key:523
+8148f842ad6c6539497d376bca7b146e2dc88088:tests/unit/test_secrets_scan.py:private-key:130
+8148f842ad6c6539497d376bca7b146e2dc88088:tests/unit/test_secrets_scan.py:generic-api-key:106
+8148f842ad6c6539497d376bca7b146e2dc88088:tests/unit/test_secrets_scan.py:aws-access-token:129
+8148f842ad6c6539497d376bca7b146e2dc88088:tests/unit/test_secrets_scan.py:aws-access-token:139
+2aa60938879614d75dc141da9196d43a8ffada3d:tests/unit/test_secrets_and_crypto.py:generic-api-key:62
+2aa60938879614d75dc141da9196d43a8ffada3d:tests/unit/test_secrets_scan.py:private-key:131
+2aa60938879614d75dc141da9196d43a8ffada3d:tests/unit/test_secrets_scan.py:generic-api-key:107
+2aa60938879614d75dc141da9196d43a8ffada3d:tests/unit/test_secrets_scan.py:aws-access-token:130
+2aa60938879614d75dc141da9196d43a8ffada3d:tests/unit/test_secrets_scan.py:aws-access-token:140
+0f7d1d8112d59d34bb3b1c7826e29e9488948c35:tests/unit/test_secrets_and_crypto.py:generic-api-key:62
+57ba792496f526d9782e4d80791f36cb1742a444:frontend/lib/features/import_files/widgets/file_details/file_details_documents_tab.dart:generic-api-key:174
+57ba792496f526d9782e4d80791f36cb1742a444:frontend/lib/features/import_files/widgets/file_details/file_details_stages_timeline_tab.dart:generic-api-key:255
+40ba0d0e30c1093d2027ab19d3627c4701cbebfc:tests/unit/test_master_data_extractor_and_fields.py:generic-api-key:44
+68c80e41b7d4e9de5a028f34738cd13a01cbfdb7:tests/unit/test_default_admin_forced_change.py:generic-api-key:699
+50679a18895b47bea6b30bf82350ac1e48f4a526:tests/unit/app_update_testkit.py:generic-api-key:181
+9f0471e0cc363026bcae5ae61913888a31c36f3d:docs/plans/cto_first_release_checklist.md:private-key:96
+9f0471e0cc363026bcae5ae61913888a31c36f3d:tests/unit/test_release_manifest_tools.py:generic-api-key:336
