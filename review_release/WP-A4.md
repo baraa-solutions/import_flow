@@ -78,7 +78,7 @@ A static analysis of the codebase reveals 10 message codes that are actively rai
 ```json
 {
   "DECREE_43_COMPLIANT": {
-    "key": "DECREE_43_COMPLIANT",
+    "message_code": "DECREE_43_COMPLIANT",
     "ar": "البند الجمركي {hs_code} مستوفٍ بالكامل لمتطلبات القيد بالقرار 43 لسنة 2016.",
     "en": "Tariff item {hs_code} is fully compliant with Decree 43/2016 registration requirements.",
     "severity": "SUCCESS",

@@ -94,8 +94,7 @@ Tick each box in order.
   - Only people with write access can run workflows; optional: a tag ruleset so only you can create `v*` tags.
 
 - [ ] **9. Secret `UPDATE_SIGNING_KEY_ED25519`** as an **environment secret** of `production-updates` (not a repo secret, so only
-  jobs in that environment, i.e. "Publish update" and the re-sign job, can read it). Value = the whole content of the `.pem` file, including the `-----BEGIN PRIVATE KEY-----` and
-  `-----END PRIVATE KEY-----` lines. From Git Bash, reading straight from the USB so the key never hits the clipboard:
+  jobs in that environment, i.e. "Publish update" and the re-sign job, can read it). Value = the whole content of the `.pem` file, including the opening and closing PEM `BEGIN PRIVATE KEY` / `END PRIVATE KEY` lines. From Git Bash, reading straight from the USB so the key never hits the clipboard:
   ```bash
   gh secret set UPDATE_SIGNING_KEY_ED25519 --repo ahmedsalahsorour88/Sorour_Logistics --env production-updates < /e/importflow-signing/importflow_update_k2026a.pem
   gh secret list --repo ahmedsalahsorour88/Sorour_Logistics --env production-updates
