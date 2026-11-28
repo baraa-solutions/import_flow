@@ -2,9 +2,12 @@
 Repository for Inbound Email Logs & Smart Task Generation (INT-EMAIL-010)
 """
 
+import random
 import re
-from typing import List, Optional, Tuple
+import time
+from typing import Callable, List, Optional, Tuple
 from datetime import datetime, timezone, date
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
@@ -12,7 +15,80 @@ from .model import InboundEmailLog, EmailSettings
 from .crypto import encrypt_email_password, is_encrypted_with_current_key
 from modules.import_files.model import ImportFile
 from modules.smart_tasks.model import SmartTask
+from modules.common.sequence_generator import next_global_code
 from modules.common.system_messages import SysMsg, msg, render_en
+
+
+def generate_arrival_task_code(db: Session) -> str:
+    """Generate the next atomic ``TSK-ARV-NNNNN`` task code without count()+1 collisions."""
+    return next_global_code(db, SmartTask.task_code, "TSK-ARV", pad=5)
+
+
+def _insert_arrival_task_with_code(
+    db: Session,
+    build_task: Callable[[str], SmartTask],
+    max_attempts: int = 3,
+) -> SmartTask:
+    """Persist a ``TSK-ARV-NNNNN`` task atomically with bounded IntegrityError retry."""
+    for attempt in range(max_attempts):
+        task_code = generate_arrival_task_code(db)
+        task = build_task(task_code)
+        db.add(task)
+        try:
+            db.commit()
+            db.refresh(task)
+            return task
+        except IntegrityError:
+            db.rollback()
+            if attempt == max_attempts - 1:
+                raise
+            time.sleep(random.uniform(0.002, 0.012))
+    raise RuntimeError("Failed to persist SmartTask after retries")
+
+
+def _create_approved_arrival_task(
+    db: Session,
+    *,
+    file_id: Optional[int],
+    file_code: Optional[str],
+    title: Optional[str],
+    description: Optional[str],
+    assigned_user: str,
+    priority: str,
+    due_date: Optional[str],
+    reminder_type: str,
+    user_name: str,
+) -> SmartTask:
+    """Create and commit a routed SmartTask from an approved inbound email action."""
+    approved_msg = msg("EMAIL_TASK_APPROVED", import_file_code=file_code or "", user_name=user_name)
+    # The code describes the task only when the server wrote the title (no user text).
+    coded = not title and not description
+    resolved_title = title or render_en(approved_msg.code, approved_msg.params, "title")
+    resolved_desc = description or render_en(approved_msg.code, approved_msg.params, "body")
+    resolved_notes = render_en(approved_msg.code, approved_msg.params, "note")
+    resolved_due = due_date or date.today().isoformat()
+    return _insert_arrival_task_with_code(
+        db,
+        lambda task_code: SmartTask(
+            task_code=task_code,
+            title=resolved_title,
+            description=resolved_desc,
+            msg_code=approved_msg.code if coded else None,
+            msg_params=approved_msg.params if coded else None,
+            task_type="System Generated",
+            import_file_id=file_id,
+            import_file_code=file_code,
+            phase_name="Shipping & Transit",
+            assigned_user=assigned_user,
+            priority=priority,
+            reminder_type=reminder_type,
+            due_date=resolved_due,
+            reminder_date=resolved_due,
+            status="Pending",
+            notes=resolved_notes,
+            created_by=user_name,
+        ),
+    )
 
 
 def create_email_log(db: Session, data: dict, user: str = "SmartEmailListener") -> InboundEmailLog:
@@ -272,14 +348,17 @@ def create_delivery_order_payment_task(
     eta_date: Optional[date] = None,
     match_reason: Optional[str] = None,
 ) -> SmartTask:
+    # Capture scalars up front so an IntegrityError rollback inside retry never hits expired attributes.
+    import_file_id = import_file.import_file_id
+    import_file_code = import_file.import_file_code
     # Verbatim reference (B/L, ACID, PO, ... value) for the stored task text; match_reason is an HTTP message.
-    ref_display = bl_number or _reference_value(match_reason) or import_file.import_file_code
-    
+    ref_display = bl_number or _reference_value(match_reason) or import_file_code
+
     # Check if a pending payment task already exists for this import file to avoid redundant duplication
     existing_task = (
         db.query(SmartTask)
         .filter(
-            SmartTask.import_file_id == import_file.import_file_id,
+            SmartTask.import_file_id == import_file_id,
             SmartTask.reminder_type == "Arrival Notice Payment",
             SmartTask.status.in_(["Pending", "In Progress"]),
             SmartTask.is_active == True,
@@ -289,42 +368,40 @@ def create_delivery_order_payment_task(
     if existing_task:
         return existing_task
 
-    task_count = db.query(SmartTask).count() + 1
-    task_code = f"TSK-ARV-{task_count:05d}"
     due_str = eta_date.isoformat() if eta_date else (date.today()).isoformat()
 
     task_msg = msg(
         "EMAIL_TASK_DELIVERY_ORDER_PAYMENT",
-        import_file_code=import_file.import_file_code,
+        import_file_code=import_file_code,
         reference=ref_display,
         eta_date=due_str,
     )
     title = render_en(task_msg.code, task_msg.params, "title")
     desc = render_en(task_msg.code, task_msg.params, "body")
+    notes_str = render_en(task_msg.code, task_msg.params, "note")
 
-    task = SmartTask(
-        task_code=task_code,
-        title=title,
-        description=desc,
-        task_type="System Generated",
-        import_file_id=import_file.import_file_id,
-        import_file_code=import_file.import_file_code,
-        phase_name="Shipping & Transit",
-        assigned_user="Finance Team",
-        priority="High",
-        reminder_type="Arrival Notice Payment",
-        due_date=due_str,
-        reminder_date=due_str,
-        status="Pending",
-        notes=render_en(task_msg.code, task_msg.params, "note"),
-        msg_code=task_msg.code,
-        msg_params=task_msg.params,
-        created_by="SmartEmailListener",
+    return _insert_arrival_task_with_code(
+        db,
+        lambda task_code: SmartTask(
+            task_code=task_code,
+            title=title,
+            description=desc,
+            task_type="System Generated",
+            import_file_id=import_file_id,
+            import_file_code=import_file_code,
+            phase_name="Shipping & Transit",
+            assigned_user="Finance Team",
+            priority="High",
+            reminder_type="Arrival Notice Payment",
+            due_date=due_str,
+            reminder_date=due_str,
+            status="Pending",
+            notes=notes_str,
+            msg_code=task_msg.code,
+            msg_params=task_msg.params,
+            created_by="SmartEmailListener",
+        ),
     )
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    return task
 
 
 # ---------------------------------------------------------
@@ -470,33 +547,18 @@ def batch_approve_and_route_tasks(
             db.commit()
             db.refresh(task)
         else:
-            task_count = db.query(SmartTask).count() + 1
-            task_code = f"TSK-ARV-{task_count:05d}"
-            approved_msg = msg("EMAIL_TASK_APPROVED", import_file_code=file_code or "", user_name=user_name)
-            # The code describes the task only when the server wrote the title (no user text).
-            coded = not title and not description
-            task = SmartTask(
-                task_code=task_code,
-                title=title or render_en(approved_msg.code, approved_msg.params, "title"),
-                description=description or render_en(approved_msg.code, approved_msg.params, "body"),
-                msg_code=approved_msg.code if coded else None,
-                msg_params=approved_msg.params if coded else None,
-                task_type="System Generated",
-                import_file_id=file_id,
-                import_file_code=file_code,
-                phase_name="Shipping & Transit",
+            task = _create_approved_arrival_task(
+                db,
+                file_id=file_id,
+                file_code=file_code,
+                title=title,
+                description=description,
                 assigned_user=assigned_user,
                 priority=priority,
+                due_date=due_date,
                 reminder_type=reminder_type,
-                due_date=due_date or date.today().isoformat(),
-                reminder_date=due_date or date.today().isoformat(),
-                status="Pending",
-                notes=render_en(approved_msg.code, approved_msg.params, "note"),
-                created_by=user_name,
+                user_name=user_name,
             )
-            db.add(task)
-            db.commit()
-            db.refresh(task)
 
         approved_count += 1
         task_ids.append(task.task_id)

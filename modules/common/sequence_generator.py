@@ -64,6 +64,31 @@ def _acquire_sqlite_write_lock(db: Session) -> None:
         connection.exec_driver_sql("BEGIN IMMEDIATE")
 
 
+def _next_prefixed_code(
+    db: Session,
+    column: Any,
+    head: str,
+    pad: int,
+    acquire_lock: bool = True,
+) -> str:
+    """Compute the next sequentially numbered code matching ``<head><digits>``."""
+    if acquire_lock:
+        _acquire_sqlite_write_lock(db)
+    suffix = func.substr(column, len(head) + 1)
+    highest = (
+        db.query(func.max(cast(suffix, Integer)))
+        .filter(
+            and_(
+                column.like(f"{head}%"),
+                suffix != "",
+                suffix.op("NOT GLOB")("*[^0-9]*"),  # SQLite: digits only
+            )
+        )
+        .scalar()
+    )
+    return f"{head}{(highest or 0) + 1:0{pad}d}"
+
+
 def next_yearly_code(
     db: Session,
     column: Any,
@@ -82,22 +107,7 @@ def next_yearly_code(
     transactions keep ``IntegrityError`` retry as a secondary guard.
     """
     year = year or datetime.now().year
-    if acquire_lock:
-        _acquire_sqlite_write_lock(db)
-    head = f"{prefix}-{year}-"
-    suffix = func.substr(column, len(head) + 1)
-    highest = (
-        db.query(func.max(cast(suffix, Integer)))
-        .filter(
-            and_(
-                column.like(f"{head}%"),
-                suffix != "",
-                suffix.op("NOT GLOB")("*[^0-9]*"),  # SQLite: digits only
-            )
-        )
-        .scalar()
-    )
-    return f"{head}{(highest or 0) + 1:0{pad}d}"
+    return _next_prefixed_code(db, column, f"{prefix}-{year}-", pad, acquire_lock=acquire_lock)
 
 
 def next_global_code(
@@ -105,28 +115,18 @@ def next_global_code(
     column: Any,
     prefix: str,
     pad: int = 6,
+    acquire_lock: bool = True,
 ) -> str:
     """
     Next ``<prefix>-<NNNNNN>`` code for a String column (e.g. ``Supplier.supplier_code`` -> "SUP-000017",
     ``ClearanceExpenseType.expense_code`` -> "EXP-001").
 
-    Continues from the highest numeric suffix already used across all records,
+    Acquires a SQLite ``BEGIN IMMEDIATE`` write lock when ``acquire_lock=True`` and no DB transaction is active yet
+    so concurrent writers serialize before computing ``MAX(...) + 1``. Read-only callers may pass
+    ``acquire_lock=False``. Continues from the highest numeric suffix already used across all records,
     so user-typed codes in the same pattern are skipped and deletions never reuse a number.
     Suffixes that are not plain digits are ignored. The unique constraint on the column stays
     the final guard: callers retry on IntegrityError.
     """
-    head = f"{prefix}-"
-    suffix = func.substr(column, len(head) + 1)
-    highest = (
-        db.query(func.max(cast(suffix, Integer)))
-        .filter(
-            and_(
-                column.like(f"{head}%"),
-                suffix != "",
-                suffix.op("NOT GLOB")("*[^0-9]*"),  # SQLite: digits only
-            )
-        )
-        .scalar()
-    )
-    return f"{head}{(highest or 0) + 1:0{pad}d}"
+    return _next_prefixed_code(db, column, f"{prefix}-", pad, acquire_lock=acquire_lock)
 
