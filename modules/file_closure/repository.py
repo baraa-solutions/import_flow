@@ -10,10 +10,12 @@ from .model import ImportFileClosureRecord
 from .validators import CLOSURE_CLOSED_STATUSES
 
 
-def generate_closure_code(db: Session) -> str:
-    """Next closure certificate code CLR-YYYY-NNNN (highest numeric suffix of the year + 1). Read-only: the precheck
-    preview and the close use the same value."""
-    return next_yearly_code(db, ImportFileClosureRecord.closure_code, "CLR", pad=4)
+def generate_closure_code(db: Session, acquire_lock: bool = True) -> str:
+    """Next closure certificate code CLR-YYYY-NNNN (highest numeric suffix of the year + 1).
+    Pass ``acquire_lock=False`` for read-only previews (precheck) so writers are not blocked."""
+    return next_yearly_code(
+        db, ImportFileClosureRecord.closure_code, "CLR", pad=4, acquire_lock=acquire_lock
+    )
 
 
 def get_closure_by_id(db: Session, closure_id: int, include_inactive: bool = False) -> Optional[ImportFileClosureRecord]:

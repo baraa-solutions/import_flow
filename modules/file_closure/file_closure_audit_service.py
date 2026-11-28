@@ -161,7 +161,7 @@ def get_closure_precheck_service(db: Session, import_file_id: int) -> ClosurePre
         dossier_exported_by=imp.dossier_exported_by,
         empty_containers_returned_at=imp.empty_containers_returned_at,
         certificate_code_preview=(
-            existing.closure_code if existing is not None else repo.generate_closure_code(db)
+            existing.closure_code if existing is not None else repo.generate_closure_code(db, acquire_lock=False)
         ),
         requires_pending_override=has_warnings,
         suggested_status=(

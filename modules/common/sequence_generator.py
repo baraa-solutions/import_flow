@@ -70,17 +70,20 @@ def next_yearly_code(
     prefix: str,
     pad: int = 3,
     year: Optional[int] = None,
+    acquire_lock: bool = True,
 ) -> str:
     """
     Next ``<prefix>-<year>-<NNN>`` code for a String column (e.g. ``PurchaseOrder.po_number`` -> "PO-2026-004").
 
-    Acquires a SQLite ``BEGIN IMMEDIATE`` write lock when no DB transaction is active yet so concurrent
-    writers serialize before computing ``MAX(...) + 1``. The sequence restarts every year and ignores
-    non-digit suffixes ("PO-2026-REF01", "PO-2026-001-COPY"). Callers on non-SQLite backends or inside
-    pre-opened deferred transactions keep ``IntegrityError`` retry as a secondary guard.
+    Acquires a SQLite ``BEGIN IMMEDIATE`` write lock when ``acquire_lock=True`` and no DB transaction is active yet
+    so concurrent writers serialize before computing ``MAX(...) + 1``. Read-only previews should pass
+    ``acquire_lock=False`` so they do not block writers. The sequence restarts every year and ignores non-digit
+    suffixes ("PO-2026-REF01", "PO-2026-001-COPY"). Callers on non-SQLite backends or inside pre-opened deferred
+    transactions keep ``IntegrityError`` retry as a secondary guard.
     """
     year = year or datetime.now().year
-    _acquire_sqlite_write_lock(db)
+    if acquire_lock:
+        _acquire_sqlite_write_lock(db)
     head = f"{prefix}-{year}-"
     suffix = func.substr(column, len(head) + 1)
     highest = (

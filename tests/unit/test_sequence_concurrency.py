@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 import re
 import secrets
 import threading
+import time
 
 from fastapi.testclient import TestClient
 import pytest
@@ -23,7 +24,11 @@ import main
 from modules.auth.permissions import invalidate_permission_cache
 from modules.auth.security import create_access_token, hash_password
 from modules.currencies.model import Currency
+from modules.file_closure.file_closure_workflow_service import _insert_closure
+from modules.file_closure.model import ImportFileClosureRecord
+from modules.file_closure.service import get_closure_precheck_service
 from modules.import_companies.model import ImportCompany
+from modules.import_files.model import ImportFile
 from modules.incoterms.model import Incoterm
 from modules.projects.model import Project
 from modules.purchase_orders.model import PurchaseOrder
@@ -318,5 +323,216 @@ def test_purchase_orders_concurrent_api_posts_produce_unique_codes(wal_env):
     check = factory()
     try:
         assert check.query(PurchaseOrder).count() == n_threads
+    finally:
+        check.close()
+
+
+def _seed_import_files(factory, count: int, prefix: str) -> list[int]:
+    seed = factory()
+    try:
+        company = ImportCompany(
+            importer_name=f"{prefix} Co",
+            country="Egypt",
+            address="Cairo",
+            importer_id=f"IMP-{prefix}",
+            importer_id_expiry=date.today() + timedelta(days=180),
+            vat_id=f"VAT-{prefix}",
+            vat_id_expiry=date.today() + timedelta(days=180),
+            registration_number=f"REG-{prefix}",
+            registration_expiry=date.today() + timedelta(days=180),
+            is_active=True,
+        )
+        seed.add(company)
+        seed.flush()
+
+        files = [
+            ImportFile(
+                import_file_code=f"IMP-{prefix}-{i:03d}",
+                company_id=company.company_id,
+                company_name=company.importer_name,
+                supplier_name="Supplier Test",
+                po_number=f"PO-{prefix}-{i:03d}",
+                status="In Progress",
+                progress_percent=95.0,
+                is_active=True,
+            )
+            for i in range(count)
+        ]
+        seed.add_all(files)
+        seed.commit()
+        return [f.import_file_id for f in files]
+    finally:
+        seed.close()
+
+
+def test_closure_precheck_does_not_block_concurrent_writers(wal_env):
+    """Read-only GET /closure-precheck preview must not hold SQLite BEGIN IMMEDIATE."""
+    factory, _ = wal_env
+    file_id = _seed_import_files(factory, 1, "PRECHECK")[0]
+
+    precheck_ready = threading.Event()
+    writer_done = threading.Event()
+    preview_result = {}
+    writer_result = {}
+
+    def _run_preview():
+        preview_db = factory()
+        try:
+            resp = get_closure_precheck_service(preview_db, file_id)
+            dbapi_conn = preview_db.connection().connection.dbapi_connection
+            preview_result["code"] = resp.certificate_code_preview
+            preview_result["in_tx"] = bool(getattr(dbapi_conn, "in_transaction", False))
+            precheck_ready.set()
+            # Keep the read-only session open while a concurrent writer runs.
+            preview_result["writer_completed_while_open"] = writer_done.wait(timeout=1.0)
+        finally:
+            preview_db.close()
+
+    def _run_writer():
+        assert precheck_ready.wait(timeout=10), "Timed out waiting for precheck preview"
+        writer_db = factory()
+        try:
+            t0 = time.perf_counter()
+            task = smart_task_service.create_task_service(
+                writer_db,
+                SmartTaskCreate(title="Concurrent write during closure precheck"),
+                user_name="ConcurrencyTester",
+            )
+            writer_result["elapsed"] = time.perf_counter() - t0
+            writer_result["task_code"] = task.task_code
+        except Exception as exc:
+            writer_result["error"] = repr(exc)
+        finally:
+            writer_done.set()
+            writer_db.close()
+
+    t1 = threading.Thread(target=_run_preview)
+    t2 = threading.Thread(target=_run_writer)
+    t1.start()
+    t2.start()
+    t1.join(timeout=15)
+    t2.join(timeout=15)
+
+    year = datetime.now().year
+    assert preview_result.get("code") == f"CLR-{year}-0001"
+    assert "error" not in writer_result, f"Writer failed: {writer_result.get('error')}"
+    assert not preview_result.get("in_tx"), "Read-only closure precheck opened a SQLite write transaction"
+    assert preview_result.get("writer_completed_while_open"), (
+        f"Concurrent write waited for open precheck session (blocked {writer_result.get('elapsed', -1):.3f}s)"
+    )
+    assert writer_result["elapsed"] < 0.5, (
+        f"Concurrent writer blocked for {writer_result['elapsed']:.3f}s behind read-only precheck"
+    )
+    assert writer_result["task_code"].startswith(f"TSK-{year}-")
+
+
+def test_insert_closure_still_acquires_lock_and_generates_unique_codes_concurrently(wal_env):
+    """Write path _insert_closure keeps acquire_lock=True and serializes concurrent inserts."""
+    factory, _ = wal_env
+    file_ids = _seed_import_files(factory, 12, "CLOSURE")
+
+    # 1) Verify _insert_closure acquires SQLite write transaction (blocks second writer until commit).
+    holder_ready = threading.Event()
+    writer2_done = threading.Event()
+    lock_state = {}
+
+    def _holder():
+        db1 = factory()
+        try:
+            rec = _insert_closure(
+                db1,
+                {
+                    "import_file_id": file_ids[0],
+                    "closure_checklist": {},
+                    "auditor_name": "Lock Holder",
+                    "archive_location": "Vault A",
+                    "status": "Draft",
+                },
+            )
+            dbapi_conn = db1.connection().connection.dbapi_connection
+            lock_state["holder_code"] = rec.closure_code
+            lock_state["in_tx"] = bool(getattr(dbapi_conn, "in_transaction", False))
+            holder_ready.set()
+            lock_state["finished_while_held"] = writer2_done.wait(timeout=0.35)
+            db1.commit()
+        finally:
+            db1.close()
+
+    def _contender():
+        assert holder_ready.wait(timeout=10)
+        db2 = factory()
+        try:
+            t0 = time.perf_counter()
+            rec2 = _insert_closure(
+                db2,
+                {
+                    "import_file_id": file_ids[1],
+                    "closure_checklist": {},
+                    "auditor_name": "Contender",
+                    "archive_location": "Vault B",
+                    "status": "Draft",
+                },
+            )
+            db2.commit()
+            lock_state["contender_code"] = rec2.closure_code
+            lock_state["contender_elapsed"] = time.perf_counter() - t0
+        finally:
+            writer2_done.set()
+            db2.close()
+
+    th1 = threading.Thread(target=_holder)
+    th2 = threading.Thread(target=_contender)
+    th1.start()
+    th2.start()
+    th1.join(timeout=15)
+    th2.join(timeout=15)
+
+    assert lock_state.get("in_tx") is True
+    assert lock_state.get("finished_while_held") is False
+    assert lock_state["contender_code"] != lock_state["holder_code"]
+
+    # 2) Verify 10 parallel _insert_closure calls produce unique sequential CLR codes.
+    concurrent_ids = file_ids[2:]
+    barrier = threading.Barrier(len(concurrent_ids), timeout=15)
+
+    def _worker(fid: int):
+        db = factory()
+        try:
+            barrier.wait()
+            rec = _insert_closure(
+                db,
+                {
+                    "import_file_id": fid,
+                    "closure_checklist": {},
+                    "auditor_name": f"Auditor-{fid}",
+                    "archive_location": "Vault Concurrent",
+                    "status": "Draft",
+                },
+            )
+            code = rec.closure_code
+            db.commit()
+            return fid, None, code
+        except Exception as exc:
+            db.rollback()
+            return fid, repr(exc), None
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=len(concurrent_ids)) as pool:
+        results = [f.result(timeout=60) for f in [pool.submit(_worker, fid) for fid in concurrent_ids]]
+
+    errors = [(fid, err) for fid, err, _ in results if err is not None]
+    assert not errors, f"Concurrent _insert_closure failures: {errors[:5]}"
+
+    codes = [code for _, _, code in results]
+    year = datetime.now().year
+    pattern = re.compile(rf"^CLR-{year}-\d{{4,}}$")
+    assert all(pattern.match(c) for c in codes), f"Unexpected closure codes: {codes}"
+    assert len(set(codes)) == len(concurrent_ids)
+    assert len({*codes, lock_state["holder_code"], lock_state["contender_code"]}) == 12
+
+    check = factory()
+    try:
+        assert check.query(ImportFileClosureRecord).count() == 12
     finally:
         check.close()
