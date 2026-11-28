@@ -1,1 +1,4 @@
 title = "ImportFlow ERP Gitleaks Configuration"
+
+[extend]
+useDefault = true
