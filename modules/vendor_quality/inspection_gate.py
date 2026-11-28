@@ -6,11 +6,13 @@ Evaluates Egyptian customs pre-shipment inspection requirement based on:
 3. Historical customs clearance and conformity precedents (Declaration 46 & PSI)
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import List, Optional, Set
 from fastapi import HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
+
+from modules.common.registration_validity import evaluate_registration_validity
 
 from modules.customs_clearance.model import CustomsClearanceRecord
 from modules.import_files.import_file_lifecycle_service import (
@@ -172,6 +174,7 @@ def get_customs_precedents(
 def evaluate_inspection_gate(
     db: Session,
     req: InspectionGateEvaluateRequest,
+    reference_date: Optional[date] = None,
 ) -> InspectionGateResult:
     """
     Evaluates mandatory inspection status against Egyptian GOEIC / Decree 43 rules,
@@ -275,11 +278,43 @@ def evaluate_inspection_gate(
     if not hs_codes_list:
         requires_psi_regulatory = False
 
-    # 6. Supplier Compliance Status
-    is_decree_43 = bool(supplier and supplier.registered_decree_43)
-    is_white_list = bool(supplier and supplier.white_list_registered)
+    # 6. Supplier Compliance Status via shared registration validity evaluator
+    d43_val = evaluate_registration_validity(
+        bool(supplier and supplier.registered_decree_43),
+        getattr(supplier, "decree_43_expiry", None) if supplier else None,
+        reference_date=reference_date,
+        registration_type="DECREE_43",
+    )
+    wl_val = evaluate_registration_validity(
+        bool(supplier and supplier.white_list_registered),
+        getattr(supplier, "white_list_expiry", None) if supplier else None,
+        reference_date=reference_date,
+        registration_type="WHITE_LIST_770",
+    )
+    is_decree_43 = d43_val.is_valid
+    is_white_list = wl_val.is_valid
     has_iso = bool(supplier and (supplier.has_iso or supplier.has_iso_9001))
     iso_number = supplier.iso_9001_number if supplier else None
+
+    alerts: List[dict] = []
+    if d43_val.alert_code:
+        alerts.append({
+            "level": d43_val.alert_level,
+            "code": d43_val.alert_code,
+            "registration_type": "DECREE_43",
+            "status": d43_val.status,
+            "message": d43_val.message,
+            "message_ar": d43_val.message_ar,
+        })
+    if wl_val.alert_code:
+        alerts.append({
+            "level": wl_val.alert_level,
+            "code": wl_val.alert_code,
+            "registration_type": "WHITE_LIST_770",
+            "status": wl_val.status,
+            "message": wl_val.message,
+            "message_ar": wl_val.message_ar,
+        })
 
     # 7. Check Historical Customs Precedents
     precedents = get_customs_precedents(
@@ -299,7 +334,7 @@ def evaluate_inspection_gate(
         action = "AUTO_SKIP"
         reason_ar = "الصنف غير خاضع للفحص المسبق أو الرقابة الإلزامية بهيئة الرقابة على الصادرات والواردات (GOEIC)."
         reason_en = "Goods are not subject to mandatory pre-shipment inspection by regulatory bodies."
-    elif is_decree_43 or is_white_list:
+    elif is_decree_43 and is_white_list:
         decision = "EXEMPT_WHITE_LIST"
         decision_badge = "WHITE_LIST"
         action = "ALLOW_MANUFACTURER_CERT"
@@ -341,6 +376,7 @@ def evaluate_inspection_gate(
         precedent_found=precedent_found,
         precedent_details=precedent_details,
         precedents_count=precedents_count,
+        alerts=alerts,
     )
 
 

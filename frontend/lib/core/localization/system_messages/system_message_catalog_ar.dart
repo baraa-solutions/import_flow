@@ -2019,4 +2019,61 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'WHITE_LIST_INACTIVE': {
     'note': 'البند الجمركي {hs_code} خاضع لرقابة GOEIC والشركة غير مدرجة بالقائمة البيضاء: خاضع للفحص المعملي الكامل أو شهادة فحص ILAC معتمدة.',
   },
+  'DATE_AMBIGUOUS': {
+    'note': "تاريخ المستند '{value}' مكتوب بصيغة غير حاسمة قد يلتبس فيها اليوم مع الشهر",
+  },
+  'DATE_IN_FUTURE': {
+    'note': "تاريخ المستند '{value}' يقع في المستقبل مقارنة بالتاريخ المرجعي {ref_date}",
+  },
+  'DATE_UNPARSEABLE': {
+    'note': "تعذر قراءة أو تحليل التاريخ '{value}' للحقل {field}",
+  },
+  'DATE_SEQUENCE_INVOICE_AFTER_BL': {
+    'note': 'تاريخ الفاتورة ({inv_date}) لاحق لتاريخ بوليصة الشحن ({bl_date})',
+  },
+  'DATE_SEQUENCE_PL_AFTER_BL': {
+    'note': 'تاريخ قائمة التعبئة ({pl_date}) لاحق لتاريخ بوليصة الشحن ({bl_date})',
+  },
+  'DOC_IBL_GROSS_WEIGHT_DIFF': {
+    'note': 'اختلاف في الوزن القائم بين الفاتورة ({inv_weight} كجم) والبوليصة ({bl_weight} كجم) بفارق {diff_qty} كجم',
+  },
+  'DOC_IBL_LINE_WEIGHT_SUM_MATCH': {
+    'note': 'مجموع الأوزان القائمة للبنود يطابق إجمالي رأس المستند ({header_qty} كجم)',
+  },
+  'DOC_IBL_LINE_WEIGHT_SUM_MISMATCH': {
+    'note': 'مجموع الأوزان القائمة للبنود ({items_qty} كجم) يختلف عن إجمالي رأس المستند ({header_qty} كجم) بفارق {diff_qty} كجم',
+  },
+  'DOC_IBL_HS_LENGTH_MISMATCH': {
+    'note': 'عدم تطابق عدد أرقام كود البند الجمركي بين الفاتورة ({invoice_hs}) والبوليصة ({bl_hs})',
+  },
+  'DOC_IBL_HS_SUBHEADING_DIFF': {
+    'note': 'اختلاف كود البند الجمركي في الرقمين 9 و10 فقط بين الفاتورة ({invoice_hs}) والبوليصة ({bl_hs})',
+  },
+  'WEIGHT_DIFF': {
+    'note': 'تنبيه اختلاف وزن: الفاتورة {inv_weight} كجم مقابل البوليصة {bl_weight} كجم (الفارق {diff_kg} كجم)',
+  },
+  'XCHK_LINE_WEIGHT_SUM_MISMATCH': {
+    'note': 'مجموع أوزان البنود ({items_sum} كجم) يختلف عن إجمالي الوزن في رأس المستند ({header_weight} كجم) بفارق {diff_kg} كجم',
+  },
+  'FACTORY_NOT_SPECIFIED': {
+    'note': 'لم يُحدد اسم المصنع لبلد المنشأ؛ يلزم المراجعة اليدوية مقابل قائمة مصانع القرار 43.',
+  },
+  'ORIGIN_COUNTRY_ONLY_ENTRY': {
+    'note': 'إدخال القرار 43 المعتمد مسجّل ببلد المنشأ فقط دون اسم مصنع؛ يرجى التحقق من المصنع يدوياً.',
+  },
+  'REGISTRATION_EXPIRED': {
+    'note': 'انتهت صلاحية القيد الرقابي وتجاوز مهلة السماح المعتمدة.',
+  },
+  'REGISTRATION_EXPIRING_SOON': {
+    'note': 'قيد التسجيل الرقابي قارب على الانتهاء؛ يرجى البدء في إجراءات التجديد قبل انتهاء الصلاحية.',
+  },
+  'REGISTRATION_EXPIRY_MISSING': {
+    'note': 'تم تفعيل القيد الرقابي دون تسجيل تاريخ انتهاء الصلاحية.',
+  },
+  'REGISTRATION_IN_GRACE': {
+    'note': 'انتهت صلاحية القيد الرقابي ويعمل حالياً داخل مهلة السماح القانونية بعد الانتهاء.',
+  },
+  'REGISTRATION_SOURCE_CONFLICT': {
+    'note': 'تم رصد تعارض بين بيانات التسجيل في بطاقة الشركة وسجل الهيئة العامة للرقابة على الصادرات والواردات (GOEIC).',
+  },
 };

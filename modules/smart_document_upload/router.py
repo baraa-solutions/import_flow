@@ -478,7 +478,6 @@ def cross_check_invoice_vs_bl_endpoint(
     return service.cross_check_invoice_and_bl_service(
         invoice_data=payload.invoice_data or {},
         bl_data=payload.bl_data or {},
-        weight_tolerance_pct=payload.weight_tolerance_pct,
         system_data=payload.system_data or {},
         packing_list_data=payload.packing_list_data or {},
     )

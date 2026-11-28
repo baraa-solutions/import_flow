@@ -6,9 +6,12 @@ for Egyptian Customs (Nafeza) pre-clearance verification.
 
 from __future__ import annotations
 
+from datetime import date
 import difflib
 import re
 from typing import Any, Dict, List, Optional, Tuple
+
+from modules.common.doc_sequence import parse_flexible_date
 
 # English templates of the cross-check issues (SDU-06). The codes are a shared need (XCHK_*, see
 # docs/plans/review-shared-needs.md); until they are registered the English letter is rendered from here.
@@ -19,13 +22,34 @@ XCHK_TEMPLATES_EN: Dict[str, str] = {
     "XCHK_CONSIGNEE_MISMATCH": "Consignee / importer name differs (similarity {similarity_pct}%)",
     "XCHK_WEIGHT_OVER": "Gross weight variance of {diff_kg} kg ({variance_pct}%) exceeds the allowed tolerance ({tolerance_pct}%)",
     "XCHK_WEIGHT_MINOR": "Minor gross weight difference of {diff_kg} kg ({variance_pct}%) within the accepted tolerance",
+    "WEIGHT_DIFF": "Weight difference detected: invoice {inv_weight} kg vs B/L {bl_weight} kg (difference {diff_kg} kg)",
+    "XCHK_LINE_WEIGHT_SUM_MISMATCH": "Line items weight sum ({items_sum} kg) differs from document header weight ({header_weight} kg) by {diff_kg} kg",
     "XCHK_PORTS_MISMATCH": "Port of loading or port of discharge does not fully match",
     "XCHK_INCOTERM_PREPAID_CONFLICT": "Shipping terms conflict: invoice term {incoterm} but the bill of lading is Freight Prepaid",
     "XCHK_INCOTERM_COLLECT_CONFLICT": "Shipping terms conflict: invoice term {incoterm} includes freight but the bill of lading is Freight Collect",
     "XCHK_PACKAGES_MISMATCH": "Package count differs between the invoice ({invoice_packages}) and the bill of lading ({bl_packages})",
     "XCHK_EXW_FREIGHT_BLANK": "Incoterm is {incoterm} (buyer pays freight) but B/L freight section is blank and no freight invoice is registered",
     "ACID_TAX_ID_MISMATCH": "First 9 digits of ACID do not match the Egyptian importer's tax registration ID",
+    "DATE_AMBIGUOUS": "Document date '{value}' uses an ambiguous format where day and month can be confused",
+    "DATE_IN_FUTURE": "Document date '{value}' is in the future relative to reference date {ref_date}",
+    "DATE_UNPARSEABLE": "Unable to parse date '{value}' for {field}",
+    "DATE_SEQUENCE_INVOICE_AFTER_BL": "Invoice date ({inv_date}) is after bill of lading date ({bl_date})",
+    "DATE_SEQUENCE_PL_AFTER_BL": "Packing list date ({pl_date}) is after bill of lading date ({bl_date})",
 }
+
+
+def _is_ambiguous_date_str(val: Any) -> bool:
+    """Flag date formats like DD-MM-YYYY or MM-DD-YYYY where day <= 12 and month <= 12 (ambiguous)."""
+    if not isinstance(val, str):
+        return False
+    s = val.strip()
+    m = re.match(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$", s)
+    if m:
+        p1 = int(m.group(1))
+        p2 = int(m.group(2))
+        if 1 <= p1 <= 12 and 1 <= p2 <= 12 and p1 != p2:
+            return True
+    return False
 
 
 def render_issue_en(code: str, params: Dict[str, Any]) -> str:
@@ -39,9 +63,9 @@ def render_issue_en(code: str, params: Dict[str, Any]) -> str:
 def cross_check_invoice_vs_bl(
     invoice_data: Dict[str, Any],
     bl_data: Dict[str, Any],
-    weight_tolerance_pct: float = 3.0,
     system_data: Optional[Dict[str, Any]] = None,
     packing_list_data: Optional[Dict[str, Any]] = None,
+    reference_date: Optional[date] = None,
 ) -> Dict[str, Any]:
     """
     Performs 10-point cross-comparison between System, Commercial Invoice, Packing List, and Draft B/L.
@@ -241,20 +265,24 @@ def cross_check_invoice_vs_bl(
     weight_details = "الوزن القائم مطابق"
     disagreeing_gw: List[str] = []
 
-    if inv_gw and bl_gw:
-        weight_diff_kg = round(bl_gw - inv_gw, 2)
-        weight_var_pct = round((abs(weight_diff_kg) / inv_gw) * 100, 2)
-        if weight_var_pct > weight_tolerance_pct:
-            weight_status = "CRITICAL"
-            disagreeing_gw = ["Invoice", "B/L"]
-            critical_errors.append(f"انحراف في الوزن الإجمالي بمقدار {weight_diff_kg} كجم ({weight_var_pct}%) يتجاوز النسبة المسموحة ({weight_tolerance_pct}%)")
-            issue("XCHK_WEIGHT_OVER", "critical", diff_kg=weight_diff_kg, variance_pct=weight_var_pct, tolerance_pct=weight_tolerance_pct)
-            weight_details = f"❌ تجاوز نسبة التفاوت المسموحة ({weight_tolerance_pct}%): فرق الوزن {weight_diff_kg} كجم قد يسبب محاضر فرق وزن وتعديل الإقرار الجمركي."
-        elif weight_var_pct > 0:
+    if inv_gw is not None and bl_gw is not None:
+        raw_diff_kg = bl_gw - inv_gw
+        abs_diff_kg = abs(raw_diff_kg)
+        raw_var_pct = (abs_diff_kg / inv_gw) * 100.0 if inv_gw > 0 else (100.0 if abs_diff_kg > 1e-9 else 0.0)
+        weight_diff_kg = round(raw_diff_kg, 4)
+        weight_var_pct = round(raw_var_pct, 4)
+        inv_fmt = f"{inv_gw:g}"
+        bl_fmt = f"{bl_gw:g}"
+        diff_fmt = f"{abs_diff_kg:.4f}".rstrip("0").rstrip(".") or "0"
+
+        if abs_diff_kg > 1e-9:
             weight_status = "WARNING"
-            warnings.append(f"فرق وزن طفيف {weight_diff_kg} كجم ({weight_var_pct}%) ضمن حدود التفاوت المقبولة")
-            issue("XCHK_WEIGHT_MINOR", "warning", diff_kg=weight_diff_kg, variance_pct=weight_var_pct)
-            weight_details = f"⚠️ تفاوت طفيف مقداره {weight_diff_kg} كجم ({weight_var_pct}%) يقع ضمن النسبة المسموح بها."
+            disagreeing_gw = ["Invoice", "B/L"]
+            warnings.append(
+                f"فرق وزن بين الفاتورة ({inv_fmt} كجم) والبوليصة ({bl_fmt} كجم) بمقدار {diff_fmt} كجم"
+            )
+            issue("WEIGHT_DIFF", "warning", inv_weight=inv_fmt, bl_weight=bl_fmt, diff_kg=diff_fmt)
+            weight_details = f"⚠️ فرق وزن بمقدار {diff_fmt} كجم (الفاتورة {inv_fmt} كجم مقابل البوليصة {bl_fmt} كجم)."
         else:
             weight_details = "الوزن القائم متطابق تماماً بين الفاتورة وبوليصة الشحن."
     elif not inv_gw and bl_gw:
@@ -280,6 +308,70 @@ def cross_check_invoice_vs_bl(
         "disagreeing_sources": disagreeing_gw or None,
         "details_ar": weight_details,
     })
+
+    # ─── 5b. Line-Item Weight Sum vs Document Header Total (A5, Zero Tolerance) ──
+    def _doc_line_weight_check(doc_label: str, doc_dict: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        items = doc_dict.get("items") or []
+        header_w = _parse_float(doc_dict.get("total_gross_weight_kg"))
+        item_weights = []
+        for it in items:
+            if isinstance(it, dict):
+                w = _parse_float(it.get("gross_weight_kg"))
+                if w is not None:
+                    item_weights.append(w)
+        if not item_weights or header_w is None:
+            return None
+        sum_w = sum(item_weights)
+        diff_w = abs(sum_w - header_w)
+        return {
+            "doc_label": doc_label,
+            "items_sum": sum_w,
+            "header_w": header_w,
+            "diff_w": diff_w,
+            "mismatch": diff_w > 1e-9,
+        }
+
+    inv_lw = _doc_line_weight_check("Invoice", invoice_data)
+    pl_lw = _doc_line_weight_check("Packing List", pl_d) if pl_d else None
+    lw_checks = [c for c in (inv_lw, pl_lw) if c is not None]
+    if lw_checks:
+        mismatched_lw = [c for c in lw_checks if c["mismatch"]]
+        if mismatched_lw:
+            first_m = mismatched_lw[0]
+            sum_fmt = f"{first_m['items_sum']:.4f}".rstrip("0").rstrip(".")
+            hdr_fmt = f"{first_m['header_w']:.4f}".rstrip("0").rstrip(".")
+            diff_fmt = f"{first_m['diff_w']:.4f}".rstrip("0").rstrip(".")
+            warnings.append(
+                f"مجموع أوزان البنود ({sum_fmt} كجم) يختلف عن إجمالي {first_m['doc_label']} ({hdr_fmt} كجم) بمقدار {diff_fmt} كجم"
+            )
+            issue(
+                "XCHK_LINE_WEIGHT_SUM_MISMATCH",
+                "warning",
+                items_sum=sum_fmt,
+                header_weight=hdr_fmt,
+                diff_kg=diff_fmt,
+            )
+            lw_status = "WARNING"
+            lw_sev = "WARNING"
+            lw_details = f"⚠️ مجموع أوزان البنود ({sum_fmt} كجم) يختلف عن الإجمالي المصرّح ({hdr_fmt} كجم) بفارق {diff_fmt} كجم."
+        else:
+            lw_status = "PASS"
+            lw_sev = "NONE"
+            lw_details = "مجموع أوزان البنود يطابق الإجمالي القائم للمستند تماماً."
+        matrix.append({
+            "check_code": "CHK_LINE_WEIGHT_SUM",
+            "title_ar": "تطابق مجموع أوزان البنود مع الإجمالي",
+            "title_en": "Line-Item Weight Sum vs Header Total",
+            "system_value": "N/A",
+            "packing_list_value": f"{pl_lw['items_sum']:.2f} KG" if pl_lw else "غير محدد",
+            "invoice_value": f"{inv_lw['items_sum']:.2f} KG" if inv_lw else "غير محدد",
+            "bl_value": "N/A",
+            "status": lw_status,
+            "match_status": "MATCH" if lw_status == "PASS" else "MISMATCH_MINOR",
+            "severity": lw_sev,
+            "disagreeing_sources": [c["doc_label"] for c in mismatched_lw] or None,
+            "details_ar": lw_details,
+        })
 
     # ─── 6. Port of Loading & Port of Discharge ───────────────────────────────
     sys_pol = sys_d.get("loading_port") or sys_d.get("port_of_loading") or ""
@@ -410,12 +502,106 @@ def cross_check_invoice_vs_bl(
         "details_ar": f"عملة الفاتورة المعتمدة هي {inv_curr}.",
     })
 
-    # ─── 10. Date Plausibility ────────────────────────────────────────────────
+    # ─── 10. Date Plausibility & Sequence (A7) ────────────────────────────────
     sys_date = sys_d.get("po_date") or sys_d.get("created_at") or "-"
     inv_date = invoice_data.get("invoice_date")
     pl_date = pl_d.get("packing_date") or inv_date
-    bl_date = bl_data.get("issue_date") or bl_data.get("etd")
-    date_ok = True
+    bl_date = bl_data.get("issue_date") or bl_data.get("etd") or bl_data.get("bl_date")
+    bl_status = str(bl_data.get("bl_status") or "FINAL").strip().upper()
+    ref_date = reference_date or date.today()
+
+    parsed_inv_date = parse_flexible_date(inv_date) if inv_date else None
+    parsed_pl_date = parse_flexible_date(pl_date) if pl_date else None
+    parsed_bl_date = parse_flexible_date(bl_date) if bl_date else None
+
+    date_warnings: List[str] = []
+    date_issues: List[Dict[str, Any]] = []
+
+    # Check unparseable dates
+    if inv_date and not parsed_inv_date:
+        msg = f"تعذر قراءة تاريخ الفاتورة: {inv_date}"
+        date_warnings.append(msg)
+        issue("DATE_UNPARSEABLE", "warning", field="invoice_date", value=str(inv_date))
+        date_issues.append({"code": "DATE_UNPARSEABLE", "severity": "warning"})
+
+    if bl_date and not parsed_bl_date:
+        msg = f"تعذر قراءة تاريخ بوليصة الشحن: {bl_date}"
+        date_warnings.append(msg)
+        issue("DATE_UNPARSEABLE", "warning", field="bl_date", value=str(bl_date))
+        date_issues.append({"code": "DATE_UNPARSEABLE", "severity": "warning"})
+
+    if pl_date and pl_date != inv_date and not parsed_pl_date:
+        msg = f"تعذر قراءة تاريخ بيان العبوة: {pl_date}"
+        date_warnings.append(msg)
+        issue("DATE_UNPARSEABLE", "warning", field="packing_date", value=str(pl_date))
+        date_issues.append({"code": "DATE_UNPARSEABLE", "severity": "warning"})
+
+    # Check ambiguous formats (DD-MM-YYYY vs MM-DD-YYYY where day <= 12)
+    for d_val, d_name, d_field in [
+        (inv_date, "الفاتورة", "invoice_date"),
+        (bl_date, "بوليصة الشحن", "bl_date"),
+        (pl_date if pl_date != inv_date else None, "بيان العبوة", "packing_date"),
+    ]:
+        if d_val and _is_ambiguous_date_str(d_val):
+            msg = f"تاريخ {d_name} ({d_val}) يحمل صيغة غامضة تقبل قراءتين لليوم والشهر (يجب استخدام YYYY-MM-DD)"
+            date_warnings.append(msg)
+            issue("DATE_AMBIGUOUS", "warning", field=d_field, value=str(d_val))
+            date_issues.append({"code": "DATE_AMBIGUOUS", "severity": "warning"})
+
+    # Check future dates relative to reference_date
+    for p_date, d_val, d_name, d_field in [
+        (parsed_inv_date, inv_date, "الفاتورة", "invoice_date"),
+        (parsed_bl_date, bl_date, "بوليصة الشحن", "bl_date"),
+        (parsed_pl_date if pl_date != inv_date else None, pl_date, "بيان العبوة", "packing_date"),
+    ]:
+        if p_date and p_date > ref_date:
+            if d_field == "bl_date" and bl_status == "DRAFT":
+                # Draft B/L future sailing/issue date is expected / informational
+                issue("DATE_IN_FUTURE", "info", field=d_field, value=str(d_val), ref_date=str(ref_date))
+                date_issues.append({"code": "DATE_IN_FUTURE", "severity": "info"})
+            else:
+                msg = f"تاريخ {d_name} ({d_val}) يقع في المستقبل بالنسبة لتاريخ المراجعة المعتمد ({ref_date})"
+                date_warnings.append(msg)
+                issue("DATE_IN_FUTURE", "warning", field=d_field, value=str(d_val), ref_date=str(ref_date))
+                date_issues.append({"code": "DATE_IN_FUTURE", "severity": "warning"})
+
+    # Check chronological sequence: invoice <= BL, packing <= BL
+    disagreeing_dates: List[str] = []
+    if parsed_inv_date and parsed_bl_date and parsed_inv_date > parsed_bl_date:
+        msg = f"تاريخ الفاتورة ({inv_date}) لاحق لتاريخ بوليصة الشحن ({bl_date}) وهو تسلسل زمني غير منطقي"
+        date_warnings.append(msg)
+        issue("DATE_SEQUENCE_INVOICE_AFTER_BL", "warning", inv_date=str(inv_date), bl_date=str(bl_date))
+        date_issues.append({"code": "DATE_SEQUENCE_INVOICE_AFTER_BL", "severity": "warning"})
+        disagreeing_dates.extend(["Invoice", "B/L"])
+
+    if parsed_pl_date and parsed_bl_date and parsed_pl_date > parsed_bl_date:
+        msg = f"تاريخ بيان العبوة ({pl_date}) لاحق لتاريخ بوليصة الشحن ({bl_date})"
+        date_warnings.append(msg)
+        issue("DATE_SEQUENCE_PL_AFTER_BL", "warning", pl_date=str(pl_date), bl_date=str(bl_date))
+        date_issues.append({"code": "DATE_SEQUENCE_PL_AFTER_BL", "severity": "warning"})
+        disagreeing_dates.extend(["Packing List", "B/L"])
+
+    warnings.extend(date_warnings)
+
+    has_date_warning = any(i["severity"] == "warning" for i in date_issues)
+    has_date_info = any(i["severity"] == "info" for i in date_issues)
+
+    if has_date_warning:
+        chk_dates_status = "WARNING"
+        chk_dates_match = "MISMATCH_MINOR"
+        chk_dates_severity = "WARNING"
+        chk_dates_details = "توجد ملاحظات على تواريخ المستندات أو تسلسلها الزمني."
+    elif has_date_info:
+        chk_dates_status = "PASS"
+        chk_dates_match = "MATCH"
+        chk_dates_severity = "INFO"
+        chk_dates_details = "تاريخ البوليصة مستقبلي لبوليصة مبدئية مسودة (مسار طبيعي لمراجعة المسودة)."
+    else:
+        chk_dates_status = "PASS"
+        chk_dates_match = "MATCH"
+        chk_dates_severity = "NONE"
+        chk_dates_details = "التسلسل الزمني منطقي لإجراءات التصدير والشحن."
+
     matrix.append({
         "check_code": "CHK_DATES",
         "title_ar": "التسلسل الزمني للإصدار والإبحار (Dates Sequence)",
@@ -424,11 +610,11 @@ def cross_check_invoice_vs_bl(
         "packing_list_value": f"تاريخ الباكينج: {pl_date or '-'}",
         "invoice_value": f"تاريخ الفاتورة: {inv_date or '-'}",
         "bl_value": f"تاريخ البوليصة: {bl_date or '-'}",
-        "status": "PASS" if date_ok else "WARNING",
-        "match_status": "MATCH" if date_ok else "MISMATCH_MINOR",
-        "severity": "NONE",
-        "disagreeing_sources": None,
-        "details_ar": "التسلسل الزمني منطقي لإجراءات التصدير والشحن.",
+        "status": chk_dates_status,
+        "match_status": chk_dates_match,
+        "severity": chk_dates_severity,
+        "disagreeing_sources": list(dict.fromkeys(disagreeing_dates)) if disagreeing_dates else None,
+        "details_ar": chk_dates_details,
     })
 
     # ─── 11. Headers & Basic Compliance Reconciliation ───────────────────────
@@ -747,8 +933,16 @@ def _clean_numeric(raw: Any) -> Optional[str]:
 def _parse_float(val: Any) -> Optional[float]:
     if val is None:
         return None
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).strip()
+    if not s:
+        return None
+    m = re.search(r"[-+]?\d[\d,]*(?:\.\d+)?", s)
+    if not m:
+        return None
     try:
-        return float(str(val).replace(",", "").strip())
+        return float(m.group(0).replace(",", ""))
     except ValueError:
         return None
 

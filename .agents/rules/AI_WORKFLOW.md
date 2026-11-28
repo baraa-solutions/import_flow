@@ -113,6 +113,7 @@ Warnings:
   while testing.
 - Port 28080 busy → `taskkill /f /im backend.exe` (an installed copy may be running).
 - Default admin on a fresh DB: `admin` / initial password, forced change on first login.
+- **Session DB Hash & Raw Log Protocol:** Never compare the live `sorour_logistics.db` hash unless the application (`uvicorn` / `backend.exe`) is stopped (do not open the live DB or `-wal`/`-shm`; inspect only isolated copies). Always record the application runtime status (`APP_STATUS=RUNNING` / `STOPPED`) at the top of every raw evidence/output file.
 
 ## 5. Tests
 

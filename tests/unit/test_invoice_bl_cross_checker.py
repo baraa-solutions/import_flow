@@ -1,6 +1,4 @@
-import pytest
 from modules.smart_document_upload.cross_checker import cross_check_invoice_vs_bl
-from modules.smart_document_upload.service import cross_check_invoice_and_bl_service
 
 
 class TestInvoiceBLCrossChecker:
@@ -34,7 +32,7 @@ class TestInvoiceBLCrossChecker:
             "containers": [{"container_no": "MSCU1234567", "seal_no": "EG999"}],
         }
 
-        result = cross_check_invoice_vs_bl(invoice, bl, weight_tolerance_pct=3.0)
+        result = cross_check_invoice_vs_bl(invoice, bl)
 
         assert result["verdict"] in ["COMPLIANT", "WARNINGS_DETECTED"]
         assert result["critical_errors_count"] == 0
@@ -58,7 +56,7 @@ class TestInvoiceBLCrossChecker:
         assert result["critical_errors_count"] >= 1
         assert any("ACID" in err for err in result["critical_errors"])
 
-    def test_weight_variance_exceeded(self):
+    def test_weight_variance_is_non_blocking_warning(self):
         invoice = {
             "invoice_number": "INV-1003",
             "acid_number": "1987654321098765432",
@@ -68,14 +66,16 @@ class TestInvoiceBLCrossChecker:
         bl = {
             "bl_number": "CMAU445566",
             "acid_number": "1987654321098765432",
-            "total_gross_weight_kg": 11500.0,  # 15% variance! Exceeds 3%
+            "total_gross_weight_kg": 11500.0,  # 15% variance -> non-blocking WEIGHT_DIFF warning
             "freight_payment_term": "FREIGHT_PREPAID",
         }
 
-        result = cross_check_invoice_vs_bl(invoice, bl, weight_tolerance_pct=3.0)
+        result = cross_check_invoice_vs_bl(invoice, bl)
 
-        assert result["verdict"] == "CRITICAL_MISMATCH"
-        assert any("الوزن" in err for err in result["critical_errors"])
+        assert result["verdict"] == "WARNINGS_DETECTED"
+        assert result["critical_errors"] == []
+        assert any(i["code"] == "WEIGHT_DIFF" for i in result["issues"])
+        assert any("فرق وزن" in warn for warn in result["warnings"])
 
     def test_incoterm_freight_conflict(self):
         invoice = {

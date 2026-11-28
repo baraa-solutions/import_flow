@@ -95,13 +95,11 @@ class SmartDocumentUploadNotifier extends StateNotifier<SmartDocumentUploadState
   Future<Map<String, dynamic>?> crossCheckInvoiceVsBL({
     required Map<String, dynamic> invoiceData,
     required Map<String, dynamic> blData,
-    double tolerance = 3.0,
   }) async {
     try {
       return await _service.crossCheckInvoiceVsBL(
         invoiceData: invoiceData,
         blData: blData,
-        tolerance: tolerance,
       );
     } catch (e) {
       state = state.copyWith(errorMessage: e.toString());

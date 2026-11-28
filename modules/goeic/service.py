@@ -1,5 +1,5 @@
 import logging
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Any, Dict, List, Optional
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -7,6 +7,10 @@ from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
 
 from database.database import Base
+from modules.common.registration_validity import (
+    RegistrationValidityStatus,
+    evaluate_registration_validity,
+)
 from modules.import_companies.model import ImportCompany
 from .model import CompanyGoeicRegistration, CompanyRegistrationStep
 from .repository import (
@@ -187,103 +191,62 @@ def _fetch_company_certificates(db: Session, company_id: int) -> List[Dict[str, 
 
 
 def compute_registration_status(
-    db: Session, company_id: int, registration_type: str
+    db: Session,
+    company_id: int,
+    registration_type: str,
+    reference_date: Optional[date] = None,
 ) -> Dict[str, Any]:
     """
-    Computes dynamic registration validity:
-    - DECREE_43:
-        * Finds nearest expiry date among active certificates.
-        * > 30 days -> ACTIVE
-        * 0..30 days -> GRACE_PERIOD
-        * < 0 days -> SUSPENDED_EXPIRED
-    - WHITE_LIST_770:
-        * Inspects iso_expiry_date.
-        * > 60 days -> ACTIVE
-        * 0..60 days -> GRACE_PERIOD
-        * < 0 days -> SUSPENDED_EXPIRED
+    Computes dynamic registration validity against source-of-truth ImportCompany
+    fields via evaluate_registration_validity:
+    - DECREE_43: 30d EXPIRING_SOON before expiry; 30d GRACE after expiry; then SUSPENDED_EXPIRED
+    - WHITE_LIST_770: 30d EXPIRING_SOON before expiry; 0d grace -> SUSPENDED_EXPIRED immediately < 0
     """
     clean_type = registration_type.upper()
-    today = date.today()
-    certs = _fetch_company_certificates(db, company_id)
-
-    # Check if a registration record already exists to honor NOT_REQUIRED / IN_PROGRESS states
-    existing_reg = get_registration_by_type(db, company_id, clean_type)
+    company = db.query(ImportCompany).filter(ImportCompany.company_id == company_id).first()
 
     if clean_type == GoeicRegistrationType.DECREE_43:
-        # Decree 43 considers all qualifying certificates (ISO, Trademarks, IAF/ILAC, etc.)
-        valid_certs = [c for c in certs if c.get("expiry_date")]
-        if not valid_certs:
-            fallback_status = existing_reg.status if existing_reg else GoeicRegistrationStatus.NOT_REQUIRED
-            return {
-                "computed_status": fallback_status,
-                "effective_expiry": None,
-                "days_remaining": None,
-                "blocking_cert": None,
-            }
-
-        # Find bottleneck (nearest expiry date)
-        bottleneck = min(valid_certs, key=lambda c: c["expiry_date"])
-        effective_expiry = bottleneck["expiry_date"]
-        blocking_cert = bottleneck["name"]
-        days_remaining = (effective_expiry - today).days
-
-        if days_remaining > 30:
-            computed_status = GoeicRegistrationStatus.ACTIVE
-        elif 0 <= days_remaining <= 30:
-            computed_status = GoeicRegistrationStatus.GRACE_PERIOD
-        else:
-            computed_status = GoeicRegistrationStatus.SUSPENDED_EXPIRED
-
-        return {
-            "computed_status": computed_status,
-            "effective_expiry": effective_expiry,
-            "days_remaining": days_remaining,
-            "blocking_cert": blocking_cert,
-        }
-
+        registered = bool(company and company.registered_decree_43)
+        expiry = getattr(company, "decree_43_expiry", None) if company else None
+        cert_label = "Decree 43 Registration"
     elif clean_type == GoeicRegistrationType.WHITE_LIST_770:
-        # White list focuses on ISO management systems (ISO 9001 / ISO 22000 / general ISO)
-        iso_certs = [
-            c for c in certs
-            if c.get("expiry_date") and (
-                "ISO" in c["type"].upper() or "ISO" in c["name"].upper()
-            )
-        ]
-
-        if not iso_certs:
-            fallback_status = existing_reg.status if existing_reg else GoeicRegistrationStatus.NOT_REQUIRED
-            return {
-                "computed_status": fallback_status,
-                "effective_expiry": None,
-                "days_remaining": None,
-                "blocking_cert": None,
-            }
-
-        bottleneck = min(iso_certs, key=lambda c: c["expiry_date"])
-        effective_expiry = bottleneck["expiry_date"]
-        blocking_cert = bottleneck["name"]
-        days_remaining = (effective_expiry - today).days
-
-        if days_remaining > 60:
-            computed_status = GoeicRegistrationStatus.ACTIVE
-        elif 0 <= days_remaining <= 60:
-            computed_status = GoeicRegistrationStatus.GRACE_PERIOD
-        else:
-            computed_status = GoeicRegistrationStatus.SUSPENDED_EXPIRED
-
+        registered = bool(company and company.white_list_registered)
+        expiry = getattr(company, "white_list_expiry", None) if company else None
+        cert_label = "White List 770 Registration"
+    else:
+        existing_reg = get_registration_by_type(db, company_id, clean_type)
+        fallback_status = existing_reg.status if existing_reg else GoeicRegistrationStatus.NOT_REQUIRED
         return {
-            "computed_status": computed_status,
-            "effective_expiry": effective_expiry,
-            "days_remaining": days_remaining,
-            "blocking_cert": blocking_cert,
+            "computed_status": fallback_status,
+            "validity_status": RegistrationValidityStatus.NOT_REGISTERED,
+            "alert_code": None,
+            "effective_expiry": None,
+            "days_remaining": None,
+            "blocking_cert": None,
         }
 
-    fallback_status = existing_reg.status if existing_reg else GoeicRegistrationStatus.NOT_REQUIRED
+    val = evaluate_registration_validity(
+        registered=registered,
+        expiry_date=expiry,
+        reference_date=reference_date,
+        registration_type=clean_type,
+    )
+
+    status_map = {
+        RegistrationValidityStatus.VALID: GoeicRegistrationStatus.ACTIVE,
+        RegistrationValidityStatus.EXPIRING_SOON: GoeicRegistrationStatus.ACTIVE,
+        RegistrationValidityStatus.NO_EXPIRY_DATE: GoeicRegistrationStatus.ACTIVE,
+        RegistrationValidityStatus.GRACE: GoeicRegistrationStatus.GRACE_PERIOD,
+        RegistrationValidityStatus.EXPIRED: GoeicRegistrationStatus.SUSPENDED_EXPIRED,
+        RegistrationValidityStatus.NOT_REGISTERED: GoeicRegistrationStatus.NOT_REQUIRED,
+    }
     return {
-        "computed_status": fallback_status,
-        "effective_expiry": None,
-        "days_remaining": None,
-        "blocking_cert": None,
+        "computed_status": status_map[val.status],
+        "validity_status": val.status,
+        "alert_code": val.alert_code,
+        "effective_expiry": expiry,
+        "days_remaining": val.days_remaining,
+        "blocking_cert": cert_label if expiry is not None else None,
     }
 
 

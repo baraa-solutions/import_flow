@@ -37,7 +37,6 @@ from modules.import_documentation.schemas import (
     NewDraftVersionRequest,
     POExtractAndCompareRequest,
     POFinalAdjustmentRequest,
-    POReconciliationItem,
     POReconciliationSessionCreate,
     BankingDocumentCreate,
     BankingDocumentUpdate,
@@ -462,8 +461,8 @@ def test_doc13_critical_without_notes_gives_400(db):
         service.create_invoice_bl_match_session_service(
             db,
             _cert_payload(
-                invoice_data={"invoice_number": "INV-9", "currency": "USD", "total_gross_weight_kg": 1000},
-                bl_data={"draft_bl_number": "BL-9", "total_gross_weight_kg": 1500},
+                invoice_data={"invoice_number": "INV-9", "currency": "USD", "acid_number": "1111111111111111111"},
+                bl_data={"draft_bl_number": "BL-9", "acid_number": "2222222222222222222"},
                 is_safe_for_certification=True,
                 notes=" ",
             ),

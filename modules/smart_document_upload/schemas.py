@@ -264,7 +264,6 @@ class CrossCheckRequest(BaseModel):
     bl_data: Optional[Dict[str, Any]] = None
     system_data: Optional[Dict[str, Any]] = None
     packing_list_data: Optional[Dict[str, Any]] = None
-    weight_tolerance_pct: float = Field(3.0, ge=0, le=20)
 
 
 class InvoiceApplyData(BaseModel):

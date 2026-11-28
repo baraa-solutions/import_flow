@@ -7,7 +7,7 @@ the SDU upload guards, the parse response shape and the cross-checker output. Wr
 pre-fix code; a test that changes on purpose says why.
 """
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -303,16 +303,29 @@ def test_cross_checker_acid_mismatch_golden():
 
 def test_cross_checker_weight_at_tolerance_edge():
     res = cross_check_invoice_vs_bl(
-        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1030}, weight_tolerance_pct=3.0
+        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1030}
     )
     w = next(m for m in res["audit_matrix"] if m["check_code"] == "CHK_GROSS_WEIGHT")
     assert w["status"] == "WARNING"
     assert w["variance_percentage"] == 3.0
     assert w["variance_kg"] == 30.0
-    assert "فرق وزن طفيف 30.0 كجم (3.0%) ضمن حدود التفاوت المقبولة" in res["warnings"]
+    assert "فرق وزن بين الفاتورة (1000 كجم) والبوليصة (1030 كجم) بمقدار 30 كجم" in res["warnings"]
 
     over = cross_check_invoice_vs_bl(
-        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1031}, weight_tolerance_pct=3.0
+        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1031}
     )
     w2 = next(m for m in over["audit_matrix"] if m["check_code"] == "CHK_GROSS_WEIGHT")
-    assert w2["status"] == "CRITICAL"
+    assert w2["status"] == "WARNING"
+
+
+def test_cross_checker_weight_50_pct_variance_remains_warning_without_critical():
+    """Owner rule: 50% variance (1000 kg vs 1500 kg) remains non-blocking WEIGHT_DIFF warning, never CRITICAL."""
+    res = cross_check_invoice_vs_bl(
+        {"total_gross_weight_kg": 1000}, {"total_gross_weight_kg": 1500}
+    )
+    w = next(m for m in res["audit_matrix"] if m["check_code"] == "CHK_GROSS_WEIGHT")
+    assert w["status"] == "WARNING"
+    assert w["severity"] == "WARNING"
+    assert any(i["code"] == "WEIGHT_DIFF" for i in res["issues"])
+    assert len(res["critical_errors"]) == 0
+    assert any("1000" in warn and "1500" in warn for warn in res["warnings"])

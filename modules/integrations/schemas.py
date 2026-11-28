@@ -97,6 +97,7 @@ class GOEICComplianceCheckResponse(BaseModel):
     overall_compliance_verdict: str  # CLEARED_FOR_IMPORT, BLOCKED_DECREE_43_VIOLATION, PENDING_COI_CERTIFICATE
     warning_message_ar: Optional[str] = None
     recommended_action_ar: str
+    alerts: List[dict] = []
 
 
 class AccreditedInspectionBody(BaseModel):

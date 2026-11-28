@@ -2019,4 +2019,61 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'WHITE_LIST_INACTIVE': {
     'note': 'Tariff item {hs_code} is subject to GOEIC inspection and company is not on White List: requires full laboratory testing or accredited ILAC certificate.',
   },
+  'DATE_AMBIGUOUS': {
+    'note': "Document date '{value}' uses an ambiguous format where day and month can be confused",
+  },
+  'DATE_IN_FUTURE': {
+    'note': "Document date '{value}' is in the future relative to reference date {ref_date}",
+  },
+  'DATE_UNPARSEABLE': {
+    'note': "Unable to parse date '{value}' for {field}",
+  },
+  'DATE_SEQUENCE_INVOICE_AFTER_BL': {
+    'note': 'Invoice date ({inv_date}) is after bill of lading date ({bl_date})',
+  },
+  'DATE_SEQUENCE_PL_AFTER_BL': {
+    'note': 'Packing list date ({pl_date}) is after bill of lading date ({bl_date})',
+  },
+  'DOC_IBL_GROSS_WEIGHT_DIFF': {
+    'note': 'Gross weight difference detected: invoice {inv_weight} kg vs B/L {bl_weight} kg (difference: {diff_qty} kg)',
+  },
+  'DOC_IBL_LINE_WEIGHT_SUM_MATCH': {
+    'note': 'Line items gross weight sum matches header total ({header_qty} kg)',
+  },
+  'DOC_IBL_LINE_WEIGHT_SUM_MISMATCH': {
+    'note': 'Line items gross weight sum ({items_qty} kg) differs from header total ({header_qty} kg) by {diff_qty} kg',
+  },
+  'DOC_IBL_HS_LENGTH_MISMATCH': {
+    'note': 'HS code length mismatch between invoice ({invoice_hs}) and B/L ({bl_hs})',
+  },
+  'DOC_IBL_HS_SUBHEADING_DIFF': {
+    'note': 'HS code differs in digits 9-10 only between invoice ({invoice_hs}) and B/L ({bl_hs})',
+  },
+  'WEIGHT_DIFF': {
+    'note': 'Weight difference detected: invoice {inv_weight} kg vs B/L {bl_weight} kg (difference {diff_kg} kg)',
+  },
+  'XCHK_LINE_WEIGHT_SUM_MISMATCH': {
+    'note': 'Line items weight sum ({items_sum} kg) differs from document header weight ({header_weight} kg) by {diff_kg} kg',
+  },
+  'FACTORY_NOT_SPECIFIED': {
+    'note': 'Manufacturer name is not specified for the country of origin; manual review is required against the Decree 43 factory list.',
+  },
+  'ORIGIN_COUNTRY_ONLY_ENTRY': {
+    'note': 'Decree 43 approved entry specifies country of origin without a factory name; verify the manufacturer manually.',
+  },
+  'REGISTRATION_EXPIRED': {
+    'note': 'Regulatory registration has expired and is outside any applicable grace period.',
+  },
+  'REGISTRATION_EXPIRING_SOON': {
+    'note': 'Regulatory registration is approaching its expiry date; initiate renewal before expiration.',
+  },
+  'REGISTRATION_EXPIRY_MISSING': {
+    'note': 'Regulatory registration is marked active without a recorded expiry date.',
+  },
+  'REGISTRATION_IN_GRACE': {
+    'note': 'Regulatory registration has expired and is currently within the statutory post-expiry grace period.',
+  },
+  'REGISTRATION_SOURCE_CONFLICT': {
+    'note': 'Conflict detected between company registration columns and GOEIC registration table records.',
+  },
 };

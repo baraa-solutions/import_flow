@@ -657,8 +657,6 @@ def test_parse_multi_caps_file_count(client, operator):
 
 def test_cross_check_tolerance_validation(client, operator):
     url = "/api/v1/smart-upload/cross-check/invoice-vs-bl"
-    assert client.post(url, headers=_h(operator), json={"weight_tolerance_pct": "abc"}).status_code == 422
-    assert client.post(url, headers=_h(operator), json={"weight_tolerance_pct": 50}).status_code == 422
     r = client.post(url, headers=_h(operator), json={
         "invoice_data": {"acid_number": "1" * 19}, "bl_data": {"acid_number": "2" * 19}})
     assert r.status_code == 200
@@ -666,6 +664,26 @@ def test_cross_check_tolerance_validation(client, operator):
     assert body["issues"][0]["code"] == "XCHK_ACID_MISMATCH"
     assert "ACID number mismatch" in body["correction_notice_en"]
     assert "عدم تطابق" not in body["correction_notice_en"]
+
+
+def test_cross_check_ignores_legacy_weight_tolerance_pct(client, operator):
+    url = "/api/v1/smart-upload/cross-check/invoice-vs-bl"
+    base_payload = {
+        "invoice_data": {"acid_number": "1" * 19, "total_gross_weight_kg": 1000},
+        "bl_data": {"acid_number": "1" * 19, "total_gross_weight_kg": 1020},
+    }
+    legacy_payload = {**base_payload, "weight_tolerance_pct": 5}
+
+    r_base = client.post(url, headers=_h(operator), json=base_payload)
+    r_legacy = client.post(url, headers=_h(operator), json=legacy_payload)
+    assert r_base.status_code == 200
+    assert r_legacy.status_code == 200
+
+    legacy_body = r_legacy.json()
+    assert any(i["code"] == "WEIGHT_DIFF" for i in legacy_body["issues"])
+    gw_row = next(m for m in legacy_body["audit_matrix"] if m["check_code"] == "CHK_GROSS_WEIGHT")
+    assert gw_row["status"] == "WARNING"
+    assert legacy_body == r_base.json()
 
 
 def test_upload_session_ref_after_gap_and_user(client, operator, db):

@@ -1,2213 +1,2305 @@
 {
   "ACID_TAX_ID_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "ACTUAL_SOURCE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "bucket",
       "estimated_egp"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "ACTUAL_WH_ARRIVAL": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "ALERT_ACID_EXPIRY_RADAR": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_numbers",
       "count"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "ALERT_BACKUP_OVERDUE": {
+    "params": [
+      "hours"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "hours"
     ]
   },
   "ALERT_DB_HEALTH_DEGRADED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "issues",
       "verdict_enum_db_health_verdict"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "ALERT_DEMURRAGE_RISK": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "container_numbers",
       "count"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "ALERT_DISK_CRITICAL": {
+    "params": [
+      "free_gb"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "free_gb"
     ]
   },
   "ALERT_DISK_LOW": {
+    "params": [
+      "free_gb"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "free_gb"
     ]
   },
   "ALERT_DISPATCHED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "alert_message",
       "alert_title",
       "severity_enum_alert_severity",
       "target_tab"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "ALERT_OFFSITE_BACKUP_OVERDUE": {
+    "params": [
+      "hours"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "hours"
     ]
   },
   "ALERT_SLOW_QUERY_SPIKE": {
+    "params": [
+      "count"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "count"
     ]
   },
   "ALERT_STUCK_SHIPMENTS": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "count",
       "import_file_codes"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "ALLOCATION_BASIS_INCOMPLETE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "bucket",
       "item_codes",
       "rule"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CCQ_AWARDED_QUOTE_DELETE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "CCQ_PRICE_LIST_DATE_RANGE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "effective_from",
       "effective_to"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CCQ_QUOTE_EXPIRED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "validity_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CCQ_RFQ_AWARDED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "CCQ_RFQ_CANCELLED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "rfq_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CCQ_RFQ_STATUS_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_ACID_EXPIRY_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_id"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_ASSESSED_COMPONENTS_LOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "fields"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_ASSESS_REQUIRES_DECLARATION_46": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "CC_BANK_LINK_REQUIRES_TARIFF_CODING": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "CC_BROKER_AUTHORIZED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "broker_name",
       "delegation_no",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "CC_CLEARANCE_INVOICE_RECORDED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "expense_category_enum_clearance_expense_category",
       "import_file_code",
       "invoice_number",
       "net_amount",
       "provider_name"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CC_DECLARATION_46_REGISTERED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "channel_enum_customs_channel",
       "customs_office",
       "declaration_no",
       "import_file_code"
-    ]
-  },
-  "CC_DELIVERY_ORDER_PAID": {
+    ],
     "parts": [
       "title",
       "body",
       "note"
-    ],
+    ]
+  },
+  "CC_DELIVERY_ORDER_PAID": {
     "params": [
       "do_number",
       "expiry_date",
       "import_file_code",
       "shipping_agent_name"
-    ]
-  },
-  "CC_DUTIES_ASSESSED": {
+    ],
     "parts": [
       "title",
       "body",
       "note"
-    ],
+    ]
+  },
+  "CC_DUTIES_ASSESSED": {
     "params": [
       "claim_no",
       "import_file_code",
       "total_amount"
-    ]
-  },
-  "CC_DUTIES_PAID": {
+    ],
     "parts": [
       "title",
       "body",
       "note"
-    ],
+    ]
+  },
+  "CC_DUTIES_PAID": {
     "params": [
       "import_file_code",
       "paid_amount",
       "receipt_no",
       "sadad_no"
-    ]
-  },
-  "CC_DUTIES_PAID_BANK": {
-    "parts": [
-      "note"
     ],
-    "params": [
-      "bank_enum_duty_bank",
-      "receipt_no"
-    ]
-  },
-  "CC_DUTY_NOT_ASSESSED": {
-    "parts": [
-      "note"
-    ],
-    "params": []
-  },
-  "CC_DUTY_NOT_PAID": {
-    "parts": [
-      "note"
-    ],
-    "params": []
-  },
-  "CC_DUTY_PAID_AMOUNT_REQUIRED": {
-    "parts": [
-      "note"
-    ],
-    "params": []
-  },
-  "CC_DUTY_UNDERPAID": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "assessed_amount",
-      "paid_amount"
-    ]
-  },
-  "CC_INSPECTION_RECORDED": {
     "parts": [
       "title",
       "body",
       "note"
+    ]
+  },
+  "CC_DUTIES_PAID_BANK": {
+    "params": [
+      "bank_enum_duty_bank",
+      "receipt_no"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_DUTY_NOT_ASSESSED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_DUTY_NOT_PAID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_DUTY_PAID_AMOUNT_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_DUTY_UNDERPAID": {
+    "params": [
+      "assessed_amount",
+      "paid_amount"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_INSPECTION_RECORDED": {
     "params": [
       "import_file_code",
       "inspection_result_enum_inspection_result",
       "inspection_yard_enum_inspection_yard",
       "sampling_record_no"
-    ]
-  },
-  "CC_INVOICE_FX_RATE_REQUIRED": {
-    "parts": [
-      "note"
     ],
-    "params": [
-      "currency"
-    ]
-  },
-  "CC_INVOICE_RECORD_FILE_MISMATCH": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "customs_clearance_id",
-      "import_file_id"
-    ]
-  },
-  "CC_LAB_RESULT_ALREADY_FINAL": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "clearance_status"
-    ]
-  },
-  "CC_RECORD_OPENED": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "clearance_code"
-    ]
-  },
-  "CC_REFERENCE_CODE_CONFLICT": {
-    "parts": [
-      "note"
-    ],
-    "params": []
-  },
-  "CC_REGULATORY_REQUIREMENTS_NOT_MET": {
-    "parts": [
-      "note"
-    ],
-    "params": []
-  },
-  "CC_RELEASE_ISSUED": {
     "parts": [
       "title",
       "body",
       "note"
+    ]
+  },
+  "CC_INVOICE_FX_RATE_REQUIRED": {
+    "params": [
+      "currency"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_INVOICE_RECORD_FILE_MISMATCH": {
+    "params": [
+      "customs_clearance_id",
+      "import_file_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_LAB_RESULT_ALREADY_FINAL": {
+    "params": [
+      "clearance_status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_RECORD_OPENED": {
+    "params": [
+      "clearance_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_REFERENCE_CODE_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_REGULATORY_REQUIREMENTS_NOT_MET": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_RELEASE_ISSUED": {
     "params": [
       "import_file_code",
       "permit_no"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "CC_RELEASE_ISSUED_TO_DEMURRAGE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "permit_no"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_RELEASE_QUARANTINE_LOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "clearance_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_RELEASE_RECORD_FILE_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "clearance_id",
       "import_file_id"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_RESTORE_DUPLICATE_ACTIVE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "clearance_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_SETTLEMENT_LOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "settlement_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_TASK_DECLARATION_46": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "do_number",
       "expiry_date",
       "import_file_code"
-    ]
-  },
-  "CC_TASK_DELIVERY_ORDER_PAYMENT": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "CC_TASK_DELIVERY_ORDER_PAYMENT": {
     "params": [
       "broker_name",
       "delegation_no",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CC_TASK_DUTY_ASSESSMENT": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "import_file_code",
       "inspection_result_enum_inspection_result"
-    ]
-  },
-  "CC_TASK_DUTY_PAYMENT": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "CC_TASK_DUTY_PAYMENT": {
     "params": [
       "claim_no",
       "import_file_code",
       "total_amount"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CC_TASK_FREE_TIME_MONITOR": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "free_days",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CC_TASK_INLAND_TRANSPORT": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "import_file_code",
       "permit_no"
-    ]
-  },
-  "CC_TASK_INSPECTION": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "CC_TASK_INSPECTION": {
     "params": [
       "channel_enum_customs_channel",
       "customs_office",
       "declaration_no",
       "import_file_code"
-    ]
-  },
-  "CC_TASK_RELEASE": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "CC_TASK_RELEASE": {
     "params": [
       "import_file_code",
       "paid_amount",
       "sadad_no"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CC_UNDER_BOND_NOT_ALLOWED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "clearance_status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CC_UPDATE_NULL_NOT_ALLOWED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "fields"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CGX_ENVELOPE_SEALED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "acid_number",
       "envelope_code",
       "receipt_no"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "CGX_TASK_COLLECT_ORIGINALS": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "envelope_code",
       "import_file_code",
       "receipt_no"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CHECKLIST_GATE_BLOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "blocking_count",
       "target_phase"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CLO_DOSSIER_EXPORTED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "export_format",
       "exported_by",
       "import_file_code"
-    ]
-  },
-  "CLO_FILE_CLOSED": {
+    ],
     "parts": [
       "title",
       "body",
       "note"
-    ],
+    ]
+  },
+  "CLO_FILE_CLOSED": {
     "params": [
       "archive_location",
       "auditor_name",
       "closure_code",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "CLO_FILE_REOPENED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "import_file_code",
       "justification",
       "reopened_by"
-    ]
-  },
-  "CLO_TASK_OFFICIAL_CLOSURE": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "CLO_TASK_OFFICIAL_CLOSURE": {
     "params": [
       "export_format",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CONSULTATION_EXISTS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "consultation_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "COO_BL_MARKS_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "COO_CERTIFICATION_BEFORE_DECLARATION": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "cert_date",
       "decl_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "COO_CERTIFICATION_BEFORE_INVOICE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "cert_date",
       "inv_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "COO_DECLARATION_BEFORE_INVOICE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "decl_date",
       "inv_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "COO_ISSUED_RETROSPECTIVELY": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "COO_REQUEST_AUTO_CLOSED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "cert_no"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "COO_REQUEST_OVERDUE": {
+    "params": [],
     "parts": [
       "title",
       "body",
       "note"
-    ],
-    "params": []
+    ]
   },
   "COO_REQUEST_SENT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "sent_date",
       "sent_method"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "COO_REQUEST_TASK_TITLE": {
+    "params": [],
     "parts": [
       "title"
-    ],
-    "params": []
+    ]
   },
   "COO_REQUEST_TASK_UNKNOWN_FLAG": {
+    "params": [],
     "parts": [
       "title"
-    ],
-    "params": []
+    ]
   },
   "CT_AGREEMENT_DATA_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CT_CUSTOMS_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency",
       "on_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CT_SIMULATION_NO_BROKER": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "CT_SIMULATION_NO_LINES": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "CT_TRADE_REMEDY_DEPOSIT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "decree_refs"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CT_TRADE_REMEDY_EXPORTER_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code",
       "measure_type"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CT_TRADE_REMEDY_ORIGIN_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code",
       "measure_type"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CT_TRADE_REMEDY_QTY_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "duty_basis",
       "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CT_TRADE_REMEDY_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_codes"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CURRENCY_BASE_EXISTS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "base_currency"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CURRENCY_CODE_UNKNOWN": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CURRENCY_NOT_FOUND": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CURRENCY_RATE_EXISTS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency",
       "effective_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CURRENCY_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "as_of_date",
       "currency",
       "rate_type"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CUSTOMS_FX_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency",
       "on_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "CUSTOMS_MIXED_CURRENCY": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currencies"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DAILY_REPORT_FAILED": {
+    "params": [
+      "error"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "error"
     ]
   },
   "DAILY_REPORT_READY": {
-    "parts": [
-      "title"
-    ],
     "params": [
       "report_date"
+    ],
+    "parts": [
+      "title"
+    ]
+  },
+  "DATE_AMBIGUOUS": {
+    "params": [
+      "value"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DATE_IN_FUTURE": {
+    "params": [
+      "ref_date",
+      "value"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DATE_SEQUENCE_INVOICE_AFTER_BL": {
+    "params": [
+      "bl_date",
+      "inv_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DATE_SEQUENCE_PL_AFTER_BL": {
+    "params": [
+      "bl_date",
+      "pl_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DATE_UNPARSEABLE": {
+    "params": [
+      "field",
+      "value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DCA_SAME_REVIEWER": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "approval_code",
       "reviewer"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DCA_SESSION_FINAL_LOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "session_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DCA_SESSION_NOT_READY": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "missing_statuses",
       "open_tickets_count"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DCA_TICKET_CLOSED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "status",
       "ticket_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DD_CHARGES_POSTED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "tracking_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DD_EMPTY_CONTAINERS_RETURNED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "container_count",
       "depot_enum_empty_container_depot",
       "eir_number",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "DD_FREE_DAYS_RECORDED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "agreement_reference",
       "demurrage_free_days",
       "detention_free_days",
       "estimated_saving_amount",
       "import_file_code"
-    ]
-  },
-  "DD_SETTLEMENT_STALE": {
-    "parts": [
-      "note"
     ],
-    "params": [
-      "tracking_code"
-    ]
-  },
-  "DD_TASK_SETTLE_FINAL_INVOICES": {
     "parts": [
       "title",
       "body"
+    ]
+  },
+  "DD_SETTLEMENT_STALE": {
+    "params": [
+      "tracking_code"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DD_TASK_SETTLE_FINAL_INVOICES": {
     "params": [
       "eir_number"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "DECREE_43_COMPLIANT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DECREE_43_EXEMPT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_purpose"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DECREE_43_NOT_REGISTERED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "company_id",
       "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_ACID_CONFLICT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "acid_number",
       "current_acid_number",
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_ACID_REGISTERED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "acid_number",
       "expiry_date",
       "import_file_code"
-    ]
-  },
-  "DOC_ACID_TRACKER_STATUS": {
-    "parts": [
-      "note"
     ],
-    "params": [
-      "days",
-      "status"
-    ]
-  },
-  "DOC_BANK_DOCUMENT_RECORDED": {
     "parts": [
       "title",
       "body",
       "note"
+    ]
+  },
+  "DOC_ACID_TRACKER_STATUS": {
+    "params": [
+      "days",
+      "status"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_BANK_DOCUMENT_RECORDED": {
     "params": [
       "bank_name",
       "doc_type",
       "import_file_code",
       "reference_no"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "DOC_CHK_ACID_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_ACID_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_AMOUNT_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_AMOUNT_VARIANCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency",
       "variance_amount",
       "variance_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_CBM_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_CBM_VARIANCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "difference_pct",
       "difference_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_CURRENCY_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "document_currency",
       "system_currency"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_GROSS_WEIGHT_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_GROSS_WEIGHT_VARIANCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "difference_pct",
       "difference_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_HS_CODE_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_HS_CODE_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "document_value",
       "system_value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_IMPORTER_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_IMPORTER_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "document_value",
       "system_value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_INVOICE_NO_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_INVOICE_NO_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "document_value",
       "system_value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_NET_WEIGHT_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_NET_WEIGHT_VARIANCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "difference_pct",
       "difference_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_PACKAGES_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_PACKAGES_VARIANCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "difference_count"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_SUPPLIER_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_SUPPLIER_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "document_value",
       "system_value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_CHK_TAX_ID_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CHK_TAX_ID_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_COO_APPROVED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "certificate_number",
       "certificate_type"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_COO_SIMILARITY": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "match_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_COO_VALUE_NOT_FOUND": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_CUSTOMS_APPROVAL_GRANTED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "session_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_APPROVED_VALUE_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "draft_value",
       "system_value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_BLOCKING_CRITICAL_MISMATCH": {
-    "parts": [
-      "reason"
-    ],
     "params": [
       "field_enum_draft_bl_field"
+    ],
+    "parts": [
+      "reason"
     ]
   },
   "DOC_DRAFT_BLOCKING_FIELD_EMPTY": {
-    "parts": [
-      "reason"
-    ],
     "params": [
       "field_enum_draft_bl_field"
+    ],
+    "parts": [
+      "reason"
     ]
   },
   "DOC_DRAFT_BL_REVIEWED": {
+    "params": [
+      "draft_bl_number",
+      "import_file_code"
+    ],
     "parts": [
       "title",
       "body",
       "note"
-    ],
-    "params": [
-      "draft_bl_number",
-      "import_file_code"
     ]
   },
   "DOC_DRAFT_FIELD_MISSING": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_DRAFT_FUZZY_MATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "match_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_NUMERIC_MATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "diff_pct",
       "tolerance_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_NUMERIC_UNVERIFIABLE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "draft_value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_NUMERIC_VARIANCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "diff_pct",
       "draft_qty",
       "system_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_ON_BOARD_DATE_MATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "on_board_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_ON_BOARD_DATE_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "booking_date",
       "draft_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_ON_BOARD_DATE_MISSING": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_DRAFT_TEXT_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_DRAFT_VALUE_FROM_DRAFT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "draft_value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_DRAFT_VALUE_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "draft_value",
       "system_value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_ACID_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_ACID_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_ACID_NOT_EXTRACTED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_ARITHMETIC_MATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency",
       "total_amount"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_ARITHMETIC_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "calculated_amount",
       "total_amount"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_CONSIGNEE_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_CONSIGNEE_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_CONSIGNEE_NOT_EXTRACTED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_CONTAINERS_DUMMY": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "container_no"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_CONTAINERS_ISO_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "container_no"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_CONTAINERS_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_CONTAINERS_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_CURRENCY_MATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_CURRENCY_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "invoice_currency",
       "system_currency"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_IBL_GROSS_WEIGHT_DIFF": {
+    "params": [
+      "bl_weight",
+      "diff_qty",
+      "inv_weight"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_GROSS_WEIGHT_EXCEEDS": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
-  },
-  "DOC_IBL_GROSS_WEIGHT_MATCH": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "tolerance_pct"
     ]
   },
-  "DOC_IBL_HS_MATCH": {
+  "DOC_IBL_GROSS_WEIGHT_MATCH": {
+    "params": [
+      "tolerance_pct"
+    ],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
-  "DOC_IBL_HS_MISMATCH": {
-    "parts": [
-      "note"
-    ],
+  "DOC_IBL_HS_LENGTH_MISMATCH": {
     "params": [
       "bl_hs",
       "invoice_hs"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_IBL_HS_MATCH": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_IBL_HS_MISMATCH": {
+    "params": [
+      "bl_hs",
+      "invoice_hs"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_HS_NOT_EXTRACTED": {
+    "params": [],
     "parts": [
       "note"
+    ]
+  },
+  "DOC_IBL_HS_SUBHEADING_DIFF": {
+    "params": [
+      "bl_hs",
+      "invoice_hs"
     ],
-    "params": []
+    "parts": [
+      "note"
+    ]
   },
   "DOC_IBL_INCOTERMS_COHERENT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "freight_terms",
       "incoterm"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_IBL_LINE_WEIGHT_SUM_MATCH": {
+    "params": [
+      "header_qty"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_IBL_LINE_WEIGHT_SUM_MISMATCH": {
+    "params": [
+      "diff_qty",
+      "header_qty",
+      "items_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_IBL_NET_WEIGHT_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_NET_WEIGHT_VARIANCE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_NOTIFY_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_NOTIFY_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_NOTIFY_NOT_EXTRACTED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_NOTIFY_PENDING_WARNING": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_PACKAGES_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_PACKAGES_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_SEALS_CHECK": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_SEALS_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_SHIPPER_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_SHIPPER_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_SHIPPER_NOT_EXTRACTED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_TAX_ID_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_TAX_ID_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_IBL_TAX_ID_NOT_EXTRACTED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_INSPECTION_MATCH_RATE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "match_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_INSPECTION_OPTIONAL_NOT_INCLUDED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_INSPECTION_REVIEW_APPROVED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "review_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_INSPECTION_REVIEW_UPDATED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "review_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_INSPECTION_VALUE_NOT_FOUND": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_INVOICE_BL_MATCH_DONE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "draft_bl_number",
       "invoice_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_INVOICE_BL_NOT_CERTIFIED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_id"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_INVOICE_BL_SYNCED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "draft_bl_number",
       "invoice_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_LEGAL_ACID_MISSING": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_LEGAL_BANNER": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "critical_count"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_LEGAL_DOC_CRITICAL_BREACH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "doc_kind",
       "doc_number",
       "eta_date",
       "expiry_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_LEGAL_DOC_EXPIRED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "doc_kind",
       "doc_number",
       "expiry_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_LEGAL_DOC_EXPIRING_SOON": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "days",
       "doc_kind",
       "doc_number",
       "expiry_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_LEGAL_DOC_VALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "doc_kind",
       "doc_number",
       "expiry_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_PO_RECONCILIATION_DONE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "session_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_PO_RECONCILIATION_UPDATED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "session_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_REGULATORY_BODIES_DETECTED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "import_file_code",
       "regulatory_bodies"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "DOC_TASK_CARGOX_TRANSFER": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "draft_bl_number",
       "import_file_code"
-    ]
-  },
-  "DOC_TASK_DECLARATION_46": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "DOC_TASK_DECLARATION_46": {
     "params": [
       "bank_name",
       "doc_type",
       "import_file_code",
       "reference_no"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "DOC_TASK_FORM4_SUBMIT": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "bank_name",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "DOC_TASK_FREIGHT_BOOKING": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "DOC_TASK_ITEMS_VERIFY_BANK_LINK": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "bank_name",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "DOC_TASK_ITEMS_VERIFY_SWIFT_BANK_LINK": {
+    "params": [
+      "import_file_code"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "import_file_code"
     ]
   },
   "DOC_TASK_TAX_CODING_PULL": {
+    "params": [
+      "import_file_code"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "import_file_code"
     ]
   },
   "DOC_TASK_TAX_CODING_UPLOAD": {
+    "params": [
+      "import_file_code"
+    ],
     "parts": [
       "title",
       "body"
-    ],
-    "params": [
-      "import_file_code"
     ]
   },
   "DOC_TOL_ARITHMETIC": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_CONTAINERS_EXACT": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_CURRENCY": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_EXACT": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_HS_CODE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_ISO_CONTAINER": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_PACKAGES_EXACT": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_SEAL_MATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_SIMILARITY": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "match_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DOC_TOL_TERMS_COHERENCE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "DOC_TOL_WEIGHT_DIFFERENCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "difference_pct",
       "difference_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "DYNAMIC_WH_ESTIMATE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "EMAIL_PARSE_MATCHED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "reference",
       "task_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "EMAIL_PARSE_NO_REFERENCE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "EMAIL_PARSE_UNMATCHED_ACID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "acid_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "EMAIL_PARSE_UNMATCHED_BL": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "bl_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "EMAIL_PARSE_UNMATCHED_PO": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "po_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "EMAIL_SYNC_EMPTY": {
+    "params": [],
     "parts": [
       "body"
-    ],
-    "params": []
+    ]
   },
   "EMAIL_SYNC_ERROR": {
-    "parts": [
-      "body"
-    ],
     "params": [
       "error"
+    ],
+    "parts": [
+      "body"
     ]
   },
   "EMAIL_SYNC_ERROR_OUTLOOK": {
-    "parts": [
-      "body"
-    ],
     "params": [
       "error"
+    ],
+    "parts": [
+      "body"
     ]
   },
   "EMAIL_SYNC_SUMMARY": {
-    "parts": [
-      "body"
-    ],
     "params": [
       "count",
       "matched_count",
       "tasks_count"
+    ],
+    "parts": [
+      "body"
     ]
   },
   "EMAIL_SYNC_SUMMARY_OUTLOOK": {
-    "parts": [
-      "body"
-    ],
     "params": [
       "count",
       "matched_count",
       "tasks_count"
+    ],
+    "parts": [
+      "body"
     ]
   },
   "EMAIL_TASK_APPROVED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "import_file_code",
       "user_name"
-    ]
-  },
-  "EMAIL_TASK_AUTO_GENERATED": {
-    "parts": [
-      "note"
     ],
-    "params": [
-      "reference"
-    ]
-  },
-  "EMAIL_TASK_DELIVERY_ORDER_PAYMENT": {
     "parts": [
       "title",
       "body",
       "note"
+    ]
+  },
+  "EMAIL_TASK_AUTO_GENERATED": {
+    "params": [
+      "reference"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "EMAIL_TASK_DELIVERY_ORDER_PAYMENT": {
     "params": [
       "eta_date",
       "import_file_code",
       "reference"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "EMPTY_CONTAINER_RETURN": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "ESTIMATE_UNAVAILABLE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FACTORY_NOT_SPECIFIED": {
+    "params": [],
+    "parts": [
+      "note"
     ]
   },
   "FA_ADVANCE_PAYMENT_REQUESTED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency_code",
       "payment_code",
       "requested_amount"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_APPROVED_BUDGET_VARIANCE": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "budget_code",
       "import_file_code",
       "modified_by"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FA_BUDGET_APPROVED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "approved_by",
       "budget_code",
       "total_amount"
-    ]
-  },
-  "FA_BUDGET_APPROVED_FILE": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "FA_BUDGET_APPROVED_FILE": {
     "params": [
       "approved_by",
       "budget_code",
       "import_file_code",
       "total_amount"
-    ]
-  },
-  "FA_BUDGET_DUPLICATE_FILE": {
-    "parts": [
-      "note"
     ],
-    "params": [
-      "import_file_code"
-    ]
-  },
-  "FA_BUDGET_HARD_BLOCK": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "field_name",
-      "variance_percentage"
-    ]
-  },
-  "FA_BUDGET_LOCKED": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "budget_code",
-      "status"
-    ]
-  },
-  "FA_BUDGET_NEEDS_REVALIDATION": {
     "parts": [
       "title",
       "body"
+    ]
+  },
+  "FA_BUDGET_DUPLICATE_FILE": {
+    "params": [
+      "import_file_code"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_BUDGET_HARD_BLOCK": {
+    "params": [
+      "field_name",
+      "variance_percentage"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_BUDGET_LOCKED": {
+    "params": [
+      "budget_code",
+      "status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_BUDGET_NEEDS_REVALIDATION": {
     "params": [
       "budget_code",
       "import_file_code",
       "modified_by"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FA_BUDGET_SOD_DENIED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "FA_BUDGET_STATUS_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "budget_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_BUDGET_SYNC_DONE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "budget_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_BUDGET_SYNC_REVISION_CREATED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "budget_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_CODE_GENERATION_CONFLICT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "reference_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_CURRENCY_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "source"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_CURRENCY_UNKNOWN": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_EGP_RATE_NOT_ONE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "exchange_rate"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_FX_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_PAYMENT_CURRENCY_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "po_currency",
       "request_currency"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_PAYMENT_DUPLICATE_TYPE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "payment_code",
       "payment_type"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_PAYMENT_EXCEEDS_PO": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "committed",
       "po_number",
       "po_total",
       "requested"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_PAYMENT_LOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "payment_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_PAYMENT_RATE_REQUIRED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency_code",
       "payment_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_PAYMENT_REQUEST_APPROVED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "currency_code",
       "payment_code",
       "requested_amount",
       "supplier_name"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FA_PAYMENT_REQUEST_APPROVED_FILE": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "currency_code",
       "import_file_code",
       "payment_code",
       "requested_amount",
       "supplier_name"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FA_PAYMENT_REQUEST_CREATED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "currency_code",
       "due_date",
@@ -2216,13 +2308,13 @@
       "requested_amount",
       "requested_egp_amount",
       "supplier_name"
-    ]
-  },
-  "FA_PAYMENT_REQUEST_CREATED_GENERIC": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "FA_PAYMENT_REQUEST_CREATED_GENERIC": {
     "params": [
       "currency_code",
       "due_date",
@@ -2230,130 +2322,130 @@
       "requested_amount",
       "requested_egp_amount",
       "supplier_name"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FA_PAYMENT_STATUS_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "action",
       "payment_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_AMOUNT_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "batch_code",
       "value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_BATCH_ALREADY_RECONCILED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "batch_code",
       "payment_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_BATCH_CONFIRMED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "batch_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_BATCH_STATUS_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "batch_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_CURRENCY_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency_code",
       "swift_currency"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_FILE_INVALID_BASE64": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "FA_SWIFT_FILE_TOO_LARGE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "max_mb"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_PAID": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "currency_code",
       "import_file_code",
       "paid_amount",
       "swift_ref"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "FA_SWIFT_REF_ALREADY_USED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "payment_code",
       "swift_ref"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_REF_REQUIRED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "payment_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_SWIFT_VALUE_DATE_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "batch_code",
       "value"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FA_TASK_ISSUE_ACID": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "import_file_code",
       "swift_ref"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FA_TASK_SUPPLIER_PAYMENT": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "currency_code",
       "due_date",
@@ -2362,13 +2454,13 @@
       "requested_amount",
       "requested_egp_amount",
       "supplier_name"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FA_TASK_SUPPLIER_PAYMENT_GENERIC": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "currency_code",
       "due_date",
@@ -2377,13 +2469,13 @@
       "requested_amount",
       "requested_egp_amount",
       "supplier_name"
-    ]
-  },
-  "FB_BOOKING_CONFIRMED": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "FB_BOOKING_CONFIRMED": {
     "params": [
       "booking_no",
       "demurrage_free_days",
@@ -2392,14 +2484,13 @@
       "import_file_code",
       "shipping_line_name",
       "vessel_name"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FB_SAILING_CONFIRMED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "atd_date",
       "bl_number",
@@ -2407,152 +2498,152 @@
       "import_file_code",
       "vessel_name",
       "voyage_number"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "FB_TASK_DRAFT_BL_REVIEW": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "bl_number",
       "import_file_code",
       "vessel_name",
       "voyage_number"
-    ]
-  },
-  "FB_TASK_FREE_DAYS": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "FB_TASK_FREE_DAYS": {
     "params": [
       "booking_no",
       "demurrage_free_days",
       "import_file_code",
       "shipping_line_name",
       "vessel_name"
-    ]
-  },
-  "FC_ALREADY_CLOSED": {
-    "parts": [
-      "note"
     ],
-    "params": [
-      "import_file_code"
-    ]
-  },
-  "FC_CLOSED_RECORD_LOCKED": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "closure_code"
-    ]
-  },
-  "FC_CLOSURE_BLOCKED": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "blocking"
-    ]
-  },
-  "FC_CLOSURE_EXISTS": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "closure_code"
-    ]
-  },
-  "FC_EXPORT_BLOCKED": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "blocking"
-    ]
-  },
-  "FC_STATUS_INVALID": {
-    "parts": [
-      "note"
-    ],
-    "params": []
-  },
-  "FOB_CUSTOMS_DATE_PENDING": {
-    "parts": [
-      "note"
-    ],
-    "params": []
-  },
-  "FOB_CUSTOMS_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "currency",
-      "on_date"
-    ]
-  },
-  "FOB_DOUBLE_COUNT_DETECTED": {
-    "parts": [
-      "note"
-    ],
-    "params": []
-  },
-  "FOB_DUPLICATE_INVOICE_IGNORED": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "invoice_no"
-    ]
-  },
-  "FOB_MTM_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "currency",
-      "on_date"
-    ]
-  },
-  "FOB_NET_VALUE_INVALID": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "invoice_no"
-    ]
-  },
-  "FORM4_BEFORE_FINAL_DOCS": {
-    "parts": [
-      "note"
-    ],
-    "params": [
-      "docs_approval_date",
-      "form4_issue_date"
-    ]
-  },
-  "FS_INVOICES_SETTLED": {
     "parts": [
       "title",
       "body"
+    ]
+  },
+  "FC_ALREADY_CLOSED": {
+    "params": [
+      "import_file_code"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FC_CLOSED_RECORD_LOCKED": {
+    "params": [
+      "closure_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FC_CLOSURE_BLOCKED": {
+    "params": [
+      "blocking"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FC_CLOSURE_EXISTS": {
+    "params": [
+      "closure_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FC_EXPORT_BLOCKED": {
+    "params": [
+      "blocking"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FC_STATUS_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_CUSTOMS_DATE_PENDING": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_CUSTOMS_RATE_MISSING": {
+    "params": [
+      "currency",
+      "on_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_DOUBLE_COUNT_DETECTED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_DUPLICATE_INVOICE_IGNORED": {
+    "params": [
+      "invoice_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_MTM_RATE_MISSING": {
+    "params": [
+      "currency",
+      "on_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FOB_NET_VALUE_INVALID": {
+    "params": [
+      "invoice_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_BEFORE_FINAL_DOCS": {
+    "params": [
+      "docs_approval_date",
+      "form4_issue_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FS_INVOICES_SETTLED": {
     "params": [
       "import_file_code",
       "invoice_count",
       "settled_by",
       "total_amount"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FS_LANDED_COST_APPROVED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "approved_by",
       "import_file_code",
@@ -2561,652 +2652,653 @@
       "total_amount",
       "variance_pct",
       "variance_status_enum_landed_cost_variance_status"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "FS_SETTLEMENT_CREATED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "settlement_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "FS_TASK_CALCULATE_LANDED_COST": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "import_file_code",
       "invoice_count",
       "total_amount"
-    ]
-  },
-  "FS_TASK_EXPORT_DOSSIER": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "FS_TASK_EXPORT_DOSSIER": {
     "params": [
       "import_file_code",
       "total_amount",
       "variance_pct"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "GRACE_PERIOD": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "GUIDE_HS_LAB_INSPECTION": {
-    "parts": [
-      "title",
-      "body",
-      "evidence",
-      "reason"
-    ],
     "params": [
       "hs_code",
       "product_category",
       "regulatory_bodies_enum_regulatory_body",
       "shipment_count"
-    ]
-  },
-  "GUIDE_PORT_COST_VARIANCE": {
+    ],
     "parts": [
       "title",
       "body",
       "evidence",
       "reason"
-    ],
+    ]
+  },
+  "GUIDE_PORT_COST_VARIANCE": {
     "params": [
       "avg_variance_pct",
       "port_name",
       "shipment_count"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "evidence",
+      "reason"
     ]
   },
   "GUIDE_SEASONAL_CONGESTION": {
-    "parts": [
-      "title",
-      "body",
-      "evidence",
-      "reason"
-    ],
     "params": [
       "month",
       "shipment_count"
-    ]
-  },
-  "GUIDE_SUPPLIER_DELAY": {
+    ],
     "parts": [
       "title",
       "body",
       "evidence",
       "reason"
-    ],
+    ]
+  },
+  "GUIDE_SUPPLIER_DELAY": {
     "params": [
       "avg_delay_days",
       "delayed_count",
       "frequency_pct",
       "supplier_name",
       "total_shipment_count"
-    ]
-  },
-  "GUIDE_SUPPLIER_DOC_ERRORS": {
+    ],
     "parts": [
       "title",
       "body",
       "evidence",
       "reason"
-    ],
+    ]
+  },
+  "GUIDE_SUPPLIER_DOC_ERRORS": {
     "params": [
       "category",
       "mismatch_count",
       "supplier_name"
-    ]
-  },
-  "GUIDE_TRANSIT_DEVIATION": {
+    ],
     "parts": [
       "title",
       "body",
       "evidence",
       "reason"
-    ],
+    ]
+  },
+  "GUIDE_TRANSIT_DEVIATION": {
     "params": [
       "avg_extra_days",
       "carrier_name",
       "delayed_count",
       "port_name",
       "total_shipment_count"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "evidence",
+      "reason"
     ]
   },
   "HS_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IF_FILE_ALREADY_CLOSED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IF_FILE_ON_HOLD": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hold_reason",
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IF_STATUS_TRANSITION_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "from",
       "to"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IMPORT_FILE_CLOSED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "INVOICES_ALREADY_SETTLED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "INVOICES_NOT_READY": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "readiness",
       "unpaid_count"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "INVOICES_NOT_SETTLED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "INV_AMOUNT_WORDS_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "IR_ASSESSMENT_EXISTS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "assessment_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "ITEM_CODE_ALREADY_EXISTS": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "ITEM_NOT_FOUND": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "ITEM_SUPPLIER_LINK_EXISTS": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "IT_BOOKING_EXISTS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "transport_code",
       "waybill_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IT_CARRIER_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "carrier_id"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IT_DATE_IN_FUTURE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "field_name"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IT_SEAL_REQUIRED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "IT_STATUS_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IT_TRANSITION_NOT_ALLOWED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "action",
       "current_status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "IT_TRUCK_TYPE_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "truck_type"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "JOURNAL_UNBALANCED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "difference"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_APPROVER_ROLE_UNKNOWN": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "role_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_CLOSURE_STEP_RESERVED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_FILE_NOT_ACTIVE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_FILE_NOT_FOUND": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_FILE_ON_HOLD": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "phase_id",
       "reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_FILE_ON_HOLD_CODED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "phase_id",
       "reason_enum_hold_reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_FILE_ON_HOLD_CODED_WITH_NOTES": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "notes",
       "phase_id",
       "reason_enum_hold_reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_FILE_ON_HOLD_WITH_NOTES": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "notes",
       "phase_id",
       "reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_FILE_REF_REQUIRED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_FILE_RESUMED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "notes"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_FILE_RESUMED_DEFAULT": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_INITIAL_ACTIVITY": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_MULTI_STAGE_ACTIVATED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_PENDING_REFERENCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "reason",
       "reference_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_SKIP_DUAL_APPROVAL_REQUIRED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_SKIP_HAS_OPEN_TASKS": {
+    "params": [
+      "open_tasks_count",
+      "step_code"
+    ],
     "parts": [
       "title",
       "body",
       "note"
-    ],
-    "params": [
-      "open_tasks_count",
-      "step_code"
     ]
   },
   "LC_STARTING_POINT_SET": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_ACTIVATED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "completed_step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_ACTIVATED_AFTER_SKIP": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "skipped_step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_ALREADY_COMPLETED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_AUTO_CLOSED_PRIOR": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "completed_step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_AUTO_COMPLETED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "target_step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_BYPASSED_FOR_LATER_START": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_STEP_COMPLETED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_NOT_ACTIVE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_ON_HOLD": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_ON_HOLD_CODED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "reason_enum_hold_reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_RESUMED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "notes"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_RESUMED_DEFAULT": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_STEP_SEQUENCE_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_STEP_SKIPPED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_SYNC_BOOKING_CONFIRMED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "booking_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_SYNC_BOOKING_CONFIRMED_DETAILS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "booking_code",
       "confirmation_no",
       "vessel_name"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_SYNC_BOOKING_PENDING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "booking_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_SYNC_BUDGET_APPROVED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_SYNC_BUDGET_UNDER_REVIEW": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_SYNC_CARGO_ALLOCATION_DONE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "cargo_shipping_code",
       "container_count"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_SYNC_CARGO_ALLOCATION_DRAFT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "cargo_shipping_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_SYNC_CUSTOMS_STUDY_DONE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_SYNC_FREIGHT_STUDIES_DONE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "LC_TARGET_STEP_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "step_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LC_TASK_NEXT_STEP": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "completed_step_code",
       "import_file_code",
       "phase_id",
       "step_code"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "LC_TASK_NEXT_STEP_SKIPPED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "completed_step_code",
       "import_file_code",
       "phase_id",
       "step_code"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "LIST_SORT_FIELD_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "allowed",
       "field"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "LOG_SITE_DELIVERY_ETA_CHANGED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "import_file_code",
       "new_eta",
@@ -3214,1579 +3306,1615 @@
       "site_arrival",
       "total_buffer_days",
       "vessel_name"
-    ]
-  },
-  "LOG_TASK_DELIVERY_ORDER": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "LOG_TASK_DELIVERY_ORDER": {
     "params": [
       "import_file_code",
       "port_name",
       "vessel_name"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "LOG_VESSEL_ARRIVED_PORT": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "arrival_date",
       "import_file_code",
       "port_name",
       "vessel_name"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "NA_ARCHIVE_IMPORT_FILE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_AUDIT_COO_PREFERENTIAL": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_AUDIT_DRAFT_BL_INVOICES": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_AUDIT_INSPECTION_CERTIFICATES": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_AUDIT_INVOICE_PACKING_VS_PO": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_AUDIT_LANDED_COST_CLOSURE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_AWAIT_LAB_APPROVAL_BEFORE_PRODUCTION": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CLO_CALCULATE_LANDED_COST": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CLO_CALCULATE_LANDED_COST_AND_SETTLE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CLO_COMPLETE_CHECKLIST": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CLO_EXPORT_DOSSIER": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CLO_OFFICIAL_CLOSURE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CLO_SETTLE_FINAL_INVOICES": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CL_ASSESS_FINAL_DUTIES": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CL_AWAIT_LAB_RESULTS": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CL_ISSUE_GREEN_RELEASE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CL_RECORD_DUTY_PAYMENT": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CL_RECORD_INSPECTION": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CL_RE_EXPORT_OR_DISPOSAL": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_COLLECT_ORIGINALS_FORM4": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_COMPLETE_CLONED_FILE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CONFIRM_ACID_PROCEED_BOOKING": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CONFIRM_BOOKING_REVIEW_DRAFT_BL": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CREATE_PAYMENT_REQUEST_FORM4": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CS01_ASSIGN_BROKER": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CS_PAY_DELIVERY_ORDER": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CS_REGISTER_DECLARATION_46": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_CUSTOMS_INSPECTION_DUTY_SETTLEMENT": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_EVALUATE_SCENARIOS_REQUEST_QUOTES": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_FILE_ARCHIVED_READ_ONLY": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_FILE_CLOSED": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_FILE_CLOSED_EARLY": {
-    "parts": [
-      "action"
-    ],
     "params": [
       "phase_id"
+    ],
+    "parts": [
+      "action"
     ]
   },
   "NA_FILE_CLOSED_EARLY_GENERIC": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_FILE_FULLY_CLOSED_ARCHIVED": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_FOLLOW_COMPENSATION_LANDED_COST": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_FOLLOW_LAB_RESULTS_WARRANTY_CLAIMS": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_FOLLOW_UP_STEP": {
-    "parts": [
-      "action"
-    ],
     "params": [
       "step_code"
+    ],
+    "parts": [
+      "action"
     ]
   },
   "NA_INSPECT_CARGO_SETTLE_TAXES": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_INSPECT_GOODS_SETTLE_LANDED_COST": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_ISSUE_ADVANCE_PAYMENT_REQUEST_ACID": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_OBTAIN_CUSTOMS_APPROVAL_DRAFTS": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_PAYMENT_MILESTONE_PENDING": {
-    "parts": [
-      "action"
-    ],
     "params": [
       "gate",
       "missing_milestones",
       "payment_term_enum_payment_term"
+    ],
+    "parts": [
+      "action"
     ]
   },
   "NA_PAY_DUTIES_RELEASE_CARGO": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_PENDING_REGULATORY_REQUIREMENTS": {
-    "parts": [
-      "action"
-    ],
     "params": [
       "count",
       "requirements"
+    ],
+    "parts": [
+      "action"
     ]
   },
   "NA_PREPARE_FINANCIAL_APPROVAL": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_REGISTER_DECLARATION_46": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_RESUME_OPERATIONS": {
-    "parts": [
-      "action"
-    ],
     "params": [
       "phase_id"
+    ],
+    "parts": [
+      "action"
     ]
   },
   "NA_RESUME_OPERATIONS_GENERIC": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_REVIEW_DRAFT_BL_WITH_CARRIER": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_REVIEW_REGULATORY_REQUIREMENTS": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_REVIEW_SETTLEMENT_AND_CLOSE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_SH04_COLLECT_ORIGINALS": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP03_REVIEW_REGULATORY_APPROVALS": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP04_APPROVE_ADVANCE_PAYMENT": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP04_APPROVE_BUDGET_SUPPLIER_PAYMENT": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP04_COMPLETE_PAYMENT_REQUEST_ACID": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP04_REVIEW_BUDGET_SUPPLIER_TRANSFER": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP05_REQUEST_ACID": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP06_CONFIRM_BOOKING": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP06_FOLLOW_BOOKING_CONFIRMATION": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP06_FOLLOW_BOOKING_CONFIRMATION_REF": {
-    "parts": [
-      "action"
-    ],
     "params": [
       "booking_no"
+    ],
+    "parts": [
+      "action"
     ]
   },
   "NA_STEP07_AUDIT_ALLOCATION_VGM": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP07_COMPLETE_CONTAINERS_VGM": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP07_FOLLOW_LOADING_PLAN": {
-    "parts": [
-      "action"
-    ],
     "params": [
       "booking_no"
+    ],
+    "parts": [
+      "action"
     ]
   },
   "NA_STEP08BL_MATCH_BL_PO_INVOICE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP08BL_REVIEW_DRAFT_BL": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP08COO_REVIEW_COO": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP08PO_RECONCILE_INVOICE_PACKING_PO": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP09_CARGOX_ENVELOPE": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP09_FINAL_DOCS_APPROVAL": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_STEP10_UPLOAD_APPROVED_TO_CARGOX": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_SUBMIT_DOCS_BANK_FORM4": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_TRACK_DEMURRAGE_FREE_TIME": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_TRACK_LAB_RESULTS": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_TR_BOOK_INLAND_TRANSPORT": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_TR_BOOK_INLAND_TRANSPORT_MONITOR_FREE_TIME": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_TR_CHECK_SEALS_ISSUE_GRN": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_TR_FOLLOW_DISPATCH_FREE_TIME_RECEIVING": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_TR_INSPECTION_DISCREPANCY_LANDED_COST": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_TR_RECEIVE_TRUCK_ISSUE_GRN": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_UPLOAD_CARGOX_PREPARE_DECLARATION_46": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_UPLOAD_DOCS_TO_CARGOX": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_VALUATION_INSPECTION_SAMPLING": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_VERIFY_INVOICE_BL_MATCH": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_VERIFY_QUANTITIES_DISCREPANCIES": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NA_WAREHOUSE_READY_FOR_DISPATCH": {
+    "params": [],
     "parts": [
       "action"
-    ],
-    "params": []
+    ]
   },
   "NOTIF_ACID_REQUEST_EXPIRY": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "days_left",
       "expiry_date"
-    ]
-  },
-  "NOTIF_BUDGET_OVERRUN": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_BUDGET_OVERRUN": {
     "params": [
       "actual_amount",
       "estimated_amount",
       "import_file_code",
       "overrun_pct"
-    ]
-  },
-  "NOTIF_CARGOX_UPLOAD_DELAY": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_CARGOX_UPLOAD_DELAY": {
     "params": [
       "days_left",
       "eta_date",
       "import_file_code",
       "supplier_name"
-    ]
-  },
-  "NOTIF_CHECKLIST_ETA_APPROACHING": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_CHECKLIST_ETA_APPROACHING": {
     "params": [
       "blocking_count",
       "days_left",
       "eta_date",
       "import_file_code"
-    ]
-  },
-  "NOTIF_CHECKLIST_GATE_BLOCKED": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_CHECKLIST_GATE_BLOCKED": {
     "params": [
       "blocking_count",
       "import_file_code",
       "target_phase"
-    ]
-  },
-  "NOTIF_COMPANY_IMPORTER_ID_EXPIRY": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_COMPANY_IMPORTER_ID_EXPIRY": {
     "params": [
       "company_name",
       "days_left",
       "expiry_date",
       "importer_id"
-    ]
-  },
-  "NOTIF_COMPANY_REGISTRATION_EXPIRY": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_COMPANY_REGISTRATION_EXPIRY": {
     "params": [
       "company_name",
       "days_left",
       "expiry_date",
       "registration_number"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "NOTIF_CUSTOMS_FX_DROP": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "change_pct",
       "current_rate",
       "previous_rate"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "NOTIF_CUSTOMS_FX_RISE": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "change_pct",
       "current_rate",
       "previous_rate"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "NOTIF_CUSTOMS_FX_VOLATILITY": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "change_pct",
       "current_rate",
       "previous_rate"
-    ]
-  },
-  "NOTIF_DEMURRAGE_ACTIVE": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_DEMURRAGE_ACTIVE": {
     "params": [
       "egp_amount",
       "fx_amount",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "NOTIF_DEMURRAGE_WARNING": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "days_left",
       "import_file_code"
-    ]
-  },
-  "NOTIF_DETENTION_RETURN_DEADLINE": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_DETENTION_RETURN_DEADLINE": {
     "params": [
       "bl_number",
       "carrier_name",
       "days_left",
       "tracking_code"
-    ]
-  },
-  "NOTIF_DOCUMENT_SHORTAGE": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_DOCUMENT_SHORTAGE": {
     "params": [
       "import_file_code",
       "readiness_pct",
       "verified_count"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "NOTIF_ETA_WITHOUT_CLEARANCE": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "hours",
       "import_file_code"
-    ]
-  },
-  "NOTIF_FORM4_DELAY": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_FORM4_DELAY": {
     "params": [
       "bank_doc_code",
       "bank_name",
       "pending_days"
-    ]
-  },
-  "NOTIF_IMPORT_FILE_ACID_EXPIRY": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_IMPORT_FILE_ACID_EXPIRY": {
     "params": [
       "acid_number",
       "days_left",
       "expiry_date",
       "import_file_code"
-    ]
-  },
-  "NOTIF_ORIGINALS_COLLECTION_DELAY": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_ORIGINALS_COLLECTION_DELAY": {
     "params": [
       "days_left",
       "eta_date",
       "import_file_code"
-    ]
-  },
-  "NOTIF_REGULATORY_PENDING": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "NOTIF_REGULATORY_PENDING": {
     "params": [
       "authority_enum_regulatory_body",
       "hs_code",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "ODC_COURIER_NOT_FOUND": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "courier_no"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "ODC_ORIGINALS_RECEIVED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "collection_code",
       "completion_pct",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "ODC_SESSION_NOT_FOUND": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_id"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "ODC_TASK_ASSIGN_BROKER": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "collection_code",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "OPEN_TASKS_BYPASSED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "count"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "ORIGINALS_ISSUED_FIELD": {
+    "params": [],
     "parts": [
       "title"
-    ],
-    "params": []
+    ]
   },
-  "ORIGIN_MISMATCH": {
+  "ORIGIN_COUNTRY_ONLY_ENTRY": {
+    "params": [],
     "parts": [
       "note"
-    ],
+    ]
+  },
+  "ORIGIN_MISMATCH": {
     "params": [
       "country_of_origin",
       "manufacturer_name"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "ORIG_BL_SET_INCOMPLETE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "issued",
       "received"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "OVER_SHIPPED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "item_code",
       "ordered_qty",
       "po_number",
       "shipped_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PAYMENT_INSTRUMENT_ALREADY_OPEN": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "instrument_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PAYMENT_MILESTONE_GATE_BLOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "gate",
       "import_file_code",
       "payment_term"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PAYMENT_MILESTONE_GATE_HOLD": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "gate",
       "import_file_code",
       "missing_milestones",
       "payment_term_enum_payment_term"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "PAYMENT_PATHWAY_CONFLICT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "requested_type"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PAYMENT_PATHWAY_LOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "payment_term"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PAYMENT_STATUS_UNKNOWN": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "invoice_no"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PL_VARIANT_SUM_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "PORT_TERMINAL_RATE_EXISTS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "container_size",
       "effective_date",
       "terminal_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_CONSISTENCY_ERROR": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "PO_HAS_ALLOCATIONS": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "PO_ITEMS_ALLOCATED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "item_ids"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_LINE_DESC_AR_OPTIONAL": {
+    "params": [],
     "parts": [
       "title"
-    ],
-    "params": []
+    ]
   },
   "PO_NOT_EDITABLE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_NUMBER_TAKEN": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "po_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_PL_DIMENSIONS_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "item_code",
       "line_num"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_PL_GROSS_BELOW_NET": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "gross_qty",
       "item_code",
       "line_num",
       "net_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_PL_HS_MISSING_IN_INVOICE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_PL_HS_MISSING_IN_PACKING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_PL_HS_QTY_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code",
       "invoice_qty",
       "packing_qty",
       "signed_difference"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_PL_NEGATIVE_WEIGHT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "item_code",
       "line_num"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PO_PL_NO_ITEMS": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "PO_PL_TOTAL_QTY_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "invoice_qty",
       "packing_qty",
       "signed_difference"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PREFILL_LINE_NO_HS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "item_code",
       "po_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PREFILL_MIXED_CURRENCY": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currencies"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "PREFILL_NO_HS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "RECALC_APPLIED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "action_taken"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "RECALC_FREIGHT_MISSING": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "RECALC_HARD_BLOCK": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "threshold"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "RECALC_NO_VARIANCE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "RECALC_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "fields"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "RECALC_SOFT_VARIANCE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "threshold"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_EXPIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_EXPIRING_SOON": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_EXPIRY_MISSING": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_IN_GRACE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REGISTRATION_SOURCE_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
     ]
   },
   "REQ_TASK_COA": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "import_file_code"
-    ]
-  },
-  "REQ_TASK_COO": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "REQ_TASK_COO": {
     "params": [
       "acid_number",
       "import_file_code",
       "status_enum_requirement_status"
-    ]
-  },
-  "REQ_TASK_COO_HS": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "REQ_TASK_COO_HS": {
     "params": [
       "acid_number",
       "certificate_type",
       "hs_code",
       "import_file_code",
       "status_enum_requirement_status"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "REQ_TASK_DECREE43": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "REQ_TASK_DECREE43_HS": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "hs_code",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "REQ_TASK_HALAL": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "REQ_TASK_INSPECTION": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "authority_enum_regulatory_body",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "REQ_TASK_INSPECTION_HS": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "authority_enum_regulatory_body",
       "hs_code",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "REQ_TASK_MSDS": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "acid_number",
       "import_file_code"
-    ]
-  },
-  "REQ_TASK_PERMIT": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "REQ_TASK_PERMIT": {
     "params": [
       "acid_number",
       "authority_enum_regulatory_body",
       "import_file_code"
-    ]
-  },
-  "REQ_TASK_PERMIT_HS": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "REQ_TASK_PERMIT_HS": {
     "params": [
       "acid_number",
       "authority_enum_regulatory_body",
       "hs_code",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "SCENARIO_ITEMS_BOOKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "item_ids"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SCENARIO_SESSION_EXISTS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "session_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SDU_ACID_CONFLICT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "acid_number",
       "current_acid_number",
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SDU_ACID_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "acid_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SDU_BL_APPLIED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "cargo_shipping_code",
       "containers_applied"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SDU_EXTRACTED_ONLY": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "SDU_FILE_CLOSED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SDU_INVOICE_APPLIED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "invoice_no"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SDU_INVOICE_NUMBER_REQUIRED": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "SDU_NO_SHIPPING_RECORD": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_ACTUAL_FOB_MISSING": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "SETTLEMENT_COST_ALREADY_APPROVED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_CURRENCY_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "invoice_no",
       "source"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_DUPLICATE_ACTIVE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "settlement_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_FX_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency",
       "on_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_LINE_NO_HS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "item_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_LINE_ZERO_VALUE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "item_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_MANUAL_ROWS_NOT_AGGREGATED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "invoice_nos"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_NOT_APPROVED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "settlement_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_NOT_EDITABLE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "settlement_code",
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_NO_ITEMS": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "SETTLEMENT_PO_NOT_ALLOCATED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "po_number"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_RESERVED_INVOICE_NO": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "invoice_no"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SETTLEMENT_UNPAID_INVOICE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "amount",
       "invoice_no",
       "party_name"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SS_FX_RATE_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency",
       "on_date"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SUPPLIER_CREDIT_LIMIT_EXCEEDED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency",
       "limit_amount",
       "requested_amount",
       "utilization_amount"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SUPPLIER_CREDIT_LIMIT_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "field"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SUPPLIER_CREDIT_OVERRIDE_FORBIDDEN": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "SUPPLIER_LEDGER_EGP_PAYMENT_NOT_CONVERTED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SUPPLIER_LEDGER_FILE_NOT_VALUED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code",
       "reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SUPPLIER_NOT_FOUND": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "SYSPARAM_INVALID_VALUE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "param_key",
       "reason"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SYSPARAM_UNKNOWN": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "param_key"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "TARIFF_NOT_FOUND": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "TASK_AUTO_PHASE_FOLLOW_UP": {
+    "params": [
+      "import_file_code",
+      "task_enum_phase_follow_up_task"
+    ],
     "parts": [
       "title",
       "body",
       "note"
-    ],
-    "params": [
-      "import_file_code",
-      "task_enum_phase_follow_up_task"
     ]
   },
   "TRM_BASIS_FIELDS_MISSING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "duty_basis"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "TRM_INVALID_DATES": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "effective_from",
       "effective_to"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "TRM_INVALID_HS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "TRM_INVALID_ORIGIN": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "origin_country"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "TRM_NOT_FOUND": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "measure_id"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "TRM_OVERLAP": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "measure_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "TR_BOOKING_CONFIRMED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "destination_warehouse",
       "driver_name",
@@ -4794,76 +4922,86 @@
       "import_file_code",
       "pickup_location",
       "truck_plate_number"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "TR_SEAL_BROKEN": {
+    "params": [
+      "seal_number",
+      "truck_plate_number"
+    ],
     "parts": [
       "title",
       "body",
       "note"
-    ],
-    "params": [
-      "seal_number",
-      "truck_plate_number"
     ]
   },
   "TR_TASK_TRACK_ARRIVAL_GRN": {
+    "params": [],
     "parts": [
       "title"
+    ]
+  },
+  "WEIGHT_DIFF": {
+    "params": [
+      "bl_weight",
+      "diff_kg",
+      "inv_weight"
     ],
-    "params": []
+    "parts": [
+      "note"
+    ]
   },
   "WHITE_LIST_ACTIVE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "WHITE_LIST_INACTIVE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "hs_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WHT_RATE_MISSING_WARNING": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "invoice_no",
       "on_date",
       "tax_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WHT_RATE_NOT_CONFIGURED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "invoice_code",
       "on_date",
       "tax_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WH_GRN_ISSUED": {
-    "parts": [
-      "title",
-      "body",
-      "note"
-    ],
     "params": [
       "grn_code",
       "import_file_code",
       "warehouse_name"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
     ]
   },
   "WH_INSPECTION_PROTOCOL_APPROVED": {
-    "parts": [
-      "title",
-      "body"
-    ],
     "params": [
       "accepted_qty",
       "committee",
@@ -4872,13 +5010,13 @@
       "protocol_no",
       "shortage_qty",
       "verdict_enum_warehouse_inspection_verdict"
-    ]
-  },
-  "WH_INSPECTION_PROTOCOL_APPROVED_CLAIMS": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "WH_INSPECTION_PROTOCOL_APPROVED_CLAIMS": {
     "params": [
       "accepted_qty",
       "committee",
@@ -4889,222 +5027,233 @@
       "shortage_qty",
       "supplier_claim_ref",
       "verdict_enum_warehouse_inspection_verdict"
-    ]
-  },
-  "WH_TASK_INSPECTION_DISCREPANCY": {
+    ],
     "parts": [
       "title",
       "body"
-    ],
+    ]
+  },
+  "WH_TASK_INSPECTION_DISCREPANCY": {
     "params": [
       "grn_code",
       "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "WR_CLAIM_CURRENCY_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "currency_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_CUSTOMS_NOT_RELEASED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "import_file_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_DATE_IN_FUTURE": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "WR_DISCREPANCY_TYPE_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "discrepancy_type"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_FIELD_NOT_EDITABLE": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "field_name"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_GRN_EXISTS": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "grn_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_GRN_LINE_UNBALANCED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "accepted_qty",
       "damaged_qty",
       "invoiced_qty",
       "item_code",
       "shortage_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_GRN_LOCKED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "grn_code"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_STATUS_CHANGE_NOT_ALLOWED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "current_status",
       "target_status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_STATUS_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "status"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_VERDICT_INCONSISTENT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "damaged_qty",
       "shortage_qty"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_VERDICT_INCONSISTENT_EXPECTED": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "expected_verdict",
       "verdict"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "WR_VERDICT_INVALID": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "verdict"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "XCHK_ACID_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "XCHK_CONSIGNEE_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "similarity_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "XCHK_EXW_FREIGHT_BLANK": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "incoterm"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "XCHK_INCOTERM_COLLECT_CONFLICT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "incoterm"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "XCHK_INCOTERM_PREPAID_CONFLICT": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "incoterm"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "XCHK_LINE_WEIGHT_SUM_MISMATCH": {
+    "params": [
+      "diff_kg",
+      "header_weight",
+      "items_sum"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "XCHK_PACKAGES_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "bl_packages",
       "invoice_packages"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "XCHK_PORTS_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "XCHK_SHIPPER_MISMATCH": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "similarity_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "XCHK_TAX_ID_MISMATCH": {
+    "params": [],
     "parts": [
       "note"
-    ],
-    "params": []
+    ]
   },
   "XCHK_WEIGHT_MINOR": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "diff_kg",
       "variance_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "XCHK_WEIGHT_OVER": {
-    "parts": [
-      "note"
-    ],
     "params": [
       "diff_kg",
       "tolerance_pct",
       "variance_pct"
+    ],
+    "parts": [
+      "note"
     ]
   },
-  "_phases": {
-    "1": "1. Pre-Planning & Studies",
-    "2": "2. Shipment Initiation",
-    "3": "3. Booking & Doc Prep",
-    "4": "4. Digital & Banking",
-    "5": "5. Port Operations & Clearance",
-    "6": "6. Inbound & Final Closure"
-  },
   "_param_rules": {
+    "enum_infix": "_enum_",
+    "enum_list_separator": ",",
+    "month": [
+      "month"
+    ],
     "number_names": [
       "count",
       "hours",
@@ -5120,11 +5269,14 @@
       "_factor",
       "_rate",
       "_num"
-    ],
-    "month": [
-      "month"
-    ],
-    "enum_infix": "_enum_",
-    "enum_list_separator": ","
+    ]
+  },
+  "_phases": {
+    "1": "1. Pre-Planning & Studies",
+    "2": "2. Shipment Initiation",
+    "3": "3. Booking & Doc Prep",
+    "4": "4. Digital & Banking",
+    "5": "5. Port Operations & Clearance",
+    "6": "6. Inbound & Final Closure"
   }
 }

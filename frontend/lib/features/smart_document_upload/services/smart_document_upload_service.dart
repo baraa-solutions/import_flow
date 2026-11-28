@@ -58,14 +58,12 @@ class SmartDocumentUploadService {
   Future<Map<String, dynamic>> crossCheckInvoiceVsBL({
     required Map<String, dynamic> invoiceData,
     required Map<String, dynamic> blData,
-    double tolerance = 3.0,
   }) async {
     final response = await _dio.post(
       '${ApiConstants.smartDocumentUpload}/cross-check/invoice-vs-bl',
       data: {
         'invoice_data': invoiceData,
         'bl_data': blData,
-        'weight_tolerance_pct': tolerance,
       },
     );
     return response.data as Map<String, dynamic>;

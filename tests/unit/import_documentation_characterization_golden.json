@@ -2,9 +2,9 @@
  "match_invoice_with_bl::all_match_with_pl": {
   "overall_status": "ACCEPTED_WITH_WARNINGS",
   "is_safe_for_certification": true,
-  "match_score_percentage": 92.9,
+  "match_score_percentage": 85.7,
   "critical_discrepancies_count": 0,
-  "warning_discrepancies_count": 2,
+  "warning_discrepancies_count": 3,
   "comparison_matrix": [
    {
     "item_code": "CHK_ACID",
@@ -190,19 +190,25 @@
     "packing_list_value": "20,031.00 kg",
     "invoice_value": "20,030.00 kg",
     "bl_value": "20,030.00 kg",
-    "match_status": "MATCH",
-    "severity": "NONE",
-    "tolerance": "Difference: 0.0 kg (0.0%)",
+    "match_status": "MISMATCH_MINOR",
+    "severity": "WARNING",
+    "warning_code": "WEIGHT_DIFF",
+    "tolerance": "Difference: 1.0 kg (0.005%)",
     "tolerance_code": "DOC_TOL_WEIGHT_DIFFERENCE",
     "tolerance_params": {
-     "difference_qty": 0.0,
-     "difference_pct": 0.0
+     "difference_qty": 1.0,
+     "difference_pct": 0.005
     },
-    "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
-    "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
+    "disagreeing_sources": [
+     "Invoice",
+     "Packing List"
+    ],
+    "details": "Weight difference (WEIGHT_DIFF): 20030 kg vs 20031 kg (difference: 1 kg)",
+    "details_code": "DOC_IBL_GROSS_WEIGHT_DIFF",
     "details_params": {
-     "tolerance_pct": 1.0
+     "inv_weight": "20030",
+     "bl_weight": "20031",
+     "diff_qty": "1"
     },
     "structured_values": {
      "system_value": {
@@ -376,7 +382,7 @@
     }
    }
   ],
-  "correction_letter": "Dear MSC,\n\nRE: Correction Request for Draft B/L No: MEDURE910647 (Booking Ref: BK-1)\nImport File Reference: ACID 2001830441013710010\n\nFollowing our formal cross-document reconciliation against the Final Commercial Invoice, please amend the following discrepancies on the final Bill of Lading:\n\n1. Notify Party Details (الطرف المخطر (Notify Party)):\n   - B/L Current Value: Not found in the B/L\n   - Commercial Invoice Required Value: ARCHI BRANDS FOR CORPET AND FLOOR TRADING\n   - Reason: Notify party differs between the invoice and the B/L\n\nPlease issue the revised Draft B/L promptly to avoid customs clearance delays on the Egyptian Nafeza system.\n\nBest Regards,\nImport Operations & Customs Clearance Department\nSorour Logistics ERP System",
+  "correction_letter": "Dear MSC,\n\nRE: Correction Request for Draft B/L No: MEDURE910647 (Booking Ref: BK-1)\nImport File Reference: ACID 2001830441013710010\n\nFollowing our formal cross-document reconciliation against the Final Commercial Invoice, please amend the following discrepancies on the final Bill of Lading:\n\n1. Notify Party Details (الطرف المخطر (Notify Party)):\n   - B/L Current Value: Not found in the B/L\n   - Commercial Invoice Required Value: ARCHI BRANDS FOR CORPET AND FLOOR TRADING\n   - Reason: Notify party differs between the invoice and the B/L\n\n2. Total Gross Weight (KG) (الوزن القائم الإجمالي (Gross Weight KG)):\n   - B/L Current Value: 20,030.00 kg\n   - Commercial Invoice Required Value: 20,030.00 kg\n   - Reason: Weight difference (WEIGHT_DIFF): 20030 kg vs 20031 kg (difference: 1 kg)\n\nPlease issue the revised Draft B/L promptly to avoid customs clearance delays on the Egyptian Nafeza system.\n\nBest Regards,\nImport Operations & Customs Clearance Department\nSorour Logistics ERP System",
   "invoice_data": {
    "acid_number": "2001830441013710010",
    "importer_tax_id": "200183044",
@@ -652,10 +658,10 @@
      "difference_pct": 0.0
     },
     "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
+    "details": "Gross weight matches within the allowed range (<= 0.0%)",
     "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
     "details_params": {
-     "tolerance_pct": 1.0
+     "tolerance_pct": 0.0
     },
     "structured_values": {
      "system_value": {
@@ -872,9 +878,9 @@
  "match_invoice_with_bl::identity_mismatch": {
   "overall_status": "DISCREPANCY_DETECTED",
   "is_safe_for_certification": false,
-  "match_score_percentage": 35.7,
+  "match_score_percentage": 28.6,
   "critical_discrepancies_count": 4,
-  "warning_discrepancies_count": 2,
+  "warning_discrepancies_count": 3,
   "comparison_matrix": [
    {
     "item_code": "CHK_ACID",
@@ -1072,19 +1078,25 @@
     "packing_list_value": "20,031.00 kg",
     "invoice_value": "20,030.00 kg",
     "bl_value": "20,030.00 kg",
-    "match_status": "MATCH",
-    "severity": "NONE",
-    "tolerance": "Difference: 0.0 kg (0.0%)",
+    "match_status": "MISMATCH_MINOR",
+    "severity": "WARNING",
+    "warning_code": "WEIGHT_DIFF",
+    "tolerance": "Difference: 1.0 kg (0.005%)",
     "tolerance_code": "DOC_TOL_WEIGHT_DIFFERENCE",
     "tolerance_params": {
-     "difference_qty": 0.0,
-     "difference_pct": 0.0
+     "difference_qty": 1.0,
+     "difference_pct": 0.005
     },
-    "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
-    "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
+    "disagreeing_sources": [
+     "Invoice",
+     "Packing List"
+    ],
+    "details": "Weight difference (WEIGHT_DIFF): 20030 kg vs 20031 kg (difference: 1 kg)",
+    "details_code": "DOC_IBL_GROSS_WEIGHT_DIFF",
     "details_params": {
-     "tolerance_pct": 1.0
+     "inv_weight": "20030",
+     "bl_weight": "20031",
+     "diff_qty": "1"
     },
     "structured_values": {
      "system_value": {
@@ -1258,7 +1270,7 @@
     }
    }
   ],
-  "correction_letter": "Dear MSC,\n\nRE: Correction Request for Draft B/L No: MEDURE910647 (Booking Ref: BK-1)\nImport File Reference: ACID 2001830441013710010\n\nFollowing our formal cross-document reconciliation against the Final Commercial Invoice, please amend the following discrepancies on the final Bill of Lading:\n\n1. ACID Number (19 Digits) (رقم القيد الجمركي المسبق (ACID)):\n   - B/L Current Value: 7595528271019210013\n   - Commercial Invoice Required Value: 2001830441013710010\n   - Reason: ACID number mismatch blocks customs release and stops the shipment immediately.\n\n2. Importer Tax ID (9 Digits) (البطاقة الضريبية للمستورد (Tax ID)):\n   - B/L Current Value: 999888777\n   - Commercial Invoice Required Value: 200183044\n   - Reason: Tax ID mismatch blocks the Nafeza and Form 4 matching.\n\n3. Shipper / Exporter Name (اسم وبيانات المصدر الأجنبي (Shipper)):\n   - B/L Current Value: Shaw Europe Limited\n   - Commercial Invoice Required Value: Totally Different Exporter GmbH\n   - Reason: Exporter / shipper name differs between the invoice and the B/L.\n\n4. Consignee / Importer Name (اسم الشركة المستوردة (Consignee)):\n   - B/L Current Value: ARCHI BRANDS FOR CORPET AND FLOOR TRADING\n   - Commercial Invoice Required Value: Nile Trading Company\n   - Reason: Importer name differs between the invoice and the B/L.\n\n5. Notify Party Details (الطرف المخطر (Notify Party)):\n   - B/L Current Value: Not found in the B/L\n   - Commercial Invoice Required Value: Nile Trading Company\n   - Reason: Notify party differs between the invoice and the B/L\n\nPlease issue the revised Draft B/L promptly to avoid customs clearance delays on the Egyptian Nafeza system.\n\nBest Regards,\nImport Operations & Customs Clearance Department\nSorour Logistics ERP System",
+  "correction_letter": "Dear MSC,\n\nRE: Correction Request for Draft B/L No: MEDURE910647 (Booking Ref: BK-1)\nImport File Reference: ACID 2001830441013710010\n\nFollowing our formal cross-document reconciliation against the Final Commercial Invoice, please amend the following discrepancies on the final Bill of Lading:\n\n1. ACID Number (19 Digits) (رقم القيد الجمركي المسبق (ACID)):\n   - B/L Current Value: 7595528271019210013\n   - Commercial Invoice Required Value: 2001830441013710010\n   - Reason: ACID number mismatch blocks customs release and stops the shipment immediately.\n\n2. Importer Tax ID (9 Digits) (البطاقة الضريبية للمستورد (Tax ID)):\n   - B/L Current Value: 999888777\n   - Commercial Invoice Required Value: 200183044\n   - Reason: Tax ID mismatch blocks the Nafeza and Form 4 matching.\n\n3. Shipper / Exporter Name (اسم وبيانات المصدر الأجنبي (Shipper)):\n   - B/L Current Value: Shaw Europe Limited\n   - Commercial Invoice Required Value: Totally Different Exporter GmbH\n   - Reason: Exporter / shipper name differs between the invoice and the B/L.\n\n4. Consignee / Importer Name (اسم الشركة المستوردة (Consignee)):\n   - B/L Current Value: ARCHI BRANDS FOR CORPET AND FLOOR TRADING\n   - Commercial Invoice Required Value: Nile Trading Company\n   - Reason: Importer name differs between the invoice and the B/L.\n\n5. Notify Party Details (الطرف المخطر (Notify Party)):\n   - B/L Current Value: Not found in the B/L\n   - Commercial Invoice Required Value: Nile Trading Company\n   - Reason: Notify party differs between the invoice and the B/L\n\n6. Total Gross Weight (KG) (الوزن القائم الإجمالي (Gross Weight KG)):\n   - B/L Current Value: 20,030.00 kg\n   - Commercial Invoice Required Value: 20,030.00 kg\n   - Reason: Weight difference (WEIGHT_DIFF): 20030 kg vs 20031 kg (difference: 1 kg)\n\nPlease issue the revised Draft B/L promptly to avoid customs clearance delays on the Egyptian Nafeza system.\n\nBest Regards,\nImport Operations & Customs Clearance Department\nSorour Logistics ERP System",
   "invoice_data": {
    "acid_number": "2001830441013710010",
    "importer_tax_id": "200183044",
@@ -1554,10 +1566,10 @@
      "difference_pct": 0.0
     },
     "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
+    "details": "Gross weight matches within the allowed range (<= 0.0%)",
     "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
     "details_params": {
-     "tolerance_pct": 1.0
+     "tolerance_pct": 0.0
     },
     "structured_values": {
      "system_value": {
@@ -2024,10 +2036,10 @@
      "difference_pct": 0.0
     },
     "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
+    "details": "Gross weight matches within the allowed range (<= 0.0%)",
     "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
     "details_params": {
-     "tolerance_pct": 1.0
+     "tolerance_pct": 0.0
     },
     "structured_values": {
      "system_value": {
@@ -2406,10 +2418,10 @@
      "difference_pct": 0.0
     },
     "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
+    "details": "Gross weight matches within the allowed range (<= 0.0%)",
     "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
     "details_params": {
-     "tolerance_pct": 1.0
+     "tolerance_pct": 0.0
     },
     "structured_values": {
      "system_value": {
@@ -2823,10 +2835,10 @@
      "difference_pct": 0.0
     },
     "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
+    "details": "Gross weight matches within the allowed range (<= 0.0%)",
     "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
     "details_params": {
-     "tolerance_pct": 1.0
+     "tolerance_pct": 0.0
     },
     "structured_values": {
      "system_value": {
@@ -3305,10 +3317,10 @@
      "difference_pct": 0.0
     },
     "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
+    "details": "Gross weight matches within the allowed range (<= 0.0%)",
     "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
     "details_params": {
-     "tolerance_pct": 1.0
+     "tolerance_pct": 0.0
     },
     "structured_values": {
      "system_value": {
@@ -3769,10 +3781,10 @@
      "difference_pct": 0.0
     },
     "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
+    "details": "Gross weight matches within the allowed range (<= 0.0%)",
     "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
     "details_params": {
-     "tolerance_pct": 1.0
+     "tolerance_pct": 0.0
     },
     "structured_values": {
      "system_value": {
@@ -4205,10 +4217,10 @@
      "difference_pct": 0.0
     },
     "disagreeing_sources": null,
-    "details": "Gross weight matches within the allowed range (<= 1.0%)",
+    "details": "Gross weight matches within the allowed range (<= 0.0%)",
     "details_code": "DOC_IBL_GROSS_WEIGHT_MATCH",
     "details_params": {
-     "tolerance_pct": 1.0
+     "tolerance_pct": 0.0
     },
     "structured_values": {
      "system_value": {

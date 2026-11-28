@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+from datetime import date
 import json
-from typing import Any, List, Optional
+import re
+from typing import Any, List, Optional, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from modules.common.registration_validity import (
+    RegistrationValidityStatus,
+    evaluate_registration_validity,
+)
 from modules.compliance.schemas import (
     ComplianceAlert,
     PreAcidCheckRequest,
@@ -12,6 +18,7 @@ from modules.compliance.schemas import (
 )
 from modules.customs_tariff.model import CustomsTariff
 from modules.goeic.model import CompanyGoeicRegistration
+from modules.import_companies.model import ImportCompany
 
 
 # =========================================================================
@@ -40,33 +47,114 @@ def _parse_json_list(value: Any) -> list:
     return []
 
 
-_COUNTRY_ALIASES = {
+_CANONICAL_COUNTRIES = {
     "cn": "china",
-    "china": "cn",
+    "china": "china",
     "de": "germany",
-    "germany": "de",
+    "germany": "germany",
     "eg": "egypt",
-    "egypt": "eg",
+    "egypt": "egypt",
     "it": "italy",
-    "italy": "it",
+    "italy": "italy",
     "tr": "turkey",
-    "turkey": "tr",
+    "turkey": "turkey",
     "us": "usa",
-    "usa": "us",
-    "united states": "us",
+    "usa": "usa",
+    "united states": "usa",
     "uk": "united kingdom",
     "gb": "united kingdom",
+    "united kingdom": "united kingdom",
     "es": "spain",
-    "spain": "es",
+    "spain": "spain",
     "fr": "france",
-    "france": "fr",
+    "france": "france",
     "jp": "japan",
-    "japan": "jp",
+    "japan": "japan",
     "kr": "korea",
-    "korea": "kr",
+    "korea": "korea",
     "in": "india",
-    "india": "in",
+    "india": "india",
+    "cz": "czech republic",
+    "czech republic": "czech republic",
 }
+
+_LEGAL_SUFFIX_RE = re.compile(
+    r"\b(?:gmbh|s\.?\s*p\.?\s*a\.?|s\.?\s*a\.?\s*s\.?|s\.?\s*a\.?|sas|spa|co|kg|ltd|limited|inc)\b"
+)
+
+
+def _canonical_country(country: Optional[str]) -> str:
+    raw = " ".join((country or "").strip().lower().split())
+    if not raw:
+        return ""
+    return _CANONICAL_COUNTRIES.get(raw, raw)
+
+
+def _normalize_factory_name(name: Optional[str]) -> str:
+    if not name:
+        return ""
+    text = str(name).strip().lower()
+    # Strip dotted/non-dotted legal suffixes first (s.p.a., s.a.s., s.a., gmbh, co, kg, ltd, inc)
+    text = _LEGAL_SUFFIX_RE.sub(" ", text)
+    text = re.sub(r"[^\w\s]", " ", text)
+    text = _LEGAL_SUFFIX_RE.sub(" ", text)
+    return " ".join(text.split())
+
+
+def _evaluate_origin_and_factory(
+    approved_items: list,
+    country_of_origin: str,
+    manufacturer_name: Optional[str] = None,
+) -> Tuple[bool, str]:
+    """
+    Evaluates strict normalized `(factory, country)` pair matching.
+    Returns `(matched, status)` where `status` is one of:
+      - `MATCHED`: exact normalized `(factory, country)` pair matched
+      - `ENTRY_COUNTRY_ONLY`: approved entry has country only with no factory specified
+      - `FACTORY_NOT_SPECIFIED`: request lacks manufacturer_name against factory-listed entry for that country
+      - `MISMATCH`: no valid pair or country match
+    """
+    if not approved_items:
+        return (False, "MISMATCH")
+
+    req_country = _canonical_country(country_of_origin)
+    req_mfg = _normalize_factory_name(manufacturer_name)
+    if not req_country:
+        return (False, "MISMATCH")
+
+    country_only_matched = False
+    country_matched_missing_req_mfg = False
+
+    for item in approved_items:
+        if isinstance(item, dict):
+            item_country = _canonical_country(item.get("country") or item.get("origin"))
+            raw_factory = item.get("factory") or item.get("manufacturer") or item.get("name")
+            item_factory = _normalize_factory_name(raw_factory)
+
+            if not item_country or req_country != item_country:
+                continue
+
+            if not item_factory:
+                country_only_matched = True
+                continue
+
+            if not req_mfg:
+                country_matched_missing_req_mfg = True
+                continue
+
+            if req_mfg == item_factory:
+                return (True, "MATCHED")
+
+        elif isinstance(item, str):
+            item_country = _canonical_country(item)
+            if item_country and req_country == item_country:
+                country_only_matched = True
+
+    if country_only_matched:
+        return (True, "ENTRY_COUNTRY_ONLY")
+    if country_matched_missing_req_mfg:
+        return (False, "FACTORY_NOT_SPECIFIED")
+    return (False, "MISMATCH")
 
 
 def _match_origin_and_factory(
@@ -75,68 +163,22 @@ def _match_origin_and_factory(
     manufacturer_name: Optional[str] = None,
 ) -> bool:
     """
-    Checks if country_of_origin or manufacturer_name matches any approved origin/factory.
-    Matches against dicts: {'country': '...', 'factory': '...'} or plain strings.
+    Strict `(normalized_factory, canonical_country)` pair check.
+    Preserves legacy `True` only for country-only approved entries without factory names.
     """
-    if not approved_items:
-        return False
-
-    req_country = (country_of_origin or "").strip().lower()
-    req_mfg = (manufacturer_name or "").strip().lower() if manufacturer_name else None
-    req_alias = _COUNTRY_ALIASES.get(req_country)
-
-    for item in approved_items:
-        if isinstance(item, dict):
-            item_country = str(item.get("country") or item.get("origin") or "").strip().lower()
-            item_factory = str(item.get("factory") or item.get("manufacturer") or item.get("name") or "").strip().lower()
-
-            # Country matching
-            if req_country and item_country:
-                if (
-                    req_country == item_country
-                    or (req_alias and req_alias == item_country)
-                    or (_COUNTRY_ALIASES.get(item_country) == req_country)
-                    or req_country in item_country
-                    or item_country in req_country
-                ):
-                    return True
-
-            # Manufacturer matching
-            if req_mfg and item_factory:
-                if (
-                    req_mfg == item_factory
-                    or req_mfg in item_factory
-                    or item_factory in req_mfg
-                ):
-                    return True
-
-        elif isinstance(item, str):
-            item_str = item.strip().lower()
-            if req_country and (
-                req_country == item_str
-                or (req_alias and req_alias == item_str)
-                or (_COUNTRY_ALIASES.get(item_str) == req_country)
-                or req_country in item_str
-                or item_str in req_country
-            ):
-                return True
-            if req_mfg and (
-                req_mfg == item_str
-                or req_mfg in item_str
-                or item_str in req_mfg
-            ):
-                return True
-
-    return False
+    matched, _ = _evaluate_origin_and_factory(approved_items, country_of_origin, manufacturer_name)
+    return matched
 
 
 def _match_hs_code(approved_hs_list: list, target_hs: str) -> bool:
     """Checks whether the target HS code or its prefix exists within approved HS codes."""
     if not approved_hs_list:
         return False
-    clean_target = str(target_hs).replace(".", "").strip()
+    clean_target = re.sub(r"[\s.]+", "", str(target_hs or ""))
+    if not clean_target:
+        return False
     for app in approved_hs_list:
-        clean_app = str(app).replace(".", "").strip()
+        clean_app = re.sub(r"[\s.]+", "", str(app or ""))
         if not clean_app:
             continue
         if clean_target == clean_app or clean_target.startswith(clean_app) or clean_app.startswith(clean_target):
@@ -173,15 +215,37 @@ def _find_tariff(db: Session, hs_code: str) -> Optional[CustomsTariff]:
 # Pre-ACID Compliance Check Engine
 # =========================================================================
 
-def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreAcidCheckResponse:
+def pre_acid_compliance_check(
+    db: Session,
+    request: PreAcidCheckRequest,
+    reference_date: Optional[date] = None,
+) -> PreAcidCheckResponse:
     """
     Evaluates Pre-ACID regulatory compliance for an import declaration.
-    Verifies Ministerial Decree 43/2016 factory registration and GOEIC White List 770/2005.
+    Verifies Ministerial Decree 43/2016 factory registration and GOEIC White List 770/2005
+    using source-of-truth ImportCompany validity columns alongside CompanyGoeicRegistration.
     """
     alerts: List[ComplianceAlert] = []
     is_commercial = (request.import_purpose == "COMMERCIAL")
 
-    # Fetch company registrations
+    company: Optional[ImportCompany] = db.query(ImportCompany).filter(
+        ImportCompany.company_id == request.company_id
+    ).first()
+
+    d43_col = evaluate_registration_validity(
+        bool(company and company.registered_decree_43),
+        getattr(company, "decree_43_expiry", None) if company else None,
+        reference_date=reference_date,
+        registration_type="DECREE_43",
+    )
+    wl_col = evaluate_registration_validity(
+        bool(company and company.white_list_registered),
+        getattr(company, "white_list_expiry", None) if company else None,
+        reference_date=reference_date,
+        registration_type="WHITE_LIST_770",
+    )
+
+    # Fetch legacy company registrations (kept alongside columns until Stage C unification)
     decree_43_reg: Optional[CompanyGoeicRegistration] = db.query(CompanyGoeicRegistration).filter(
         CompanyGoeicRegistration.company_id == request.company_id,
         CompanyGoeicRegistration.registration_type == "DECREE_43",
@@ -193,6 +257,88 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
         CompanyGoeicRegistration.registration_type == "WHITE_LIST_770",
         CompanyGoeicRegistration.is_active == True,
     ).first()
+
+    # Detect conflicts between ImportCompany columns and CompanyGoeicRegistration
+    d43_reg_active = bool(decree_43_reg and decree_43_reg.status in ("ACTIVE", "GRACE_PERIOD"))
+    if decree_43_reg is not None:
+        if d43_reg_active and d43_col.status == RegistrationValidityStatus.EXPIRED:
+            alerts.append(
+                ComplianceAlert(
+                    level="WARNING",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: ImportCompany Decree 43 expiry date is EXPIRED while company_goeic_registrations marks it active.",
+                    message_ar="تعارض مصادر: تاريخ انتهاء القرار 43 بالشركة منتهٍ بينما السجل القديم يظهره نشطاً.",
+                )
+            )
+        elif d43_reg_active and d43_col.status == RegistrationValidityStatus.NOT_REGISTERED:
+            alerts.append(
+                ComplianceAlert(
+                    level="INFO",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: company_goeic_registrations has an active Decree 43 row while ImportCompany.registered_decree_43 is False.",
+                    message_ar="تعارض مصادر: يوجد قيد قرار 43 نشط بالجدول القديم بينما خانة الشركة غير مفعّلة.",
+                )
+            )
+        elif not d43_reg_active and d43_col.is_valid:
+            alerts.append(
+                ComplianceAlert(
+                    level="INFO",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: ImportCompany Decree 43 is registered while company_goeic_registrations row is inactive/expired.",
+                    message_ar="تعارض مصادر: قيد القرار 43 مفعّل بالشركة بينما السجل القديم غير نشط/منتهٍ.",
+                )
+            )
+
+    wl_reg_active = bool(white_list_reg and white_list_reg.status == "ACTIVE")
+    if white_list_reg is not None:
+        if wl_reg_active and wl_col.status == RegistrationValidityStatus.EXPIRED:
+            alerts.append(
+                ComplianceAlert(
+                    level="WARNING",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: ImportCompany White List expiry date is EXPIRED while company_goeic_registrations marks it ACTIVE.",
+                    message_ar="تعارض مصادر: تاريخ انتهاء القائمة البيضاء بالشركة منتهٍ بينما السجل القديم يظهره نشطاً.",
+                )
+            )
+        elif wl_reg_active and wl_col.status == RegistrationValidityStatus.NOT_REGISTERED:
+            alerts.append(
+                ComplianceAlert(
+                    level="INFO",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: company_goeic_registrations has an ACTIVE White List row while ImportCompany.white_list_registered is False.",
+                    message_ar="تعارض مصادر: يوجد قيد قائمة بيضاء نشط بالجدول القديم بينما خانة الشركة غير مفعّلة.",
+                )
+            )
+        elif not wl_reg_active and wl_col.is_valid:
+            alerts.append(
+                ComplianceAlert(
+                    level="INFO",
+                    code="REGISTRATION_SOURCE_CONFLICT",
+                    hs_code=None,
+                    message="Conflict: ImportCompany White List is registered while company_goeic_registrations row is inactive/expired.",
+                    message_ar="تعارض مصادر: القائمة البيضاء مفعّلة بالشركة بينما السجل القديم غير نشط/منتهٍ.",
+                )
+            )
+
+    # Effective validity combines columns (source of truth for expiry/validity) with transitional fallback when column flag is unset
+    if d43_col.status == RegistrationValidityStatus.EXPIRED:
+        d43_effective_valid = False
+    elif d43_col.is_valid:
+        d43_effective_valid = True
+    else:
+        d43_effective_valid = d43_reg_active
+
+    if wl_col.status == RegistrationValidityStatus.EXPIRED:
+        wl_effective_valid = False
+    elif wl_col.is_valid:
+        wl_effective_valid = True
+    else:
+        wl_effective_valid = wl_reg_active
 
     # Track overall regulatory coverage
     decree_43_needed_by_any = False
@@ -230,8 +376,18 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
             decree_43_needed_by_any = True
 
             if is_commercial:
-                # Must have an active registration or grace period
-                if not decree_43_reg or decree_43_reg.status not in ("ACTIVE", "GRACE_PERIOD"):
+                if d43_col.status == RegistrationValidityStatus.EXPIRED:
+                    decree_43_failed = True
+                    alerts.append(
+                        ComplianceAlert(
+                            level="ERROR",
+                            code="REGISTRATION_EXPIRED",
+                            hs_code=hs_code,
+                            message=f"Tariff item {hs_code}: {d43_col.message}",
+                            message_ar=f"البند الجمركي {hs_code}: {d43_col.message_ar}",
+                        )
+                    )
+                elif not d43_effective_valid:
                     decree_43_failed = True
                     alerts.append(
                         ComplianceAlert(
@@ -243,78 +399,155 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
                         )
                     )
                 else:
-                    # Registration exists: Check origin / factory match
-                    approved_origins = (
-                        decree_43_reg.parsed_factories_and_origins
-                        if hasattr(decree_43_reg, "parsed_factories_and_origins") and decree_43_reg.parsed_factories_and_origins
-                        else _parse_json_list(decree_43_reg.approved_factories_and_origins)
-                    )
-
-                    origin_matches = _match_origin_and_factory(
-                        approved_origins,
-                        request.country_of_origin,
-                        request.manufacturer_name,
-                    )
-
-                    if not origin_matches:
-                        decree_43_failed = True
-                        alerts.append(
-                            ComplianceAlert(
-                                level="ERROR",
-                                code="ORIGIN_MISMATCH",
-                                hs_code=hs_code,
-                                message=f"Country of origin '{request.country_of_origin}' or manufacturer '{request.manufacturer_name}' is not approved under Decree 43 registration.",
-                                message_ar=f"بلد المنشأ '{request.country_of_origin}' أو المصنع غير مدرج بقائمة المصانع والمناشئ المعتمدة بالقرار 43 للشركة.",
-                            )
+                    origin_matches = True
+                    hs_matches = True
+                    if decree_43_reg is not None:
+                        approved_origins = (
+                            decree_43_reg.parsed_factories_and_origins
+                            if hasattr(decree_43_reg, "parsed_factories_and_origins") and decree_43_reg.parsed_factories_and_origins
+                            else _parse_json_list(decree_43_reg.approved_factories_and_origins)
                         )
-                    else:
-                        # Check HS code match
-                        approved_hs = (
-                            decree_43_reg.parsed_hs_codes
-                            if hasattr(decree_43_reg, "parsed_hs_codes") and decree_43_reg.parsed_hs_codes
-                            else _parse_json_list(decree_43_reg.approved_hs_codes)
+                        origin_matches, origin_status = _evaluate_origin_and_factory(
+                            approved_origins,
+                            request.country_of_origin,
+                            request.manufacturer_name,
                         )
-
-                        hs_matches = _match_hs_code(approved_hs, hs_code)
-                        if not hs_matches:
+                        origin_proceeds = origin_matches or origin_status == "FACTORY_NOT_SPECIFIED"
+                        if not origin_proceeds:
                             decree_43_failed = True
                             alerts.append(
                                 ComplianceAlert(
                                     level="ERROR",
-                                    code="HS_MISMATCH",
+                                    code="ORIGIN_MISMATCH",
                                     hs_code=hs_code,
-                                    message=f"Tariff item {hs_code} is not among the approved HS codes in Decree 43 registration.",
-                                    message_ar=f"البند الجمركي {hs_code} غير مدرج ضمن بنود التعريفة المعتمدة في تسجيل القرار 43.",
+                                    message=f"Country of origin '{request.country_of_origin}' and manufacturer '{request.manufacturer_name}' do not match any approved (factory, country) pair under Decree 43.",
+                                    message_ar=f"بلد المنشأ '{request.country_of_origin}' مع المصنع '{request.manufacturer_name or '-'}' غير مدرج كزوج مطابق بقائمة المصانع والمناشئ المعتمدة بالقرار 43 للشركة.",
                                 )
                             )
                         else:
-                            # Both origin and HS code match!
-                            if decree_43_reg.status == "GRACE_PERIOD":
+                            approved_hs = (
+                                decree_43_reg.parsed_hs_codes
+                                if hasattr(decree_43_reg, "parsed_hs_codes") and decree_43_reg.parsed_hs_codes
+                                else _parse_json_list(decree_43_reg.approved_hs_codes)
+                            )
+                            hs_matches = _match_hs_code(approved_hs, hs_code)
+                            if not hs_matches:
+                                decree_43_failed = True
                                 alerts.append(
                                     ComplianceAlert(
-                                        level="WARNING",
-                                        code="GRACE_PERIOD",
+                                        level="ERROR",
+                                        code="HS_MISMATCH",
                                         hs_code=hs_code,
-                                        message=f"Decree 43 registration is within legal grace period. Immediate renewal of underlying certificate is required before expiry.",
-                                        message_ar=f"تسجيل القرار 43 في مهلة السماح القانونية (Grace Period). يرجى سرعة تجديد الشهادات الداعمة قبل انقضاء المهلة.",
+                                        message=f"Tariff item {hs_code} is not among the approved HS codes in Decree 43 registration.",
+                                        message_ar=f"البند الجمركي {hs_code} غير مدرج ضمن بنود التعريفة المعتمدة في تسجيل القرار 43.",
                                     )
                                 )
-                            else:
-                                alerts.append(
-                                    ComplianceAlert(
-                                        level="SUCCESS",
-                                        code="DECREE_43_COMPLIANT",
-                                        hs_code=hs_code,
-                                        message=f"Tariff item {hs_code} is fully compliant with Decree 43/2016 registration requirements.",
-                                        message_ar=f"البند الجمركي {hs_code} مستوفٍ بالكامل لمتطلبات القيد بالقرار 43 لسنة 2016.",
-                                    )
+
+                    if (origin_matches or (decree_43_reg is not None and origin_status == "FACTORY_NOT_SPECIFIED")) and hs_matches:
+                        if d43_col.status == RegistrationValidityStatus.GRACE:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="REGISTRATION_IN_GRACE",
+                                    hs_code=hs_code,
+                                    message=d43_col.message,
+                                    message_ar=d43_col.message_ar,
                                 )
+                            )
+                        elif d43_col.status == RegistrationValidityStatus.NO_EXPIRY_DATE:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="REGISTRATION_EXPIRY_MISSING",
+                                    hs_code=hs_code,
+                                    message=d43_col.message,
+                                    message_ar=d43_col.message_ar,
+                                )
+                            )
+                        elif d43_col.status == RegistrationValidityStatus.EXPIRING_SOON:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="INFO",
+                                    code="REGISTRATION_EXPIRING_SOON",
+                                    hs_code=hs_code,
+                                    message=d43_col.message,
+                                    message_ar=d43_col.message_ar,
+                                )
+                            )
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="SUCCESS",
+                                    code="DECREE_43_COMPLIANT",
+                                    hs_code=hs_code,
+                                    message=f"Tariff item {hs_code} is compliant with Decree 43/2016 registration requirements (expiring soon).",
+                                    message_ar=f"البند الجمركي {hs_code} مستوفٍ لمتطلبات القيد بالقرار 43 لسنة 2016 (قارب على الانتهاء).",
+                                )
+                            )
+                        elif decree_43_reg is not None and decree_43_reg.status == "GRACE_PERIOD":
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="GRACE_PERIOD",
+                                    hs_code=hs_code,
+                                    message=f"Decree 43 registration is within legal grace period. Immediate renewal of underlying certificate is required before expiry.",
+                                    message_ar=f"تسجيل القرار 43 في مهلة السماح القانونية (Grace Period). يرجى سرعة تجديد الشهادات الداعمة قبل انقضاء المهلة.",
+                                )
+                            )
+                        else:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="SUCCESS",
+                                    code="DECREE_43_COMPLIANT",
+                                    hs_code=hs_code,
+                                    message=f"Tariff item {hs_code} is fully compliant with Decree 43/2016 registration requirements.",
+                                    message_ar=f"البند الجمركي {hs_code} مستوفٍ بالكامل لمتطلبات القيد بالقرار 43 لسنة 2016.",
+                                )
+                            )
+                        if decree_43_reg is not None and origin_status == "FACTORY_NOT_SPECIFIED":
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="FACTORY_NOT_SPECIFIED",
+                                    hs_code=hs_code,
+                                    message=f"Manufacturer name not specified for country '{request.country_of_origin}': manual review required against Decree 43 factory list.",
+                                    message_ar=f"لم يُحدد اسم المصنع لبلد المنشأ '{request.country_of_origin}': يلزم مراجعة يدوية مقابل قائمة مصانع القرار 43.",
+                                )
+                            )
+                        elif decree_43_reg is not None and origin_status == "ENTRY_COUNTRY_ONLY":
+                            alerts.append(
+                                ComplianceAlert(
+                                    level="WARNING",
+                                    code="ORIGIN_COUNTRY_ONLY_ENTRY",
+                                    hs_code=hs_code,
+                                    message=f"Decree 43 approved entry for '{request.country_of_origin}' specifies country without factory name: verify manufacturer manually.",
+                                    message_ar=f"إدخال القرار 43 لبلد '{request.country_of_origin}' مسجل بالدولة فقط بدون اسم مصنع: يرجى التحقق من المصنع يدوياً.",
+                                )
+                            )
 
         # ─── B) GOEIC Inspection & White List 770 Check ────────────────────
         if tariff.subject_to_goeic_inspection:
             goeic_inspection_needed = True
 
-            if white_list_reg and white_list_reg.status == "ACTIVE":
+            if wl_col.status == RegistrationValidityStatus.EXPIRED:
+                alerts.append(
+                    ComplianceAlert(
+                        level="WARNING",
+                        code="REGISTRATION_EXPIRED",
+                        hs_code=hs_code,
+                        message=f"White List 770 expired: ILAC/lab inspection exemption denied. {wl_col.message}",
+                        message_ar=f"انتهت القائمة البيضاء (770): لا يُمنح إعفاء الفحص الظاهري وتلزم شهادة ILAC/الفحص المعملي. {wl_col.message_ar}",
+                    )
+                )
+                alerts.append(
+                    ComplianceAlert(
+                        level="INFO",
+                        code="WHITE_LIST_INACTIVE",
+                        hs_code=hs_code,
+                        message=f"Tariff item {hs_code} is subject to GOEIC inspection and company White List registration is expired: requires full laboratory testing or accredited ILAC certificate.",
+                        message_ar=f"البند الجمركي {hs_code} خاضع لرقابة GOEIC والقائمة البيضاء منتهية: خاضع للفحص المعملي الكامل أو شهادة فحص ILAC معتمدة.",
+                    )
+                )
+            elif wl_effective_valid:
                 alerts.append(
                     ComplianceAlert(
                         level="INFO",
@@ -324,6 +557,16 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
                         message_ar=f"الشركة مدرجة بالقائمة البيضاء (قرار 770/2005): إفراج بفحص ظاهري فقط دون سحب عينات معملية روتينية.",
                     )
                 )
+                if wl_col.alert_code:
+                    alerts.append(
+                        ComplianceAlert(
+                            level=wl_col.alert_level,
+                            code=wl_col.alert_code,
+                            hs_code=hs_code,
+                            message=wl_col.message,
+                            message_ar=wl_col.message_ar,
+                        )
+                    )
             else:
                 alerts.append(
                     ComplianceAlert(
@@ -353,15 +596,12 @@ def pre_acid_compliance_check(db: Session, request: PreAcidCheckRequest) -> PreA
     elif decree_43_needed_by_any:
         decree_43_covered = not decree_43_failed
     else:
-        decree_43_covered = bool(
-            decree_43_reg and decree_43_reg.status in ("ACTIVE", "GRACE_PERIOD")
-        )
+        decree_43_covered = d43_effective_valid
 
     # White List privilege determination
     white_list_benefited = bool(
         goeic_inspection_needed
-        and white_list_reg
-        and white_list_reg.status == "ACTIVE"
+        and wl_effective_valid
     )
 
     return PreAcidCheckResponse(

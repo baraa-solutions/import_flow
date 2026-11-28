@@ -248,14 +248,14 @@ class SupplierModel {
       'global_brand_number': globalBrandNumber,
       'has_iso_9001': hasIso9001,
       'iso_9001_number': iso9001Number,
-      if (nafezaTokenExpiry != null) 'nafeza_token_expiry': nafezaTokenExpiry!.toIso8601String().split('T')[0],
-      if (wipoExpiry != null) 'wipo_expiry': wipoExpiry!.toIso8601String().split('T')[0],
-      if (euipoExpiry != null) 'euipo_expiry': euipoExpiry!.toIso8601String().split('T')[0],
-      if (globalBrandExpiry != null) 'global_brand_expiry': globalBrandExpiry!.toIso8601String().split('T')[0],
-      if (iso9001Expiry != null) 'iso_9001_expiry': iso9001Expiry!.toIso8601String().split('T')[0],
-      if (isoExpiry != null) 'iso_expiry': isoExpiry!.toIso8601String().split('T')[0],
-      if (decree43Expiry != null) 'decree_43_expiry': decree43Expiry!.toIso8601String().split('T')[0],
-      if (whiteListExpiry != null) 'white_list_expiry': whiteListExpiry!.toIso8601String().split('T')[0],
+      'nafeza_token_expiry': nafezaTokenExpiry?.toIso8601String().split('T')[0],
+      'wipo_expiry': wipoExpiry?.toIso8601String().split('T')[0],
+      'euipo_expiry': euipoExpiry?.toIso8601String().split('T')[0],
+      'global_brand_expiry': globalBrandExpiry?.toIso8601String().split('T')[0],
+      'iso_9001_expiry': iso9001Expiry?.toIso8601String().split('T')[0],
+      'iso_expiry': isoExpiry?.toIso8601String().split('T')[0],
+      'decree_43_expiry': decree43Expiry?.toIso8601String().split('T')[0],
+      'white_list_expiry': whiteListExpiry?.toIso8601String().split('T')[0],
     };
   }
 }

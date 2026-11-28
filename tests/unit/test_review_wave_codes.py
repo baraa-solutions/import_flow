@@ -216,7 +216,7 @@ def test_scan_finds_the_review_wave_call_sites():
     # one call site per plan section, through each detection path (dict, *_error, message_code=, Name, IfExp)
     for code in ("DCA_SESSION_NOT_READY", "FA_FX_RATE_MISSING", "CC_DUTY_UNDERPAID", "WR_GRN_EXISTS",
                  "SETTLEMENT_DUPLICATE_ACTIVE", "SETTLEMENT_LINE_NO_HS", "RECALC_RATE_MISSING", "RECALC_NO_VARIANCE",
-                 "DOC_LEGAL_ACID_MISSING", "SDU_BL_APPLIED", "XCHK_WEIGHT_OVER", "WHT_RATE_NOT_CONFIGURED",
+                 "DOC_LEGAL_ACID_MISSING", "SDU_BL_APPLIED", "WEIGHT_DIFF", "WHT_RATE_NOT_CONFIGURED",
                  "LC_STEP_ON_HOLD"):
         assert code in found, code
 

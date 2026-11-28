@@ -242,11 +242,11 @@ class VendorQualityService:
         return VendorHistoricalRankingOut(rankings=items, total_vendors=len(items))
 
     def evaluate_inspection_gate(
-        self, req: InspectionGateEvaluateRequest
+        self, req: InspectionGateEvaluateRequest, reference_date=None
     ) -> InspectionGateResult:
         from modules.vendor_quality.inspection_gate import evaluate_inspection_gate
 
-        return evaluate_inspection_gate(self.db, req)
+        return evaluate_inspection_gate(self.db, req, reference_date=reference_date)
 
     def apply_inspection_decision(
         self, req: ApplyInspectionDecisionRequest, current_user_id: Optional[int] = None
