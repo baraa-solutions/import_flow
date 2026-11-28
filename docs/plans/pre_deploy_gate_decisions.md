@@ -62,3 +62,26 @@ Check #7 has been redefined as **"Desktop Transport Policy"** (`7_HTTPS`). The l
 ## Technical Note: File Permissions on Windows (SID Allowlist vs POSIX 0o600)
 - **Clarification:** Any historical reference to POSIX `0o600` octal file permissions was outdated and superseded. On Windows desktop environments, file access security for sensitive assets (`.env`, secrets, databases) is enforced via Windows Security Identifier (SID) allowlists (`SYSTEM`, `Administrators`, and Current User SID `S-1-5-...`).
 - **Separation of Concerns:** Decision D3 relates strictly to SQLite schema migration drift timing for `refresh_tokens`. There is zero connection or overlap between D3 database migration exceptions and Windows filesystem permission enforcement.
+
+---
+
+## Decision D4: SQLite Yearly Sequence Write-Lock (`BEGIN IMMEDIATE`) & Known Constraints
+
+**Owner Decision Date:** 2026-11-28  
+**Branch / Scope:** `fix/sequence-concurrency` (`modules/common/sequence_generator.py`)
+
+### Policy & Accepted Latency Constraint
+- `next_yearly_code` acquires SQLite's `BEGIN IMMEDIATE` write lock (`_acquire_sqlite_write_lock`) when `acquire_lock=True` and no DB transaction is active yet, deliberately serializing concurrent writers in WAL mode (`PRAGMA busy_timeout = 30000`) to eliminate `IntegrityError` code collisions.
+- **Measured `p95` constraint:** Under a 10-thread concurrent `POST /api/v1/smart-tasks` benchmark, observed **`p95 = 270ms`** (`147ms` in an earlier run) due to intentional write serialization.
+- **Standard preserved:** The performance bar **`p95 < 250ms` is NOT lowered or modified**; the `270ms` measurement under 10 concurrent writers is recorded as a known constraint.
+- **Read-only preview exclusion:** Read-only previews must pass `acquire_lock=False` (`get_closure_precheck_service` in `modules/file_closure/file_closure_audit_service.py:164` -> `modules/file_closure/repository.py:13` `generate_closure_code`) so `GET /closure-precheck/{import_file_id}` never acquires a SQLite write lock.
+
+### Known Multi-Table / Early-Lock Call Sites (Accepted As-Is; Not Reordered)
+An AST/code audit of all 47 production `next_yearly_code` call sites confirmed **0 external I/O** calls and **no >1s work** inside `BEGIN IMMEDIATE` transactions under normal conditions. The following 6 callers hold `BEGIN IMMEDIATE` across local multi-table DB work or pre-commit calculations and are accepted by owner decision without reordering:
+
+1. `modules/original_documents_collection/service.py:497` (`save_or_upsert_collection_session` — updates `ImportFile`, closes `SH-04` `SmartTask`s, calls `dca_service.upsert_original_documents_approval(..., commit=False)`, and calls `advance_lifecycle_step_service` before commit).
+2. `modules/docs_customs_approval/service.py:1078` (`create_customs_approval_session_service` — when `is_draft=False`, evaluates `find_payment_gate_block`, updates `ImportFile`, and calls `transition_stage_activity_service` / `advance_lifecycle_step_service` before commit).
+3. `modules/vessel_tracking/service.py:808` (`confirm_vessel_port_arrival` — initializes `CustomsClearanceRecord` code prior to `DemurrageTracking` recalculation / auto-provisioning and SQLite FX lookup before commit).
+4. `modules/financial_settlement/actual_settlement_service.py:1396` (`add_with_new_code` — updates `ItemPriceHistory`, runs `resolve_fob_valuation`, updates `ImportFile` and `SmartTask`s, and adds `SystemNotification` before `db.commit()`).
+5. `modules/cbm_calculator/service.py:391` (`clone_cbm_calculation` — calls `generate_calc_code` prior to duplicate check and `compute_items_and_totals` CPU arithmetic before commit).
+6. `modules/import_files/import_file_lifecycle_service.py:770` (`create_import_file_service` — calls `generate_import_file_code` prior to formula calculations and `payment_term_from_purchase_orders` lookup before `create_import_file` commit).
