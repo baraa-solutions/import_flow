@@ -2,18 +2,29 @@
 Unit Tests for Smart Email Listener (INT-EMAIL-010)
 """
 
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+import re
+import secrets
+import threading
+
+from fastapi.testclient import TestClient
 import pytest
-from datetime import date
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
-from database.database import Base
+import main
+from database.database import Base, get_db
+from modules.auth.permissions import invalidate_permission_cache
+from modules.auth.security import create_access_token, hash_password
 from modules.import_companies.model import ImportCompany
+from modules.import_documentation.model import CustomsDeclarationDraft
 from modules.suppliers.model import Supplier
 from modules.external_service_providers.model import ExternalServiceProvider
 from modules.import_files.model import ImportFile
 from modules.smart_tasks.model import SmartTask
 from modules.smart_email_listener.model import InboundEmailLog
+from modules.users.model import User
 from modules.smart_email_listener.schemas import (
     InboundEmailCreate,
     InboundEmailParsePreviewRequest,
@@ -264,3 +275,237 @@ class TestSmartEmailListener:
         assert task.priority == "Critical"
         assert task.due_date == "2026-09-30"
         assert task.created_by == "Ahmed Sorour" or task.updated_by == "Ahmed Sorour"
+
+
+@pytest.fixture
+def wal_listener_env(tmp_path):
+    """Thread-safe SQLite WAL environment matching production PRAGMAs."""
+    db_file = tmp_path / "listener_concurrency_wal.db"
+    engine = create_engine(
+        f"sqlite:///{db_file.as_posix()}",
+        echo=False,
+        pool_size=25,
+        max_overflow=25,
+        pool_timeout=30,
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA journal_mode = WAL;")
+            cursor.execute("PRAGMA synchronous = NORMAL;")
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            cursor.execute("PRAGMA busy_timeout = 30000;")
+        finally:
+            cursor.close()
+
+    Base.metadata.create_all(bind=engine)
+    factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+    seed = factory()
+    try:
+        user = User(
+            username="listener_conc_admin",
+            email="listener_conc_admin@example.com",
+            hashed_password=hash_password(secrets.token_hex(12)),
+            full_name="Listener Concurrency Admin",
+            role="ADMIN",
+            is_active=True,
+        )
+        seed.add(user)
+        seed.commit()
+        seed.refresh(user)
+        token = create_access_token({"sub": str(user.user_id), "username": user.username, "role": user.role})
+    finally:
+        seed.close()
+
+    def _override_get_db():
+        session = factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    invalidate_permission_cache()
+    main.app.dependency_overrides[get_db] = _override_get_db
+    try:
+        yield factory, {"Authorization": f"Bearer {token}"}
+    finally:
+        main.app.dependency_overrides.pop(get_db, None)
+        invalidate_permission_cache()
+        engine.dispose()
+
+
+def _seed_files_for_listener(factory, count: int, prefix: str) -> list[tuple[int, str, str]]:
+    seed = factory()
+    try:
+        company = ImportCompany(
+            importer_name=f"{prefix} Importer",
+            country="Egypt",
+            address="Cairo",
+            importer_id=f"IMP-{prefix}",
+            importer_id_expiry=date.today() + timedelta(days=180),
+            vat_id=f"VAT-{prefix}",
+            vat_id_expiry=date.today() + timedelta(days=180),
+            registration_number=f"REG-{prefix}",
+            registration_expiry=date.today() + timedelta(days=180),
+        )
+        supplier = Supplier(
+            company_name=f"{prefix} Supplier",
+            supplier_code=f"SUP-{prefix}",
+            supplier_type="Manufacturer",
+            registration_type="CargoX",
+            foreign_exporter_id=f"EXP-{prefix}",
+            foreign_exporter_country="Germany",
+            foreign_exporter_country_code="DE",
+            address="Berlin",
+        )
+        seed.add_all([company, supplier])
+        seed.flush()
+
+        seeded = []
+        for idx in range(count):
+            imp = ImportFile(
+                import_file_code=f"IMP-{prefix}-{idx:03d}",
+                company_id=company.company_id,
+                company_name=company.importer_name,
+                supplier_id=supplier.supplier_id,
+                supplier_name=supplier.company_name,
+                status="Open",
+            )
+            seed.add(imp)
+            seed.flush()
+            bl_no = f"MSKU{prefix}{idx:05d}"
+            seed.add(
+                CustomsDeclarationDraft(
+                    declaration_code=f"DEC-{prefix}-{idx:03d}",
+                    import_file_id=imp.import_file_id,
+                    acid_number=f"12345678901234{idx:05d}",
+                    bl_number=bl_no,
+                    declaration_status="Draft Prepared",
+                )
+            )
+            seeded.append((imp.import_file_id, imp.import_file_code, bl_no))
+        seed.commit()
+        return seeded
+    finally:
+        seed.close()
+
+
+class TestListenerTaskCodeConcurrency:
+    def test_concurrent_batch_approve_and_route_tasks_api_produce_unique_arv_codes(self, wal_listener_env):
+        factory, headers = wal_listener_env
+        files = _seed_files_for_listener(factory, 10, "ARV")
+        n_threads = len(files)
+        barrier = threading.Barrier(n_threads, timeout=15)
+
+        with TestClient(main.app, raise_server_exceptions=False) as client:
+            def _worker(idx: int):
+                fid, fcode, _ = files[idx]
+                barrier.wait()
+                resp = client.post(
+                    "/api/v1/smart-email/approve-and-route-tasks",
+                    json={
+                        "tasks": [
+                            {
+                                "import_file_id": fid,
+                                "import_file_code": fcode,
+                                "title": f"Approve task #{idx}",
+                                "priority": "High",
+                                "reminder_type": "Arrival Notice Payment",
+                            }
+                        ]
+                    },
+                    headers=headers,
+                )
+                body = resp.json() if "application/json" in resp.headers.get("content-type", "") else resp.text
+                return idx, resp.status_code, body
+
+            with ThreadPoolExecutor(max_workers=n_threads) as pool:
+                results = [f.result(timeout=60) for f in [pool.submit(_worker, i) for i in range(n_threads)]]
+
+        failures = [(idx, st, body) for idx, st, body in results if st != 200]
+        assert not failures, f"{len(failures)}/{n_threads} concurrent batch approve failed: {failures[:5]}"
+
+        task_ids = [body["created_task_ids"][0] for _, _, body in results]
+        check = factory()
+        try:
+            tasks = check.query(SmartTask).filter(SmartTask.task_id.in_(task_ids)).all()
+            codes = sorted(t.task_code for t in tasks)
+        finally:
+            check.close()
+
+        assert len(codes) == n_threads
+        assert len(set(codes)) == n_threads
+        assert all(re.match(r"^TSK-ARV-\d{5,}$", c) for c in codes), f"Unexpected code format: {codes}"
+
+    def test_concurrent_incoming_email_api_produce_unique_arv_codes(self, wal_listener_env):
+        factory, headers = wal_listener_env
+        files = _seed_files_for_listener(factory, 10, "INB")
+        n_threads = len(files)
+        barrier = threading.Barrier(n_threads, timeout=15)
+
+        with TestClient(main.app, raise_server_exceptions=False) as client:
+            def _worker(idx: int):
+                _, _, bl_no = files[idx]
+                barrier.wait()
+                resp = client.post(
+                    "/api/v1/smart-email/incoming",
+                    json={
+                        "sender_email": f"carrier{idx}@shipping.com",
+                        "subject": f"Arrival Notice B/L {bl_no}",
+                        "body_text": f"Arrival notice\nB/L No: {bl_no}\nETA: 2026-10-15\nPlease settle D/O fees.",
+                    },
+                    headers=headers,
+                )
+                body = resp.json() if "application/json" in resp.headers.get("content-type", "") else resp.text
+                return idx, resp.status_code, body
+
+            with ThreadPoolExecutor(max_workers=n_threads) as pool:
+                results = [f.result(timeout=60) for f in [pool.submit(_worker, i) for i in range(n_threads)]]
+
+        failures = [(idx, st, body) for idx, st, body in results if st != 201]
+        assert not failures, f"{len(failures)}/{n_threads} concurrent incoming failed: {failures[:5]}"
+
+        codes = sorted(body["task_code"] for _, _, body in results)
+        assert len(codes) == n_threads
+        assert len(set(codes)) == n_threads
+        assert all(c and re.match(r"^TSK-ARV-\d{5,}$", c) for c in codes), f"Unexpected code format: {codes}"
+
+    def test_arv_code_survives_gaps_and_non_numeric_suffixes(self, wal_listener_env):
+        factory, _ = wal_listener_env
+        files = _seed_files_for_listener(factory, 2, "GAP")
+
+        seed = factory()
+        try:
+            # 2 rows total, highest numeric ARV suffix is 00003: count()+1 would collide on TSK-ARV-00003.
+            seed.add_all(
+                [
+                    SmartTask(task_code="TSK-ARV-00003", title="Existing gap task"),
+                    SmartTask(task_code="TSK-ARV-CUSTOM", title="Custom suffix"),
+                ]
+            )
+            seed.commit()
+        finally:
+            seed.close()
+
+        db = factory()
+        try:
+            fid1, fcode1, _ = files[0]
+            count, ids = repo.batch_approve_and_route_tasks(
+                db,
+                [{"import_file_id": fid1, "import_file_code": fcode1, "reminder_type": "A"}],
+                user_name="Tester",
+            )
+            assert count == 1
+            created_batch_task = db.get(SmartTask, ids[0])
+            assert created_batch_task.task_code == "TSK-ARV-00004"
+
+            fid2, _, bl2 = files[1]
+            imp2 = db.get(ImportFile, fid2)
+            created_do_task = repo.create_delivery_order_payment_task(db, imp2, bl_number=bl2)
+            assert created_do_task.task_code == "TSK-ARV-00005"
+        finally:
+            db.close()
