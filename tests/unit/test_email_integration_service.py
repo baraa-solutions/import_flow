@@ -3,6 +3,7 @@ Unit Tests for Email Server Integration (INT-EMAIL-010)
 Settings, Connection Testing, IMAP Ingestion, and SMTP Outbound Dispatching
 """
 
+import socket
 import pytest
 from unittest.mock import MagicMock, patch
 from datetime import date
@@ -23,6 +24,7 @@ from modules.smart_email_listener.schemas import (
 )
 import modules.smart_email_listener.repository as repo
 from modules.smart_email_listener.service import (
+    IMAP_CONNECTION_TIMEOUT_SECONDS,
     test_email_connection_service as run_test_email_conn,
     fetch_and_process_inbox_service,
     send_outbound_email_service,
@@ -304,5 +306,138 @@ class TestSmartEmailRouterEndpoints:
         assert retrieved is not None
         assert retrieved.email_address == "test-router@sorour.com"
         assert retrieved.provider_type == "GMAIL"
+
+
+class TestImapTimeoutHandling:
+    @patch("smtplib.SMTP")
+    @patch("imaplib.IMAP4_SSL")
+    def test_connection_test_passes_timeout_to_imap_ssl(self, mock_imap_ssl, mock_smtp):
+        mock_imap_inst = MagicMock()
+        mock_imap_ssl.return_value = mock_imap_inst
+        mock_smtp.return_value = MagicMock()
+
+        req = EmailConnectionTestRequest(
+            provider_type="GMAIL",
+            email_address="user@gmail.com",
+            username="user@gmail.com",
+            password="pw",
+            imap_host="imap.gmail.com",
+            imap_port=993,
+            imap_use_ssl=True,
+            smtp_host="smtp.gmail.com",
+            smtp_port=587,
+            smtp_use_tls=True,
+            smtp_use_ssl=False,
+        )
+        res = run_test_email_conn(req)
+        assert res.imap_connected is True
+        mock_imap_ssl.assert_called_once_with(
+            "imap.gmail.com", 993, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
+        )
+        assert IMAP_CONNECTION_TIMEOUT_SECONDS == 15
+
+    @patch("smtplib.SMTP")
+    @patch("imaplib.IMAP4")
+    def test_connection_test_passes_timeout_to_imap_plain(self, mock_imap_plain, mock_smtp):
+        mock_imap_plain.return_value = MagicMock()
+        mock_smtp.return_value = MagicMock()
+
+        req = EmailConnectionTestRequest(
+            provider_type="CUSTOM",
+            email_address="ops@sorour.com",
+            username="ops@sorour.com",
+            password="pw",
+            imap_host="mail.sorour.com",
+            imap_port=143,
+            imap_use_ssl=False,
+            smtp_host="mail.sorour.com",
+            smtp_port=587,
+            smtp_use_tls=True,
+            smtp_use_ssl=False,
+        )
+        res = run_test_email_conn(req)
+        assert res.imap_connected is True
+        mock_imap_plain.assert_called_once_with(
+            "mail.sorour.com", 143, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
+        )
+
+    @patch("smtplib.SMTP")
+    @patch("imaplib.IMAP4_SSL")
+    def test_connection_test_handles_socket_timeout_gracefully(self, mock_imap_ssl, mock_smtp):
+        mock_imap_ssl.side_effect = socket.timeout("timed out")
+        mock_smtp.return_value = MagicMock()
+
+        req = EmailConnectionTestRequest(
+            provider_type="GMAIL",
+            email_address="user@gmail.com",
+            username="user@gmail.com",
+            password="pw",
+            imap_host="imap.gmail.com",
+            imap_port=993,
+            imap_use_ssl=True,
+            smtp_host="smtp.gmail.com",
+            smtp_port=587,
+            smtp_use_tls=True,
+            smtp_use_ssl=False,
+        )
+        res = run_test_email_conn(req)
+        assert res.imap_connected is False
+        assert res.overall_success is False
+        assert res.smtp_connected is True
+        assert "انتهت مهلة الاتصال بخادم IMAP" in res.imap_message
+        assert str(IMAP_CONNECTION_TIMEOUT_SECONDS) in res.imap_message
+
+    @patch("imaplib.IMAP4")
+    def test_fetch_inbox_passes_timeout_to_imap_plain(self, mock_imap_plain, db_session):
+        repo.save_or_update_email_settings(
+            db_session,
+            {
+                "provider_type": "CUSTOM",
+                "email_address": "ops@sorour.com",
+                "username": "ops@sorour.com",
+                "password": "pw",
+                "imap_host": "mail.sorour.com",
+                "imap_port": 143,
+                "imap_use_ssl": False,
+            },
+        )
+        mock_imap = MagicMock()
+        mock_imap.select.return_value = ("OK", [b"0"])
+        mock_imap.search.return_value = ("OK", [b""])
+        mock_imap_plain.return_value = mock_imap
+
+        res = fetch_and_process_inbox_service(db_session, max_emails=5)
+        assert res.total_fetched == 0
+        mock_imap_plain.assert_called_once_with(
+            "mail.sorour.com", 143, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
+        )
+
+    @patch("imaplib.IMAP4_SSL")
+    def test_fetch_inbox_passes_timeout_and_handles_socket_timeout(self, mock_imap_ssl, db_session):
+        repo.save_or_update_email_settings(
+            db_session,
+            {
+                "provider_type": "GMAIL",
+                "email_address": "ops@sorour.com",
+                "username": "ops@sorour.com",
+                "password": "pw",
+                "imap_host": "imap.gmail.com",
+                "imap_port": 993,
+                "imap_use_ssl": True,
+            },
+        )
+        mock_imap_ssl.side_effect = socket.timeout("timed out")
+
+        res = fetch_and_process_inbox_service(db_session, max_emails=5)
+        mock_imap_ssl.assert_called_once_with(
+            "imap.gmail.com", 993, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
+        )
+        assert res.total_fetched == 0
+        assert res.tasks_created_count == 0
+        assert "انتهت مهلة الاتصال بخادم IMAP" in res.message
+
+        settings = repo.get_email_settings(db_session)
+        assert settings.last_sync_status == "ERROR"
+        assert "timed out" in (settings.last_sync_message or "").lower()
 
 

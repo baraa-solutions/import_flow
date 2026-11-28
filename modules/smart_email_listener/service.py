@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 
 import imaplib
 import smtplib
+import socket
 import ssl
 import base64
 import email
@@ -39,6 +40,8 @@ from .schemas import (
 from .validators import validate_email_payload
 from . import repository
 from modules.common.system_messages import msg as sys_msg, render_en
+
+IMAP_CONNECTION_TIMEOUT_SECONDS = 15
 
 
 def parse_date_string(date_str: str) -> Optional[date]:
@@ -458,13 +461,22 @@ def test_email_connection_service(req: EmailConnectionTestRequest) -> EmailConne
     # 1. Test IMAP
     try:
         if req.imap_use_ssl:
-            imap_client = imaplib.IMAP4_SSL(req.imap_host, req.imap_port)
+            imap_client = imaplib.IMAP4_SSL(
+                req.imap_host, req.imap_port, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
+            )
         else:
-            imap_client = imaplib.IMAP4(req.imap_host, req.imap_port)
+            imap_client = imaplib.IMAP4(
+                req.imap_host, req.imap_port, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
+            )
         imap_client.login(req.username, req.password)
         imap_client.logout()
         imap_ok = True
         imap_msg = f"تم الاتصال بنجاح بخادم الاستقبال ({req.imap_host}:{req.imap_port}) والمصادقة سليمة."
+    except (socket.timeout, TimeoutError) as e:
+        imap_msg = (
+            f"انتهت مهلة الاتصال بخادم IMAP ({req.imap_host}:{req.imap_port}) "
+            f"بعد {IMAP_CONNECTION_TIMEOUT_SECONDS} ثانية: {e}"
+        )
     except Exception as e:
         err = str(e)
         err_lower = err.lower()
@@ -630,9 +642,13 @@ def fetch_and_process_inbox_service(
 
     try:
         if settings.imap_use_ssl:
-            client = imaplib.IMAP4_SSL(settings.imap_host, settings.imap_port)
+            client = imaplib.IMAP4_SSL(
+                settings.imap_host, settings.imap_port, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
+            )
         else:
-            client = imaplib.IMAP4(settings.imap_host, settings.imap_port)
+            client = imaplib.IMAP4(
+                settings.imap_host, settings.imap_port, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
+            )
 
         plain_pwd = decrypt_email_password(settings.password)
         client.login(settings.username, plain_pwd)
@@ -725,6 +741,26 @@ def fetch_and_process_inbox_service(
             tasks_created_count=tasks_count,
             results=parse_results,
             message=summary_msg,
+        )
+    except (socket.timeout, TimeoutError) as e:
+        err_msg = (
+            f"انتهت مهلة الاتصال بخادم IMAP ({settings.imap_host}:{settings.imap_port}) "
+            f"بعد {IMAP_CONNECTION_TIMEOUT_SECONDS} ثانية: {e}"
+        )
+        repository.update_email_settings_sync_status(
+            db,
+            "ERROR",
+            sys_msg(
+                "EMAIL_SYNC_ERROR",
+                error=f"IMAP connection timed out after {IMAP_CONNECTION_TIMEOUT_SECONDS}s ({e})",
+            ),
+        )
+        return InboxFetchResult(
+            total_fetched=0,
+            matched_files_count=0,
+            tasks_created_count=0,
+            results=[],
+            message=err_msg,
         )
     except Exception as e:
         err_msg = f"خطأ أثناء جلب الإيميلات من الخادم: {str(e)}"
