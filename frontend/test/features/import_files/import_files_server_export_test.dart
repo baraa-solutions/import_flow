@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/export/export_language.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/network/api_client.dart';
@@ -155,7 +156,7 @@ Future<void> _pumpImportFilesScreen(
   required Dio dio,
   Locale locale = const Locale('ar'),
 }) async {
-  tester.view.physicalSize = const Size(1600, 950);
+  tester.view.physicalSize = const Size(1920, 1080);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
@@ -196,7 +197,7 @@ void main() {
   setUp(() {
     tempSaveDir = Directory.systemTemp.createTempSync('import_files_export_test_');
     savedClipboardText = null;
-    SharedPreferences.setMockInitialValues({'export_language_default': 'ar'});
+    SharedPreferences.setMockInitialValues({ExportLanguage.prefKeyDefaultLanguage: ExportLanguage.optionAr});
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       filePickerChannel,
@@ -226,7 +227,9 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(filePickerChannel, null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
     if (tempSaveDir.existsSync()) {
-      tempSaveDir.deleteSync(recursive: true);
+      try {
+        tempSaveDir.deleteSync(recursive: true);
+      } catch (_) {}
     }
   });
 
@@ -242,8 +245,11 @@ void main() {
         await tester.pumpAndSettle();
         recorded.clear();
 
-        await tester.tap(find.byIcon(Icons.table_chart));
+        final excelIcon = find.byIcon(Icons.table_chart);
+        await tester.ensureVisible(excelIcon);
+        await tester.tap(excelIcon);
         await tester.pumpAndSettle();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
 
         final excelCalls = recorded.where((r) => r.path.endsWith('/import-files/export-excel')).toList();
         expect(excelCalls, hasLength(1));
@@ -253,8 +259,11 @@ void main() {
         expect(excelCalls.single.queryParameters.containsKey('search'), isFalse);
         expect(excelCalls.single.queryParameters.containsKey('status'), isFalse);
 
-        await tester.tap(find.byIcon(Icons.picture_as_pdf));
+        final pdfIcon = find.byIcon(Icons.picture_as_pdf);
+        await tester.ensureVisible(pdfIcon);
+        await tester.tap(pdfIcon);
         await tester.pumpAndSettle();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
 
         final pdfCalls = recorded.where((r) => r.path.endsWith('/import-files/export-pdf')).toList();
         expect(pdfCalls, hasLength(1));
@@ -267,7 +276,7 @@ void main() {
     testWidgets(
       'Export CSV, Excel, and PDF ignore single-page paginatedImportFilesProvider.items limit, pass lang=en, and keep TSV clipboard copy local',
       (tester) async {
-        SharedPreferences.setMockInitialValues({'export_language_default': 'en'});
+        SharedPreferences.setMockInitialValues({ExportLanguage.prefKeyDefaultLanguage: ExportLanguage.optionEn});
         final recorded = <_RecordedRequest>[];
         final dio = _buildMockExportDio(
           recorded: recorded,
@@ -279,8 +288,12 @@ void main() {
         recorded.clear();
 
         // 1. Export Excel from toolbar icon -> server endpoint with lang=en (does not re-fetch paginated items)
-        await tester.tap(find.byIcon(Icons.table_chart));
+        final excelIcon = find.byIcon(Icons.table_chart);
+        await tester.ensureVisible(excelIcon);
+        await tester.tap(excelIcon);
         await tester.pumpAndSettle();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
 
         final excelCalls = recorded.where((r) => r.path.endsWith('/import-files/export-excel')).toList();
         expect(excelCalls, hasLength(1));
@@ -289,20 +302,32 @@ void main() {
         expect(File('${tempSaveDir.path}${Platform.pathSeparator}Import_Files_Server_Full.xlsx').existsSync(), isTrue);
 
         // 2. Open More actions -> Export CSV -> server endpoint with lang=en
-        await tester.tap(find.byIcon(Icons.more_vert));
+        final moreVert = find.byIcon(Icons.more_vert);
+        await tester.ensureVisible(moreVert);
+        await tester.tap(moreVert);
         await tester.pumpAndSettle();
         final csvItem = find.byIcon(Icons.description_outlined);
         expect(csvItem, findsOneWidget);
         await tester.tap(csvItem);
         await tester.pumpAndSettle();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
 
         final csvCalls = recorded.where((r) => r.path.endsWith('/import-files/export-csv')).toList();
         expect(csvCalls, hasLength(1));
         expect(csvCalls.single.queryParameters['lang'], 'en');
         expect(csvCalls.single.responseType, ResponseType.bytes);
         final savedCsv = File('${tempSaveDir.path}${Platform.pathSeparator}Import_Files_Server_Full.csv');
+        final csvContents = await tester.runAsync(() async {
+          for (var i = 0; i < 40; i++) {
+            if (savedCsv.existsSync() && savedCsv.lengthSync() > 0) {
+              return savedCsv.readAsStringSync();
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+          }
+          return savedCsv.existsSync() ? savedCsv.readAsStringSync() : '';
+        });
         expect(savedCsv.existsSync(), isTrue);
-        expect(savedCsv.readAsStringSync(), contains('IMP-2026-0099'));
+        expect(csvContents, contains('IMP-2026-0099'));
 
         // 3. Copy Table (TSV) remains local clipboard copy without hitting backend export endpoints
         recorded.clear();
