@@ -271,6 +271,7 @@ class _ImportFilesScreenState extends ConsumerState<ImportFilesScreen> with Disp
                         onRefresh: () => ref.read(paginatedImportFilesProvider.notifier).fetchPage(paginatedState.page),
                         onExportExcel: () => ImportFilesExportHelper.exportToExcel(context, ref),
                         onExportPdf: () => ImportFilesExportHelper.exportToPdf(context, ref),
+                        onExportCsv: () => ImportFilesExportHelper.exportToCsv(context, ref),
                       ),
                       const SizedBox(height: 6),
 

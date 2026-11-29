@@ -3,12 +3,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/export/export_language.dart';
+import '../../../../core/helpers/master_data_action_helper.dart';
 import '../../../../core/helpers/table_copy_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../../../core/services/display_name_resolver.dart';
-import '../../../../core/services/table_export_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../providers/import_files_provider.dart';
 
@@ -107,126 +108,73 @@ class ImportFilesExportHelper {
     );
   }
 
-  static Future<void> exportToExcel(BuildContext context, WidgetRef ref) async {
-    final l = AppLocalizations.of(context);
-    final isArabic = Directionality.of(context) == TextDirection.rtl || ref.watch(localeProvider).languageCode == 'ar';
-    final files = ref.read(paginatedImportFilesProvider).items;
-    if (files.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        AppTheme.snackBar(
-          context,
-          isArabic ? 'لا توجد شحنات للتصدير' : 'No import files to export',
-          severity: AppSeverity.danger,
-        ),
-      );
-      return;
-    }
-
-    final headers = [
-      isArabic ? 'رقم ملف الشحنة' : 'File Number',
-      isArabic ? 'الشركة المستوردة' : 'Importing Company',
-      isArabic ? 'أمر الشراء / الفاتورة' : 'PO / PI',
-      isArabic ? 'المورد الأجنبي' : 'Supplier',
-      isArabic ? 'طريقة الشحن / الشرط' : 'Transport / Incoterm',
-      isArabic ? 'الأولوية' : 'Priority',
-      isArabic ? 'تاريخ الوصول المتوقع' : 'Target ETA',
-      isArabic ? 'المرحلة الحالية' : 'Current Stage',
-      isArabic ? 'نسبة الإنجاز' : 'Progress %',
-      isArabic ? 'الإجراء التالي' : 'Next Action',
-      isArabic ? 'المسؤول' : 'Owner',
-      isArabic ? 'الحالة' : 'Status',
-    ];
-
-    final rows = files.map((f) {
-      final priorityText = getPriorityLabel(f.priority, l);
-      final statusText = getStatusLabel(f.status, l);
-      final resolvedStage = DisplayNameResolver.resolveStepName(f.displayStepKey, isArabic: isArabic);
-      final resolvedAction = f.displayNextAction(context.l10n);
-      final fileDisplay = f.customFileNumber ?? f.importFileCode;
-      final poDisplay = (f.poNumber != null && f.poNumber!.isNotEmpty) ? f.poNumber! : '-';
-      final piDisplay = (f.piNumber != null && f.piNumber!.isNotEmpty) ? f.piNumber! : '-';
-      return [
-        fileDisplay,
-        f.companyName,
-        'PO: $poDisplay | PI: $piDisplay',
-        f.supplierName,
-        '${f.shipmentMode} (${f.incotermCode})',
-        priorityText,
-        f.requiredEta ?? '-',
-        resolvedStage,
-        '${f.progressPercent.toInt()}%',
-        resolvedAction,
-        f.owner,
-        statusText,
-      ];
-    }).toList();
-
-    await TableExportService.exportTableToExcel(
+  static Future<void> _exportFromServer(
+    BuildContext context,
+    WidgetRef ref, {
+    required String actionEndpoint,
+    required String defaultFileName,
+    required String dialogTitleAr,
+    required String dialogTitleEn,
+    ExportLanguage? lang,
+  }) {
+    final isArabic =
+        Directionality.of(context) == TextDirection.rtl || ref.read(localeProvider).languageCode == 'ar';
+    return MasterDataActionHelper.downloadFile(
       context: context,
-      headers: headers,
-      rows: rows,
-      stageName: isArabic ? 'ملفات الشحنات الاستيرادية' : 'Import Files',
-      importFileNameOrCode: 'Import_Files_Registry',
+      ref: ref,
+      moduleEndpoint: 'import-files',
+      actionEndpoint: actionEndpoint,
+      defaultFileName: defaultFileName,
+      dialogTitle: isArabic ? dialogTitleAr : dialogTitleEn,
+      lang: lang,
     );
   }
 
-  static Future<void> exportToPdf(BuildContext context, WidgetRef ref) async {
-    final l = AppLocalizations.of(context);
-    final isArabic = Directionality.of(context) == TextDirection.rtl || ref.watch(localeProvider).languageCode == 'ar';
-    final files = ref.read(paginatedImportFilesProvider).items;
-    if (files.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        AppTheme.snackBar(
-          context,
-          isArabic ? 'لا توجد شحنات للتصدير' : 'No import files to export',
-          severity: AppSeverity.danger,
-        ),
-      );
-      return;
-    }
+  static Future<void> exportToCsv(
+    BuildContext context,
+    WidgetRef ref, {
+    ExportLanguage? lang,
+  }) {
+    return _exportFromServer(
+      context,
+      ref,
+      actionEndpoint: 'export-csv',
+      defaultFileName: 'Import_Files_Master.csv',
+      dialogTitleAr: 'تصدير ملفات الشحنات CSV',
+      dialogTitleEn: 'Export Import Files CSV',
+      lang: lang,
+    );
+  }
 
-    final headers = [
-      isArabic ? 'رقم الملف' : 'File No',
-      isArabic ? 'الشركة' : 'Company',
-      isArabic ? 'أمر الشراء' : 'PO/PI',
-      isArabic ? 'المورد' : 'Supplier',
-      isArabic ? 'الشحن/الشرط' : 'Mode/Inco',
-      isArabic ? 'المرحلة' : 'Stage',
-      isArabic ? 'الإنجاز' : 'Progress',
-      isArabic ? 'الحالة' : 'Status',
-    ];
+  static Future<void> exportToExcel(
+    BuildContext context,
+    WidgetRef ref, {
+    ExportLanguage? lang,
+  }) {
+    return _exportFromServer(
+      context,
+      ref,
+      actionEndpoint: 'export-excel',
+      defaultFileName: 'Import_Files_Master.xlsx',
+      dialogTitleAr: 'تصدير ملفات الشحنات إكسل',
+      dialogTitleEn: 'Export Import Files Excel',
+      lang: lang,
+    );
+  }
 
-    final rows = files.map((f) {
-      final statusText = getStatusLabel(f.status, l);
-      final resolvedStage = DisplayNameResolver.resolveStepName(f.displayStepKey, isArabic: isArabic);
-      final fileDisplay = f.customFileNumber ?? f.importFileCode;
-      final poDisplay = (f.poNumber != null && f.poNumber!.isNotEmpty) ? f.poNumber! : '-';
-      return [
-        fileDisplay,
-        f.companyName,
-        poDisplay,
-        f.supplierName,
-        '${f.shipmentMode} (${f.incotermCode})',
-        resolvedStage,
-        '${f.progressPercent.toInt()}%',
-        statusText,
-      ];
-    }).toList();
-
-    await TableExportService.exportTableToPdf(
-      context: context,
-      headers: headers,
-      rows: rows,
-      stageName: isArabic ? 'ملفات الشحنات الاستيرادية' : 'Import Files',
-      importFileNameOrCode: 'Import_Files_Registry',
-      headerContext: TableExportHeaderContext(
-        title: isArabic ? 'سجل ملفات الشحنات الاستيرادية' : 'Import Files Master Registry',
-        subtitle: 'Sorour Logistics ERP',
-        metadata: {
-          isArabic ? 'إجمالي الملفات' : 'Total Files': '${files.length}',
-          isArabic ? 'تاريخ التقرير' : 'Report Date': DateTime.now().toString().substring(0, 10),
-        },
-      ),
+  static Future<void> exportToPdf(
+    BuildContext context,
+    WidgetRef ref, {
+    ExportLanguage? lang,
+  }) {
+    return _exportFromServer(
+      context,
+      ref,
+      actionEndpoint: 'export-pdf',
+      defaultFileName: 'Import_Files_Master.pdf',
+      dialogTitleAr: 'تصدير ملفات الشحنات PDF',
+      dialogTitleEn: 'Export Import Files PDF',
+      lang: lang,
     );
   }
 

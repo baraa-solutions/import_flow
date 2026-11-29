@@ -344,6 +344,7 @@ class FileSaveHelper {
               ? FileType.custom
               : FileType.any,
           allowedExtensions: allowedExtensions,
+          bytes: Uint8List.fromList(bytes),
           lockParentWindow: true,
         );
 

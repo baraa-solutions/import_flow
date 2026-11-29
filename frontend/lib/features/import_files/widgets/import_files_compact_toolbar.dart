@@ -25,6 +25,7 @@ class ImportFilesCompactToolbar extends ConsumerWidget {
   final VoidCallback onRefresh;
   final VoidCallback onExportExcel;
   final VoidCallback onExportPdf;
+  final VoidCallback? onExportCsv;
   final bool isMobile;
 
   const ImportFilesCompactToolbar({
@@ -44,6 +45,7 @@ class ImportFilesCompactToolbar extends ConsumerWidget {
     required this.onRefresh,
     required this.onExportExcel,
     required this.onExportPdf,
+    this.onExportCsv,
     required this.isMobile,
   });
 
@@ -259,6 +261,7 @@ class ImportFilesCompactToolbar extends ConsumerWidget {
         if (val == 3) onOpenSimulator();
         if (val == 4) onImportExcel();
         if (val == 5) onCopyTsv();
+        if (val == 6) onExportCsv?.call();
       },
       itemBuilder: (ctx) => [
         PopupMenuItem(
@@ -347,6 +350,24 @@ class ImportFilesCompactToolbar extends ConsumerWidget {
             ],
           ),
         ),
+        if (onExportCsv != null)
+          PopupMenuItem(
+            value: 6,
+            height: 38,
+            child: Row(
+              children: [
+                const Icon(Icons.description_outlined, size: 18, color: AppTheme.cobalt),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l.tableExportCsv,
+                    style: const TextStyle(fontSize: 12.5),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
       child: Container(
         height: 32,

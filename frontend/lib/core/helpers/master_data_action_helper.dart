@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants/api_constants.dart';
 import '../export/export_language.dart';
 import '../export/widgets/export_language_dialog.dart';
+import '../localization/api_error_text.dart';
 import '../localization/app_localizations.dart';
 import '../network/dio_client.dart';
 import '../services/file_save_helper.dart';
@@ -36,15 +37,13 @@ class MasterDataActionHelper {
     }
 
     final cleanEndpoint = moduleEndpoint.startsWith('/') ? moduleEndpoint.substring(1) : moduleEndpoint;
-    String url = '${ApiConstants.baseUrl}/$cleanEndpoint/$actionEndpoint';
-    if (selectedLang != null) {
-      url = '$url?lang=${selectedLang.code}';
-    }
+    final url = '${ApiConstants.baseUrl}/$cleanEndpoint/$actionEndpoint';
 
     try {
       final dio = ref.read(dioProvider);
       final response = await dio.get(
         url,
+        queryParameters: selectedLang != null ? {'lang': selectedLang.code} : null,
         options: Options(responseType: ResponseType.bytes),
       );
 
@@ -88,9 +87,10 @@ class MasterDataActionHelper {
       if (!context.mounted) return;
       final l = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${l.errorPrefix}: $e'),
-          backgroundColor: AppTheme.crimson,
+        AppTheme.snackBar(
+          context,
+          ApiErrorText.of(l, e),
+          severity: AppSeverity.danger,
         ),
       );
     }
