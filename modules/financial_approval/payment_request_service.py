@@ -87,6 +87,7 @@ from modules.financial_approval.validators import (
     require_known_currency,
     require_payment_status,
     require_same_currency,
+    resolve_actor,
     validate_payment_rate,
     validate_payment_request_inputs,
     validate_payment_update,
@@ -460,8 +461,10 @@ def create_payment_request_service(
         file_code = _file_codes(db, [schema.import_file_id]).get(schema.import_file_id) or f"IMP-{schema.import_file_id}"
     is_advance = is_advance_payment(schema.payment_type)
 
+    actor = resolve_actor(current_user_name)
+
     def build(code: str) -> PaymentRequestSession:
-        item = repo.add_payment_request(db, schema, code, initial_status, created_by=current_user_name)
+        item = repo.add_payment_request(db, schema, code, initial_status, created_by=actor)
         created_msg = msg(
             "FA_PAYMENT_REQUEST_CREATED" if is_advance else "FA_PAYMENT_REQUEST_CREATED_GENERIC",
             **_payment_params(item, file_code),
@@ -496,10 +499,11 @@ def update_payment_request_service(
     current_user: Optional[User] = None,
 ) -> PaymentRequestSession:
     db_item = _get_payment(db, payment_id)
+    actor = resolve_actor(current_user_name or (getattr(current_user, "username", None) if current_user is not None else None))
     submitted = schema.model_dump(exclude_unset=True)
     current_version = repo.check_version(
         db, db_item, "PaymentRequestSession", db_item.payment_id, db_item.payment_code,
-        submitted.pop("version", None), current_user_name,
+        submitted.pop("version", None), actor,
     )
 
     not_null = not_null_columns(PaymentRequestSession)
@@ -537,7 +541,7 @@ def update_payment_request_service(
             db, target_file, changes.get("payment_type", db_item.payment_type), exclude_id=db_item.payment_id
         )
 
-    repo.apply_payment_changes(db, db_item, changes, current_version, updated_by=current_user_name)
+    repo.apply_payment_changes(db, db_item, changes, current_version, updated_by=actor)
     db.commit()
     db.refresh(db_item)
     return _with_file_code(db, db_item)
@@ -568,8 +572,7 @@ def approve_payment_request_service(
     db_item.status = PAYMENT_APPROVED
     db_item.version = (db_item.version or 1) + 1
     db_item.updated_at = _now()
-    if current_user_name:
-        db_item.updated_by = current_user_name
+    db_item.updated_by = resolve_actor(current_user_name)
 
     file_code = _file_codes(db, [db_item.import_file_id]).get(db_item.import_file_id) if db_item.import_file_id else None
     approved_msg = msg(
@@ -651,8 +654,7 @@ def _mark_paid(db: Session, item: PaymentRequestSession, swift_reference_no: Opt
 
     item.version = (item.version or 1) + 1
     item.updated_at = _now()
-    if updated_by:
-        item.updated_by = updated_by
+    item.updated_by = resolve_actor(updated_by)
 
     file_code = None
     if item.import_file_id:
@@ -841,8 +843,7 @@ def smart_reconcile_swift_service(
     else:
         db_item.version = (db_item.version or 1) + 1
         db_item.updated_at = _now()
-        if current_user_name:
-            db_item.updated_by = current_user_name
+        db_item.updated_by = resolve_actor(current_user_name)
     db.commit()
     if event is not None:
         return _finish_paid(db, event)
@@ -915,7 +916,7 @@ def clone_payment_request_service(
             bank_country=orig.bank_country,
             notes=notes,
             is_active=True,
-            created_by=current_user_name,
+            created_by=resolve_actor(current_user_name),
         ))
 
     cloned = _insert_with_unique_code(db, lambda: repo.next_payment_code(db), lambda c: repo.payment_code_exists(db, c), build)
