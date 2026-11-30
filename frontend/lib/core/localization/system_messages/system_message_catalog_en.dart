@@ -1571,6 +1571,18 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'CC_SETTLEMENT_LOCKED': {
     'note': 'Clearance invoices cannot be modified after the landed-cost settlement is approved ({settlement_code}).',
   },
+  'CC_ALREADY_RELEASED': {
+    'note': 'Customs clearance stages cannot be modified after final release.',
+  },
+  'CC_ALREADY_PAID': {
+    'note': 'Customs duties are already fully paid for this shipment.',
+  },
+  'CC_DELETE_NOT_ALLOWED': {
+    'note': 'Cannot delete customs clearance record after duty payment or final release.',
+  },
+  'CC_INVOICE_DUPLICATE': {
+    'note': 'An invoice with number \'{invoice_number}\' already exists for this provider on this import file.',
+  },
   'CCQ_RFQ_STATUS_INVALID': {
     'note': 'RFQ status \'{status}\' is not allowed; awarding is done through the award action only.',
   },
@@ -1711,6 +1723,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   },
   'CT_AGREEMENT_DATA_INVALID': {
     'note': 'Invalid preferential trade agreement data ({reason}).',
+  },
+  'CT_TARIFF_RATE_MISSING': {
+    'note': 'A required customs tariff rate is missing for HS code {hs_code}.',
   },
   'IMPORT_FILE_CLOSED': {
     'note': 'Import file {import_file_code} is permanently closed and cannot be modified. Reopening is required first.',

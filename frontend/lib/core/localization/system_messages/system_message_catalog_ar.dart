@@ -1571,6 +1571,18 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'CC_SETTLEMENT_LOCKED': {
     'note': 'لا يمكن تعديل فواتير التخليص بعد اعتماد تسوية تكلفة الوصول ({settlement_code}).',
   },
+  'CC_ALREADY_RELEASED': {
+    'note': 'تم الإفراج الجمركي النهائي عن هذه الشحنة ولا يمكن تعديل مراحل التخليص.',
+  },
+  'CC_ALREADY_PAID': {
+    'note': 'تم سداد الرسوم الجمركية بالكامل لهذه الشحنة.',
+  },
+  'CC_DELETE_NOT_ALLOWED': {
+    'note': 'لا يمكن حذف سجل التخليص الجمركي بعد سداد الرسوم أو صدور الإفراج النهائي.',
+  },
+  'CC_INVOICE_DUPLICATE': {
+    'note': 'الفاتورة رقم \'{invoice_number}\' مسجلة بالفعل لنفس المورد على ملف الشحنة هذا.',
+  },
   'CCQ_RFQ_STATUS_INVALID': {
     'note': 'حالة طلب عروض الأسعار \'{status}\' غير مسموحة؛ الترسية تتم من خلال إجراء الترسية فقط.',
   },
@@ -1711,6 +1723,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   },
   'CT_AGREEMENT_DATA_INVALID': {
     'note': 'بيانات اتفاقية التجارة التفضيلية غير صحيحة ({reason}).',
+  },
+  'CT_TARIFF_RATE_MISSING': {
+    'note': 'نسبة رسوم التعريفة الجمركية المطلوبة غير مسجلة للبند الجمركي {hs_code}.',
   },
   'IMPORT_FILE_CLOSED': {
     'note': 'ملف الشحنة {import_file_code} مغلق نهائياً ولا يمكن تعديل بياناته. يلزم إعادة فتحه أولاً.',

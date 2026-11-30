@@ -180,6 +180,18 @@
       "note"
     ]
   },
+  "CC_ALREADY_PAID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_ALREADY_RELEASED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_ASSESSED_COMPONENTS_LOCKED": {
     "params": [
       "fields"
@@ -235,6 +247,12 @@
     "parts": [
       "title",
       "body",
+      "note"
+    ]
+  },
+  "CC_DELETE_NOT_ALLOWED": {
+    "params": [],
+    "parts": [
       "note"
     ]
   },
@@ -322,6 +340,14 @@
     "parts": [
       "title",
       "body",
+      "note"
+    ]
+  },
+  "CC_INVOICE_DUPLICATE": {
+    "params": [
+      "invoice_number"
+    ],
+    "parts": [
       "note"
     ]
   },
@@ -711,6 +737,14 @@
   },
   "CT_SIMULATION_NO_LINES": {
     "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CT_TARIFF_RATE_MISSING": {
+    "params": [
+      "hs_code"
+    ],
     "parts": [
       "note"
     ]

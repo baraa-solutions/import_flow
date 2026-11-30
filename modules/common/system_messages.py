@@ -1492,6 +1492,18 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "CC_SETTLEMENT_LOCKED": {
         "note": "Clearance invoices cannot be modified after the landed-cost settlement is approved ({settlement_code}).",
     },
+    "CC_ALREADY_RELEASED": {
+        "note": "Customs clearance stages cannot be modified after final release.",
+    },
+    "CC_ALREADY_PAID": {
+        "note": "Customs duties are already fully paid for this shipment.",
+    },
+    "CC_DELETE_NOT_ALLOWED": {
+        "note": "Cannot delete customs clearance record after duty payment or final release.",
+    },
+    "CC_INVOICE_DUPLICATE": {
+        "note": "An invoice with number '{invoice_number}' already exists for this provider on this import file.",
+    },
     "CC_BANK_LINK_REQUIRES_TARIFF_CODING": {
         "note": "Nafeza bank linkage cannot be accepted before completing item tariff coding (tariff_coding_date).",
     },
@@ -1710,6 +1722,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     },
     "CT_AGREEMENT_DATA_INVALID": {
         "note": "Invalid preferential trade agreement data ({reason}).",
+    },
+    "CT_TARIFF_RATE_MISSING": {
+        "note": "A required customs tariff rate is missing for HS code {hs_code}.",
     },
     "IF_STATUS_TRANSITION_INVALID": {
         "note": "Cannot transition import file status from {from} to {to}.",
