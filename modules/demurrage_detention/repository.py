@@ -13,11 +13,24 @@ from .model import (
 from modules.common.sequence_generator import next_yearly_code
 
 
-def get_policy_by_id(db: Session, policy_id: int) -> Optional[DemurragePolicy]:
-    return db.query(DemurragePolicy).filter(
-        DemurragePolicy.policy_id == policy_id,
+def get_policy_by_id(db: Session, policy_id: int, include_inactive: bool = False) -> Optional[DemurragePolicy]:
+    q = db.query(DemurragePolicy).filter(DemurragePolicy.policy_id == policy_id)
+    if not include_inactive:
+        q = q.filter(DemurragePolicy.is_active == True)
+    return q.first()
+
+
+def find_active_policy(
+    db: Session, carrier_name: str, container_type: str, exclude_id: Optional[int] = None
+) -> Optional[DemurragePolicy]:
+    q = db.query(DemurragePolicy).filter(
+        func.lower(DemurragePolicy.carrier_name) == carrier_name.strip().lower(),
+        func.lower(DemurragePolicy.container_type) == container_type.strip().lower(),
         DemurragePolicy.is_active == True,
-    ).first()
+    )
+    if exclude_id is not None:
+        q = q.filter(DemurragePolicy.policy_id != exclude_id)
+    return q.first()
 
 
 def get_policy_for_carrier_container(

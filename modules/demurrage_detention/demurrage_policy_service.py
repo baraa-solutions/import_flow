@@ -65,6 +65,7 @@ from .validators import (
     validate_positive_amount,
     validate_no_active_tracking_for_file,
     validate_no_active_tracking_for_bl,
+    validate_no_duplicate_active_policy,
 )
 from . import repository
 from modules.common import enum_codes
@@ -119,6 +120,9 @@ COMPUTED_CONTAINER_KEYS = ("demurrage_days", "detention_days", "storage_days", "
 
 
 def create_demurrage_policy_service(db: Session, req: DemurragePolicyCreate, user: str = "System") -> DemurragePolicy:
+    existing = repository.find_active_policy(db, req.carrier_name, req.container_type)
+    validate_no_duplicate_active_policy(existing, req.carrier_name, req.container_type)
+
     validate_tier_rates(req.demurrage_tiers, "شرائح غرامة الأرضيات")
     validate_tier_rates(req.detention_tiers, "شرائح غرامة تأخير الفارغ")
 
@@ -163,11 +167,31 @@ def get_demurrage_policy_by_id_service(db: Session, policy_id: int) -> Demurrage
 def update_demurrage_policy_service(
     db: Session, policy_id: int, req: DemurragePolicyUpdate, user: str = "System"
 ) -> DemurragePolicy:
-    policy = get_demurrage_policy_by_id_service(db, policy_id)
-    if req.demurrage_tiers:
+    policy = repository.get_policy_by_id(db, policy_id, include_inactive=True)
+    if not policy:
+        raise not_found("سياسة غرامات الخط الملاحي", policy_id)
+
+    if req.demurrage_tiers is not None:
+        if len(req.demurrage_tiers) == 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="شرائح غرامة الأرضيات: يجب إدخال شريحة واحدة على الأقل.",
+            )
         validate_tier_rates(req.demurrage_tiers, "شرائح غرامة الأرضيات")
-    if req.detention_tiers:
+    if req.detention_tiers is not None:
+        if len(req.detention_tiers) == 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="شرائح غرامة تأخير الفارغ: يجب إدخال شريحة واحدة على الأقل.",
+            )
         validate_tier_rates(req.detention_tiers, "شرائح غرامة تأخير الفارغ")
+
+    new_carrier = req.carrier_name if req.carrier_name is not None else policy.carrier_name
+    new_container = req.container_type if req.container_type is not None else policy.container_type
+    new_active = req.is_active if req.is_active is not None else policy.is_active
+    if new_active:
+        existing = repository.find_active_policy(db, new_carrier, new_container, exclude_id=policy_id)
+        validate_no_duplicate_active_policy(existing, new_carrier, new_container)
 
     repository.update_policy(db, policy, req.model_dump(exclude_unset=True), user=user)
     db.commit()
@@ -240,8 +264,20 @@ def register_free_days_agreement_service(
 
     # Effective agreed days: null detention / storage = keep the policy (or configured default) value
     fallback = default_tariff(db)
-    effective_detention = payload.agreed_detention_free_days if payload.agreed_detention_free_days is not None else fallback.detention_free_days
-    effective_storage = payload.port_storage_free_days if payload.port_storage_free_days is not None else fallback.storage_free_days
+    trackings = db.query(DemurrageTracking).filter(
+        DemurrageTracking.import_file_id == payload.import_file_id,
+        DemurrageTracking.is_active == True,
+    ).all()
+    if trackings:
+        tracking_tariff = _tracking_tariff(db, trackings[0])
+        policy_detention = tracking_tariff.detention_free_days
+        policy_storage = tracking_tariff.storage_free_days
+    else:
+        policy_detention = fallback.detention_free_days
+        policy_storage = fallback.storage_free_days
+
+    effective_detention = payload.agreed_detention_free_days if payload.agreed_detention_free_days is not None else policy_detention
+    effective_storage = payload.port_storage_free_days if payload.port_storage_free_days is not None else policy_storage
 
     # 1. Update ImportFile
     file_rec.target_free_days = payload.agreed_demurrage_free_days
@@ -263,10 +299,6 @@ def register_free_days_agreement_service(
 
     # 3. Recalculate the file's active trackings
     carrier = payload.carrier_name or (booking.shipping_line_name if booking else None) or None
-    trackings = db.query(DemurrageTracking).filter(
-        DemurrageTracking.import_file_id == payload.import_file_id,
-        DemurrageTracking.is_active == True,
-    ).all()
     # The agreement is recorded on the containers (detention / storage, demurrage when there is no booking) so
     # every later recalculation applies it; pushed trackings are re-pushed (lead decision, replaces Q9 skip).
     stale_codes: List[str] = []
@@ -274,15 +306,15 @@ def register_free_days_agreement_service(
     for trk in trackings:
         rate = _tracking_rate(trk)
         containers = []
-        for c in (trk.containers or []):
+        c_list = trk.containers if trk.containers else [{}]
+        for c in c_list:
             item = dict(c)
             item[AGREED_DEMURRAGE_KEY] = payload.agreed_demurrage_free_days
-            if payload.agreed_detention_free_days is not None:
-                item[AGREED_DETENTION_KEY] = payload.agreed_detention_free_days
-            if payload.port_storage_free_days is not None:
-                item[AGREED_STORAGE_KEY] = payload.port_storage_free_days
+            item[AGREED_DETENTION_KEY] = effective_detention
+            item[AGREED_STORAGE_KEY] = effective_storage
             containers.append(item)
         trk.containers = containers
+        flag_modified(trk, "containers")
         tariff = _tracking_tariff(db, trk, booking_free_days=payload.agreed_demurrage_free_days)
         recalculated, dem, det, stor = _recalculate_containers(trk, tariff, rate, trk.gate_out_date, trk.empty_return_date)
         _apply_totals(trk, recalculated, dem, det, stor, rate)
@@ -413,7 +445,23 @@ def get_free_days_agreement_service(
                 else:
                     agreement_reference = after
 
-    # Detention / storage free days are not stored yet (deferred, needs a schema change): configured defaults
+    tracking = db.query(DemurrageTracking).filter(
+        DemurrageTracking.import_file_id == import_file_id,
+        DemurrageTracking.is_active == True,
+    ).first()
+    if tracking:
+        tracking_tariff = _tracking_tariff(db, tracking)
+        effective_detention = tracking_tariff.detention_free_days
+        effective_storage = tracking_tariff.storage_free_days
+    else:
+        effective_detention = fallback.detention_free_days
+        effective_storage = fallback.storage_free_days
+
+    if "D DET" in notes_text:
+        m = re.search(r'(\d+)\s*D\s+DET', notes_text)
+        if m:
+            effective_detention = int(m.group(1))
+
     return FreeDaysAgreementResponse(
         import_file_id=import_file_id,
         import_file_code=file_code,
@@ -422,8 +470,8 @@ def get_free_days_agreement_service(
         booking_confirmation_no=booking.booking_confirmation_no if booking else None,
         standard_policy_demurrage_days=standard_free_days,
         agreed_demurrage_free_days=agreed_dem,
-        agreed_detention_free_days=fallback.detention_free_days,
-        port_storage_free_days=fallback.storage_free_days,
+        agreed_detention_free_days=effective_detention,
+        port_storage_free_days=effective_storage,
         additional_free_days_gained=additional_days,
         estimated_cost_avoidance_usd=estimated_cost_avoidance,
         agreement_reference=agreement_reference,

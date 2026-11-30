@@ -26,6 +26,17 @@ from modules.purchase_orders.model import PurchaseOrder
 
 # "Not preloaded" marker for _to_response: list rows pass their (possibly None) values and never re-query.
 _LOOKUP: Any = object()
+KG_PER_LB = 0.45359237
+
+
+def _to_kg(value: float, unit: str = "kg") -> float:
+    """Convert weight in kg or lb to kg."""
+    u = (unit or "kg").strip().lower()
+    if u == "kg":
+        return float(value)
+    if u == "lb":
+        return float(value) * KG_PER_LB
+    raise ValueError(f"Unknown weight unit: {unit!r}")
 
 
 def _containers_text(count: int) -> str:
@@ -64,15 +75,23 @@ class CBMService:
         sum_billed_cbm = 0.0
         all_stackable = True
 
-        mode = (shipment_mode or "").strip().upper()
+        norm_mode = enum_codes.normalize(enum_codes.SHIPMENT_MODE, shipment_mode) if shipment_mode else None
+        mode = (norm_mode or shipment_mode or "").strip().upper()
 
         for item in items:
+            weight_unit = getattr(item, "weight_unit", "kg") or "kg"
+            unit_wt_kg = _to_kg(item.gross_weight_per_unit_kg, weight_unit)
+            if mode == "AIR" and unit_wt_kg <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="الوزن الإجمالي مطلوب لحساب الوزن المحاسب للشحن الجوي.",
+                )
             qty = item.quantity
             l_m, w_m, h_m = cargo_math.to_metres(item.length, item.width, item.height, item.unit)
             line_cbm = round(qty * l_m * w_m * h_m, 4)
-            raw_line_gross_wt = Decimal(str(qty)) * Decimal(str(item.gross_weight_per_unit_kg))
-            line_gross_wt = round(qty * item.gross_weight_per_unit_kg, 2)
-            net_unit_wt = getattr(item, "net_weight_per_unit_kg", 0.0) or 0.0
+            raw_line_gross_wt = Decimal(str(qty)) * Decimal(str(unit_wt_kg))
+            line_gross_wt = round(qty * unit_wt_kg, 2)
+            net_unit_wt = _to_kg(getattr(item, "net_weight_per_unit_kg", 0.0) or 0.0, weight_unit)
             raw_line_net_wt = Decimal(str(qty)) * Decimal(str(net_unit_wt))
             line_net_wt = round(qty * net_unit_wt, 2)
             line_floor_area = cargo_math.floor_area_m2(item.length_cm / 100.0, item.width_cm / 100.0, qty)
@@ -118,8 +137,9 @@ class CBMService:
                 "length_cm": round(l_m * 100.0, 2),
                 "width_cm": round(w_m * 100.0, 2),
                 "height_cm": round(h_m * 100.0, 2),
-                "gross_weight_per_unit_kg": item.gross_weight_per_unit_kg,
-                "net_weight_per_unit_kg": net_unit_wt,
+                "gross_weight_per_unit_kg": round(unit_wt_kg, 4),
+                "weight_unit": weight_unit,
+                "net_weight_per_unit_kg": round(net_unit_wt, 4),
                 "total_cbm": line_cbm,
                 "floor_area_m2": line_floor_area,
                 "billed_cbm": line_billed_cbm,
@@ -314,19 +334,27 @@ class CBMService:
             if getattr(payload, name) is not None
         }
         calc_data["updated_by"] = user
+        ship_mode = payload.shipment_mode if payload.shipment_mode is not None else calc.shipment_mode
+        norm_mode = enum_codes.normalize(enum_codes.SHIPMENT_MODE, ship_mode) if ship_mode else None
         computed_items = None
         if payload.items is not None:
-            ship_mode = payload.shipment_mode if payload.shipment_mode is not None else calc.shipment_mode
             div = payload.divisor if payload.divisor is not None else getattr(calc, "divisor", None)
             f_type = payload.freight_type if payload.freight_type is not None else getattr(calc, "freight_type", None)
             computed_items, summary = CBMService.compute_items_and_totals(
                 payload.items,
                 air_volumetric_kg_per_cbm(db),
-                shipment_mode=ship_mode,
+                shipment_mode=norm_mode or ship_mode,
                 divisor=div,
                 freight_type=f_type,
             )
             calc_data.update(summary)
+        elif (norm_mode or (ship_mode or "").strip().upper()) == "AIR" and any(
+            (item.gross_weight_per_unit_kg or 0) <= 0 for item in calc.items
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="الوزن الإجمالي مطلوب لحساب الوزن المحاسب للشحن الجوي.",
+            )
 
         updated_calc = CBMRepository.update(db, calc, calc_data, computed_items)
         if updated_calc.po_id and (payload.items is not None or updated_calc.po_id != old_po_id):
@@ -428,7 +456,9 @@ class CBMService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="لا يمكن نسخ بند بأبعاد صفرية.",
                 )
-            computed_items, summary = CBMService.compute_items_and_totals(item_objs, air_volumetric_kg_per_cbm(db))
+            computed_items, summary = CBMService.compute_items_and_totals(
+                item_objs, air_volumetric_kg_per_cbm(db), shipment_mode=calc.shipment_mode
+            )
 
         calc_data = {
             "title": payload.new_title or f"Copy of {calc.title or calc.calc_code}",

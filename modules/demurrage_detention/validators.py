@@ -100,3 +100,11 @@ def validate_no_active_tracking_for_bl(existing: Optional[Any], bl_no: str) -> N
             status_code=status.HTTP_409_CONFLICT,
             detail=f"يوجد بالفعل جلسة تتبع أرضيات نشطة لبوليصة الشحن {bl_no} ({code}).",
         )
+
+
+def validate_no_duplicate_active_policy(existing: Optional[Any], carrier_name: str, container_type: str) -> None:
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"توجد بالفعل سياسة نشطة للخط الملاحي '{carrier_name}' ونوع الحاوية '{container_type}'.",
+        )
