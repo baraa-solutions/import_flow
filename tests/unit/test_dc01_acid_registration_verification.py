@@ -167,9 +167,10 @@ def test_acid_19_digit_format_validation():
 
 def test_execution_days_calculation(db_session, seed_data):
     """Verifies that execution_days is accurately computed as (generated_date - requested_date).days."""
-    req_date = date(2026, 6, 1)
-    gen_date = date(2026, 6, 5)  # 4 execution days
-    exp_date = date(2026, 11, 30)
+    today = date.today()
+    req_date = today - timedelta(days=10)
+    gen_date = req_date + timedelta(days=4)  # 4 execution days
+    exp_date = today + timedelta(days=180)
 
     schema = AcidRegistrationCreate(
         import_file_id=1,
@@ -248,9 +249,10 @@ def test_acid_verification_workflow_end_to_end(db_session, seed_data):
     4. Creates next smart task for Freight Booking (BK-01 / STEP_06).
     5. Emits SystemNotification for LOGISTICS_OFFICER.
     """
-    req_date = date(2026, 6, 1)
-    gen_date = date(2026, 6, 3)  # 2 days
-    exp_date = date(2026, 11, 30)
+    today = date.today()
+    req_date = today - timedelta(days=10)
+    gen_date = req_date + timedelta(days=2)  # 2 days
+    exp_date = today + timedelta(days=180)
 
     schema = AcidRegistrationCreate(
         import_file_id=1,
@@ -335,6 +337,11 @@ def test_api_acid_registration_endpoints(db_session, seed_data):
     app.dependency_overrides[get_db] = override_get_db
     client = TestClient(app)
 
+    today = date.today()
+    req_date = today - timedelta(days=10)
+    gen_date = req_date + timedelta(days=3)
+    exp_date = today + timedelta(days=180)
+
     payload = {
         "import_file_id": 1,
         "acid_number": "5281534391023010013",
@@ -346,9 +353,9 @@ def test_api_acid_registration_endpoints(db_session, seed_data):
         "proforma_invoice_no": "PI-2026-8899",
         "pol_name": "Shanghai",
         "pod_name": "Alexandria",
-        "requested_date": "2026-06-01",
-        "generated_date": "2026-06-04",
-        "expiry_date": "2026-11-30",
+        "requested_date": req_date.isoformat(),
+        "generated_date": gen_date.isoformat(),
+        "expiry_date": exp_date.isoformat(),
     }
 
     res = client.post("/api/v1/import-documentation/acid-sessions", json=payload)
