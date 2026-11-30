@@ -12,12 +12,12 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from modules.common import enum_codes
-from modules.common.errors import best_effort
+from modules.common.errors import CodedHTTPException, best_effort
 from modules.common.file_tracking import set_file_tracking
 from modules.common.system_messages import SysMsg, msg, render_en
 from modules.common.validators import ensure_file_open, not_null_columns
@@ -63,8 +63,11 @@ from .validators import (
     is_duty_fully_paid,
     validate_acid_not_expired_for_release,
     validate_bank_receipt_no,
+    validate_delete_allowed,
     validate_duty_payment_amount,
     validate_lab_result_open,
+    validate_not_paid,
+    validate_not_released,
     validate_release_not_quarantined,
     validate_release_payment,
     validate_release_permit_no,
@@ -570,9 +573,13 @@ def delete_customs_clearance_service(db: Session, record_id: int, user: str = SY
     record = get_customs_clearance_service(db, record_id)
     ensure_file_open(db, record.import_file_id)
     validate_settlement_open(db, record.import_file_id, "سجل التخليص الجمركي")
+    imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
+    validate_delete_allowed(record, imp_file)
     record.is_active = False
     _touch(record, user)
     db.commit()
+    _follow_up(db, "CustomsClearanceRecord delete audit", _audit, db, record.customs_clearance_id,
+               record.clearance_code, "DELETE", user)
     return True
 
 
@@ -978,7 +985,9 @@ def register_customs_declaration_46_service(
 ) -> CustomsClearanceRecord:
     """CS-03: Form 46 on the record, ImportFile sync (form46_*, progress >= 86%), then tasks, notification and
     the STEP_13 -> STEP_14/15 board advance."""
-    _require_import_file(db, payload.import_file_id)
+    imp_file = _require_import_file(db, payload.import_file_id)
+    existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)
+    validate_not_released(existing_rec, imp_file)
 
     dec_no = payload.declaration_46_no.strip()
     if len(dec_no) < 3:
@@ -1072,7 +1081,9 @@ def record_customs_inspection_sampling_service(
 ) -> CustomsClearanceRecord:
     """CL-01: inspection / sampling report on the record, ImportFile sync (progress >= 88%), then tasks,
     notification and the STEP_14 -> STEP_15/17 board advance."""
-    _require_import_file(db, payload.import_file_id)
+    imp_file = _require_import_file(db, payload.import_file_id)
+    existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)
+    validate_not_released(existing_rec, imp_file)
 
     sampling_rec = (payload.sampling_record_no or "").strip()
     if payload.is_sample_drawn:
@@ -1161,7 +1172,7 @@ def assess_final_customs_duties_service(
 ) -> CustomsClearanceRecord:
     """CL-02: itemised duties, total (7 components, or the claim override), variance vs the estimate. Needs the
     file's clearance record with a registered declaration 46 (409). Then tasks, notification, STEP_15 advance."""
-    _require_import_file(db, payload.import_file_id)
+    imp_file = _require_import_file(db, payload.import_file_id)
     validate_settlement_open(db, payload.import_file_id, "الرسوم الجمركية النهائية")
 
     claim_no = (payload.nafeza_claim_number or "").strip()
@@ -1169,6 +1180,9 @@ def assess_final_customs_duties_service(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="رقم المطالبة الجمركية بنظام نافذة يجب ألا يقل عن 3 أحرف/أرقام.")
 
     existing = repo.get_active_clearance_for_file(db, payload.import_file_id)
+    validate_not_released(existing, imp_file)
+    if existing is not None:
+        validate_not_paid(existing)
     if existing is None or not (existing.declaration_46_no or "").strip():
         raise coded_error(
             status.HTTP_409_CONFLICT,
@@ -1373,7 +1387,7 @@ def record_customs_duty_payment_service(
 ) -> CustomsClearanceRecord:
     """CL-03: needs the file's assessed record (409, never auto-created) and a payment covering the assessed
     total (400, partial payments are refused)."""
-    _require_import_file(db, payload.import_file_id, "ملف الشحنة الاستيرادية المحدد غير موجود أو غير نشط.")
+    imp_file = _require_import_file(db, payload.import_file_id, "ملف الشحنة الاستيرادية المحدد غير موجود أو غير نشط.")
     validate_settlement_open(db, payload.import_file_id, "سداد الرسوم الجمركية")
     receipt_no = payload.bank_receipt_no.strip()
     validate_bank_receipt_no(receipt_no)
@@ -1384,6 +1398,8 @@ def record_customs_duty_payment_service(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="المبلغ المسدد للرسوم الجمركية يجب أن يكون أكبر من الصفر.")
 
     record = repo.get_active_clearance_for_file(db, payload.import_file_id)
+    validate_not_released(record, imp_file)
+    validate_not_paid(record)
     validate_duty_payment_amount(record, payload.duty_paid_amount)
 
     return _record_duty_payment(
@@ -1404,6 +1420,9 @@ def submit_duty_payment_service(
     validate_bank_receipt_no(payload.bank_receipt_no)
     record = get_customs_clearance_service(db, record_id)
     validate_settlement_open(db, record.import_file_id, "سداد الرسوم الجمركية")
+    imp_file = _require_import_file(db, record.import_file_id)
+    validate_not_released(record, imp_file)
+    validate_not_paid(record)
     paid_amount = payload.duty_paid_amount if payload.duty_paid_amount is not None else payload.actual_duty_total
     if paid_amount is None or paid_amount <= 0:
         raise coded_error(
@@ -1431,6 +1450,7 @@ def _issue_release(
     db: Session, imp_file: ImportFile, record: Optional[CustomsClearanceRecord], payload: Any, user: str
 ) -> CustomsClearanceRecord:
     """Shared CL-04 guards + write. ``payload`` is a CustomsFinalReleaseSubmit or a CompleteReleaseSubmit."""
+    validate_not_released(record, imp_file)
     validate_acid_not_expired_for_release(imp_file)
     validate_release_not_quarantined(record)
     validate_release_payment(record)
@@ -1755,6 +1775,28 @@ def record_clearance_invoice_service(
     else:
         latest_active = repo.get_active_clearance_for_file(db, payload.import_file_id)
         clearance_id = latest_active.customs_clearance_id if latest_active else None
+
+    inv_no = payload.invoice_number.strip()
+    prov_name = (payload.provider_name or "").strip()
+    dup_q = db.query(ClearanceExpenseInvoice).filter(
+        ClearanceExpenseInvoice.import_file_id == payload.import_file_id,
+        ClearanceExpenseInvoice.is_active == True,  # noqa: E712
+        func.trim(ClearanceExpenseInvoice.invoice_number) == inv_no,
+    )
+    if payload.provider_id is not None:
+        dup_q = dup_q.filter(ClearanceExpenseInvoice.provider_id == payload.provider_id)
+    else:
+        dup_q = dup_q.filter(
+            ClearanceExpenseInvoice.provider_id.is_(None),
+            func.lower(func.trim(ClearanceExpenseInvoice.provider_name)) == prov_name.lower(),
+        )
+    if dup_q.first() is not None:
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "CC_INVOICE_DUPLICATE",
+            f"الفاتورة رقم '{inv_no}' مسجلة بالفعل لنفس المورد على هذا الملف الاستيرادي.",
+            invoice_number=inv_no,
+        )
 
     currency = (payload.currency or "EGP").strip() or "EGP"
     amount_egp = payload.amount_egp
