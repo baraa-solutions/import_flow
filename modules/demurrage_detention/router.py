@@ -48,6 +48,7 @@ from .service import (
     recalculate_and_update_tracking_service,
     push_demurrage_to_financial_settlement_service,
     get_dual_clock_status_service,
+    get_dual_clock_by_file_service,
     update_single_container_service,
     register_free_days_agreement_service,
     get_free_days_agreement_service,
@@ -183,6 +184,19 @@ def push_to_settlement_endpoint(req: PushToSettlementRequest, db: Session = Depe
 )
 def get_dual_clock_endpoint(tracking_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission("demurrage_detention.view"))):
     return get_dual_clock_status_service(db, tracking_id)
+
+
+@router.get(
+    "/by-file/{import_file_id}/dual-clock",
+    response_model=DualClockResponse,
+    summary="جلب رادار العداد المزدوج المتزامن برقم ملف الاستيراد (LOG-DUAL-001)",
+)
+def get_dual_clock_by_file_endpoint(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("demurrage_detention.view")),
+):
+    return get_dual_clock_by_file_service(db, import_file_id)
 
 
 @router.patch(

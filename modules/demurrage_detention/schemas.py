@@ -29,13 +29,13 @@ class DemurragePolicyCreate(DemurragePolicyBase):
 
 
 class DemurragePolicyUpdate(BaseModel):
-    carrier_name: Optional[str] = None
-    container_type: Optional[str] = None
-    demurrage_free_days: Optional[int] = None
-    detention_free_days: Optional[int] = None
-    port_storage_free_days: Optional[int] = None
-    currency: Optional[str] = None
-    port_storage_daily_rate_egp: Optional[float] = None
+    carrier_name: Optional[str] = Field(None, min_length=2, max_length=100, description="اسم الخط الملاحي")
+    container_type: Optional[str] = Field(None, min_length=2, max_length=50, description="نوع الحاوية")
+    demurrage_free_days: Optional[int] = Field(None, ge=0, description="أيام سماح بقاء الحاوية بالميناء")
+    detention_free_days: Optional[int] = Field(None, ge=0, description="أيام سماح إعادة الحاوية الفارغة")
+    port_storage_free_days: Optional[int] = Field(None, ge=0, description="أيام سماح تخزين ساحات الميناء")
+    currency: Optional[str] = Field(None, min_length=3, max_length=10, description="عملة الغرامات")
+    port_storage_daily_rate_egp: Optional[float] = Field(None, ge=0.0, description="رسم تخزين الميناء اليومي بالجنيه")
     demurrage_tiers: Optional[List[TierRateItem]] = None
     detention_tiers: Optional[List[TierRateItem]] = None
     notes: Optional[str] = None
@@ -448,6 +448,7 @@ class ContainerRadarItem(BaseModel):
     accrued_demurrage_usd: float = 0.0
     accrued_storage_egp: float = 0.0
     total_accrued_egp: float = 0.0
+    is_final: bool = False
     alert_message_ar: str
 
 
@@ -481,11 +482,13 @@ class EmptyContainerReturnSubmit(BaseModel):
     depot_name: Optional[str] = Field(None, description="اسم مستودع أو ساحة الإرجاع (e.g. Dekheila Yard)")
     returned_containers: Optional[List[str]] = Field(None, description="قائمة أرقام الحاويات المرجعة (إن تركت فارغة يتم تطبيقها على كافة الحاويات التي لم تُرجع بعد)")
     container_condition: str = Field("SOUND_CLEAN", description="حالة الحاوية: SOUND_CLEAN, MINOR_DAMAGE, REPAIR_REQUIRED")
+    condition_at_return: Optional[str] = Field(None, description="اسم بديل لحالة الحاوية عند الإرجاع")
     damage_notes: Optional[str] = Field(None, description="ملاحظات وتفاصيل التلفيات إن وجدت")
     damage_fee_estimated: Optional[float] = Field(0.0, ge=0.0, description="قيمة مصاريف الإصلاح أو التعويض المقدرة")
     damage_currency: Optional[str] = Field("USD", description="عملة مصاريف التلفيات")
     driver_name: Optional[str] = Field(None, description="اسم سائق شاحنة الإرجاع")
     truck_plate_no: Optional[str] = Field(None, description="رقم لوحة شاحنة الإرجاع")
+    security_deposit_refund_amount: Optional[float] = Field(None, ge=0.0, description="قيمة تأمين الحاوية المصفّر والمسترد بعد فحص EIR")
     notes: Optional[str] = Field(None, description="ملاحظات إضافية")
 
     @model_validator(mode="before")
@@ -494,6 +497,10 @@ class EmptyContainerReturnSubmit(BaseModel):
         if isinstance(data, dict):
             if not data.get("empty_return_date") and data.get("return_date"):
                 data["empty_return_date"] = data["return_date"]
+            if not data.get("container_condition") and data.get("condition_at_return"):
+                data["container_condition"] = data["condition_at_return"]
+            elif not data.get("condition_at_return") and data.get("container_condition"):
+                data["condition_at_return"] = data["container_condition"]
         return data
 
 
@@ -511,6 +518,10 @@ class EmptyContainerReturnResponse(BaseModel):
     all_containers_returned: bool
     container_condition: str
     damage_fee_estimated: float = 0.0
+    damage_currency: Optional[str] = "USD"
+    security_deposit_zeroed: bool = Field(True, description="تم تصفير واسترداد تأمين الحاويات بعد إثبات سلامة الحاوية في تقرير EIR")
+    security_deposit_refund_status: str = Field("ZEROED_REFUNDED", description="حالة تصفير التأمين: ZEROED_REFUNDED أو PARTIAL_REFUND_AFTER_DAMAGE")
+    security_deposit_refund_amount: float = Field(0.0, description="مبلغ التأمين المصفّر والمسترد")
     demurrage_final_fx: float = 0.0
     detention_final_fx: float = 0.0
     storage_final_egp: float = 0.0

@@ -438,3 +438,73 @@ def test_net_and_gross_weight_calculation():
     assert res.items[1]["net_weight_per_unit_kg"] == 40.0
     assert res.items[1]["total_net_weight_kg"] == 80.0
 
+
+def test_weight_in_pounds_converted():
+    # ACC3-T13: 10 cartons of 55 lb -> total_gross_weight_kg == 249.48
+    item = CBMItemCreate(
+        package_type="Carton",
+        quantity=10,
+        length_cm=50.0,
+        width_cm=40.0,
+        height_cm=30.0,
+        gross_weight_per_unit_kg=55.0,
+        weight_unit="lb",
+    )
+    req = CBMQuickCalcRequest(items=[item])
+    res = CBMService.quick_calculate(req)
+    assert res.total_gross_weight_kg == 249.48
+    assert res.items[0]["gross_weight_per_unit_kg"] == 24.9476
+
+
+def test_air_requires_weight(db):
+    # ACC3-T13: If shipment_mode is AIR and any line weight is 0 -> 422
+    from modules.cbm_calculator.schemas import CBMCalculationUpdate
+
+    item_zero_weight = CBMItemCreate(
+        package_type="Carton",
+        quantity=5,
+        length_cm=50.0,
+        width_cm=40.0,
+        height_cm=30.0,
+        gross_weight_per_unit_kg=0.0,
+        weight_unit="kg",
+    )
+    # Quick calculate with AIR mode
+    with pytest.raises(HTTPException) as exc:
+        CBMService.quick_calculate(CBMQuickCalcRequest(items=[item_zero_weight], shipment_mode="AIR"))
+    assert exc.value.status_code == 422
+    assert "الوزن الإجمالي مطلوب لحساب الوزن المحاسب للشحن الجوي" in exc.value.detail
+
+    # Create calculation with AIR mode
+    with pytest.raises(HTTPException) as exc2:
+        CBMService.create_calculation_service(
+            db,
+            CBMCalculationCreate(
+                title="Air zero weight",
+                shipment_mode="AIR",
+                items=[item_zero_weight],
+            ),
+        )
+    assert exc2.value.status_code == 422
+    assert "الوزن الإجمالي مطلوب لحساب الوزن المحاسب للشحن الجوي" in exc2.value.detail
+
+    # SEA mode allows zero weight, but updating mode to AIR without weights -> 422
+    sea_calc = CBMService.create_calculation_service(
+        db,
+        CBMCalculationCreate(
+            title="Sea zero weight",
+            shipment_mode="SEA",
+            items=[item_zero_weight],
+        ),
+    )
+    assert sea_calc.total_gross_weight_kg == 0.0
+
+    with pytest.raises(HTTPException) as exc3:
+        CBMService.update_calculation_service(
+            db,
+            sea_calc.calc_id,
+            CBMCalculationUpdate(shipment_mode="AIR"),
+        )
+    assert exc3.value.status_code == 422
+    assert "الوزن الإجمالي مطلوب لحساب الوزن المحاسب للشحن الجوي" in exc3.value.detail
+

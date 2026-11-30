@@ -244,3 +244,84 @@ class TestDemurrageRadarServiceAndAPI:
         assert payload["critical_overdue_count"] == 1
         assert payload["returned_containers_count"] == 1
         assert len(payload["radar_items"]) == 4
+
+    def test_radar_counts_returned_unpushed_fines(self, db_session):
+        """ACC3-T10: a returned container with stored 1,610 USD / 7,500 EGP on an unpushed tracking adds 1,610 to the USD carrier total."""
+        today = date.today()
+        imp_file = ImportFile(
+            import_file_code="IMP-RET-UNPUSHED",
+            company_name="Al-Amal Co",
+            supplier_name="Global Supplier",
+            current_stage="Customs Clearance",
+            status="In Progress",
+            is_active=True,
+        )
+        db_session.add(imp_file)
+        db_session.commit()
+
+        policy = DemurragePolicy(
+            carrier_name="MSC",
+            container_type="40ft High Cube",
+            demurrage_free_days=14,
+            detention_free_days=7,
+            port_storage_free_days=5,
+            port_storage_daily_rate_egp=250.0,
+            currency="USD",
+            is_active=True,
+        )
+        db_session.add(policy)
+        db_session.commit()
+
+        tracking = DemurrageTracking(
+            tracking_code="TRK-RET-FINES",
+            import_file_id=imp_file.import_file_id,
+            import_file_code=imp_file.import_file_code,
+            policy_id=policy.policy_id,
+            carrier_name="MSC",
+            bill_of_lading_no="MEDU9999999",
+            port_name="Alexandria Port",
+            discharge_date=today - timedelta(days=25),
+            gate_out_date=today - timedelta(days=10),
+            empty_return_date=today - timedelta(days=2),
+            containers=[
+                {
+                    "container_no": "MSCU9999999",
+                    "container_type": "40ft High Cube",
+                    "gate_out_date": str(today - timedelta(days=10)),
+                    "empty_return_date": str(today - timedelta(days=2)),
+                    "demurrage_fx": 1610.0,
+                    "detention_fx": 0.0,
+                    "storage_egp": 7500.0,
+                    "total_egp": 88000.0,
+                }
+            ],
+            total_demurrage_fx=1610.0,
+            total_detention_fx=0.0,
+            total_storage_egp=7500.0,
+            currency="USD",
+            exchange_rate=50.0,
+            total_cost_egp=88000.0,
+            status="Completed & Returned",
+            is_pushed_to_settlement=False,
+            is_active=True,
+        )
+        db_session.add(tracking)
+        db_session.commit()
+
+        overview = get_containers_radar_overview_service(db_session)
+        assert overview.total_containers_tracked == 1
+        assert overview.returned_containers_count == 1
+        assert overview.total_accrued_demurrage_usd == 1610.0
+        assert overview.total_accrued_storage_egp == 7500.0
+        assert overview.radar_items[0].is_final is True
+        assert overview.radar_items[0].accrued_demurrage_usd == 1610.0
+        assert overview.radar_items[0].accrued_storage_egp == 7500.0
+
+        # When pushed to settlement, fines are not counted in outstanding exposure
+        tracking.is_pushed_to_settlement = True
+        db_session.commit()
+
+        overview_pushed = get_containers_radar_overview_service(db_session)
+        assert overview_pushed.total_accrued_demurrage_usd == 0.0
+        assert overview_pushed.total_accrued_storage_egp == 0.0
+        assert overview_pushed.radar_items[0].is_final is True

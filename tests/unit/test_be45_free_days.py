@@ -291,3 +291,119 @@ def test_tracking_respects_agreed_zero_free_days(db):
     # 8 * 120.0 = 960.0
     # Total = 1730.0 USD
     assert tracking.total_demurrage_fx == 1730.0
+
+
+def test_bk02_uses_policy_detention_days_when_not_sent(db):
+    """BE45-T22: a policy with 10 detention / 7 storage days resolves those values on BK-02 register & GET when omitted."""
+    from modules.demurrage_detention.model import DemurragePolicy, DemurrageTracking
+    from modules.demurrage_detention.schemas import FreeDaysAgreementRegister
+
+    policy = DemurragePolicy(
+        carrier_name="Hapag-Lloyd",
+        container_type="40ft High Cube",
+        demurrage_free_days=14,
+        detention_free_days=10,
+        port_storage_free_days=8,
+        port_storage_daily_rate_egp=300.0,
+        currency="USD",
+        is_active=True,
+    )
+    db.add(policy)
+    db.commit()
+
+    tracking = DemurrageTracking(
+        tracking_code="TRK-HL-BK02",
+        import_file_id=1,
+        policy_id=policy.policy_id,
+        carrier_name="Hapag-Lloyd",
+        bill_of_lading_no="HLCU1234567",
+        port_name="Alexandria Port",
+        discharge_date=date(2026, 4, 1),
+        currency="USD",
+        exchange_rate=50.0,
+        is_active=True,
+    )
+    db.add(tracking)
+    db.commit()
+
+    req = FreeDaysAgreementRegister(
+        import_file_id=1,
+        carrier_name="Hapag-Lloyd",
+        agreed_demurrage_free_days=21,
+        agreed_detention_free_days=None,
+        port_storage_free_days=None,
+        agreement_reference="HL-AGR-01",
+    )
+
+    resp = dd_service.register_free_days_agreement_service(db, req)
+    assert resp.agreed_demurrage_free_days == 21
+    assert resp.agreed_detention_free_days == 10
+    assert resp.port_storage_free_days == 8
+
+    get_resp = dd_service.get_free_days_agreement_service(db, 1)
+    assert get_resp.agreed_demurrage_free_days == 21
+    assert get_resp.agreed_detention_free_days == 10
+    assert get_resp.port_storage_free_days == 8
+
+
+def test_bk02_explicit_values_override_policy(db):
+    """BE45-T22: explicit detention and storage free days override policy defaults on BK-02 register & GET."""
+    from modules.demurrage_detention.model import DemurragePolicy, DemurrageTracking
+    from modules.demurrage_detention.schemas import FreeDaysAgreementRegister
+
+    imp_file2 = ImportFile(
+        import_file_id=2,
+        import_file_code="IMP-2026-0100",
+        company_name="Test Co",
+        supplier_name="Supplier Global",
+        is_active=True,
+    )
+    db.add(imp_file2)
+    db.commit()
+
+    policy = DemurragePolicy(
+        carrier_name="Maersk",
+        container_type="40ft High Cube",
+        demurrage_free_days=14,
+        detention_free_days=10,
+        port_storage_free_days=7,
+        port_storage_daily_rate_egp=300.0,
+        currency="USD",
+        is_active=True,
+    )
+    db.add(policy)
+    db.commit()
+
+    tracking = DemurrageTracking(
+        tracking_code="TRK-MSK-BK02",
+        import_file_id=2,
+        policy_id=policy.policy_id,
+        carrier_name="Maersk",
+        bill_of_lading_no="MAEU1234567",
+        port_name="Alexandria Port",
+        discharge_date=date(2026, 4, 1),
+        currency="USD",
+        exchange_rate=50.0,
+        is_active=True,
+    )
+    db.add(tracking)
+    db.commit()
+
+    req = FreeDaysAgreementRegister(
+        import_file_id=2,
+        carrier_name="Maersk",
+        agreed_demurrage_free_days=25,
+        agreed_detention_free_days=15,
+        port_storage_free_days=10,
+        agreement_reference="MSK-AGR-02",
+    )
+
+    resp = dd_service.register_free_days_agreement_service(db, req)
+    assert resp.agreed_demurrage_free_days == 25
+    assert resp.agreed_detention_free_days == 15
+    assert resp.port_storage_free_days == 10
+
+    get_resp = dd_service.get_free_days_agreement_service(db, 2)
+    assert get_resp.agreed_demurrage_free_days == 25
+    assert get_resp.agreed_detention_free_days == 15
+    assert get_resp.port_storage_free_days == 10

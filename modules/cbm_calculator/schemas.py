@@ -14,6 +14,7 @@ class CBMItemBase(BaseModel):
     height: float = Field(default=60.0, gt=0, json_schema_extra={"example": 100.0})
     unit: cargo_math.LengthUnit = Field(default="cm", json_schema_extra={"example": "cm"})
     gross_weight_per_unit_kg: float = Field(default=0.0, ge=0, json_schema_extra={"example": 25.0})
+    weight_unit: Literal["kg", "lb"] = Field(default="kg", json_schema_extra={"example": "kg"})
     net_weight_per_unit_kg: float = Field(default=0.0, ge=0, json_schema_extra={"example": 20.0})
     is_stackable: bool = Field(default=True, json_schema_extra={"example": True})
     freight_type: Optional[str] = Field(default="air_freight", json_schema_extra={"example": "air_freight"})
@@ -68,6 +69,7 @@ class CBMItemResponse(BaseModel):
     height: Optional[float] = None
     unit: Optional[str] = None
     gross_weight_per_unit_kg: float
+    weight_unit: Optional[str] = "kg"
     net_weight_per_unit_kg: Optional[float] = 0.0
     total_cbm: float
     volumetric_weight_kg: float

@@ -612,6 +612,21 @@ def get_dual_clock_status_service(
     )
 
 
+def get_dual_clock_by_file_service(
+    db: Session, import_file_id: int, calc_date: Optional[date] = None
+) -> DualClockResponse:
+    tracking = db.query(DemurrageTracking).filter(
+        DemurrageTracking.import_file_id == import_file_id,
+        DemurrageTracking.is_active == True,
+    ).order_by(DemurrageTracking.tracking_id.desc()).first()
+    if not tracking:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"لا توجد جلسة تتبع نشطة لملف الاستيراد رقم {import_file_id}.",
+        )
+    return get_dual_clock_status_service(db, tracking.tracking_id, calc_date=calc_date)
+
+
 # =========================================================================
 # LOG-CONT-002: Container-Level Individual Update Service
 # =========================================================================
@@ -787,6 +802,7 @@ def get_containers_radar_overview_service(db: Session) -> ContainerRadarOverview
             item_dem_usd = 0.0
             item_stor_egp = 0.0
             item_tot_egp = 0.0
+            is_final = False
             if not c_empty_ret:
                 sim = simulate_demurrage_and_detention(DemurrageSimulationRequest(
                     carrier_name=t.carrier_name,
@@ -808,6 +824,27 @@ def get_containers_radar_overview_service(db: Session) -> ContainerRadarOverview
                 item_dem_usd = sim.total_fee_fx  # carrier charges (demurrage + detention) in the tracking currency
                 item_stor_egp = sim.storage_fee_egp
                 item_tot_egp = sim.total_cost_egp
+            else:
+                is_final = True
+                if not getattr(t, "is_pushed_to_settlement", False):
+                    c_dem_fx = c.get("demurrage_fx")
+                    c_det_fx = c.get("detention_fx")
+                    c_stor_egp = c.get("storage_egp")
+                    c_tot_egp = c.get("total_egp")
+                    if c_dem_fx is not None or c_det_fx is not None:
+                        item_dem_usd = float(c_dem_fx or 0.0) + float(c_det_fx or 0.0)
+                    elif len(containers_list) == 1:
+                        item_dem_usd = float(t.total_demurrage_fx or 0.0) + float(t.total_detention_fx or 0.0)
+
+                    if c_stor_egp is not None:
+                        item_stor_egp = float(c_stor_egp or 0.0)
+                    elif len(containers_list) == 1:
+                        item_stor_egp = float(t.total_storage_egp or 0.0)
+
+                    if c_tot_egp is not None:
+                        item_tot_egp = float(c_tot_egp or 0.0)
+                    elif len(containers_list) == 1:
+                        item_tot_egp = float(t.total_cost_egp or 0.0)
 
             # status_label_ar / alert_message_ar / color_code are deprecated (Flutter renders from radar_status)
             if c_empty_ret:
@@ -866,6 +903,7 @@ def get_containers_radar_overview_service(db: Session) -> ContainerRadarOverview
                     accrued_demurrage_usd=round(item_dem_usd, 2),
                     accrued_storage_egp=round(item_stor_egp, 2),
                     total_accrued_egp=round(item_tot_egp, 2),
+                    is_final=is_final,
                     alert_message_ar=alert_msg,
                 )
             )
@@ -1021,6 +1059,12 @@ def record_empty_container_return_service(
                 c["damage_notes"] = payload.damage_notes
             if payload.damage_fee_estimated:
                 c["damage_fee"] = payload.damage_fee_estimated
+            dmg_ccy = (payload.damage_currency or tracking.currency or "USD").upper()
+            c["damage_currency"] = dmg_ccy
+            has_dmg = (payload.damage_fee_estimated or 0.0) > 0.0
+            c_dep_status = "PARTIAL_REFUND_AFTER_DAMAGE" if has_dmg else "ZEROED_REFUNDED"
+            c["security_deposit_zeroed"] = True
+            c["deposit_refund_status"] = c_dep_status
             if payload.depot_name:
                 c["depot_name"] = payload.depot_name
             returned_container_numbers.append(c_no)
@@ -1075,9 +1119,13 @@ def record_empty_container_return_service(
                 sc.eir_number = payload.eir_number
                 if payload.depot_name:
                     sc.depot_name = payload.depot_name
-                if payload.condition_at_return:
-                    sc.condition_at_return = payload.condition_at_return
+                ret_cond = getattr(payload, "condition_at_return", None) or getattr(payload, "container_condition", None)
+                if ret_cond:
+                    sc.condition_at_return = ret_cond
                 sc.status = "Returned Empty"
+                has_dmg_note = (payload.damage_fee_estimated or 0.0) > 0.0
+                dep_note = "PARTIAL_REFUND_AFTER_DAMAGE" if has_dmg_note else "ZEROED_REFUNDED"
+                sc.notes = f"{sc.notes or ''}\n[LOG-CONT-002] EIR #{payload.eir_number} returned. Container deposit zeroed ({dep_note}).".strip()
                 sc.updated_by = user
     except Exception as exc:
         logger.warning("Failed to sync return empty to ShipmentContainer: %s", exc)
@@ -1179,6 +1227,19 @@ def record_empty_container_return_service(
         best_effort(db, _advance_board, "Lifecycle advance STEP_19->STEP_20 on empty return")
     db.refresh(imp_file)
 
+    has_dmg = (payload.damage_fee_estimated or 0.0) > 0.0
+    dep_status = "PARTIAL_REFUND_AFTER_DAMAGE" if has_dmg else "ZEROED_REFUNDED"
+    dep_amount = (
+        max(0.0, (payload.security_deposit_refund_amount or 0.0) - (payload.damage_fee_estimated or 0.0))
+        if payload.security_deposit_refund_amount is not None
+        else 0.0
+    )
+    msg_text = (
+        f"تم توثيق إرجاع الحاويات بنجاح بموجب إيصال EIR #{payload.eir_number} وإيقاف عدادات الغرامات وتسوية التلفيات وتصفير باقي التأمين."
+        if has_dmg
+        else f"تم توثيق إرجاع الحاويات بنجاح بموجب إيصال EIR #{payload.eir_number} وإيقاف عدادات الغرامات وتصفير تأمين الحاويات بالكامل."
+    )
+
     return EmptyContainerReturnResponse(
         import_file_id=imp_file.import_file_id,
         import_file_code=imp_file.import_file_code,
@@ -1193,6 +1254,10 @@ def record_empty_container_return_service(
         all_containers_returned=all_returned,
         container_condition=payload.container_condition,
         damage_fee_estimated=payload.damage_fee_estimated or 0.0,
+        damage_currency=(payload.damage_currency or (tracking.currency if tracking else "USD") or "USD").upper(),
+        security_deposit_zeroed=True,
+        security_deposit_refund_status=dep_status,
+        security_deposit_refund_amount=round(dep_amount, 2),
         demurrage_final_fx=round(final_dem_fx, 2),
         detention_final_fx=round(final_det_fx, 2),
         storage_final_egp=round(final_stor_egp, 2),
@@ -1202,7 +1267,7 @@ def record_empty_container_return_service(
         current_stage=imp_file.current_stage,
         progress_percent=imp_file.progress_percent,
         settlement_warning_code=settlement_warning,
-        message_ar=f"تم توثيق إرجاع الحاويات بنجاح بموجب إيصال EIR #{payload.eir_number} وإيقاف عدادات الغرامات بالكامل.",
+        message_ar=msg_text,
         returned_at=datetime.now(timezone.utc),
     )
 
