@@ -11,6 +11,19 @@ import 'transport_location_filter_toolbar.dart';
 
 /// Modal dialog for creating and editing Ports & Transport Locations.
 class TransportLocationFormDialog {
+  static final RegExp unLocodePattern = RegExp(r'^[A-Z]{2}[A-Z2-9]{3}$');
+
+  static String? validateUnLocode(String? value, AppLocalizations l10n) {
+    final trimmed = (value ?? '').trim().toUpperCase();
+    if (trimmed.isEmpty) {
+      return l10n.requiredField;
+    }
+    if (!unLocodePattern.hasMatch(trimmed)) {
+      return '${l10n.unLocodeLabel} (${l10n.unLocodeHint})';
+    }
+    return null;
+  }
+
   static Future<void> show(
     BuildContext context,
     WidgetRef ref, {
@@ -26,11 +39,12 @@ class TransportLocationFormDialog {
     final notesCtrl = TextEditingController(text: location?.notes ?? '');
 
     bool isSubmitting = false;
+    String? submitError;
 
     await showDialog(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (dialogInnerCtx, setDialogState) => AlertDialog(
           title: Text(location == null
               ? l10n.addLocationDialogTitle
               : l10n.editLocationDialogTitle(location.unLocode)),
@@ -43,12 +57,37 @@ class TransportLocationFormDialog {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (submitError != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.crimson.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AppTheme.crimson.withValues(alpha: 0.4)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.error_outline, color: AppTheme.crimson, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  submitError!,
+                                  style: const TextStyle(color: AppTheme.crimson, fontSize: 12, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       Row(
                         children: [
                           Expanded(
                             child: TextFormField(
                               controller: locodeCtrl,
                               enabled: location == null,
+                              textCapitalization: TextCapitalization.characters,
                               decoration: InputDecoration(
                                 labelText: l10n.unLocodeLabel,
                                 hintText: l10n.unLocodeHint,
@@ -58,10 +97,7 @@ class TransportLocationFormDialog {
                                   onPressed: () => CopyHelper.copy(context, locodeCtrl.text),
                                 ),
                               ),
-                              validator: (v) =>
-                                  v == null || v.trim().isEmpty
-                                      ? l10n.requiredField
-                                      : null,
+                              validator: (v) => validateUnLocode(v, l10n),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -183,8 +219,13 @@ class TransportLocationFormDialog {
                   ? null
                   : () async {
                       if (formKey.currentState!.validate()) {
-                        setDialogState(() => isSubmitting = true);
+                        setDialogState(() {
+                          isSubmitting = true;
+                          submitError = null;
+                        });
                         try {
+                          final notifier = ref.read(transportLocationsProvider.notifier);
+                          bool ok;
                           if (location == null) {
                             final newModel = TransportLocationModel(
                               unLocode: locodeCtrl.text.trim().toUpperCase(),
@@ -196,10 +237,7 @@ class TransportLocationFormDialog {
                                   ? null
                                   : notesCtrl.text.trim(),
                             );
-                            final ok = await ref
-                                .read(transportLocationsProvider.notifier)
-                                .createLocation(newModel);
-                            if (ok && context.mounted) Navigator.pop(dialogCtx);
+                            ok = await notifier.createLocation(newModel);
                           } else {
                             final updateData = {
                               'location_name': nameCtrl.text.trim(),
@@ -210,14 +248,28 @@ class TransportLocationFormDialog {
                                   ? null
                                   : notesCtrl.text.trim(),
                             };
-                            final ok = await ref
-                                .read(transportLocationsProvider.notifier)
-                                .updateLocation(
-                                    location.locationId!, updateData);
-                            if (ok && context.mounted) Navigator.pop(dialogCtx);
+                            ok = await notifier.updateLocation(
+                                location.locationId!, updateData);
+                          }
+                          if (ok) {
+                            if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                          } else {
+                            final errMsg = notifier.lastError ?? l10n.genericErrorMessage;
+                            if (dialogInnerCtx.mounted) {
+                              setDialogState(() => submitError = errMsg);
+                            }
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                AppTheme.snackBar(
+                                  context,
+                                  errMsg,
+                                  severity: AppSeverity.danger,
+                                ),
+                              );
+                            }
                           }
                         } finally {
-                          if (context.mounted) {
+                          if (dialogInnerCtx.mounted) {
                             setDialogState(() => isSubmitting = false);
                           }
                         }

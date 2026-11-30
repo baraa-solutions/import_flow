@@ -169,3 +169,66 @@ class TestTransportLocationsBackend:
         assert res_allowed.status_code == 201
         assert res_allowed.json()["un_locode"] == "EGRBC"
         app.dependency_overrides.clear()
+
+    @pytest.mark.parametrize(
+        "bad_locode",
+        [
+            "EG",       # Too short
+            "EGAL",     # 4 chars
+            "EGALYY",   # 6 chars
+            "12ALY",    # Digits in country prefix
+            "EG0LY",    # Contains 0 (disallowed by ^[A-Z]{2}[A-Z2-9]{3}$)
+            "EG1LY",    # Contains 1 (disallowed by ^[A-Z]{2}[A-Z2-9]{3}$)
+            "EG-LY",    # Non-alphanumeric char
+            "   ",      # Whitespace only
+        ],
+    )
+    def test_invalid_un_locode_format_rejected(self, bad_locode):
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            TransportLocationCreate(
+                un_locode=bad_locode,
+                location_name="Invalid Port",
+                location_type="Sea Port",
+                country="Egypt",
+                city="Alexandria",
+            )
+
+    def test_valid_un_locode_normalized_uppercase(self, db_session):
+        service = TransportLocationService(db_session)
+        loc = service.create(
+            TransportLocationCreate(
+                un_locode="  egdk2 ",
+                location_name="El Dekheila Terminal 2",
+                location_type="Sea Port",
+                country="Egypt",
+                city="Alexandria",
+            )
+        )
+        assert loc.un_locode == "EGDK2"
+
+    def test_duplicate_case_insensitive_un_locode_raises_400_with_clear_detail(self, db_session):
+        service = TransportLocationService(db_session)
+        service.create(
+            TransportLocationCreate(
+                un_locode="EGDKH",
+                location_name="El Dekheila Port",
+                location_type="Sea Port",
+                country="Egypt",
+                city="Alexandria",
+            )
+        )
+        with pytest.raises(HTTPException) as exc_info:
+            service.create(
+                TransportLocationCreate(
+                    un_locode="egdkh",
+                    location_name="Duplicate Dekheila",
+                    location_type="Sea Port",
+                    country="Egypt",
+                    city="Alexandria",
+                )
+            )
+        assert exc_info.value.status_code == 400
+        assert "EGDKH" in exc_info.value.detail
+        assert "already exists" in exc_info.value.detail

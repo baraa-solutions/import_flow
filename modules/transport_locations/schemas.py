@@ -1,7 +1,10 @@
 from datetime import datetime
+import re
 from typing import Optional
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
+
+UN_LOCODE_PATTERN = re.compile(r"^[A-Z]{2}[A-Z2-9]{3}$")
 
 
 class TransportLocationBase(BaseModel):
@@ -14,7 +17,19 @@ class TransportLocationBase(BaseModel):
 
 
 class TransportLocationCreate(TransportLocationBase):
-    pass
+    un_locode: str = Field(..., min_length=5, max_length=5, description="Strict 5-char UN/LOCODE e.g. EGALY, EGCAI, CNSHA")
+
+    @field_validator("un_locode", mode="before")
+    @classmethod
+    def validate_and_normalize_un_locode(cls, value: str) -> str:
+        if value is None:
+            raise ValueError("UN/LOCODE is required.")
+        normalized = str(value).strip().upper()
+        if not UN_LOCODE_PATTERN.fullmatch(normalized):
+            raise ValueError(
+                "Invalid UN/LOCODE format. Must be 5 characters: 2 uppercase country letters followed by 3 [A-Z2-9] characters (e.g., EGALY)."
+            )
+        return normalized
 
 
 class TransportLocationUpdate(BaseModel):

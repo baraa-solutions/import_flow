@@ -46,9 +46,46 @@ final transportLocationsProvider =
 class TransportLocationsNotifier extends StateNotifier<AsyncValue<List<TransportLocationModel>>> {
   final Dio _dio;
   CancelToken? _cancelToken;
+  String? _lastError;
+
+  String? get lastError => _lastError;
 
   TransportLocationsNotifier(this._dio) : super(const AsyncValue.loading()) {
     fetchLocations();
+  }
+
+  static String extractErrorMessage(Object err) {
+    if (err is DioException) {
+      final data = err.response?.data;
+      if (data is Map) {
+        final detail = data['detail'];
+        if (detail is String && detail.trim().isNotEmpty) {
+          return detail.trim();
+        }
+        if (detail is Map && detail['message'] != null) {
+          return detail['message'].toString().trim();
+        }
+        if (detail is List && detail.isNotEmpty) {
+          final msgs = detail
+              .map((item) => item is Map ? (item['msg']?.toString() ?? item.toString()) : item.toString())
+              .where((s) => s.trim().isNotEmpty)
+              .toList();
+          if (msgs.isNotEmpty) {
+            return msgs.join(' | ');
+          }
+        }
+        final message = data['message'] ?? data['error'];
+        if (message != null && message.toString().trim().isNotEmpty) {
+          return message.toString().trim();
+        }
+      } else if (data is String && data.trim().isNotEmpty) {
+        return data.trim();
+      }
+      if (err.message != null && err.message!.trim().isNotEmpty) {
+        return err.message!.trim();
+      }
+    }
+    return err.toString();
   }
 
   @override
@@ -87,6 +124,7 @@ class TransportLocationsNotifier extends StateNotifier<AsyncValue<List<Transport
   }
 
   Future<bool> createLocation(TransportLocationModel model) async {
+    _lastError = null;
     try {
       await _dio.post(
         '${ApiConstants.baseUrl}/transport-locations',
@@ -95,11 +133,13 @@ class TransportLocationsNotifier extends StateNotifier<AsyncValue<List<Transport
       await fetchLocations();
       return true;
     } catch (err) {
+      _lastError = extractErrorMessage(err);
       return false;
     }
   }
 
   Future<bool> updateLocation(int id, Map<String, dynamic> data) async {
+    _lastError = null;
     try {
       await _dio.put(
         '${ApiConstants.baseUrl}/transport-locations/$id',
@@ -108,11 +148,13 @@ class TransportLocationsNotifier extends StateNotifier<AsyncValue<List<Transport
       await fetchLocations();
       return true;
     } catch (err) {
+      _lastError = extractErrorMessage(err);
       return false;
     }
   }
 
   Future<bool> toggleActive(int id, bool currentStatus) async {
+    _lastError = null;
     try {
       if (currentStatus) {
         await _dio.delete('${ApiConstants.baseUrl}/transport-locations/$id');
@@ -122,6 +164,7 @@ class TransportLocationsNotifier extends StateNotifier<AsyncValue<List<Transport
       await fetchLocations();
       return true;
     } catch (err) {
+      _lastError = extractErrorMessage(err);
       return false;
     }
   }
