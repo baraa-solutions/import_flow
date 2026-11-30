@@ -36,6 +36,10 @@ PUBLIC_ROUTES: Set[Tuple[str, str]] = {
     ("GET", "/api/v1/system/version-check"),
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/refresh"),
+    # Logout accepts a valid active refresh_token in the body even after the short-lived access JWT
+    # expires (while rejecting requests lacking both a valid JWT and a valid refresh_token with 401
+    # inside AuthService.logout_session).
+    ("POST", "/api/v1/auth/logout"),
 }
 
 AUTH_CALLABLE_NAMES = {
