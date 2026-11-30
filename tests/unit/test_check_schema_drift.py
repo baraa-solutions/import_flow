@@ -47,6 +47,8 @@ def test_missing_file_returns_error(tmp_path):
         [sys.executable, str(REPO_ROOT / "scripts" / "check_schema_drift.py"), "--db", str(missing)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     assert res.returncode == 2
     assert "Database file does not exist" in res.stderr
@@ -117,6 +119,8 @@ def test_missing_table_detection(tmp_path):
         [sys.executable, str(REPO_ROOT / "scripts" / "check_schema_drift.py"), "--db", str(db_file)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     assert res.returncode == 1
     assert "DRIFT:" in res.stdout

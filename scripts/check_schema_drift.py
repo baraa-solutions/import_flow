@@ -544,7 +544,28 @@ def format_text_output(report: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _configure_stdio_utf8() -> None:
+    """Reconfigure stdout/stderr to UTF-8 so Unicode symbols do not fail under cp1252."""
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+def _safe_print(text: str) -> None:
+    """Print text safely even if stdout uses a legacy encoding that cannot be reconfigured."""
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(text.encode(enc, errors="replace").decode(enc, errors="replace"))
+
+
 def main() -> int:
+    _configure_stdio_utf8()
     parser = argparse.ArgumentParser(
         description="Check SQLite schema drift against SQLAlchemy models (read-only)."
     )
@@ -600,9 +621,9 @@ def main() -> int:
         return 2
 
     if args.format == "json":
-        print(json.dumps(report, indent=2))
+        _safe_print(json.dumps(report, indent=2))
     else:
-        print(format_text_output(report))
+        _safe_print(format_text_output(report))
 
     return 1 if report["has_drift"] else 0
 
