@@ -137,3 +137,146 @@ class TestPL04SmartDocExtraction:
         assert fields["po_number"] == "PI-2026-DE-8890"
         assert fields["currency"] == "EUR"
         assert fields["total_amount"] == 60000.0
+
+
+def test_be03_t20_external_llm_parsing_disabled_by_default(monkeypatch):
+    """BE03-T20 / T29: With keys set and EXTERNAL_LLM_PARSING_ENABLED False/missing,
+    external LLM providers must NEVER be called (monkeypatched urlopen records/raises if touched)."""
+    import urllib.request
+    from modules.import_documentation.ai_document_parser import extract_draft_bl_with_ai
+
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-gemini-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy-openai-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-anthropic-key")
+    monkeypatch.delenv("EXTERNAL_LLM_PARSING_ENABLED", raising=False)
+
+    http_calls = []
+
+    def _fail_on_http(*args, **kwargs):
+        http_calls.append(args)
+        raise AssertionError("HTTP call made while EXTERNAL_LLM_PARSING_ENABLED is false!")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fail_on_http)
+
+    sample_text = "BOOKING NO: BKG123456\nSHIPPER: Test Global Ltd\nCONSIGNEE: Egypt Importer Co"
+    res = extract_draft_bl_with_ai(sample_text)
+    assert len(http_calls) == 0
+    assert isinstance(res, dict)
+    assert res.get("booking_no") == "BKG123456"
+
+
+def test_be03_t20_external_llm_parsing_enabled_via_env_or_db(monkeypatch, caplog):
+    """BE03-T20 / T29: When EXTERNAL_LLM_PARSING_ENABLED is true, external provider is called
+    and an audit line (provider, document kind, chars sent, no content) is logged."""
+    import json
+    import logging
+    import urllib.request
+    from modules.import_documentation.ai_document_parser import extract_draft_bl_with_ai
+
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-gemini-key")
+    monkeypatch.setenv("EXTERNAL_LLM_PARSING_ENABLED", "true")
+
+    called = []
+
+    class DummyResponse:
+        def read(self):
+            return json.dumps({
+                "candidates": [{
+                    "content": {
+                        "parts": [{"text": json.dumps({"draft_bl_number": "BL-AI-999"})}]
+                    }
+                }]
+            }).encode("utf-8")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+    def _dummy_urlopen(req, timeout=None):
+        called.append(req)
+        return DummyResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", _dummy_urlopen)
+
+    sample_text = "BOOKING NO: BKG123456\nSHIPPER: Test Global Ltd"
+    with caplog.at_level(logging.INFO):
+        res = extract_draft_bl_with_ai(sample_text)
+
+    assert len(called) == 1
+    assert res.get("draft_bl_number") == "BL-AI-999"
+    assert "External LLM call dispatched: provider=Gemini, document_kind=Bill of Lading, chars_sent=" in caplog.text
+    assert sample_text not in caplog.text
+
+
+def test_t29_service_layer_enforces_db_external_llm_gate(monkeypatch):
+    """T29: Service-layer callers (`parse_draft_bl_raw_text` / `compare_draft_bl_service`)
+    must honor `system_parameters['EXTERNAL_LLM_PARSING_ENABLED']` in DB and block HTTP calls when false."""
+    import json
+    import urllib.request
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from database.database import Base
+    from modules.common.system_parameters import EXTERNAL_LLM_PARSING_ENABLED, SystemParameter
+    from modules.import_documentation import service as doc_service
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
+    db = TestingSessionLocal()
+    try:
+        param = SystemParameter(
+            param_key=EXTERNAL_LLM_PARSING_ENABLED,
+            param_value="false",
+            is_active=True,
+        )
+        db.add(param)
+        db.commit()
+
+        monkeypatch.setenv("GEMINI_API_KEY", "dummy-gemini-key")
+        monkeypatch.setenv("EXTERNAL_LLM_PARSING_ENABLED", "true")  # DB parameter must override to false
+
+        called = []
+
+        class DummyResponse:
+            def read(self):
+                return json.dumps({
+                    "candidates": [{
+                        "content": {
+                            "parts": [{"text": json.dumps({"draft_bl_number": "BL-AI-DB"})}]
+                        }
+                    }]
+                }).encode("utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+        def _fail_or_record(req, timeout=None):
+            called.append(req)
+            return DummyResponse()
+
+        monkeypatch.setattr(urllib.request, "urlopen", _fail_or_record)
+
+        sample_text = "BOOKING NO: BKG987654\nSHIPPER: DB Gate Test Ltd"
+        res_blocked = doc_service.parse_draft_bl_raw_text(sample_text, db=db)
+        assert len(called) == 0
+        assert res_blocked.get("booking_no") == "BKG987654"
+
+        # Enable in DB -> external LLM call proceeds
+        param.param_value = "true"
+        db.commit()
+        res_allowed = doc_service.parse_draft_bl_raw_text(sample_text, db=db)
+        assert len(called) == 1
+        assert res_allowed.get("draft_bl_number") == "BL-AI-DB"
+    finally:
+        db.close()
+
