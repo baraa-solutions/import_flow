@@ -142,10 +142,12 @@ class PurchaseOrdersNotifier extends StateNotifier<PurchaseOrdersState> {
   /// (projects, import files, shipping scenarios). Call after any successful
   /// PO write, including bulk operations done outside this notifier (Excel import).
   Future<void> refreshAfterMutation() async {
-    await fetchPurchaseOrders();
-    _ref.read(projectsProvider.notifier).fetchProjects();
-    _ref.read(importFilesProvider.notifier).fetchImportFiles();
-    _ref.read(shippingScenariosProvider.notifier).fetchSessions();
+    await Future.wait([
+      fetchPurchaseOrders(),
+      _ref.read(projectsProvider.notifier).fetchProjects(),
+      _ref.read(importFilesProvider.notifier).fetchImportFiles(),
+      _ref.read(shippingScenariosProvider.notifier).fetchSessions(),
+    ]);
   }
 
   /// Returns null on success, otherwise the failure (render with `ApiErrorText.of`).

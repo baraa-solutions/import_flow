@@ -40,7 +40,27 @@ class _RecordingAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 50));
+Future<void> _waitForInitialFetches(
+  ProviderContainer container,
+  _RecordingAdapter adapter,
+) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (DateTime.now().isBefore(deadline)) {
+    final poReady = !container.read(purchaseOrdersProvider).isLoading;
+    final projectsReady = !container.read(projectsProvider).isLoading;
+    final filesReady = !container.read(importFilesProvider).isLoading;
+    final scenariosReady = !container.read(shippingScenariosProvider).isLoading;
+    final allRecorded = adapter.gets(ApiConstants.purchaseOrders) >= 1 &&
+        adapter.gets('/projects') >= 1 &&
+        adapter.gets('/import-files') >= 1 &&
+        adapter.gets('/shipping-scenarios') >= 1;
+    if (poReady && projectsReady && filesReady && scenariosReady && allRecorded) {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  fail('Timed out waiting for initial provider fetches to complete');
+}
 
 void main() {
   late _RecordingAdapter adapter;
@@ -56,7 +76,7 @@ void main() {
     container.read(projectsProvider);
     container.read(importFilesProvider);
     container.read(shippingScenariosProvider);
-    await _settle();
+    await _waitForInitialFetches(container, adapter);
   });
 
   tearDown(() => container.dispose());
@@ -80,7 +100,6 @@ void main() {
   test('create reloads PO, project, import file and scenario lists', () async {
     final before = snapshot();
     final error = await container.read(purchaseOrdersProvider.notifier).createPurchaseOrder(samplePo());
-    await _settle();
     expect(error, isNull);
     expectEveryListReloaded(before);
   });
@@ -88,7 +107,6 @@ void main() {
   test('update reloads PO, project, import file and scenario lists', () async {
     final before = snapshot();
     final result = await container.read(purchaseOrdersProvider.notifier).updatePurchaseOrder(7, {'notes': 'x'});
-    await _settle();
     expect(result.isSuccess, isTrue);
     expectEveryListReloaded(before);
   });
@@ -96,7 +114,6 @@ void main() {
   test('delete reloads PO, project, import file and scenario lists', () async {
     final before = snapshot();
     final ok = await container.read(purchaseOrdersProvider.notifier).deletePurchaseOrder(7);
-    await _settle();
     expect(ok, isTrue);
     expectEveryListReloaded(before);
   });
@@ -104,7 +121,6 @@ void main() {
   test('restore reloads PO, project, import file and scenario lists', () async {
     final before = snapshot();
     final ok = await container.read(purchaseOrdersProvider.notifier).restorePurchaseOrder(7);
-    await _settle();
     expect(ok, isTrue);
     expectEveryListReloaded(before);
   });
@@ -112,7 +128,6 @@ void main() {
   test('clone reloads PO, project, import file and scenario lists', () async {
     final before = snapshot();
     final cloned = await container.read(purchaseOrdersProvider.notifier).clonePurchaseOrder(7, {'new_po_number': 'PO-2'});
-    await _settle();
     expect(cloned, isNotNull);
     expectEveryListReloaded(before);
   });
@@ -120,7 +135,6 @@ void main() {
   test('refreshAfterMutation (used after Excel import) reloads every dependent list', () async {
     final before = snapshot();
     await container.read(purchaseOrdersProvider.notifier).refreshAfterMutation();
-    await _settle();
     expectEveryListReloaded(before);
   });
 }
