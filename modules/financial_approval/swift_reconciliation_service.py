@@ -87,6 +87,7 @@ from modules.financial_approval.validators import (
     require_known_currency,
     require_payment_status,
     require_same_currency,
+    resolve_actor,
     validate_payment_rate,
     validate_payment_request_inputs,
     validate_payment_update,
@@ -246,7 +247,8 @@ def update_swift_batch_field_service(
     confirmed batch sends it back to review (FA-06c)."""
     batch = _get_batch(db, batch_id)
     _require_batch_editable(batch)
-    updated = repo.update_swift_batch_field(db, batch_id, field_key, payload.value, user_name=acting_user)
+    actor = resolve_actor(acting_user)
+    updated = repo.update_swift_batch_field(db, batch_id, field_key, payload.value, user_name=actor)
     if updated is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail=f"الحقل '{field_key}' غير موجود في دفعة السويفت رقم {batch_id}.")
@@ -307,7 +309,7 @@ def confirm_swift_batch_review_service(
             detail=f"تعذر تأكيد مراجعة السويفت: حقول إجبارية مفقودة أو غير صالحة: {', '.join(batch_resp.missing_mandatory_fields)}",
         )
 
-    repo.mark_swift_batch_reviewed(db, batch, acting_user)
+    repo.mark_swift_batch_reviewed(db, batch, resolve_actor(acting_user))
     db.commit()
     db.refresh(batch)
     return SwiftBatchConfirmResponse(
@@ -444,12 +446,14 @@ def reconcile_reviewed_batch_service(
     if recon_notes:
         db_item.swift_reconciliation_notes = " | ".join(recon_notes)
 
+    actor = resolve_actor(acting_user)
     event = None
     if payload.auto_execute:
-        event = _mark_paid(db, db_item, swift_ref, amount, currency, receipt_date=receipt_date)
+        event = _mark_paid(db, db_item, swift_ref, amount, currency, receipt_date=receipt_date, updated_by=actor)
     else:
         db_item.version = (db_item.version or 1) + 1
         db_item.updated_at = _now()
+        db_item.updated_by = actor
     repo.mark_swift_batch_reconciled(db, batch, db_item.payment_id)
     db.commit()
     if event is not None:

@@ -87,6 +87,7 @@ from modules.financial_approval.validators import (
     require_known_currency,
     require_payment_status,
     require_same_currency,
+    resolve_actor,
     validate_payment_rate,
     validate_payment_request_inputs,
     validate_payment_update,
@@ -202,9 +203,10 @@ def create_import_budget_service(
         inv_egp = schema.invoice_amount_egp or 0.0
         frt_egp = schema.freight_cost_egp or 0.0
 
+    actor = resolve_actor(current_user_name)
     created = _insert_with_unique_code(
         db, lambda: repo.next_budget_code(db), lambda c: repo.budget_code_exists(db, c),
-        lambda code: repo.add_import_budget(db, schema, code, inv_egp, frt_egp, created_by=current_user_name),
+        lambda code: repo.add_import_budget(db, schema, code, inv_egp, frt_egp, created_by=actor),
     )
     budget_id = created.budget_id
     _sync_budget_stage(db, schema.import_file_id, is_approved=False, approved_by=None)  # FA-24: never approved here
@@ -246,12 +248,13 @@ def approve_import_budget_service(db: Session, budget_id: int, approved_by: str 
             field_name=hard.field_name,
         )
 
+    actor = resolve_actor(approved_by, default="Finance Manager")
     db_item.budget_status = BUDGET_APPROVED
-    db_item.approved_by = approved_by
+    db_item.approved_by = actor
     db_item.approved_date = date.today()
     db_item.version = (db_item.version or 1) + 1
     db_item.updated_at = _now()
-    db_item.updated_by = approved_by
+    db_item.updated_by = actor
 
     file_code = _file_codes(db, [db_item.import_file_id]).get(db_item.import_file_id) if db_item.import_file_id else None
     budget_msg = msg(
@@ -259,7 +262,7 @@ def approve_import_budget_service(db: Session, budget_id: int, approved_by: str 
         budget_code=db_item.budget_code,
         **({"import_file_code": file_code} if file_code else {}),
         total_amount=round(float(db_item.total_budget_egp or 0.0), 2),
-        approved_by=approved_by,
+        approved_by=actor,
     )
     _notify(db, budget_msg, "INFO", "DUTY_PAYMENT", "ImportBudget", db_item.budget_id, "FINANCE_OFFICER")
     db.commit()
@@ -267,7 +270,7 @@ def approve_import_budget_service(db: Session, budget_id: int, approved_by: str 
     import_file_id, budget_code = db_item.import_file_id, db_item.budget_code
     if import_file_id:
         best_effort(db, _close_budget_tasks, f"Close budget tasks of {budget_code}", db, import_file_id, budget_code)
-    _sync_budget_stage(db, import_file_id, is_approved=True, approved_by=approved_by)
+    _sync_budget_stage(db, import_file_id, is_approved=True, approved_by=actor)
     return _with_file_code(db, _get_budget(db, budget_id))
 
 
@@ -334,7 +337,7 @@ def clone_import_budget_service(
             approved_date=None,
             notes=notes,
             is_active=True,
-            created_by=current_user_name,
+            created_by=resolve_actor(current_user_name),
         ))
 
     cloned = _insert_with_unique_code(db, lambda: repo.next_budget_code(db), lambda c: repo.budget_code_exists(db, c), build)
@@ -738,19 +741,20 @@ def get_variance_threshold_setting_service(db: Session) -> Any:
 def update_variance_threshold_service(db: Session, threshold_percentage: float, updated_by: Optional[str] = "Admin") -> BudgetVarianceSetting:
     setting = _threshold_setting(db)
     now = _now()
+    actor = resolve_actor(updated_by, default="Admin")
     val_str = str(round(threshold_percentage, 2))
     if not setting:
         setting = BudgetVarianceSetting(
             setting_key=VARIANCE_THRESHOLD_KEY,
             setting_value=val_str,
             description="Maximum allowed cost variance percentage before triggering Hard Block",
-            updated_by=updated_by,
+            updated_by=actor,
             updated_at=now,
         )
         db.add(setting)
     else:
         setting.setting_value = val_str
-        setting.updated_by = updated_by
+        setting.updated_by = actor
         setting.updated_at = now
     db.commit()
     db.refresh(setting)
@@ -846,6 +850,7 @@ def evaluate_and_record_budget_variance_service(
     prefill = get_budget_prefill_service(db, import_file_id)
     threshold = get_variance_threshold_service(db)
     now = _now()
+    actor = resolve_actor(modified_by)
     recorded_logs: List[BudgetVarianceLog] = []
     file_code = prefill.import_file_code
 
@@ -867,7 +872,7 @@ def evaluate_and_record_budget_variance_service(
                 threshold_percentage=threshold,
                 is_hard_block=d.is_hard,
                 detected_at=now,
-                modified_by=modified_by,
+                modified_by=actor,
                 resolution_type="pending",
             )
             db.add(v_log)
@@ -879,44 +884,50 @@ def evaluate_and_record_budget_variance_service(
             _apply_prefill(budget, prefill)
             budget.has_unresolved_variance = False
             budget.last_variance_check = now
-            budget.upstream_modified_by = modified_by
+            budget.upstream_modified_by = actor
+            budget.updated_at = now
+            budget.updated_by = actor
             for v in item_logs:
                 v.resolution_type = "auto_updated"
                 v.resolved_at = now
                 v.resolved_by = "System"
             budget.notes = _append_note(
                 budget.notes,
-                f"[Auto update {date.today()}]: live costs of the draft budget updated automatically by {modified_by}.",
+                f"[Auto update {date.today()}]: live costs of the draft budget updated automatically by {actor}.",
             )
 
         elif current_status in (BUDGET_PENDING, BUDGET_REVALIDATION):
             budget.budget_status = BUDGET_REVALIDATION
             budget.has_unresolved_variance = True
-            budget.upstream_modified_by = modified_by
+            budget.upstream_modified_by = actor
             budget.last_variance_check = now
+            budget.updated_at = now
+            budget.updated_by = actor
             budget.approved_by = None
             budget.approved_date = None
             budget.variance_override_reason = None
             budget.variance_overridden_by = None
             budget.notes = _append_note(
                 budget.notes,
-                f"[Source change {date.today()}]: cost variance detected by {modified_by}. Status changed to 'Needs Revalidation'.",
+                f"[Source change {date.today()}]: cost variance detected by {actor}. Status changed to 'Needs Revalidation'.",
             )
-            reval_msg = msg("FA_BUDGET_NEEDS_REVALIDATION", import_file_code=file_code, modified_by=modified_by,
+            reval_msg = msg("FA_BUDGET_NEEDS_REVALIDATION", import_file_code=file_code, modified_by=actor,
                             budget_code=budget.budget_code)
             _notify(db, reval_msg, "CRITICAL" if has_hard_block else "WARNING", "BUDGET_VARIANCE", "ImportBudget",
                     budget.budget_id, "FINANCE_OFFICER")
 
         elif current_status == BUDGET_APPROVED:
             budget.has_unresolved_variance = True
-            budget.upstream_modified_by = modified_by
+            budget.upstream_modified_by = actor
             budget.last_variance_check = now
+            budget.updated_at = now
+            budget.updated_by = actor
             budget.notes = _append_note(
                 budget.notes,
-                f"[Financial variance alert {date.today()}]: cost variance detected by {modified_by} on an approved "
+                f"[Financial variance alert {date.today()}]: cost variance detected by {actor} on an approved "
                 "budget. A new budget revision is required.",
             )
-            variance_msg = msg("FA_APPROVED_BUDGET_VARIANCE", import_file_code=file_code, modified_by=modified_by,
+            variance_msg = msg("FA_APPROVED_BUDGET_VARIANCE", import_file_code=file_code, modified_by=actor,
                                budget_code=budget.budget_code)
             _notify(db, variance_msg, "CRITICAL", "BUDGET_VARIANCE", "ImportBudget", budget.budget_id, "FINANCE_OFFICER")
 
@@ -984,7 +995,7 @@ def sync_budget_with_upstream_service(
         )
 
     now = _now()
-    username = current_user.username
+    username = resolve_actor(getattr(current_user, "username", None))
     changes_desc = ", ".join(f"{d.label}: {d.old:.2f} -> {d.new:.2f} EGP" for d in diffs) or "no variance"
     justification_suffix = f" Override justification: {override_justification}" if override_justification else ""
     orig_status = budget.budget_status
@@ -1099,7 +1110,7 @@ def override_budget_variance_service(
             detail="يجب كتابة مبرر تفصيلي لتجاوز حظر فارق الميزانية (لا يقل عن 5 أحرف).",
         )
 
-    username = current_user.username
+    username = resolve_actor(getattr(current_user, "username", None))
     budget.has_unresolved_variance = False
     budget.variance_override_reason = note
     budget.variance_overridden_by = username

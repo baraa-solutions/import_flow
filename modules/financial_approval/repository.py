@@ -26,6 +26,7 @@ from modules.financial_approval.validators import (
     BUDGET_SUPERSEDED,
     PAYMENT_APPROVED,
     normalize_payment_type,
+    resolve_actor,
 )
 
 
@@ -106,7 +107,7 @@ def add_payment_request(
         bank_country=schema.bank_country,
         notes=schema.notes,
         is_active=True,
-        created_by=created_by,
+        created_by=resolve_actor(created_by),
     )
     db.add(db_item)
     db.flush()
@@ -255,8 +256,7 @@ def apply_payment_changes(
     db_item.requested_amount_egp = round(db_item.requested_amount * db_item.exchange_rate, 2)
     db_item.version = current_version + 1
     db_item.updated_at = _now()
-    if updated_by is not None:
-        db_item.updated_by = updated_by
+    db_item.updated_by = resolve_actor(updated_by)
     db.flush()
     return db_item
 
@@ -266,8 +266,7 @@ def set_payment_active(
 ) -> None:
     db_item.is_active = active
     db_item.updated_at = _now()
-    if updated_by is not None:
-        db_item.updated_by = updated_by
+    db_item.updated_by = resolve_actor(updated_by)
     db.flush()
 
 
@@ -313,7 +312,7 @@ def add_import_budget(
         budget_status="Pending Review",
         notes=schema.notes,
         is_active=True,
-        created_by=created_by,
+        created_by=resolve_actor(created_by),
     )
     db.add(db_item)
     db.flush()
@@ -421,8 +420,7 @@ def apply_budget_changes(
     )
     db_item.version = current_version + 1
     db_item.updated_at = _now()
-    if updated_by is not None:
-        db_item.updated_by = updated_by
+    db_item.updated_by = resolve_actor(updated_by)
     db.flush()
     return db_item
 
@@ -432,8 +430,7 @@ def set_budget_active(
 ) -> None:
     db_item.is_active = active
     db_item.updated_at = _now()
-    if updated_by is not None:
-        db_item.updated_by = updated_by
+    db_item.updated_by = resolve_actor(updated_by)
     db.flush()
 
 
@@ -537,7 +534,7 @@ def update_swift_batch_field(
             field_key=field_key,
             original_value=orig_val,
             corrected_value=cleaned_val,
-            corrected_by=user_name,
+            corrected_by=resolve_actor(user_name),
             corrected_at=now,
         ))
 
@@ -554,7 +551,7 @@ def update_swift_batch_field(
 def mark_swift_batch_reviewed(db: Session, batch: SwiftExtractionBatch, user_name: str) -> SwiftExtractionBatch:
     now = _now()
     batch.status = "REVIEWED_CONFIRMED"
-    batch.reviewed_by = user_name
+    batch.reviewed_by = resolve_actor(user_name)
     batch.reviewed_at = now
     batch.updated_at = now
     db.flush()

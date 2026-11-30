@@ -18,6 +18,18 @@ from modules.purchase_orders.model import PurchaseOrder
 from modules.suppliers.model import Supplier
 
 # --- Status sets (English labels; conversion to T3 codes is deferred: plan D3) ---
+SYSTEM_ACTOR = "System"
+
+
+def resolve_actor(actor: Optional[str], default: str = SYSTEM_ACTOR) -> str:
+    """Return a stripped non-empty audit actor name, falling back to ``default`` when None/blank."""
+    cleaned = actor.strip() if isinstance(actor, str) else ""
+    if cleaned:
+        return cleaned
+    fallback = default.strip() if isinstance(default, str) else ""
+    return fallback or SYSTEM_ACTOR
+
+
 PAYMENT_DRAFT = "Draft"
 PAYMENT_PENDING = "Pending Approval"
 PAYMENT_APPROVED = "Approved"
