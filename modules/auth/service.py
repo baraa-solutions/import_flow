@@ -12,12 +12,17 @@ from .security import (
     hash_password,
     verify_password,
     create_access_token,
+    verify_access_token_signature,
     validate_password_strength,
     generate_refresh_token,
     hash_refresh_token,
+    token_revocation_manager,
 )
 from .refresh_token_model import RefreshToken
+from .grace_cache import assert_single_worker_mode, refresh_grace_cache
 from .rate_limiter import login_limiter
+from modules.common.sequence_generator import _acquire_sqlite_write_lock
+from modules.notifications.websocket_manager import websocket_manager
 from .permissions import (
     get_user_permissions_breakdown,
     get_user_effective_permissions,
@@ -267,6 +272,10 @@ class AuthService:
 
         self.db.commit()
         self.db.refresh(user)
+        if role_changed or password_changed:
+            refresh_grace_cache.invalidate_user(user.user_id)
+        if password_changed:
+            websocket_manager.disconnect_user_sockets(user.user_id)
 
 
         if update_data.password is not None:
@@ -311,6 +320,8 @@ class AuthService:
         self.revoke_refresh_family(user_id=db_user.user_id)
         self.db.commit()
         self.db.refresh(db_user)
+        refresh_grace_cache.invalidate_user(db_user.user_id)
+        websocket_manager.disconnect_user_sockets(db_user.user_id)
 
         self._forget_admin_initial_password(db_user, new_password)
         AuditLogService(self.db).log_activity(
@@ -357,6 +368,9 @@ class AuthService:
             self.revoke_refresh_family(user_id=user.user_id)
         self.db.commit()
         self.db.refresh(user)
+        if not user.is_active:
+            refresh_grace_cache.invalidate_user(user.user_id)
+            websocket_manager.disconnect_user_sockets(user.user_id)
 
         AuditLogService(self.db).log_activity(
             entity_type="User",
@@ -412,6 +426,7 @@ class AuthService:
         user: User,
         client_ip: Optional[str] = None,
         family_id: Optional[str] = None,
+        commit: bool = True,
     ) -> Tuple[str, str, int]:
         """
         R-01/R-02: Issues a short-lived access token and a cryptographically secure refresh token.
@@ -443,7 +458,10 @@ class AuthService:
             created_by_ip=client_ip,
         )
         self.db.add(record)
-        self.db.commit()
+        if commit:
+            self.db.commit()
+        else:
+            self.db.flush()
 
         return access_token, raw_refresh, expires_in
 
@@ -453,94 +471,286 @@ class AuthService:
         client_ip: Optional[str] = None,
     ) -> Tuple[str, str, int, User]:
         """
-        R-01: Rotates refresh token with reuse detection and short grace window.
+        R-01: Rotates refresh token atomically with single-branch grace handling (Design A).
+        Assumes single-worker process mode (`assert_single_worker_mode`) and preserves
+        strictly ONE active RefreshToken (`R2`) per `family_id` at all times:
         1. If token not found -> 401.
         2. If token already revoked:
-           - If revoked <= REFRESH_REUSE_GRACE_SECONDS ago: safe retry/concurrency window.
-             Revoke any orphan replacement in grace and issue fresh token in same family.
-           - If revoked > REFRESH_REUSE_GRACE_SECONDS ago: REUSE ATTACK DETECTED!
-             Revoke all tokens in family_id, increment user.token_version += 1 (killing all sessions),
-             log critical security event, and raise 401.
-        3. If unrevoked but expired -> 401.
-        4. Normal rotation: revoke presented token, link replaced_by, issue new child in family.
+           - If rotated (`replaced_by` active & unexpired) <= REFRESH_REUSE_GRACE_SECONDS ago,
+             from matching `client_ip`, within `max_grace_hits` (<= 3), and encrypted grace
+             entry exists in RAM: decrypt and return the SAME replacement `R2` with actual
+             remaining `expires_in` — creating ZERO new DB rows/branches.
+           - Otherwise (4th+ replay, expired window, IP mismatch, R2 already spent/revoked,
+             missing grace entry, or direct revocation): REUSE DETECTED! Purge grace cache,
+             revoke entire family_id, increment user.token_version += 1, log security audit,
+             close open WebSockets, and raise 401.
+        3. If unrevoked but expired -> revoke, purge grace entry, and raise 401.
+        4. Normal rotation: revoke presented token, issue single child `R2`, commit atomically,
+           delete prior family grace entry, and store encrypted `(A2, R2)` in RAM cache.
         """
+        assert_single_worker_mode()
         if not raw_refresh_token or not isinstance(raw_refresh_token, str):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
 
-        t_hash = hash_refresh_token(raw_refresh_token)
-        record = self.db.query(RefreshToken).filter(RefreshToken.token_hash == t_hash).first()
-        if not record:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
+        with refresh_grace_cache.rotate_lock:
+            _acquire_sqlite_write_lock(self.db)
 
-        user = self.db.get(User, record.user_id)
-        if not user or not user.is_active:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is inactive or not found.")
+            t_hash = hash_refresh_token(raw_refresh_token)
+            record = self.db.query(RefreshToken).filter(RefreshToken.token_hash == t_hash).first()
+            if not record:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
 
-        now_utc = datetime.now(timezone.utc)
+            user = self.db.get(User, record.user_id)
+            if not user or not user.is_active:
+                refresh_grace_cache.invalidate_family(record.family_id)
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is inactive or not found.")
 
-        # Check if already revoked
-        if record.revoked_at is not None:
-            rev_time = record.revoked_at if record.revoked_at.tzinfo else record.revoked_at.replace(tzinfo=timezone.utc)
-            revocation_age = (now_utc - rev_time).total_seconds()
+            now_utc = datetime.now(timezone.utc)
 
-            if revocation_age <= settings.REFRESH_REUSE_GRACE_SECONDS:
-                # Safe concurrency grace window (e.g. 10s):
-                # Invalidate any pending replacement issued during grace and issue a fresh pair in same family.
+            # Check if already revoked
+            if record.revoked_at is not None:
+                rev_time = record.revoked_at if record.revoked_at.tzinfo else record.revoked_at.replace(tzinfo=timezone.utc)
+                revocation_age = (now_utc - rev_time).total_seconds()
+                replaced_child_active = False
                 if record.replaced_by:
-                    self.db.query(RefreshToken).filter(
-                        RefreshToken.token_hash == record.replaced_by,
-                        RefreshToken.revoked_at.is_(None),
-                    ).update({"revoked_at": now_utc})
+                    child = self.db.query(RefreshToken).filter(RefreshToken.token_hash == record.replaced_by).first()
+                    if child is not None and child.revoked_at is None:
+                        child_exp = (
+                            child.expires_at
+                            if child.expires_at.tzinfo
+                            else child.expires_at.replace(tzinfo=timezone.utc)
+                        )
+                        replaced_child_active = child_exp >= now_utc
 
-                access_token, new_refresh, expires_in = self.issue_tokens(
-                    user, client_ip=client_ip, family_id=record.family_id
-                )
-                record.replaced_by = hash_refresh_token(new_refresh)
+                if revocation_age <= settings.REFRESH_REUSE_GRACE_SECONDS and replaced_child_active:
+                    cached, _ = refresh_grace_cache.consume(
+                        raw_parent_refresh=raw_refresh_token,
+                        parent_hash=t_hash,
+                        expected_child_hash=record.replaced_by,
+                        expected_family_id=record.family_id,
+                        expected_user_id=user.user_id,
+                        client_ip=client_ip,
+                    )
+                    if cached is not None:
+                        return cached[0], cached[1], cached[2], user
+
+                # Genuine REUSE DETECTED (4th+ replay, expired grace, IP mismatch, spent R2, or missing entry)!
+                refresh_grace_cache.invalidate_family(record.family_id)
+
+                # Revoke entire token family
+                self.db.query(RefreshToken).filter(
+                    RefreshToken.family_id == record.family_id,
+                    RefreshToken.revoked_at.is_(None),
+                ).update({"revoked_at": now_utc})
+
+                # Invalidate all access tokens across all devices for this user
+                user.token_version = (user.token_version or 0) + 1
                 self.db.commit()
-                return access_token, new_refresh, expires_in, user
 
-            # Genuine REUSE DETECTED!
-            # Revoke entire token family
+                AuditLogService(self.db).log_activity(
+                    entity_type="Security",
+                    entity_id=user.user_id,
+                    entity_code=user.username,
+                    action="REUSE_DETECTED",
+                    performed_by="SYSTEM",
+                    changes_summary=f"Refresh token reuse detected on family {record.family_id}. All user sessions terminated.",
+                    new_data={"family_id": record.family_id, "token_version": user.token_version},
+                )
+                invalidate_permission_cache(user.user_id)
+                websocket_manager.disconnect_user_sockets(user.user_id)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Security alert: refresh token reuse detected. All sessions terminated.",
+                )
+
+            # Check expiration
+            exp_time = record.expires_at if record.expires_at.tzinfo else record.expires_at.replace(tzinfo=timezone.utc)
+            if exp_time < now_utc:
+                record.revoked_at = now_utc
+                self.db.commit()
+                refresh_grace_cache.invalidate_family(record.family_id)
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has expired. Please log in again.")
+
+            # Normal rotation (single atomic transaction -> single active child in DB)
+            access_token, new_refresh, expires_in = self.issue_tokens(
+                user, client_ip=client_ip, family_id=record.family_id, commit=False
+            )
+            new_hash = hash_refresh_token(new_refresh)
+            record.revoked_at = now_utc
+            record.replaced_by = new_hash
+            self.db.commit()
+
+            payload, _ = verify_access_token_signature(access_token)
+            access_exp_ts = int(payload["exp"]) if payload and "exp" in payload else (int(now_utc.timestamp()) + expires_in)
+            grace_seconds = float(settings.REFRESH_REUSE_GRACE_SECONDS)
+            if grace_seconds > 0:
+                refresh_grace_cache.store(
+                    raw_parent_refresh=raw_refresh_token,
+                    parent_hash=t_hash,
+                    child_hash=new_hash,
+                    family_id=record.family_id,
+                    user_id=user.user_id,
+                    client_ip=client_ip,
+                    access_token=access_token,
+                    new_refresh_token=new_refresh,
+                    access_exp_ts=access_exp_ts,
+                    original_expires_in=expires_in,
+                    grace_seconds=grace_seconds,
+                )
+            else:
+                refresh_grace_cache.invalidate_family(record.family_id)
+
+            return access_token, new_refresh, expires_in, user
+
+    def logout_session(
+        self,
+        *,
+        authorization: Optional[str] = None,
+        raw_refresh_token: Optional[str] = None,
+    ) -> str:
+        """
+        Revokes active session tokens strictly on verified credentials:
+        - Forged / invalid-signature JWTs are ALWAYS rejected with 401 before touching DB.
+        - If access token is valid & unexpired: verifies user/token_version/blacklist and adds
+          it to revoked_tokens (persisting across restarts).
+        - If access token is expired or absent: ignores JWT claims completely and requires a valid,
+          unrevoked, unexpired refresh_token, revoking ONLY that refresh token's family.
+        - If both valid access token and refresh token are presented, both must belong to the same user.
+        """
+        now_utc = datetime.now(timezone.utc)
+        bearer_token: Optional[str] = None
+        jwt_user: Optional[User] = None
+        jwt_expires_at: Optional[datetime] = None
+
+        if authorization is not None and authorization.strip():
+            parts = authorization.split()
+            if len(parts) != 2 or parts[0].lower() != "bearer":
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid Authorization header format. Expected 'Bearer <token>'.",
+                )
+            bearer_token = parts[1].strip()
+            jwt_payload, jwt_expired = verify_access_token_signature(bearer_token)
+            if jwt_payload is None and not jwt_expired:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid access token signature.",
+                )
+            if jwt_payload is not None:
+                if token_revocation_manager.is_revoked(bearer_token, db=self.db):
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid or expired access token.",
+                    )
+                try:
+                    jwt_uid = int(jwt_payload.get("sub", 0))
+                except (TypeError, ValueError):
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid or expired access token.",
+                    )
+                jwt_user = self.db.get(User, jwt_uid)
+                if not jwt_user:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="المستخدم غير موجود أو تم حذفه.",
+                    )
+                if not jwt_user.is_active:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="حساب المستخدم معطّل. تواصل مع مدير النظام.",
+                    )
+                if jwt_payload.get("tv", 0) != (jwt_user.token_version or 0):
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Token session expired or revoked.",
+                    )
+                exp_ts = jwt_payload.get("exp")
+                jwt_expires_at = (
+                    datetime.fromtimestamp(exp_ts, tz=timezone.utc)
+                    if exp_ts
+                    else now_utc + timedelta(days=1)
+                )
+
+        refresh_record: Optional[RefreshToken] = None
+        refresh_user: Optional[User] = None
+        if raw_refresh_token is not None:
+            if not isinstance(raw_refresh_token, str) or not raw_refresh_token.strip():
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid refresh token.",
+                )
+            _acquire_sqlite_write_lock(self.db)
+            t_hash = hash_refresh_token(raw_refresh_token)
+            refresh_record = self.db.query(RefreshToken).filter(RefreshToken.token_hash == t_hash).first()
+            if not refresh_record or refresh_record.revoked_at is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or revoked refresh token.",
+                )
+            exp_time = (
+                refresh_record.expires_at
+                if refresh_record.expires_at.tzinfo
+                else refresh_record.expires_at.replace(tzinfo=timezone.utc)
+            )
+            if exp_time < now_utc:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Refresh token has expired.",
+                )
+            refresh_user = self.db.get(User, refresh_record.user_id)
+            if not refresh_user:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid refresh token.",
+                )
+            if not refresh_user.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="حساب المستخدم معطّل. تواصل مع مدير النظام.",
+                )
+            if jwt_user is not None and refresh_record.user_id != jwt_user.user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Refresh token does not belong to authenticated user.",
+                )
+
+        if jwt_user is None and refresh_record is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication or valid refresh token required.",
+            )
+
+        if refresh_record is not None:
+            _acquire_sqlite_write_lock(self.db)
             self.db.query(RefreshToken).filter(
-                RefreshToken.family_id == record.family_id,
+                RefreshToken.family_id == refresh_record.family_id,
+                RefreshToken.revoked_at.is_(None),
+            ).update({"revoked_at": now_utc})
+        elif jwt_user is not None:
+            _acquire_sqlite_write_lock(self.db)
+            self.db.query(RefreshToken).filter(
+                RefreshToken.user_id == jwt_user.user_id,
                 RefreshToken.revoked_at.is_(None),
             ).update({"revoked_at": now_utc})
 
-            # Invalidate all access tokens across all devices for this user
-            user.token_version = (user.token_version or 0) + 1
+        if jwt_user is not None and bearer_token is not None:
+            token_revocation_manager.revoke(
+                bearer_token,
+                jwt_user.user_id,
+                jwt_expires_at or (now_utc + timedelta(days=1)),
+                self.db,
+            )
+        else:
             self.db.commit()
 
-            AuditLogService(self.db).log_activity(
-                entity_type="Security",
-                entity_id=user.user_id,
-                entity_code=user.username,
-                action="REUSE_DETECTED",
-                performed_by="SYSTEM",
-                changes_summary=f"Refresh token reuse detected on family {record.family_id}. All user sessions terminated.",
-                new_data={"family_id": record.family_id, "token_version": user.token_version},
-            )
-            invalidate_permission_cache(user.user_id)
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Security alert: refresh token reuse detected. All sessions terminated.",
-            )
+        if refresh_record is not None:
+            refresh_grace_cache.invalidate_family(refresh_record.family_id)
+        elif jwt_user is not None:
+            refresh_grace_cache.invalidate_user(jwt_user.user_id)
 
-        # Check expiration
-        exp_time = record.expires_at if record.expires_at.tzinfo else record.expires_at.replace(tzinfo=timezone.utc)
-        if exp_time < now_utc:
-            record.revoked_at = now_utc
-            self.db.commit()
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has expired. Please log in again.")
-
-        # Normal rotation
-        access_token, new_refresh, expires_in = self.issue_tokens(
-            user, client_ip=client_ip, family_id=record.family_id
-        )
-        record.revoked_at = now_utc
-        record.replaced_by = hash_refresh_token(new_refresh)
-        self.db.commit()
-
-        return access_token, new_refresh, expires_in, user
+        actor = jwt_user or refresh_user
+        return actor.username
 
     def revoke_refresh_family(self, raw_refresh_token: Optional[str] = None, user_id: Optional[int] = None) -> int:
         """
@@ -557,6 +767,7 @@ class AuthService:
                     RefreshToken.revoked_at.is_(None),
                 ).update({"revoked_at": now_utc})
                 self.db.commit()
+                refresh_grace_cache.invalidate_family(record.family_id)
                 return count
 
         if user_id is not None:
@@ -565,6 +776,7 @@ class AuthService:
                 RefreshToken.revoked_at.is_(None),
             ).update({"revoked_at": now_utc})
             self.db.commit()
+            refresh_grace_cache.invalidate_user(user_id)
 
         return count
 
@@ -579,6 +791,7 @@ class AuthService:
             ((RefreshToken.revoked_at.isnot(None)) & (RefreshToken.revoked_at < cutoff))
         ).delete(synchronize_session=False)
         self.db.commit()
+        refresh_grace_cache.prune_expired()
         return deleted
 
     def get_all_users(self) -> List[User]:

@@ -7,6 +7,16 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/network_security.dart';
 import '../models/user_model.dart';
+import 'auth_tab_coordinator.dart';
+
+/// Explicit outcome of an access-token refresh attempt so transient network or
+/// 5xx server failures never log the user out, while definitive 401/403 auth
+/// rejections clear the session cleanly.
+enum TokenRefreshOutcome {
+  success,
+  authRejected,
+  transientError,
+}
 
 class AuthState {
   final UserModel? user;
@@ -47,19 +57,71 @@ class AuthState {
 class AuthNotifier extends StateNotifier<AuthState> {
   final Dio _dio;
   final FlutterSecureStorage _storage;
+  final AuthTabCoordinator _tabCoordinator;
 
   static const String _tokenKey = 'importflow_jwt_token';
   static const String _refreshTokenKey = 'importflow_refresh_token';
   static const String _userKey = 'importflow_user_profile';
 
-  Completer<bool>? _refreshCompleter;
+  Completer<TokenRefreshOutcome>? _refreshCompleter;
+  StreamSubscription<AuthSessionSyncEvent>? _syncSub;
+  bool _persistedToStorage = false;
 
-  AuthNotifier(this._dio, this._storage)
-      : super(const AuthState(
+  AuthNotifier(
+    this._dio,
+    this._storage, {
+    AuthTabCoordinator? tabCoordinator,
+  })  : _tabCoordinator = tabCoordinator ?? createAuthTabCoordinator(),
+        super(const AuthState(
           isAuthenticated: false,
           user: null,
         )) {
+    _syncSub = _tabCoordinator.events.listen(_onPeerSessionEvent);
     _initFromStorage();
+  }
+
+  void _onPeerSessionEvent(AuthSessionSyncEvent event) {
+    if (!mounted) return;
+    if (event == AuthSessionSyncEvent.updated) {
+      unawaited(_syncStateFromStorage());
+    } else if (event == AuthSessionSyncEvent.loggedOut) {
+      _persistedToStorage = false;
+      state = const AuthState(
+        isAuthenticated: false,
+        user: null,
+        token: null,
+        refreshToken: null,
+        errorMessage: 'انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.',
+      );
+    }
+  }
+
+  Future<void> _syncStateFromStorage() async {
+    try {
+      final savedToken = await _storage.read(key: _tokenKey);
+      final savedRefresh = await _storage.read(key: _refreshTokenKey);
+      final savedUserJson = await _storage.read(key: _userKey);
+      if (!mounted) return;
+      if (savedToken != null && savedToken.isNotEmpty && savedUserJson != null) {
+        final userData = jsonDecode(savedUserJson) as Map<String, dynamic>;
+        final user = UserModel.fromJson(userData);
+        _persistedToStorage = true;
+        state = state.copyWith(
+          user: user,
+          token: savedToken,
+          refreshToken: savedRefresh ?? state.refreshToken,
+          isAuthenticated: true,
+          errorMessage: null,
+        );
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    _tabCoordinator.dispose();
+    super.dispose();
   }
 
   static bool isTokenExpired(String token) {
@@ -80,6 +142,30 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  /// Checks whether a newly rotated [candidate] token stored by another request or
+  /// tab can be adopted without triggering a duplicate refresh (tolerating short
+  /// test TTLs < 15s and opaque test tokens without a JWT `exp` claim).
+  static bool _canAdoptToken(String? candidate, String failedAccessToken) {
+    if (candidate == null || candidate.isEmpty || candidate == failedAccessToken) {
+      return false;
+    }
+    try {
+      final parts = candidate.split('.');
+      if (parts.length != 3) return true;
+      final normalized = base64Url.normalize(parts[1]);
+      final payloadBytes = base64Url.decode(normalized);
+      final payload = jsonDecode(utf8.decode(payloadBytes)) as Map<String, dynamic>;
+      final exp = payload['exp'];
+      if (exp == null) return true;
+      final expSec = exp is int ? exp : int.tryParse(exp.toString());
+      if (expSec == null) return true;
+      final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      return nowSec < expSec;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _initFromStorage() async {
     try {
       final savedToken = await _storage.read(key: _tokenKey);
@@ -89,6 +175,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (savedToken != null && savedToken.isNotEmpty && savedUserJson != null) {
         final userData = jsonDecode(savedUserJson) as Map<String, dynamic>;
         final user = UserModel.fromJson(userData);
+        _persistedToStorage = true;
 
         if (!isTokenExpired(savedToken)) {
           state = state.copyWith(
@@ -105,14 +192,28 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
         // Token expired -> attempt silent refresh using refresh token before clearing
         if (savedRefreshToken != null && savedRefreshToken.isNotEmpty) {
-          final refreshed = await _performTokenRefresh(savedRefreshToken);
-          if (refreshed) {
+          final outcome = await refreshTokenDetailed(failedAccessToken: savedToken);
+          if (outcome == TokenRefreshOutcome.success) {
+            return;
+          }
+          if (outcome == TokenRefreshOutcome.transientError) {
+            // Transient network/5xx during startup check: preserve stored refresh token
+            // and profile so user isn't permanently evicted by a brief connectivity blip.
+            if (!mounted) return;
+            state = state.copyWith(
+              user: user,
+              token: savedToken,
+              refreshToken: savedRefreshToken,
+              isAuthenticated: true,
+              errorMessage: null,
+            );
             return;
           }
         }
 
-        // Refresh failed -> clear stale tokens and prompt login
+        // Definitive auth rejection or missing refresh token -> clear stale session
         await _clearStorage();
+        _persistedToStorage = false;
         state = state.copyWith(
           user: null,
           token: null,
@@ -139,33 +240,91 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Refreshes token with concurrency coalescing: concurrent 401s share the same in-flight future.
+  /// Refreshes token with concurrency coalescing (boolean convenience wrapper).
   Future<bool> refreshToken() async {
+    return (await refreshTokenDetailed()) == TokenRefreshOutcome.success;
+  }
+
+  /// Refreshes the access token with in-process Completer coalescing, cross-tab
+  /// lock & storage adoption, and strict separation of auth failures (401/403)
+  /// vs transient network/5xx failures.
+  Future<TokenRefreshOutcome> refreshTokenDetailed({String? failedAccessToken}) async {
     if (_refreshCompleter != null) {
       return _refreshCompleter!.future;
     }
 
-    final completer = Completer<bool>();
+    // Fast path: an active non-expired token was already rotated since this request started.
+    final inMemoryToken = state.token;
+    if (failedAccessToken != null && _canAdoptToken(inMemoryToken, failedAccessToken)) {
+      return TokenRefreshOutcome.success;
+    }
+
+    final completer = Completer<TokenRefreshOutcome>();
     _refreshCompleter = completer;
 
     try {
-      final token = state.refreshToken ?? await _storage.read(key: _refreshTokenKey);
-      if (token == null || token.isEmpty) {
-        completer.complete(false);
-        return false;
-      }
-      final success = await _performTokenRefresh(token);
-      completer.complete(success);
-      return success;
-    } catch (e) {
-      completer.complete(false);
-      return false;
+      final outcome = await _tabCoordinator.runWithRefreshLock<TokenRefreshOutcome>(() async {
+        final storedAccess = await _storage.read(key: _tokenKey);
+        final storedRefresh = await _storage.read(key: _refreshTokenKey);
+        final storedUserJson = await _storage.read(key: _userKey);
+
+        // Double-checked peer-tab sync: if another tab already rotated tokens into
+        // storage while we waited for the lock, adopt them with zero extra /refresh HTTP call.
+        if (failedAccessToken != null && _canAdoptToken(storedAccess, failedAccessToken)) {
+          UserModel? user = state.user;
+          if (storedUserJson != null && storedUserJson.isNotEmpty) {
+            try {
+              user = UserModel.fromJson(jsonDecode(storedUserJson) as Map<String, dynamic>);
+            } catch (_) {}
+          }
+          _persistedToStorage = true;
+          if (mounted) {
+            state = state.copyWith(
+              user: user,
+              token: storedAccess!,
+              refreshToken: (storedRefresh != null && storedRefresh.isNotEmpty)
+                  ? storedRefresh
+                  : state.refreshToken,
+              isAuthenticated: true,
+              errorMessage: null,
+            );
+          }
+          return TokenRefreshOutcome.success;
+        }
+
+        // If another tab already cleared storage (e.g. logout or refresh 401/403), follow immediately.
+        if ((storedRefresh == null || storedRefresh.isEmpty) &&
+            _persistedToStorage &&
+            (storedAccess == null || storedAccess.isEmpty)) {
+          await handleSessionExpired(broadcast: false);
+          return TokenRefreshOutcome.authRejected;
+        }
+
+        final tokenToUse =
+            (storedRefresh != null && storedRefresh.isNotEmpty) ? storedRefresh : state.refreshToken;
+        if (tokenToUse == null || tokenToUse.isEmpty) {
+          await handleSessionExpired();
+          return TokenRefreshOutcome.authRejected;
+        }
+
+        final result = await _performTokenRefresh(tokenToUse);
+        if (result == TokenRefreshOutcome.authRejected) {
+          await handleSessionExpired();
+        }
+        return result;
+      });
+
+      completer.complete(outcome);
+      return outcome;
+    } catch (_) {
+      completer.complete(TokenRefreshOutcome.transientError);
+      return TokenRefreshOutcome.transientError;
     } finally {
       _refreshCompleter = null;
     }
   }
 
-  Future<bool> _performTokenRefresh(String refreshToken) async {
+  Future<TokenRefreshOutcome> _performTokenRefresh(String refreshToken) async {
     try {
       final response = await _dio.post(
         '${ApiConstants.baseUrl}/auth/refresh',
@@ -174,9 +333,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         },
       );
 
-      final newAccessToken = response.data['access_token'] as String?;
-      final newRefreshToken = response.data['refresh_token'] as String?;
-      final userJson = response.data['user'] as Map<String, dynamic>?;
+      final data = response.data;
+      if (data is! Map) {
+        return TokenRefreshOutcome.authRejected;
+      }
+      final newAccessToken = data['access_token'] as String?;
+      final newRefreshToken = data['refresh_token'] as String?;
+      final userJson = data['user'] as Map<String, dynamic>?;
 
       if (newAccessToken != null && newAccessToken.isNotEmpty && userJson != null) {
         final user = UserModel.fromJson(userJson);
@@ -185,19 +348,32 @@ class AuthNotifier extends StateNotifier<AuthState> {
           await _storage.write(key: _refreshTokenKey, value: newRefreshToken);
         }
         await _storage.write(key: _userKey, value: jsonEncode(userJson));
+        _persistedToStorage = true;
 
-        state = state.copyWith(
-          user: user,
-          token: newAccessToken,
-          refreshToken: newRefreshToken ?? refreshToken,
-          isAuthenticated: true,
-          errorMessage: null,
-        );
-        return true;
+        if (mounted) {
+          state = state.copyWith(
+            user: user,
+            token: newAccessToken,
+            refreshToken: (newRefreshToken != null && newRefreshToken.isNotEmpty)
+                ? newRefreshToken
+                : refreshToken,
+            isAuthenticated: true,
+            errorMessage: null,
+          );
+        }
+        _tabCoordinator.notifySessionUpdated();
+        return TokenRefreshOutcome.success;
       }
-      return false;
+      return TokenRefreshOutcome.authRejected;
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      if (statusCode == 401 || statusCode == 403) {
+        return TokenRefreshOutcome.authRejected;
+      }
+      // Network errors (no response), timeouts, cancellations, and 5xx MUST NOT log the user out.
+      return TokenRefreshOutcome.transientError;
     } catch (_) {
-      return false;
+      return TokenRefreshOutcome.transientError;
     }
   }
 
@@ -271,15 +447,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (_) {}
   }
 
-  Future<void> handleSessionExpired() async {
+  Future<void> handleSessionExpired({bool broadcast = true}) async {
     await _clearStorage();
-    state = const AuthState(
-      isAuthenticated: false,
-      user: null,
-      token: null,
-      refreshToken: null,
-      errorMessage: 'انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.',
-    );
+    _persistedToStorage = false;
+    if (mounted) {
+      state = const AuthState(
+        isAuthenticated: false,
+        user: null,
+        token: null,
+        refreshToken: null,
+        errorMessage: 'انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.',
+      );
+    }
+    if (broadcast) {
+      _tabCoordinator.notifySessionCleared();
+    }
   }
 
   Future<bool> login(String usernameOrEmail, String password) async {
@@ -304,6 +486,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         await _storage.write(key: _refreshTokenKey, value: refreshToken);
       }
       await _storage.write(key: _userKey, value: jsonEncode(userJson));
+      _persistedToStorage = true;
 
       state = state.copyWith(
         user: user,
@@ -312,6 +495,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         isAuthenticated: true,
         isLoading: false,
       );
+      _tabCoordinator.notifySessionUpdated();
       return true;
     } on DioException catch (e) {
       String msg = 'اسم المستخدم أو كلمة المرور غير صحيحة.';
@@ -370,21 +554,36 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> logout() async {
     try {
-      if (state.token != null && state.token!.isNotEmpty) {
-        // Invalidate session on backend server (TokenRevocationManager + Refresh family)
+      final storedRefresh = await _storage.read(key: _refreshTokenKey);
+      final refreshToken = (storedRefresh != null && storedRefresh.isNotEmpty)
+          ? storedRefresh
+          : state.refreshToken;
+      final accessToken = state.token ?? await _storage.read(key: _tokenKey);
+
+      if ((accessToken != null && accessToken.isNotEmpty) ||
+          (refreshToken != null && refreshToken.isNotEmpty)) {
+        // Invalidate session on backend server (TokenRevocationManager + Refresh family).
+        // Passing refresh_token ensures server-side family revocation even when access JWT expired.
         await _dio.post(
           '${ApiConstants.baseUrl}/auth/logout',
           data: {
-            if (state.refreshToken != null) 'refresh_token': state.refreshToken,
+            if (refreshToken != null && refreshToken.isNotEmpty) 'refresh_token': refreshToken,
           },
-          options: Options(headers: {
-            'Authorization': 'Bearer ${state.token}',
-          }),
+          options: Options(
+            headers: {
+              if (accessToken != null && accessToken.isNotEmpty)
+                'Authorization': 'Bearer $accessToken',
+            },
+          ),
         );
       }
     } catch (_) {}
     await _clearStorage();
-    state = const AuthState(isAuthenticated: false, user: null, token: null, refreshToken: null);
+    _persistedToStorage = false;
+    _tabCoordinator.notifySessionCleared();
+    if (mounted) {
+      state = const AuthState(isAuthenticated: false, user: null, token: null, refreshToken: null);
+    }
   }
 }
 
@@ -394,7 +593,13 @@ final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final storage = ref.watch(secureStorageProvider);
-  final dio = Dio();
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+      sendTimeout: const Duration(seconds: 30),
+    ),
+  );
   configureDioTls(dio);
   return AuthNotifier(dio, storage);
 });

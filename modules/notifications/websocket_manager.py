@@ -1,6 +1,12 @@
+import asyncio
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import json
-from typing import Any, List, Dict, Optional
+import threading
+from typing import Any, Dict, List, Optional
 from fastapi import WebSocket
+
+WS_POLICY_VIOLATION_CODE = 1008
 
 
 def parse_auth_frame(raw: Any) -> Optional[str]:
@@ -19,32 +25,155 @@ def parse_auth_frame(raw: Any) -> Optional[str]:
     return token.strip()
 
 
+@dataclass
+class SocketConnection:
+    """Metadata bound to an authenticated WebSocket connection."""
+    websocket: WebSocket
+    user_id: Optional[int] = None
+    token_version: int = 0
+    connected_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    loop: Optional[asyncio.AbstractEventLoop] = None
+
+
+async def _close_socket_safely(websocket: WebSocket, code: int) -> None:
+    try:
+        await websocket.close(code=code)
+    except Exception:
+        pass
+
+
 class ConnectionManager:
     def __init__(self):
         self.active_connections: List[WebSocket] = []
+        self._connections: Dict[WebSocket, SocketConnection] = {}
+        self._lock = threading.RLock()
 
     async def accept(self, websocket: WebSocket) -> None:
         """Accepts the handshake only. The socket receives no broadcasts until register() is called."""
         await websocket.accept()
 
-    def register(self, websocket: WebSocket) -> None:
-        """Adds an authenticated socket to the broadcast list."""
-        if websocket not in self.active_connections:
-            self.active_connections.append(websocket)
+    def register(
+        self,
+        websocket: WebSocket,
+        user_id: Optional[int] = None,
+        token_version: int = 0,
+    ) -> None:
+        """Adds an authenticated socket to the broadcast list and binds user/session metadata."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
 
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
+        with self._lock:
+            if websocket not in self.active_connections:
+                self.active_connections.append(websocket)
+            self._connections[websocket] = SocketConnection(
+                websocket=websocket,
+                user_id=user_id,
+                token_version=token_version,
+                connected_at=datetime.now(timezone.utc),
+                loop=loop,
+            )
+
+    def disconnect(self, websocket: WebSocket) -> None:
+        with self._lock:
+            if websocket in self.active_connections:
+                self.active_connections.remove(websocket)
+            self._connections.pop(websocket, None)
+
+    def get_connection_info(self, websocket: WebSocket) -> Optional[SocketConnection]:
+        with self._lock:
+            return self._connections.get(websocket)
+
+    def get_user_connections(self, user_id: int) -> List[WebSocket]:
+        with self._lock:
+            return [
+                conn.websocket
+                for conn in self._connections.values()
+                if conn.user_id == user_id
+            ]
+
+    def _pop_user_connections(self, user_id: int) -> List[SocketConnection]:
+        with self._lock:
+            targets = [
+                meta for meta in self._connections.values() if meta.user_id == user_id
+            ]
+            for meta in targets:
+                if meta.websocket in self.active_connections:
+                    self.active_connections.remove(meta.websocket)
+                self._connections.pop(meta.websocket, None)
+            return targets
+
+    def disconnect_user_sockets(
+        self,
+        user_id: Optional[int],
+        code: int = WS_POLICY_VIOLATION_CODE,
+    ) -> int:
+        """
+        Immediately unregisters and closes all open WebSockets belonging to `user_id`
+        with WebSocket close code 1008 (Policy Violation). Safe to call from sync worker threads.
+        """
+        if user_id is None:
+            return 0
+        targets = self._pop_user_connections(user_id)
+        if not targets:
+            return 0
+
+        try:
+            current_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            current_loop = None
+
+        pending_futures = []
+        for meta in targets:
+            loop = meta.loop
+            if loop is None or loop.is_closed():
+                continue
+            if current_loop is loop:
+                loop.create_task(_close_socket_safely(meta.websocket, code))
+            else:
+                try:
+                    fut = asyncio.run_coroutine_threadsafe(
+                        _close_socket_safely(meta.websocket, code),
+                        loop,
+                    )
+                    pending_futures.append(fut)
+                except RuntimeError:
+                    pass
+
+        for fut in pending_futures:
+            try:
+                fut.result(timeout=2.0)
+            except Exception:
+                pass
+
+        return len(targets)
+
+    async def disconnect_user_sockets_async(
+        self,
+        user_id: Optional[int],
+        code: int = WS_POLICY_VIOLATION_CODE,
+    ) -> int:
+        """Async variant for closing all open WebSockets belonging to `user_id`."""
+        if user_id is None:
+            return 0
+        targets = self._pop_user_connections(user_id)
+        for meta in targets:
+            await _close_socket_safely(meta.websocket, code)
+        return len(targets)
 
     async def broadcast(self, message: Dict):
         payload = json.dumps(message)
+        with self._lock:
+            snapshot = list(self.active_connections)
+
         disconnected = []
-        for connection in self.active_connections:
+        for connection in snapshot:
             try:
                 await connection.send_text(payload)
             except Exception:
                 disconnected.append(connection)
-        
+
         for conn in disconnected:
             self.disconnect(conn)
 
