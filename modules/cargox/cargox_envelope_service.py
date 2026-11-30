@@ -23,7 +23,7 @@ from .schemas import (
 from .repository import CargoXRepository
 from .validators import CargoXValidators
 from .cargox_blockchain_service import CargoXBlockchainService, normalize_pki_signature
-from .mock_mode import is_cargox_mock_mode
+from .mock_mode import is_cargox_mock_mode, is_effective_mock_mode
 from .pki_signer import CargoXPKISigner
 from ..integrations.cargox_client import CargoXIntegrationClient
 from ..import_files.model import ImportFile
@@ -60,6 +60,8 @@ class CargoXEnvelopeService:
                     foreign_exporter_cargox_id=payload.supplier_cargox_id or "CARGOX-EXPORTER",
                     document_types=doc_type_names,
                 )
+            except HTTPException:
+                raise
             except Exception as exc:
                 logger.exception("Failed creating CargoX envelope for acid_number=%s: %s", payload.acid_number, exc)
                 raise HTTPException(
@@ -186,6 +188,40 @@ class CargoXEnvelopeService:
         return CargoXRepository.update(db, envelope)
 
     @staticmethod
+    def _is_simulated_envelope(envelope: CargoXEnvelope, mode: Optional[str] = None) -> bool:
+        """Return True if runtime mode or persisted envelope metadata indicates simulation."""
+        if is_effective_mock_mode(mode):
+            return True
+        manifest = getattr(envelope, "manifest_payload", None)
+        if isinstance(manifest, dict):
+            if manifest.get("mock") is True or manifest.get("is_simulated") is True:
+                return True
+            blockchain = manifest.get("blockchain")
+            if isinstance(blockchain, dict) and (blockchain.get("mock") is True or blockchain.get("is_simulated") is True):
+                return True
+        sig = getattr(envelope, "pki_signature", None) or ""
+        if sig.strip().startswith("{"):
+            try:
+                import json as _json
+                parsed_sig = _json.loads(sig)
+                if isinstance(parsed_sig, dict):
+                    if parsed_sig.get("mock") is True or parsed_sig.get("is_simulated") is True:
+                        return True
+                    if str(parsed_sig.get("pki_mode", "")).strip().upper() == "MOCK":
+                        return True
+                    if "SIMULATED" in str(parsed_sig.get("certificate_issuer", "")).upper():
+                        return True
+                    return False
+            except Exception:
+                pass
+        sig_upper = sig.upper()
+        if "SIMULATED_PKI_SIG" in sig_upper or "MOCK_PKI_SIG" in sig_upper:
+            return True
+        if '"mock": true' in sig.lower() or '"is_simulated": true' in sig.lower():
+            return True
+        return False
+
+    @staticmethod
     def seal_and_transfer_to_customs(
         db: Session, envelope_id: int, request: CargoXSealAndTransferRequest, updated_by: str = "SYSTEM"
     ) -> CargoXSealAndTransferResponse:
@@ -194,6 +230,8 @@ class CargoXEnvelopeService:
 
         bl_num = request.bl_number or envelope.bl_number or f"BL-EGY-{uuid.uuid4().hex[:8].upper()}"
         envelope.bl_number = bl_num
+
+        is_mock = is_effective_mock_mode(getattr(request, "mode", None))
 
         client = CargoXIntegrationClient(mode=request.mode)
         transfer_res = client.transfer_envelope_to_customs(
@@ -210,6 +248,11 @@ class CargoXEnvelopeService:
             "transferred_at": datetime.now(timezone.utc).isoformat(),
         })
 
+        if isinstance(transfer_res, dict) and (transfer_res.get("mock") is True or transfer_res.get("is_simulated") is True):
+            is_mock = True
+        if isinstance(pki_sig, dict) and (pki_sig.get("mock") is True or pki_sig.get("is_simulated") is True):
+            is_mock = True
+
         envelope.status = "ACCEPTED_BY_CUSTOMS"
         envelope.all_documents_sealed = True
         envelope.is_acid_verified = True
@@ -218,17 +261,28 @@ class CargoXEnvelopeService:
         envelope.pki_signature = normalize_pki_signature(pki_sig)
         envelope.updated_by = updated_by
 
-        # Build Manifest Snapshot
+        # Build Manifest Snapshot with explicit simulation marker
         manifest_payload = CargoXBlockchainService.build_digital_manifest_payload(envelope)
+        manifest_payload["mock"] = is_mock
+        manifest_payload["is_simulated"] = is_mock
+        if isinstance(manifest_payload.get("blockchain"), dict):
+            manifest_payload["blockchain"]["mock"] = is_mock
+            manifest_payload["blockchain"]["is_simulated"] = is_mock
         envelope.manifest_payload = manifest_payload
 
         CargoXRepository.update(db, envelope)
 
-        # Full SH-03 Orchestration (ImportFile sync, SmartTasks, Notifications, Approvals, Lifecycle STEP_10->STEP_11)
-        if envelope.import_file_id:
-            CargoXEnvelopeService._handle_cargox_seal_transfer_workflow(db, envelope, updated_by=updated_by)
+        # Full SH-03 Orchestration ONLY in live/non-simulated mode
+        if envelope.import_file_id and not is_mock:
+            CargoXEnvelopeService._handle_cargox_seal_transfer_workflow(
+                db, envelope, updated_by=updated_by, is_mock=False
+            )
+        elif envelope.import_file_id and is_mock:
+            logger.info(
+                "Mock isolation: skipped official ImportFile/LifecycleBoard/SmartTask orchestration for simulated envelope %s.",
+                envelope.envelope_code,
+            )
 
-        is_mock = is_cargox_mock_mode()
         return CargoXSealAndTransferResponse(
             success=True,
             envelope_id=envelope.envelope_id,
@@ -247,7 +301,10 @@ class CargoXEnvelopeService:
 
     @staticmethod
     def _handle_cargox_seal_transfer_workflow(
-        db: Session, envelope: CargoXEnvelope, updated_by: str = "SYSTEM"
+        db: Session,
+        envelope: CargoXEnvelope,
+        updated_by: str = "SYSTEM",
+        is_mock: Optional[bool] = None,
     ) -> None:
         """
         SH-03 Orchestration Workflow:
@@ -259,6 +316,13 @@ class CargoXEnvelopeService:
         6. Advances LifecycleBoard step STEP_10 -> STEP_11.
         """
         if not envelope.import_file_id:
+            return
+
+        if is_mock is True or CargoXEnvelopeService._is_simulated_envelope(envelope):
+            logger.warning(
+                "Mock isolation guard: refused _handle_cargox_seal_transfer_workflow for simulated envelope %s.",
+                getattr(envelope, "envelope_code", None),
+            )
             return
 
         try:

@@ -2,7 +2,9 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional
+from fastapi import HTTPException, status
 from .pki_signer import PKISignerService
+from modules.cargox.mock_mode import is_cargox_mock_mode
 
 
 class NafezaIntegrationClient:
@@ -11,8 +13,11 @@ class NafezaIntegrationClient:
     Supports ACID Application, Customs Declaration (Form 46) Polling, and Webhook Receiver.
     """
 
-    def __init__(self, mode: str = "MOCK", api_key: Optional[str] = None):
-        self.mode = mode.upper()  # MOCK, STAGING, PRODUCTION
+    def __init__(self, mode: Optional[str] = None, api_key: Optional[str] = None):
+        if mode:
+            self.mode = mode.strip().upper()  # MOCK, STAGING, PRODUCTION
+        else:
+            self.mode = "MOCK" if is_cargox_mock_mode() else "PRODUCTION"
         self.api_key = api_key or os.getenv("NAFEZA_API_KEY", "NAFEZA_DEMO_API_KEY_2026")
         self.signer = PKISignerService(mode=self.mode)
 
@@ -37,8 +42,17 @@ class NafezaIntegrationClient:
         }
 
         pki_sig = self.signer.sign_payload(payload)
+        is_mock = (self.mode == "MOCK" or is_cargox_mock_mode())
+        if not is_mock:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Production Nafeza MTS ACID gateway is not connected/configured; "
+                    "local fake ACID generation is refused fail-closed in PRODUCTION mode."
+                ),
+            )
 
-        # Generate ACID code
+        # Generate ACID code (simulation mode only)
         random_acid = f"{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         validity_end = (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%d")
 
@@ -49,8 +63,10 @@ class NafezaIntegrationClient:
             "expiry_date": validity_end,
             "nafeza_reference_id": f"NAF-REQ-{uuid.uuid4().hex[:8].upper()}",
             "pki_signature": pki_sig,
-            "integration_mode": self.mode,
-            "message": "ACID Number successfully issued by Nafeza Customs Authority System.",
+            "integration_mode": "MOCK",
+            "mock": True,
+            "is_simulated": True,
+            "message": "ACID Number issued under SIMULATION MODE.",
         }
 
     def verify_webhook_signature(

@@ -102,9 +102,10 @@ class CargoXService:
         db: Session,
         envelope: CargoXEnvelope,
         updated_by: str = "SYSTEM",
+        is_mock: Optional[bool] = None,
     ) -> None:
         return CargoXEnvelopeService._handle_cargox_seal_transfer_workflow(
-            db, envelope, updated_by=updated_by
+            db, envelope, updated_by=updated_by, is_mock=is_mock
         )
 
     @staticmethod

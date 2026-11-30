@@ -44,4 +44,46 @@ for _sub in _submodules:
         if not _k.startswith('__'):
             globals()[_k] = _v
 
+
+from typing import Any, Optional
+from modules.import_documentation.ai_document_parser import (
+    _active_gate_db,
+    extract_draft_bl_with_ai,
+)
+
+_orig_compare_draft_bl_service = draft_bl_service.compare_draft_bl_service
+_orig_extract_draft_bl_file_service = draft_bl_service.extract_draft_bl_file_service
+_orig_extract_and_match_invoice_bl_service = invoice_bl_match_service.extract_and_match_invoice_bl_service
+
+
+def parse_draft_bl_raw_text(
+    raw_text: str, spatial_boxes: Optional[dict] = None, db: Optional[Any] = None
+) -> dict:
+    return extract_draft_bl_with_ai(raw_text, spatial_boxes=spatial_boxes, db=db)
+
+
+def compare_draft_bl_service(db, request):
+    token = _active_gate_db.set(db)
+    try:
+        return _orig_compare_draft_bl_service(db, request)
+    finally:
+        _active_gate_db.reset(token)
+
+
+def extract_draft_bl_file_service(db, filename: str, content: bytes, import_file_id: Optional[int]) -> dict:
+    token = _active_gate_db.set(db)
+    try:
+        return _orig_extract_draft_bl_file_service(db, filename, content, import_file_id)
+    finally:
+        _active_gate_db.reset(token)
+
+
+def extract_and_match_invoice_bl_service(db, request):
+    token = _active_gate_db.set(db)
+    try:
+        return _orig_extract_and_match_invoice_bl_service(db, request)
+    finally:
+        _active_gate_db.reset(token)
+
+
 __all__ = [k for k in globals().keys() if not k.startswith('__')]

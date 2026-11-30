@@ -535,3 +535,249 @@ def test_missing_email_settings_table(tmp_path):
     assert res.re_encrypted == 0
     assert res.failed == 0
     assert res.success is True
+
+
+# ==============================================================================
+# 7. T26: AES-256-GCM Fallback & BACKUP_ENCRYPTION_KEY Rotation (nafeza_token)
+# ==============================================================================
+
+def _create_import_companies_db(
+    db_file: Path,
+    rows: list[tuple[int, str, str | None]],
+) -> None:
+    """Helper to create an isolated SQLite DB containing import_companies.nafeza_token."""
+    conn = sqlite3.connect(db_file)
+    c = conn.cursor()
+    c.execute("""
+        CREATE TABLE import_companies (
+            company_id INTEGER PRIMARY KEY,
+            importer_name TEXT NOT NULL,
+            nafeza_token TEXT
+        )
+    """)
+    c.executemany(
+        "INSERT INTO import_companies (company_id, importer_name, nafeza_token) VALUES (?, ?, ?)",
+        rows,
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_aes_gcm_decrypt_supports_backup_key_fallback_chain(monkeypatch):
+    """T26: decrypt_secret_text and mask_secret_token must fall back to previous
+    BACKUP_ENCRYPTION_KEY values configured via BACKUP_ENCRYPTION_KEY_FALLBACKS."""
+    from utils.crypto_utils import (
+        decrypt_secret_text,
+        encrypt_secret_text,
+        mask_secret_token,
+        parse_backup_encryption_key,
+    )
+
+    old_hex = "11" * 32
+    new_hex = "22" * 32
+    old_key = parse_backup_encryption_key(old_hex)
+    new_key = parse_backup_encryption_key(new_hex)
+
+    encrypted = encrypt_secret_text("NAF-SECRET-8899", key=old_key)
+    assert encrypted is not None and encrypted.startswith("enc:")
+
+    # Primary rotated to new_hex without fallback -> fails cleanly (returns None)
+    monkeypatch.setenv("BACKUP_ENCRYPTION_KEY", new_hex)
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY_FALLBACKS", raising=False)
+    monkeypatch.delenv("PREVIOUS_BACKUP_ENCRYPTION_KEYS", raising=False)
+    assert decrypt_secret_text(encrypted) is None
+    assert decrypt_secret_text(encrypted, key=new_key) is None
+
+    # With fallback key configured -> transparent decryption & masking succeed
+    monkeypatch.setenv("BACKUP_ENCRYPTION_KEY_FALLBACKS", old_hex)
+    assert decrypt_secret_text(encrypted) == "NAF-SECRET-8899"
+    assert mask_secret_token(encrypted) == "****8899"
+
+
+def test_rotate_backup_encryption_key_nafeza_token_dry_run_and_commit(tmp_path):
+    """T26: Rotate import_companies.nafeza_token encrypted with AES-256-GCM across old keys
+    to a new BACKUP_ENCRYPTION_KEY, verifying online backup and re-encryption."""
+    from scripts.rotate_secret_key import rotate_backup_encryption_key
+    from utils.crypto_utils import (
+        decrypt_secret_text,
+        encrypt_secret_text,
+        parse_backup_encryption_key,
+    )
+
+    db_file = tmp_path / "test_backup_rotate.db"
+    old_hex_1 = "aa" * 32
+    old_hex_2 = "bb" * 32
+    new_hex = "cc" * 32
+
+    k_old1 = parse_backup_encryption_key(old_hex_1)
+    k_old2 = parse_backup_encryption_key(old_hex_2)
+    k_new = parse_backup_encryption_key(new_hex)
+
+    enc1 = encrypt_secret_text("TOKEN-ALPHA-1001", key=k_old1)
+    enc2 = encrypt_secret_text("TOKEN-BETA-2002", key=k_old2)
+    enc3 = encrypt_secret_text("TOKEN-GAMMA-3003", key=k_new)
+
+    _create_import_companies_db(
+        db_file,
+        [
+            (1, "Importer One", enc1),
+            (2, "Importer Two", enc2),
+            (3, "Importer Three", enc3),
+            (4, "Importer Legacy Plain", "PLAIN-TOKEN-4004"),
+            (5, "Importer Empty", ""),
+            (6, "Importer Null", None),
+        ],
+    )
+
+    hash_before = compute_file_sha256(db_file)
+    dry_res = rotate_backup_encryption_key(
+        db_path=db_file,
+        new_key=new_hex,
+        old_keys=[old_hex_1, old_hex_2],
+        dry_run=True,
+    )
+    assert dry_res.examined == 6
+    assert dry_res.re_encrypted == 2
+    assert dry_res.unchanged == 4
+    assert dry_res.failed == 0
+    assert dry_res.success is True
+    assert compute_file_sha256(db_file) == hash_before
+
+    commit_res = rotate_backup_encryption_key(
+        db_path=db_file,
+        new_key=new_hex,
+        old_keys=[old_hex_1, old_hex_2],
+        dry_run=False,
+    )
+    assert commit_res.re_encrypted == 2
+    assert commit_res.failed == 0
+    assert commit_res.success is True
+    assert commit_res.backup_path is not None
+    assert Path(commit_res.backup_path).exists()
+    assert check_integrity(Path(commit_res.backup_path)) == "ok"
+
+    conn = sqlite3.connect(db_file)
+    rows = dict(conn.execute("SELECT company_id, nafeza_token FROM import_companies").fetchall())
+    conn.close()
+
+    assert decrypt_secret_text(rows[1], key=k_new) == "TOKEN-ALPHA-1001"
+    assert decrypt_secret_text(rows[1], key=k_old1) is None
+    assert decrypt_secret_text(rows[2], key=k_new) == "TOKEN-BETA-2002"
+    assert decrypt_secret_text(rows[2], key=k_old2) is None
+    assert rows[3] == enc3
+    assert rows[4] == "PLAIN-TOKEN-4004"
+    assert rows[5] == ""
+    assert rows[6] is None
+
+
+def test_rotate_backup_encryption_key_aborts_on_corrupt_token_no_silent_corruption(tmp_path):
+    """T26: Corrupt or undecryptable AES-GCM nafeza_token must fail closed, abort DB commit,
+    and NEVER silently overwrite the stored token with None or garbage."""
+    from scripts.rotate_secret_key import rotate_backup_encryption_key
+    from utils.crypto_utils import encrypt_secret_text, parse_backup_encryption_key
+
+    db_file = tmp_path / "test_backup_corrupt.db"
+    old_hex = "33" * 32
+    new_hex = "44" * 32
+    wrong_hex = "55" * 32
+
+    valid_enc = encrypt_secret_text("VALID-TOKEN-1111", key=parse_backup_encryption_key(old_hex))
+    wrong_key_enc = encrypt_secret_text("WRONG-KEY-TOKEN-2222", key=parse_backup_encryption_key(wrong_hex))
+    corrupt_enc = "enc:NOT_VALID_BASE64_OR_TAG!!!"
+
+    _create_import_companies_db(
+        db_file,
+        [
+            (1, "Valid Co", valid_enc),
+            (2, "Wrong Key Co", wrong_key_enc),
+            (3, "Corrupt Co", corrupt_enc),
+        ],
+    )
+    hash_before = compute_file_sha256(db_file)
+
+    res = rotate_backup_encryption_key(
+        db_path=db_file,
+        new_key=new_hex,
+        old_keys=[old_hex],
+        dry_run=False,
+    )
+    assert res.examined == 3
+    assert res.re_encrypted == 1
+    assert res.failed == 2
+    assert res.success is False
+    assert res.backup_path is None
+    assert compute_file_sha256(db_file) == hash_before
+
+    # CLI --backup-only must return EXIT_ERROR (non-zero)
+    exit_code = main([
+        "--db-path", str(db_file),
+        "--backup-only",
+        "--new-backup-key", new_hex,
+        "--old-backup-key", old_hex,
+        "--commit",
+    ])
+    assert exit_code == EXIT_ERROR
+    assert compute_file_sha256(db_file) == hash_before
+
+
+def test_rotate_combined_cli_never_leaks_keys_or_tokens(tmp_path, capsys, caplog):
+    """T26: Combined CLI rotation handles both email_settings.password (Fernet) and
+    import_companies.nafeza_token (AES-256-GCM) with zero key/token leakage."""
+    from utils.crypto_utils import (
+        decrypt_secret_text,
+        encrypt_secret_text,
+        parse_backup_encryption_key,
+    )
+
+    caplog.set_level(logging.DEBUG)
+    db_file = tmp_path / "test_combined_rotate.db"
+
+    old_secret_key = "CombinedOldSecretKey_2025_Secret!!"
+    new_secret_key = "CombinedNewSecretKey_2026_Secret!!"
+    old_backup_hex = "66" * 32
+    new_backup_hex = "77" * 32
+    secret_pwd = "CombinedSmtpPassword_NeverLeak"
+    secret_naf = "CombinedNafezaToken_NeverLeak"
+
+    fernet_tok = email_crypto._fernet_for(old_secret_key).encrypt(secret_pwd.encode("utf-8")).decode("utf-8")
+    aes_tok = encrypt_secret_text(secret_naf, key=parse_backup_encryption_key(old_backup_hex))
+
+    create_test_db(db_file, [(1, "ops@sorour.com", f"{ENC_PREFIX}{fernet_tok}")])
+    conn = sqlite3.connect(db_file)
+    conn.execute("""
+        CREATE TABLE import_companies (
+            company_id INTEGER PRIMARY KEY,
+            importer_name TEXT NOT NULL,
+            nafeza_token TEXT
+        )
+    """)
+    conn.execute(
+        "INSERT INTO import_companies (company_id, importer_name, nafeza_token) VALUES (?, ?, ?)",
+        (1, "Combined Co", aes_tok),
+    )
+    conn.commit()
+    conn.close()
+
+    exit_code = main([
+        "--db-path", str(db_file),
+        "--new-key", new_secret_key,
+        "--old-key", old_secret_key,
+        "--new-backup-key", new_backup_hex,
+        "--old-backup-key", old_backup_hex,
+        "--commit",
+    ])
+    assert exit_code == EXIT_SUCCESS
+
+    conn = sqlite3.connect(db_file)
+    pwd_row = conn.execute("SELECT password FROM email_settings WHERE settings_id = 1").fetchone()[0]
+    naf_row = conn.execute("SELECT nafeza_token FROM import_companies WHERE company_id = 1").fetchone()[0]
+    conn.close()
+
+    assert email_crypto._fernet_for(new_secret_key).decrypt(pwd_row[len(ENC_PREFIX):].encode("utf-8")).decode("utf-8") == secret_pwd
+    assert decrypt_secret_text(naf_row, key=parse_backup_encryption_key(new_backup_hex)) == secret_naf
+
+    captured = capsys.readouterr()
+    combined_output = captured.out + captured.err + caplog.text
+    for sensitive in (old_secret_key, new_secret_key, old_backup_hex, new_backup_hex, secret_pwd, secret_naf):
+        assert sensitive not in combined_output
+
