@@ -235,7 +235,9 @@ def resolve_user(
     """
     Resolves the authenticated user:
     1. If an Authorization header is sent it must be a valid Bearer token of an existing, active user
-       (401 otherwise; 403 for a deactivated account). It never falls through to the dev bypass.
+       at the current token_version (401 on invalid/expired/revoked or token_version mismatch,
+       including deactivation bumps; 403 if a current-version token belongs to a deactivated account).
+       It never falls through to the dev bypass.
     2. Without an Authorization header: 401, unless ALLOW_DEV_AUTH_BYPASS is true, in which case
        _dev_bypass_fallback_user resolves a user from X-User-Name / X-User-Role or the first ADMIN / user.
     """
@@ -246,7 +248,7 @@ def resolve_user(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid Authorization header format. Expected 'Bearer <token>'."
             )
-        payload = decode_access_token(parts[1])
+        payload = decode_access_token(parts[1], db=db)
         if not payload:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -259,9 +261,16 @@ def resolve_user(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired access token."
             )
+        token_tv = payload.get("tv", 0)
         cache_key = f"auth_user:{user_id}"
         cached = memory_cache.get(cache_key)
         if cached is not None and not cached.get("is_active", True):
+            cached_tv = cached.get("token_version")
+            if cached_tv is not None and token_tv != cached_tv:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token session expired or revoked."
+                )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="حساب المستخدم معطّل. تواصل مع مدير النظام."
@@ -272,16 +281,22 @@ def resolve_user(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="المستخدم غير موجود أو تم حذفه."
             )
-        if not user.is_active:
-            memory_cache.set(cache_key, {"is_active": False}, ttl_seconds=30)
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="حساب المستخدم معطّل. تواصل مع مدير النظام."
-            )
-        if payload.get("tv", 0) != (user.token_version or 0):
+        # Check token_version before is_active so sessions revoked by deactivation
+        # reject stale access tokens immediately with 401 (triggering client logout).
+        if token_tv != (user.token_version or 0):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token session expired or revoked."
+            )
+        if not user.is_active:
+            memory_cache.set(
+                cache_key,
+                {"is_active": False, "token_version": user.token_version or 0},
+                ttl_seconds=30,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="حساب المستخدم معطّل. تواصل مع مدير النظام."
             )
         memory_cache.set(cache_key, {"is_active": True, "role": user.role, "username": user.username}, ttl_seconds=30)
         return user

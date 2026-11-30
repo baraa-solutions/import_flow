@@ -21,6 +21,7 @@ from modules.auth.security import (
     token_revocation_manager,
 )
 from modules.auth.service import AuthService
+from modules.auth.grace_cache import refresh_grace_cache
 from modules.auth.permissions import resolve_user, authenticate_ws_token
 
 
@@ -32,9 +33,10 @@ class TestAuthStandardJwtAndRotation(unittest.TestCase):
         self.db = self.SessionLocal()
         self.auth_service = AuthService(self.db)
 
-        # Reset in-memory revocation manager
+        # Reset in-memory revocation manager and grace cache
         token_revocation_manager._revoked_hashes.clear()
         token_revocation_manager._initialized = True
+        refresh_grace_cache.clear()
 
         # Create active test user
         self.test_user = User(
@@ -53,6 +55,7 @@ class TestAuthStandardJwtAndRotation(unittest.TestCase):
         self.db.refresh(self.test_user)
 
     def tearDown(self):
+        refresh_grace_cache.clear()
         self.db.close()
 
     def test_01_access_token_uses_standard_pyjwt_hs256(self):
@@ -145,15 +148,30 @@ class TestAuthStandardJwtAndRotation(unittest.TestCase):
         self.assertIsNone(rec_2.revoked_at)
 
     def test_07_refresh_grace_window_handles_race(self):
-        """R-01: Rotating within grace window (<=10s) does NOT trigger reuse panic."""
+        """R-01 (Design A): Rotating within grace window (<=10s) returns the SAME replacement without branching."""
         _, raw_refresh_1, _ = self.auth_service.issue_tokens(self.test_user)
+        fam_id = (
+            self.db.query(RefreshToken)
+            .filter(RefreshToken.token_hash == hash_refresh_token(raw_refresh_1))
+            .one()
+            .family_id
+        )
         # Rotate once
-        _, raw_refresh_2, _, _ = self.auth_service.rotate_refresh_token(raw_refresh_1)
+        access_2, raw_refresh_2, expires_in_2, _ = self.auth_service.rotate_refresh_token(raw_refresh_1)
 
         # Immediately present raw_refresh_1 again within grace window (0s < 10s)
-        new_access_3, raw_refresh_3, _, _ = self.auth_service.rotate_refresh_token(raw_refresh_1)
-        self.assertIsNotNone(new_access_3)
-        self.assertIsNotNone(raw_refresh_3)
+        new_access_3, raw_refresh_3, expires_in_3, _ = self.auth_service.rotate_refresh_token(raw_refresh_1)
+        self.assertEqual(new_access_3, access_2)
+        self.assertEqual(raw_refresh_3, raw_refresh_2)
+        self.assertLessEqual(expires_in_3, expires_in_2)
+        self.assertGreater(expires_in_3, 0)
+
+        active_count = (
+            self.db.query(RefreshToken)
+            .filter(RefreshToken.family_id == fam_id, RefreshToken.revoked_at.is_(None))
+            .count()
+        )
+        self.assertEqual(active_count, 1)
 
         # User token_version must NOT be incremented (no reuse panic)
         self.db.refresh(self.test_user)
@@ -326,19 +344,36 @@ class TestAuthStandardJwtAndRotation(unittest.TestCase):
         self.assertFalse(self.test_user.is_active)
         self.assertIsNone(memory_cache.get(cache_key))
 
-        # 3. User attempts access while inactive -> 403 Forbidden, and negative cache (is_active: False) set
+        # 3a. Pre-deactivation access token fails immediately with 401 (token_version checked before is_active)
         with self.assertRaises(HTTPException) as ctx:
             resolve_user(self.db, authorization=f"Bearer {access_token}")
-        self.assertEqual(ctx.exception.status_code, 403)
+        self.assertEqual(ctx.exception.status_code, 401)
+        from unittest.mock import patch
+        with patch("modules.auth.permissions.SessionLocal", self.SessionLocal):
+            self.assertIsNone(authenticate_ws_token(access_token))
+
+        # 3b. A current-tv token belonging to an inactive user returns 403 and populates negative cache
+        current_tv_token = self.auth_service.generate_user_token(self.test_user)
+        with self.assertRaises(HTTPException) as ctx_inactive:
+            resolve_user(self.db, authorization=f"Bearer {current_tv_token}")
+        self.assertEqual(ctx_inactive.exception.status_code, 403)
         neg_cached = memory_cache.get(cache_key)
         self.assertIsNotNone(neg_cached)
         self.assertFalse(neg_cached.get("is_active"))
+        # Stale-tv token against populated negative cache still returns 401, not 403
+        with self.assertRaises(HTTPException) as ctx_stale_cached:
+            resolve_user(self.db, authorization=f"Bearer {access_token}")
+        self.assertEqual(ctx_stale_cached.exception.status_code, 401)
 
-        # 4. Reactivate user immediately (0ms delay) -> verify invalidate_permission_cache wipes negative cache
+        # 4. Reactivate user immediately -> negative cache wiped, old tokens stay dead (401)
         self.auth_service.toggle_user_status(actor=admin, user_id=self.test_user.user_id)
         self.db.refresh(self.test_user)
         self.assertTrue(self.test_user.is_active)
         self.assertIsNone(memory_cache.get(cache_key))
+
+        with self.assertRaises(HTTPException) as ctx_revive:
+            resolve_user(self.db, authorization=f"Bearer {access_token}")
+        self.assertEqual(ctx_revive.exception.status_code, 401)
 
         # 5. User issues new tokens and accesses immediately without waiting for 30s TTL
         new_token, _, _ = self.auth_service.issue_tokens(self.test_user)

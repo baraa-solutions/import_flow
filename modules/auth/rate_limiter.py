@@ -4,8 +4,36 @@ Rate Limiter for Sensitive Authentication Endpoints (Brute-Force & Credential-St
 import time
 import threading
 from collections import defaultdict
-from typing import Dict, List
+from typing import Dict, List, Optional
 from fastapi import Request, HTTPException, status
+
+
+def resolve_client_ip(request: Optional[Request]) -> Optional[str]:
+    """
+    Resolve caller IP safely.
+    `X-Forwarded-For` is ONLY consulted when the direct peer (`request.client.host`)
+    is in `settings.TRUSTED_PROXY_IPS`; otherwise it is ignored completely to stop spoofing.
+    When behind a trusted proxy, picks the right-most hop not in TRUSTED_PROXY_IPS.
+    """
+    if request is None or not request.client or not request.client.host:
+        return None
+    client_host = request.client.host.strip()
+    try:
+        import settings
+        trusted_proxies = {str(p).strip() for p in getattr(settings, "TRUSTED_PROXY_IPS", []) if str(p).strip()}
+    except Exception:
+        trusted_proxies = set()
+
+    if client_host in trusted_proxies:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            hops = [h.strip() for h in forwarded.split(",") if h.strip()]
+            for hop in reversed(hops):
+                if hop not in trusted_proxies:
+                    return hop
+            if hops:
+                return hops[0]
+    return client_host
 
 
 class LoginRateLimiter:
@@ -18,17 +46,7 @@ class LoginRateLimiter:
         self._lockouts: Dict[str, float] = {}
 
     def _get_client_ip(self, request: Request) -> str:
-        client_host = request.client.host if request.client else "127.0.0.1"
-        try:
-            import settings
-            trusted_proxies = getattr(settings, "TRUSTED_PROXY_IPS", [])
-        except Exception:
-            trusted_proxies = []
-        if client_host in trusted_proxies:
-            forwarded = request.headers.get("x-forwarded-for")
-            if forwarded:
-                return forwarded.split(",")[0].strip()
-        return client_host
+        return resolve_client_ip(request) or "127.0.0.1"
 
     def check_rate_limit(self, request: Request):
         self.check_key(self._get_client_ip(request))

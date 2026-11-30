@@ -104,11 +104,52 @@ def create_access_token(data: dict, expires_in_seconds: Optional[int] = None) ->
     return jwt.encode(to_encode, SECRET_KEY, algorithm="HS256")
 
 
+def verify_access_token_signature(token: str) -> Tuple[Optional[dict], bool]:
+    """
+    Strictly verifies JWT HS256 signature and required claims (`exp`, `iat`).
+
+    Returns ``(payload, expired)``:
+    - ``(payload, False)``: valid signature and unexpired token.
+    - ``(None, True)``: valid HS256 signature, but token is expired (claims are withheld).
+    - ``(None, False)``: invalid/forged signature, wrong algorithm, or malformed token.
+    """
+    if not token or not isinstance(token, str):
+        return None, False
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=["HS256"],
+            options={
+                "verify_exp": True,
+                "require": ["exp", "iat"],
+            },
+        )
+        return payload, False
+    except jwt.ExpiredSignatureError:
+        try:
+            jwt.decode(
+                token,
+                SECRET_KEY,
+                algorithms=["HS256"],
+                options={
+                    "verify_exp": False,
+                    "require": ["exp", "iat"],
+                },
+            )
+            return None, True
+        except Exception:
+            return None, False
+    except Exception:
+        return None, False
+
+
 def decode_access_token(
     token: str,
     check_revocation: bool = True,
     ignore_expiration: bool = False,
     max_grace_period_seconds: Optional[int] = None,
+    db=None,
 ) -> Optional[dict]:
     """
     R-02: Cryptographically decodes and verifies RFC 7519 JWT access token.
@@ -136,7 +177,7 @@ def decode_access_token(
                 return None  # Expired beyond allowed grace window
 
         # Check token revocation (blacklist)
-        if check_revocation and token_revocation_manager.is_revoked(token):
+        if check_revocation and token_revocation_manager.is_revoked(token, db=db):
             return None  # Token revoked via logout
 
         return payload
@@ -207,26 +248,32 @@ class TokenRevocationManager:
 
     def revoke(self, token: str, user_id: Optional[int], expires_at: datetime, db):
         t_hash = hash_token(token)
-        with self._lock:
-            self._revoked_hashes.add(t_hash)
-
         try:
             from modules.auth.revoked_token_model import RevokedToken
-            rev = RevokedToken(
-                token_hash=t_hash,
-                user_id=user_id,
-                revoked_at=datetime.now(timezone.utc),
-                expires_at=expires_at,
-            )
-            db.add(rev)
-            db.commit()
+            existing = db.query(RevokedToken).filter(RevokedToken.token_hash == t_hash).first()
+            if existing is None:
+                rev = RevokedToken(
+                    token_hash=t_hash,
+                    user_id=user_id,
+                    revoked_at=datetime.now(timezone.utc),
+                    expires_at=expires_at,
+                )
+                db.add(rev)
+                db.commit()
         except Exception:
             db.rollback()
             logger.exception("Failed to persist revoked token to database")
             raise
 
-    def is_revoked(self, token: str) -> bool:
-        self.ensure_loaded()
+        with self._lock:
+            self._revoked_hashes.add(t_hash)
+
+    def is_revoked(self, token: str, db=None) -> bool:
+        if not self._initialized:
+            if db is not None:
+                self.init_from_db(db)
+            else:
+                self.ensure_loaded()
         t_hash = hash_token(token)
         with self._lock:
             return t_hash in self._revoked_hashes

@@ -21,6 +21,8 @@ _EXPIRY_CHECK_COOLDOWN_SECONDS: float = 120.0  # 2-minute cooldown between backg
 
 # Seconds a freshly accepted WebSocket has to send its {"type": "auth", "token": ...} frame.
 WS_AUTH_TIMEOUT_SECONDS: float = 10.0
+# Seconds between periodic user/token re-verifications on idle open WebSockets.
+WS_REVERIFY_INTERVAL_SECONDS: float = 60.0
 # RFC 6455 "policy violation": used for missing, malformed or invalid auth frames.
 WS_POLICY_VIOLATION_CODE = 1008
 
@@ -177,14 +179,32 @@ async def websocket_endpoint(websocket: WebSocket):
         return
 
     await websocket.send_text(json.dumps({"event": "auth_ok"}))
-    websocket_manager.register(websocket)
+    websocket_manager.register(
+        websocket,
+        user_id=user.user_id,
+        token_version=user.token_version or 0,
+    )
     try:
         while True:
-            # Keep connection open and receive ping messages
-            data = await websocket.receive_text()
+            try:
+                data = await asyncio.wait_for(
+                    websocket.receive_text(),
+                    timeout=WS_REVERIFY_INTERVAL_SECONDS,
+                )
+            except asyncio.TimeoutError:
+                current = await run_in_threadpool(authenticate_ws_token, token)
+                if current is None or current.user_id != user.user_id:
+                    await websocket.close(code=WS_POLICY_VIOLATION_CODE)
+                    return
+                continue
+
             if data == "ping":
+                current = await run_in_threadpool(authenticate_ws_token, token)
+                if current is None or current.user_id != user.user_id:
+                    await websocket.close(code=WS_POLICY_VIOLATION_CODE)
+                    return
                 await websocket.send_text('{"event": "pong"}')
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
         websocket_manager.disconnect(websocket)

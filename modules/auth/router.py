@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from database.database import get_db
 from modules.users.model import User
-from .rate_limiter import login_limiter
+from .grace_cache import assert_single_worker_mode
+from .rate_limiter import login_limiter, resolve_client_ip
 from .schemas import (
     ChangeOwnPasswordRequest,
     ChangeOwnPasswordResponse,
@@ -19,9 +20,6 @@ from .schemas import (
     UserEffectivePermissionsResponse,
     UserPermissionsUpdatePayload,
 )
-from datetime import datetime, timezone, timedelta
-from .security import decode_access_token, token_revocation_manager
-from .revoked_token_model import RevokedToken
 from .service import AuthService
 
 from .permissions import (
@@ -32,6 +30,8 @@ from .permissions import (
     is_admin_user,
     enforce_password_change,
 )
+
+assert_single_worker_mode()
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication & User Access Control (RBAC)"])
 
@@ -100,7 +100,7 @@ def login(request: Request, credentials: LoginRequest, db: Session = Depends(get
     login_limiter.record_success(request)
     login_limiter.record_success_key(user_key)
 
-    client_ip = request.client.host if request.client else None
+    client_ip = resolve_client_ip(request)
     access_token, refresh_token, expires_in = service.issue_tokens(user, client_ip=client_ip)
 
     # Clean up stale tokens opportunistically (R-01 30-day cleanup)
@@ -135,7 +135,7 @@ def refresh_token(
         )
 
     service = AuthService(db)
-    client_ip = request.client.host if request.client else None
+    client_ip = resolve_client_ip(request)
     new_access, new_refresh, expires_in, user = service.rotate_refresh_token(
         payload.refresh_token, client_ip=client_ip
     )
@@ -164,7 +164,7 @@ def change_my_password(
     """Change the logged-in user's own password; clears must_change_password and returns a new token pair."""
     service = AuthService(db)
     updated_user = service.change_own_password(current_user, payload.current_password, payload.new_password)
-    client_ip = request.client.host if request.client else None
+    client_ip = resolve_client_ip(request)
     new_access, new_refresh, expires_in = service.issue_tokens(updated_user, client_ip=client_ip)
     res = ChangeOwnPasswordResponse.model_validate(updated_user)
     res.access_token = new_access
@@ -177,33 +177,35 @@ def change_my_password(
 def logout(
     request: Request,
     body: Optional[LogoutRequest] = None,
-    authorization: str = Header(None),
-    current_user: User = Depends(get_current_user),
+    authorization: Optional[str] = Header(None),
     db: Session = Depends(get_db),
 ):
     """
-    Terminates the user's active session and revokes both JWT access token (blacklist)
-    and the refresh token family server-side.
+    Terminates the user's active session:
+    - Revokes the signed JWT access token (if valid & unexpired) in the persistent blacklist.
+    - When access token is expired or omitted, authenticates strictly via a valid active refresh_token
+      (without accepting any unverified JWT claims) and revokes only that refresh token's family.
+    - Enforces rate limiting on failed logout attempts.
     """
-    token_revocation_manager.init_from_db(db)
-    token = None
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization[7:].strip()
-
-    if token:
-        payload = decode_access_token(token, check_revocation=False)
-        exp_ts = payload.get("exp") if payload else None
-        expires_at = datetime.fromtimestamp(exp_ts, tz=timezone.utc) if exp_ts else datetime.now(timezone.utc) + timedelta(days=1)
-        token_revocation_manager.revoke(token, current_user.user_id, expires_at, db)
+    limiter_key = f"logout:{login_limiter._get_client_ip(request)}"
+    login_limiter.check_key(limiter_key)
 
     service = AuthService(db)
     raw_refresh = body.refresh_token if body else None
-    service.revoke_refresh_family(raw_refresh_token=raw_refresh, user_id=current_user.user_id)
+    try:
+        username = service.logout_session(
+            authorization=authorization,
+            raw_refresh_token=raw_refresh,
+        )
+    except HTTPException:
+        login_limiter.record_failure_key(limiter_key)
+        raise
 
+    login_limiter.record_success_key(limiter_key)
     return {
         "status": "success",
         "message": "تم تسجيل الخروج بنجاح وإلغاء صلاحية الجلسة.",
-        "username": current_user.username,
+        "username": username,
     }
 
 

@@ -8,29 +8,39 @@ import '../services/backend_launcher.dart';
 import 'api_error.dart';
 import 'network_security.dart';
 
-/// Centralized Dio HTTP client provider for Sorour Logistics ERP.
-/// All features must use this provider instead of creating their own Dio().
-///
-/// Features:
-/// - Unified base URL from ApiConstants
-/// - Consistent timeouts (connect: 30s, receive: 180s for large uploads)
-/// - Centralized error interceptor
-/// - Auth token and role headers injection
-final dioProvider = Provider<Dio>((ref) {
-  final dio = Dio(
-    BaseOptions(
-      baseUrl: ApiConstants.baseUrl,
-      connectTimeout: const Duration(seconds: 120),
-      receiveTimeout: const Duration(seconds: 180),
-      sendTimeout: const Duration(seconds: 180),
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'Accept-Encoding': 'gzip',
-      },
-    ),
-  );
+const String _kAuthRetriedExtraKey = '_auth_retried';
 
+bool _isAuthRefreshExcludedPath(String rawPath) {
+  final cleanPath = rawPath.split('?').first.toLowerCase();
+  return cleanPath == 'auth/login' ||
+      cleanPath.endsWith('/auth/login') ||
+      cleanPath == 'auth/refresh' ||
+      cleanPath.endsWith('/auth/refresh') ||
+      cleanPath == 'auth/logout' ||
+      cleanPath.endsWith('/auth/logout');
+}
+
+String? _extractBearerToken(Object? rawHeader) {
+  if (rawHeader == null) return null;
+  final text = rawHeader.toString().trim();
+  if (text.length <= 7) return null;
+  if (text.substring(0, 7).toLowerCase() != 'bearer ') return null;
+  final token = text.substring(7).trim();
+  return token.isEmpty ? null : token;
+}
+
+dynamic _cloneRetryBody(dynamic data) {
+  if (data is FormData) {
+    return data.clone();
+  }
+  return data;
+}
+
+void _attachAuthInterceptors(
+  Dio dio,
+  Ref ref, {
+  bool enableDebugLogging = false,
+}) {
   // Configure TLS certificate validation for LAN / local HTTPS
   configureDioTls(dio);
 
@@ -51,7 +61,8 @@ final dioProvider = Provider<Dio>((ref) {
             options.headers['x-user-name'] = authState.user!.username;
           }
           // Inject Correlation ID & Client Version
-          final reqId = 'req_${DateTime.now().millisecondsSinceEpoch}_${(DateTime.now().microsecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+          final reqId =
+              'req_${DateTime.now().millisecondsSinceEpoch}_${(DateTime.now().microsecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
           options.headers['X-Request-ID'] = reqId;
           options.headers['X-Client-Version'] = ApiConstants.clientVersion;
           options.extra['request_start_time'] = DateTime.now().millisecondsSinceEpoch;
@@ -82,18 +93,20 @@ final dioProvider = Provider<Dio>((ref) {
     ),
   );
 
-  // ── Logging Interceptor (debug only) ──────────────────────
-  dio.interceptors.add(
-    LogInterceptor(
-      // Never log headers: they carry the Bearer token (CORE_RULES: no tokens in logs).
-      requestHeader: false,
-      requestBody: false,
-      responseBody: false,
-      logPrint: (obj) => debugPrintSynchronously('[DIO] $obj'),
-    ),
-  );
+  if (enableDebugLogging) {
+    // ── Logging Interceptor (debug only) ──────────────────────
+    dio.interceptors.add(
+      LogInterceptor(
+        // Never log headers or bodies: they may carry JWTs or refresh tokens.
+        requestHeader: false,
+        requestBody: false,
+        responseBody: false,
+        logPrint: (obj) => debugPrintSynchronously('[DIO] $obj'),
+      ),
+    );
+  }
 
-  // ── Error Response Interceptor ────────────────────────────
+  // ── Error & Silent Token Refresh Interceptor ──────────────
   dio.interceptors.add(
     InterceptorsWrapper(
       onError: (DioException error, ErrorInterceptorHandler handler) async {
@@ -114,34 +127,52 @@ final dioProvider = Provider<Dio>((ref) {
           );
         } catch (_) {}
 
-        // Automatically handle 401 Unauthorized (Expired or invalid token)
         final statusCode = error.response?.statusCode;
         final path = error.requestOptions.path;
+        final alreadyRetried = error.requestOptions.extra[_kAuthRetriedExtraKey] == true;
 
-        if (statusCode == 401 && !path.contains('/auth/login')) {
+        if (statusCode == 401 && !_isAuthRefreshExcludedPath(path)) {
           final authNotifier = ref.read(authProvider.notifier);
 
-          // If the failing request was not already a refresh attempt, try silent refresh
-          if (!path.contains('/auth/refresh')) {
-            final refreshed = await authNotifier.refreshToken();
-            if (refreshed) {
-              final newToken = ref.read(authProvider).token;
+          if (alreadyRetried) {
+            await authNotifier.handleSessionExpired();
+          } else {
+            final failedAccessToken = _extractBearerToken(error.requestOptions.headers['Authorization']);
+            final outcome = await authNotifier.refreshTokenDetailed(
+              failedAccessToken: failedAccessToken,
+            );
+
+            if (outcome == TokenRefreshOutcome.success) {
+              final updatedAuth = ref.read(authProvider);
+              final newToken = updatedAuth.token;
               if (newToken != null && newToken.isNotEmpty) {
+                final retryHeaders = Map<String, dynamic>.from(error.requestOptions.headers)
+                  ..['Authorization'] = 'Bearer $newToken';
+                if (updatedAuth.user != null) {
+                  retryHeaders['x-user-role'] = updatedAuth.user!.role;
+                  retryHeaders['x-user-name'] = updatedAuth.user!.username;
+                }
+                final retryExtra = Map<String, dynamic>.from(error.requestOptions.extra)
+                  ..[_kAuthRetriedExtraKey] = true;
                 final retryOptions = Options(
                   method: error.requestOptions.method,
-                  headers: Map<String, dynamic>.from(error.requestOptions.headers)
-                    ..['Authorization'] = 'Bearer $newToken',
+                  headers: retryHeaders,
                   responseType: error.requestOptions.responseType,
                   contentType: error.requestOptions.contentType,
-                  extra: error.requestOptions.extra,
+                  extra: retryExtra,
                   sendTimeout: error.requestOptions.sendTimeout,
                   receiveTimeout: error.requestOptions.receiveTimeout,
+                  validateStatus: error.requestOptions.validateStatus,
+                  followRedirects: error.requestOptions.followRedirects,
                 );
                 try {
                   final retryResponse = await dio.request<dynamic>(
                     error.requestOptions.path,
-                    data: error.requestOptions.data,
+                    data: _cloneRetryBody(error.requestOptions.data),
                     queryParameters: error.requestOptions.queryParameters,
+                    cancelToken: error.requestOptions.cancelToken,
+                    onSendProgress: error.requestOptions.onSendProgress,
+                    onReceiveProgress: error.requestOptions.onReceiveProgress,
                     options: retryOptions,
                   );
                   return handler.resolve(retryResponse);
@@ -151,11 +182,14 @@ final dioProvider = Provider<Dio>((ref) {
                   }
                 }
               }
+            } else if (outcome == TokenRefreshOutcome.authRejected) {
+              if (ref.read(authProvider).isAuthenticated) {
+                await authNotifier.handleSessionExpired();
+              }
             }
+            // Note: TokenRefreshOutcome.transientError (network / 5xx) intentionally keeps
+            // the session authenticated and forwards the error without logging the user out.
           }
-
-          // If refresh failed or was not possible, cleanly expire the session
-          await authNotifier.handleSessionExpired();
         }
 
         // 403 PASSWORD_CHANGE_REQUIRED: flag the user so the password-change
@@ -180,12 +214,37 @@ final dioProvider = Provider<Dio>((ref) {
       },
     ),
   );
+}
 
+/// Centralized Dio HTTP client provider for Sorour Logistics ERP.
+/// All features must use this provider instead of creating their own Dio().
+///
+/// Features:
+/// - Unified base URL from ApiConstants
+/// - Consistent timeouts (connect: 120s, receive: 180s for large uploads)
+/// - Centralized error & silent refresh interceptor
+/// - Auth token and role headers injection
+final dioProvider = Provider<Dio>((ref) {
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: ApiConstants.baseUrl,
+      connectTimeout: const Duration(seconds: 120),
+      receiveTimeout: const Duration(seconds: 180),
+      sendTimeout: const Duration(seconds: 180),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Accept-Encoding': 'gzip',
+      },
+    ),
+  );
+
+  _attachAuthInterceptors(dio, ref, enableDebugLogging: true);
   return dio;
 });
 
 /// Upload-optimized Dio client (180s timeout, no JSON content-type).
-/// Use for multipart file uploads to /smart-upload endpoints.
+/// Shares the same silent token refresh and retry pipeline as [dioProvider].
 final uploadDioProvider = Provider<Dio>((ref) {
   final dio = Dio(
     BaseOptions(
@@ -196,44 +255,6 @@ final uploadDioProvider = Provider<Dio>((ref) {
     ),
   );
 
-  // Configure TLS certificate validation for LAN / local HTTPS
-  configureDioTls(dio);
-
-  // Self-heal the local backend on connection errors (see backend_launcher.dart).
-  dio.interceptors.add(BackendRecoveryInterceptor(() => ref.read(backendLauncherProvider)));
-
-  dio.interceptors.add(
-    InterceptorsWrapper(
-      onRequest: (options, handler) {
-        try {
-          final authState = ref.read(authProvider);
-          if (authState.token != null && authState.token!.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer ${authState.token}';
-          }
-          if (authState.user != null) {
-            options.headers['x-user-role'] = authState.user!.role;
-            options.headers['x-user-name'] = authState.user!.username;
-          }
-          // Prevent /api/v1/api/v1/ path doubling trap
-          if (options.path.startsWith('/api/v1/')) {
-            options.path = options.path.substring(7);
-          } else if (options.path.startsWith('api/v1/')) {
-            options.path = options.path.substring(6);
-          }
-        } catch (_) {}
-        handler.next(options);
-      },
-      onError: (DioException error, ErrorInterceptorHandler handler) async {
-        if (error.response?.statusCode == 401 && !error.requestOptions.path.contains('/auth/')) {
-          await ref.read(authProvider.notifier).handleSessionExpired();
-        }
-        if (ApiError.isPasswordChangeRequired(error)) {
-          ref.read(authProvider.notifier).markPasswordChangeRequired();
-        }
-        handler.next(error);
-      },
-    ),
-  );
-
+  _attachAuthInterceptors(dio, ref);
   return dio;
 });
