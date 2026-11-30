@@ -16,13 +16,16 @@ import os
 import secrets
 import hashlib
 import base64
+import logging
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Sequence, Union
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 
 from utils.db_safety import app_base_dir
+
+logger = logging.getLogger(__name__)
 
 # Frozen build: next to backend.exe (never the PyInstaller temp dir), so the key persists.
 ROOT_DIR = app_base_dir()
@@ -39,17 +42,24 @@ def compute_sha256(file_path: Path) -> str:
     return sha256.hexdigest()
 
 
-def get_backup_encryption_key() -> bytes:
+def parse_backup_encryption_key(raw_key: str) -> bytes:
     """
-    Retrieves the 256-bit backup encryption key.
-    Order of precedence:
-    1. Environment variable: BACKUP_ENCRYPTION_KEY
-    2. .env file in ROOT_DIR (app_base_dir(): the exe folder when frozen)
-    3. Auto-generate a secure random 256-bit key, persist to .env, and return.
-       Raises RuntimeError if the new key cannot be persisted.
+    Parse a BACKUP_ENCRYPTION_KEY string (64-char hex or passphrase) into a 32-byte AES-256 key.
     """
-    key_str = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
+    key_str = (raw_key or "").strip()
+    if not key_str:
+        raise ValueError("Backup encryption key must not be empty.")
+    if len(key_str) == 64:
+        try:
+            return bytes.fromhex(key_str)
+        except ValueError:
+            pass
+    return hashlib.sha256(key_str.encode("utf-8")).digest()
 
+
+def _read_backup_key_string() -> str:
+    """Read raw BACKUP_ENCRYPTION_KEY from environment or .env without generating."""
+    key_str = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
     if not key_str and ENV_PATH.exists():
         try:
             with open(ENV_PATH, "r", encoding="utf-8") as f:
@@ -60,6 +70,19 @@ def get_backup_encryption_key() -> bytes:
                         break
         except Exception:
             pass
+    return key_str
+
+
+def get_backup_encryption_key() -> bytes:
+    """
+    Retrieves the 256-bit backup encryption key.
+    Order of precedence:
+    1. Environment variable: BACKUP_ENCRYPTION_KEY
+    2. .env file in ROOT_DIR (app_base_dir(): the exe folder when frozen)
+    3. Auto-generate a secure random 256-bit key, persist to .env, and return.
+       Raises RuntimeError if the new key cannot be persisted.
+    """
+    key_str = _read_backup_key_string()
 
     if not key_str:
         # Generate new 256-bit (64 hex chars) key and persist to .env
@@ -77,15 +100,44 @@ def get_backup_encryption_key() -> bytes:
             ) from exc
         os.environ["BACKUP_ENCRYPTION_KEY"] = key_str
 
-    # Parse key
-    if len(key_str) == 64:
-        try:
-            return bytes.fromhex(key_str)
-        except ValueError:
-            pass
+    return parse_backup_encryption_key(key_str)
 
-    # Fallback: derive 32-byte key via SHA-256 if user provided a passphrase
-    return hashlib.sha256(key_str.encode("utf-8")).digest()
+
+def get_previous_backup_encryption_keys() -> list[bytes]:
+    """
+    Retrieve optional fallback backup encryption keys for decrypt-only key rotation.
+    Reads comma-separated keys from PREVIOUS_BACKUP_ENCRYPTION_KEYS or BACKUP_ENCRYPTION_KEY_FALLBACKS.
+    """
+    raw = os.getenv("PREVIOUS_BACKUP_ENCRYPTION_KEYS") or os.getenv("BACKUP_ENCRYPTION_KEY_FALLBACKS") or ""
+    primary_raw = _read_backup_key_string()
+    primary_bytes = parse_backup_encryption_key(primary_raw) if primary_raw else None
+    keys: list[bytes] = []
+    for item in raw.split(","):
+        cleaned = item.strip()
+        if not cleaned:
+            continue
+        parsed = parse_backup_encryption_key(cleaned)
+        if primary_bytes is not None and parsed == primary_bytes:
+            continue
+        if parsed not in keys:
+            keys.append(parsed)
+    return keys
+
+
+def get_backup_encryption_keys_chain(
+    primary_key: Optional[bytes] = None,
+    fallback_keys: Optional[Sequence[bytes]] = None,
+) -> list[bytes]:
+    """
+    Return ordered candidate 32-byte keys for AES-256-GCM decryption: [primary, *fallbacks].
+    """
+    primary = primary_key if primary_key is not None else get_backup_encryption_key()
+    fallbacks = list(fallback_keys) if fallback_keys is not None else get_previous_backup_encryption_keys()
+    chain: list[bytes] = [primary]
+    for fb in fallbacks:
+        if fb and fb not in chain:
+            chain.append(fb)
+    return chain
 
 
 def is_encrypted_backup(file_path: Path) -> bool:
@@ -141,19 +193,29 @@ def encrypt_backup_file(input_path: Path, output_path: Path, key: Optional[bytes
     }
 
 
-def decrypt_backup_file(input_path: Path, output_path: Path, key: Optional[bytes] = None) -> bool:
+def decrypt_backup_file(
+    input_path: Path,
+    output_path: Path,
+    key: Optional[Union[bytes, Sequence[bytes]]] = None,
+) -> bool:
     """
     Decrypts an AES-256-GCM encrypted backup file.
     Validates magic header, authenticated tag, and integrity.
+    When key is None, attempts the active key followed by configured fallback keys.
     """
     if not input_path.exists():
         raise FileNotFoundError(f"Encrypted backup not found: {input_path}")
 
     if key is None:
-        key = get_backup_encryption_key()
+        candidate_keys = get_backup_encryption_keys_chain()
+    elif isinstance(key, (bytes, bytearray)):
+        candidate_keys = [bytes(key)]
+    else:
+        candidate_keys = list(key)
 
-    if len(key) != 32:
-        raise ValueError("AES-256 requires exactly a 32-byte (256-bit) encryption key.")
+    for candidate in candidate_keys:
+        if len(candidate) != 32:
+            raise ValueError("AES-256 requires exactly a 32-byte (256-bit) encryption key.")
 
     file_size = input_path.stat().st_size
     min_size = len(MAGIC_HEADER) + 12 + 16  # header + nonce + tag
@@ -167,10 +229,16 @@ def decrypt_backup_file(input_path: Path, output_path: Path, key: Optional[bytes
         nonce = f.read(12)
         ciphertext = f.read()
 
-    aesgcm = AESGCM(key)
-    try:
-        plaintext = aesgcm.decrypt(nonce, ciphertext, associated_data=ASSOCIATED_DATA)
-    except InvalidTag:
+    plaintext: Optional[bytes] = None
+    for candidate in candidate_keys:
+        aesgcm = AESGCM(candidate)
+        try:
+            plaintext = aesgcm.decrypt(nonce, ciphertext, associated_data=ASSOCIATED_DATA)
+            break
+        except InvalidTag:
+            continue
+
+    if plaintext is None:
         raise RuntimeError(
             "Backup decryption failed: Invalid encryption key or the backup file has been tampered with."
         )
@@ -211,10 +279,16 @@ def encrypt_secret_text(plaintext: Optional[str], key: Optional[bytes] = None) -
     return "enc:" + base64.b64encode(payload).decode("ascii")
 
 
-def decrypt_secret_text(encrypted_text: Optional[str], key: Optional[bytes] = None) -> Optional[str]:
+def decrypt_secret_text(
+    encrypted_text: Optional[str],
+    key: Optional[Union[bytes, Sequence[bytes]]] = None,
+    fallback_keys: Optional[Sequence[bytes]] = None,
+) -> Optional[str]:
     """
     Decrypts sensitive text encrypted with encrypt_secret_text.
     If text does not start with 'enc:', it returns the text as-is (legacy compatibility).
+    When key is None, attempts the active BACKUP_ENCRYPTION_KEY followed by any configured
+    fallback keys (PREVIOUS_BACKUP_ENCRYPTION_KEYS / BACKUP_ENCRYPTION_KEY_FALLBACKS).
     """
     if not encrypted_text or not encrypted_text.strip():
         return None
@@ -235,14 +309,73 @@ def decrypt_secret_text(encrypted_text: Optional[str], key: Optional[bytes] = No
     ciphertext = payload[12:]
 
     if key is None:
-        key = get_backup_encryption_key()
+        candidate_keys = get_backup_encryption_keys_chain(fallback_keys=fallback_keys)
+    elif isinstance(key, (bytes, bytearray)):
+        candidate_keys = [bytes(key)] + list(fallback_keys or [])
+    else:
+        candidate_keys = list(key) + list(fallback_keys or [])
 
-    aesgcm = AESGCM(key)
+    for candidate_key in candidate_keys:
+        aesgcm = AESGCM(candidate_key)
+        try:
+            decrypted = aesgcm.decrypt(nonce, ciphertext, associated_data=TOKEN_ASSOCIATED_DATA)
+            return decrypted.decode("utf-8")
+        except InvalidTag:
+            continue
+
+    logger.warning("Encrypted secret token could not be decrypted with any configured backup encryption key.")
+    return None
+
+
+def rotate_encrypted_secret_text(
+    encrypted_text: Optional[str],
+    new_key: bytes,
+    old_keys: Optional[Sequence[bytes]] = None,
+) -> tuple[Optional[str], bool]:
+    """
+    Re-encrypt an AES-256-GCM 'enc:' token from an old key to new_key.
+    Returns (resulting_value, was_re_encrypted).
+    Raises ValueError on malformed payload and InvalidTag if no key can decrypt,
+    preventing silent corruption.
+    """
+    if not encrypted_text or not isinstance(encrypted_text, str) or not encrypted_text.strip():
+        return encrypted_text, False
+
+    cleaned = encrypted_text.strip()
+    if not cleaned.startswith("enc:"):
+        return encrypted_text, False
+
+    raw_b64 = cleaned[4:]
     try:
-        decrypted = aesgcm.decrypt(nonce, ciphertext, associated_data=TOKEN_ASSOCIATED_DATA)
-        return decrypted.decode("utf-8")
+        payload = base64.b64decode(raw_b64, validate=True)
+    except Exception as exc:
+        raise ValueError("Malformed AES-256-GCM token base64 payload.") from exc
+
+    if len(payload) < 28:
+        raise ValueError("Truncated AES-256-GCM token payload.")
+
+    nonce = payload[:12]
+    ciphertext = payload[12:]
+
+    # 1. Check if already encrypted under new_key
+    try:
+        AESGCM(new_key).decrypt(nonce, ciphertext, associated_data=TOKEN_ASSOCIATED_DATA)
+        return encrypted_text, False
     except InvalidTag:
-        return None
+        pass
+
+    # 2. Attempt decryption across historical keys
+    for candidate_key in (old_keys or []):
+        try:
+            plaintext = AESGCM(candidate_key).decrypt(
+                nonce, ciphertext, associated_data=TOKEN_ASSOCIATED_DATA
+            ).decode("utf-8")
+            rotated = encrypt_secret_text(plaintext, key=new_key)
+            return rotated, True
+        except InvalidTag:
+            continue
+
+    raise InvalidTag("AES-256-GCM token could not be decrypted with new or fallback keys.")
 
 
 def mask_secret_token(token: Optional[str]) -> Optional[str]:
