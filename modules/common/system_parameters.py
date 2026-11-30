@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 from datetime import datetime, timezone
 from typing import Dict, Optional, Tuple
 
@@ -33,6 +34,8 @@ logger = logging.getLogger(__name__)
 
 AIR_VOLUMETRIC_KG_PER_CBM = "AIR_VOLUMETRIC_KG_PER_CBM"
 DEFAULT_AIR_VOLUMETRIC_KG_PER_CBM = 167.0
+EXTERNAL_LLM_PARSING_ENABLED = "EXTERNAL_LLM_PARSING_ENABLED"
+DEFAULT_EXTERNAL_LLM_PARSING_ENABLED = False
 
 # key -> (default value as stored text, description)
 DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
@@ -89,6 +92,10 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     "settlement.default_inland_transport_egp": ("7500", "Default inland transport cost (EGP) in the estimated landed cost"),
     "settlement.default_bank_fees_egp": ("2500", "Default bank fees (EGP) in the estimated landed cost"),
     "settlement.default_other_expenses_egp": ("2000", "Default other expenses (EGP) in the estimated landed cost"),
+    EXTERNAL_LLM_PARSING_ENABLED: (
+        "false",
+        "Enable external LLM document parsing (Gemini/Anthropic/OpenAI) when API keys are configured (default false)",
+    ),
 }
 
 
@@ -188,3 +195,15 @@ def seed_default_parameters(db: Session, actor: str = "system") -> int:
     if added:
         db.commit()
     return added
+
+
+def is_external_llm_parsing_enabled(db: Optional[Session] = None) -> bool:
+    """True when external LLM document parsing is explicitly enabled via system_parameters or env var."""
+    if db is not None:
+        raw = get_parameter(db, EXTERNAL_LLM_PARSING_ENABLED)
+        if raw is not None:
+            return str(raw).strip().lower() in ("true", "1", "yes", "on", "enabled")
+    env_val = os.environ.get(EXTERNAL_LLM_PARSING_ENABLED)
+    if env_val is not None:
+        return str(env_val).strip().lower() in ("true", "1", "yes", "on", "enabled")
+    return DEFAULT_EXTERNAL_LLM_PARSING_ENABLED
