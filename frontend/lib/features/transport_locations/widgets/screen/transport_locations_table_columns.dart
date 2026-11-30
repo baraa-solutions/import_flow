@@ -193,8 +193,19 @@ class TransportLocationsTableColumns {
             entityName: item.locationName,
           );
           if (confirm == true && item.locationId != null) {
-            await ref.read(transportLocationsProvider.notifier).toggleActive(item.locationId!, item.isActive);
-            ref.read(transportLocationsPagedProvider.notifier).refresh();
+            final notifier = ref.read(transportLocationsProvider.notifier);
+            final ok = await notifier.toggleActive(item.locationId!, item.isActive);
+            if (ok) {
+              ref.read(transportLocationsPagedProvider.notifier).refresh();
+            } else if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                AppTheme.snackBar(
+                  context,
+                  notifier.lastError ?? context.l10n.genericErrorMessage,
+                  severity: AppSeverity.danger,
+                ),
+              );
+            }
           }
         },
       ),

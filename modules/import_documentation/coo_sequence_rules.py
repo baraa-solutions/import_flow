@@ -72,7 +72,104 @@ _MESSAGES_CATALOG = {
         "ar": "تاريخ اعتماد شهادة المنشأ ({cert_date}) يسبق تاريخ الفاتورة التجارية ({inv_date}).",
         "default_severity": "WARNING",
     },
+    "COO_BOX2_PREFERENTIAL_TRADE_MISMATCH": {
+        "en": "EUR.1 Box 2 must indicate preferential trade between the European Union and Egypt (got: '{value}').",
+        "ar": "الخانة 2 في شهادة EUR.1 يجب أن توضح التجارة التفضيلية بين الاتحاد الأوروبي ومصر (القيمة المدخلة: '{value}').",
+        "default_severity": "WARNING",
+    },
+    "COO_VALIDITY_WINDOW_EXPIRED": {
+        "en": "EUR.1 certificate validity window (4 months / 122 days from {issue_date}) expired before presentation date ({presentation_date}).",
+        "ar": "انتهت صلاحية شهادة EUR.1 (4 أشهر / 122 يوماً من تاريخ الإصدار {issue_date}) قبل تاريخ التقديم ({presentation_date}).",
+        "default_severity": "WARNING",
+    },
 }
+
+
+_EUR1_EU_PARTNER_PATTERNS = [
+    re.compile(r"\bEU\b", re.IGNORECASE),
+    re.compile(r"\bEUROPEAN\s+UNION\b", re.IGNORECASE),
+    re.compile(r"\bEUROPEAN\s+COMMUNIT(?:Y|IES)\b", re.IGNORECASE),
+    re.compile(r"\bCOMM?UNIT[AÀ]\s+EUROPEA\b", re.IGNORECASE),
+    re.compile(r"\bUNIONE\s+EUROPEA\b", re.IGNORECASE),
+    re.compile(r"\bCOMMUNAUT[EÉ]\s+EUROP[EÉ]ENNE\b", re.IGNORECASE),
+    re.compile(r"\bUNION\s+EUROP[EÉ]ENNE\b", re.IGNORECASE),
+    re.compile(r"الاتحاد\s*الأوروبي|الاتحاد\s*الاوروبي|المجموعة\s*الأوروبية|المجموعة\s*الاوروبية"),
+]
+
+_EUR1_EGYPT_PARTNER_PATTERNS = [
+    re.compile(r"\bEGYPT\b", re.IGNORECASE),
+    re.compile(r"\bEGITTO\b", re.IGNORECASE),
+    re.compile(r"\b[EÉ]GYPTE\b", re.IGNORECASE),
+    re.compile(r"\bA\.?R\.?E\.?\b", re.IGNORECASE),
+    re.compile(r"مصر"),
+]
+
+_EUR1_VALIDITY_MAX_DAYS = 122
+
+
+def _is_eur1_certificate_type(certificate_type: Optional[str]) -> bool:
+    upper = (certificate_type or "").strip().upper()
+    return "EUR.1" in upper or "EUR1" in upper or upper in ("EUR", "EUR-MED")
+
+
+def validate_eur1_box2_trade_partners(
+    preferential_trade_between: Optional[str],
+    certificate_type: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Validates EUR.1 Box 2 ("Certificate used in preferential trade between ...").
+    Accepts multilingual (English, Italian, French, Arabic) references to both EU and Egypt.
+    Non-EUR.1 certificate types are skipped.
+    """
+    if not _is_eur1_certificate_type(certificate_type):
+        return None
+
+    text = str(preferential_trade_between or "").strip()
+    has_eu = bool(text and any(pat.search(text) for pat in _EUR1_EU_PARTNER_PATTERNS))
+    has_egypt = bool(text and any(pat.search(text) for pat in _EUR1_EGYPT_PARTNER_PATTERNS))
+
+    if has_eu and has_egypt:
+        return None
+
+    return build_finding(
+        "COO_BOX2_PREFERENTIAL_TRADE_MISMATCH",
+        severity="WARNING",
+        params={"value": text},
+    )
+
+
+def validate_coo_validity_window(
+    issue_date: Optional[Any],
+    presentation_date: Optional[Any] = None,
+    certificate_type: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Validates Protocol 4 Article 22 4-month (122-day) validity window for EUR.1 / EUR-MED certificates.
+    Non-EUR certificates are ignored.
+    """
+    if not _is_eur1_certificate_type(certificate_type):
+        return None
+
+    iss_d = parse_flexible_date(issue_date)
+    if not iss_d:
+        return None
+
+    pres_d = parse_flexible_date(presentation_date) if presentation_date is not None else date.today()
+    if not pres_d:
+        pres_d = date.today()
+
+    days_elapsed = (pres_d - iss_d).days
+    if days_elapsed > _EUR1_VALIDITY_MAX_DAYS:
+        return build_finding(
+            "COO_VALIDITY_WINDOW_EXPIRED",
+            severity="WARNING",
+            params={
+                "issue_date": str(iss_d),
+                "presentation_date": str(pres_d),
+                "days_elapsed": days_elapsed,
+            },
+        )
+    return None
 
 
 def _safe_format(template: str, params: Dict[str, Any]) -> str:

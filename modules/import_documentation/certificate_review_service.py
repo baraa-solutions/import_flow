@@ -25,9 +25,12 @@ from modules.import_documentation.model import (
     DraftBLReviewSession,
 )
 from modules.common.doc_sequence import resolve_on_board_date, parse_flexible_date
+from modules.common.acid_rules import validate_acid_importer_tax_match
 from modules.import_documentation.coo_sequence_rules import (
     detect_retrospective_issuance,
     validate_coo_date_sequence,
+    validate_eur1_box2_trade_partners,
+    validate_coo_validity_window,
     match_hs_heading,
     normalize_hs_digits,
 )
@@ -620,6 +623,83 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
         if df.get("severity") == "WARNING":
             has_discrepancies = True
 
+    doc_type_upper = (request.certificate_type or "").upper()
+    is_eur1 = "EUR.1" in doc_type_upper or "EUR1" in doc_type_upper or doc_type_upper.strip() == "EUR"
+
+    # EUR.1 Box 2 (Preferential trade partners)
+    if is_eur1 and "preferential_trade_between" in draft_fields:
+        box2_val = draft_fields.get("preferential_trade_between")
+        box2_finding = validate_eur1_box2_trade_partners(box2_val, request.certificate_type)
+        if box2_finding is None:
+            matrix.append({
+                "field_key": "preferential_trade_between",
+                "field_label_ar": "الشركاء التجاريون التفضيليون (الخانة 2 - Box 2)",
+                "system_value": "EU and EGYPT",
+                "draft_value": box2_val,
+                "match_status": "MATCH",
+                "severity": "NONE",
+                "details": "اتفاقية التجارة التفضيلية مطابقة (الاتحاد الأوروبي ومصر)",
+            })
+        else:
+            has_discrepancies = True
+            sequence_findings.append(box2_finding)
+            matrix.append({
+                "field_key": "preferential_trade_between",
+                "field_label_ar": "الشركاء التجاريون التفضيليون (الخانة 2 - Box 2)",
+                "system_value": "EU and EGYPT",
+                "draft_value": box2_val,
+                "match_status": "MISMATCH_MINOR",
+                "severity": box2_finding.get("severity", "WARNING"),
+                "details": box2_finding.get("message_ar", ""),
+            })
+
+    # EUR.1 Box 7 ("REVISED RULES" transitional PEM compliance)
+    if is_eur1 and ("box_7_remarks" in draft_fields or "remarks" in draft_fields):
+        box7_val = draft_fields.get("box_7_remarks")
+        if box7_val is None or str(box7_val).strip() == "":
+            box7_val = draft_fields.get("remarks")
+        if "REVISED RULES" in str(box7_val or "").upper():
+            matrix.append({
+                "field_key": "box_7_remarks",
+                "field_label_ar": "ملاحظات القواعد الانتقالية (الخانة 7 - Box 7)",
+                "system_value": "REVISED RULES",
+                "draft_value": box7_val,
+                "match_status": "MATCH",
+                "severity": "NONE",
+                "details": "عبارة القواعد المعدلة (REVISED RULES) متوفرة في الخانة 7",
+            })
+        else:
+            has_discrepancies = True
+            matrix.append({
+                "field_key": "box_7_remarks",
+                "field_label_ar": "ملاحظات القواعد الانتقالية (الخانة 7 - Box 7)",
+                "system_value": "REVISED RULES",
+                "draft_value": box7_val,
+                "match_status": "MISMATCH_MINOR",
+                "severity": "WARNING",
+                "details": "عبارة القواعد المعدلة (REVISED RULES) مفقودة من الخانة 7",
+            })
+
+    # Box 8: ACID statutory cross-validation against importer Tax ID (first 9 digits) when ACID is present on certificate
+    acid_to_validate = draft_fields.get("acid_number")
+    company_tax_id = (getattr(company, "tax_id", None) if company else None) or (getattr(company, "vat_id", None) if company else None)
+    acid_tax_finding = validate_acid_importer_tax_match(acid_to_validate, company_tax_id)
+    if acid_tax_finding:
+        sequence_findings.append(dict(acid_tax_finding))
+        has_discrepancies = True
+        if str(acid_tax_finding.get("severity", "")).upper() == "BLOCKING":
+            has_critical = True
+
+    # Protocol 4 Article 22: 4-month (122-day) validity window check
+    validity_finding = validate_coo_validity_window(
+        issue_date=draft_fields.get("issue_date") or draft_fields.get("certification_date"),
+        presentation_date=draft_fields.get("presentation_date"),
+        certificate_type=request.certificate_type,
+    )
+    if validity_finding:
+        sequence_findings.append(validity_finding)
+        has_discrepancies = True
+
     status_calc = "Verified" if not has_discrepancies else ("Discrepancy_Accepted" if not has_critical else "Correction Requested")
 
     return {
@@ -737,6 +817,47 @@ def _coo_certified_follow_ups(db: Session, file_id: int, certificate_type: Optio
     _commit_follow_up(db, _close_coo_request_task, "Auto-close proactive COO request task upon receipt")
 
 
+def _normalize_coo_cert_number(value: Optional[str]) -> str:
+    if not value:
+        return ""
+    return re.sub(r"\s+", " ", str(value).strip()).upper()
+
+
+def _check_cross_file_duplicate_coo_certificate(
+    db: Session,
+    certificate_number: Optional[str],
+    exclude_import_file_id: int,
+) -> None:
+    """Prevent certifying the same COO/EUR.1 certificate number across different import files (409 Conflict)."""
+    norm_target = _normalize_coo_cert_number(certificate_number)
+    if not norm_target or norm_target in ("DRAFT-COO", "N/A", "NONE"):
+        return
+
+    certified_rows = (
+        db.query(CertificateOfOriginReviewSession)
+        .filter(
+            CertificateOfOriginReviewSession.is_active == True,
+            CertificateOfOriginReviewSession.is_draft == False,
+            CertificateOfOriginReviewSession.import_file_id != exclude_import_file_id,
+        )
+        .all()
+    )
+    for row in certified_rows:
+        if _normalize_coo_cert_number(row.certificate_number) == norm_target:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "COO_CERTIFICATE_NUMBER_ALREADY_USED",
+                    "message": (
+                        f"Certificate number '{str(certificate_number).strip()}' "
+                        f"is already certified on another import file."
+                    ),
+                    "certificate_number": str(certificate_number).strip(),
+                    "existing_import_file_id": row.import_file_id,
+                },
+            )
+
+
 def create_coo_review_service(
     db: Session, schema: CertificateOfOriginReviewCreate, user: Optional[str] = None
 ) -> CertificateOfOriginReviewSession:
@@ -791,6 +912,7 @@ def create_coo_review_service(
             raise HTTPException(status_code=400, detail=_COO_JUSTIFICATION_DETAIL)
         if not schema.country_of_origin:
             raise _bad_request("لا يمكن اعتماد دراسة شهادة المنشأ بدون بلد منشأ معروف. يرجى إدخال بلد المنشأ أولاً.")
+        _check_cross_file_duplicate_coo_certificate(db, schema.certificate_number, schema.import_file_id)
         schema.status = "Approved"
         schema.reviewed_by = actor
         schema.reviewed_at = datetime.now(timezone.utc)
@@ -902,6 +1024,7 @@ def update_coo_review_service(
             raise HTTPException(status_code=400, detail=_COO_JUSTIFICATION_DETAIL)
         if not _known(_merged("country_of_origin")):
             raise _bad_request("لا يمكن اعتماد دراسة شهادة المنشأ بدون بلد منشأ معروف. يرجى إدخال بلد المنشأ أولاً.")
+        _check_cross_file_duplicate_coo_certificate(db, _merged("certificate_number"), review.import_file_id)
         clean.status = "Approved"
         clean.reviewed_by = _actor(user)
         clean.reviewed_at = datetime.now(timezone.utc)
