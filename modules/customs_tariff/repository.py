@@ -110,10 +110,18 @@ def archive_and_create_new_tariff_version(
 ) -> CustomsTariff:
     """
     سلسلة الأتمتة التاريخية (Addendum 3 / BE67-T08 & ACC1-T08):
-    1. إغلاق السجل القديم بتحديد effective_to = effective_date - 1 يوم (لتفادي تداخل اليوم الواحد).
-    2. إنشاء سجل جديد فعّال يبدأ من effective_date.
+    1. في حالة نفس تاريخ البداية (same-day): يتم التحديث في السجل الحالي مباشرة لتفادي خطأ قيد التفرد.
+    2. في حالة تاريخ لاحق: إغلاق السجل القديم بتحديد effective_to = effective_date - 1 يوم وإنشاء سجل جديد فعّال.
     3. الحفاظ على تاريخ سريان الاتفاقيات التفضيلية بإغلاق السابقة واستنساخ السارية للإصدار الجديد.
     """
+    if current_tariff.effective_from == effective_date:
+        for key, val in new_data.items():
+            if hasattr(current_tariff, key) and key not in ("hs_code", "effective_from"):
+                setattr(current_tariff, key, val)
+        current_tariff.last_verified_date = date.today()
+        db.flush()
+        return current_tariff
+
     if effective_date > current_tariff.effective_from:
         current_tariff.effective_to = effective_date - timedelta(days=1)
     else:
@@ -140,8 +148,8 @@ def archive_and_create_new_tariff_version(
         "effective_to": new_data.get("effective_to", None),
         "source_url": new_data.get("source_url", current_tariff.source_url),
         "last_verified_date": date.today(),
-        "verified_by": new_data.get("verified_by", "System Admin"),
-        "confidence": new_data.get("confidence", "verified_manual"),
+        "verified_by": new_data.get("verified_by", getattr(current_tariff, "verified_by", "System Admin")),
+        "confidence": new_data.get("confidence", getattr(current_tariff, "confidence", "verified_manual")),
         "notes": new_data.get("notes", current_tariff.notes),
         "is_active": True,
     }

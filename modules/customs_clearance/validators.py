@@ -87,6 +87,45 @@ def is_duty_fully_paid(record) -> bool:
     return float(record.duty_paid_amount or 0.0) >= assessed_duty_total(record) - MONEY_TOLERANCE
 
 
+def is_released(record, imp_file=None) -> bool:
+    """True once final customs release has been granted on the clearance record or import file."""
+    if record is not None and record.status == FINAL_RELEASE_STATUS:
+        return True
+    if imp_file is not None and getattr(imp_file, "is_customs_released", False):
+        return True
+    return False
+
+
+def validate_not_released(record, imp_file=None) -> None:
+    """Guard clearance workflow stages after final customs release (409 CC_ALREADY_RELEASED)."""
+    if is_released(record, imp_file):
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "CC_ALREADY_RELEASED",
+            "تم الإفراج الجمركي النهائي عن هذه الشحنة ولا يمكن تعديل مراحل التخليص.",
+        )
+
+
+def validate_not_paid(record) -> None:
+    """Guard duty assessment and payment once duties are fully paid (409 CC_ALREADY_PAID)."""
+    if is_duty_fully_paid(record):
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "CC_ALREADY_PAID",
+            "تم سداد الرسوم الجمركية بالكامل لهذه الشحنة.",
+        )
+
+
+def validate_delete_allowed(record, imp_file=None) -> None:
+    """Block soft-deleting a clearance record once duty is paid or finally released (409 CC_DELETE_NOT_ALLOWED)."""
+    if is_released(record, imp_file) or is_duty_fully_paid(record):
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "CC_DELETE_NOT_ALLOWED",
+            "لا يمكن حذف سجل التخليص الجمركي بعد سداد الرسوم أو صدور الإفراج الجمركي النهائي.",
+        )
+
+
 def validate_bank_receipt_no(receipt_no: str) -> None:
     """Validates bank receipt number is non-empty and has proper format."""
     if not receipt_no or not receipt_no.strip():

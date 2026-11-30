@@ -188,13 +188,35 @@ def calc_collection_fees(
         group_items.setdefault(group_name, []).append(item_info)
 
     total_sum = sum(groups.values())
+    non_tax_total = sum(
+        computed.get(fc.code, Decimal("0.00"))
+        for fc in fee_codes
+        if fc.calculation_type in ("flat", "derived")
+    )
     return {
         "by_code": {k: float(v) for k, v in computed.items()},
         "by_group": {k: float(v) for k, v in groups.items()},
         "itemized_fees": itemized,
         "group_items": {k: v for k, v in group_items.items()},
         "grand_total": float(total_sum),
+        "non_tax_total": float(non_tax_total),
     }
+
+
+def _require_tariff_rate(tariff: repository.CustomsTariff, field: str, override: Optional[Decimal] = None) -> Decimal:
+    """Resolve a tariff rate or raise 422 CT_TARIFF_RATE_MISSING when a required rate is missing."""
+    if override is not None:
+        return Decimal(str(override))
+    val = getattr(tariff, field, None)
+    if val is None:
+        raise CodedHTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "CT_TARIFF_RATE_MISSING",
+            f"النسبة الجمركية المطلوبة ({field}) غير مسجلة للبند الجمركي {tariff.hs_code}.",
+            hs_code=tariff.hs_code,
+            field=field,
+        )
+    return Decimal(str(val))
 
 
 def _customs_rate(
@@ -259,13 +281,13 @@ def estimate_customs_duty_service(
     cif = request.cif_value
     freight = request.freight
 
-    # Convert numeric fields to Decimal safely
-    standard_duty_rate = Decimal(str(tariff.customs_duty_rate))
-    vat_rate = Decimal(str(tariff.vat_rate))
-    schedule_rate = Decimal(str(tariff.schedule_tax_rate))
-    dev_rate = Decimal(str(tariff.development_fee_rate))
-    import_fee_rate = Decimal(str(tariff.import_fee_rate))
-    svc_fee_rate = Decimal(str(tariff.customs_service_fee_rate if tariff.customs_service_fee_rate is not None else "1.00"))
+    # Convert numeric fields to Decimal safely (fail closed if any required rate is NULL)
+    standard_duty_rate = _require_tariff_rate(tariff, "customs_duty_rate")
+    vat_rate = _require_tariff_rate(tariff, "vat_rate")
+    schedule_rate = _require_tariff_rate(tariff, "schedule_tax_rate")
+    dev_rate = _require_tariff_rate(tariff, "development_fee_rate")
+    import_fee_rate = _require_tariff_rate(tariff, "import_fee_rate")
+    svc_fee_rate = _require_tariff_rate(tariff, "customs_service_fee_rate")
 
     # Trade Agreements Preferential Tariff Check (DB ONLY)
     effective_duty_rate = standard_duty_rate
@@ -452,12 +474,12 @@ def estimate_multi_item_customs_duty_service(
                 ),
             )
 
-        standard_duty_rate = Decimal(str(tariff.customs_duty_rate))
-        vat_rate = Decimal(str(request.vat_rate_override or tariff.vat_rate))
-        sched_rate = Decimal(str(tariff.schedule_tax_rate))
-        dev_rate = Decimal(str(tariff.development_fee_rate))
-        imp_fee_rate = Decimal(str(tariff.import_fee_rate))
-        svc_fee_rate = Decimal(str(tariff.customs_service_fee_rate if tariff.customs_service_fee_rate is not None else "1.00"))
+        standard_duty_rate = _require_tariff_rate(tariff, "customs_duty_rate")
+        vat_rate = _require_tariff_rate(tariff, "vat_rate", override=request.vat_rate_override)
+        sched_rate = _require_tariff_rate(tariff, "schedule_tax_rate")
+        dev_rate = _require_tariff_rate(tariff, "development_fee_rate")
+        imp_fee_rate = _require_tariff_rate(tariff, "import_fee_rate")
+        svc_fee_rate = _require_tariff_rate(tariff, "customs_service_fee_rate")
 
         # Step 2: Trade Agreements Preferential Tariff Check (DB ONLY - Issue #2)
         duty_rate = standard_duty_rate
@@ -617,12 +639,8 @@ def estimate_multi_item_customs_duty_service(
         vat_amount=total_vat_egp,
     )
 
-    # Extra Nafeza administrative & non-tax fees (Fee Codes Total minus taxes already in items_taxes_total_egp)
-    nafeza_fee_codes_grand_total = Decimal(str(fee_codes_result["grand_total"]))
-    taxes_in_fee_codes = total_duty_egp + total_vat_egp + total_customs_service_fee_egp + total_schedule_tax_egp
-    extra_nafeza_fees = _round(nafeza_fee_codes_grand_total - taxes_in_fee_codes)
-    if extra_nafeza_fees < Decimal("0.00"):
-        extra_nafeza_fees = Decimal("0.00")
+    # Extra Nafeza administrative & non-tax fees (Flat & Derived Fee Codes, non-tax)
+    extra_nafeza_fees = _round(Decimal(str(fee_codes_result.get("non_tax_total", 0.0))))
 
     additional_fees_total_egp = (
         request.additional_fees_egp

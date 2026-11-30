@@ -15,7 +15,7 @@ import csv
 import io
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
@@ -126,6 +126,43 @@ def get_tariff_by_hs_code_service(
     return tariff
 
 
+RATE_FIELDS = (
+    "customs_duty_rate",
+    "vat_rate",
+    "schedule_tax_rate",
+    "development_fee_rate",
+    "import_fee_rate",
+    "customs_service_fee_rate",
+)
+
+REGULATORY_FIELDS = (
+    "requires_coo",
+    "requires_inspection",
+    "requires_acid",
+    "regulatory_authority",
+    "prior_approval_note",
+)
+
+
+def _has_rate_change(tariff: CustomsTariff, data: dict) -> bool:
+    """Return True when any rate field in ``data`` differs from ``tariff`` (including None -> value)."""
+    for field in RATE_FIELDS:
+        if field in data and data[field] is not None:
+            curr_val = getattr(tariff, field, None)
+            if curr_val is None:
+                return True
+            if Decimal(str(curr_val)) != Decimal(str(data[field])):
+                return True
+    return False
+
+
+def _has_regulatory_change(tariff: CustomsTariff, data: dict) -> bool:
+    for field in REGULATORY_FIELDS:
+        if field in data and getattr(tariff, field) != data[field]:
+            return True
+    return False
+
+
 def update_tariff_service(
     db: Session, tariff_id: int, data: CustomsTariffUpdate
 ) -> CustomsTariff:
@@ -147,33 +184,7 @@ def update_tariff_service(
             exclude_id=tariff_id,
         )
 
-    # Check if rate or regulatory values have changed
-    has_rate_or_req_change = False
-    rate_and_req_fields = [
-        "customs_duty_rate",
-        "vat_rate",
-        "schedule_tax_rate",
-        "development_fee_rate",
-        "import_fee_rate",
-        "customs_service_fee_rate",
-        "requires_coo",
-        "requires_inspection",
-        "requires_acid",
-        "regulatory_authority",
-        "prior_approval_note",
-    ]
-    for field in rate_and_req_fields:
-        if field in update_dict:
-            curr_val = getattr(tariff, field)
-            new_val = update_dict[field]
-            if isinstance(curr_val, Decimal) or isinstance(new_val, Decimal):
-                if Decimal(str(curr_val or 0)) != Decimal(str(new_val or 0)):
-                    has_rate_or_req_change = True
-                    break
-            elif curr_val != new_val:
-                has_rate_or_req_change = True
-                break
-
+    has_rate_or_req_change = _has_rate_change(tariff, update_dict) or _has_regulatory_change(tariff, update_dict)
     eff_date = update_dict.get("effective_from") or date.today()
 
     if has_rate_or_req_change and eff_date > tariff.effective_from:
@@ -230,18 +241,7 @@ def verify_and_update_tariff_service(
     update_data = request.model_dump(exclude_unset=True, exclude_none=True)
     today = date.today()
 
-    # Check if rate values have changed
-    has_rate_change = False
-    rate_fields = ["customs_duty_rate", "vat_rate", "schedule_tax_rate", "development_fee_rate", "import_fee_rate"]
-    for field in rate_fields:
-        if field in update_data:
-            current_val = getattr(tariff, field)
-            new_val = update_data[field]
-            if Decimal(str(current_val)) != Decimal(str(new_val)):
-                has_rate_change = True
-                break
-
-    if has_rate_change:
+    if _has_rate_change(tariff, update_data):
         result = repository.archive_and_create_new_tariff_version(db, tariff, update_data, effective_date=today)
     else:
         update_data["last_verified_date"] = today
@@ -251,15 +251,38 @@ def verify_and_update_tariff_service(
     return result
 
 
+def _parse_strict_decimal(raw: Any) -> Optional[Decimal]:
+    if raw is None:
+        return None
+    val = str(raw).strip()
+    if not val:
+        return None
+    try:
+        return Decimal(val)
+    except Exception:
+        return None
+
+
+def _parse_optional_rate(row: dict, field_map: dict, field: str, row_idx: int, errors: List[str]) -> Optional[Decimal]:
+    raw = row.get(field_map.get(field, ""), "").strip()
+    if not raw:
+        return Decimal("0.00")
+    parsed = _parse_strict_decimal(raw)
+    if parsed is None or parsed < Decimal("0.00"):
+        errors.append(f"Row {row_idx}: missing or invalid {field}")
+        return None
+    return parsed
+
+
 def bulk_import_tariffs_service(db: Session, file_contents: bytes, filename: str) -> dict:
     """
-    Bulk import or update Egyptian Customs Tariffs from CSV/Excel file.
+    Bulk import or update Egyptian Customs Tariffs from CSV file.
     """
     try:
         text_content = file_contents.decode("utf-8-sig")
     except Exception:
         try:
-            text_content = file_contents.decode("latin-1")
+            text_content = file_contents.decode("utf-8")
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Invalid file encoding: {str(e)}")
 
@@ -286,6 +309,8 @@ def bulk_import_tariffs_service(db: Session, file_contents: bytes, filename: str
             field_map["development_fee_rate"] = name
         elif clean in ("import_fee_rate", "import_fee", "رسم الوارد"):
             field_map["import_fee_rate"] = name
+        elif clean in ("customs_service_fee_rate", "service_fee", "service_fee_rate", "customs_service_fee", "رسم الخدمات", "رسوم الخدمات"):
+            field_map["customs_service_fee_rate"] = name
         elif clean in ("regulatory_authority", "authority", "الجهة الرقابية"):
             field_map["regulatory_authority"] = name
         elif clean in ("requires_coo", "coo"):
@@ -305,55 +330,86 @@ def bulk_import_tariffs_service(db: Session, file_contents: bytes, filename: str
 
     imported_count = 0
     updated_count = 0
-    errors = []
+    errors: List[str] = []
 
     for row_idx, row in enumerate(reader, start=2):
-        try:
-            hs_code_val = row.get(field_map["hs_code"], "").strip()
-            if not hs_code_val:
+        hs_code_val = row.get(field_map["hs_code"], "").strip()
+        if not hs_code_val:
+            continue
+
+        desc_val = row.get(field_map["hs_description"], "").strip()
+        if not desc_val:
+            errors.append(f"Row {row_idx}: missing or invalid hs_description")
+            continue
+
+        category_val = normalize_customs_category(row.get(field_map.get("customs_category", ""), "")) or "GENERAL_GOODS"
+
+        duty_val = _parse_strict_decimal(row.get(field_map.get("customs_duty_rate", ""), ""))
+        if duty_val is None or duty_val < Decimal("0.00"):
+            errors.append(f"Row {row_idx}: missing or invalid customs_duty_rate")
+            continue
+
+        vat_val = _parse_strict_decimal(row.get(field_map.get("vat_rate", ""), ""))
+        if vat_val is None or vat_val < Decimal("0.00"):
+            errors.append(f"Row {row_idx}: missing or invalid vat_rate")
+            continue
+
+        if "customs_service_fee_rate" in field_map:
+            svc_fee_val = _parse_strict_decimal(row.get(field_map["customs_service_fee_rate"], ""))
+            if svc_fee_val is None or svc_fee_val < Decimal("0.00"):
+                errors.append(f"Row {row_idx}: missing or invalid customs_service_fee_rate")
                 continue
+        else:
+            svc_fee_val = Decimal("1.00")
 
-            desc_val = row.get(field_map["hs_description"], "").strip() or f"HS Code {hs_code_val}"
-            category_val = normalize_customs_category(row.get(field_map.get("customs_category", ""), "")) or "GENERAL_GOODS"
+        sched_val = _parse_optional_rate(row, field_map, "schedule_tax_rate", row_idx, errors)
+        if sched_val is None:
+            continue
+        dev_val = _parse_optional_rate(row, field_map, "development_fee_rate", row_idx, errors)
+        if dev_val is None:
+            continue
+        imp_fee_val = _parse_optional_rate(row, field_map, "import_fee_rate", row_idx, errors)
+        if imp_fee_val is None:
+            continue
 
-            duty_val = _parse_decimal(row.get(field_map.get("customs_duty_rate", ""), "0"))
-            vat_val = _parse_decimal(row.get(field_map.get("vat_rate", ""), "0"))
-            sched_val = _parse_decimal(row.get(field_map.get("schedule_tax_rate", ""), "0"))
-            dev_val = _parse_decimal(row.get(field_map.get("development_fee_rate", ""), "0"))
-            imp_fee_val = _parse_decimal(row.get(field_map.get("import_fee_rate", ""), "0"))
-            svc_fee_val = _parse_decimal(row.get(field_map.get("customs_service_fee_rate", ""), "1.00"))
+        auth_val = row.get(field_map.get("regulatory_authority", ""), "").strip() or None
+        coo_val = str(row.get(field_map.get("requires_coo", ""), "true")).strip().lower() in ("true", "1", "yes", "نعم")
+        insp_val = str(row.get(field_map.get("requires_inspection", ""), "true")).strip().lower() in ("true", "1", "yes", "نعم")
+        acid_val = str(row.get(field_map.get("requires_acid", ""), "true")).strip().lower() in ("true", "1", "yes", "نعم")
+        notes_val = row.get(field_map.get("notes", ""), "").strip() or None
 
-            auth_val = row.get(field_map.get("regulatory_authority", ""), "").strip() or None
-            coo_val = str(row.get(field_map.get("requires_coo", ""), "true")).strip().lower() in ("true", "1", "yes", "نعم")
-            insp_val = str(row.get(field_map.get("requires_inspection", ""), "true")).strip().lower() in ("true", "1", "yes", "نعم")
-            acid_val = str(row.get(field_map.get("requires_acid", ""), "true")).strip().lower() in ("true", "1", "yes", "نعم")
-            notes_val = row.get(field_map.get("notes", ""), "").strip() or None
+        data_dict = {
+            "hs_code": hs_code_val,
+            "hs_description": desc_val,
+            "customs_category": category_val,
+            "customs_duty_rate": duty_val,
+            "vat_rate": vat_val,
+            "schedule_tax_rate": sched_val,
+            "development_fee_rate": dev_val,
+            "import_fee_rate": imp_fee_val,
+            "customs_service_fee_rate": svc_fee_val,
+            "regulatory_authority": auth_val,
+            "requires_coo": coo_val,
+            "requires_inspection": insp_val,
+            "requires_acid": acid_val,
+            "notes": notes_val,
+            "is_active": True,
+        }
 
-            existing = repository.get_tariff_by_hs_code(db, hs_code_val)
-            data_dict = {
-                "hs_code": hs_code_val,
-                "hs_description": desc_val,
-                "customs_category": category_val,
-                "customs_duty_rate": duty_val,
-                "vat_rate": vat_val,
-                "schedule_tax_rate": sched_val,
-                "development_fee_rate": dev_val,
-                "import_fee_rate": imp_fee_val,
-                "customs_service_fee_rate": svc_fee_val,
-                "regulatory_authority": auth_val,
-                "requires_coo": coo_val,
-                "requires_inspection": insp_val,
-                "requires_acid": acid_val,
-                "notes": notes_val,
-                "is_active": True,
-            }
-
-            if existing:
-                repository.update_tariff(db, existing.tariff_id, data_dict)
-                updated_count += 1
-            else:
-                repository.create_tariff(db, data_dict)
-                imported_count += 1
+        try:
+            with db.begin_nested():
+                existing = repository.get_tariff_by_hs_code(db, hs_code_val)
+                if existing:
+                    if _has_rate_change(existing, data_dict):
+                        repository.archive_and_create_new_tariff_version(
+                            db, existing, data_dict, effective_date=date.today()
+                        )
+                    else:
+                        repository.update_tariff(db, existing.tariff_id, data_dict)
+                    updated_count += 1
+                else:
+                    repository.create_tariff(db, data_dict)
+                    imported_count += 1
         except Exception as e:
             errors.append(f"Row {row_idx}: {str(e)}")
 

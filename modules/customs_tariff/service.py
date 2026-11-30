@@ -60,6 +60,8 @@ from .tariff_calculation_service import (
     simulate_import_file_customs_duty_service,
 )
 from .tariff_search_service import (
+    RATE_FIELDS,
+    _has_rate_change,
     bulk_import_tariffs_service,
     create_fee_code_service,
     create_tariff_service,
@@ -79,6 +81,8 @@ __all__ = [
     # Sub-service modules
     "repository",
     # Search & Tariff Master CRUD
+    "RATE_FIELDS",
+    "_has_rate_change",
     "create_tariff_service",
     "get_all_tariffs_service",
     "customs_category_search_values",
