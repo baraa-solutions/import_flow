@@ -13,6 +13,7 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional, List
+from fastapi import HTTPException, status
 
 from .mock_mode import is_cargox_mock_mode, get_nafeza_webhook_secret
 from .pki_signer import CargoXPKISigner
@@ -182,13 +183,21 @@ class NafezaIntegrationClient:
         }
 
         pki_sig = self.signer.sign_payload(payload)
+        is_mock = (self.mode == "MOCK" or is_cargox_mock_mode())
+        if not is_mock:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Production Nafeza MTS ACID gateway is not connected/configured; "
+                    "local fake ACID generation is refused fail-closed in PRODUCTION mode."
+                ),
+            )
 
-        # Generate realistic 19-digit Egyptian ACID format (or simulated)
+        # Generate realistic 19-digit Egyptian ACID format (simulated only)
         clean_importer = importer_id.replace("-", "").strip()[:9].zfill(9)
         random_acid = f"{clean_importer}{datetime.now().strftime('%m%d')}{uuid.uuid4().hex[:6].upper()}"[:19]
         validity_end = (datetime.now(timezone.utc) + timedelta(days=90)).strftime("%Y-%m-%d")
 
-        is_mock = (self.mode == "MOCK" or is_cargox_mock_mode())
         return {
             "status": "APPROVED",
             "acid_number": random_acid,
@@ -196,10 +205,10 @@ class NafezaIntegrationClient:
             "expiry_date": validity_end,
             "nafeza_reference_id": f"NAF-REQ-{uuid.uuid4().hex[:8].upper()}",
             "pki_signature": pki_sig,
-            "integration_mode": self.mode,
-            "mock": is_mock,
-            "is_simulated": is_mock,
-            "message": "ACID Number successfully issued by Nafeza Customs Authority System." if not is_mock else "ACID Number issued under SIMULATION MODE.",
+            "integration_mode": "MOCK",
+            "mock": True,
+            "is_simulated": True,
+            "message": "ACID Number issued under SIMULATION MODE.",
         }
 
     def verify_webhook_signature(

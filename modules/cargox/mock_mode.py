@@ -57,6 +57,43 @@ def is_mock_mode() -> bool:
 is_cargox_mock_mode = is_mock_mode
 
 
+def is_effective_mock_mode(mode: Optional[str] = None) -> bool:
+    """
+    Returns True if CargoX/Nafeza is operating in mock/simulation mode either via
+    the environment toggle (CARGOX_MOCK_MODE) or an explicit request mode='MOCK'.
+    Environment mock mode is fail-safe and overrides request mode='PRODUCTION'.
+    """
+    if is_cargox_mock_mode():
+        return True
+    if mode is not None and str(mode).strip().upper() == "MOCK":
+        return True
+    return False
+
+
+def is_cargox_live_configured() -> bool:
+    """
+    Checks if live CargoX blockchain gateway credentials & endpoint are configured.
+    Placeholder demo tokens are treated as unconfigured.
+    """
+    url = os.getenv("CARGOX_API_URL", "").strip()
+    token = os.getenv("CARGOX_API_TOKEN", "").strip()
+    if not url or not token or token == "":
+        return False
+    return True
+
+
+def is_nafeza_live_configured() -> bool:
+    """
+    Checks if live Nafeza MTS gateway credentials & endpoint are configured.
+    Placeholder demo keys are treated as unconfigured.
+    """
+    url = os.getenv("NAFEZA_API_URL", "").strip()
+    api_key = os.getenv("NAFEZA_API_KEY", "").strip()
+    if not url or not api_key or api_key == "NAFEZA_DEMO_API_KEY_2026":
+        return False
+    return True
+
+
 def is_pki_signer_configured() -> bool:
     """
     Checks if a real production PKI signer key or hardware token is configured.
