@@ -371,26 +371,128 @@ def test_generate_key_refuses_to_overwrite(tmp_path):
     assert key_out.read_text(encoding="ascii") == "existing"
 
 
+def _get_windows_owner_and_dacl_sids(path: Path):
+    """Read current process user SID and file DACL granted SIDs directly via Win32 advapi32.
+
+    Avoids PowerShell Get-Acl + NTAccount.Translate(), which can throw IdentityNotMappedException
+    on CI runners when an ACE identity cannot be round-tripped through localized account names.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    kernel32.GetCurrentProcess.argtypes = []
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)
+    ]
+    advapi32.GetTokenInformation.restype = wintypes.BOOL
+    advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+    advapi32.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi32.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD]
+    advapi32.GetAclInformation.restype = wintypes.BOOL
+    advapi32.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.GetAce.restype = wintypes.BOOL
+
+    class _SID_AND_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [("Sid", ctypes.c_void_p), ("Attributes", wintypes.DWORD)]
+
+    class _TOKEN_USER(ctypes.Structure):
+        _fields_ = [("User", _SID_AND_ATTRIBUTES)]
+
+    class _ACL_SIZE_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("AceCount", wintypes.DWORD),
+            ("AclBytesInUse", wintypes.DWORD),
+            ("AclBytesFree", wintypes.DWORD),
+        ]
+
+    class _ACE_HEADER(ctypes.Structure):
+        _fields_ = [
+            ("AceType", wintypes.BYTE),
+            ("AceFlags", wintypes.BYTE),
+            ("AceSize", wintypes.WORD),
+        ]
+
+    class _ACCESS_ALLOWED_ACE(ctypes.Structure):
+        _fields_ = [
+            ("Header", _ACE_HEADER),
+            ("Mask", wintypes.DWORD),
+            ("SidStart", wintypes.DWORD),
+        ]
+
+    def sid_to_str(psid: int) -> str:
+        str_ptr = ctypes.c_void_p()
+        if not advapi32.ConvertSidToStringSidW(psid, ctypes.byref(str_ptr)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            return ctypes.wstring_at(str_ptr.value)
+        finally:
+            kernel32.LocalFree(str_ptr)
+
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        needed = wintypes.DWORD(0)
+        advapi32.GetTokenInformation(token, 1, None, 0, ctypes.byref(needed))
+        buf = ctypes.create_string_buffer(needed.value)
+        if not advapi32.GetTokenInformation(token, 1, buf, needed, ctypes.byref(needed)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        owner_sid = sid_to_str(_TOKEN_USER.from_buffer(buf).User.Sid)
+    finally:
+        kernel32.CloseHandle(token)
+
+    dacl = ctypes.c_void_p()
+    sd = ctypes.c_void_p()
+    # SE_FILE_OBJECT = 1, DACL_SECURITY_INFORMATION = 0x4
+    rc = advapi32.GetNamedSecurityInfoW(str(path), 1, 0x4, None, None, ctypes.byref(dacl), None, ctypes.byref(sd))
+    if rc != 0:
+        raise ctypes.WinError(rc)
+    try:
+        assert dacl.value, f"Security violation: key file {path} has a NULL DACL (unrestricted access)"
+        acl_info = _ACL_SIZE_INFORMATION()
+        # AclSizeInformation = 2
+        if not advapi32.GetAclInformation(dacl, ctypes.byref(acl_info), ctypes.sizeof(acl_info), 2):
+            raise ctypes.WinError(ctypes.get_last_error())
+        file_sids = []
+        for idx in range(acl_info.AceCount):
+            ace_ptr = ctypes.c_void_p()
+            if not advapi32.GetAce(dacl, idx, ctypes.byref(ace_ptr)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            hdr = _ACE_HEADER.from_address(ace_ptr.value)
+            if hdr.AceType in (0, 9):  # ACCESS_ALLOWED_ACE_TYPE / ACCESS_ALLOWED_CALLBACK_ACE_TYPE
+                file_sids.append(sid_to_str(ace_ptr.value + _ACCESS_ALLOWED_ACE.SidStart.offset))
+            elif hdr.AceType in (1, 10):  # ACCESS_DENIED_ACE_TYPE / ACCESS_DENIED_CALLBACK_ACE_TYPE
+                continue
+            else:
+                raise AssertionError(f"Security violation: unexpected ACE type {hdr.AceType} in DACL")
+    finally:
+        if sd.value:
+            kernel32.LocalFree(sd)
+
+    return owner_sid, file_sids
+
+
 def assert_key_file_is_owner_only(path: Path):
     if os.name == "nt":
-        # Extract ACE SIDs using PowerShell to avoid language-dependent account names (e.g. Arabic Windows)
-        cmd = [
-            "powershell", "-NoProfile", "-Command",
-            f"$owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
-            f"Write-Output \"OWNER_SID:$owner\"; "
-            f"(Get-Acl -LiteralPath '{path}').Access | ForEach-Object {{ "
-            f"  Write-Output $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value "
-            f"}}"
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, check=True)
-        lines = [line.strip() for line in res.stdout.splitlines() if line.strip()]
-        owner_sid = ""
-        file_sids = []
-        for line in lines:
-            if line.startswith("OWNER_SID:"):
-                owner_sid = line.split(":", 1)[1]
-            else:
-                file_sids.append(line)
+        owner_sid, file_sids = _get_windows_owner_and_dacl_sids(path)
 
         # SID Allowlist: Only current owner, SYSTEM (S-1-5-18), Administrators (S-1-5-32-544), Owner Rights (S-1-3-4)
         allowed_sids = {owner_sid, "S-1-5-18", "S-1-5-32-544", "S-1-3-4"}
