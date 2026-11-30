@@ -851,11 +851,16 @@ def create_rectification_ticket_service(
 
 
 def update_rectification_ticket_service(
-    db: Session, ticket_id: int, payload: DiscrepancyTicketUpdate
+    db: Session,
+    ticket_id: int,
+    payload: DiscrepancyTicketUpdate,
+    current_user_name: Optional[str] = None,
 ) -> Optional[DiscrepancyRectificationTicket]:
     ticket = repo.get_ticket_by_id(db, ticket_id)
     if not ticket:
         return None
+
+    validators.validate_ticket_open(ticket)
 
     if payload.issue_category is not None:
         ticket.issue_category = payload.issue_category
@@ -872,7 +877,7 @@ def update_rectification_ticket_service(
     if payload.supplier_response is not None:
         ticket.supplier_response = payload.supplier_response
     if payload.status is not None:
-        ticket.status = validators.normalize_ticket_status(payload.status)
+        ticket.status = validators.normalize_open_ticket_status(payload.status)
 
     repo.update_ticket(db, ticket)
     db.commit()
@@ -1045,9 +1050,29 @@ def create_customs_approval_session_service(
     data["open_tickets_count"] = open_tickets
 
     today = cairo_today()
-    if "commercial_signoff_date" in payload.model_fields_set or "commercial_signoff_by" in payload.model_fields_set:
-        data["commercial_signoff_by"] = actor
-        data["commercial_signoff_date"] = payload.commercial_signoff_date or today
+    if not final:
+        # Draft save: record the commercial reviewer (logged-in user when present, or explicit payload for legacy callers)
+        if current_user is not None:
+            data["commercial_signoff_by"] = actor
+            data["commercial_signoff_date"] = payload.commercial_signoff_date or today
+        elif "commercial_signoff_date" in payload.model_fields_set or "commercial_signoff_by" in payload.model_fields_set:
+            data["commercial_signoff_by"] = payload.commercial_signoff_by or actor
+            data["commercial_signoff_date"] = payload.commercial_signoff_date or today
+    else:
+        # Final save: Four-eyes principle (BE03-T10)
+        # Preserve existing commercial sign-off and reject same user certifying customs sign-off
+        existing_comm_by = existing.commercial_signoff_by if existing else None
+        payload_comm_by = payload.commercial_signoff_by if "commercial_signoff_by" in payload.model_fields_set else None
+        comm_reviewer = existing_comm_by or payload_comm_by
+        if comm_reviewer:
+            validators.validate_distinct_reviewers(existing or payload, actor, comm_reviewer)
+        if existing_comm_by:
+            data.pop("commercial_signoff_by", None)
+            data.pop("commercial_signoff_date", None)
+        elif comm_reviewer and current_user is None:
+            data["commercial_signoff_by"] = comm_reviewer
+            if payload.commercial_signoff_date:
+                data["commercial_signoff_date"] = payload.commercial_signoff_date
     data.pop("customs_signoff_date", None)
     if final:
         # The customs sign-off is stamped only on a certified save (customs_clearance.update checked above).

@@ -155,10 +155,16 @@ def create_ticket(payload: DiscrepancyTicketCreate, db: Session = Depends(get_db
     "/tickets/{ticket_id}",
     response_model=DiscrepancyTicketResponse,
     summary="Update discrepancy ticket",
-    dependencies=[Depends(require_permission(UPLOAD))],
 )
-def update_ticket(ticket_id: int, payload: DiscrepancyTicketUpdate, db: Session = Depends(get_db)):
-    ticket = service.update_rectification_ticket_service(db, ticket_id, payload)
+def update_ticket(
+    ticket_id: int,
+    payload: DiscrepancyTicketUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(UPLOAD)),
+):
+    ticket = service.update_rectification_ticket_service(
+        db, ticket_id, payload, current_user_name=current_user.username
+    )
     if not ticket:
         raise not_found(TICKET_LABEL_AR, ticket_id)
     return ticket

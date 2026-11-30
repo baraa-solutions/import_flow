@@ -127,6 +127,10 @@ def normalize_ticket_status(value: Any) -> str:
     return normalize_label(value, TICKET_STATUS, list(TICKET_STATUS), "حالة تذكرة الاستدراك")
 
 
+def normalize_open_ticket_status(value: Any) -> str:
+    return normalize_label(value, TICKET_STATUS, OPEN_TICKET_STATUSES, "حالة تذكرة الاستدراك المفتوحة")
+
+
 def normalize_resolution_status(value: Any) -> str:
     return normalize_label(value, TICKET_STATUS, RESOLUTION_STATUSES, "حالة إغلاق تذكرة الاستدراك")
 
@@ -180,11 +184,12 @@ def validate_distinct_reviewers(approval, actor: Optional[str], other_reviewer: 
     if not actor or not other_reviewer:
         return
     if actor.strip().lower() == other_reviewer.strip().lower():
+        code = getattr(approval, "approval_code", getattr(approval, "session_code", "DCA"))
         raise CodedHTTPException(
             status.HTTP_409_CONFLICT,
             "DCA_SAME_REVIEWER",
-            f"لا يمكن لنفس المستخدم ({actor}) اعتماد المراجعتين التجارية والجمركية لنفس المستند ({approval.approval_code}).",
-            approval_code=approval.approval_code,
+            f"لا يمكن لنفس المستخدم ({actor}) اعتماد المراجعتين التجارية والجمركية لنفس المستند ({code}).",
+            approval_code=code,
             reviewer=actor,
         )
 

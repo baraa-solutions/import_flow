@@ -25,9 +25,14 @@ from modules.docs_customs_approval.schemas import (
     CommercialReviewPayload,
     CustomsBrokerReviewPayload,
     DiscrepancyTicketCreate,
+    DiscrepancyTicketUpdate,
     DiscrepancyTicketResolve,
     DocsCustomsApprovalSessionCreate,
 )
+from modules.users.model import User, Role
+from modules.auth.seed_rbac import seed_rbac
+from modules.auth.security import create_access_token, hash_password
+from modules.auth.permissions import invalidate_permission_cache
 
 import modules.docs_customs_approval.service as service
 
@@ -424,4 +429,333 @@ def test_be03_t08_body_overall_status_ignored_draft_is_draft_final_is_approved(d
     draft_res = service.create_customs_approval_session_service(db_session, draft_payload)
     assert draft_res.is_draft is True
     assert draft_res.overall_status == "DRAFT"
+
+
+# ── BE03-T10 Ticket Open Guards & Session Four-Eyes Workflow ────────────────
+
+def _make_dca_user(db, username: str, role_code: str = "ADMIN") -> User:
+    role = db.query(Role).filter(Role.role_code == role_code).one()
+    user = User(
+        username=username,
+        email=f"{username}@test.com",
+        full_name=username,
+        hashed_password=hash_password("Password123"),
+        role=role.role_code,
+        role_id=role.role_id,
+        is_active=True,
+        token_version=0,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _make_dca_api_client():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.pool import StaticPool
+    from database.database import get_db
+    import modules.docs_customs_approval.router as dca_router
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    db = SessionLocal()
+    seed_rbac(db)
+    invalidate_permission_cache()
+
+    file = ImportFile(
+        import_file_code="IMP-2026-T10",
+        custom_file_number="FILE-T10",
+        company_name="Al-Ahram Trading",
+        supplier_name="Shanghai Machinery Corp",
+        po_number="PO-2026-T10",
+        acid_number="1234567890123456789",
+        status="In Progress",
+        current_stage="STAGE_05_DRAFT_DOCS",
+        is_active=True,
+    )
+    db.add(file)
+    db.commit()
+    db.refresh(file)
+
+    app = FastAPI()
+    app.include_router(dca_router.router)
+
+    def _override_get_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = _override_get_db
+    client = TestClient(app)
+    return client, db, file, engine
+
+
+def _auth_header(user: User) -> dict:
+    token = create_access_token({"sub": str(user.user_id), "role": user.role, "tv": user.token_version or 0})
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_be03_t10_put_ticket_status_closed_raises_422(db_session, setup_import_data):
+    file = setup_import_data
+    ticket = service.create_rectification_ticket_service(
+        db_session,
+        DiscrepancyTicketCreate(
+            import_file_id=file.import_file_id,
+            issue_category="HS Code Mismatch",
+            severity="Major",
+            description="HS Code discrepancy line 1",
+        ),
+    )
+    assert ticket.status == "Open"
+
+    for disallowed in ("Closed", "Resolved", "Waived"):
+        with pytest.raises(HTTPException) as exc_info:
+            service.update_rectification_ticket_service(
+                db_session,
+                ticket.ticket_id,
+                DiscrepancyTicketUpdate(status=disallowed),
+            )
+        assert exc_info.value.status_code == 422
+        db_session.refresh(ticket)
+        assert ticket.status == "Open"
+
+    updated = service.update_rectification_ticket_service(
+        db_session,
+        ticket.ticket_id,
+        DiscrepancyTicketUpdate(status="Sent to Supplier"),
+    )
+    assert updated.status == "Sent to Supplier"
+
+
+def test_be03_t10_put_ticket_endpoint_restricts_status_to_open_or_sent_to_supplier():
+    client, db, file, engine = _make_dca_api_client()
+    try:
+        user = _make_dca_user(db, "ticket_editor")
+        ticket = service.create_rectification_ticket_service(
+            db,
+            DiscrepancyTicketCreate(
+                import_file_id=file.import_file_id,
+                issue_category="HS Code Mismatch",
+                severity="Major",
+                description="HS Code discrepancy line 1",
+            ),
+        )
+
+        bad_resp = client.put(
+            f"/api/v1/docs-customs-approval/tickets/{ticket.ticket_id}",
+            headers=_auth_header(user),
+            json={"status": "Closed"},
+        )
+        assert bad_resp.status_code == 422
+
+        ok_resp = client.put(
+            f"/api/v1/docs-customs-approval/tickets/{ticket.ticket_id}",
+            headers=_auth_header(user),
+            json={"status": "Sent to Supplier"},
+        )
+        assert ok_resp.status_code == 200
+        assert ok_resp.json()["status"] == "Sent to Supplier"
+    finally:
+        invalidate_permission_cache()
+        db.close()
+        engine.dispose()
+
+
+def test_be03_t10_resolve_then_put_raises_409_dca_ticket_closed(db_session, setup_import_data):
+    file = setup_import_data
+    ticket = service.create_rectification_ticket_service(
+        db_session,
+        DiscrepancyTicketCreate(
+            import_file_id=file.import_file_id,
+            issue_category="HS Code Mismatch",
+            severity="Major",
+            description="HS Code discrepancy line 1",
+        ),
+    )
+    service.resolve_rectification_ticket_service(
+        db_session,
+        ticket.ticket_id,
+        DiscrepancyTicketResolve(supplier_response="Fixed by supplier", new_status="Resolved"),
+        current_user_name="admin",
+    )
+    db_session.refresh(ticket)
+    assert ticket.status == "Resolved"
+
+    with pytest.raises(HTTPException) as exc_info:
+        service.update_rectification_ticket_service(
+            db_session,
+            ticket.ticket_id,
+            DiscrepancyTicketUpdate(description="Attempted update after resolved"),
+        )
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "DCA_TICKET_CLOSED"
+
+
+def test_be03_t10_put_closed_ticket_endpoint_returns_409_dca_ticket_closed():
+    client, db, file, engine = _make_dca_api_client()
+    try:
+        user = _make_dca_user(db, "ticket_locker")
+        ticket = service.create_rectification_ticket_service(
+            db,
+            DiscrepancyTicketCreate(
+                import_file_id=file.import_file_id,
+                issue_category="Value Mismatch",
+                severity="Critical",
+                description="Invoice value mismatch",
+            ),
+        )
+        service.resolve_rectification_ticket_service(
+            db,
+            ticket.ticket_id,
+            DiscrepancyTicketResolve(supplier_response="Closed out", new_status="Closed"),
+            current_user_name=user.username,
+        )
+
+        resp = client.put(
+            f"/api/v1/docs-customs-approval/tickets/{ticket.ticket_id}",
+            headers=_auth_header(user),
+            json={"description": "Should be rejected"},
+        )
+        assert resp.status_code == 409
+        assert resp.json()["detail"]["code"] == "DCA_TICKET_CLOSED"
+    finally:
+        invalidate_permission_cache()
+        db.close()
+        engine.dispose()
+
+
+def test_be03_t10_session_four_eyes_commercial_and_customs_distinct_reviewers(db_session, setup_import_data):
+    file = setup_import_data
+    seed_rbac(db_session)
+
+    user_a = _make_dca_user(db_session, "dca_reviewer_a", "ADMIN")
+    user_a_case = _make_dca_user(db_session, "DCA_Reviewer_A", "ADMIN")
+    user_b = _make_dca_user(db_session, "dca_reviewer_b", "ADMIN")
+
+    doc_types = ["Commercial Invoice", "Packing List", "Bill of Lading", "Certificate of Origin"]
+    for i, dt in enumerate(doc_types, start=1):
+        db_session.add(CustomsDocumentApproval(
+            approval_code=f"CDA-T10-{i}",
+            import_file_id=file.import_file_id,
+            document_type=dt,
+            overall_status="Approved for Clearance",
+            is_active=True,
+        ))
+    db_session.commit()
+
+    draft_payload = DocsCustomsApprovalSessionCreate(
+        import_file_id=file.import_file_id,
+        is_draft=True,
+        final_invoice_status="Approved",
+        final_pl_status="Approved",
+        draft_bl_status="Approved",
+        coo_status="Approved",
+        coc_status="Waived / Not Required",
+    )
+    draft_res = service.create_customs_approval_session_service(db_session, draft_payload, current_user=user_a)
+    assert draft_res.is_draft is True
+    assert draft_res.commercial_signoff_by == "dca_reviewer_a"
+
+    final_payload = DocsCustomsApprovalSessionCreate(
+        import_file_id=file.import_file_id,
+        is_draft=False,
+        final_invoice_status="Approved",
+        final_pl_status="Approved",
+        draft_bl_status="Approved",
+        coo_status="Approved",
+        coc_status="Waived / Not Required",
+    )
+    for same_user in (user_a, user_a_case):
+        with pytest.raises(HTTPException) as exc_info:
+            service.create_customs_approval_session_service(db_session, final_payload, current_user=same_user)
+        assert exc_info.value.status_code == 409
+        assert exc_info.value.detail["code"] == "DCA_SAME_REVIEWER"
+
+    final_res = service.create_customs_approval_session_service(db_session, final_payload, current_user=user_b)
+    assert final_res.is_draft is False
+    assert final_res.overall_status == "APPROVED"
+    assert final_res.commercial_signoff_by == "dca_reviewer_a"
+    assert final_res.customs_signoff_by == "dca_reviewer_b"
+
+
+def test_be03_t10_session_four_eyes_api_endpoint_rejects_same_reviewer():
+    client, db, file, engine = _make_dca_api_client()
+    try:
+        user_a = _make_dca_user(db, "api_reviewer_a", "ADMIN")
+        user_b = _make_dca_user(db, "api_reviewer_b", "ADMIN")
+        doc_types = ["Commercial Invoice", "Packing List", "Bill of Lading", "Certificate of Origin"]
+        for i, dt in enumerate(doc_types, start=1):
+            db.add(CustomsDocumentApproval(
+                approval_code=f"CDA-T10-API-{i}",
+                import_file_id=file.import_file_id,
+                document_type=dt,
+                overall_status="Approved for Clearance",
+                is_active=True,
+            ))
+        db.commit()
+
+        draft_resp = client.post(
+            "/api/v1/docs-customs-approval/sessions",
+            headers=_auth_header(user_a),
+            json={
+                "import_file_id": file.import_file_id,
+                "is_draft": True,
+                "final_invoice_status": "Approved",
+                "final_pl_status": "Approved",
+                "draft_bl_status": "Approved",
+                "coo_status": "Approved",
+                "coc_status": "Waived / Not Required",
+            },
+        )
+        assert draft_resp.status_code == 201
+        assert draft_resp.json()["commercial_signoff_by"] == "api_reviewer_a"
+
+        same_resp = client.post(
+            "/api/v1/docs-customs-approval/sessions",
+            headers=_auth_header(user_a),
+            json={
+                "import_file_id": file.import_file_id,
+                "is_draft": False,
+                "final_invoice_status": "Approved",
+                "final_pl_status": "Approved",
+                "draft_bl_status": "Approved",
+                "coo_status": "Approved",
+                "coc_status": "Waived / Not Required",
+            },
+        )
+        assert same_resp.status_code == 409
+        assert same_resp.json()["detail"]["code"] == "DCA_SAME_REVIEWER"
+
+        ok_resp = client.post(
+            "/api/v1/docs-customs-approval/sessions",
+            headers=_auth_header(user_b),
+            json={
+                "import_file_id": file.import_file_id,
+                "is_draft": False,
+                "final_invoice_status": "Approved",
+                "final_pl_status": "Approved",
+                "draft_bl_status": "Approved",
+                "coo_status": "Approved",
+                "coc_status": "Waived / Not Required",
+            },
+        )
+        assert ok_resp.status_code == 201
+        body = ok_resp.json()
+        assert body["is_draft"] is False
+        assert body["overall_status"] == "APPROVED"
+        assert body["commercial_signoff_by"] == "api_reviewer_a"
+        assert body["customs_signoff_by"] == "api_reviewer_b"
+    finally:
+        invalidate_permission_cache()
+        db.close()
+        engine.dispose()
+
 
