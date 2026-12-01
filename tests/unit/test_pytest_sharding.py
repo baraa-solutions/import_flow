@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.conftest import pytest_collection_modifyitems, select_shard_items
+from tests.sharding import apply_shard_filter, select_shard_items
 
 
 def _fake_item(nodeid: str):
@@ -67,7 +67,7 @@ def test_collection_modifyitems_noop_when_env_unset(monkeypatch):
     items = [_fake_item("tests/unit/a.py::test_1"), _fake_item("tests/unit/b.py::test_1")]
     deselected_calls = []
     config = SimpleNamespace(hook=SimpleNamespace(pytest_deselected=lambda items: deselected_calls.append(items)))
-    pytest_collection_modifyitems(config, items)
+    apply_shard_filter(config, items)
     assert len(items) == 2
     assert deselected_calls == []
 
@@ -77,4 +77,4 @@ def test_collection_modifyitems_requires_both_env_vars(monkeypatch):
     monkeypatch.delenv("IMPORTFLOW_PYTEST_SHARD_TOTAL", raising=False)
     config = SimpleNamespace(hook=SimpleNamespace(pytest_deselected=lambda items: None))
     with pytest.raises(pytest.UsageError):
-        pytest_collection_modifyitems(config, [_fake_item("tests/unit/a.py::test_1")])
+        apply_shard_filter(config, [_fake_item("tests/unit/a.py::test_1")])
