@@ -79,6 +79,9 @@ GUARD_TESTS = (
     "tests/unit/test_check_schema_drift.py",
     "tests/unit/test_guardrails.py",
     "tests/unit/test_pre_deploy_gate.py",
+    "tests/unit/test_async_route_unblocking.py",
+    "tests/unit/test_async_unblocking.py",
+    "tests/unit/test_review_wave_codes.py",
 )
 
 SECRET_PATTERNS = (
