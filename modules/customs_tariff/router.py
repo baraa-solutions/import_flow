@@ -408,7 +408,7 @@ def create_preferential_agreement(
 
 
 @customs_tariff_router.post("/upload-excel", dependencies=[can_edit])
-async def upload_customs_tariffs(file: UploadFile = File(...), db: Session = Depends(get_db)):
+def upload_customs_tariffs(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """
     Upload CSV file containing Nafeza/Egyptian Customs Tariffs (HS Codes) for bulk creation or update.
     """
@@ -419,7 +419,7 @@ async def upload_customs_tariffs(file: UploadFile = File(...), db: Session = Dep
             detail="صيغة الملف غير مدعومة، يرجى رفع ملف CSV.",
         )
     max_size = 5 * 1024 * 1024
-    contents = await file.read(max_size + 1)
+    contents = file.file.read(max_size + 1)
     if len(contents) > max_size:
         raise HTTPException(
             status_code=413,

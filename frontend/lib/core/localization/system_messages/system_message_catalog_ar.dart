@@ -2091,4 +2091,7 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'REGISTRATION_SOURCE_CONFLICT': {
     'note': 'تم رصد تعارض بين بيانات التسجيل في بطاقة الشركة وسجل الهيئة العامة للرقابة على الصادرات والواردات (GOEIC).',
   },
+  'COO_CERTIFICATE_NUMBER_ALREADY_USED': {
+    'note': "رقم الشهادة '{certificate_number}' معتمد بالفعل في ملف الاستيراد رقم {existing_import_file_id}.",
+  },
 };
