@@ -642,6 +642,15 @@
       "note"
     ]
   },
+  "COO_CERTIFICATE_NUMBER_ALREADY_USED": {
+    "params": [
+      "certificate_number",
+      "existing_import_file_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "COO_CERTIFICATION_BEFORE_DECLARATION": {
     "params": [
       "cert_date",

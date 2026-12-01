@@ -1831,6 +1831,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "COO_REQUEST_AUTO_CLOSED": {
         "note": "Certificate of origin follow-up task was auto-closed upon recording certificate number {cert_no}.",
     },
+    "COO_CERTIFICATE_NUMBER_ALREADY_USED": {
+        "note": "Certificate number '{certificate_number}' is already certified on import file {existing_import_file_id}.",
+    },
     "FORM4_BEFORE_FINAL_DOCS": {
         "note": "Form 4 issue date ({form4_issue_date}) is earlier than final documents approval date ({docs_approval_date}). In standard import sequence, bank issues Form 4 only after receiving approved shipping documents.",
     },
