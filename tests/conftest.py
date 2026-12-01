@@ -258,3 +258,10 @@ def db_session():
     finally:
         session.rollback()
         session.close()
+
+
+def pytest_collection_modifyitems(config, items):
+    """Filter tests to a single shard when IMPORTFLOW_PYTEST_SHARD_* env vars are set."""
+    from tests.sharding import apply_shard_filter
+
+    apply_shard_filter(config, items)
