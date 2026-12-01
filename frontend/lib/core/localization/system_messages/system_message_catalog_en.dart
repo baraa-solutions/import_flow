@@ -2091,4 +2091,7 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'REGISTRATION_SOURCE_CONFLICT': {
     'note': 'Conflict detected between company registration columns and GOEIC registration table records.',
   },
+  'COO_CERTIFICATE_NUMBER_ALREADY_USED': {
+    'note': "Certificate number '{certificate_number}' is already certified on import file {existing_import_file_id}.",
+  },
 };
