@@ -76,6 +76,9 @@ class CargoXEnvelopeService:
                 import_file_code = import_file.import_file_code
 
         pki_sig_str = normalize_pki_signature(cx_res.get("pki_signature"))
+        is_mock = is_effective_mock_mode(getattr(payload, "mode", None))
+        if isinstance(cx_res, dict) and (cx_res.get("mock") is True or cx_res.get("is_simulated") is True):
+            is_mock = True
         is_draft_mode = getattr(payload, "is_draft", False)
         if is_draft_mode:
             envelope_status = "DRAFT"
@@ -104,6 +107,8 @@ class CargoXEnvelopeService:
             pki_signature=pki_sig_str,
             is_acid_verified=is_verified,
             all_documents_sealed=False,
+            is_mock=is_mock,
+            is_simulated=is_mock,
             notes=payload.notes,
             created_by=created_by,
             updated_by=created_by,
@@ -192,6 +197,8 @@ class CargoXEnvelopeService:
         """Return True if runtime mode or persisted envelope metadata indicates simulation."""
         if is_effective_mock_mode(mode):
             return True
+        if getattr(envelope, "is_mock", None) is True or getattr(envelope, "is_simulated", None) is True:
+            return True
         manifest = getattr(envelope, "manifest_payload", None)
         if isinstance(manifest, dict):
             if manifest.get("mock") is True or manifest.get("is_simulated") is True:
@@ -259,6 +266,8 @@ class CargoXEnvelopeService:
         envelope.transferred_to_customs_at = datetime.now(timezone.utc)
         envelope.customs_confirmation_receipt = transfer_res.get("confirmation_receipt", f"MTS-REC-{uuid.uuid4().hex[:8].upper()}")
         envelope.pki_signature = normalize_pki_signature(pki_sig)
+        envelope.is_mock = is_mock
+        envelope.is_simulated = is_mock
         envelope.updated_by = updated_by
 
         # Build Manifest Snapshot with explicit simulation marker

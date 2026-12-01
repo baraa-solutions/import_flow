@@ -4,7 +4,7 @@ CargoX & ACI Dispatch Hub SQLAlchemy Models (BP-024 / CGX-001)
 
 from datetime import datetime, timezone
 from typing import List, Optional
-from sqlalchemy import String, Float, Integer, DateTime, ForeignKey, Boolean, Text, JSON
+from sqlalchemy import String, Float, Integer, DateTime, ForeignKey, Boolean, Text, JSON, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -66,6 +66,8 @@ class CargoXEnvelope(Base):
     manifest_payload: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
+    is_mock: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"), nullable=False)
+    is_simulated: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False

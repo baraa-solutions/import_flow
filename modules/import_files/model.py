@@ -164,6 +164,8 @@ class ImportFile(Base):
     cargox_envelope_code = Column(String(100), nullable=True, index=True)
     cargox_envelope_status = Column(String(50), nullable=True)
     cargox_transferred_at = Column(DateTime, nullable=True)
+    is_mock = Column(Boolean, default=False, server_default=text("0"), nullable=False)
+    is_simulated = Column(Boolean, default=False, server_default=text("0"), nullable=False)
     original_documents_status = Column(String(50), nullable=True) # FULLY_RECEIVED, PARTIALLY_RECEIVED, IN_TRANSIT, FULLY_VERIFIED
     original_documents_received_at = Column(DateTime, nullable=True)
     original_documents_courier_no = Column(String(100), nullable=True)
