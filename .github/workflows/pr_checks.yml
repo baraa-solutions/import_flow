@@ -76,7 +76,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -121,18 +125,34 @@ jobs:
 
       # Pre-Deploy Verification Gate (Backend Track - R-04, R-05, R-06 Zero-Tolerance)
       - name: Pre-Deploy Verification Gate (Backend Track)
-        run: python scripts/ci/pre_deploy_gate.py --target backend --json dist/gate-backend-pr.json
+        env:
+          IMPORTFLOW_PYTEST_SHARD_INDEX: ${{ matrix.shard }}
+          IMPORTFLOW_PYTEST_SHARD_TOTAL: 3
+        run: python scripts/ci/pre_deploy_gate.py --target backend --json dist/gate-backend-pr-shard-${{ matrix.shard }}.json
+
+      # Summarize exact test counts executed by this shard
+      - name: Print Shard Gate Summary
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $report = "dist/gate-backend-pr-shard-${{ matrix.shard }}.json"
+          if (Test-Path $report) {
+            Get-Content $report -Raw
+          } else {
+            Write-Host "Gate report not found at $report"
+          }
 
       # Upload gate verification report
       - name: Upload Gate Verification Report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pre-deploy-gate-backend-pr
-          path: dist/gate-backend-pr.json
+          name: pre-deploy-gate-backend-pr-shard-${{ matrix.shard }}
+          path: dist/gate-backend-pr-shard-${{ matrix.shard }}.json
 
       # Boot check, single Alembic head, append-only history, guard tests + tests of the touched modules.
       - name: Guardrails PR gate
+        if: ${{ !cancelled() }}
         run: python scripts/ci/guardrails.py pr-gate --base origin/${{ github.base_ref || 'main' }}
 
   flutter-analyze:
