@@ -46,7 +46,8 @@ class ConnectionManager:
     def __init__(self):
         self.active_connections: List[WebSocket] = []
         self._connections: Dict[WebSocket, SocketConnection] = {}
-        self._user_disconnect_generations: Dict[int, int] = {}
+        self._disconnect_epoch: int = 0
+        self._user_last_disconnect_epoch: Dict[int, int] = {}
         self._lock = threading.RLock()
 
     async def accept(self, websocket: WebSocket) -> None:
@@ -94,17 +95,20 @@ class ConnectionManager:
                 if conn.user_id == user_id
             ]
 
-    def get_user_disconnect_generation(self, user_id: Optional[int]) -> int:
-        if user_id is None:
-            return 0
+    def capture_disconnect_epoch(self) -> int:
         with self._lock:
-            return self._user_disconnect_generations.get(user_id, 0)
+            return self._disconnect_epoch
+
+    def was_user_disconnected_since(self, user_id: Optional[int], epoch: int) -> bool:
+        if user_id is None:
+            return False
+        with self._lock:
+            return self._user_last_disconnect_epoch.get(user_id, 0) > epoch
 
     def _pop_user_connections(self, user_id: int) -> List[SocketConnection]:
         with self._lock:
-            self._user_disconnect_generations[user_id] = (
-                self._user_disconnect_generations.get(user_id, 0) + 1
-            )
+            self._disconnect_epoch += 1
+            self._user_last_disconnect_epoch[user_id] = self._disconnect_epoch
             targets = [
                 meta for meta in self._connections.values() if meta.user_id == user_id
             ]

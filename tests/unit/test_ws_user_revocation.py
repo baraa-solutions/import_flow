@@ -579,4 +579,40 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
         _assert_closed_with_1008(ws3, expected_active_count=before, timeout_seconds=1.0)
     assert websocket_manager.get_user_connections(user_perm.user_id) == []
 
+    # Sub-case 4: Permission-only revocation racing right as authenticate_ws_token returns (before auth_ok)
+    monkeypatch.setattr(websocket_manager, "register", orig_register)
+    AuthService(ws_db).update_user_permissions(
+        user_perm.user_id,
+        UserPermissionsUpdatePayload(
+            role_id=role_op.role_id,
+            permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+        ),
+        actor=admin,
+    )
+    orig_ws_auth = notifications_router.authenticate_ws_token
+    auth_race_state = {"fired": False}
+
+    def racing_ws_auth(token):
+        resolved = orig_ws_auth(token)
+        if resolved is not None and resolved.user_id == user_perm.user_id and not auth_race_state["fired"]:
+            auth_race_state["fired"] = True
+            session = auth_permissions.SessionLocal()
+            try:
+                db_admin = session.get(User, admin.user_id)
+                AuthService(session).update_user_permissions(
+                    user_perm.user_id,
+                    UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[]),
+                    actor=db_admin,
+                )
+            finally:
+                session.close()
+        return resolved
+
+    monkeypatch.setattr(notifications_router, "authenticate_ws_token", racing_ws_auth)
+    with client.websocket_connect(WS_PATH) as ws4:
+        ws4.send_text(json.dumps({"type": "auth", "token": _token_for(user_perm)}))
+        assert ws4.receive_json() == {"event": "auth_ok"}
+        _assert_closed_with_1008(ws4, expected_active_count=before, timeout_seconds=1.0)
+    assert websocket_manager.get_user_connections(user_perm.user_id) == []
+
 
