@@ -274,7 +274,7 @@ class AuthService:
         self.db.refresh(user)
         if role_changed or password_changed:
             refresh_grace_cache.invalidate_user(user.user_id)
-        if password_changed:
+        if role_changed or password_changed:
             websocket_manager.disconnect_user_sockets(user.user_id)
 
 
@@ -946,10 +946,12 @@ class AuthService:
                 removed_pids.append(pid)
                 self.db.delete(up)
 
+        if role_changed:
+            self.revoke_refresh_family(user_id=user.user_id)
+
         self.db.commit()
         self.db.refresh(user)
         if role_changed:
-            self.revoke_refresh_family(user_id=user.user_id)
             refresh_grace_cache.invalidate_user(user.user_id)
             websocket_manager.disconnect_user_sockets(user.user_id)
 

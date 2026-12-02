@@ -225,8 +225,24 @@ ENABLE_STARTUP_DRIFT_CHECK: bool = os.getenv(
 
 ADMIN_INITIAL_PASSWORD = resolve_admin_initial_password(IS_PRODUCTION_BUILD)
 
+def resolve_jwt_access_token_expire_seconds() -> int:
+    """Resolve and validate JWT_ACCESS_TOKEN_EXPIRE_SECONDS within [900, 5400] seconds (R-01)."""
+    raw = os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "5400").strip()
+    try:
+        ttl = int(raw)
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid JWT_ACCESS_TOKEN_EXPIRE_SECONDS={raw!r}: must be an integer within [900, 5400] seconds (R-01)."
+        ) from exc
+    if not (900 <= ttl <= 5400):
+        raise ValueError(
+            f"Invalid JWT_ACCESS_TOKEN_EXPIRE_SECONDS={ttl}: must be within [900, 5400] seconds (R-01)."
+        )
+    return ttl
+
+
 # Authentication & Session Lifetime (R-01 & R-02: 90-min access token, 14-day refresh token, 10s reuse grace)
-JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "5400"))
+JWT_ACCESS_TOKEN_EXPIRE_SECONDS: int = resolve_jwt_access_token_expire_seconds()
 JWT_REFRESH_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRE_SECONDS", str(86400 * 14)))
 REFRESH_REUSE_GRACE_SECONDS = int(os.getenv("REFRESH_REUSE_GRACE_SECONDS", "10"))
 

@@ -294,3 +294,42 @@ class TestSecurityHardening(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_settings_rejects_access_token_ttl_out_of_range(tmp_path):
+    """Startup guard in settings.py rejects <900, >5400, and non-integer TTLs while allowing [900, 5400]."""
+    import subprocess
+    import sys
+
+    repo_root = Path(__file__).resolve().parents[2]
+    base_env = dict(os.environ)
+    base_env["SECRET_KEY"] = "test_secret_key_for_ttl_guard_validation_32_bytes"
+    base_env["DATABASE_PATH"] = str(tmp_path / "ttl_guard_test.db")
+
+    for bad_val in ("899", "5401", "not_a_number"):
+        env = dict(base_env)
+        env["JWT_ACCESS_TOKEN_EXPIRE_SECONDS"] = bad_val
+        res = subprocess.run(
+            [sys.executable, "-c", "import settings; print(settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS)"],
+            cwd=str(repo_root),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert res.returncode != 0, f"Expected failure for {bad_val}, got stdout={res.stdout!r}"
+        assert bad_val in res.stderr
+        assert "[900, 5400]" in res.stderr
+
+    for good_val in ("900", "5400"):
+        env = dict(base_env)
+        env["JWT_ACCESS_TOKEN_EXPIRE_SECONDS"] = good_val
+        res = subprocess.run(
+            [sys.executable, "-c", "import settings; print(settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS)"],
+            cwd=str(repo_root),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert res.returncode == 0, f"Expected success for {good_val}, stderr={res.stderr}"
+        assert res.stdout.strip() == good_val
+

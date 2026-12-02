@@ -1079,3 +1079,110 @@ def test_role_change_via_update_user_permissions_revokes_refresh_and_ws(isolated
             headers={"Authorization": f"Bearer {sess_a2['access_token']}"},
         ).status_code == 401
 
+
+def test_role_change_revokes_refresh_before_commit_no_reissue_window(isolated_auth_app):
+    """
+    Simulates a concurrent /auth/refresh arriving between revoke_refresh_family() and the outer
+    db.commit() inside AuthService.update_user_permissions():
+    because revoke_refresh_family runs before the outer commit, the concurrent refresh sees the
+    revoked token/bumped token_version immediately and cannot issue a new token pair.
+    """
+    from modules.auth.schemas import UserPermissionsUpdatePayload
+
+    client, SessionFactory, user_a, _user_b, admin = isolated_auth_app
+
+    db = SessionFactory()
+    try:
+        role_op = Role(
+            role_code="LOGISTICS_OPERATOR",
+            name_en="Logistics Operator",
+            name_ar="مشغل لوجستي",
+            is_system_role=True,
+            is_active=True,
+        )
+        role_mgr = Role(
+            role_code="GENERAL_MANAGER",
+            name_en="General Manager",
+            name_ar="مدير عام",
+            is_system_role=True,
+            is_active=True,
+        )
+        db.add_all([role_op, role_mgr])
+        db.commit()
+        db.refresh(role_op)
+        db.refresh(role_mgr)
+        role_mgr_id = role_mgr.role_id
+
+        db_user_a = db.get(User, user_a.user_id)
+        db_user_a.role_id = role_op.role_id
+        db_user_a.role = "LOGISTICS_OPERATOR"
+        db.commit()
+    finally:
+        db.close()
+
+    sess_a = _login(client, "auth_user_a", "UserAPass123!")
+    r1 = sess_a["refresh_token"]
+    rot = client.post("/api/v1/auth/refresh", json={"refresh_token": r1})
+    assert rot.status_code == 200, rot.text
+    r2 = rot.json()["refresh_token"]
+
+    admin_db = SessionFactory()
+    try:
+        db_admin = admin_db.get(User, admin.user_id)
+        svc = AuthService(admin_db)
+
+        events: list[str] = []
+        concurrent_statuses: dict[str, int] = {}
+        state = {"in_revoke": False, "revoke_done": False, "outer_commit_done": False}
+
+        orig_revoke = svc.revoke_refresh_family
+        orig_commit = admin_db.commit
+
+        def tracked_revoke(*args, **kwargs):
+            state["in_revoke"] = True
+            try:
+                res = orig_revoke(*args, **kwargs)
+                events.append("revoke")
+                state["revoke_done"] = True
+                return res
+            finally:
+                state["in_revoke"] = False
+
+        def intercept_outer_commit():
+            if state["revoke_done"] and not state["in_revoke"] and not state["outer_commit_done"]:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_r2 = pool.submit(client.post, "/api/v1/auth/refresh", json={"refresh_token": r2})
+                    fut_r1 = pool.submit(client.post, "/api/v1/auth/refresh", json={"refresh_token": r1})
+                    concurrent_statuses["r2"] = fut_r2.result().status_code
+                    concurrent_statuses["r1"] = fut_r1.result().status_code
+                events.append("concurrent_refresh_checked")
+                state["outer_commit_done"] = True
+                res = orig_commit()
+                events.append("outer_commit")
+                return res
+            return orig_commit()
+
+        svc.revoke_refresh_family = tracked_revoke
+        admin_db.commit = intercept_outer_commit
+
+        svc.update_user_permissions(
+            user_a.user_id,
+            UserPermissionsUpdatePayload(role_id=role_mgr_id, permissions=[]),
+            actor=db_admin,
+        )
+    finally:
+        admin_db.close()
+
+    assert events == ["revoke", "concurrent_refresh_checked", "outer_commit"]
+    assert concurrent_statuses == {"r2": 401, "r1": 401}
+
+    check_db = SessionFactory()
+    try:
+        rows = check_db.query(RefreshToken).filter(RefreshToken.user_id == user_a.user_id).all()
+        assert len(rows) == 2
+        assert all(row.revoked_at is not None for row in rows)
+        assert check_db.get(User, user_a.user_id).token_version >= 1
+    finally:
+        check_db.close()
+
+
