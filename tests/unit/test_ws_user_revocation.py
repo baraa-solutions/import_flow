@@ -224,3 +224,55 @@ def test_revoking_one_user_does_not_disconnect_other_active_users(client, ws_db)
         # User B remains connected and responsive
         ws_b.send_text("ping")
         assert ws_b.receive_json() == {"event": "pong"}
+
+
+def test_update_user_role_change_disconnects_websocket(client, ws_db):
+    from modules.users.model import Role
+
+    admin = _create_user(ws_db, "ws_role_admin", role="ADMIN")
+    role_op = Role(
+        role_code="LOGISTICS_OPERATOR",
+        name_en="Logistics Operator",
+        name_ar="مشغل لوجستي",
+        is_system_role=True,
+        is_active=True,
+    )
+    role_mgr = Role(
+        role_code="GENERAL_MANAGER",
+        name_en="General Manager",
+        name_ar="مدير عام",
+        is_system_role=True,
+        is_active=True,
+    )
+    ws_db.add_all([role_op, role_mgr])
+    ws_db.commit()
+    ws_db.refresh(role_op)
+
+    user = _create_user(ws_db, "ws_role_target", role="LOGISTICS_OPERATOR")
+    user.role_id = role_op.role_id
+    ws_db.commit()
+    ws_db.refresh(user)
+
+    before = len(websocket_manager.active_connections)
+    with client.websocket_connect(WS_PATH) as ws:
+        ws.send_text(json.dumps({"type": "auth", "token": _token_for(user)}))
+        assert ws.receive_json() == {"event": "auth_ok"}
+        assert len(websocket_manager.active_connections) == before + 1
+
+        # Updating non-role profile field keeps socket open
+        AuthService(ws_db).update_user(
+            user.user_id,
+            UserUpdate(full_name="Same Role Updated"),
+            actor=admin,
+        )
+        ws.send_text("ping")
+        assert ws.receive_json() == {"event": "pong"}
+
+        # Changing role via update_user closes open WebSocket immediately with 1008
+        AuthService(ws_db).update_user(
+            user.user_id,
+            UserUpdate(role="GENERAL_MANAGER"),
+            actor=admin,
+        )
+        _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.0)
+
