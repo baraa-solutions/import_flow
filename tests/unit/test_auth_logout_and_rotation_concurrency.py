@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import json
 import logging
 from pathlib import Path
 import tempfile
@@ -24,6 +25,7 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from starlette.websockets import WebSocketDisconnect
 
 import modules.auth.permissions as auth_permissions
 from database.database import Base, get_db
@@ -48,7 +50,9 @@ from modules.auth.security import (
     token_revocation_manager,
 )
 from modules.auth.service import AuthService
-from modules.users.model import User
+from modules.notifications.router import ws_router
+from modules.notifications.websocket_manager import websocket_manager
+from modules.users.model import Permission, Role, User
 import settings
 
 
@@ -971,3 +975,107 @@ def test_active_user_missing_permission_returns_403_without_session_invalidation
     # Session stays active (neither access token nor refresh family invalidated by 403)
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {sess_a['access_token']}"}).status_code == 200
     assert client.post("/api/v1/auth/refresh", json={"refresh_token": sess_a["refresh_token"]}).status_code == 200
+
+
+def test_role_change_via_update_user_permissions_revokes_refresh_and_ws(isolated_auth_app, monkeypatch):
+    """
+    Updating permissions without changing role must leave refresh tokens & open WebSockets intact;
+    actually changing the user's role via update_user_permissions must revoke refresh tokens,
+    invalidate grace cache, bump token_version, and close open WebSockets (code 1008).
+    """
+    client, SessionFactory, user_a, _user_b, _admin = isolated_auth_app
+    monkeypatch.setattr(auth_permissions, "SessionLocal", SessionFactory)
+    client.app.include_router(ws_router)
+
+    db = SessionFactory()
+    try:
+        role_op = Role(
+            role_code="LOGISTICS_OPERATOR",
+            name_en="Logistics Operator",
+            name_ar="مشغل لوجستي",
+            is_system_role=True,
+            is_active=True,
+        )
+        role_mgr = Role(
+            role_code="GENERAL_MANAGER",
+            name_en="General Manager",
+            name_ar="مدير عام",
+            is_system_role=True,
+            is_active=True,
+        )
+        perm_view = Permission(
+            permission_code="shipments.view",
+            module_name="shipments",
+            action="view",
+            name_en="View Shipments",
+            name_ar="عرض الشحنات",
+        )
+        db.add_all([role_op, role_mgr, perm_view])
+        db.commit()
+        db.refresh(role_op)
+        db.refresh(role_mgr)
+        role_op_id = role_op.role_id
+        role_mgr_id = role_mgr.role_id
+
+        db_user_a = db.get(User, user_a.user_id)
+        db_user_a.role_id = role_op_id
+        db_user_a.role = "LOGISTICS_OPERATOR"
+        db.commit()
+    finally:
+        db.close()
+
+    sess_a = _login(client, "auth_user_a", "UserAPass123!")
+    sess_adm = _login(client, "auth_admin", "AdminPass123!")
+    before_ws = len(websocket_manager.active_connections)
+
+    with client.websocket_connect("/api/v1/notifications/ws") as ws:
+        ws.send_text(json.dumps({"type": "auth", "token": sess_a["access_token"]}))
+        assert ws.receive_json() == {"event": "auth_ok"}
+        assert len(websocket_manager.active_connections) == before_ws + 1
+
+        # 1. Grant an override WITHOUT changing role -> refresh & WS stay alive
+        same_role_resp = client.put(
+            f"/api/v1/auth/users/{user_a.user_id}/permissions",
+            headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
+            json={
+                "role_id": role_op_id,
+                "permissions": [{"permission_code": "shipments.view", "is_granted": True}],
+            },
+        )
+        assert same_role_resp.status_code == 200, same_role_resp.text
+
+        ws.send_text("ping")
+        assert ws.receive_json() == {"event": "pong"}
+
+        rot_resp = client.post("/api/v1/auth/refresh", json={"refresh_token": sess_a["refresh_token"]})
+        assert rot_resp.status_code == 200, rot_resp.text
+        sess_a2 = rot_resp.json()
+        assert refresh_grace_cache.count_entries(user_id=user_a.user_id) >= 1
+
+        # 2. Change role via update_user_permissions -> refresh, grace cache & WS are all revoked
+        role_change_resp = client.put(
+            f"/api/v1/auth/users/{user_a.user_id}/permissions",
+            headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
+            json={
+                "role_id": role_mgr_id,
+                "permissions": [{"permission_code": "shipments.view", "is_granted": True}],
+            },
+        )
+        assert role_change_resp.status_code == 200, role_change_resp.text
+
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and len(websocket_manager.active_connections) > before_ws:
+            time.sleep(0.02)
+        assert len(websocket_manager.active_connections) == before_ws
+
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+        assert exc.value.code == 1008
+
+        assert refresh_grace_cache.count_entries(user_id=user_a.user_id) == 0
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": sess_a2["refresh_token"]}).status_code == 401
+        assert client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {sess_a2['access_token']}"},
+        ).status_code == 401
+

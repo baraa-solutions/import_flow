@@ -49,7 +49,7 @@ def temp_project():
             'DEBUG = os.getenv("DEBUG", "false").lower() in ("true", "1")\n'
             'ALLOW_DEV_AUTH_BYPASS = False\n'
             'ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "false").lower() in ("true", "1")\n'
-            'JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "1800"))\n'
+            'JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "5400"))\n'
             'TRUSTED_PROXY_IPS = ["127.0.0.1"]\n',
             encoding="utf-8",
         )
@@ -907,20 +907,20 @@ def test_security_fails_on_token_exp_out_of_range(temp_project):
     gate = PreDeployGate(temp_project, target="backend")
     res = gate.check_security()
     assert res.status == Status.FAIL
-    assert "outside allowed [900, 3600] range" in res.details
+    assert "outside allowed [900, 5400] range" in res.details
 
 
 def test_security_fails_on_effective_token_exp_out_of_range_env_var(temp_project):
-    """Check 5 must FAIL if JWT_ACCESS_TOKEN_EXPIRE_SECONDS via env var is outside [900, 3600]."""
+    """Check 5 must FAIL if JWT_ACCESS_TOKEN_EXPIRE_SECONDS via env var is outside [900, 5400]."""
     gate = PreDeployGate(temp_project, target="backend")
     with patch.dict(os.environ, {"JWT_ACCESS_TOKEN_EXPIRE_SECONDS": "100"}):
         res = gate.check_security()
         assert res.status == Status.FAIL
-        assert "outside allowed [900, 3600] range" in res.details
+        assert "outside allowed [900, 5400] range" in res.details
 
 
 def test_security_passes_on_effective_token_exp_default_without_env_var(temp_project):
-    """Check 5 must PASS reading default 1800s when env var is absent."""
+    """Check 5 must PASS reading default 5400s when env var is absent."""
     gate = PreDeployGate(temp_project, target="backend")
     real_runner = gate.runner
     def mock_runner(cmd, **kwargs):
@@ -934,7 +934,29 @@ def test_security_passes_on_effective_token_exp_default_without_env_var(temp_pro
         os.environ.pop("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", None)
         res = gate.check_security()
         assert res.status == Status.PASS
-        assert "TTL (1800s) verified" in res.details
+        assert "TTL (5400s) verified" in res.details
+
+
+def test_security_passes_on_exact_max_token_exp_5400_and_fails_at_5401(temp_project):
+    """Check 5 must PASS at exact ceiling 5400s and FAIL at 5401s."""
+    gate = PreDeployGate(temp_project, target="backend")
+    real_runner = gate.runner
+    def mock_runner(cmd, **kwargs):
+        cmd_str = " ".join(cmd) if isinstance(cmd, list) else str(cmd)
+        if "pip_audit" in cmd_str or "pip-audit" in cmd_str:
+            return MagicMock(returncode=0, stdout="No known vulnerabilities found", stderr="")
+        return real_runner(cmd, **kwargs)
+
+    with patch.object(gate, "runner", side_effect=mock_runner), \
+         patch.dict(os.environ, {"JWT_ACCESS_TOKEN_EXPIRE_SECONDS": "5400"}):
+        res_ok = gate.check_security()
+        assert res_ok.status == Status.PASS
+        assert "TTL (5400s) verified" in res_ok.details
+
+    with patch.dict(os.environ, {"JWT_ACCESS_TOKEN_EXPIRE_SECONDS": "5401"}):
+        res_fail = gate.check_security()
+        assert res_fail.status == Status.FAIL
+        assert "outside allowed [900, 5400] range" in res_fail.details
 
 
 def test_security_fails_on_missing_algorithms_hs256(temp_project):

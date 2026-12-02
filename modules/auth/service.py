@@ -909,9 +909,11 @@ class AuthService:
             self._guard_permission_grant(actor, after - before)
 
         # 1. Update role if specified
+        role_changed = False
         if target_role is not None:
             if user.role_id != target_role.role_id or user.role != target_role.role_code:
                 user.token_version = (user.token_version or 0) + 1
+                role_changed = True
             user.role_id = target_role.role_id
             user.role = target_role.role_code
 
@@ -946,6 +948,10 @@ class AuthService:
 
         self.db.commit()
         self.db.refresh(user)
+        if role_changed:
+            self.revoke_refresh_family(user_id=user.user_id)
+            refresh_grace_cache.invalidate_user(user.user_id)
+            websocket_manager.disconnect_user_sockets(user.user_id)
 
         # Audit log
         AuditLogService(self.db).log_activity(
