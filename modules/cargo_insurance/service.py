@@ -95,7 +95,8 @@ def calculate_cargo_insurance_engine(
     tax_rate = input_data.tax_rate if input_data.tax_rate is not None else rates.tax_rate
 
     # 1. Calculate CIF / CIP Base and Insured Value (110% CIF standard)
-    cif_value = round(input_data.invoice_value + input_data.freight_cost + (input_data.other_costs or 0.0), 2)
+    # CIF = Invoice + Freight. other_logistics_costs reference only. Temporary pending broker/insurer reply (CONF-04)
+    cif_value = round(input_data.invoice_value + input_data.freight_cost, 2)
     insured_value = round(cif_value * (1.0 + markup), 2)
 
     # 2. Base rate of the coverage clause
@@ -120,8 +121,7 @@ def calculate_cargo_insurance_engine(
     frt_rate = input_data.freight_exchange_rate if (input_data.freight_exchange_rate is not None and input_data.freight_exchange_rate > 0) else inv_rate
     invoice_egp = round(input_data.invoice_value * inv_rate, 2)
     freight_egp = round(input_data.freight_cost * frt_rate, 2)
-    other_egp = round((input_data.other_costs or 0.0) * inv_rate, 2)
-    cif_value_egp = round(invoice_egp + freight_egp + other_egp, 2)
+    cif_value_egp = round(invoice_egp + freight_egp, 2)
     insured_value_egp = round(cif_value_egp * (1.0 + markup), 2)
 
     is_uninsured = bool(input_data.is_uninsured)

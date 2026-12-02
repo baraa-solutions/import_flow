@@ -52,16 +52,16 @@ def test_cargo_insurance_calculation_formula_standard():
     )
     result = calculate_cargo_insurance_engine(payload)
 
-    assert result.cif_value == 106000.0
-    assert result.insured_value == 116600.0 # 106,000 * 1.10
+    assert result.cif_value == 105000.0
+    assert result.insured_value == 115500.0 # 105,000 * 1.10
     assert result.base_rate == 0.0025      # ICC_A 0.25%
-    assert result.base_premium == 291.50   # 116,600 * 0.0025
+    assert result.base_premium == 288.75   # 115,500 * 0.0025
     assert result.war_rate == 0.0005       # 0.05%
-    assert result.war_strikes_premium == 58.30 # 116,600 * 0.0005
-    assert result.net_premium == 349.80    # 291.50 + 58.30
+    assert result.war_strikes_premium == 57.75 # 115,500 * 0.0005
+    assert result.net_premium == 346.50    # 288.75 + 57.75
     assert result.issuance_fee == 15.00
-    assert result.tax_amount == 18.24      # (349.80 + 15.00) * 0.05 = 18.24
-    assert result.total_payable_premium == 383.04 # 349.80 + 15.00 + 18.24
+    assert result.tax_amount == 18.07      # round((346.50 + 15.00) * 0.05, 2) = 18.07
+    assert result.total_payable_premium == 379.57 # 346.50 + 15.00 + 18.07
 
 
 def test_cargo_insurance_air_and_icc_clauses():
@@ -146,8 +146,9 @@ def test_cargo_insurance_certificate_workflow(db_session):
     assert cert.certificate_id is not None
     assert cert.certificate_code == f"INS-{datetime.now().year}-00001"
     assert cert.status == "DRAFT"
-    assert cert.cif_value == 90000.0
-    assert cert.insured_value == 99000.0
+    assert cert.other_logistics_costs == 800.0
+    assert cert.cif_value == 89200.0
+    assert cert.insured_value == 98120.0
     assert cert.total_payable_premium > 0
 
     # 2. Query Certificate
@@ -161,8 +162,9 @@ def test_cargo_insurance_certificate_workflow(db_session):
     )
     updated = service.update_certificate(cert.certificate_id, update_dto, current_user="ahmed_ops")
     assert updated.freight_cost == 4500.0
-    assert updated.cif_value == 90300.0
-    assert updated.insured_value == 99330.0
+    assert updated.other_logistics_costs == 800.0
+    assert updated.cif_value == 89500.0
+    assert updated.insured_value == 98450.0
 
     # 4. Officially Issue Certificate
     issued = service.issue_certificate(cert.certificate_id, current_user="ahmed_ops")
