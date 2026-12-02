@@ -134,6 +134,7 @@ class CargoInsuranceDetailsDialog extends ConsumerWidget {
             _card(context, l.insurancePreviewSecValuation, Icons.calculate_outlined, [
               _Row(l.insurancePreviewInvoiceFobLabel, money(certificate.invoiceValue), mono: true),
               _Row(l.insurancePreviewFreightLabel, money(certificate.freightCost), mono: true),
+              _Row('مصاريف أخرى (مرجعية، خارج وعاء CIF)', money(certificate.otherLogisticsCosts), mono: true),
               _Row(l.insurancePreviewCifBaseLabel, money(certificate.cifValue), mono: true),
               _Row(l.insurancePreviewInsuredSumLabel, money(certificate.insuredValue), mono: true, bold: true),
             ]),
