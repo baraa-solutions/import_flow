@@ -493,6 +493,7 @@ class AuthService:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
 
         with refresh_grace_cache.rotate_lock:
+            captured_epoch = refresh_grace_cache.capture_invalidation_epoch()
             _acquire_sqlite_write_lock(self.db)
 
             t_hash = hash_refresh_token(raw_refresh_token)
@@ -584,7 +585,8 @@ class AuthService:
             access_exp_ts = int(payload["exp"]) if payload and "exp" in payload else (int(now_utc.timestamp()) + expires_in)
             grace_seconds = float(settings.REFRESH_REUSE_GRACE_SECONDS)
             if grace_seconds > 0:
-                refresh_grace_cache.store(
+                refresh_grace_cache.store_if_epoch_current(
+                    captured_epoch=captured_epoch,
                     raw_parent_refresh=raw_refresh_token,
                     parent_hash=t_hash,
                     child_hash=new_hash,

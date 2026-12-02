@@ -1187,3 +1187,85 @@ def test_role_change_revokes_refresh_before_commit_no_reissue_window(isolated_au
         check_db.close()
 
 
+def test_concurrent_revoke_between_rotate_commit_and_grace_store_keeps_cache_empty(isolated_auth_app):
+    """
+    Pauses Thread A inside rotate_refresh_token() right after db.commit() (before grace store)
+    while Thread B completes revoke_refresh_family(user_id=...) and invalidate_user().
+    Verifies no deadlock (revoke_refresh_family does not take rotate_lock) and that
+    count_entries(user_id=user_a.user_id) == 0 after Thread A resumes.
+    """
+    client, SessionFactory, user_a, _user_b, _admin = isolated_auth_app
+    r1 = _login(client, "auth_user_a", "UserAPass123!")["refresh_token"]
+
+    committed_event = threading.Event()
+    revoke_done_event = threading.Event()
+    thread_b_result: dict[str, int] = {}
+
+    db_a = SessionFactory()
+    orig_commit = db_a.commit
+    state = {"paused_once": False}
+
+    def pause_after_rotate_commit():
+        orig_commit()
+        if not state["paused_once"]:
+            state["paused_once"] = True
+            committed_event.set()
+            assert revoke_done_event.wait(timeout=5.0), "Thread B did not finish revoke_refresh_family in time"
+
+    db_a.commit = pause_after_rotate_commit
+
+    def _run_thread_a():
+        try:
+            return AuthService(db_a).rotate_refresh_token(r1, client_ip="127.0.0.1")
+        finally:
+            db_a.close()
+
+    def _run_thread_b():
+        assert committed_event.wait(timeout=5.0), "Thread A did not reach post-commit pause in time"
+        db_b = SessionFactory()
+        try:
+            thread_b_result["revoked_count"] = AuthService(db_b).revoke_refresh_family(user_id=user_a.user_id)
+        finally:
+            db_b.close()
+            revoke_done_event.set()
+
+    gen_before = refresh_grace_cache.get_user_generation(user_a.user_id)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_a = pool.submit(_run_thread_a)
+        fut_b = pool.submit(_run_thread_b)
+        _access_2, r2, _exp, _u = fut_a.result(timeout=10.0)
+        fut_b.result(timeout=10.0)
+
+    assert thread_b_result["revoked_count"] >= 1
+    assert refresh_grace_cache.get_user_generation(user_a.user_id) == gen_before + 1
+    assert refresh_grace_cache.count_entries(user_id=user_a.user_id) == 0
+
+    # Both R1 and R2 are revoked in DB and cannot be refreshed
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": r1}).status_code == 401
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": r2}).status_code == 401
+
+
+def test_normal_rotation_without_concurrent_revocation_stores_and_replays_grace(isolated_auth_app):
+    """
+    Verifies normal refresh rotation (including when an unrelated user is invalidated concurrently)
+    still populates refresh_grace_cache and serves grace replays identically.
+    """
+    client, _SessionFactory, user_a, user_b, _admin = isolated_auth_app
+    r1 = _login(client, "auth_user_a", "UserAPass123!")["refresh_token"]
+
+    # Unrelated invalidation for user_b must not prevent user_a from storing its grace entry
+    refresh_grace_cache.invalidate_user(user_b.user_id)
+
+    rot = client.post("/api/v1/auth/refresh", json={"refresh_token": r1})
+    assert rot.status_code == 200, rot.text
+    rot_data = rot.json()
+    assert refresh_grace_cache.count_entries(user_id=user_a.user_id) == 1
+
+    replay = client.post("/api/v1/auth/refresh", json={"refresh_token": r1})
+    assert replay.status_code == 200, replay.text
+    replay_data = replay.json()
+    assert replay_data["refresh_token"] == rot_data["refresh_token"]
+    assert replay_data["access_token"] == rot_data["access_token"]
+
+
+
