@@ -452,7 +452,8 @@ def test_permission_grant_or_non_revoking_update_keeps_websocket_open(client, ws
 
 
 def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregisters(client, ws_db, monkeypatch):
-    from modules.users.model import Role
+    from modules.auth.schemas import UserPermissionItem, UserPermissionsUpdatePayload
+    from modules.users.model import Permission, Role
 
     admin = _create_user(ws_db, "ws_gap_admin", role="ADMIN")
     role_op = Role(
@@ -469,7 +470,14 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
         is_system_role=True,
         is_active=True,
     )
-    ws_db.add_all([role_op, role_mgr])
+    perm_view = Permission(
+        permission_code="shipments.view",
+        module_name="shipments",
+        action="view",
+        name_en="View Shipments",
+        name_ar="عرض الشحنات",
+    )
+    ws_db.add_all([role_op, role_mgr, perm_view])
     ws_db.commit()
     ws_db.refresh(role_op)
 
@@ -477,9 +485,21 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
     user_deact.role_id = role_op.role_id
     user_role = _create_user(ws_db, "ws_gap_role", role="LOGISTICS_OPERATOR")
     user_role.role_id = role_op.role_id
+    user_perm = _create_user(ws_db, "ws_gap_perm", role="LOGISTICS_OPERATOR")
+    user_perm.role_id = role_op.role_id
     ws_db.commit()
     ws_db.refresh(user_deact)
     ws_db.refresh(user_role)
+    ws_db.refresh(user_perm)
+
+    AuthService(ws_db).update_user_permissions(
+        user_perm.user_id,
+        UserPermissionsUpdatePayload(
+            role_id=role_op.role_id,
+            permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+        ),
+        actor=admin,
+    )
 
     orig_register = websocket_manager.register
     before = len(websocket_manager.active_connections)
@@ -536,5 +556,27 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
         assert ws2.receive_json() == {"event": "auth_ok"}
         _assert_closed_with_1008(ws2, expected_active_count=before, timeout_seconds=1.0)
     assert websocket_manager.get_user_connections(user_role.user_id) == []
+
+    # Sub-case 3: Permission-only revocation (without role change) in the gap between auth and register()
+    monkeypatch.setattr(
+        websocket_manager,
+        "register",
+        _inject_before_register(
+            user_perm.user_id,
+            lambda s, a: (
+                AuthService(s).update_user_permissions(
+                    user_perm.user_id,
+                    UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[]),
+                    actor=a,
+                ),
+                len(websocket_manager.get_user_connections(user_perm.user_id)),
+            )[1],
+        ),
+    )
+    with client.websocket_connect(WS_PATH) as ws3:
+        ws3.send_text(json.dumps({"type": "auth", "token": _token_for(user_perm)}))
+        assert ws3.receive_json() == {"event": "auth_ok"}
+        _assert_closed_with_1008(ws3, expected_active_count=before, timeout_seconds=1.0)
+    assert websocket_manager.get_user_connections(user_perm.user_id) == []
 
 

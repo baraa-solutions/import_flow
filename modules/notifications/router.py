@@ -178,28 +178,29 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.close(code=WS_POLICY_VIOLATION_CODE)
         return
 
+    disconnect_gen_before = websocket_manager.get_user_disconnect_generation(user.user_id)
     await websocket.send_text(json.dumps({"event": "auth_ok"}))
     websocket_manager.register(
         websocket,
         user_id=user.user_id,
         token_version=user.token_version or 0,
     )
-    # Close the registration race window: re-verify immediately after register() so any
-    # revocation, role change, or deactivation committed between authenticate_ws_token and register()
-    # still closes the socket with 1008 and unregisters it.
-    reverified = await run_in_threadpool(authenticate_ws_token, token)
-    if (
-        reverified is None
-        or reverified.user_id != user.user_id
-        or (reverified.token_version or 0) != (user.token_version or 0)
-    ):
-        websocket_manager.disconnect(websocket)
-        try:
-            await websocket.close(code=WS_POLICY_VIOLATION_CODE)
-        except (WebSocketDisconnect, RuntimeError):
-            pass
-        return
     try:
+        # Close the registration race window: detect both explicit disconnect signals
+        # (including permission-only revocations that do not bump token_version) and
+        # out-of-band DB revocations committed between authenticate_ws_token() and register().
+        if websocket_manager.get_user_disconnect_generation(user.user_id) != disconnect_gen_before:
+            await websocket.close(code=WS_POLICY_VIOLATION_CODE)
+            return
+        reverified = await run_in_threadpool(authenticate_ws_token, token)
+        if (
+            reverified is None
+            or reverified.user_id != user.user_id
+            or (reverified.token_version or 0) != (user.token_version or 0)
+        ):
+            await websocket.close(code=WS_POLICY_VIOLATION_CODE)
+            return
+
         while True:
             try:
                 data = await asyncio.wait_for(
