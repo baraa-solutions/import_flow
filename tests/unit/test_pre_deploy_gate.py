@@ -791,6 +791,102 @@ def test_check_4_and_10_fail_if_downgrade_does_not_drop_refresh_tokens(temp_proj
         assert "31d07e809725" in res10.details
 
 
+def test_check_4_and_10_fail_on_merge_migration_in_head(temp_project):
+    """Checks 4 & 10 must FAIL closed when head (or c1a2b3d4e5f6) is a merge migration with tuple down_revision."""
+    from types import SimpleNamespace
+    from scripts.ci.gate_checks.backend_checks import BackendGateChecker
+
+    (temp_project / "alembic.ini").write_text("[alembic]\nscript_location = %(here)s/alembic\n", encoding="utf-8")
+    shutil.copy2(REPO_ROOT / "alembic" / "env.py", temp_project / "alembic" / "env.py")
+    (temp_project / "scripts" / "schema_drift_ignore.txt").write_text("# clean\n", encoding="utf-8")
+
+    (temp_project / "alembic" / "versions" / "31d07e809725_base.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "31d07e809725"\ndown_revision = None\n'
+        'def upgrade():\n    op.create_table("base_anchor", sa.Column("id", sa.Integer(), primary_key=True))\n'
+        'def downgrade():\n    op.drop_table("base_anchor")\n',
+        encoding="utf-8",
+    )
+    (temp_project / "alembic" / "versions" / "c1a2b3d4e5f6_create_refresh_tokens_table.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "c1a2b3d4e5f6"\ndown_revision = "31d07e809725"\n'
+        'def upgrade():\n    op.create_table("refresh_tokens", sa.Column("id", sa.Integer(), primary_key=True))\n'
+        'def downgrade():\n    op.drop_table("refresh_tokens")\n',
+        encoding="utf-8",
+    )
+    (temp_project / "alembic" / "versions" / "a1b2c3d4e5f6_side_branch.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "a1b2c3d4e5f6"\ndown_revision = "31d07e809725"\n'
+        'def upgrade():\n    op.create_table("side_table", sa.Column("id", sa.Integer(), primary_key=True))\n'
+        'def downgrade():\n    op.drop_table("side_table")\n',
+        encoding="utf-8",
+    )
+    (temp_project / "alembic" / "versions" / "f9c1d2e3a4b5_merge_head.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "f9c1d2e3a4b5"\ndown_revision = ("c1a2b3d4e5f6", "a1b2c3d4e5f6")\n'
+        'def upgrade():\n    pass\n'
+        'def downgrade():\n    pass\n',
+        encoding="utf-8",
+    )
+
+    expected_msg = "Merge migration detected; gate cannot verify all branches. Extend the gate before merging."
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("scripts.check_schema_drift.check_schema_drift", return_value={"has_drift": False, "diffs": {}}), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res4 = gate.check_migrations()
+        assert res4.status == Status.FAIL
+        assert res4.details == expected_msg
+
+        res10 = gate.check_rollback()
+        assert res10.status == Status.FAIL
+        assert res10.details == expected_msg
+
+    fake_sd = SimpleNamespace(get_revision=lambda rev: SimpleNamespace(down_revision=("31d07e809725", "other")))
+    down_rev, err = BackendGateChecker._refresh_tokens_down_revision(fake_sd)
+    assert down_rev is None
+    assert err == expected_msg
+
+
+def test_check_4_and_10_fail_when_refresh_tokens_revision_missing(temp_project):
+    """Checks 4 & 10 must FAIL closed if revision c1a2b3d4e5f6 is absent from ScriptDirectory."""
+    (temp_project / "alembic.ini").write_text("[alembic]\nscript_location = %(here)s/alembic\n", encoding="utf-8")
+    shutil.copy2(REPO_ROOT / "alembic" / "env.py", temp_project / "alembic" / "env.py")
+    (temp_project / "scripts" / "schema_drift_ignore.txt").write_text("# clean\n", encoding="utf-8")
+
+    rt_file = temp_project / "alembic" / "versions" / "c1a2b3d4e5f6_create_refresh_tokens_table.py"
+    if rt_file.exists():
+        rt_file.unlink()
+
+    (temp_project / "alembic" / "versions" / "31d07e809725_base.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "31d07e809725"\ndown_revision = None\n'
+        'def upgrade():\n    op.create_table("base_anchor", sa.Column("id", sa.Integer(), primary_key=True))\n'
+        'def downgrade():\n    op.drop_table("base_anchor")\n',
+        encoding="utf-8",
+    )
+    (temp_project / "alembic" / "versions" / "f9c1d2e3a4b5_later.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "f9c1d2e3a4b5"\ndown_revision = "31d07e809725"\n'
+        'def upgrade():\n    op.create_table("later_feature", sa.Column("id", sa.Integer(), primary_key=True))\n'
+        'def downgrade():\n    op.drop_table("later_feature")\n',
+        encoding="utf-8",
+    )
+
+    expected_msg = "Revision c1a2b3d4e5f6 (creates refresh_tokens) not found; gate cannot verify rollback."
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("scripts.check_schema_drift.check_schema_drift", return_value={"has_drift": False, "diffs": {}}), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res4 = gate.check_migrations()
+        assert res4.status == Status.FAIL
+        assert res4.details == expected_msg
+
+        res10 = gate.check_rollback()
+        assert res10.status == Status.FAIL
+        assert res10.details == expected_msg
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 6. SECURITY & Stage 2 Auth Rules (Positive & Negative)
 # ──────────────────────────────────────────────────────────────────────────────
