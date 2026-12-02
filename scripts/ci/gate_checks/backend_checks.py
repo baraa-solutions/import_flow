@@ -90,6 +90,76 @@ class BackendGateChecker:
 
             command.upgrade(cfg, "head")
 
+    @staticmethod
+    def _sqlite_table_exists(db_path: Path, table_name: str) -> bool:
+        conn = sqlite3.connect(db_path)
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
+            return len(cur.fetchall()) > 0
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _refresh_tokens_down_revision(sd: Any, fallback_down_rev: str) -> str:
+        """Return the down_revision of c1a2b3d4e5f6 (the migration that creates refresh_tokens)."""
+        try:
+            rt_obj = sd.get_revision("c1a2b3d4e5f6")
+        except Exception:
+            rt_obj = None
+        if rt_obj is None:
+            return fallback_down_rev
+        down_rev = getattr(rt_obj, "down_revision", None)
+        if isinstance(down_rev, tuple):
+            down_rev = down_rev[0] if down_rev else None
+        return down_rev or "31d07e809725"
+
+    def _verify_migration_round_trip(
+        self,
+        cfg: Any,
+        sd: Any,
+        temp_db: Path,
+        head_rev: str,
+    ) -> Tuple[Optional[str], Optional[str], str]:
+        """Verify head <-> head.down_revision and full round-trip back to c1a2b3d4e5f6's down_revision.
+
+        Checking that refresh_tokens is dropped uses c1a2b3d4e5f6's down_revision (31d07e809725) rather than
+        assuming head - 1 is always c1a2b3d4e5f6, while still verifying downgrade/upgrade at head.
+        Returns ``(fail_details, fail_evidence, earliest_down_rev)`` where ``fail_details`` is None on pass.
+        """
+        from alembic import command
+
+        head_obj = sd.get_revision(head_rev)
+        head_down_rev = getattr(head_obj, "down_revision", None) if head_obj else None
+        if isinstance(head_down_rev, tuple):
+            head_down_rev = head_down_rev[0] if head_down_rev else None
+        head_down_rev = head_down_rev or "31d07e809725"
+
+        refresh_tokens_down_rev = self._refresh_tokens_down_revision(sd, head_down_rev)
+
+        if head_down_rev != refresh_tokens_down_rev:
+            command.downgrade(cfg, head_down_rev)
+            command.upgrade(cfg, "head")
+
+        command.downgrade(cfg, refresh_tokens_down_rev)
+        if self._sqlite_table_exists(temp_db, "refresh_tokens"):
+            return (
+                f"Downgrade from {head_rev} to {refresh_tokens_down_rev} failed: "
+                "refresh_tokens table still exists (did not drop expected migrated table refresh_tokens)",
+                f"table refresh_tokens present after downgrade to {refresh_tokens_down_rev}",
+                refresh_tokens_down_rev,
+            )
+
+        command.upgrade(cfg, "head")
+        if not self._sqlite_table_exists(temp_db, "refresh_tokens"):
+            return (
+                f"Re-upgrade to {head_rev} failed: refresh_tokens table was not restored",
+                "table refresh_tokens missing after re-upgrade",
+                refresh_tokens_down_rev,
+            )
+
+        return None, None, refresh_tokens_down_rev
+
     # ──────────────────────────────────────────────────────────────────────────
     # ITEM 1: ENV VARS
     # ──────────────────────────────────────────────────────────────────────────
@@ -421,33 +491,21 @@ class BackendGateChecker:
                     duration_seconds=duration,
                 )
 
-            # 5. Execute upgrade/downgrade/upgrade round trip over latest migration revision
+            # 5. Execute upgrade/downgrade/upgrade round trip across head and c1a2b3d4e5f6's down_revision
             try:
-                # Downgrade 1 revision back from head
                 from alembic.script import ScriptDirectory
                 sd = ScriptDirectory.from_config(cfg)
-                head_rev_obj = sd.get_revision(head_rev)
-                down_rev = head_rev_obj.down_revision if head_rev_obj else "31d07e809725"
-
-                command.downgrade(cfg, down_rev)
-                # Verify downgrade effect
-                conn = sqlite3.connect(temp_db)
-                c_cur = conn.cursor()
-                c_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='refresh_tokens'")
-                downgrade_has_table = len(c_cur.fetchall()) > 0
-                conn.close()
-
-                if downgrade_has_table:
+                fail_details, fail_evidence, _ = self._verify_migration_round_trip(
+                    cfg, sd, temp_db, head_rev
+                )
+                if fail_details:
                     duration = time.monotonic() - start_time
                     return CheckResult(
                         item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                        details=f"Downgrade from {head_rev} to {down_rev} did not drop expected migrated table refresh_tokens",
-                        evidence=f"Downgrade to {down_rev} failed",
+                        details=fail_details,
+                        evidence=fail_evidence or fail_details,
                         duration_seconds=duration,
                     )
-
-                # Re-upgrade to head
-                command.upgrade(cfg, "head")
 
             except Exception as rt_exc:
                 duration = time.monotonic() - start_time
@@ -1090,9 +1148,7 @@ class BackendGateChecker:
                 duration_seconds=duration,
             )
 
-        head_obj = sd.get_revision(head_rev)
-        down_rev = head_obj.down_revision if head_obj else "31d07e809725"
-
+        down_rev = "31d07e809725"
         with tempfile.TemporaryDirectory(prefix="gate_rb_") as tmp_rb_dir:
             temp_db = Path(tmp_rb_dir) / "test_rollback.db"
             try:
@@ -1106,39 +1162,15 @@ class BackendGateChecker:
                     # Clean DB: bootstrap identically to app startup (create_all + stamp_head)
                     self._build_temp_db_from_app_bootstrap(temp_db, cfg)
 
-                # 2. Downgrade to down revision
-                command.downgrade(cfg, down_rev)
-
-                # Verify table dropped
-                conn = sqlite3.connect(temp_db)
-                c_cur = conn.cursor()
-                c_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='refresh_tokens'")
-                rows = c_cur.fetchall()
-                conn.close()
-
-                if len(rows) > 0:
+                fail_details, fail_evidence, down_rev = self._verify_migration_round_trip(
+                    cfg, sd, temp_db, head_rev
+                )
+                if fail_details:
                     duration = time.monotonic() - start_time
                     return CheckResult(
                         item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                        details=f"Downgrade to {down_rev} failed: refresh_tokens table still exists",
-                        evidence=f"table refresh_tokens present after downgrade to {down_rev}",
-                        duration_seconds=duration,
-                    )
-
-                # 3. Upgrade back to head
-                command.upgrade(cfg, "head")
-                conn = sqlite3.connect(temp_db)
-                c_cur = conn.cursor()
-                c_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='refresh_tokens'")
-                rows_restored = c_cur.fetchall()
-                conn.close()
-
-                if len(rows_restored) == 0:
-                    duration = time.monotonic() - start_time
-                    return CheckResult(
-                        item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                        details=f"Re-upgrade to {head_rev} failed: refresh_tokens table was not restored",
-                        evidence="table refresh_tokens missing after re-upgrade",
+                        details=fail_details,
+                        evidence=fail_evidence or fail_details,
                         duration_seconds=duration,
                     )
 

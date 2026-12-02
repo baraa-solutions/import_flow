@@ -712,6 +712,85 @@ def test_check_10_fails_closed_on_corrupt_db(temp_project):
         assert "round-trip failed" in res.details
 
 
+def _setup_multi_rev_alembic_project(temp_project: Path, *, drop_refresh_tokens_on_downgrade: bool) -> None:
+    """Configure a 3-revision Alembic chain (31d07e809725 <- c1a2b3d4e5f6 <- f9c1d2e3a4b5) in temp_project."""
+    (temp_project / "alembic.ini").write_text("[alembic]\nscript_location = %(here)s/alembic\n", encoding="utf-8")
+    shutil.copy2(REPO_ROOT / "alembic" / "env.py", temp_project / "alembic" / "env.py")
+    (temp_project / "scripts" / "schema_drift_ignore.txt").write_text("# clean\n", encoding="utf-8")
+
+    (temp_project / "alembic" / "versions" / "31d07e809725_base.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "31d07e809725"\ndown_revision = None\n'
+        'def upgrade():\n    op.create_table("base_anchor", sa.Column("id", sa.Integer(), primary_key=True))\n'
+        'def downgrade():\n    op.drop_table("base_anchor")\n',
+        encoding="utf-8",
+    )
+    downgrade_rt = '    op.drop_table("refresh_tokens")' if drop_refresh_tokens_on_downgrade else "    pass"
+    (temp_project / "alembic" / "versions" / "c1a2b3d4e5f6_create_refresh_tokens_table.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "c1a2b3d4e5f6"\ndown_revision = "31d07e809725"\n'
+        'def upgrade():\n    op.create_table("refresh_tokens", sa.Column("id", sa.Integer(), primary_key=True))\n'
+        f'def downgrade():\n{downgrade_rt}\n',
+        encoding="utf-8",
+    )
+    (temp_project / "alembic" / "versions" / "f9c1d2e3a4b5_later_head.py").write_text(
+        'from alembic import op\nimport sqlalchemy as sa\n'
+        'revision = "f9c1d2e3a4b5"\ndown_revision = "c1a2b3d4e5f6"\n'
+        'def upgrade():\n    op.create_table("later_feature", sa.Column("id", sa.Integer(), primary_key=True))\n'
+        'def downgrade():\n    op.drop_table("later_feature")\n',
+        encoding="utf-8",
+    )
+
+
+def test_check_4_and_10_pass_with_head_newer_than_c1a2b3d4e5f6(temp_project):
+    """Checks 4 & 10 must verify both head <-> head-1 and downgrade to c1a2b3d4e5f6.down_revision (31d07e809725)."""
+    from alembic import command
+
+    _setup_multi_rev_alembic_project(temp_project, drop_refresh_tokens_on_downgrade=True)
+
+    downgrade_targets = []
+    real_downgrade = command.downgrade
+
+    def spy_downgrade(cfg, rev):
+        downgrade_targets.append(rev)
+        return real_downgrade(cfg, rev)
+
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("alembic.command.downgrade", side_effect=spy_downgrade), \
+         patch("scripts.check_schema_drift.check_schema_drift", return_value={"has_drift": False, "diffs": {}}), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res4 = gate.check_migrations()
+        assert res4.status == Status.PASS, res4.details
+        assert "f9c1d2e3a4b5" in res4.details
+        assert "round-trip verified" in res4.details
+
+        res10 = gate.check_rollback()
+        assert res10.status == Status.PASS, res10.details
+        assert "31d07e809725 <-> f9c1d2e3a4b5" in res10.details
+
+    assert downgrade_targets == ["c1a2b3d4e5f6", "31d07e809725", "c1a2b3d4e5f6", "31d07e809725"]
+
+
+def test_check_4_and_10_fail_if_downgrade_does_not_drop_refresh_tokens(temp_project):
+    """Checks 4 & 10 must FAIL when downgrading to 31d07e809725 leaves refresh_tokens behind."""
+    _setup_multi_rev_alembic_project(temp_project, drop_refresh_tokens_on_downgrade=False)
+
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("scripts.check_schema_drift.check_schema_drift", return_value={"has_drift": False, "diffs": {}}), \
+         patch.dict(os.environ, clear=False):
+        os.environ.pop("DATABASE_PATH", None)
+        res4 = gate.check_migrations()
+        assert res4.status == Status.FAIL
+        assert "refresh_tokens" in res4.details
+        assert "31d07e809725" in res4.details
+
+        res10 = gate.check_rollback()
+        assert res10.status == Status.FAIL
+        assert "refresh_tokens" in res10.details
+        assert "31d07e809725" in res10.details
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 6. SECURITY & Stage 2 Auth Rules (Positive & Negative)
 # ──────────────────────────────────────────────────────────────────────────────
