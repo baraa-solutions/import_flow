@@ -179,7 +179,6 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.close(code=WS_POLICY_VIOLATION_CODE)
         return
 
-    await websocket.send_text(json.dumps({"event": "auth_ok"}))
     websocket_manager.register(
         websocket,
         user_id=user.user_id,
@@ -200,6 +199,8 @@ async def websocket_endpoint(websocket: WebSocket):
         ):
             await websocket.close(code=WS_POLICY_VIOLATION_CODE)
             return
+
+        await websocket.send_text(json.dumps({"event": "auth_ok"}))
 
         while True:
             try:

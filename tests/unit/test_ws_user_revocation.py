@@ -535,7 +535,6 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
     )
     with client.websocket_connect(WS_PATH) as ws:
         ws.send_text(json.dumps({"type": "auth", "token": _token_for(user_deact)}))
-        assert ws.receive_json() == {"event": "auth_ok"}
         _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.0)
     assert websocket_manager.get_user_connections(user_deact.user_id) == []
 
@@ -553,7 +552,6 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
     )
     with client.websocket_connect(WS_PATH) as ws2:
         ws2.send_text(json.dumps({"type": "auth", "token": _token_for(user_role)}))
-        assert ws2.receive_json() == {"event": "auth_ok"}
         _assert_closed_with_1008(ws2, expected_active_count=before, timeout_seconds=1.0)
     assert websocket_manager.get_user_connections(user_role.user_id) == []
 
@@ -575,7 +573,6 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
     )
     with client.websocket_connect(WS_PATH) as ws3:
         ws3.send_text(json.dumps({"type": "auth", "token": _token_for(user_perm)}))
-        assert ws3.receive_json() == {"event": "auth_ok"}
         _assert_closed_with_1008(ws3, expected_active_count=before, timeout_seconds=1.0)
     assert websocket_manager.get_user_connections(user_perm.user_id) == []
 
@@ -611,7 +608,6 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
     monkeypatch.setattr(notifications_router, "authenticate_ws_token", racing_ws_auth)
     with client.websocket_connect(WS_PATH) as ws4:
         ws4.send_text(json.dumps({"type": "auth", "token": _token_for(user_perm)}))
-        assert ws4.receive_json() == {"event": "auth_ok"}
         _assert_closed_with_1008(ws4, expected_active_count=before, timeout_seconds=1.0)
     assert websocket_manager.get_user_connections(user_perm.user_id) == []
 
