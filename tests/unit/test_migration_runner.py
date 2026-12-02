@@ -837,16 +837,17 @@ def test_upgrade_from_31d07e809725_creates_refresh_tokens_and_retains_data(tmp_p
     assert res["migration"]["state"] == "behind"
     assert res["migration"]["action"] == "upgraded"
     assert res["migration"]["from_revision"] == "31d07e809725"
-    assert res["migration"]["to_revision"] == "c1a2b3d4e5f6"
+    head_rev = migration_runner.get_head_revision()
+    assert res["migration"]["to_revision"] == head_rev
 
-    # Verify revision in DB is c1a2b3d4e5f6
-    assert _revisions(db_file) == ["c1a2b3d4e5f6"]
+    # Verify revision in DB matches current Alembic head
+    assert _revisions(db_file) == [head_rev]
 
     # Verify pre_migration backup exists and is valid
     backups = _pre_migration_files(db_file)
     assert len(backups) == 1
     assert backups[0].name == res["migration"]["backup_file"]
-    assert backups[0].name.startswith("pre_migration_31d07e809725_to_c1a2b3d4e5f6_")
+    assert backups[0].name.startswith(f"pre_migration_31d07e809725_to_{head_rev}_")
     assert db_safety.check_integrity(backups[0]) == "ok"
     assert _revisions(backups[0]) == ["31d07e809725"]
     assert _row_counts(backups[0]) == counts_before
