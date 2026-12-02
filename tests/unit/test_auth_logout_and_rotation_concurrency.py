@@ -1081,10 +1081,12 @@ def test_role_change_via_update_user_permissions_revokes_refresh_and_ws(isolated
 
 def test_role_change_revokes_refresh_before_commit_no_reissue_window(isolated_auth_app):
     """
-    Simulates a concurrent /auth/refresh arriving between revoke_refresh_family() and the outer
-    db.commit() inside AuthService.update_user_permissions():
-    because revoke_refresh_family runs before the outer commit, the concurrent refresh sees the
-    revoked token/bumped token_version immediately and cannot issue a new token pair.
+    Simulates a concurrent /auth/refresh arriving after revoke_refresh_family() completes its
+    internal db.commit() and before the outer db.commit() in AuthService.update_user_permissions():
+    - Covers: the window after revoke_refresh_family()'s internal commit and before the outer
+      db.commit() (proves R1/R2 return 401 and no new token pair is issued in this interval).
+    - Does NOT cover: the earlier pre-revocation window where rotate_refresh_token() reads the
+      pre-change User state before revoke_refresh_family() executes (open G2 item).
     """
     from modules.auth.schemas import UserPermissionsUpdatePayload
 
