@@ -164,8 +164,7 @@ def _login(client: TestClient, username: str, password: str) -> dict:
 
 
 def test_configured_token_lifetimes_within_r01_bounds():
-    # Note: bumping settings.py default from 1800 -> 11940 is requested from @coordinator (shared file).
-    assert 900 <= settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS <= 11940
+    assert 900 <= settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS <= 5400
     assert settings.JWT_REFRESH_TOKEN_EXPIRE_SECONDS == 86400 * 14
 
 
@@ -564,7 +563,7 @@ def test_grace_window_single_active_token_remaining_expires_in_and_fourth_replay
       accurate remaining `expires_in` strictly reflecting elapsed time.
     - The 4th replay of R1 (> MAX_GRACE_HITS = 3) immediately revokes the family & bumps token_version.
     """
-    monkeypatch.setattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_SECONDS", 11940)
+    monkeypatch.setattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_SECONDS", 5400)
     client, SessionFactory, user_a, _, _ = isolated_auth_app
     login_data = _login(client, "auth_user_a", "UserAPass123!")
     r1 = login_data["refresh_token"]
@@ -575,7 +574,7 @@ def test_grace_window_single_active_token_remaining_expires_in_and_fourth_replay
     r2 = d1["refresh_token"]
     a2 = d1["access_token"]
     exp1 = d1["expires_in"]
-    assert exp1 == 11940
+    assert exp1 == 5400
 
     time.sleep(2.1)
 
