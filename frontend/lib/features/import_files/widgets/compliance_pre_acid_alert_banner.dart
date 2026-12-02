@@ -63,9 +63,15 @@ class CompliancePreAcidAlertBanner extends StatelessWidget {
 
   Widget _buildCompliantContent(BuildContext context, Color color) {
     final isArabic = context.l10n.isArabic;
-    final decNum = decreeNumber ?? 'ق-43/2016-891';
-    final wlNum = whiteListNumber ?? 'WL-442';
-    final factName = factoryName ?? 'المصنع المعتمد بسجل الهيئة';
+    final notAvailable = isArabic ? 'غير متوفر' : 'Not Available';
+    final cleanDec = decreeNumber?.trim();
+    final cleanWl = whiteListNumber?.trim();
+    final cleanFact = factoryName?.trim();
+    final hasDec = cleanDec != null && cleanDec.isNotEmpty;
+    final hasWl = cleanWl != null && cleanWl.isNotEmpty;
+    final decNum = hasDec ? cleanDec : notAvailable;
+    final wlNum = hasWl ? cleanWl : notAvailable;
+    final factName = (cleanFact != null && cleanFact.isNotEmpty) ? cleanFact : notAvailable;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -89,8 +95,8 @@ class CompliancePreAcidAlertBanner extends StatelessWidget {
           spacing: 12,
           runSpacing: 8,
           children: [
-            _buildBadge(context, '${isArabic ? "رقم القرار:" : "Decree No:"} $decNum', copyText: decNum),
-            _buildBadge(context, '${isArabic ? "القائمة البيضاء:" : "White List:"} $wlNum', copyText: wlNum),
+            _buildBadge(context, '${isArabic ? "رقم القرار:" : "Decree No:"} $decNum', copyText: hasDec ? decNum : null),
+            _buildBadge(context, '${isArabic ? "القائمة البيضاء:" : "White List:"} $wlNum', copyText: hasWl ? wlNum : null),
             _buildBadge(context, '${isArabic ? "المصنع المعتمد:" : "Approved Factory:"} $factName'),
           ],
         ),
@@ -167,7 +173,10 @@ class CompliancePreAcidAlertBanner extends StatelessWidget {
 
   Widget _buildGracePeriodContent(BuildContext context, Color color) {
     final isArabic = context.l10n.isArabic;
-    final remaining = daysRemaining ?? 14;
+    final notAvailable = isArabic ? 'غير متوفر' : 'Not Available';
+    final remainingLabel = daysRemaining != null
+        ? (isArabic ? 'متبقي $daysRemaining يوماً' : '$daysRemaining days remaining')
+        : notAvailable;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +197,7 @@ class CompliancePreAcidAlertBanner extends StatelessWidget {
               padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
               child: Text(
-                isArabic ? 'متبقي $remaining يوماً' : '$remaining days remaining',
+                remainingLabel,
                 style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.white),
               ),
             ),
@@ -208,7 +217,9 @@ class CompliancePreAcidAlertBanner extends StatelessWidget {
 
   Widget _buildWhiteListBenefitContent(BuildContext context, Color color) {
     final isArabic = context.l10n.isArabic;
-    final wlNum = whiteListNumber ?? 'WL-904';
+    final notAvailable = isArabic ? 'غير متوفر' : 'Not Available';
+    final cleanWl = whiteListNumber?.trim();
+    final wlNum = (cleanWl != null && cleanWl.isNotEmpty) ? cleanWl : notAvailable;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,7 +277,7 @@ class CompliancePreAcidAlertBanner extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppTheme.charcoal)),
-          if (copyText != null) ...[
+          if (copyText != null && copyText.isNotEmpty) ...[
             const SizedBox(width: 5),
             InkWell(
               onTap: () => CopyHelper.copy(context, copyText),
