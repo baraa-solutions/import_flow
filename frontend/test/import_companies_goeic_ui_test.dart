@@ -158,7 +158,7 @@ void main() {
   });
 
   group('GoeicRegistrationTrackerDrawer Widget Tests', () {
-    testWidgets('Shows 5 steps progress and supports uploading official decree PDF', (tester) async {
+    testWidgets('GoeicRegistrationTrackerDrawer shows empty state instead of fake officers when steps are empty', (tester) async {
       tester.view.physicalSize = const Size(1366, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -181,24 +181,139 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(GoeicRegistrationTrackerDrawer), findsOneWidget);
-      expect(find.textContaining('القرار 43'), findsWidgets);
-      expect(find.textContaining('القائمة البيضاء'), findsWidgets);
-      expect(find.textContaining('4 / 5 مكتمل'), findsOneWidget);
+      expect(find.textContaining('القرار 43 (0)'), findsOneWidget);
+      expect(find.textContaining('القائمة البيضاء (0)'), findsOneWidget);
+      expect(find.textContaining('0 / 0 مكتمل'), findsOneWidget);
+      expect(find.text('غير متوفر / لا توجد خطوات مسجلة'), findsOneWidget);
 
+      // Zero fabricated officer / resolution data
+      expect(find.textContaining('أحمد شكري'), findsNothing);
+      expect(find.textContaining('محضر 442'), findsNothing);
+      expect(find.textContaining('سارة محمود'), findsNothing);
+      expect(find.textContaining('مصطفى كامل'), findsNothing);
+    });
+
+    testWidgets('GoeicRegistrationTrackerDrawer upload does not fabricate completed step', (tester) async {
+      tester.view.physicalSize = const Size(1366, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final company = ImportCompanyModel(
+        importerName: 'Global Appliances Co.',
+        address: 'Istanbul, Turkey',
+        country: 'Turkey',
+        entityType: 'FOREIGN_EXPORTER',
+        certifications: const CompanyCertificationsModel(
+          decree43Steps: [
+            GoeicTrackerStepModel(
+              stepNumber: 1,
+              titleAr: 'تقديم الطلب الفعلي',
+              titleEn: 'Actual Application',
+              status: 'COMPLETED',
+            ),
+            GoeicTrackerStepModel(
+              stepNumber: 2,
+              titleAr: 'رفع القرار الوزاري الرسمي',
+              titleEn: 'Upload Official Decree',
+              status: 'IN_PROGRESS',
+            ),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(
+        localizedApp(
+          home: Scaffold(
+            body: GoeicRegistrationTrackerDrawer(company: company),
+          ),
+          locale: AppLocales.arabic,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('1 / 2 مكتمل'), findsOneWidget);
       final uploadBtn = find.text('رفع PDF القرار الوزاري الرسمي');
-      expect(uploadBtn, findsOneWidget);
+      expect(uploadBtn, findsWidgets);
+      expect(find.text('الرفع غير متاح بعد'), findsOneWidget);
 
-      await tester.ensureVisible(uploadBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(uploadBtn);
+      await tester.tap(uploadBtn.last);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('5 / 5 مكتمل'), findsOneWidget);
-      expect(find.textContaining('decree_43_official_ministerial_resolution.pdf'), findsOneWidget);
+      expect(find.textContaining('1 / 2 مكتمل'), findsOneWidget);
+      expect(find.textContaining('2 / 2 مكتمل'), findsNothing);
+      expect(find.textContaining('decree_43_official_ministerial_resolution.pdf'), findsNothing);
     });
   });
 
   group('CompliancePreAcidAlertBanner Widget Tests', () {
+    testWidgets('CompliancePreAcidAlertBanner renders Not Available without fake decree/WL/days defaults', (tester) async {
+      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      // Arabic compliant with null metadata -> غير متوفر and no copy icon
+      await tester.pumpWidget(
+        localizedApp(
+          home: const Scaffold(
+            body: CompliancePreAcidAlertBanner(
+              status: PreAcidComplianceStatus.compliant,
+            ),
+          ),
+          locale: AppLocales.arabic,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('غير متوفر'), findsNWidgets(3));
+      expect(find.textContaining('ق-43/2016-891'), findsNothing);
+      expect(find.textContaining('WL-442'), findsNothing);
+      expect(find.textContaining('المصنع المعتمد بسجل الهيئة'), findsNothing);
+      expect(find.byIcon(Icons.copy), findsNothing);
+
+      // Arabic gracePeriod with null daysRemaining -> غير متوفر (no 14)
+      await tester.pumpWidget(
+        localizedApp(
+          home: const Scaffold(
+            body: CompliancePreAcidAlertBanner(
+              status: PreAcidComplianceStatus.gracePeriod,
+            ),
+          ),
+          locale: AppLocales.arabic,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('غير متوفر'), findsOneWidget);
+      expect(find.textContaining('14'), findsNothing);
+
+      // Arabic whiteListBenefit with null whiteListNumber -> غير متوفر (no WL-904)
+      await tester.pumpWidget(
+        localizedApp(
+          home: const Scaffold(
+            body: CompliancePreAcidAlertBanner(
+              status: PreAcidComplianceStatus.whiteListBenefit,
+            ),
+          ),
+          locale: AppLocales.arabic,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('غير متوفر'), findsOneWidget);
+      expect(find.textContaining('WL-904'), findsNothing);
+
+      // English compliant with null metadata -> Not Available
+      await tester.pumpWidget(
+        localizedApp(
+          home: const Scaffold(
+            body: CompliancePreAcidAlertBanner(
+              status: PreAcidComplianceStatus.compliant,
+            ),
+          ),
+          locale: AppLocales.english,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Not Available'), findsNWidgets(3));
+    });
+
     testWidgets('Renders all 4 Pre-ACID compliance states properly', (tester) async {
       tester.view.physicalSize = const Size(1366, 768);
       tester.view.devicePixelRatio = 1.0;
