@@ -184,6 +184,21 @@ async def websocket_endpoint(websocket: WebSocket):
         user_id=user.user_id,
         token_version=user.token_version or 0,
     )
+    # Close the registration race window: re-verify immediately after register() so any
+    # revocation, role change, or deactivation committed between authenticate_ws_token and register()
+    # still closes the socket with 1008 and unregisters it.
+    reverified = await run_in_threadpool(authenticate_ws_token, token)
+    if (
+        reverified is None
+        or reverified.user_id != user.user_id
+        or (reverified.token_version or 0) != (user.token_version or 0)
+    ):
+        websocket_manager.disconnect(websocket)
+        try:
+            await websocket.close(code=WS_POLICY_VIOLATION_CODE)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        return
     try:
         while True:
             try:

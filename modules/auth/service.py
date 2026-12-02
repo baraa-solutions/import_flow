@@ -920,17 +920,23 @@ class AuthService:
         # 2. Update / replace UserPermission overrides
         existing_ups = {up.permission_id: up for up in self.db.query(UserPermission).filter(UserPermission.user_id == user_id).all()}
         new_requested_pids = set()
+        permissions_revoked = False
 
         for item in payload.permissions:
             pid = all_perms_map.get(item.permission_code)
             if not pid:
                 continue
             new_requested_pids.add(pid)
+            new_granted = bool(item.is_granted)
             if pid in existing_ups:
                 up = existing_ups[pid]
+                if bool(up.is_granted) and not new_granted:
+                    permissions_revoked = True
                 up.is_granted = item.is_granted
                 up.granted_by = actor.user_id
             else:
+                if not new_granted:
+                    permissions_revoked = True
                 up = UserPermission(
                     user_id=user.user_id,
                     permission_id=pid,
@@ -943,6 +949,8 @@ class AuthService:
         for pid, up in existing_ups.items():
             if pid not in new_requested_pids:
                 # Safe cleanup: UserPermission is an override link table; revocation audited below
+                if bool(up.is_granted):
+                    permissions_revoked = True
                 removed_pids.append(pid)
                 self.db.delete(up)
 
@@ -953,6 +961,7 @@ class AuthService:
         self.db.refresh(user)
         if role_changed:
             refresh_grace_cache.invalidate_user(user.user_id)
+        if role_changed or permissions_revoked:
             websocket_manager.disconnect_user_sockets(user.user_id)
 
         # Audit log
