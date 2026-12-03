@@ -678,6 +678,8 @@ def _sync_import_file_and_tasks_on_advance(
             next_action=msg("NA_FOLLOW_UP_STEP", step_code=first_next),
         )
         file_rec.progress_percent = max(float(file_rec.progress_percent or 0.0), calc_progress)
+        from modules.common.record_version import bump_version_only
+        bump_version_only(file_rec, table_name="import_files")
 
         svc = sys.modules.get("modules.lifecycle_board.service")
         close_tasks_fn = getattr(svc, "_close_step_tasks", _close_step_tasks) if svc else _close_step_tasks
@@ -1122,6 +1124,8 @@ def advance_lifecycle_step_service(
             else:
                 default_next = msg("NA_FOLLOW_UP_STEP", step_code=first_target)
             file_rec.progress_percent = max(float(file_rec.progress_percent or 0.0), calc_progress)
+        from modules.common.record_version import bump_version_only
+        bump_version_only(file_rec, table_name="import_files")
         _apply_file_tracking(
             file_rec,
             step_code=first_target,

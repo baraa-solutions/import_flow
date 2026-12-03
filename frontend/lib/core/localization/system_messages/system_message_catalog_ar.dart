@@ -2094,4 +2094,7 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'COO_CERTIFICATE_NUMBER_ALREADY_USED': {
     'note': "رقم الشهادة '{certificate_number}' معتمد بالفعل في ملف الاستيراد رقم {existing_import_file_id}.",
   },
+  'RECORD_VERSION_CONFLICT': {
+    'note': 'تعذر الحفظ بسبب تعارض التعديل: قام مستخدم آخر بتحديث هذا السجل. يرجى إعادة التحميل والمحاولة مرة أخرى.',
+  },
 };

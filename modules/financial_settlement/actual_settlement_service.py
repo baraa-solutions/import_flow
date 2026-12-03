@@ -619,6 +619,8 @@ def confirm_invoices_settlement_service(
     imp.current_stage = "Stage 9: Landed Cost & File Closure"
     imp.current_module = "CLO-01 Final Settlement Invoices Aggregation"
     set_file_tracking(imp, next_action=msg("NA_CLO_CALCULATE_LANDED_COST"))
+    from modules.common.record_version import bump_version_only
+    bump_version_only(imp, table_name="import_files")
 
     # 2. Resolve SmartTask TSK-0901
     tasks_901 = db.query(SmartTask).filter(
@@ -1395,6 +1397,8 @@ def approve_actual_landed_cost_service(
         )
         add_with_new_code(db, settlement)
     else:
+        from modules.common.record_version import verify_and_bump_version
+        verify_and_bump_version(settlement, getattr(payload, "version", None), table_name="financial_settlement_records", db=db)
         settlement.incoterm_code = calc.incoterm
         settlement.expense_invoices = expenses_json
         settlement.total_fob_egp = calc.actual_total_fob_egp
@@ -1426,6 +1430,8 @@ def approve_actual_landed_cost_service(
     imp.current_stage = "Stage 9: Landed Cost & File Closure"
     imp.current_module = "CLO-02 Actual Landed Cost Calculation"
     set_file_tracking(imp, next_action=msg("NA_CLO_EXPORT_DOSSIER"))
+    from modules.common.record_version import bump_version_only
+    bump_version_only(imp, table_name="import_files")
 
     # 3. Resolve SmartTask TSK-0902
     tasks_902 = db.query(SmartTask).filter(

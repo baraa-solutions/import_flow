@@ -2094,4 +2094,7 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'COO_CERTIFICATE_NUMBER_ALREADY_USED': {
     'note': "Certificate number '{certificate_number}' is already certified on import file {existing_import_file_id}.",
   },
+  'RECORD_VERSION_CONFLICT': {
+    'note': 'Record update conflict: record was modified by another user. Please refresh and try again.',
+  },
 };

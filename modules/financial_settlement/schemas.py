@@ -104,6 +104,7 @@ class FinancialSettlementCreate(BaseModel):
 
 
 class FinancialSettlementUpdate(BaseModel):
+    version: Optional[int] = Field(None, description="Expected record version for optimistic locking")
     incoterm_code: Optional[str] = None
     expense_invoices: Optional[List[ExpenseInvoiceSchema]] = None
     item_landed_costs: Optional[List[ItemLandedCostSchema]] = None
@@ -121,6 +122,7 @@ class FinancialSettlementUpdate(BaseModel):
 class FinancialSettlementResponse(LegacyRowTolerantModel):
     settlement_id: int
     settlement_code: str
+    version: int = Field(1, description="Optimistic locking record version")
     import_file_id: int
     incoterm_code: Optional[str] = "FOB"
     expense_invoices: List[Dict[str, Any]] = []
@@ -460,6 +462,7 @@ class ActualLandedCostCalculationResponse(BaseModel):
 
 class ApproveActualLandedCostRequest(BaseModel):
     import_file_id: int
+    version: Optional[int] = Field(None, description="Expected settlement version for optimistic locking")
     approved_by: Optional[str] = Field(None, description="Ignored: the acting user is recorded")
     allocation_preference: AllocationRule = Field("Value-Based", description="Value-Based, Weight-Based, Volume-Based, Equal")
     notes: Optional[str] = None

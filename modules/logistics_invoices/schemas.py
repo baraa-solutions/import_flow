@@ -94,6 +94,7 @@ class LogisticsInvoiceCreate(BaseModel):
 
 
 class LogisticsInvoiceUpdate(BaseModel):
+    version: Optional[int] = Field(None, description="Expected record version for optimistic locking")
     invoice_number: Optional[str] = None
     invoice_date: Optional[datetime] = None
     currency: Optional[str] = None
@@ -114,6 +115,7 @@ class LogisticsInvoiceUpdate(BaseModel):
 class LogisticsInvoiceResponse(BaseModel):
     invoice_id: int
     invoice_code: str
+    version: int = Field(1, description="Optimistic locking record version")
     shipment_id: int
     bl_number: Optional[str] = None
     partner_id: int

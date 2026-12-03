@@ -57,6 +57,7 @@ class CurrencyRepository:
 
     def update_currency(self, currency: Currency, data: CurrencyUpdate) -> Currency:
         update_data = data.model_dump(exclude_unset=True)
+        update_data.pop("version", None)
         for field, value in update_data.items():
             if value is not None and isinstance(value, str):
                 value = value.strip()
@@ -79,8 +80,11 @@ class CurrencyRepository:
         return currency
 
     # Exchange Rates
-    def add_exchange_rate(self, data: ExchangeRateCreate) -> ExchangeRate:
+    def add_exchange_rate(self, data: ExchangeRateCreate, bump_replaced_version: bool = True) -> ExchangeRate:
         if data.replace:
+            updates = {"is_active": False}
+            if bump_replaced_version:
+                updates["version"] = ExchangeRate.version + 1
             (
                 self.db.query(ExchangeRate)
                 .filter(
@@ -88,7 +92,7 @@ class CurrencyRepository:
                     ExchangeRate.effective_date == data.effective_date,
                     ExchangeRate.is_active.is_(True),
                 )
-                .update({"is_active": False})
+                .update(updates, synchronize_session=False)
             )
         rate = ExchangeRate(
             currency_id=data.currency_id,

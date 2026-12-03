@@ -84,6 +84,7 @@ def hold_import_file_service(
         "hold_reason_code": reason_code,
         "hold_date": now_dt,
         "updated_by": performed_by,
+        "version": (getattr(existing, "version", 1) or 1) + 1,
     }
 
     # Lifecycle board activities get the system note; a failure must not block the hold itself.
@@ -149,6 +150,7 @@ def resume_import_file_service(
         "hold_reason_code": None,
         "hold_date": None,
         "updated_by": performed_by,
+        "version": (getattr(existing, "version", 1) or 1) + 1,
     }
 
     from modules.lifecycle_board.service import resume_shipment_activities_service

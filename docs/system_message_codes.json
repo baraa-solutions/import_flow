@@ -4469,6 +4469,12 @@
       "note"
     ]
   },
+  "RECORD_VERSION_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "REGISTRATION_EXPIRED": {
     "params": [],
     "parts": [
