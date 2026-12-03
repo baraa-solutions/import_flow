@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/density_provider.dart';
 import '../../core/widgets/searchable_dropdown_field.dart';
 import '../../core/widgets/buttons/app_button.dart';
 import '../../core/widgets/vertical_stage_scaffold.dart';
@@ -64,82 +65,98 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(l10n.customsRegimesAddDialogTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
-          content: SizedBox(
-            width: 480,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SearchableDropdownField<String>(
-                    labelText: l10n.customsRegimesGuaranteeTypeLabel,
-                    value: guaranteeType,
-                    decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeTypeLabel),
-                    items: guaranteeTypeOptions,
-                    onChanged: (v) => setDialogState(() => guaranteeType = v!),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: bankController,
-                    decoration: InputDecoration(labelText: l10n.customsRegimesBankNameLabel),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: refController,
-                    decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeRefLabel),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: amountController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeAmtLabel),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: formNoController,
-                    decoration: InputDecoration(labelText: l10n.customsRegimesReleaseFormNoLabel),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: officeController,
-                    decoration: InputDecoration(labelText: l10n.customsRegimesCustomsOfficeLabel),
-                  ),
-                ],
+      builder: (ctx) {
+        final density = ref.read(displayDensityProvider);
+        final fieldGap = density.byDensity(12.0, 8.0, 6.0);
+        return StatefulBuilder(
+          builder: (context, setDialogState) => SelectionArea(
+            child: AlertDialog(
+              title: Text(
+                l10n.customsRegimesAddDialogTitle,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 2),
+                ),
               ),
+              content: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 480,
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SearchableDropdownField<String>(
+                        labelText: l10n.customsRegimesGuaranteeTypeLabel,
+                        value: guaranteeType,
+                        decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeTypeLabel),
+                        items: guaranteeTypeOptions,
+                        onChanged: (v) => setDialogState(() => guaranteeType = v!),
+                      ),
+                      SizedBox(height: fieldGap),
+                      TextField(
+                        controller: bankController,
+                        decoration: InputDecoration(labelText: l10n.customsRegimesBankNameLabel),
+                      ),
+                      SizedBox(height: fieldGap),
+                      TextField(
+                        controller: refController,
+                        decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeRefLabel),
+                      ),
+                      SizedBox(height: fieldGap),
+                      TextField(
+                        controller: amountController,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(labelText: l10n.customsRegimesGuaranteeAmtLabel),
+                      ),
+                      SizedBox(height: fieldGap),
+                      TextField(
+                        controller: formNoController,
+                        decoration: InputDecoration(labelText: l10n.customsRegimesReleaseFormNoLabel),
+                      ),
+                      SizedBox(height: fieldGap),
+                      TextField(
+                        controller: officeController,
+                        decoration: InputDecoration(labelText: l10n.customsRegimesCustomsOfficeLabel),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                AppButton(
+                  label: l10n.cancel,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+                AppButton(
+                  label: l10n.customsRegimesSaveAndConfirmBtn,
+                  variant: AppButtonVariant.primary,
+                  onPressed: () async {
+                    final amt = double.tryParse(amountController.text) ?? 0.0;
+                    final success = await ref.read(customsRegimesProvider.notifier).createRegime({
+                      'import_file_id': widget.importFileId ?? 1,
+                      'regime_type': _selectedRegimeType,
+                      'status': 'ACTIVE',
+                      'guarantee_type': guaranteeType,
+                      'guarantee_bank': bankController.text,
+                      'guarantee_reference': refController.text,
+                      'guarantee_amount': amt,
+                      'release_form_number': formNoController.text,
+                      'customs_office': officeController.text,
+                      're_export_deadline': DateTime.now().add(const Duration(days: 365)).toIso8601String().substring(0, 10),
+                    });
+                    if (success && ctx.mounted) {
+                      Navigator.of(ctx).pop();
+                    }
+                  },
+                ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(l10n.cancel),
-            ),
-            AppButton(
-              label: l10n.customsRegimesSaveAndConfirmBtn,
-              variant: AppButtonVariant.primary,
-              onPressed: () async {
-                final amt = double.tryParse(amountController.text) ?? 0.0;
-                final success = await ref.read(customsRegimesProvider.notifier).createRegime({
-                  'import_file_id': widget.importFileId ?? 1,
-                  'regime_type': _selectedRegimeType,
-                  'status': 'ACTIVE',
-                  'guarantee_type': guaranteeType,
-                  'guarantee_bank': bankController.text,
-                  'guarantee_reference': refController.text,
-                  'guarantee_amount': amt,
-                  'release_form_number': formNoController.text,
-                  'customs_office': officeController.text,
-                  're_export_deadline': DateTime.now().add(const Duration(days: 365)).toIso8601String().substring(0, 10),
-                });
-                if (success && ctx.mounted) {
-                  Navigator.of(ctx).pop();
-                }
-              },
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -151,61 +168,80 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.customsRegimesSettleDialogTitle(item.regimeCode), style: const TextStyle(fontWeight: FontWeight.bold)),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: decNoController,
-                decoration: InputDecoration(labelText: l10n.customsRegimesExportDeclarationNoLabel),
+      builder: (ctx) {
+        final density = ref.read(displayDensityProvider);
+        final fieldGap = density.byDensity(12.0, 8.0, 6.0);
+        return SelectionArea(
+          child: AlertDialog(
+            title: Text(
+              l10n.customsRegimesSettleDialogTitle(item.regimeCode),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 2),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: drawbackRefController,
-                decoration: InputDecoration(labelText: l10n.customsRegimesDrawbackRefLabel),
+            ),
+            content: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 440,
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: refundController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: l10n.customsRegimesRefundAmtLabel),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: decNoController,
+                      decoration: InputDecoration(labelText: l10n.customsRegimesExportDeclarationNoLabel),
+                    ),
+                    SizedBox(height: fieldGap),
+                    TextField(
+                      controller: drawbackRefController,
+                      decoration: InputDecoration(labelText: l10n.customsRegimesDrawbackRefLabel),
+                    ),
+                    SizedBox(height: fieldGap),
+                    TextField(
+                      controller: refundController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(labelText: l10n.customsRegimesRefundAmtLabel),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              AppButton(
+                label: l10n.cancel,
+                variant: AppButtonVariant.secondary,
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+              AppButton(
+                label: l10n.customsRegimesConfirmSettlementBtn,
+                variant: AppButtonVariant.success,
+                onPressed: () async {
+                  final refund = double.tryParse(refundController.text) ?? 0.0;
+                  final success = await ref.read(customsRegimesProvider.notifier).settleRegime(item.id, {
+                    'actual_re_export_date': DateTime.now().toIso8601String().substring(0, 10),
+                    're_export_export_declaration_no': decNoController.text,
+                    'drawback_reconciliation_ref': drawbackRefController.text,
+                    'drawback_refund_amount': refund,
+                    'reconciled_date': DateTime.now().toIso8601String().substring(0, 10),
+                  });
+                  if (success && ctx.mounted) {
+                    Navigator.of(ctx).pop();
+                    setState(() => _selectedItem = null);
+                  }
+                },
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(l10n.cancel),
-          ),
-          AppButton(
-            label: l10n.customsRegimesConfirmSettlementBtn,
-            variant: AppButtonVariant.success,
-            onPressed: () async {
-              final refund = double.tryParse(refundController.text) ?? 0.0;
-              final success = await ref.read(customsRegimesProvider.notifier).settleRegime(item.id, {
-                'actual_re_export_date': DateTime.now().toIso8601String().substring(0, 10),
-                're_export_export_declaration_no': decNoController.text,
-                'drawback_reconciliation_ref': drawbackRefController.text,
-                'drawback_refund_amount': refund,
-                'reconciled_date': DateTime.now().toIso8601String().substring(0, 10),
-              });
-              if (success && ctx.mounted) {
-                Navigator.of(ctx).pop();
-                setState(() => _selectedItem = null);
-              }
-            },
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
     final state = ref.watch(customsRegimesProvider);
 
@@ -227,6 +263,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
       body = const Center(child: CircularProgressIndicator());
     } else if (_selectedTabIndex == 0) {
       body = SingleChildScrollView(
+        padding: EdgeInsets.symmetric(vertical: density.byDensity(4.0, 2.0, 0.0)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -240,7 +277,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
                 item: _selectedItem!,
                 onSettlePressed: () => _showSettleDialog(_selectedItem!),
               ),
-            const SizedBox(height: 8),
+            SizedBox(height: density.byDensity(8.0, 4.0, 2.0)),
             GuaranteeBondTrackingTable(
               items: state.items,
               onSelect: (item) => setState(() => _selectedItem = item),
@@ -251,6 +288,7 @@ class _CustomsRegimesScreenState extends ConsumerState<CustomsRegimesScreen> {
       );
     } else {
       body = SingleChildScrollView(
+        padding: EdgeInsets.symmetric(vertical: density.byDensity(4.0, 2.0, 0.0)),
         child: Column(
           children: state.items
               .map((it) => ReExportReconciliationCard(

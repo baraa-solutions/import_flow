@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 
-class RegimeSelectionStepper extends StatelessWidget {
+class RegimeSelectionStepper extends ConsumerWidget {
   final String selectedType;
   final ValueChanged<String> onTypeChanged;
   final VoidCallback onAddNew;
@@ -16,8 +18,10 @@ class RegimeSelectionStepper extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
+    final marginH = density.contentPadding.left;
 
     final regimes = [
       {
@@ -54,92 +58,110 @@ class RegimeSelectionStepper extends StatelessWidget {
 
     return Card(
       elevation: 0,
-      margin: const EdgeInsets.all(12),
+      margin: EdgeInsets.all(marginH),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: const BorderSide(color: AppTheme.border),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+        padding: density.cardPadding,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final cardWidth = constraints.maxWidth < 220 ? constraints.maxWidth : 220.0;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.account_balance_outlined, color: AppTheme.cobalt, size: 22),
-                const SizedBox(width: 8),
-                Text(
-                  l10n.customsRegimesStepperTitle,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
+                Row(
+                  children: [
+                    Icon(Icons.account_balance_outlined, color: AppTheme.cobalt, size: density.headerIconSize),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.customsRegimesStepperTitle,
+                        style: TextStyle(
+                          fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 2),
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.charcoal,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AppButton(
+                      label: l10n.customsRegimesAddNewBtn,
+                      icon: Icons.add,
+                      size: density.isUltraCompact ? AppButtonSize.small : AppButtonSize.medium,
+                      variant: AppButtonVariant.primary,
+                      onPressed: onAddNew,
+                    ),
+                  ],
                 ),
-                const Spacer(),
-                AppButton(
-                  label: l10n.customsRegimesAddNewBtn,
-                  icon: Icons.add,
-                  variant: AppButtonVariant.primary,
-                  onPressed: onAddNew,
+                SizedBox(height: density.byDensity(12.0, 8.0, 6.0)),
+                Wrap(
+                  spacing: density.byDensity(8.0, 6.0, 4.0),
+                  runSpacing: density.byDensity(8.0, 6.0, 4.0),
+                  children: regimes.map((regime) {
+                    final isSelected = regime['type'] == selectedType;
+                    return InkWell(
+                      onTap: () => onTypeChanged(regime['type'] as String),
+                      borderRadius: BorderRadius.circular(8),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: cardWidth),
+                        child: Container(
+                          width: cardWidth,
+                          padding: density.cardPadding,
+                          decoration: BoxDecoration(
+                            color: isSelected ? AppTheme.cobalt.withValues(alpha: 0.08) : Colors.white,
+                            border: Border.all(
+                              color: isSelected ? AppTheme.cobalt : AppTheme.border,
+                              width: isSelected ? 2 : 1,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    regime['icon'] as IconData,
+                                    size: density.headerIconSize,
+                                    color: isSelected ? AppTheme.cobalt : AppTheme.charcoal,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      regime['title'] as String,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+                                        color: isSelected ? AppTheme.cobalt : AppTheme.charcoal,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isSelected)
+                                    const Icon(Icons.check_circle, size: 16, color: AppTheme.cobalt),
+                                ],
+                              ),
+                              SizedBox(height: density.byDensity(6.0, 4.0, 3.0)),
+                              Text(
+                                regime['desc'] as String,
+                                style: TextStyle(
+                                  fontSize: DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize),
+                                  color: AppTheme.textMuted,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
                 ),
               ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: regimes.map((regime) {
-                final isSelected = regime['type'] == selectedType;
-                return InkWell(
-                  onTap: () => onTypeChanged(regime['type'] as String),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    width: 220,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isSelected ? AppTheme.cobalt.withValues(alpha: 0.08) : Colors.white,
-                      border: Border.all(
-                        color: isSelected ? AppTheme.cobalt : AppTheme.border,
-                        width: isSelected ? 2 : 1,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              regime['icon'] as IconData,
-                              size: 20,
-                              color: isSelected ? AppTheme.cobalt : AppTheme.charcoal,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                regime['title'] as String,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: isSelected ? AppTheme.cobalt : AppTheme.charcoal,
-                                ),
-                              ),
-                            ),
-                            if (isSelected)
-                              const Icon(Icons.check_circle, size: 16, color: AppTheme.cobalt),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          regime['desc'] as String,
-                          style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

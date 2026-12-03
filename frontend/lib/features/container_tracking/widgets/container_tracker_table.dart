@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/app_status_badge.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
@@ -55,12 +56,16 @@ class ContainerTrackerTable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final headerStyle = TextStyle(fontWeight: FontWeight.bold, fontSize: headerFontSize);
 
     if (containers.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(40.0),
+          padding: density.contentPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -68,7 +73,11 @@ class ContainerTrackerTable extends ConsumerWidget {
               const SizedBox(height: 12),
               Text(
                 l10n.containerTrackingEmpty,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
+                style: TextStyle(
+                  fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize + 1),
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.charcoal,
+                ),
               ),
               const SizedBox(height: 8),
               AppButton(
@@ -86,93 +95,101 @@ class ContainerTrackerTable extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: constraints.maxWidth),
-            child: DataTable(
-              headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAlt),
-              dataRowMinHeight: 48,
-              dataRowMaxHeight: 56,
-              columnSpacing: 20,
-              columns: [
-                DataColumn(label: Text(l10n.containerTrackingColNumber, style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(l10n.containerTrackingColType, style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(l10n.containerTrackingColSeal, style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(l10n.containerTrackingColStatus, style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(l10n.containerTrackingColGrossWeight, style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(l10n.containerTrackingColDischargeDate, style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(l10n.containerTrackingColDemurrage, style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(l10n.containerTrackingColActions, style: const TextStyle(fontWeight: FontWeight.bold))),
-              ],
-              rows: containers.map((container) {
-                final demurrage = container.latestDemurrageTotal;
-                return DataRow(
-                  cells: [
-                    DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            container.containerNumber,
-                            style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.copy, size: 15, color: AppTheme.textSecondary),
-                            tooltip: l10n.containerTrackingTooltipCopyContainer,
-                            onPressed: () => CopyHelper.copy(context, container.containerNumber),
-                          ),
-                        ],
-                      ),
-                    ),
-                    DataCell(Text(container.isoType)),
-                    DataCell(Text(container.sealNumber ?? '—')),
-                    DataCell(
-                      AppStatusBadge(
-                        label: _statusLabel(l10n, container.status),
-                        severity: _statusSeverity(container.status),
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        container.grossWeight != null ? '${container.grossWeight!.toStringAsFixed(0)} ${l10n.kgUnit}' : '—',
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        container.dischargeDate != null
-                            ? '${container.dischargeDate!.year}-${container.dischargeDate!.month.toString().padLeft(2, '0')}-${container.dischargeDate!.day.toString().padLeft(2, '0')}'
-                            : '—',
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        demurrage > 0 ? '${demurrage.toStringAsFixed(2)} ${l10n.usdCurrency}' : l10n.containerTrackingNoDemurrage,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: demurrage > 0 ? AppTheme.crimson : AppTheme.emerald,
+          scrollDirection: Axis.vertical,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: DataTable(
+                headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAlt),
+                headingRowHeight: density.tableHeadingHeight,
+                dataRowMinHeight: density.tableRowHeight,
+                dataRowMaxHeight: density.tableRowHeight + 8,
+                columnSpacing: density.byDensity(20.0, 14.0, 10.0),
+                horizontalMargin: density.byDensity(20.0, 14.0, 10.0),
+                columns: [
+                  DataColumn(label: Text(l10n.containerTrackingColNumber, style: headerStyle)),
+                  DataColumn(label: Text(l10n.containerTrackingColType, style: headerStyle)),
+                  DataColumn(label: Text(l10n.containerTrackingColSeal, style: headerStyle)),
+                  DataColumn(label: Text(l10n.containerTrackingColStatus, style: headerStyle)),
+                  DataColumn(label: Text(l10n.containerTrackingColGrossWeight, style: headerStyle)),
+                  DataColumn(label: Text(l10n.containerTrackingColDischargeDate, style: headerStyle)),
+                  DataColumn(label: Text(l10n.containerTrackingColDemurrage, style: headerStyle)),
+                  DataColumn(label: Text(l10n.containerTrackingColActions, style: headerStyle)),
+                ],
+                rows: containers.map((container) {
+                  final demurrage = container.latestDemurrageTotal;
+                  return DataRow(
+                    cells: [
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              container.containerNumber,
+                              style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt, fontSize: cellFontSize),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.copy, size: 15, color: AppTheme.textSecondary),
+                              tooltip: l10n.containerTrackingTooltipCopyContainer,
+                              onPressed: () => CopyHelper.copy(context, container.containerNumber),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.timeline, color: AppTheme.cobalt, size: 20),
-                            tooltip: l10n.containerTrackingTooltipTimeline,
-                            onPressed: () => onSelectTimeline(container),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.attach_money, color: AppTheme.orange, size: 20),
-                            tooltip: l10n.containerTrackingTooltipDemurrage,
-                            onPressed: () => onSelectDemurrage(container),
-                          ),
-                        ],
+                      DataCell(Text(container.isoType, style: TextStyle(fontSize: cellFontSize))),
+                      DataCell(Text(container.sealNumber ?? '—', style: TextStyle(fontSize: cellFontSize))),
+                      DataCell(
+                        AppStatusBadge(
+                          label: _statusLabel(l10n, container.status),
+                          severity: _statusSeverity(container.status),
+                        ),
                       ),
-                    ),
-                  ],
-                );
-              }).toList(),
+                      DataCell(
+                        Text(
+                          container.grossWeight != null ? '${container.grossWeight!.toStringAsFixed(0)} ${l10n.kgUnit}' : '—',
+                          style: TextStyle(fontSize: cellFontSize),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          container.dischargeDate != null
+                              ? '${container.dischargeDate!.year}-${container.dischargeDate!.month.toString().padLeft(2, '0')}-${container.dischargeDate!.day.toString().padLeft(2, '0')}'
+                              : '—',
+                          style: TextStyle(fontSize: cellFontSize),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          demurrage > 0 ? '${demurrage.toStringAsFixed(2)} ${l10n.usdCurrency}' : l10n.containerTrackingNoDemurrage,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: cellFontSize,
+                            color: demurrage > 0 ? AppTheme.crimson : AppTheme.emerald,
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.timeline, color: AppTheme.cobalt, size: 20),
+                              tooltip: l10n.containerTrackingTooltipTimeline,
+                              onPressed: () => onSelectTimeline(container),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.attach_money, color: AppTheme.orange, size: 20),
+                              tooltip: l10n.containerTrackingTooltipDemurrage,
+                              onPressed: () => onSelectDemurrage(container),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
             ),
           ),
         );
