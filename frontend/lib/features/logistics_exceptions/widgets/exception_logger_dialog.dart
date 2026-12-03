@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/app_date_picker_field.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../core/widgets/standard_form_action_bar.dart';
@@ -93,7 +96,11 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogPadding = density.byDensity(24.0, 16.0, 12.0);
+    final fieldGap = density.byDensity(16.0, 12.0, 8.0);
 
     final typeOptions = [
       SearchableDropdownItem(value: 'VESSEL_ROLLOVER', label: l10n.logisticsExceptionsTypeVesselRollover),
@@ -115,13 +122,17 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 720),
+        constraints: BoxConstraints(
+          maxWidth: math.min(680.0, screenSize.width * 0.9),
+          maxHeight: screenSize.height * 0.85,
+        ),
         child: SelectionArea(
           child: Padding(
-            padding: const EdgeInsets.all(24.0),
+            padding: EdgeInsets.all(dialogPadding),
             child: Form(
               key: _formKey,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
@@ -141,12 +152,18 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                           children: [
                             Text(
                               l10n.logisticsExceptionsLogDialogTitle,
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontSize: DisplayDensityMode.clampFontSize(18),
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               l10n.logisticsExceptionsLogDialogSubtitle,
-                              style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                              style: TextStyle(
+                                fontSize: DisplayDensityMode.clampFontSize(12),
+                                color: AppTheme.textSecondary,
+                              ),
                             ),
                           ],
                         ),
@@ -157,8 +174,8 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                       ),
                     ],
                   ),
-                  const Divider(height: 24),
-                  Expanded(
+                  Divider(height: fieldGap + 8),
+                  Flexible(
                     child: SingleChildScrollView(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,7 +201,7 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: fieldGap),
                           TextFormField(
                             controller: _titleArController,
                             decoration: InputDecoration(
@@ -193,7 +210,7 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                             ),
                             validator: (v) => (v == null || v.trim().isEmpty) ? l10n.logisticsExceptionsTitleRequired : null,
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: fieldGap),
                           Row(
                             children: [
                               Expanded(
@@ -219,7 +236,7 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: fieldGap),
                           Row(
                             children: [
                               Expanded(
@@ -239,38 +256,41 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: fieldGap),
                           Container(
-                            padding: const EdgeInsets.all(12),
+                            padding: density.cardPadding,
                             decoration: BoxDecoration(
                               color: AppTheme.orange.withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: AppTheme.orange.withValues(alpha: 0.3)),
                             ),
-                            child: Column(
-                              children: [
-                                SwitchListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(l10n.logisticsExceptionsSuspendKpiSwitchTitle),
-                                  subtitle: Text(l10n.logisticsExceptionsSuspendKpiSwitchSub),
-                                  value: _delayKpiSuspended,
-                                  activeThumbColor: AppTheme.orange,
-                                  onChanged: (v) => setState(() => _delayKpiSuspended = v),
-                                ),
-                                if (_delayKpiSuspended) ...[
-                                  const SizedBox(height: 8),
-                                  TextFormField(
-                                    controller: _suspensionReasonController,
-                                    maxLines: 2,
-                                    decoration: InputDecoration(
-                                      labelText: l10n.logisticsExceptionsSuspensionReasonLabel,
-                                    ),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: Column(
+                                children: [
+                                  SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(l10n.logisticsExceptionsSuspendKpiSwitchTitle),
+                                    subtitle: Text(l10n.logisticsExceptionsSuspendKpiSwitchSub),
+                                    value: _delayKpiSuspended,
+                                    activeThumbColor: AppTheme.orange,
+                                    onChanged: (v) => setState(() => _delayKpiSuspended = v),
                                   ),
+                                  if (_delayKpiSuspended) ...[
+                                    const SizedBox(height: 8),
+                                    TextFormField(
+                                      controller: _suspensionReasonController,
+                                      maxLines: 2,
+                                      decoration: InputDecoration(
+                                        labelText: l10n.logisticsExceptionsSuspensionReasonLabel,
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: fieldGap),
                           TextFormField(
                             controller: _descController,
                             maxLines: 3,
@@ -282,7 +302,7 @@ class _ExceptionLoggerDialogState extends ConsumerState<ExceptionLoggerDialog> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: fieldGap),
                   StandardFormActionBar(
                     isSaving: _isSaving,
                     submitLabel: l10n.logisticsExceptionsSubmitLogBtn,

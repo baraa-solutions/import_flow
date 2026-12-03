@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -33,13 +35,17 @@ class PsiCertificateUploaderCard extends ConsumerWidget {
       SearchableDropdownItem(value: 'WAIVED', label: l10n.psiResultWaived),
     ];
 
+    final screenSize = MediaQuery.sizeOf(context);
     showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Dialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 540),
+            constraints: BoxConstraints(
+              maxWidth: math.min(540.0, screenSize.width * 0.9),
+              maxHeight: screenSize.height * 0.85,
+            ),
             child: SelectionArea(
               child: Padding(
                 padding: const EdgeInsetsDirectional.all(20.0),
@@ -166,7 +172,7 @@ class PsiCertificateUploaderCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(displayDensityProvider);
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
 
     final isPassed = assessment.psiResult == 'PASSED';
@@ -174,8 +180,8 @@ class PsiCertificateUploaderCard extends ConsumerWidget {
 
     return SelectionArea(
       child: Container(
-        margin: const EdgeInsetsDirectional.only(bottom: 12),
-        padding: const EdgeInsetsDirectional.all(16),
+        margin: EdgeInsetsDirectional.only(bottom: density.byDensity(12.0, 8.0, 6.0)),
+        padding: density.cardPadding,
         decoration: BoxDecoration(
           color: AppTheme.surface,
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -214,26 +220,35 @@ class PsiCertificateUploaderCard extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        assessment.vendorName,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: DisplayDensityMode.clampFontSize(14),
-                          color: AppTheme.textPrimaryOf(context),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                assessment.vendorName,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: DisplayDensityMode.clampFontSize(14),
+                                  color: AppTheme.textPrimaryOf(context),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              onTap: () => CopyHelper.copy(context, assessment.assessmentCode),
+                              child: Text(
+                                assessment.assessmentCode,
+                                style: TextStyle(
+                                  color: AppTheme.cobalt,
+                                  fontSize: DisplayDensityMode.clampFontSize(12),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () => CopyHelper.copy(context, assessment.assessmentCode),
-                        child: Text(
-                          assessment.assessmentCode,
-                          style: TextStyle(
-                            color: AppTheme.cobalt,
-                            fontSize: DisplayDensityMode.clampFontSize(12),
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
                       AppStatusBadge(
                         label: isPassed
                             ? l10n.psiBadgePassed

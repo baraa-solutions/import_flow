@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/app_date_picker_field.dart';
 import '../../../core/widgets/app_status_badge.dart';
 import '../../../core/widgets/buttons/app_button.dart';
@@ -19,17 +22,22 @@ class BankLgReleaseTracker extends ConsumerWidget {
     DateTime? releaseDate = DateTime.now();
     final notesController = TextEditingController();
 
+    final screenSize = MediaQuery.sizeOf(context);
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Dialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: BoxConstraints(
+              maxWidth: math.min(480.0, screenSize.width * 0.9),
+              maxHeight: screenSize.height * 0.85,
+            ),
             child: SelectionArea(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -80,12 +88,14 @@ class BankLgReleaseTracker extends ConsumerWidget {
             ),
           ),
         ),
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
 
     if (lgDeposits.isEmpty) {
@@ -94,16 +104,16 @@ class BankLgReleaseTracker extends ConsumerWidget {
 
     return SelectionArea(
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: density.contentPadding,
         itemCount: lgDeposits.length,
         itemBuilder: (ctx, idx) {
           final item = lgDeposits[idx];
           final isReleased = item.recoveryStatus == 'LG_RELEASED';
 
           return Card(
-            margin: const EdgeInsets.only(bottom: 12),
+            margin: EdgeInsets.only(bottom: density.byDensity(12.0, 8.0, 6.0)),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: density.cardPadding,
               child: Row(
                 children: [
                   Container(
@@ -127,14 +137,35 @@ class BankLgReleaseTracker extends ConsumerWidget {
                       children: [
                         Row(
                           children: [
-                            Text(item.beneficiaryName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                            const SizedBox(width: 8),
-                            if (item.bankLgNumber != null)
-                              InkWell(
-                                onTap: () => CopyHelper.copy(ctx, item.bankLgNumber!),
-                                child: Text('${l10n.depositsRecoveryLgNumberPrefix} ${item.bankLgNumber}', style: const TextStyle(color: AppTheme.cobalt, fontSize: 12)),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      item.beneficiaryName,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (item.bankLgNumber != null)
+                                    InkWell(
+                                      onTap: () => CopyHelper.copy(ctx, item.bankLgNumber!),
+                                      child: Text(
+                                        '${l10n.depositsRecoveryLgNumberPrefix} ${item.bankLgNumber}',
+                                        style: TextStyle(
+                                          color: AppTheme.cobalt,
+                                          fontSize: DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            const Spacer(),
+                            ),
+                            const SizedBox(width: 8),
                             AppStatusBadge(
                               label: isReleased ? l10n.depositsRecoveryStatusLgReleased : l10n.depositsRecoveryStatusLgActive,
                               severity: isReleased ? AppSeverity.success : AppSeverity.warning,

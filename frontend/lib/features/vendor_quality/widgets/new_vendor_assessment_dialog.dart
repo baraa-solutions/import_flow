@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -95,9 +97,10 @@ class _NewVendorAssessmentDialogState
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(displayDensityProvider);
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
     final filesAsync = ref.watch(importFilesProvider);
+    final screenSize = MediaQuery.sizeOf(context);
 
     final agencyOptions = [
       SearchableDropdownItem(value: 'SGS', label: l10n.vendorAssessmentAgencySgs),
@@ -121,10 +124,13 @@ class _NewVendorAssessmentDialogState
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
+        constraints: BoxConstraints(
+          maxWidth: math.min(680.0, screenSize.width * 0.9),
+          maxHeight: screenSize.height * 0.85,
+        ),
         child: SelectionArea(
           child: Padding(
-            padding: const EdgeInsetsDirectional.all(24.0),
+            padding: EdgeInsetsDirectional.all(density.byDensity(24.0, 16.0, 12.0)),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
