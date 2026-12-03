@@ -19,7 +19,14 @@ from utils.migration_linter import MigrationLinter
 
 
 def test_single_alembic_head_and_linter():
-    assert migration_runner.get_head_revision() == "f9c1d2e3a4b5"
+    from alembic.script import ScriptDirectory
+
+    head_rev = migration_runner.get_head_revision()
+    script = ScriptDirectory.from_config(migration_runner.build_alembic_config())
+    assert script.get_heads() == [head_rev]
+    chain = [r.revision for r in script.walk_revisions("base", head_rev)]
+    assert "f9c1d2e3a4b5" in chain
+    assert script.get_revision("f9c1d2e3a4b5").down_revision == "c1a2b3d4e5f6"
     versions_dir = Path(__file__).resolve().parents[2] / "alembic" / "versions"
     is_safe, issues = MigrationLinter.lint_directory(versions_dir)
     assert is_safe, issues

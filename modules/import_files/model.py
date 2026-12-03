@@ -257,6 +257,8 @@ class ImportFile(Base):
     created_by = Column(String(100), default="System", nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     updated_by = Column(String(100), default="System", nullable=False)
+    # Optimistic Locking (C2-T31)
+    version = Column(Integer, default=1, server_default=text("1"), nullable=False)
 
     # Traceability & Cloning (UX-CLONE-011)
     cloned_from_id = Column(Integer, ForeignKey("import_files.import_file_id"), nullable=True)

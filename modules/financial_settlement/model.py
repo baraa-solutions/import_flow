@@ -65,6 +65,8 @@ class LandedCostSettlementRecord(Base):
     created_by = Column(String(100), default="System")
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
     updated_by = Column(String(100), default="System")
+    # Optimistic Locking (C2-T31)
+    version = Column(Integer, default=1, server_default=text("1"), nullable=False)
 
     # Relationships
     import_file = relationship("ImportFile", backref="financial_settlement_records")

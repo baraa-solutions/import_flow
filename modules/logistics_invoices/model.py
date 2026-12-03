@@ -21,6 +21,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import relationship
 
@@ -80,6 +81,8 @@ class LogisticsServiceInvoice(Base):
     created_by = Column(String(100), default="System", nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     updated_by = Column(String(100), default="System", nullable=False)
+    # Optimistic Locking (C2-T31)
+    version = Column(Integer, default=1, server_default=text("1"), nullable=False)
 
     # Relationships
     shipment = relationship("ImportFile", foreign_keys=[shipment_id])

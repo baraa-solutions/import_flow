@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Numeric, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, Date, DateTime, Numeric, ForeignKey, Integer, String, text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -39,6 +39,8 @@ class Currency(Base):
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    # Optimistic Locking (C2-T31)
+    version = Column(Integer, default=1, server_default=text("1"), nullable=False)
 
     # Relationships
     exchange_rates = relationship("ExchangeRate", back_populates="currency", cascade="all, delete-orphan")
@@ -64,6 +66,8 @@ class ExchangeRate(Base):
     # Audit Trail
     created_by = Column(String(100), default="System", nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    # Optimistic Locking (C2-T31)
+    version = Column(Integer, default=1, server_default=text("1"), nullable=False)
 
     # Relationships
     currency = relationship("Currency", back_populates="exchange_rates")
