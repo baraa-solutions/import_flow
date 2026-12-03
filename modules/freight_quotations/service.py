@@ -363,14 +363,14 @@ class FreightQuotationService:
         fx = SettlementFx(db, "commercial")
         egp_by_id = FreightQuotationService._egp_totals(db, db_rfq, fx=fx)
 
-        egp_costs = [egp_by_id[q.quotation_id] for q in quotes]
-        transits = [q.transit_days for q in quotes]
-        free_days_list = [q.free_days_at_pod for q in quotes]
+        included = [q for q in quotes if not q.is_excluded_from_avg] or quotes
+        included_egp_costs = [egp_by_id[q.quotation_id] for q in included]
 
-        min_cost = min(egp_costs)
-        max_cost = max(egp_costs)
-        avg_cost_egp = sum(egp_costs) / len(egp_costs)
+        min_cost = min(included_egp_costs)
+        max_cost = max(included_egp_costs)
+        avg_cost_egp = sum(included_egp_costs) / len(included_egp_costs)
 
+        transits = [q.transit_days for q in included]
         min_transit = min(transits)
         max_transit = max(transits)
 
@@ -379,20 +379,22 @@ class FreightQuotationService:
         for q in quotes:
             q_egp = egp_by_id[q.quotation_id]
 
-            # 1. Cost Score (50 points max)
+            # 1. Cost Score (50 points max, clamped to [0, COST_WEIGHT] for excluded outliers)
             if max_cost == min_cost:
                 cost_score = COST_WEIGHT
             else:
-                cost_score = COST_WEIGHT * (1.0 - (q_egp - min_cost) / (max_cost - min_cost))
+                raw_score = COST_WEIGHT * (1.0 - (q_egp - min_cost) / (max_cost - min_cost))
+                cost_score = max(0.0, min(float(COST_WEIGHT), raw_score))
 
             # 2. Free Days Score (25 points max, baseline 14 days, max 28 days)
             free_days_score = FREE_DAYS_WEIGHT * (min(FREE_DAYS_CAP, max(0, q.free_days_at_pod)) / float(FREE_DAYS_CAP))
 
-            # 3. Transit Score (15 points max)
+            # 3. Transit Score (15 points max, clamped to [0, TRANSIT_WEIGHT] for excluded outliers)
             if max_transit == min_transit:
                 transit_score = TRANSIT_WEIGHT
             else:
-                transit_score = TRANSIT_WEIGHT * (1.0 - (q.transit_days - min_transit) / (max_transit - min_transit))
+                raw_transit = TRANSIT_WEIGHT * (1.0 - (q.transit_days - min_transit) / (max_transit - min_transit))
+                transit_score = max(0.0, min(float(TRANSIT_WEIGHT), raw_transit))
 
             # 4. Partner Reliability (10 points) - constant for all until a provider rating exists (CTO Q5)
             partner_score = RELIABILITY_WEIGHT

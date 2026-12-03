@@ -1,6 +1,6 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Dict, List, Optional, Tuple
+from datetime import date, datetime, timezone
+from typing import Callable, Dict, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -25,7 +25,7 @@ from modules.cargo_insurance.validators import (
     validate_no_active_certificate_for_file,
     validate_transport_mode,
 )
-from modules.common.system_parameters import get_float_parameter
+from modules.common.system_parameters import get_float_parameter, get_parameter
 from modules.common.validators import not_found, not_null_columns
 
 # System parameter keys (seeded by the lead) and today's values, used when a key is missing or invalid.
@@ -48,6 +48,37 @@ INSURANCE_MARKUP = "INSURANCE_MARKUP"
 DEFAULT_MARKUP = 0.10
 
 
+def resolve_insurance_fx_rate(
+    db: Session,
+    from_currency: str,
+    to_currency: str,
+    on_date: Optional[date] = None,
+) -> float:
+    """Resolve commercial FX rate between two currencies on ``on_date`` via EGP."""
+    from_code = (from_currency or "").upper().strip()
+    to_code = (to_currency or "").upper().strip()
+    if from_code == to_code:
+        return 1.0
+
+    target_date = on_date or date.today()
+    from modules.currencies.repository import CurrencyRepository
+    repo = CurrencyRepository(db)
+
+    def rate_to_egp(code: str) -> float:
+        if code == "EGP":
+            return 1.0
+        c_row = repo.get_currency_by_code(code)
+        rate_row = repo.get_latest_rate(c_row.currency_id, target_date=target_date) if c_row else None
+        if not rate_row or not rate_row.commercial_rate or rate_row.commercial_rate <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"لا يوجد سعر صرف مسجل للعملة {code} بتاريخ {target_date}. سجّل سعر الصرف في شاشة العملات.",
+            )
+        return float(rate_row.commercial_rate)
+
+    return rate_to_egp(from_code) / rate_to_egp(to_code)
+
+
 @dataclass(frozen=True)
 class InsuranceRates:
     """Configured premium rates; a request value (markup, minimum, fee, tax) overrides the configured default."""
@@ -57,6 +88,7 @@ class InsuranceRates:
     issuance_fee: float
     minimum_premium: float
     markup: float
+    fixed_amounts_currency: str = "USD"
 
 
 DEFAULT_INSURANCE_RATES = InsuranceRates(
@@ -66,23 +98,34 @@ DEFAULT_INSURANCE_RATES = InsuranceRates(
     issuance_fee=DEFAULT_ISSUANCE_FEE,
     minimum_premium=DEFAULT_MIN_PREMIUM,
     markup=DEFAULT_MARKUP,
+    fixed_amounts_currency="USD",
 )
 
 
 def load_insurance_rates(db: Session) -> InsuranceRates:
     """The premium rates from ``system_parameters`` (defaults = today's values, so results stay identical)."""
+    fixed_currency = get_parameter(db, "INSURANCE_FIXED_AMOUNTS_CURRENCY") or "USD"
     return InsuranceRates(
-        clause_rates={clause: get_float_parameter(db, key, DEFAULT_RATE_TABLE[clause]) for clause, key in INSURANCE_RATE_KEYS.items()},
-        war_strikes_rate=get_float_parameter(db, INSURANCE_WAR_STRIKES_RATE, DEFAULT_WAR_STRIKES_RATE),
-        tax_rate=get_float_parameter(db, INSURANCE_TAX_RATE, DEFAULT_TAX_RATE),
-        issuance_fee=get_float_parameter(db, INSURANCE_ISSUANCE_FEE, DEFAULT_ISSUANCE_FEE),
-        minimum_premium=get_float_parameter(db, INSURANCE_MIN_PREMIUM, DEFAULT_MIN_PREMIUM),
-        markup=get_float_parameter(db, INSURANCE_MARKUP, DEFAULT_MARKUP),
+        clause_rates={
+            clause: get_float_parameter(db, key, DEFAULT_RATE_TABLE[clause], min_value=0.0, max_value=1.0)
+            for clause, key in INSURANCE_RATE_KEYS.items()
+        },
+        war_strikes_rate=get_float_parameter(db, INSURANCE_WAR_STRIKES_RATE, DEFAULT_WAR_STRIKES_RATE, min_value=0.0, max_value=1.0),
+        tax_rate=get_float_parameter(db, INSURANCE_TAX_RATE, DEFAULT_TAX_RATE, min_value=0.0, max_value=1.0),
+        issuance_fee=get_float_parameter(db, INSURANCE_ISSUANCE_FEE, DEFAULT_ISSUANCE_FEE, min_value=0.0),
+        minimum_premium=get_float_parameter(db, INSURANCE_MIN_PREMIUM, DEFAULT_MIN_PREMIUM, min_value=0.0),
+        markup=get_float_parameter(db, INSURANCE_MARKUP, DEFAULT_MARKUP, min_value=0.0, max_value=1.0),
+        fixed_amounts_currency=fixed_currency,
     )
 
 
 def calculate_cargo_insurance_engine(
-    input_data: InsuranceCalculationInput, rates: Optional[InsuranceRates] = None
+    input_data: InsuranceCalculationInput,
+    rates: Optional[InsuranceRates] = None,
+    fx: Optional[Callable[[str, str, Optional[date]], float]] = None,
+    rate_date: Optional[date] = None,
+    base_rate_override: Optional[float] = None,
+    war_rate_override: Optional[float] = None,
 ) -> InsuranceCalculationResult:
     """Premium engine. ``rates`` = ``load_insurance_rates(db)``; ``None`` uses today's default values."""
     rates = rates or DEFAULT_INSURANCE_RATES
@@ -90,9 +133,27 @@ def calculate_cargo_insurance_engine(
     validate_transport_mode(input_data.transport_mode)
 
     markup = input_data.markup_percentage if input_data.markup_percentage is not None else rates.markup
-    issuance_fee = input_data.issuance_fee if input_data.issuance_fee is not None else rates.issuance_fee
-    min_premium = input_data.minimum_premium if input_data.minimum_premium is not None else rates.minimum_premium
     tax_rate = input_data.tax_rate if input_data.tax_rate is not None else rates.tax_rate
+
+    # Convert fixed amounts from fixed_amounts_currency to certificate currency when not overridden
+    fixed_ccy = rates.fixed_amounts_currency.upper().strip()
+    target_ccy = (input_data.currency or "USD").upper().strip()
+    if fixed_ccy == target_ccy:
+        fixed_fx = 1.0
+    elif fx is not None:
+        fixed_fx = fx(fixed_ccy, target_ccy, rate_date)
+    else:
+        fixed_fx = 1.0
+
+    if input_data.issuance_fee is not None:
+        issuance_fee = input_data.issuance_fee
+    else:
+        issuance_fee = round(rates.issuance_fee * fixed_fx, 2)
+
+    if input_data.minimum_premium is not None:
+        min_premium = input_data.minimum_premium
+    else:
+        min_premium = round(rates.minimum_premium * fixed_fx, 2)
 
     # 1. Calculate CIF / CIP Base and Insured Value (110% CIF standard)
     # CIF = Invoice + Freight. other_logistics_costs reference only. Temporary pending broker/insurer reply (CONF-04)
@@ -100,11 +161,14 @@ def calculate_cargo_insurance_engine(
     insured_value = round(cif_value * (1.0 + markup), 2)
 
     # 2. Base rate of the coverage clause
-    base_rate = rates.clause_rates[input_data.coverage_clause]
+    base_rate = base_rate_override if base_rate_override is not None else rates.clause_rates[input_data.coverage_clause]
     base_premium = round(insured_value * base_rate, 2)
 
     # 3. War & Strikes Add-on
-    war_rate = rates.war_strikes_rate if input_data.include_war_and_strikes else 0.0
+    if war_rate_override is not None:
+        war_rate = war_rate_override if input_data.include_war_and_strikes else 0.0
+    else:
+        war_rate = rates.war_strikes_rate if input_data.include_war_and_strikes else 0.0
     war_strikes_premium = round(insured_value * war_rate, 2)
 
     # 4. Apply Policy Minimum Premium Threshold
@@ -112,7 +176,7 @@ def calculate_cargo_insurance_engine(
     net_premium = round(max(calculated_net, min_premium), 2)
 
     # 5. Administrative Issuance Fee, Stamp Duty & Taxes
-    taxable_base = net_premium + issuance_fee
+    taxable_base = round(net_premium + issuance_fee, 2)
     tax_amount = round(taxable_base * tax_rate, 2)
     total_payable = round(net_premium + issuance_fee + tax_amount, 2)
 
@@ -167,6 +231,7 @@ def calculate_cargo_insurance_engine(
         tax_amount=tax_amount,
         total_payable_premium=total_payable,
         currency=input_data.currency,
+        fixed_amounts_fx_rate=fixed_fx if fixed_fx != 1.0 else None,
         invoice_egp=invoice_egp,
         freight_egp=freight_egp,
         cif_value_egp=cif_value_egp,
@@ -195,7 +260,13 @@ class CargoInsuranceService:
         self.repo = CargoInsuranceRepository(db)
 
     def calculate_insurance(self, input_data: InsuranceCalculationInput) -> InsuranceCalculationResult:
-        return calculate_cargo_insurance_engine(input_data, load_insurance_rates(self.db))
+        fx_fn = lambda f, t, d: resolve_insurance_fx_rate(self.db, f, t, d or date.today())
+        return calculate_cargo_insurance_engine(
+            input_data,
+            load_insurance_rates(self.db),
+            fx=fx_fn,
+            rate_date=date.today(),
+        )
 
     def create_certificate(
         self,
@@ -208,27 +279,33 @@ class CargoInsuranceService:
             validate_no_active_certificate_for_file(existing)
 
         # 1. Run Financial Engine Calculation
-        calc_result = calculate_cargo_insurance_engine(InsuranceCalculationInput(
-            invoice_value=data.invoice_value,
-            freight_cost=data.freight_cost,
-            other_costs=data.other_logistics_costs,
-            markup_percentage=data.markup_percentage,
-            coverage_clause=data.coverage_clause,
-            transport_mode=data.transport_mode,
-            include_war_and_strikes=data.include_war_and_strikes,
-            currency=data.currency,
-            exchange_rate=data.exchange_rate,
-            freight_currency=data.freight_currency,
-            freight_exchange_rate=data.freight_exchange_rate,
-            custom_premium_rate=data.custom_premium_rate,
-            net_premium_egp=data.net_premium_egp,
-            specific_tax_egp=data.specific_tax_egp,
-            issuance_fee_egp=data.issuance_fee_egp,
-            is_uninsured=data.is_uninsured,
-            minimum_premium=data.minimum_premium,
-            issuance_fee=data.issuance_fee,
-            tax_rate=data.tax_rate,
-        ), load_insurance_rates(self.db))
+        fx_fn = lambda f, t, d: resolve_insurance_fx_rate(self.db, f, t, d or date.today())
+        calc_result = calculate_cargo_insurance_engine(
+            InsuranceCalculationInput(
+                invoice_value=data.invoice_value,
+                freight_cost=data.freight_cost,
+                other_costs=data.other_logistics_costs,
+                markup_percentage=data.markup_percentage,
+                coverage_clause=data.coverage_clause,
+                transport_mode=data.transport_mode,
+                include_war_and_strikes=data.include_war_and_strikes,
+                currency=data.currency,
+                exchange_rate=data.exchange_rate,
+                freight_currency=data.freight_currency,
+                freight_exchange_rate=data.freight_exchange_rate,
+                custom_premium_rate=data.custom_premium_rate,
+                net_premium_egp=data.net_premium_egp,
+                specific_tax_egp=data.specific_tax_egp,
+                issuance_fee_egp=data.issuance_fee_egp,
+                is_uninsured=data.is_uninsured,
+                minimum_premium=data.minimum_premium,
+                issuance_fee=data.issuance_fee,
+                tax_rate=data.tax_rate,
+            ),
+            load_insurance_rates(self.db),
+            fx=fx_fn,
+            rate_date=date.today(),
+        )
 
         def build() -> CargoInsuranceCertificate:
             cert_code = self.repo.generate_next_certificate_code()
@@ -249,7 +326,7 @@ class CargoInsuranceService:
                 port_of_discharge=data.port_of_discharge,
                 final_destination=_blank_to_none(data.final_destination),
                 currency=data.currency,
-                exchange_rate=data.exchange_rate,
+                exchange_rate=data.exchange_rate if data.exchange_rate is not None else 1.0,
                 invoice_value=data.invoice_value,
                 freight_cost=data.freight_cost,
                 other_logistics_costs=data.other_logistics_costs,
@@ -354,31 +431,49 @@ class CargoInsuranceService:
             if field in update_dict and update_dict[field] is None:
                 update_dict[field] = configured[field]
 
+        old_clause = cert.coverage_clause
+        old_war = cert.include_war_and_strikes
+
         for key, value in update_dict.items():
             if hasattr(cert, key):
                 setattr(cert, key, value)
 
-        calc_result = calculate_cargo_insurance_engine(InsuranceCalculationInput(
-            invoice_value=cert.invoice_value,
-            freight_cost=cert.freight_cost,
-            other_costs=cert.other_logistics_costs,
-            markup_percentage=cert.markup_percentage,
-            coverage_clause=cert.coverage_clause,
-            transport_mode=cert.transport_mode,
-            include_war_and_strikes=cert.include_war_and_strikes,
-            currency=cert.currency,
-            exchange_rate=cert.exchange_rate,
-            freight_currency=cert.freight_currency,
-            freight_exchange_rate=cert.freight_exchange_rate,
-            custom_premium_rate=data.custom_premium_rate,
-            net_premium_egp=data.net_premium_egp or cert.net_premium_egp,
-            specific_tax_egp=data.specific_tax_egp or cert.specific_tax_egp,
-            issuance_fee_egp=data.issuance_fee_egp or cert.issuance_fee_egp,
-            is_uninsured=cert.is_uninsured,
-            minimum_premium=cert.minimum_premium,
-            issuance_fee=cert.issuance_fee,
-            tax_rate=cert.tax_rate,
-        ), rates)
+        clause_changed = "coverage_clause" in update_dict and update_dict["coverage_clause"] is not None and update_dict["coverage_clause"] != old_clause
+        war_changed = "include_war_and_strikes" in update_dict and update_dict["include_war_and_strikes"] is not None and update_dict["include_war_and_strikes"] != old_war
+        base_override = None if clause_changed else cert.base_rate
+        war_override = None if war_changed else cert.war_rate
+
+        cert_date = cert.created_at.date() if cert.created_at else date.today()
+        fx_fn = lambda f, t, d: resolve_insurance_fx_rate(self.db, f, t, d or cert_date)
+
+        calc_result = calculate_cargo_insurance_engine(
+            InsuranceCalculationInput(
+                invoice_value=cert.invoice_value,
+                freight_cost=cert.freight_cost,
+                other_costs=cert.other_logistics_costs,
+                markup_percentage=cert.markup_percentage,
+                coverage_clause=cert.coverage_clause,
+                transport_mode=cert.transport_mode,
+                include_war_and_strikes=cert.include_war_and_strikes,
+                currency=cert.currency,
+                exchange_rate=cert.exchange_rate,
+                freight_currency=cert.freight_currency,
+                freight_exchange_rate=cert.freight_exchange_rate,
+                custom_premium_rate=data.custom_premium_rate,
+                net_premium_egp=data.net_premium_egp or cert.net_premium_egp,
+                specific_tax_egp=data.specific_tax_egp or cert.specific_tax_egp,
+                issuance_fee_egp=data.issuance_fee_egp or cert.issuance_fee_egp,
+                is_uninsured=cert.is_uninsured,
+                minimum_premium=cert.minimum_premium,
+                issuance_fee=cert.issuance_fee,
+                tax_rate=cert.tax_rate,
+            ),
+            rates,
+            fx=fx_fn,
+            rate_date=cert_date,
+            base_rate_override=base_override,
+            war_rate_override=war_override,
+        )
         cert.cif_value = calc_result.cif_value
         cert.insured_value = calc_result.insured_value
         cert.base_rate = calc_result.base_rate
@@ -421,6 +516,16 @@ class CargoInsuranceService:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"لا يمكن إصدار وثيقة التأمين {cert.certificate_code} لأنها ملغاة.",
+            )
+        if not cert.insurance_company_id and not (cert.insurance_company_name and cert.insurance_company_name.strip()):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="لا يمكن إصدار الوثيقة بدون شركة التأمين.",
+            )
+        if not cert.insured_value or cert.insured_value <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="لا يمكن إصدار الوثيقة بقيمة تأمينية غير صالحة.",
             )
 
         cert.status = "ISSUED"

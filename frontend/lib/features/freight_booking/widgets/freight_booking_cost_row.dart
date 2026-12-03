@@ -49,7 +49,7 @@ class FbkCostItemRow extends StatelessWidget {
     final okFg = AppTheme.severityForegroundOf(context, AppSeverity.success);
 
     final rate = TextFormField(
-      initialValue: price > 0 ? price.toStringAsFixed(0) : '',
+      initialValue: price > 0 ? price.toString() : '',
       keyboardType: TextInputType.number,
       decoration: ccInputDecoration().copyWith(labelText: l.freightBookingItemRateLabel),
       onChanged: (v) => onPriceChanged(double.tryParse(v) ?? 0.0),

@@ -114,6 +114,7 @@ class FreightMonitorPortTariffsTab extends StatelessWidget {
                             runSpacing: 4,
                             children: slabs.map((s) {
                               final toDay = s['to_day'] != null ? "${s['to_day']}" : "∞";
+                              final currency = (s['currency'] ?? t['currency'] ?? 'USD').toString();
                               return Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
@@ -122,7 +123,7 @@ class FreightMonitorPortTariffsTab extends StatelessWidget {
                                   border: Border.all(color: AppTheme.borderOf(context)),
                                 ),
                                 child: LtrText(
-                                  "${s['from_day']}-$toDay: ${s['rate_per_day']} ${l10n.egpCurrency}",
+                                  "${s['from_day']}-$toDay: ${s['rate_per_day']} $currency",
                                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                                 ),
                               );
