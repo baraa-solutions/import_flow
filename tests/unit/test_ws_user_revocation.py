@@ -276,3 +276,339 @@ def test_update_user_role_change_disconnects_websocket(client, ws_db):
         )
         _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.0)
 
+
+def test_permission_revocation_without_role_change_disconnects_websocket_only(client, ws_db):
+    from modules.auth.refresh_token_model import RefreshToken
+    from modules.auth.schemas import UserPermissionItem, UserPermissionsUpdatePayload
+    from modules.auth.security import hash_refresh_token
+    from modules.users.model import Permission, Role
+
+    admin = _create_user(ws_db, "ws_perm_admin", role="ADMIN")
+    role_op = Role(
+        role_code="LOGISTICS_OPERATOR",
+        name_en="Logistics Operator",
+        name_ar="مشغل لوجستي",
+        is_system_role=True,
+        is_active=True,
+    )
+    perm_view = Permission(
+        permission_code="shipments.view",
+        module_name="shipments",
+        action="view",
+        name_en="View Shipments",
+        name_ar="عرض الشحنات",
+    )
+    ws_db.add_all([role_op, perm_view])
+    ws_db.commit()
+    ws_db.refresh(role_op)
+
+    user = _create_user(ws_db, "ws_perm_target", role="LOGISTICS_OPERATOR")
+    user.role_id = role_op.role_id
+    ws_db.commit()
+    ws_db.refresh(user)
+
+    svc = AuthService(ws_db)
+    _, refresh_1, _ = svc.issue_tokens(user)
+    svc.update_user_permissions(
+        user.user_id,
+        UserPermissionsUpdatePayload(
+            role_id=role_op.role_id,
+            permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+        ),
+        actor=admin,
+    )
+
+    before = len(websocket_manager.active_connections)
+
+    # Case 1: Removing an active grant override (removed_pids) disconnects WS without touching token_version or refresh
+    with client.websocket_connect(WS_PATH) as ws:
+        ws.send_text(json.dumps({"type": "auth", "token": _token_for(user)}))
+        assert ws.receive_json() == {"event": "auth_ok"}
+        assert len(websocket_manager.active_connections) == before + 1
+
+        svc.update_user_permissions(
+            user.user_id,
+            UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[]),
+            actor=admin,
+        )
+        _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.0)
+
+    ws_db.refresh(user)
+    assert (user.token_version or 0) == 0
+    rt1 = ws_db.query(RefreshToken).filter(RefreshToken.token_hash == hash_refresh_token(refresh_1)).one()
+    assert rt1.revoked_at is None
+    _, refresh_2, _, _ = svc.rotate_refresh_token(refresh_1)
+
+    # Case 2: Flipping an existing grant override to explicit deny (is_granted=False) disconnects WS only
+    svc.update_user_permissions(
+        user.user_id,
+        UserPermissionsUpdatePayload(
+            role_id=role_op.role_id,
+            permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+        ),
+        actor=admin,
+    )
+    with client.websocket_connect(WS_PATH) as ws2:
+        ws2.send_text(json.dumps({"type": "auth", "token": _token_for(user)}))
+        assert ws2.receive_json() == {"event": "auth_ok"}
+        assert len(websocket_manager.active_connections) == before + 1
+
+        svc.update_user_permissions(
+            user.user_id,
+            UserPermissionsUpdatePayload(
+                role_id=role_op.role_id,
+                permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=False)],
+            ),
+            actor=admin,
+        )
+        _assert_closed_with_1008(ws2, expected_active_count=before, timeout_seconds=1.0)
+
+    ws_db.refresh(user)
+    assert (user.token_version or 0) == 0
+    rt2 = ws_db.query(RefreshToken).filter(RefreshToken.token_hash == hash_refresh_token(refresh_2)).one()
+    assert rt2.revoked_at is None
+
+
+def test_permission_grant_or_non_revoking_update_keeps_websocket_open(client, ws_db):
+    from modules.auth.schemas import UserPermissionItem, UserPermissionsUpdatePayload
+    from modules.users.model import Permission, Role
+
+    admin = _create_user(ws_db, "ws_grant_admin", role="ADMIN")
+    role_op = Role(
+        role_code="LOGISTICS_OPERATOR",
+        name_en="Logistics Operator",
+        name_ar="مشغل لوجستي",
+        is_system_role=True,
+        is_active=True,
+    )
+    perm_view = Permission(
+        permission_code="shipments.view",
+        module_name="shipments",
+        action="view",
+        name_en="View Shipments",
+        name_ar="عرض الشحنات",
+    )
+    perm_edit = Permission(
+        permission_code="shipments.edit",
+        module_name="shipments",
+        action="edit",
+        name_en="Edit Shipments",
+        name_ar="تعديل الشحنات",
+    )
+    ws_db.add_all([role_op, perm_view, perm_edit])
+    ws_db.commit()
+    ws_db.refresh(role_op)
+
+    user = _create_user(ws_db, "ws_grant_target", role="LOGISTICS_OPERATOR")
+    user.role_id = role_op.role_id
+    ws_db.commit()
+    ws_db.refresh(user)
+
+    svc = AuthService(ws_db)
+    # Seed an existing deny override before opening the socket
+    svc.update_user_permissions(
+        user.user_id,
+        UserPermissionsUpdatePayload(
+            role_id=role_op.role_id,
+            permissions=[UserPermissionItem(permission_code="shipments.edit", is_granted=False)],
+        ),
+        actor=admin,
+    )
+
+    before = len(websocket_manager.active_connections)
+    with client.websocket_connect(WS_PATH) as ws:
+        ws.send_text(json.dumps({"type": "auth", "token": _token_for(user)}))
+        assert ws.receive_json() == {"event": "auth_ok"}
+        assert len(websocket_manager.active_connections) == before + 1
+
+        # Granting a new permission while keeping existing deny unchanged keeps socket open
+        svc.update_user_permissions(
+            user.user_id,
+            UserPermissionsUpdatePayload(
+                role_id=role_op.role_id,
+                permissions=[
+                    UserPermissionItem(permission_code="shipments.edit", is_granted=False),
+                    UserPermissionItem(permission_code="shipments.view", is_granted=True),
+                ],
+            ),
+            actor=admin,
+        )
+        ws.send_text("ping")
+        assert ws.receive_json() == {"event": "pong"}
+        assert len(websocket_manager.active_connections) == before + 1
+
+        # Removing a deny override (restoring access without revoking anything) keeps socket open
+        svc.update_user_permissions(
+            user.user_id,
+            UserPermissionsUpdatePayload(
+                role_id=role_op.role_id,
+                permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+            ),
+            actor=admin,
+        )
+        ws.send_text("ping")
+        assert ws.receive_json() == {"event": "pong"}
+        assert len(websocket_manager.active_connections) == before + 1
+
+
+def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregisters(client, ws_db, monkeypatch):
+    from modules.auth.schemas import UserPermissionItem, UserPermissionsUpdatePayload
+    from modules.users.model import Permission, Role
+
+    admin = _create_user(ws_db, "ws_gap_admin", role="ADMIN")
+    role_op = Role(
+        role_code="LOGISTICS_OPERATOR",
+        name_en="Logistics Operator",
+        name_ar="مشغل لوجستي",
+        is_system_role=True,
+        is_active=True,
+    )
+    role_mgr = Role(
+        role_code="GENERAL_MANAGER",
+        name_en="General Manager",
+        name_ar="مدير عام",
+        is_system_role=True,
+        is_active=True,
+    )
+    perm_view = Permission(
+        permission_code="shipments.view",
+        module_name="shipments",
+        action="view",
+        name_en="View Shipments",
+        name_ar="عرض الشحنات",
+    )
+    ws_db.add_all([role_op, role_mgr, perm_view])
+    ws_db.commit()
+    ws_db.refresh(role_op)
+
+    user_deact = _create_user(ws_db, "ws_gap_deact", role="LOGISTICS_OPERATOR")
+    user_deact.role_id = role_op.role_id
+    user_role = _create_user(ws_db, "ws_gap_role", role="LOGISTICS_OPERATOR")
+    user_role.role_id = role_op.role_id
+    user_perm = _create_user(ws_db, "ws_gap_perm", role="LOGISTICS_OPERATOR")
+    user_perm.role_id = role_op.role_id
+    ws_db.commit()
+    ws_db.refresh(user_deact)
+    ws_db.refresh(user_role)
+    ws_db.refresh(user_perm)
+
+    AuthService(ws_db).update_user_permissions(
+        user_perm.user_id,
+        UserPermissionsUpdatePayload(
+            role_id=role_op.role_id,
+            permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+        ),
+        actor=admin,
+    )
+
+    orig_register = websocket_manager.register
+    before = len(websocket_manager.active_connections)
+
+    def _inject_before_register(target_user_id: int, action):
+        state = {"fired": False}
+
+        def wrapped_register(websocket, user_id=None, token_version=0):
+            if not state["fired"] and user_id == target_user_id:
+                state["fired"] = True
+                session = auth_permissions.SessionLocal()
+                try:
+                    db_admin = session.get(User, admin.user_id)
+                    disconnected_count = action(session, db_admin)
+                    assert disconnected_count == 0
+                finally:
+                    session.close()
+            return orig_register(websocket, user_id=user_id, token_version=token_version)
+
+        return wrapped_register
+
+    # Sub-case 1: Deactivation in the gap between authenticate_ws_token and register()
+    monkeypatch.setattr(
+        websocket_manager,
+        "register",
+        _inject_before_register(
+            user_deact.user_id,
+            lambda s, a: (
+                AuthService(s).toggle_user_status(user_deact.user_id, actor=a),
+                len(websocket_manager.get_user_connections(user_deact.user_id)),
+            )[1],
+        ),
+    )
+    with client.websocket_connect(WS_PATH) as ws:
+        ws.send_text(json.dumps({"type": "auth", "token": _token_for(user_deact)}))
+        _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.0)
+    assert websocket_manager.get_user_connections(user_deact.user_id) == []
+
+    # Sub-case 2: Role change in the gap between authenticate_ws_token and register()
+    monkeypatch.setattr(
+        websocket_manager,
+        "register",
+        _inject_before_register(
+            user_role.user_id,
+            lambda s, a: (
+                AuthService(s).update_user(user_role.user_id, UserUpdate(role="GENERAL_MANAGER"), actor=a),
+                len(websocket_manager.get_user_connections(user_role.user_id)),
+            )[1],
+        ),
+    )
+    with client.websocket_connect(WS_PATH) as ws2:
+        ws2.send_text(json.dumps({"type": "auth", "token": _token_for(user_role)}))
+        _assert_closed_with_1008(ws2, expected_active_count=before, timeout_seconds=1.0)
+    assert websocket_manager.get_user_connections(user_role.user_id) == []
+
+    # Sub-case 3: Permission-only revocation (without role change) in the gap between auth and register()
+    monkeypatch.setattr(
+        websocket_manager,
+        "register",
+        _inject_before_register(
+            user_perm.user_id,
+            lambda s, a: (
+                AuthService(s).update_user_permissions(
+                    user_perm.user_id,
+                    UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[]),
+                    actor=a,
+                ),
+                len(websocket_manager.get_user_connections(user_perm.user_id)),
+            )[1],
+        ),
+    )
+    with client.websocket_connect(WS_PATH) as ws3:
+        ws3.send_text(json.dumps({"type": "auth", "token": _token_for(user_perm)}))
+        _assert_closed_with_1008(ws3, expected_active_count=before, timeout_seconds=1.0)
+    assert websocket_manager.get_user_connections(user_perm.user_id) == []
+
+    # Sub-case 4: Permission-only revocation racing right as authenticate_ws_token returns (before auth_ok)
+    monkeypatch.setattr(websocket_manager, "register", orig_register)
+    AuthService(ws_db).update_user_permissions(
+        user_perm.user_id,
+        UserPermissionsUpdatePayload(
+            role_id=role_op.role_id,
+            permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+        ),
+        actor=admin,
+    )
+    orig_ws_auth = notifications_router.authenticate_ws_token
+    auth_race_state = {"fired": False}
+
+    def racing_ws_auth(token):
+        resolved = orig_ws_auth(token)
+        if resolved is not None and resolved.user_id == user_perm.user_id and not auth_race_state["fired"]:
+            auth_race_state["fired"] = True
+            session = auth_permissions.SessionLocal()
+            try:
+                db_admin = session.get(User, admin.user_id)
+                AuthService(session).update_user_permissions(
+                    user_perm.user_id,
+                    UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[]),
+                    actor=db_admin,
+                )
+            finally:
+                session.close()
+        return resolved
+
+    monkeypatch.setattr(notifications_router, "authenticate_ws_token", racing_ws_auth)
+    with client.websocket_connect(WS_PATH) as ws4:
+        ws4.send_text(json.dumps({"type": "auth", "token": _token_for(user_perm)}))
+        _assert_closed_with_1008(ws4, expected_active_count=before, timeout_seconds=1.0)
+    assert websocket_manager.get_user_connections(user_perm.user_id) == []
+
+

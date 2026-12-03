@@ -169,6 +169,9 @@ class EncryptedRefreshGraceCache:
         self._rotate_serializer = threading.Lock()
         self._entries_lock = threading.RLock()
         self._entries: Dict[str, _EncryptedGraceEntry] = {}
+        self._user_generations: Dict[int, int] = {}
+        self._invalidation_epoch: int = 0
+        self._user_last_invalidation_epoch: Dict[int, int] = {}
 
     @property
     def rotate_lock(self) -> threading.Lock:
@@ -200,6 +203,69 @@ class EncryptedRefreshGraceCache:
         with self._entries_lock:
             return self._prune_expired_locked(now_mono=now_mono)
 
+    def _build_entry(
+        self,
+        *,
+        raw_parent_refresh: str,
+        parent_hash: str,
+        child_hash: str,
+        family_id: str,
+        user_id: int,
+        client_ip: Optional[str],
+        access_token: str,
+        new_refresh_token: str,
+        access_exp_ts: int,
+        original_expires_in: int,
+        grace_seconds: float,
+    ) -> _EncryptedGraceEntry:
+        assert_single_worker_mode()
+        key = _derive_grace_key(raw_parent_refresh, family_id)
+        nonce = os.urandom(12)
+        aad = _build_aad(user_id, family_id, parent_hash, child_hash)
+        payload = json.dumps(
+            {
+                "access_token": access_token,
+                "refresh_token": new_refresh_token,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        ciphertext = AESGCM(key).encrypt(nonce, payload, aad)
+
+        return _EncryptedGraceEntry(
+            parent_hash=parent_hash,
+            child_hash=child_hash,
+            family_id=family_id,
+            user_id=user_id,
+            client_ip=normalize_client_ip(client_ip),
+            nonce=nonce,
+            ciphertext=ciphertext,
+            access_exp_ts=access_exp_ts,
+            original_expires_in=original_expires_in,
+            grace_expires_mono=time.monotonic() + max(0.0, float(grace_seconds)),
+            hits=0,
+        )
+
+    def _store_entry_locked(self, parent_hash: str, entry: _EncryptedGraceEntry) -> None:
+        self._prune_expired_locked()
+        # Keep strictly at most one active grace entry per family.
+        self._invalidate_family_locked(entry.family_id)
+        while len(self._entries) >= self.max_entries:
+            oldest_key = next(iter(self._entries))
+            self._entries.pop(oldest_key, None)
+        self._entries[parent_hash] = entry
+
+    def get_user_generation(self, user_id: Optional[int]) -> int:
+        """Return the monotonic per-user invalidation generation counter."""
+        if user_id is None:
+            return 0
+        with self._entries_lock:
+            return self._user_generations.get(user_id, 0)
+
+    def capture_invalidation_epoch(self) -> int:
+        """Capture the monotonic invalidation epoch before reading DB in rotate_refresh_token."""
+        with self._entries_lock:
+            return self._invalidation_epoch
+
     def store(
         self,
         *,
@@ -215,41 +281,60 @@ class EncryptedRefreshGraceCache:
         original_expires_in: int,
         grace_seconds: float,
     ) -> None:
-        assert_single_worker_mode()
-        key = _derive_grace_key(raw_parent_refresh, family_id)
-        nonce = os.urandom(12)
-        aad = _build_aad(user_id, family_id, parent_hash, child_hash)
-        payload = json.dumps(
-            {
-                "access_token": access_token,
-                "refresh_token": new_refresh_token,
-            },
-            separators=(",", ":"),
-        ).encode("utf-8")
-        ciphertext = AESGCM(key).encrypt(nonce, payload, aad)
-
-        entry = _EncryptedGraceEntry(
+        entry = self._build_entry(
+            raw_parent_refresh=raw_parent_refresh,
             parent_hash=parent_hash,
             child_hash=child_hash,
             family_id=family_id,
             user_id=user_id,
-            client_ip=normalize_client_ip(client_ip),
-            nonce=nonce,
-            ciphertext=ciphertext,
+            client_ip=client_ip,
+            access_token=access_token,
+            new_refresh_token=new_refresh_token,
             access_exp_ts=access_exp_ts,
             original_expires_in=original_expires_in,
-            grace_expires_mono=time.monotonic() + max(0.0, float(grace_seconds)),
-            hits=0,
+            grace_seconds=grace_seconds,
         )
-
         with self._entries_lock:
-            self._prune_expired_locked()
-            # Keep strictly at most one active grace entry per family.
-            self._invalidate_family_locked(family_id)
-            while len(self._entries) >= self.max_entries:
-                oldest_key = next(iter(self._entries))
-                self._entries.pop(oldest_key, None)
-            self._entries[parent_hash] = entry
+            self._store_entry_locked(parent_hash, entry)
+
+    def store_if_epoch_current(
+        self,
+        *,
+        captured_epoch: int,
+        raw_parent_refresh: str,
+        parent_hash: str,
+        child_hash: str,
+        family_id: str,
+        user_id: int,
+        client_ip: Optional[str],
+        access_token: str,
+        new_refresh_token: str,
+        access_exp_ts: int,
+        original_expires_in: int,
+        grace_seconds: float,
+    ) -> bool:
+        """
+        Store an encrypted grace entry only if `user_id` was not invalidated via
+        `invalidate_user()` after `captured_epoch`.
+        """
+        entry = self._build_entry(
+            raw_parent_refresh=raw_parent_refresh,
+            parent_hash=parent_hash,
+            child_hash=child_hash,
+            family_id=family_id,
+            user_id=user_id,
+            client_ip=client_ip,
+            access_token=access_token,
+            new_refresh_token=new_refresh_token,
+            access_exp_ts=access_exp_ts,
+            original_expires_in=original_expires_in,
+            grace_seconds=grace_seconds,
+        )
+        with self._entries_lock:
+            if self._user_last_invalidation_epoch.get(user_id, 0) > captured_epoch:
+                return False
+            self._store_entry_locked(parent_hash, entry)
+            return True
 
     def consume(
         self,
@@ -323,11 +408,17 @@ class EncryptedRefreshGraceCache:
             return 0
         with self._entries_lock:
             self._prune_expired_locked()
+            self._user_generations[user_id] = self._user_generations.get(user_id, 0) + 1
+            self._invalidation_epoch += 1
+            self._user_last_invalidation_epoch[user_id] = self._invalidation_epoch
             return self._invalidate_user_locked(user_id)
 
     def clear(self) -> None:
         with self._entries_lock:
             self._entries.clear()
+            self._user_generations.clear()
+            self._invalidation_epoch = 0
+            self._user_last_invalidation_epoch.clear()
 
     def count_entries(self, family_id: Optional[str] = None, user_id: Optional[int] = None) -> int:
         """Inspect active (unexpired) entry count safely (for tests and diagnostics)."""
