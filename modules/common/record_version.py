@@ -23,10 +23,21 @@ import logging
 import os
 from typing import Any, Optional
 from fastapi import HTTPException, status
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.exc import NoInspectionAvailable
 
 logger = logging.getLogger(__name__)
 
 ENV_REQUIRE_RECORD_VERSION = "REQUIRE_RECORD_VERSION"
+
+_FALLBACK_PK_ATTRS = (
+    "import_file_id",
+    "settlement_id",
+    "invoice_id",
+    "currency_id",
+    "rate_id",
+    "id",
+)
 
 
 def is_record_version_required() -> bool:
@@ -35,16 +46,37 @@ def is_record_version_required() -> bool:
     return val in ("1", "true", "yes")
 
 
+def _inspect_primary_key_attrs(record: Any) -> Optional[list[str]]:
+    """Return mapped primary key attribute names via SQLAlchemy mapper, or None if unmapped."""
+    if record is None:
+        return None
+    target = record if isinstance(record, type) else type(record)
+    try:
+        mapper = sa_inspect(target)
+    except (NoInspectionAvailable, TypeError):
+        return None
+    pk_cols = getattr(mapper, "primary_key", None)
+    if not pk_cols:
+        return None
+    attrs: list[str] = []
+    for col in pk_cols:
+        try:
+            attrs.append(mapper.get_property_by_column(col).key)
+        except Exception:
+            attrs.append(col.key or col.name)
+    return attrs
+
+
 def get_record_id(record: Any) -> Any:
     """Extract primary key or identity attribute for logging and conflict reporting."""
-    for attr in (
-        "import_file_id",
-        "settlement_id",
-        "invoice_id",
-        "currency_id",
-        "rate_id",
-        "id",
-    ):
+    pk_attrs = _inspect_primary_key_attrs(record)
+    if pk_attrs is not None:
+        if len(pk_attrs) > 1:
+            vals = tuple(getattr(record, attr, None) for attr in pk_attrs)
+            return vals if all(v is not None for v in vals) else "unknown"
+        val = getattr(record, pk_attrs[0], None)
+        return val if val is not None else "unknown"
+    for attr in _FALLBACK_PK_ATTRS:
         if hasattr(record, attr):
             val = getattr(record, attr)
             if val is not None:
@@ -54,16 +86,32 @@ def get_record_id(record: Any) -> Any:
 
 def get_primary_key_name(record: Any) -> Optional[str]:
     """Find primary key attribute name on the record model."""
-    for attr in (
-        "import_file_id",
-        "settlement_id",
-        "invoice_id",
-        "currency_id",
-        "rate_id",
-        "id",
-    ):
+    pk_attrs = _inspect_primary_key_attrs(record)
+    if pk_attrs is not None:
+        if len(pk_attrs) > 1:
+            target_name = record.__name__ if isinstance(record, type) else type(record).__name__
+            raise ValueError(
+                f"Composite primary key {pk_attrs} on '{target_name}' is not supported by get_primary_key_name()."
+            )
+        return pk_attrs[0]
+    for attr in _FALLBACK_PK_ATTRS:
         if hasattr(record, attr):
             return attr
+    return None
+
+
+def _build_pk_filters(record: Any, model_cls: Any) -> Optional[list[Any]]:
+    """Build SQLAlchemy WHERE filter expressions matching the record's full primary key."""
+    pk_attrs = _inspect_primary_key_attrs(record)
+    if pk_attrs is not None and len(pk_attrs) > 1:
+        pk_vals = [getattr(record, attr, None) for attr in pk_attrs]
+        if any(v is None for v in pk_vals):
+            return None
+        return [getattr(model_cls, attr) == val for attr, val in zip(pk_attrs, pk_vals)]
+    pk_name = get_primary_key_name(record)
+    pk_val = getattr(record, pk_name, None) if pk_name else None
+    if pk_name and pk_val is not None:
+        return [getattr(model_cls, pk_name) == pk_val]
     return None
 
 
@@ -162,12 +210,10 @@ def verify_and_bump_version(
             current_version + 1,
         )
         if db is not None and hasattr(db, "query") and hasattr(record, "__tablename__"):
-            pk_name = get_primary_key_name(record)
-            pk_val = getattr(record, pk_name, None) if pk_name else None
-            if pk_name and pk_val is not None:
-                model_cls = type(record)
-                pk_col = getattr(model_cls, pk_name)
-                db.query(model_cls).filter(pk_col == pk_val).update(
+            model_cls = type(record)
+            pk_filters = _build_pk_filters(record, model_cls)
+            if pk_filters:
+                db.query(model_cls).filter(*pk_filters).update(
                     {"version": model_cls.version + 1}, synchronize_session=False
                 )
                 db.refresh(record, attribute_names=["version"])
@@ -179,19 +225,15 @@ def verify_and_bump_version(
 
     # Atomic CAS check when Session is provided and record has mapped table
     if db is not None and hasattr(db, "query") and hasattr(record, "__tablename__"):
-        pk_name = get_primary_key_name(record)
-        pk_val = getattr(record, pk_name, None) if pk_name else None
-        if pk_name and pk_val is not None:
-            model_cls = type(record)
-            pk_col = getattr(model_cls, pk_name)
-            cas_query = db.query(model_cls).filter(pk_col == pk_val, model_cls.version == expected_version)
-            if tbl == "exchange_rates" and hasattr(model_cls, "is_active"):
-                cas_query = cas_query.filter(model_cls.is_active.is_(True))
+        model_cls = type(record)
+        pk_filters = _build_pk_filters(record, model_cls)
+        if pk_filters:
+            cas_query = db.query(model_cls).filter(*pk_filters, model_cls.version == expected_version)
             rows_updated = cas_query.update({"version": expected_version + 1}, synchronize_session=False)
             if rows_updated == 0:
                 # Concurrent update won the race! End read snapshot so we inspect latest committed row.
                 db.rollback()
-                fresh_row = db.query(model_cls).filter(pk_col == pk_val).first()
+                fresh_row = db.query(model_cls).filter(*pk_filters).first()
                 fresh_version = getattr(fresh_row, "version", current_version) if fresh_row else current_version
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -223,12 +265,10 @@ def bump_version_only(
 
     sess = db or (object_session(record) if hasattr(record, "__tablename__") else None)
     if sess is not None and hasattr(sess, "query") and hasattr(record, "__tablename__"):
-        pk_name = get_primary_key_name(record)
-        pk_val = getattr(record, pk_name, None) if pk_name else None
-        if pk_name and pk_val is not None:
-            model_cls = type(record)
-            pk_col = getattr(model_cls, pk_name)
-            sess.query(model_cls).filter(pk_col == pk_val).update(
+        model_cls = type(record)
+        pk_filters = _build_pk_filters(record, model_cls)
+        if pk_filters:
+            sess.query(model_cls).filter(*pk_filters).update(
                 {"version": model_cls.version + 1}, synchronize_session=False
             )
             sess.refresh(record, attribute_names=["version"])
