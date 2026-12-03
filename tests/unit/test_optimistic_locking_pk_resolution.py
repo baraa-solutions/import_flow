@@ -12,7 +12,9 @@ from types import SimpleNamespace
 from typing import Generator
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import Column, Integer, String, create_engine, event, inspect, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from database.database import Base
@@ -411,3 +413,94 @@ def test_sql_update_echo_uses_primary_key_for_single_row(isolated_wal_db: tuple[
     finally:
         event.remove(engine, "before_cursor_execute", _capture_sql)
         db.close()
+
+
+def test_operational_error_database_locked_retries_once_and_maps_to_409(pk_db: Session):
+    """database is locked retries once and raises HTTP 409 RECORD_VERSION_CONFLICT instead of 500."""
+    curr = Currency(currency_code="KWD", currency_name="Kuwaiti Dinar", currency_symbol="KD", version=1)
+    pk_db.add(curr)
+    pk_db.commit()
+    pk_db.refresh(curr)
+
+    class _LockedQueryProxy:
+        def __init__(self, real_query, fail_times: int, exc_msg: str = "database is locked"):
+            self._real_query = real_query
+            self._state = {"remaining_fails": fail_times}
+            self._exc_msg = exc_msg
+
+        def filter(self, *args, **kwargs):
+            self._real_query = self._real_query.filter(*args, **kwargs)
+            return self
+
+        def first(self):
+            return self._real_query.first()
+
+        def update(self, *args, **kwargs):
+            if self._state["remaining_fails"] > 0:
+                self._state["remaining_fails"] -= 1
+                raise OperationalError("UPDATE currencies SET version=?", {}, Exception(self._exc_msg))
+            return self._real_query.update(*args, **kwargs)
+
+    class _SessionProxy:
+        def __init__(self, real_db: Session, fail_times: int, exc_msg: str = "database is locked"):
+            self._db = real_db
+            self._fail_times = fail_times
+            self._exc_msg = exc_msg
+            self.rollback_calls = 0
+
+        def query(self, *args, **kwargs):
+            return _LockedQueryProxy(self._db.query(*args, **kwargs), self._fail_times, self._exc_msg)
+
+        def refresh(self, *args, **kwargs):
+            return self._db.refresh(*args, **kwargs)
+
+        def rollback(self):
+            self.rollback_calls += 1
+            return self._db.rollback()
+
+    # 1. Persistent lock -> verify_and_bump_version raises 409 RECORD_VERSION_CONFLICT
+    persistent_cas_proxy = _SessionProxy(pk_db, fail_times=5)
+    with pytest.raises(HTTPException) as cas_exc:
+        verify_and_bump_version(curr, expected_version=1, table_name="currencies", db=persistent_cas_proxy)
+    assert cas_exc.value.status_code == 409
+    assert cas_exc.value.detail["code"] == "RECORD_VERSION_CONFLICT"
+    assert persistent_cas_proxy.rollback_calls == 1
+
+    # 2. Persistent lock -> bump_version_only raises 409 RECORD_VERSION_CONFLICT
+    persistent_bump_proxy = _SessionProxy(pk_db, fail_times=5)
+    with pytest.raises(HTTPException) as bump_exc:
+        bump_version_only(curr, table_name="currencies", db=persistent_bump_proxy)
+    assert bump_exc.value.status_code == 409
+    assert bump_exc.value.detail["code"] == "RECORD_VERSION_CONFLICT"
+    assert persistent_bump_proxy.rollback_calls == 1
+
+    # 3. Single transient lock -> retry once succeeds and bumps version 1 -> 2
+    shared_state = {"remaining_fails": 1}
+
+    class _TransientSessionProxy(_SessionProxy):
+        def query(self, *args, **kwargs):
+            q = _LockedQueryProxy(self._db.query(*args, **kwargs), 0)
+            q._state = shared_state
+            return q
+
+    new_v = verify_and_bump_version(curr, expected_version=1, table_name="currencies", db=_TransientSessionProxy(pk_db, 1))
+    pk_db.commit()
+    assert new_v == 2
+
+    # 4. Non-lock OperationalError must NOT be masked as 409
+    non_lock_proxy = _SessionProxy(pk_db, fail_times=5, exc_msg="no such column: bogus_col")
+    with pytest.raises(OperationalError, match="bogus_col"):
+        verify_and_bump_version(curr, expected_version=2, table_name="currencies", db=non_lock_proxy)
+
+
+def test_env_example_documents_require_record_version_default_false(monkeypatch: pytest.MonkeyPatch):
+    """REQUIRE_RECORD_VERSION=false is documented in .env.example and default behavior remains permissive."""
+    from modules.common.record_version import is_record_version_required
+
+    env_example = Path(__file__).resolve().parents[2] / ".env.example"
+    content = env_example.read_text(encoding="utf-8")
+    assert "REQUIRE_RECORD_VERSION=false" in content
+
+    monkeypatch.delenv("REQUIRE_RECORD_VERSION", raising=False)
+    assert is_record_version_required() is False
+

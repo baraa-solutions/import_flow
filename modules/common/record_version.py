@@ -21,10 +21,13 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Optional
+import time
+from typing import Any, Callable, Optional, TypeVar
 from fastapi import HTTPException, status
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy.exc import NoInspectionAvailable
+from sqlalchemy.exc import NoInspectionAvailable, OperationalError
+
+_T = TypeVar("_T")
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +149,80 @@ def _build_conflict_detail(
     return detail
 
 
+def _is_db_locked_error(exc: OperationalError) -> bool:
+    """Return True when OperationalError represents SQLite/DB lock contention."""
+    return "locked" in str(exc).lower()
+
+
+def _raise_lock_conflict(
+    sess: Any,
+    record: Any,
+    model_cls: Any,
+    pk_filters: list[Any],
+    tbl: str,
+    rec_id: Any,
+    expected_version: int,
+) -> None:
+    """Roll back and raise HTTP 409 RECORD_VERSION_CONFLICT after lock contention or zero-row CAS."""
+    if hasattr(sess, "rollback"):
+        sess.rollback()
+    fresh_row = None
+    try:
+        fresh_row = sess.query(model_cls).filter(*pk_filters).first()
+    except OperationalError as read_exc:
+        if not _is_db_locked_error(read_exc):
+            raise
+    fresh_version = getattr(fresh_row, "version", expected_version) if fresh_row else expected_version
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=_build_conflict_detail(
+            fresh_row or record,
+            tbl,
+            rec_id,
+            expected_version,
+            fresh_version,
+        ),
+    )
+
+
+def _run_with_lock_retry(
+    sess: Any,
+    op_fn: Callable[[], _T],
+    record: Any,
+    model_cls: Any,
+    pk_filters: list[Any],
+    tbl: str,
+    rec_id: Any,
+    expected_version: int,
+) -> _T:
+    """Execute a DB operation with one short retry on lock contention, mapping persistent locks to HTTP 409."""
+    try:
+        return op_fn()
+    except OperationalError as exc:
+        if not _is_db_locked_error(exc):
+            raise
+        logger.warning(
+            "OptimisticLocking [DB_LOCKED_RETRY]: Table '%s' record id '%s' hit lock contention (%s); retrying once.",
+            tbl,
+            rec_id,
+            exc,
+        )
+        time.sleep(0.02)
+        try:
+            return op_fn()
+        except OperationalError as retry_exc:
+            if not _is_db_locked_error(retry_exc):
+                raise
+            logger.warning(
+                "OptimisticLocking [DB_LOCKED_CONFLICT]: Table '%s' record id '%s' remained locked (%s); raising 409.",
+                tbl,
+                rec_id,
+                retry_exc,
+            )
+            _raise_lock_conflict(sess, record, model_cls, pk_filters, tbl, rec_id, expected_version)
+            raise  # unreachable; keeps static type-checkers happy
+
+
 def check_version_precondition(
     record: Any,
     expected_version: Optional[int] = None,
@@ -213,10 +290,28 @@ def verify_and_bump_version(
             model_cls = type(record)
             pk_filters = _build_pk_filters(record, model_cls)
             if pk_filters:
-                db.query(model_cls).filter(*pk_filters).update(
-                    {"version": model_cls.version + 1}, synchronize_session=False
+                _run_with_lock_retry(
+                    db,
+                    lambda: db.query(model_cls).filter(*pk_filters).update(
+                        {"version": model_cls.version + 1}, synchronize_session=False
+                    ),
+                    record,
+                    model_cls,
+                    pk_filters,
+                    tbl,
+                    rec_id,
+                    current_version,
                 )
-                db.refresh(record, attribute_names=["version"])
+                _run_with_lock_retry(
+                    db,
+                    lambda: db.refresh(record, attribute_names=["version"]),
+                    record,
+                    model_cls,
+                    pk_filters,
+                    tbl,
+                    rec_id,
+                    current_version,
+                )
                 return getattr(record, "version", current_version + 1) or (current_version + 1)
 
         new_version = current_version + 1
@@ -229,22 +324,19 @@ def verify_and_bump_version(
         pk_filters = _build_pk_filters(record, model_cls)
         if pk_filters:
             cas_query = db.query(model_cls).filter(*pk_filters, model_cls.version == expected_version)
-            rows_updated = cas_query.update({"version": expected_version + 1}, synchronize_session=False)
+            rows_updated = _run_with_lock_retry(
+                db,
+                lambda: cas_query.update({"version": expected_version + 1}, synchronize_session=False),
+                record,
+                model_cls,
+                pk_filters,
+                tbl,
+                rec_id,
+                expected_version,
+            )
             if rows_updated == 0:
                 # Concurrent update won the race! End read snapshot so we inspect latest committed row.
-                db.rollback()
-                fresh_row = db.query(model_cls).filter(*pk_filters).first()
-                fresh_version = getattr(fresh_row, "version", current_version) if fresh_row else current_version
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=_build_conflict_detail(
-                        fresh_row or record,
-                        tbl,
-                        rec_id,
-                        expected_version,
-                        fresh_version,
-                    ),
-                )
+                _raise_lock_conflict(db, record, model_cls, pk_filters, tbl, rec_id, expected_version)
 
     new_version = current_version + 1
     record.version = new_version
@@ -268,10 +360,31 @@ def bump_version_only(
         model_cls = type(record)
         pk_filters = _build_pk_filters(record, model_cls)
         if pk_filters:
-            sess.query(model_cls).filter(*pk_filters).update(
-                {"version": model_cls.version + 1}, synchronize_session=False
+            tbl = table_name or getattr(record, "__tablename__", model_cls.__name__)
+            rec_id = get_record_id(record)
+            current_version = getattr(record, "version", 1) or 1
+            _run_with_lock_retry(
+                sess,
+                lambda: sess.query(model_cls).filter(*pk_filters).update(
+                    {"version": model_cls.version + 1}, synchronize_session=False
+                ),
+                record,
+                model_cls,
+                pk_filters,
+                tbl,
+                rec_id,
+                current_version,
             )
-            sess.refresh(record, attribute_names=["version"])
+            _run_with_lock_retry(
+                sess,
+                lambda: sess.refresh(record, attribute_names=["version"]),
+                record,
+                model_cls,
+                pk_filters,
+                tbl,
+                rec_id,
+                current_version,
+            )
             return getattr(record, "version", 1) or 1
 
     current_version = getattr(record, "version", 1) or 1
