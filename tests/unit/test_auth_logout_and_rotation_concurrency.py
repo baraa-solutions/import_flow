@@ -1,6 +1,6 @@
 """
 Regression, concurrency, revocation, and /logout tests for R-01/R-02 auth lifecycle:
-- Default lifetimes (11940s access token / 199 min, 14-day refresh token).
+- Default lifetimes (5400s access token / 90 min, 14-day refresh token).
 - Real SQLite WAL concurrency race on POST /api/v1/auth/refresh without revoking
   winner's sibling token or weakening post-grace reuse detection.
 - All 7 mandatory POST /api/v1/auth/logout security & edge-case tests.
