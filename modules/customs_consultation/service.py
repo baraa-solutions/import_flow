@@ -719,6 +719,37 @@ class CustomsConsultationService:
         return CustomsConsultationService._commit_and_respond(db, new_sess)
 
     @staticmethod
+    def estimate_duties_service(
+        db: Session,
+        consultation_id: int,
+        request: Any,
+        modified_by: str = "System",
+    ) -> Any:
+        """
+        ACC1-T05: Central engine calculates and writes estimated_duties_egp for the consultation study.
+        """
+        from modules.customs_tariff.service import simulate_import_file_customs_duty_service
+
+        db_session = get_or_404(db, CustomsConsultationSession, consultation_id, "دراسة الاستشارة الجمركية")
+        if not db_session.import_file_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="يجب ربط الاستشارة بملف استيراد لاحتساب الرسوم التقديرية.",
+            )
+
+        sim_req = request.model_copy(update={"save_to_consultation": False}) if hasattr(request, "model_copy") else request
+        sim_res = simulate_import_file_customs_duty_service(
+            db, db_session.import_file_id, sim_req
+        )
+
+        db_session.estimated_duties_egp = float(sim_res.breakdown.grand_total_payable_egp)
+        db_session.updated_by = modified_by
+        db.commit()
+        db.refresh(db_session)
+        _sync_file_side_effects(db, db_session.import_file_id, modified_by)
+        return sim_res
+
+    @staticmethod
     def recalculate_from_reconciliation_service(
         db: Session,
         import_file_id: int,

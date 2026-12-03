@@ -9,6 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
 from modules.common.system_messages import SystemMessageItem
+from modules.customs_tariff.schemas import (
+    ImportFileCustomsSimulationRequest,
+    ImportFileCustomsSimulationResponse,
+)
 
 
 # ==============================================================================
@@ -262,7 +266,7 @@ class CustomsConsultationBase(BaseModel):
     po_id: Optional[int] = None
     project_id: Optional[int] = None
     overall_status: str = "Pending Review"  # Pending Review, In Progress, Action Required, Clearance Ready, Blocked
-    estimated_duties_egp: float = 0.0
+    estimated_duties_egp: float = Field(0.0, description="Deprecated: ignored on update; computed by estimate-duties endpoint")
     total_broker_fees_egp: float = 0.0
     notes: Optional[str] = None
 
@@ -282,7 +286,7 @@ class CustomsConsultationUpdate(BaseModel):
     po_id: Optional[int] = None
     project_id: Optional[int] = None
     overall_status: Optional[str] = None
-    estimated_duties_egp: Optional[float] = None
+    estimated_duties_egp: Optional[float] = Field(None, description="Deprecated: ignored; computed by estimate-duties endpoint")
     total_broker_fees_egp: Optional[float] = None
     notes: Optional[str] = None
     checklist_items: Optional[List[CustomsChecklistItemCreate]] = None
