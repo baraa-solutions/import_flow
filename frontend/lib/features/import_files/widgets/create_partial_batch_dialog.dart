@@ -110,7 +110,7 @@ class _CreatePartialBatchDialogState extends ConsumerState<CreatePartialBatchDia
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: SelectionArea(
         child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 720),
+        constraints: BoxConstraints(maxWidth: 680, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Form(

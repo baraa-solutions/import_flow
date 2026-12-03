@@ -176,7 +176,7 @@ class _ReexportProtocolDialogState extends ConsumerState<ReexportProtocolDialog>
       backgroundColor: Colors.transparent,
       child: Container(
         width: 1150,
-        height: 760,
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         decoration: BoxDecoration(
           color: Theme.of(context).scaffoldBackgroundColor,
           borderRadius: BorderRadius.circular(12),

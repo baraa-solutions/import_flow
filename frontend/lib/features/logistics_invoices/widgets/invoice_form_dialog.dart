@@ -311,7 +311,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
       child: SelectionArea(
         child: Container(
           width: 1050,
-          height: 750,
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           padding: const EdgeInsets.all(20),
           child: Form(
             key: _formKey,

@@ -146,7 +146,7 @@ class _ComprehensiveDossierExportDialogState
       insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 30),
       child: SelectionArea(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960, maxHeight: 760),
+          constraints: BoxConstraints(maxWidth: 960, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

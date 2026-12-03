@@ -21,7 +21,7 @@ import 'anti_dumping_hazard_card.dart';
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: SelectionArea(
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 680, maxHeight: 750),
+            constraints: BoxConstraints(maxWidth: 680, maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
             padding: const EdgeInsets.all(24),
             child: FutureBuilder<List<Map<String, dynamic>>>(
               future: ref

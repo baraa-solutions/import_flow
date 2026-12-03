@@ -58,7 +58,7 @@ class _VesselEtaTrackingDialogState extends ConsumerState<VesselEtaTrackingDialo
       backgroundColor: AppTheme.surfaceOf(context),
       child: SelectionArea(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 800, maxHeight: 720),
+          constraints: BoxConstraints(maxWidth: 800, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           child: Column(
             children: [
               // Header
@@ -104,111 +104,132 @@ class _VesselEtaTrackingDialogState extends ConsumerState<VesselEtaTrackingDialo
                 ),
               ),
 
-              // Top Status Summary Card
-              Padding(
-                padding: const EdgeInsetsDirectional.all(16),
-                child: Container(
-                  padding: const EdgeInsetsDirectional.all(12),
-                  decoration: BoxDecoration(
-                    color: isArrived
-                        ? AppTheme.severityBackgroundOf(context, AppSeverity.success)
-                        : AppTheme.severityBackgroundOf(context, AppSeverity.info),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    border: Border.all(
-                      color: isArrived
-                          ? AppTheme.severityForegroundOf(context, AppSeverity.success).withValues(alpha: 0.3)
-                          : AppTheme.cobalt.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        isArrived ? Icons.anchor_rounded : Icons.sailing_rounded,
-                        color: isArrived
-                            ? AppTheme.severityForegroundOf(context, AppSeverity.success)
-                            : AppTheme.cobalt,
-                        size: 28,
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final statusCard = Padding(
+                      padding: const EdgeInsetsDirectional.all(16),
+                      child: Container(
+                        padding: const EdgeInsetsDirectional.all(12),
+                        decoration: BoxDecoration(
+                          color: isArrived
+                              ? AppTheme.severityBackgroundOf(context, AppSeverity.success)
+                              : AppTheme.severityBackgroundOf(context, AppSeverity.info),
+                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                          border: Border.all(
+                            color: isArrived
+                                ? AppTheme.severityForegroundOf(context, AppSeverity.success).withValues(alpha: 0.3)
+                                : AppTheme.cobalt.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
                           children: [
-                            Row(
-                              children: [
-                                Text(
-                                  isArrived
-                                      ? (l.isArabic ? 'وصلت الميناء (ATA مؤكد)' : 'Arrived at Port (ATA Confirmed)')
-                                      : (l.isArabic ? 'الشحنة مبحرة في الترانزيت' : 'Shipment in Sea Transit'),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: isArrived
-                                        ? AppTheme.severityForegroundOf(context, AppSeverity.success)
-                                        : AppTheme.cobalt,
+                            Icon(
+                              isArrived ? Icons.anchor_rounded : Icons.sailing_rounded,
+                              color: isArrived
+                                  ? AppTheme.severityForegroundOf(context, AppSeverity.success)
+                                  : AppTheme.cobalt,
+                              size: 28,
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        isArrived
+                                            ? (l.isArabic ? 'وصلت الميناء (ATA مؤكد)' : 'Arrived at Port (ATA Confirmed)')
+                                            : (l.isArabic ? 'الشحنة مبحرة في الترانزيت' : 'Shipment in Sea Transit'),
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                          color: isArrived
+                                              ? AppTheme.severityForegroundOf(context, AppSeverity.success)
+                                              : AppTheme.cobalt,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      if (b.ata != null)
+                                        Text(
+                                          'ATA: ${b.ata!.substring(0, 10)}',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                            color: AppTheme.severityForegroundOf(context, AppSeverity.success),
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                ),
-                                const Spacer(),
-                                if (b.ata != null)
+                                  const SizedBox(height: 4),
                                   Text(
-                                    'ATA: ${b.ata!.substring(0, 10)}',
+                                    'POL: ${b.polName ?? "-"} ➔ POD: ${b.podName ?? "-"} | ETD: ${b.etd != null ? b.etd!.substring(0, 10) : "-"} | Current ETA: ${b.eta != null ? b.eta!.substring(0, 10) : "-"}',
                                     style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                      color: AppTheme.severityForegroundOf(context, AppSeverity.success),
+                                      fontSize: 11.5,
+                                      color: AppTheme.textSecondaryOf(context),
                                     ),
                                   ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'POL: ${b.polName ?? "-"} ➔ POD: ${b.podName ?? "-"} | ETD: ${b.etd != null ? b.etd!.substring(0, 10) : "-"} | Current ETA: ${b.eta != null ? b.eta!.substring(0, 10) : "-"}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppTheme.textSecondaryOf(context),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    );
 
-              // Tab Bar
-              TabBar(
-                controller: _tabController,
-                labelColor: AppTheme.cobalt,
-                unselectedLabelColor: AppTheme.textSecondaryOf(context),
-                indicatorColor: AppTheme.cobalt,
-                tabs: [
-                  Tab(
-                    icon: const Icon(Icons.history_rounded, size: 18),
-                    text: l.isArabic ? 'سجل تحديثات المسار (كل 3 أيام)' : 'Tracking History (Every 3 Days)',
-                  ),
-                  Tab(
-                    icon: Icon(isArrived ? Icons.verified_rounded : Icons.anchor_rounded, size: 18),
-                    text: l.isArabic ? 'تأكيد وصول الميناء (Confirm ATA)' : 'Confirm Arrival (ATA)',
-                  ),
-                ],
-              ),
+                    final tabBar = TabBar(
+                      controller: _tabController,
+                      labelColor: AppTheme.cobalt,
+                      unselectedLabelColor: AppTheme.textSecondaryOf(context),
+                      indicatorColor: AppTheme.cobalt,
+                      tabs: [
+                        Tab(
+                          icon: const Icon(Icons.history_rounded, size: 18),
+                          text: l.isArabic ? 'سجل تحديثات المسار (كل 3 أيام)' : 'Tracking History (Every 3 Days)',
+                        ),
+                        Tab(
+                          icon: Icon(isArrived ? Icons.verified_rounded : Icons.anchor_rounded, size: 18),
+                          text: l.isArabic ? 'تأكيد وصول الميناء (Confirm ATA)' : 'Confirm Arrival (ATA)',
+                        ),
+                      ],
+                    );
 
-              // Tab Views
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    VesselEtaTrackingHistoryTab(
-                      booking: widget.booking,
-                      ref: ref,
-                    ),
-                    VesselAtaConfirmationTab(
-                      booking: widget.booking,
-                      ref: ref,
-                      isArrived: isArrived,
-                    ),
-                  ],
+                    final tabBarView = TabBarView(
+                      controller: _tabController,
+                      children: [
+                        VesselEtaTrackingHistoryTab(
+                          booking: widget.booking,
+                          ref: ref,
+                        ),
+                        VesselAtaConfirmationTab(
+                          booking: widget.booking,
+                          ref: ref,
+                          isArrived: isArrived,
+                        ),
+                      ],
+                    );
+
+                    if (constraints.maxHeight < 560) {
+                      return SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            statusCard,
+                            tabBar,
+                            SizedBox(height: 560, child: tabBarView),
+                          ],
+                        ),
+                      );
+                    }
+
+                    return Column(
+                      children: [
+                        statusCard,
+                        tabBar,
+                        Expanded(child: tabBarView),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],

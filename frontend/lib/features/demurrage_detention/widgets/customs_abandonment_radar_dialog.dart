@@ -112,7 +112,7 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
       child: SelectionArea(
         child: Container(
           width: 1100,
-          height: 750,
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           decoration: BoxDecoration(
             color: Theme.of(context).scaffoldBackgroundColor,
             borderRadius: BorderRadius.circular(12),

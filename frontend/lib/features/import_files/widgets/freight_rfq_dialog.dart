@@ -141,7 +141,7 @@ class _FreightRfqDialogState extends ConsumerState<FreightRfqDialog> with Single
       child: SelectionArea(
         child: Container(
           width: 1000,
-          height: 750,
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           decoration: BoxDecoration(
             color: isDark ? AppTheme.darkCardBackground : Colors.white,
             borderRadius: BorderRadius.circular(12),

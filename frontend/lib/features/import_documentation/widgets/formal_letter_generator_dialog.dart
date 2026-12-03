@@ -162,7 +162,7 @@ class _FormalLetterGeneratorDialogState extends ConsumerState<FormalLetterGenera
       child: SelectionArea(
         child: Container(
         width: 960,
-        height: 720,
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [

@@ -62,7 +62,7 @@ class _InvoiceHubExtractionDialogState extends ConsumerState<InvoiceHubExtractio
       child: SelectionArea(
         child: Container(
           width: 950,
-          constraints: const BoxConstraints(maxHeight: 780),
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

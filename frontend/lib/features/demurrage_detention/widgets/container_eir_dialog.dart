@@ -187,7 +187,7 @@ class _ContainerEirDialogState extends ConsumerState<ContainerEirDialog>
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 880, maxHeight: 720),
+          constraints: BoxConstraints(maxWidth: 880, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
