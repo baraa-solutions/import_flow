@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../localization/api_error_text.dart';
+import '../localization/app_localizations.dart';
 import '../theme/app_theme.dart';
 import 'copyable_data_helper.dart';
 
@@ -55,6 +58,51 @@ class ConcurrencyConflictDialog extends StatelessWidget {
         serverMessage: serverMessage,
         currentDraftData: currentDraftData,
       ),
+    );
+  }
+
+  /// Returns true when [error] is an HTTP 409 optimistic-locking conflict payload
+  /// (either `RECORD_VERSION_CONFLICT` with `server_version` or legacy `current_version`).
+  static bool isVersionConflict(Object? error) {
+    if (error is! DioException || error.response?.statusCode != 409) {
+      return false;
+    }
+    final detail = ApiErrorText.detail(error);
+    if (detail == null) return false;
+    return detail['code']?.toString() == ApiErrorCode.recordVersionConflict ||
+        detail.containsKey('server_version') ||
+        detail.containsKey('current_version');
+  }
+
+  /// Parses an HTTP 409 [error] and presents [ConcurrencyConflictDialog] with a
+  /// localized message from the system-message catalog.
+  static Future<ConcurrencyResolution?> showFromError(
+    BuildContext context,
+    Object error, {
+    String fallbackEntityName = 'Record',
+    dynamic fallbackRecordId = '',
+    int fallbackSubmittedVersion = 1,
+    Map<String, dynamic>? currentDraftData,
+  }) {
+    final detail = ApiErrorText.detail(error) ?? const <String, dynamic>{};
+    final submitted = (detail['client_version'] as num?)?.toInt() ??
+        (detail['submitted_version'] as num?)?.toInt() ??
+        fallbackSubmittedVersion;
+    final serverVer = (detail['server_version'] as num?)?.toInt() ??
+        (detail['current_version'] as num?)?.toInt() ??
+        (submitted + 1);
+    final localizedMessage = ApiErrorText.of(context.l10n, error);
+
+    return show(
+      context,
+      entityName: (detail['table'] ?? detail['entity'] ?? fallbackEntityName).toString(),
+      recordId: detail['record_id'] ?? fallbackRecordId,
+      currentVersion: serverVer,
+      submittedVersion: submitted,
+      updatedAt: (detail['last_updated_at'] ?? detail['updated_at'])?.toString(),
+      updatedBy: (detail['last_updated_by'] ?? detail['updated_by'])?.toString(),
+      serverMessage: localizedMessage,
+      currentDraftData: currentDraftData,
     );
   }
 
@@ -181,9 +229,11 @@ class ConcurrencyConflictDialog extends StatelessWidget {
               ),
 
               // Content
-              Padding(
-                padding: const EdgeInsets.all(22),
-                child: Column(
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Explanation Card
@@ -228,11 +278,13 @@ class ConcurrencyConflictDialog extends StatelessWidget {
                             children: [
                               const Icon(Icons.schedule, size: 18, color: AppTheme.orange),
                               const SizedBox(width: 8),
-                              Text(
-                                isArabic ? 'تاريخ ووقت آخر حفظ: $formattedTime' : 'Last saved: $formattedTime',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                              Expanded(
+                                child: Text(
+                                  isArabic ? 'تاريخ ووقت آخر حفظ: $formattedTime' : 'Last saved: $formattedTime',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                                  ),
                                 ),
                               ),
                             ],
@@ -242,14 +294,16 @@ class ConcurrencyConflictDialog extends StatelessWidget {
                             children: [
                               const Icon(Icons.tag, size: 18, color: AppTheme.emerald),
                               const SizedBox(width: 8),
-                              Text(
-                                isArabic
-                                    ? 'النسخة المخزنة الحالية: v$currentVersion | نسختك التي بدأت عليها: v$submittedVersion'
-                                    : 'Current saved version: v$currentVersion | Your base version: v$submittedVersion',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                              Expanded(
+                                child: Text(
+                                  isArabic
+                                      ? 'النسخة المخزنة الحالية: v$currentVersion | نسختك التي بدأت عليها: v$submittedVersion'
+                                      : 'Current saved version: v$currentVersion | Your base version: v$submittedVersion',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                                  ),
                                 ),
                               ),
                             ],
@@ -259,6 +313,18 @@ class ConcurrencyConflictDialog extends StatelessWidget {
                     ),
 
                     const SizedBox(height: 16),
+
+                    if (serverMessage != null && serverMessage!.trim().isNotEmpty) ...[
+                      Text(
+                        serverMessage!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? const Color(0xFFFCA5A5) : AppTheme.crimson,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
 
                     Text(
                       isArabic
@@ -294,6 +360,8 @@ class ConcurrencyConflictDialog extends StatelessWidget {
                     ),
                   ],
                 ),
+                  ),
+                ),
               ),
 
               // Action Buttons Footer
@@ -308,7 +376,11 @@ class ConcurrencyConflictDialog extends StatelessWidget {
                     ),
                   ),
                 ),
-                child: Row(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     // Copy Button
                     OutlinedButton.icon(
@@ -322,30 +394,35 @@ class ConcurrencyConflictDialog extends StatelessWidget {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
                     ),
-                    const Spacer(),
-                    // Keep and Review
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, ConcurrencyResolution.keepAndReview),
-                      child: Text(
-                        isArabic ? 'مراجعة النموذج' : 'Review Form',
-                        style: TextStyle(
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                          fontWeight: FontWeight.w600,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        // Keep and Review
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, ConcurrencyResolution.keepAndReview),
+                          child: Text(
+                            isArabic ? 'مراجعة النموذج' : 'Review Form',
+                            style: TextStyle(
+                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    // Discard and Reload
-                    ElevatedButton.icon(
-                      onPressed: () => Navigator.pop(context, ConcurrencyResolution.discardAndReload),
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(isArabic ? 'إلغاء وإعادة تحميل أحدث نسخة' : 'Discard & Reload'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.cobalt,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
+                        // Discard and Reload
+                        ElevatedButton.icon(
+                          onPressed: () => Navigator.pop(context, ConcurrencyResolution.discardAndReload),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: Text(isArabic ? 'إلغاء وإعادة تحميل أحدث نسخة' : 'Discard & Reload'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.cobalt,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

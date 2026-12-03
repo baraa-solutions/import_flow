@@ -227,6 +227,7 @@ class ImportFileModel {
   final bool isUninsured;
   final String createdAt;
   final String updatedAt;
+  final int version;
 
   bool get isChildPartial => parentImportFileId != null;
   bool get isParentPartial => isPartialShipment && parentImportFileId == null;
@@ -396,6 +397,7 @@ class ImportFileModel {
     this.isUninsured = false,
     required this.createdAt,
     required this.updatedAt,
+    this.version = 1,
   });
 
   /// Value for DisplayNameResolver.resolveStepName: [currentStepCode] when the backend
@@ -583,6 +585,7 @@ class ImportFileModel {
       isUninsured: json['is_uninsured'] as bool? ?? false,
       createdAt: json['created_at'] ?? '',
       updatedAt: json['updated_at'] ?? '',
+      version: _parseInt(json['version']) ?? 1,
     );
   }
 
@@ -590,6 +593,7 @@ class ImportFileModel {
     return {
       'import_file_id': importFileId,
       'import_file_code': importFileCode,
+      'version': version,
       if (clonedFromId != null) 'cloned_from_id': clonedFromId,
       if (clonedFromCode != null) 'cloned_from_code': clonedFromCode,
       if (parentImportFileId != null) 'parent_import_file_id': parentImportFileId,

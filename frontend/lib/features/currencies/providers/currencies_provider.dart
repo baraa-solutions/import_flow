@@ -107,6 +107,9 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
       await fetchCurrencies();
       return true;
     } catch (err) {
+      if (err is DioException && err.response?.statusCode == 409) {
+        rethrow;
+      }
       return false;
     }
   }

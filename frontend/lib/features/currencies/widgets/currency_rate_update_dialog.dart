@@ -115,10 +115,57 @@ class _CurrencyRateUpdateDialogState
             ),
           );
           if (confirmReplace == true) {
-            ok = await ref
-                .read(currenciesProvider.notifier)
-                .addExchangeRate(rateModel, replace: true);
+            final effectiveDateStr = _selectedDate.toIso8601String().split('T').first;
+            final matchingCurr = nonBaseCurrencies.where((c) => c.currencyId == _selectedCurrencyId).firstOrNull;
+            final existingActiveRate = matchingCurr?.exchangeRates
+                ?.where((r) => r.isActive && r.effectiveDate == effectiveDateStr)
+                .firstOrNull;
+            final replaceModel = ExchangeRateModel(
+              rateId: existingActiveRate?.rateId,
+              currencyId: rateModel.currencyId,
+              commercialRate: rateModel.commercialRate,
+              customsRate: rateModel.customsRate,
+              effectiveDate: rateModel.effectiveDate,
+              version: existingActiveRate?.version ?? 1,
+            );
+            try {
+              ok = await ref
+                  .read(currenciesProvider.notifier)
+                  .addExchangeRate(replaceModel, replace: true);
+            } on DioException catch (replaceErr) {
+              if (!mounted) return;
+              if (ConcurrencyConflictDialog.isVersionConflict(replaceErr)) {
+                final res = await ConcurrencyConflictDialog.showFromError(
+                  context,
+                  replaceErr,
+                  fallbackEntityName: 'exchange_rates',
+                  fallbackRecordId: existingActiveRate?.rateId ?? _selectedCurrencyId ?? '',
+                  fallbackSubmittedVersion: existingActiveRate?.version ?? 1,
+                );
+                if (res == ConcurrencyResolution.discardAndReload && mounted) {
+                  await ref.read(currenciesProvider.notifier).fetchCurrencies();
+                  if (mounted) Navigator.pop(context);
+                }
+                return;
+              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                AppTheme.snackBar(context, ApiErrorText.of(l10n, replaceErr),
+                    severity: AppSeverity.danger),
+              );
+            }
           }
+        } else if (ConcurrencyConflictDialog.isVersionConflict(dioErr)) {
+          final res = await ConcurrencyConflictDialog.showFromError(
+            context,
+            dioErr,
+            fallbackEntityName: 'exchange_rates',
+            fallbackRecordId: _selectedCurrencyId ?? '',
+          );
+          if (res == ConcurrencyResolution.discardAndReload && mounted) {
+            await ref.read(currenciesProvider.notifier).fetchCurrencies();
+            if (mounted) Navigator.pop(context);
+          }
+          return;
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             AppTheme.snackBar(context, ApiErrorText.of(l10n, dioErr),

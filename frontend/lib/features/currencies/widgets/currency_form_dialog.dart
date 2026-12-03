@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/master_data_export_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -63,6 +64,7 @@ class _CurrencyFormDialogState extends ConsumerState<CurrencyFormDialog> {
         if (ok && mounted) Navigator.pop(context, true);
       } else {
         final updateData = {
+          'version': widget.currency!.version,
           'currency_name': _nameCtrl.text.trim(),
           'currency_symbol': _symbolCtrl.text.trim(),
         };
@@ -71,6 +73,26 @@ class _CurrencyFormDialogState extends ConsumerState<CurrencyFormDialog> {
             .updateCurrency(widget.currency!.currencyId!, updateData);
         if (ok && mounted) Navigator.pop(context, true);
       }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      if (ConcurrencyConflictDialog.isVersionConflict(e)) {
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'currencies',
+          fallbackRecordId: widget.currency?.currencyId ?? '',
+          fallbackSubmittedVersion: widget.currency?.version ?? 1,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(currenciesProvider.notifier).fetchCurrencies();
+          if (mounted) Navigator.pop(context, false);
+        }
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(context, ApiErrorText.of(context.l10n, e), severity: AppSeverity.danger),
+      );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

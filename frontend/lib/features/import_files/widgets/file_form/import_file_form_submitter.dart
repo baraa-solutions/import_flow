@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/change_diff_dialog.dart';
+import '../../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../external_service_providers/providers/partners_provider.dart';
 import '../../../import_companies/providers/import_companies_provider.dart';
 import '../../../projects/providers/projects_provider.dart';
@@ -123,6 +124,7 @@ class ImportFileFormSubmitter {
         await ref.read(importFilesProvider.notifier).createImportFile(payload);
       } else {
         final oldFile = state.widget.fileToEdit!;
+        payload['version'] = oldFile.version;
         final List<FieldChangeItem> changes = [];
         void checkDiff(String name, dynamic oldVal, dynamic newVal) {
           if (FieldChangeItem.isDifferent(oldVal, newVal)) {
@@ -180,6 +182,31 @@ class ImportFileFormSubmitter {
       }
       return true;
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && context.mounted) {
+        final edited = state.widget.fileToEdit;
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'import_files',
+          fallbackRecordId: edited?.importFileId ?? '',
+          fallbackSubmittedVersion: edited?.version ?? 1,
+          currentDraftData: buildPayload(
+            state: state,
+            selectedOwner: selectedOwner,
+            selectedPjNames: selectedPjNames,
+          ),
+        );
+        if (res == ConcurrencyResolution.discardAndReload && context.mounted) {
+          ref.read(paginatedImportFilesProvider.notifier).fetchPage(
+                ref.read(paginatedImportFilesProvider).page,
+              );
+          await ref.read(importFilesProvider.notifier).fetchImportFiles();
+          if (context.mounted) {
+            Navigator.of(context).pop(false);
+          }
+        }
+        return false;
+      }
       if (context.mounted) {
         String displayError = e.toString();
         if (e is DioException && e.response?.data != null) {

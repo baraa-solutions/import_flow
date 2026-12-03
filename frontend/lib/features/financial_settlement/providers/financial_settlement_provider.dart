@@ -232,12 +232,17 @@ class FinancialSettlementNotifier extends StateNotifier<AsyncValue<List<LandedCo
     String? notes,
   }) async {
     try {
+      final matchingVersion = state.valueOrNull
+          ?.where((s) => s.importFileId == importFileId && s.isActive)
+          .firstOrNull
+          ?.version;
       final response = await _dio.post(
         '${ApiConstants.baseUrl}/financial-settlement/approve-actual-landed-cost',
         data: {
           'import_file_id': importFileId,
           'allocation_preference': allocationPreference,
           if (notes != null) 'notes': notes,
+          if (matchingVersion != null) 'version': matchingVersion,
         },
       );
       final result = ApproveActualLandedCostResponseModel.fromJson(response.data);
