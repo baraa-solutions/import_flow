@@ -689,5 +689,73 @@ def test_real_http_endpoints_optimistic_locking_all_five_domains(temp_wal_db: tu
         assert "last_updated_at" not in err
         assert "last_updated_by" not in err
 
+        # Verify GET /currencies and GET /currencies/{id} return real DB version (not hardcoded 1)
+        list_res = client.get("/api/v1/currencies")
+        assert list_res.status_code == 200, list_res.text
+        aud_items = [item for item in list_res.json() if item["currency_id"] == curr_id]
+        assert len(aud_items) == 1
+        assert aud_items[0]["version"] == 2
+
+        detail_res = client.get(f"/api/v1/currencies/{curr_id}")
+        assert detail_res.status_code == 200, detail_res.text
+        detail_json = detail_res.json()
+        assert detail_json["version"] == 2
+        rate_versions = {r["rate_id"]: r["version"] for r in detail_json["exchange_rates"]}
+        assert rate_versions[initial_rate_id] == 2
+
     finally:
         app.dependency_overrides.clear()
+
+
+def test_step_21_and_batch_upsert_bump_versions(db_session):
+    """Lifecycle STEP_21 transition and upsert_exchange_rates_batch bump version atomically in SQL."""
+    from datetime import date
+    from modules.currencies.repository import CurrencyRepository
+    from modules.lifecycle_board.lifecycle_step_service import _sync_import_file_and_tasks_on_advance
+
+    imp = ImportFile(
+        import_file_code="IF-STEP21-01",
+        company_name="Step 21 Co",
+        supplier_name="Supplier",
+        shipment_mode="Sea FCL",
+        version=1,
+    )
+    db_session.add(imp)
+    curr = Currency(currency_code="CHF", currency_name="Swiss Franc", currency_symbol="CHF", version=1)
+    db_session.add(curr)
+    db_session.flush()
+
+    rate = ExchangeRate(
+        currency_id=curr.currency_id,
+        effective_date=date(2026, 12, 2),
+        commercial_rate=55.0,
+        customs_rate=55.0,
+        is_active=True,
+        version=1,
+    )
+    db_session.add(rate)
+    db_session.commit()
+
+    _sync_import_file_and_tasks_on_advance(
+        db_session,
+        file_code="IF-STEP21-01",
+        completed_step_code="STEP_21",
+        activated_step_codes=[],
+    )
+    db_session.commit()
+    db_session.refresh(imp)
+    assert imp.version == 2
+
+    CurrencyRepository(db_session).upsert_exchange_rates_batch([
+        {
+            "currency_id": curr.currency_id,
+            "effective_date": date(2026, 12, 2),
+            "commercial_rate": 56.0,
+            "customs_rate": 56.0,
+            "created_by": "CBE_SYNC",
+        }
+    ])
+    db_session.commit()
+    db_session.refresh(rate)
+    assert rate.is_active is False
+    assert rate.version == 2

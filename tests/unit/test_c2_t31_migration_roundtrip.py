@@ -85,6 +85,41 @@ def test_c2_t31_migration_round_trip_and_existing_rows_default(tmp_path):
         )
         """
     )
+    imp_id = conn.execute("SELECT import_file_id FROM import_files WHERE import_file_code = 'IMP-LEGACY-001'").fetchone()[0]
+    conn.execute(
+        """
+        INSERT INTO financial_settlement_records (
+            settlement_code, import_file_id, incoterm_code, expense_invoices,
+            total_fob_egp, total_expenses_egp, total_landed_cost_egp, average_markup_factor,
+            item_landed_costs, status, accountant_name, is_active
+        ) VALUES (
+            'LCS-LEGACY-001', ?, 'FOB', '[]',
+            1000.0, 100.0, 1100.0, 1.1,
+            '[]', 'Draft', 'Kamal', 1
+        )
+        """,
+        (imp_id,),
+    )
+    conn.execute(
+        """
+        INSERT INTO logistics_service_invoices (
+            invoice_code, shipment_id, partner_id, partner_type, partner_name,
+            invoice_number, invoice_date, currency, total_amount_fx, exchange_rate,
+            total_amount_egp, vat_included, vat_amount, wht_deducted, wht_amount,
+            net_payable_egp, paid_amount_egp, remaining_amount_egp,
+            payment_status, status, approval_status, is_active,
+            created_at, created_by, updated_at, updated_by
+        ) VALUES (
+            'LSI-LEGACY-001', ?, 1, 'freight', 'Maersk',
+            'INV-LEG-1', '2026-12-01', 'USD', 100.0, 50.0,
+            5000.0, 0, 0.0, 0, 0.0,
+            5000.0, 0.0, 5000.0,
+            'UNPAID', 'DRAFT', 'PENDING', 1,
+            '2026-12-01', 'tester', '2026-12-01', 'tester'
+        )
+        """,
+        (imp_id,),
+    )
     conn.commit()
     conn.close()
 
@@ -97,6 +132,8 @@ def test_c2_t31_migration_round_trip_and_existing_rows_default(tmp_path):
     assert conn.execute("SELECT version FROM currencies WHERE currency_code = 'USD'").fetchone()[0] == 1
     assert conn.execute("SELECT version FROM exchange_rates WHERE currency_id = ?", (curr_id,)).fetchone()[0] == 1
     assert conn.execute("SELECT version FROM import_files WHERE import_file_code = 'IMP-LEGACY-001'").fetchone()[0] == 1
+    assert conn.execute("SELECT version FROM financial_settlement_records WHERE settlement_code = 'LCS-LEGACY-001'").fetchone()[0] == 1
+    assert conn.execute("SELECT version FROM logistics_service_invoices WHERE invoice_code = 'LSI-LEGACY-001'").fetchone()[0] == 1
     conn.close()
 
     drift_after_upgrade = check_schema_drift(db_file, strict=True)

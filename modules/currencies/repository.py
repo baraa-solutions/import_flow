@@ -146,7 +146,10 @@ class CurrencyRepository:
                     ExchangeRate.effective_date == item["effective_date"],
                     ExchangeRate.is_active.is_(True),
                 )
-                .update({"is_active": False})
+                .update(
+                    {"is_active": False, "version": ExchangeRate.version + 1},
+                    synchronize_session=False,
+                )
             )
             row = ExchangeRate(
                 currency_id=item["currency_id"],

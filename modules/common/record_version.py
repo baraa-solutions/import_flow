@@ -184,11 +184,10 @@ def verify_and_bump_version(
         if pk_name and pk_val is not None:
             model_cls = type(record)
             pk_col = getattr(model_cls, pk_name)
-            rows_updated = (
-                db.query(model_cls)
-                .filter(pk_col == pk_val, model_cls.version == expected_version)
-                .update({"version": expected_version + 1}, synchronize_session=False)
-            )
+            cas_query = db.query(model_cls).filter(pk_col == pk_val, model_cls.version == expected_version)
+            if tbl == "exchange_rates" and hasattr(model_cls, "is_active"):
+                cas_query = cas_query.filter(model_cls.is_active.is_(True))
+            rows_updated = cas_query.update({"version": expected_version + 1}, synchronize_session=False)
             if rows_updated == 0:
                 # Concurrent update won the race! End read snapshot so we inspect latest committed row.
                 db.rollback()
@@ -213,11 +212,28 @@ def verify_and_bump_version(
 def bump_version_only(
     record: Any,
     table_name: Optional[str] = None,
+    db: Optional[Any] = None,
 ) -> int:
     """
-    Increment record.version unconditionally for internal workflows and service transitions.
+    Increment record.version unconditionally for internal workflows and service transitions
     (e.g., advance_stage, approve_actual_landed_cost, recalculate_settlement, payment vouchers).
+    Uses atomic SQL ``version = version + 1`` when bound to a SQLAlchemy Session.
     """
+    from sqlalchemy.orm import object_session
+
+    sess = db or (object_session(record) if hasattr(record, "__tablename__") else None)
+    if sess is not None and hasattr(sess, "query") and hasattr(record, "__tablename__"):
+        pk_name = get_primary_key_name(record)
+        pk_val = getattr(record, pk_name, None) if pk_name else None
+        if pk_name and pk_val is not None:
+            model_cls = type(record)
+            pk_col = getattr(model_cls, pk_name)
+            sess.query(model_cls).filter(pk_col == pk_val).update(
+                {"version": model_cls.version + 1}, synchronize_session=False
+            )
+            sess.refresh(record, attribute_names=["version"])
+            return getattr(record, "version", 1) or 1
+
     current_version = getattr(record, "version", 1) or 1
     new_version = current_version + 1
     record.version = new_version

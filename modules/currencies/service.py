@@ -59,6 +59,7 @@ class CurrencyService:
             latest_rate = self.repo.get_latest_rate(c.currency_id, target_date=cairo_today())
             c_resp = CurrencyResponse(
                 currency_id=c.currency_id,
+                version=c.version,
                 currency_code=c.currency_code,
                 currency_name=c.currency_name,
                 currency_symbol=c.currency_symbol,
@@ -86,6 +87,7 @@ class CurrencyService:
         rates_resp = [
             ExchangeRateResponse(
                 rate_id=r.rate_id,
+                version=r.version,
                 currency_id=r.currency_id,
                 commercial_rate=float(r.commercial_rate),
                 customs_rate=float(r.customs_rate),
@@ -99,6 +101,7 @@ class CurrencyService:
 
         return CurrencyResponse(
             currency_id=c.currency_id,
+            version=c.version,
             currency_code=c.currency_code,
             currency_name=c.currency_name,
             currency_symbol=c.currency_symbol,
