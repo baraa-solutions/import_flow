@@ -2097,4 +2097,7 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'RECORD_VERSION_CONFLICT': {
     'note': 'تعذر الحفظ بسبب تعارض التعديل: قام مستخدم آخر بتحديث هذا السجل. يرجى إعادة التحميل والمحاولة مرة أخرى.',
   },
+  'VERSION_REQUIRED': {
+    'note': 'رقم نسخة السجل مطلوب عند تحديث سجل خاضع للتحكم المتفائل بالإصدار.',
+  },
 };

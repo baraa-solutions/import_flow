@@ -4994,6 +4994,12 @@
       "title"
     ]
   },
+  "VERSION_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "WEIGHT_DIFF": {
     "params": [
       "bl_weight",
