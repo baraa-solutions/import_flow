@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, date
 
 import pytest
 from fastapi import HTTPException
@@ -185,3 +185,102 @@ def test_cargo_insurance_certificate_workflow(db_session):
     service.delete_certificate(cert.certificate_id)
     items_after, total_after = service.list_certificates()
     assert total_after == 0
+
+
+def test_fixed_amounts_converted_to_certificate_currency(db_session):
+    # Seed USD at 50.0 EGP
+    from decimal import Decimal
+    from modules.currencies.model import Currency, ExchangeRate
+    usd = db_session.query(Currency).filter(Currency.currency_code == "USD").first()
+    if not usd:
+        usd = Currency(currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True)
+        db_session.add(usd)
+        db_session.flush()
+    rate = ExchangeRate(
+        currency_id=usd.currency_id,
+        commercial_rate=Decimal("50.0"),
+        customs_rate=Decimal("50.0"),
+        effective_date=date(2020, 1, 1),
+        is_active=True,
+    )
+    db_session.add(rate)
+    db_session.commit()
+
+    service = CargoInsuranceService(db_session)
+    # EGP certificate with low value
+    cert = service.create_certificate(
+        CargoInsuranceCertificateCreate(
+            insured_entity_name="EGP Importer",
+            insurance_company_name="Misr Insurance",
+            port_of_loading="Shanghai",
+            port_of_discharge="Alexandria",
+            currency="EGP",
+            invoice_value=20000.0,
+            freight_cost=0.0,
+            coverage_clause="ICC_C",
+            include_war_and_strikes=False,
+        ),
+        current_user="tester",
+    )
+    # Min premium converted from 30 USD * 50 = 1500 EGP
+    # Issuance fee converted from 15 USD * 50 = 750 EGP
+    # Tax = (1500 + 750) * 0.05 = 112.50
+    # Total = 1500 + 750 + 112.50 = 2362.50 EGP
+    assert cert.net_premium == 1500.00
+    assert cert.issuance_fee == 750.00
+    assert cert.tax_amount == 112.50
+    assert cert.total_payable_premium == 2362.50
+
+
+def test_fixed_amounts_missing_fx_rate_409(db_session):
+    service = CargoInsuranceService(db_session)
+    with pytest.raises(HTTPException) as exc_info:
+        service.calculate_insurance(
+            InsuranceCalculationInput(
+                invoice_value=10000.0,
+                freight_cost=0.0,
+                currency="EGP",
+            )
+        )
+    assert exc_info.value.status_code == 409
+    assert isinstance(exc_info.value.detail, str)
+
+
+def test_draft_edit_keeps_stored_rates(db_session):
+    service = CargoInsuranceService(db_session)
+    cert = service.create_certificate(
+        CargoInsuranceCertificateCreate(
+            insured_entity_name="Stable Importer",
+            insurance_company_name="Misr Insurance",
+            port_of_loading="Shanghai",
+            port_of_discharge="Alexandria",
+            currency="USD",
+            invoice_value=100000.0,
+            freight_cost=5000.0,
+            coverage_clause="ICC_A",
+            include_war_and_strikes=True,
+        ),
+        current_user="tester",
+    )
+    assert cert.base_rate == 0.0025
+    assert cert.war_rate == 0.0005
+
+    # Change ICC_A parameter in DB
+    from modules.common.system_parameters import SystemParameter
+    param = db_session.query(SystemParameter).filter(SystemParameter.param_key == "INSURANCE_RATE_ICC_A").first()
+    if param:
+        param.param_value = "0.0030"
+    else:
+        db_session.add(SystemParameter(param_key="INSURANCE_RATE_ICC_A", param_value="0.0030", description="ICC_A", created_by="tester", updated_by="tester"))
+    db_session.commit()
+
+    # Update only remarks
+    updated = service.update_certificate(
+        cert.certificate_id,
+        CargoInsuranceCertificateUpdate(remarks="Only remarks changed"),
+        current_user="tester",
+    )
+    # Stored base_rate must remain 0.0025, not 0.0030
+    assert updated.base_rate == 0.0025
+    assert updated.war_rate == 0.0005
+
