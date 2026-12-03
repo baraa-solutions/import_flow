@@ -106,8 +106,8 @@ class ConcurrencyConflictDialog extends StatelessWidget {
     );
   }
 
-  String _formatTimestamp(String? iso) {
-    if (iso == null || iso.isEmpty) return 'غير محدد';
+  String _formatTimestamp(String? iso, {bool isArabic = true}) {
+    if (iso == null || iso.isEmpty) return isArabic ? 'غير محدد' : 'N/A';
     try {
       final dt = DateTime.parse(iso).toLocal();
       return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
@@ -144,7 +144,7 @@ class ConcurrencyConflictDialog extends StatelessWidget {
     final isDark = AppTheme.isDark(context);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final modifier = (updatedBy != null && updatedBy!.isNotEmpty) ? updatedBy : (isArabic ? 'مستخدم آخر' : 'Another user');
-    final formattedTime = _formatTimestamp(updatedAt);
+    final formattedTime = _formatTimestamp(updatedAt, isArabic: isArabic);
 
     return Dialog(
       backgroundColor: Colors.transparent,

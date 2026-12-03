@@ -91,6 +91,7 @@ class _CurrencyRateUpdateDialogState
         if (!mounted) return;
         final errCode = ApiErrorText.code(dioErr);
         if (errCode == ApiErrorCode.currencyRateExists) {
+          if (mounted) setState(() => _isSubmitting = false);
           final confirmReplace = await showDialog<bool>(
             context: context,
             builder: (c) => SelectionArea(
@@ -114,9 +115,18 @@ class _CurrencyRateUpdateDialogState
               ),
             ),
           );
-          if (confirmReplace == true) {
+          if (confirmReplace == true && mounted) {
+            setState(() => _isSubmitting = true);
             final effectiveDateStr = _selectedDate.toIso8601String().split('T').first;
-            final matchingCurr = nonBaseCurrencies.where((c) => c.currencyId == _selectedCurrencyId).firstOrNull;
+            var matchingCurr = nonBaseCurrencies.where((c) => c.currencyId == _selectedCurrencyId).firstOrNull;
+            if (_selectedCurrencyId != null &&
+                (matchingCurr?.exchangeRates == null || matchingCurr!.exchangeRates!.isEmpty)) {
+              final detailed = await ref
+                  .read(currenciesProvider.notifier)
+                  .fetchCurrencyHistory(_selectedCurrencyId!);
+              if (!mounted) return;
+              if (detailed != null) matchingCurr = detailed;
+            }
             final existingActiveRate = matchingCurr?.exchangeRates
                 ?.where((r) => r.isActive && r.effectiveDate == effectiveDateStr)
                 .firstOrNull;
@@ -135,6 +145,7 @@ class _CurrencyRateUpdateDialogState
             } on DioException catch (replaceErr) {
               if (!mounted) return;
               if (ConcurrencyConflictDialog.isVersionConflict(replaceErr)) {
+                setState(() => _isSubmitting = false);
                 final res = await ConcurrencyConflictDialog.showFromError(
                   context,
                   replaceErr,
@@ -155,6 +166,7 @@ class _CurrencyRateUpdateDialogState
             }
           }
         } else if (ConcurrencyConflictDialog.isVersionConflict(dioErr)) {
+          if (mounted) setState(() => _isSubmitting = false);
           final res = await ConcurrencyConflictDialog.showFromError(
             context,
             dioErr,

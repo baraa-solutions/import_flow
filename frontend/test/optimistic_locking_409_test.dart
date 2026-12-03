@@ -12,6 +12,7 @@ import 'package:frontend/core/widgets/concurrency_conflict_dialog.dart';
 import 'package:frontend/features/currencies/models/currency_model.dart';
 import 'package:frontend/features/currencies/providers/currencies_provider.dart';
 import 'package:frontend/features/currencies/widgets/currency_form_dialog.dart';
+import 'package:frontend/features/currencies/widgets/currency_rate_update_dialog.dart';
 import 'package:frontend/features/financial_settlement/models/financial_settlement_model.dart';
 import 'package:frontend/features/import_files/models/import_file_model.dart';
 import 'package:frontend/features/logistics_invoices/models/logistics_invoice_models.dart';
@@ -55,11 +56,20 @@ class _ConflictCurrenciesNotifier extends StateNotifier<AsyncValue<List<Currency
       : super(AsyncValue.data(data));
 
   int fetchCount = 0;
+  int historyFetchCount = 0;
   Map<String, dynamic>? lastUpdatePayload;
+  Map<String, dynamic>? lastReplaceRatePayload;
+  CurrencyModel? historyResult;
 
   @override
   Future<void> fetchCurrencies({bool includeInactive = true, String? search}) async {
     fetchCount++;
+  }
+
+  @override
+  Future<CurrencyModel?> fetchCurrencyHistory(int currencyId) async {
+    historyFetchCount++;
+    return historyResult;
   }
 
   @override
@@ -71,6 +81,32 @@ class _ConflictCurrenciesNotifier extends StateNotifier<AsyncValue<List<Currency
       clientVersion: (data['version'] as num?)?.toInt() ?? 1,
       serverVersion: 2,
       updatedBy: 'sara',
+    );
+  }
+
+  @override
+  Future<bool> addExchangeRate(ExchangeRateModel rate, {bool replace = false}) async {
+    if (!replace) {
+      final reqOpts = RequestOptions(path: '/api/v1/currencies/rates');
+      throw DioException(
+        requestOptions: reqOpts,
+        type: DioExceptionType.badResponse,
+        response: Response(
+          requestOptions: reqOpts,
+          statusCode: 409,
+          data: {
+            'detail': {'code': ApiErrorCode.currencyRateExists, 'message': 'Rate already exists'},
+          },
+        ),
+      );
+    }
+    lastReplaceRatePayload = rate.toJson();
+    throw _conflict409Error(
+      table: 'exchange_rates',
+      recordId: rate.rateId ?? rate.currencyId,
+      clientVersion: rate.version,
+      serverVersion: rate.version + 1,
+      updatedBy: 'cbe_sync',
     );
   }
 
@@ -232,6 +268,125 @@ void main() {
       expect(notifier.fetchCount, 1);
       expect(find.byType(ConcurrencyConflictDialog), findsNothing);
       expect(find.byType(CurrencyFormDialog), findsNothing);
+    });
+
+    testWidgets('ConcurrencyConflictDialog displays N/A for null updatedAt in English', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        localizedApp(
+          locale: AppLocales.english,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => ConcurrencyConflictDialog.showFromError(
+                  context,
+                  _conflict409Error(updatedAt: null),
+                ),
+                child: const Text('Show Conflict'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Show Conflict'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ConcurrencyConflictDialog), findsOneWidget);
+      expect(find.textContaining('N/A'), findsOneWidget);
+      expect(find.textContaining('غير محدد'), findsNothing);
+    });
+
+    testWidgets('CurrencyRateUpdateDialog fetches history for replace version and handles 409 conflict',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final todayStr = DateTime.now().toIso8601String().split('T').first;
+      final listCurrency = CurrencyModel(
+        currencyId: 7,
+        currencyCode: 'EUR',
+        currencyName: 'Euro',
+        currencySymbol: '€',
+        version: 2,
+        exchangeRates: null,
+      );
+      final notifier = _ConflictCurrenciesNotifier([listCurrency])
+        ..historyResult = CurrencyModel(
+          currencyId: 7,
+          currencyCode: 'EUR',
+          currencyName: 'Euro',
+          currencySymbol: '€',
+          version: 2,
+          exchangeRates: [
+            ExchangeRateModel(
+              rateId: 99,
+              currencyId: 7,
+              commercialRate: 52.0,
+              customsRate: 52.0,
+              effectiveDate: todayStr,
+              isActive: true,
+              version: 3,
+            ),
+          ],
+        );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currenciesProvider.overrideWith((ref) => notifier),
+          ],
+          child: localizedApp(
+            locale: AppLocales.english,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => CurrencyRateUpdateDialog.show(
+                      context,
+                      preSelectedCurrencyId: 7,
+                    ),
+                    child: const Text('Update Rate'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Update Rate'));
+      await tester.pumpAndSettle();
+
+      const l10n = AppLocalizationsEn();
+      await tester.enterText(find.byType(TextFormField).first, '53.25');
+      await tester.tap(find.text(l10n.saveRateSubmitBtn));
+      await tester.pumpAndSettle();
+
+      // First call throws CURRENCY_RATE_EXISTS -> confirmation dialog appears
+      expect(find.text(l10n.confirm), findsOneWidget);
+      await tester.tap(find.text(l10n.confirm));
+      await tester.pumpAndSettle();
+
+      // Should have fetched history and sent version: 3 on replace=true -> 409 dialog appears
+      expect(notifier.historyFetchCount, 1);
+      expect(notifier.lastReplaceRatePayload?['version'], 3);
+      expect(find.byType(ConcurrencyConflictDialog), findsOneWidget);
+      expect(find.textContaining('v4'), findsOneWidget);
+      expect(find.textContaining('v3'), findsOneWidget);
+
+      await tester.tap(find.text('Discard & Reload'));
+      await tester.pumpAndSettle();
+
+      expect(notifier.fetchCount, 1);
+      expect(find.byType(ConcurrencyConflictDialog), findsNothing);
+      expect(find.byType(CurrencyRateUpdateDialog), findsNothing);
     });
   });
 }
