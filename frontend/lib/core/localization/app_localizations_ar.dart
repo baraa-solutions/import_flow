@@ -4613,6 +4613,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String editLocationDialogTitle(String locode) => 'تعديل بيانات المنفذ ($locode)';
   @override String get unLocodeLabel => 'كود المنفذ الدولي *';
   @override String get unLocodeHint => 'مثال: كود دولي خماسي مثل ميناء الإسكندرية';
+  @override String get unLocodeInvalidFormat => 'صيغة الكود الدولي غير صالحة (5 أحرف: حرفان للدولة + 3 أحرف/أرقام 2-9، مثال: EGALY)';
   @override String get locationTypeLabel => 'نوع المنفذ أو الميناء *';
   @override String get locationNameLabel => 'اسم المنفذ أو الميناء *';
   @override String get locationNameHint => 'مثال: ميناء الإسكندرية البحري';

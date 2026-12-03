@@ -4613,6 +4613,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String editLocationDialogTitle(String locode) => 'Edit Location ($locode)';
   @override String get unLocodeLabel => 'UN/LOCODE *';
   @override String get unLocodeHint => 'e.g. EGALY, EGCAI';
+  @override String get unLocodeInvalidFormat => 'Invalid UN/LOCODE format (5 chars: 2 country letters + 3 A-Z/2-9 chars, e.g. EGALY)';
   @override String get locationTypeLabel => 'Location Type *';
   @override String get locationNameLabel => 'Location Name *';
   @override String get locationNameHint => 'e.g. Alexandria Port';

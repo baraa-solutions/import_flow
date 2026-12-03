@@ -19,7 +19,7 @@ class TransportLocationFormDialog {
       return l10n.requiredField;
     }
     if (!unLocodePattern.hasMatch(trimmed)) {
-      return '${l10n.unLocodeLabel} (${l10n.unLocodeHint})';
+      return l10n.unLocodeInvalidFormat;
     }
     return null;
   }

@@ -43,7 +43,7 @@ import modules.import_documentation.repository as repo
 from modules.common.system_messages import coded_text, msg, render_en
 from modules.common.enum_codes import Placeholder, finalize_structured_values
 from modules.common.file_tracking import set_file_tracking
-from modules.common.errors import best_effort
+from modules.common.errors import CodedHTTPException, best_effort
 from modules.common.validators import not_found, require_active
 from modules.import_files.repository import codes_by_ids
 
@@ -844,17 +844,13 @@ def _check_cross_file_duplicate_coo_certificate(
     )
     for row in certified_rows:
         if _normalize_coo_cert_number(row.certificate_number) == norm_target:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "code": "COO_CERTIFICATE_NUMBER_ALREADY_USED",
-                    "message": (
-                        f"Certificate number '{str(certificate_number).strip()}' "
-                        f"is already certified on another import file."
-                    ),
-                    "certificate_number": str(certificate_number).strip(),
-                    "existing_import_file_id": row.import_file_id,
-                },
+            cert_no = str(certificate_number).strip()
+            raise CodedHTTPException(
+                status.HTTP_409_CONFLICT,
+                "COO_CERTIFICATE_NUMBER_ALREADY_USED",
+                f"رقم الشهادة '{cert_no}' معتمد بالفعل في ملف الاستيراد رقم {row.import_file_id}.",
+                certificate_number=cert_no,
+                existing_import_file_id=row.import_file_id,
             )
 
 
