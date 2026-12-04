@@ -99,9 +99,11 @@ void main() {
       // Initially, override reason field should not be visible
       expect(find.text('سند ومبرر الاستثناء التنفيذي الإلزامي'), findsNothing);
 
-      // Tap Executive Override card
+      // Tap Executive Override card (scroll into view first for 800x600 viewport)
       final overrideCard = find.text('استثناء تنفيذي معتمد');
       expect(overrideCard, findsOneWidget);
+      await tester.ensureVisible(overrideCard);
+      await tester.pumpAndSettle();
       await tester.tap(overrideCard);
       await tester.pumpAndSettle();
 
