@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/customs_regimes/customs_regimes_provider.dart';
 import 'package:frontend/features/customs_regimes/widgets/guarantee_bond_tracking_table.dart';
@@ -150,10 +151,12 @@ void main() {
         isEscrowAtRisk: false,
       );
 
-      await tester.pumpWidget(_wrap(
-        CertificateAuthenticityChecklist(
-          item: item,
-          onVerifyOriginal: () {},
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          CertificateAuthenticityChecklist(
+            item: item,
+            onVerifyOriginal: () {},
+          ),
         ),
       ));
 
@@ -189,10 +192,12 @@ void main() {
         daysUntilEscrowDeadline: 10,
       );
 
-      await tester.pumpWidget(_wrap(
-        ProvisionalEscrowCalculatorCard(
-          item: item,
-          onRecordRefund: () {},
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          ProvisionalEscrowCalculatorCard(
+            item: item,
+            onRecordRefund: () {},
+          ),
         ),
       ));
 
