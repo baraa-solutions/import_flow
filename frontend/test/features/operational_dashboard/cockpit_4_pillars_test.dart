@@ -21,11 +21,14 @@ Widget _buildTestable(Widget child) {
   );
 }
 
+String _isoDate(DateTime date) => date.toIso8601String().split('T').first;
+
 void main() {
   group('Cockpit 4-Pillar Mission Control Card Tests', () {
     late ImportFileModel testShipment;
 
     setUp(() {
+      final now = DateTime.now();
       testShipment = ImportFileModel(
         importFileId: 501,
         importFileCode: 'IMP-2026-0501',
@@ -37,11 +40,11 @@ void main() {
         poNumber: 'PO-2026-888',
         blNumber: 'MSCU123456789',
         vesselName: 'MSC ANNA',
-        requiredEta: '2026-11-20',
-        fileOpeningDate: '2026-11-01',
+        requiredEta: _isoDate(now.add(const Duration(days: 10))),
+        fileOpeningDate: _isoDate(now.subtract(const Duration(days: 9))),
         targetFreeDays: 14,
         acidNumber: 'ACID-99887766',
-        acidExpiryDate: '2026-12-15',
+        acidExpiryDate: _isoDate(now.add(const Duration(days: 35))),
         form46Status: 'PENDING',
         deliveryOrderNo: 'DO-5544',
         isCustomsReleased: false,
@@ -51,8 +54,8 @@ void main() {
         status: 'Active',
         priority: 'High',
         progressPercent: 60.0,
-        createdAt: '2026-11-01',
-        updatedAt: '2026-11-10',
+        createdAt: _isoDate(now.subtract(const Duration(days: 9))),
+        updatedAt: _isoDate(now),
       );
     });
 
