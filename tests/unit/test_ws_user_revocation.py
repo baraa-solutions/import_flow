@@ -190,17 +190,34 @@ def test_admin_password_reset_closes_open_websocket_immediately_with_1008(client
 
 
 def test_expired_token_on_open_websocket_closes_on_periodic_reverify_with_1008(client, ws_db, monkeypatch):
+    from datetime import datetime, timedelta
+
+    import jwt.api_jwt as jwt_api
+
     monkeypatch.setattr(notifications_router, "WS_REVERIFY_INTERVAL_SECONDS", 0.05)
     user = _create_user(ws_db, "ws_short_ttl")
     before = len(websocket_manager.active_connections)
-    short_token = _token_for(user, expires_in_seconds=1)
+
+    # Generous TTL so initial connect + auth_ok always succeed under load;
+    # advance PyJWT's clock only after auth_ok so periodic re-verify sees expiry.
+    short_token = _token_for(user, expires_in_seconds=15)
+    clock_shift = {"seconds": 0}
+    real_datetime = datetime
+
+    class _ShiftableDatetime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.now(tz=tz) + timedelta(seconds=clock_shift["seconds"])
+
+    monkeypatch.setattr(jwt_api, "datetime", _ShiftableDatetime)
 
     with client.websocket_connect(WS_PATH) as ws:
         ws.send_text(json.dumps({"type": "auth", "token": short_token}))
         assert ws.receive_json() == {"event": "auth_ok"}
+        assert len(websocket_manager.active_connections) == before + 1
 
-        time.sleep(1.2)
-        _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.5)
+        clock_shift["seconds"] = 30
+        _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=2.0)
 
 
 def test_revoking_one_user_does_not_disconnect_other_active_users(client, ws_db):
