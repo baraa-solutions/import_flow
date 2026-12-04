@@ -467,4 +467,34 @@ void main() {
       expect(find.text('Actions'), findsOneWidget);
     });
   });
+
+  group('Directional LTR and RTL rendering', () {
+    testWidgets('Screen 80 ContainerTrackingBoardScreen renders in LTR without overflow', (tester) async {
+      await _pumpScreen(
+        tester,
+        const ContainerTrackingBoardScreen(shipmentId: 77),
+        size: const Size(1366, 768),
+        locale: const Locale('en'),
+      );
+      expect(find.byType(ContainerTrackerTable), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.byType(ContainerTrackerTable))),
+        TextDirection.ltr,
+      );
+    });
+
+    testWidgets('Screen 80 ContainerTrackingBoardScreen renders in RTL without overflow', (tester) async {
+      await _pumpScreen(
+        tester,
+        const ContainerTrackingBoardScreen(shipmentId: 77),
+        size: const Size(1366, 768),
+        locale: const Locale('ar'),
+      );
+      expect(find.byType(ContainerTrackerTable), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.byType(ContainerTrackerTable))),
+        TextDirection.rtl,
+      );
+    });
+  });
 }

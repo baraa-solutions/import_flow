@@ -296,7 +296,7 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
                 ),
                 Expanded(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(pad.left, 0, pad.right, pad.bottom),
+                    padding: EdgeInsetsDirectional.fromSTEB(pad.left, 0, pad.right, pad.bottom),
                     child: Card(
                       elevation: 0,
                       shape: RoundedRectangleBorder(
