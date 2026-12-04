@@ -62,7 +62,7 @@ class InsuranceFormControllers {
     podCtrl.text = c.portOfDischarge;
     finalDestCtrl.text = c.finalDestination ?? '';
     currency = c.currency;
-    exchangeRateCtrl.text = c.exchangeRate.toString();
+    exchangeRateCtrl.text = c.exchangeRate?.toString() ?? '';
     invoiceValueCtrl.text = c.invoiceValue.toString();
     freightCostCtrl.text = c.freightCost.toString();
     otherCostsCtrl.text = c.otherLogisticsCosts.toString();

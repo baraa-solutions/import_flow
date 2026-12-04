@@ -284,3 +284,31 @@ def test_draft_edit_keeps_stored_rates(db_session):
     assert updated.base_rate == 0.0025
     assert updated.war_rate == 0.0005
 
+
+def test_issue_certificate_rejects_missing_insurer_422(db_session):
+    service = CargoInsuranceService(db_session)
+    cert = service.create_certificate(
+        CargoInsuranceCertificateCreate(
+            insured_entity_name="No Insurer Importer",
+            port_of_loading="Shanghai",
+            port_of_discharge="Alexandria",
+            invoice_value=5000.0,
+            insurance_company_id=None,
+            insurance_company_name=None,
+        ),
+        current_user="tester",
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        service.issue_certificate(cert.certificate_id, current_user="tester")
+    assert exc_info.value.status_code == 422
+
+    service.update_certificate(
+        cert.certificate_id,
+        CargoInsuranceCertificateUpdate(insurance_company_name="   "),
+        current_user="tester",
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        service.issue_certificate(cert.certificate_id, current_user="tester")
+    assert exc_info.value.status_code == 422
+
+

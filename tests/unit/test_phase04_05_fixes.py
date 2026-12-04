@@ -183,6 +183,7 @@ def test_ins04_status_ignored_and_issued_is_locked(db):
     with pytest.raises(HTTPException) as exc:
         service.update_certificate(cert.certificate_id, CargoInsuranceCertificateUpdate(invoice_value=None))
     assert exc.value.status_code == 422
+    service.update_certificate(cert.certificate_id, CargoInsuranceCertificateUpdate(insurance_company_name="Misr Insurance"))
     service.issue_certificate(cert.certificate_id)
     with pytest.raises(HTTPException) as exc:
         service.update_certificate(cert.certificate_id, CargoInsuranceCertificateUpdate(freight_cost=1))
@@ -697,6 +698,7 @@ def test_ins_null_rate_resets_to_configured_value_and_issued_not_deletable(db):
     updated = service.update_certificate(cert.certificate_id, CargoInsuranceCertificateUpdate(tax_rate=None, minimum_premium=None))
     assert (updated.tax_rate, updated.minimum_premium) == (0.07, 30.0)
     assert updated.tax_amount == round((30.0 + 15.0) * 0.07, 2)
+    service.update_certificate(cert.certificate_id, CargoInsuranceCertificateUpdate(insurance_company_name="Misr Insurance"))
     service.issue_certificate(cert.certificate_id)
     with pytest.raises(HTTPException) as exc:
         service.delete_certificate(cert.certificate_id)
