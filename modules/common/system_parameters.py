@@ -81,8 +81,8 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     # ── Financial settlement PL-08 estimate constants (09 shared needs) ──
     "settlement.deemed_freight_pct": ("2", "Deemed freight as a percentage of FOB when no freight quote exists (PL-08)"),
     "settlement.deemed_insurance_pct": (
-        "2.5",
-        "Deemed insurance as a percentage of FOB when no insurance certificate exists (PL-08)",
+        "1.0",
+        "Deemed insurance as a percentage of (goods value + freight) when no insurance certificate exists",
     ),
     "settlement.default_clearance_egp": ("4500", "Default clearance fees (EGP) in the estimated landed cost"),
     "settlement.default_port_handling_egp": ("5000", "Default port handling charges (EGP) in the estimated landed cost"),

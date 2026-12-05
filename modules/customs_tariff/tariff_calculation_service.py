@@ -19,6 +19,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common.errors import CodedHTTPException
+from modules.common.system_parameters import get_float_parameter
 from modules.common.validators import ensure_file_open
 from . import repository
 from .schemas import (
@@ -101,7 +102,7 @@ def resolve_insurance_freight(
     actual_freight_egp: Decimal,
     has_insurance_document: bool,
     has_freight_document: bool,
-    deemed_insurance_rate: Decimal = Decimal("0.025"),
+    deemed_insurance_rate: Decimal = Decimal("0.01"),
     deemed_freight_rate: Decimal = Decimal("0.020"),
     freight_currency: str = "EGP",
     freight_foreign_amount: Decimal = Decimal("0.00"),
@@ -114,15 +115,7 @@ def resolve_insurance_freight(
     """
     fob_value_egp = _round((invoice_total_value_fc * exchange_rate) + packaging_egp)
 
-    # Resolution of Insurance
-    if has_insurance_document and actual_insurance_egp > Decimal("0.00"):
-        resolved_insurance = actual_insurance_egp
-        insurance_source = "actual"
-    else:
-        resolved_insurance = _round(fob_value_egp * deemed_insurance_rate)
-        insurance_source = "deemed"
-
-    # Resolution of Freight (support foreign currency freight & specific freight exchange rate)
+    # Resolution of Freight first (support foreign currency freight & specific freight exchange rate)
     effective_actual_freight_egp = actual_freight_egp
     if freight_currency and freight_currency.upper() != "EGP" and freight_foreign_amount > Decimal("0.00"):
         frt_rate = freight_exchange_rate if (freight_exchange_rate and freight_exchange_rate > Decimal("0.00")) else Decimal("0.00")
@@ -134,6 +127,14 @@ def resolve_insurance_freight(
     else:
         resolved_freight = _round(fob_value_egp * deemed_freight_rate)
         freight_source = "deemed"
+
+    # Resolution of Insurance (deemed insurance applies to goods value + resolved freight, no gross-up)
+    if has_insurance_document and actual_insurance_egp > Decimal("0.00"):
+        resolved_insurance = actual_insurance_egp
+        insurance_source = "actual"
+    else:
+        resolved_insurance = _round((fob_value_egp + resolved_freight) * deemed_insurance_rate)
+        insurance_source = "deemed"
 
     return resolved_insurance, resolved_freight, insurance_source, freight_source, fob_value_egp
 
@@ -415,6 +416,14 @@ def estimate_multi_item_customs_duty_service(
             freight_rate_source = "table"
 
     # Step 1: Resolve Insurance & Freight (Actual vs Statutory/Deemed)
+    if request.deemed_insurance_rate is not None:
+        effective_deemed_insurance_rate = request.deemed_insurance_rate
+    else:
+        deemed_pct = get_float_parameter(
+            db, "settlement.deemed_insurance_pct", 1.0, min_value=0.0, max_value=100.0
+        )
+        effective_deemed_insurance_rate = Decimal(str(deemed_pct)) / Decimal("100")
+
     (
         resolved_insurance_egp,
         resolved_freight_egp,
@@ -428,7 +437,7 @@ def estimate_multi_item_customs_duty_service(
         actual_freight_egp=request.freight_egp,
         has_insurance_document=request.has_insurance_document,
         has_freight_document=request.has_freight_document,
-        deemed_insurance_rate=request.deemed_insurance_rate,
+        deemed_insurance_rate=effective_deemed_insurance_rate,
         deemed_freight_rate=request.deemed_freight_rate,
         freight_currency=freight_curr,
         freight_foreign_amount=freight_foreign_amt,
@@ -948,6 +957,27 @@ def simulate_import_file_customs_duty_service(
 
     has_ins_doc = req.insurance_egp is not None and req.insurance_egp > Decimal("0.00")
     ins_val_egp = req.insurance_egp or Decimal("0.00")
+    if not has_ins_doc:
+        from modules.cargo_insurance.model import CargoInsuranceCertificate
+        issued_cert = (
+            db.query(CargoInsuranceCertificate)
+            .filter(
+                CargoInsuranceCertificate.import_file_id == import_file_id,
+                CargoInsuranceCertificate.status == "ISSUED",
+                CargoInsuranceCertificate.is_active == True,
+                CargoInsuranceCertificate.is_uninsured == False,
+            )
+            .order_by(CargoInsuranceCertificate.certificate_id.desc())
+            .first()
+        )
+        if issued_cert and (issued_cert.total_premium_egp or 0.0) > 0:
+            ins_val_egp = Decimal(str(round(issued_cert.total_premium_egp, 2)))
+            has_ins_doc = True
+
+    deemed_pct = get_float_parameter(
+        db, "settlement.deemed_insurance_pct", 1.0, min_value=0.0, max_value=100.0
+    )
+    deemed_ins_rate = Decimal(str(deemed_pct)) / Decimal("100")
 
     # 3. Build Multi-Item Calculation Request and execute
     # Lines have already been converted to EGP per their PO customs exchange rates
@@ -959,6 +989,7 @@ def simulate_import_file_customs_duty_service(
         packaging_egp=req.packaging_egp or Decimal("0.00"),
         has_insurance_document=has_ins_doc,
         has_freight_document=has_freight_doc,
+        deemed_insurance_rate=deemed_ins_rate,
         estimate_date=calc_date,
         lines=estimate_lines,
     )

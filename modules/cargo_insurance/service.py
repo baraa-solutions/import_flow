@@ -89,6 +89,7 @@ class InsuranceRates:
     minimum_premium: float
     markup: float
     fixed_amounts_currency: str = "USD"
+    deemed_insurance_rate: float = 0.01
 
 
 DEFAULT_INSURANCE_RATES = InsuranceRates(
@@ -99,12 +100,14 @@ DEFAULT_INSURANCE_RATES = InsuranceRates(
     minimum_premium=DEFAULT_MIN_PREMIUM,
     markup=DEFAULT_MARKUP,
     fixed_amounts_currency="USD",
+    deemed_insurance_rate=0.01,
 )
 
 
 def load_insurance_rates(db: Session) -> InsuranceRates:
     """The premium rates from ``system_parameters`` (defaults = today's values, so results stay identical)."""
     fixed_currency = get_parameter(db, "INSURANCE_FIXED_AMOUNTS_CURRENCY") or "USD"
+    deemed_pct = get_float_parameter(db, "settlement.deemed_insurance_pct", 1.0, min_value=0.0, max_value=100.0)
     return InsuranceRates(
         clause_rates={
             clause: get_float_parameter(db, key, DEFAULT_RATE_TABLE[clause], min_value=0.0, max_value=1.0)
@@ -116,6 +119,7 @@ def load_insurance_rates(db: Session) -> InsuranceRates:
         minimum_premium=get_float_parameter(db, INSURANCE_MIN_PREMIUM, DEFAULT_MIN_PREMIUM, min_value=0.0),
         markup=get_float_parameter(db, INSURANCE_MARKUP, DEFAULT_MARKUP, min_value=0.0, max_value=1.0),
         fixed_amounts_currency=fixed_currency,
+        deemed_insurance_rate=deemed_pct / 100.0,
     )
 
 
@@ -181,7 +185,17 @@ def calculate_cargo_insurance_engine(
     total_payable = round(net_premium + issuance_fee + tax_amount, 2)
 
     # 6. Egyptian Statutory Settlement Model (Delta Insurance Blueprint)
-    inv_rate = input_data.exchange_rate if (input_data.exchange_rate is not None and input_data.exchange_rate > 0) else 1.0
+    if input_data.exchange_rate is not None and input_data.exchange_rate > 0:
+        inv_rate = float(input_data.exchange_rate)
+    elif target_ccy == "EGP":
+        inv_rate = 1.0
+    elif fx is not None:
+        inv_rate = float(fx(target_ccy, "EGP", rate_date))
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"لا يوجد سعر صرف مسجل للعملة {target_ccy}. سجّل سعر الصرف في شاشة العملات.",
+        )
     frt_rate = input_data.freight_exchange_rate if (input_data.freight_exchange_rate is not None and input_data.freight_exchange_rate > 0) else inv_rate
     invoice_egp = round(input_data.invoice_value * inv_rate, 2)
     freight_egp = round(input_data.freight_cost * frt_rate, 2)
@@ -189,7 +203,7 @@ def calculate_cargo_insurance_engine(
     insured_value_egp = round(cif_value_egp * (1.0 + markup), 2)
 
     is_uninsured = bool(input_data.is_uninsured)
-    deemed_rate = 0.005  # Egyptian Customs statutory deemed insurance 0.5%
+    deemed_rate = rates.deemed_insurance_rate
     deemed_insurance_amount_egp = round(cif_value_egp * deemed_rate, 2) if is_uninsured else 0.0
 
     if is_uninsured:
@@ -231,6 +245,7 @@ def calculate_cargo_insurance_engine(
         tax_amount=tax_amount,
         total_payable_premium=total_payable,
         currency=input_data.currency,
+        exchange_rate=inv_rate,
         fixed_amounts_fx_rate=fixed_fx if fixed_fx != 1.0 else None,
         invoice_egp=invoice_egp,
         freight_egp=freight_egp,
@@ -326,7 +341,7 @@ class CargoInsuranceService:
                 port_of_discharge=data.port_of_discharge,
                 final_destination=_blank_to_none(data.final_destination),
                 currency=data.currency,
-                exchange_rate=data.exchange_rate if data.exchange_rate is not None else 1.0,
+                exchange_rate=calc_result.exchange_rate if calc_result.exchange_rate is not None else (data.exchange_rate if data.exchange_rate is not None else 1.0),
                 invoice_value=data.invoice_value,
                 freight_cost=data.freight_cost,
                 other_logistics_costs=data.other_logistics_costs,
@@ -433,10 +448,19 @@ class CargoInsuranceService:
 
         old_clause = cert.coverage_clause
         old_war = cert.include_war_and_strikes
+        old_currency = (cert.currency or "USD").upper().strip()
 
         for key, value in update_dict.items():
             if hasattr(cert, key):
                 setattr(cert, key, value)
+
+        new_currency = (cert.currency or "USD").upper().strip()
+        currency_changed = new_currency != old_currency
+        effective_exchange_rate = (
+            None
+            if (currency_changed and "exchange_rate" not in update_dict)
+            else cert.exchange_rate
+        )
 
         clause_changed = "coverage_clause" in update_dict and update_dict["coverage_clause"] is not None and update_dict["coverage_clause"] != old_clause
         war_changed = "include_war_and_strikes" in update_dict and update_dict["include_war_and_strikes"] is not None and update_dict["include_war_and_strikes"] != old_war
@@ -456,7 +480,7 @@ class CargoInsuranceService:
                 transport_mode=cert.transport_mode,
                 include_war_and_strikes=cert.include_war_and_strikes,
                 currency=cert.currency,
-                exchange_rate=cert.exchange_rate,
+                exchange_rate=effective_exchange_rate,
                 freight_currency=cert.freight_currency,
                 freight_exchange_rate=cert.freight_exchange_rate,
                 custom_premium_rate=data.custom_premium_rate,
@@ -474,6 +498,8 @@ class CargoInsuranceService:
             base_rate_override=base_override,
             war_rate_override=war_override,
         )
+        if calc_result.exchange_rate is not None:
+            cert.exchange_rate = calc_result.exchange_rate
         cert.cif_value = calc_result.cif_value
         cert.insured_value = calc_result.insured_value
         cert.base_rate = calc_result.base_rate
@@ -611,28 +637,29 @@ class CargoInsuranceService:
     def set_uninsured(self, import_file_id: int, is_uninsured: bool, current_user: str = "system") -> dict:
         """
         Toggle uninsured status for a shipment.
-        Computes statutory deemed insurance (0.5% C&F in EGP) for Egyptian Customs valuation.
+        Computes statutory deemed insurance on C&F in EGP using system_parameters (default 1.0%).
         """
         from modules.import_files.model import ImportFile
         imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
         if not imp_file:
             raise not_found("ImportFile", import_file_id)
 
+        deemed_rate = load_insurance_rates(self.db).deemed_insurance_rate
         imp_file.is_uninsured = is_uninsured
         if is_uninsured:
             c_and_f_egp = round((imp_file.estimated_cost or 0.0) * 50.0, 2)
-            imp_file.deemed_insurance_rate = 0.005
-            imp_file.deemed_insurance_amount_egp = round(c_and_f_egp * 0.005, 2)
+            imp_file.deemed_insurance_rate = deemed_rate
+            imp_file.deemed_insurance_amount_egp = round(c_and_f_egp * deemed_rate, 2)
 
             cert = self.repo.get_active_for_file(import_file_id)
             if cert and cert.status == "DRAFT":
                 cert.is_uninsured = True
-                cert.deemed_insurance_rate = 0.005
+                cert.deemed_insurance_rate = deemed_rate
                 cert.deemed_insurance_amount_egp = imp_file.deemed_insurance_amount_egp
                 cert.status = "CANCELLED"
                 cert.updated_by = current_user
         else:
-            imp_file.deemed_insurance_rate = 0.005
+            imp_file.deemed_insurance_rate = deemed_rate
             imp_file.deemed_insurance_amount_egp = 0.0
 
         imp_file.updated_at = datetime.now(timezone.utc)

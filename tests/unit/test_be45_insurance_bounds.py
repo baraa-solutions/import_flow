@@ -56,6 +56,7 @@ def test_golden_case_insurance_calculation():
     inp = InsuranceCalculationInput(
         invoice_value=10000.0,
         freight_cost=1000.0,
+        exchange_rate=50.0,
         coverage_clause="ICC_A",
         include_war_and_strikes=True,
     )
@@ -118,6 +119,7 @@ def test_issue_guard_requires_insurer(db_session):
             insured_entity_name="Test Importer",
             port_of_loading="Shanghai",
             port_of_discharge="Alexandria",
+            exchange_rate=50.0,
             invoice_value=5000.0,
             insurance_company_id=None,
             insurance_company_name=None,
@@ -142,6 +144,7 @@ def test_issue_guard_requires_positive_insured_value(db_session):
             insurance_company_name="Misr Insurance",
             port_of_loading="Shanghai",
             port_of_discharge="Alexandria",
+            exchange_rate=50.0,
             invoice_value=0.0,
             freight_cost=0.0,
             other_logistics_costs=0.0,

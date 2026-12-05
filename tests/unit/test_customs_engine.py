@@ -188,7 +188,7 @@ def test_value_based_apportionment_rule(db_session):
 def test_deemed_insurance_and_freight_fallback(db_session):
     """
     اختبار التأمين والنولون الحكمي (Statutory/Deemed Insurance & Freight)
-    عند غياب وثائق التأمين أو الشحن (2.5% تأمين حكمي و 2.0% نولون حكمي).
+    عند غياب وثائق التأمين أو الشحن (1.0% تأمين حكمي من البضاعة + النولون و 2.0% نولون حكمي).
     """
     create_tariff_service(
         db_session,
@@ -205,8 +205,8 @@ def test_deemed_insurance_and_freight_fallback(db_session):
         exchange_rate=Decimal("50.00"),
         insurance_egp=Decimal("0.00"),
         freight_egp=Decimal("0.00"),
-        has_insurance_document=False,  # No document -> Deemed 2.5%
-        has_freight_document=False,    # No document -> Deemed 2.0%
+        has_insurance_document=False,  # No document -> Deemed 1.0% of (FOB + Freight)
+        has_freight_document=False,    # No document -> Deemed 2.0% of FOB
         lines=[
             MultiItemCustomsEstimateLine(
                 line_no=1,
@@ -219,14 +219,14 @@ def test_deemed_insurance_and_freight_fallback(db_session):
     result = estimate_multi_item_customs_duty_service(db_session, request)
 
     # FOB = 10,000 USD * 50.00 EGP = 500,000 EGP
-    # Deemed Insurance = 500,000 * 2.5% = 12,500 EGP
     # Deemed Freight   = 500,000 * 2.0% = 10,000 EGP
+    # Deemed Insurance = (500,000 + 10,000) * 1.0% = 5,100 EGP
     assert result.fob_value_egp == Decimal("500000.00")
-    assert result.insurance_egp == Decimal("12500.00")
+    assert result.insurance_egp == Decimal("5100.00")
     assert result.freight_egp == Decimal("10000.00")
     assert result.insurance_source == "deemed"
     assert result.freight_source == "deemed"
-    assert result.lines[0].cif_value_egp == Decimal("522500.00")  # 500k + 12.5k + 10k
+    assert result.lines[0].cif_value_egp == Decimal("515100.00")  # 500k + 10k + 5.1k
 
 
 def test_full_customs_exemption_duty_only(db_session):
@@ -249,7 +249,7 @@ def test_full_customs_exemption_duty_only(db_session):
         exchange_rate=Decimal("50.00"),
         insurance_egp=Decimal("0.00"),
         freight_egp=Decimal("0.00"),
-        has_insurance_document=False,  # Deemed costs 4.5% -> CIF 104,500 EGP
+        has_insurance_document=False,  # Deemed Freight 2,000 + Deemed Ins 1% of 102,000 = 1,020 -> CIF 103,020
         has_freight_document=False,
         lines=[
             MultiItemCustomsEstimateLine(
@@ -264,12 +264,12 @@ def test_full_customs_exemption_duty_only(db_session):
     result = estimate_multi_item_customs_duty_service(db_session, request)
 
     line = result.lines[0]
-    # FOB = 100,000 EGP. Deemed Insurance + Freight = 4,500 EGP -> CIF = 104,500 EGP
-    assert line.cif_value_egp == Decimal("104500.00")
+    # FOB = 100,000 EGP. Deemed Freight = 2,000 EGP, Deemed Insurance = 1,020 EGP -> CIF = 103,020 EGP
+    assert line.cif_value_egp == Decimal("103020.00")
     assert line.duty_taxable_base_egp == Decimal("0.00")  # Base reduced to 0 by exemption
     assert line.duty_egp == Decimal("0.00")              # Duty = 0 EGP
-    assert line.vat_base_egp == Decimal("104500.00")     # VAT Base = CIF (104.5k) + Duty (0)
-    assert line.vat_egp == Decimal("14630.00")          # VAT 14% = 14,630 EGP
+    assert line.vat_base_egp == Decimal("103020.00")     # VAT Base = CIF (103,020) + Duty (0)
+    assert line.vat_egp == Decimal("14422.80")          # VAT 14% = 14,422.80 EGP
     assert line.exemption_code_applied == "INV-LAW-EXEMPT-01"
 
 
@@ -292,7 +292,7 @@ def test_partial_percentage_exemption(db_session):
         exchange_rate=Decimal("50.00"),
         insurance_egp=Decimal("0.00"),
         freight_egp=Decimal("0.00"),
-        has_insurance_document=False,  # Deemed costs 4.5% -> CIF 104,500 EGP
+        has_insurance_document=False,  # Deemed Freight 2,000 + Deemed Ins 1,020 -> CIF 103,020 EGP
         has_freight_document=False,
         lines=[
             MultiItemCustomsEstimateLine(
@@ -307,12 +307,12 @@ def test_partial_percentage_exemption(db_session):
     result = estimate_multi_item_customs_duty_service(db_session, request)
 
     line = result.lines[0]
-    # CIF = 104,500 EGP
-    # Taxable Base = 104,500 * (1 - 0.50) = 52,250 EGP
-    # Duty 10% on 52,250 = 5,225 EGP
-    assert line.cif_value_egp == Decimal("104500.00")
-    assert line.duty_taxable_base_egp == Decimal("52250.00")
-    assert line.duty_egp == Decimal("5225.00")
+    # CIF = 103,020 EGP
+    # Taxable Base = 103,020 * (1 - 0.50) = 51,510 EGP
+    # Duty 10% on 51,510 = 5,151 EGP
+    assert line.cif_value_egp == Decimal("103020.00")
+    assert line.duty_taxable_base_egp == Decimal("51510.00")
+    assert line.duty_egp == Decimal("5151.00")
 
 
 def test_trade_agreement_preferential_tariff(db_session):

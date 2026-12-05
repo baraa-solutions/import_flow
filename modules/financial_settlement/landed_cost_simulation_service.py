@@ -105,7 +105,7 @@ DEFAULT_VARIANCE_FILE_TOLERANCE_EGP: float = 100.0
 
 ESTIMATE_PARAMETER_DEFAULTS: Dict[str, float] = {
     PARAM_DEEMED_FREIGHT_PCT: 2.0,
-    PARAM_DEEMED_INSURANCE_PCT: 2.5,
+    PARAM_DEEMED_INSURANCE_PCT: 1.0,
     PARAM_DEFAULT_CLEARANCE_EGP: 4500.0,
     PARAM_DEFAULT_PORT_HANDLING_EGP: 5000.0,
     PARAM_DEFAULT_INLAND_TRANSPORT_EGP: 7500.0,
@@ -131,7 +131,7 @@ def simulate_estimated_landed_cost_service(
     تجمع بين:
     1. قيمة البضاعة التقديرية (FOB).
     2. النولون التقديري (من العرض الفائز في RFQ أو النولون الحكمي - system parameter، الافتراضي 2%).
-    3. التأمين البحري التقديري (من الوثيقة أو التأمين الحكمي - system parameter، الافتراضي 2.5%).
+    3. التأمين البحري التقديري (من الوثيقة أو التأمين الحكمي - system parameter، الافتراضي 1.0%).
     4. الرسوم الجمركية والضرائب ورسوم الخدمات (من محرك التعريفة الجمركية المصري MD-008).
     5. مصاريف الميناء والعتالة والتخليص الجمركي والنقل الداخلي والمصاريف البنكية.
     6. توزيع المصاريف على الأصناف واحتساب تكلفة الوصول للوحدة ومعامل الزيادة Markup %.
@@ -352,15 +352,32 @@ def simulate_estimated_landed_cost_service(
         allocation_rule=actual_freight_rule,
     ))
 
-    # 4. Resolve Marine Insurance (deemed % or override)
+    # 4. Resolve Marine Insurance (override, active ISSUED certificate, or deemed %)
     has_ins_doc = False
     if req.insurance_amount_egp_override is not None and req.insurance_amount_egp_override >= 0:
         insurance_egp = float(req.insurance_amount_egp_override)
         ins_src = "تعديل يدوي (User Override)"
         has_ins_doc = True
     else:
-        insurance_egp = total_fob_egp * (deemed_insurance_pct / 100.0)
-        ins_src = f"تأمين بحري حكمي جمركي ({deemed_insurance_pct:.1f}% من قيمة FOB)"
+        from modules.cargo_insurance.model import CargoInsuranceCertificate
+        issued_cert = (
+            db.query(CargoInsuranceCertificate)
+            .filter(
+                CargoInsuranceCertificate.import_file_id == import_file_id,
+                CargoInsuranceCertificate.status == "ISSUED",
+                CargoInsuranceCertificate.is_active == True,
+                CargoInsuranceCertificate.is_uninsured == False,
+            )
+            .order_by(CargoInsuranceCertificate.certificate_id.desc())
+            .first()
+        )
+        if issued_cert and (issued_cert.total_premium_egp or 0.0) > 0:
+            insurance_egp = float(issued_cert.total_premium_egp)
+            ins_src = f"وثيقة تأمين معتمدة ({issued_cert.certificate_code})"
+            has_ins_doc = True
+        else:
+            insurance_egp = (total_fob_egp + freight_egp) * (deemed_insurance_pct / 100.0)
+            ins_src = f"تأمين بحري حكمي جمركي ({deemed_insurance_pct:.1f}% من قيمة البضاعة + النولون)"
 
     expenses_breakdown.append(EstimatedLandedCostExpenseItem(
         category="Marine Insurance",
@@ -405,6 +422,7 @@ def simulate_estimated_landed_cost_service(
             packaging_egp=Decimal("0.00"),
             has_insurance_document=has_ins_doc,
             has_freight_document=has_freight_doc,
+            deemed_insurance_rate=Decimal(str(deemed_insurance_pct / 100.0)),
             estimate_date=calc_date,
             lines=customs_lines,
         )
