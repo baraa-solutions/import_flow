@@ -44,6 +44,7 @@ class ConsultationCalcHeaderCard extends StatelessWidget {
   final String insuranceOption;
   final ValueChanged<String> onInsuranceOptionChanged;
   final TextEditingController insuranceEgpController;
+  final double? deemedInsurancePct;
 
   // CIF Totals
   final double totalFobForeign;
@@ -85,6 +86,7 @@ class ConsultationCalcHeaderCard extends StatelessWidget {
     required this.insuranceOption,
     required this.onInsuranceOptionChanged,
     required this.insuranceEgpController,
+    this.deemedInsurancePct,
     required this.totalFobForeign,
     required this.totalCandFEgp,
     required this.totalFreightEgp,
@@ -317,6 +319,7 @@ class ConsultationCalcHeaderCard extends StatelessWidget {
                   insuranceOption: insuranceOption,
                   onInsuranceOptionChanged: onInsuranceOptionChanged,
                   insuranceEgpController: insuranceEgpController,
+                  deemedInsurancePct: deemedInsurancePct,
                 ),
                 const SizedBox(height: 14),
 

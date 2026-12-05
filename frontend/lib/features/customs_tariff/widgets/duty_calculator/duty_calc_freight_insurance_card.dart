@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
+import '../../../system_parameters/providers/system_parameters_provider.dart';
 import 'duty_calculator_state.dart';
 
 /// Card containing interactive Insurance and Freight configuration (actual vs deemed).
@@ -16,6 +17,10 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final deemedPctLabel = state.deemedInsurancePct != null
+        ? '${formatDeemedRatePct(state.deemedInsurancePct!)}%'
+        : null;
+
     return Column(
       children: [
         // ── Insurance Interactive Row ──
@@ -66,7 +71,12 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   ChoiceChip(
-                    label: Text(isArabic ? 'حكمي 2.5% ⚡' : 'Deemed 2.5% ⚡',
+                    label: Text(
+                        deemedPctLabel != null
+                            ? (isArabic
+                                ? 'حكمي $deemedPctLabel ⚡'
+                                : 'Deemed $deemedPctLabel ⚡')
+                            : (isArabic ? 'حكمي ⚡' : 'Deemed ⚡'),
                         style: const TextStyle(fontSize: 11)),
                     selected: state.insuranceType == 'deemed',
                     selectedColor: AppTheme.orange.withValues(alpha: 0.2),
@@ -98,9 +108,13 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                         controller: state.deemedInsuranceCtrl,
                         readOnly: true,
                         decoration: InputDecoration(
-                          labelText: isArabic
-                              ? 'التأمين الحكمي المحتسب (ج.م) — 2.5% من إجمالي فوب'
-                              : 'Deemed Insurance (EGP) — 2.5% of FOB',
+                          labelText: deemedPctLabel != null
+                              ? (isArabic
+                                  ? 'التأمين الحكمي المحتسب (ج.م) — $deemedPctLabel من (البضاعة + النولون)'
+                                  : 'Deemed Insurance (EGP) — $deemedPctLabel of (Goods + Freight)')
+                              : (isArabic
+                                  ? 'التأمين الحكمي المحتسب (ج.م) — من (البضاعة + النولون)'
+                                  : 'Deemed Insurance (EGP) — on (Goods + Freight)'),
                           isDense: true,
                           filled: true,
                           fillColor: AppTheme.orangeLight,

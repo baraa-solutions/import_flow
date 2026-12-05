@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../system_parameters/providers/system_parameters_provider.dart';
 import '../../services/customs_pdf_service.dart';
 import 'duty_calculator_state.dart';
 
@@ -121,6 +122,18 @@ class DutyCalcExportActionBar extends StatelessWidget {
         (fobEgp + insEgp + frtEgp);
   }
 
+  String _insuranceModeLabel() {
+    if (state.insuranceType != 'deemed') {
+      return isArabic ? 'فعلي' : 'Actual';
+    }
+    final pct = state.deemedInsurancePct;
+    if (pct != null) {
+      final label = '${formatDeemedRatePct(pct)}%';
+      return isArabic ? 'حكمي $label' : 'Deemed $label';
+    }
+    return isArabic ? 'حكمي' : 'Deemed';
+  }
+
   @override
   Widget build(BuildContext context) {
     if (state.multiResult == null) return const SizedBox.shrink();
@@ -151,9 +164,7 @@ class DutyCalcExportActionBar extends StatelessWidget {
                 freightEgp: frtEgp,
                 additionalFeesEgp: addEgp,
                 totalCifEgp: cifEgp,
-                insuranceMode: state.insuranceType == 'deemed'
-                    ? (isArabic ? 'حكمي 2.5%' : 'Deemed 2.5%')
-                    : (isArabic ? 'فعلي' : 'Actual'),
+                insuranceMode: _insuranceModeLabel(),
                 freightMode: state.freightType == 'deemed'
                     ? (isArabic ? 'حكمي 2.0%' : 'Deemed 2.0%')
                     : (isArabic ? 'فعلي' : 'Actual'),
@@ -187,9 +198,7 @@ class DutyCalcExportActionBar extends StatelessWidget {
                 freightEgp: frtEgp,
                 additionalFeesEgp: addEgp,
                 totalCifEgp: cifEgp,
-                insuranceMode: state.insuranceType == 'deemed'
-                    ? (isArabic ? 'حكمي 2.5%' : 'Deemed 2.5%')
-                    : (isArabic ? 'فعلي' : 'Actual'),
+                insuranceMode: _insuranceModeLabel(),
                 freightMode: state.freightType == 'deemed'
                     ? (isArabic ? 'حكمي 2.0%' : 'Deemed 2.0%')
                     : (isArabic ? 'فعلي' : 'Actual'),

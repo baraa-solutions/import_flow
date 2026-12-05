@@ -343,5 +343,41 @@ void main() {
       };
       expect(CustomsEstimatePayloadBuilder.parseToDouble(zeroEngineResponse['grand_total_payable_egp']), 0.0);
     });
+
+    test('Test 8: Deemed insurance payload has no hardcoded 0.005 fallback and forwards backend rate when provided', () {
+      final defaultDeemedPayload = CustomsEstimatePayloadBuilder.buildPayload(
+        lines: [lineWithTariff],
+        tariffs: [sampleTariff],
+        currency: 'USD',
+        exchangeRate: 50.0,
+      );
+      expect(defaultDeemedPayload, isNotNull);
+      expect(defaultDeemedPayload!['has_insurance_document'], isFalse);
+      expect(defaultDeemedPayload.containsKey('deemed_insurance_rate'), isFalse);
+
+      final dynamicRatePayload = CustomsEstimatePayloadBuilder.buildPayload(
+        lines: [lineWithTariff],
+        tariffs: [sampleTariff],
+        currency: 'USD',
+        exchangeRate: 50.0,
+        insuranceOption: 'Deemed',
+        deemedInsuranceRate: 0.01,
+      );
+      expect(dynamicRatePayload!['has_insurance_document'], isFalse);
+      expect(dynamicRatePayload['deemed_insurance_rate'], 0.01);
+
+      final customPayload = CustomsEstimatePayloadBuilder.buildPayload(
+        lines: [lineWithTariff],
+        tariffs: [sampleTariff],
+        currency: 'USD',
+        exchangeRate: 50.0,
+        insuranceOption: 'Custom',
+        insuranceEgp: 4200.0,
+        deemedInsuranceRate: 0.01,
+      );
+      expect(customPayload!['has_insurance_document'], isTrue);
+      expect(customPayload['insurance_egp'], 4200.0);
+      expect(customPayload.containsKey('deemed_insurance_rate'), isFalse);
+    });
   });
 }
