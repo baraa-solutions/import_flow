@@ -4,6 +4,7 @@ from decimal import Decimal
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from main import app
 from database.database import Base, get_db
@@ -18,7 +19,11 @@ from modules.financial_settlement.schemas import EstimatedLandedCostSimulationRe
 
 @pytest.fixture
 def db_session():
-    test_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    test_engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(bind=test_engine)
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
     db = TestingSessionLocal()
@@ -254,8 +259,8 @@ def test_estimated_landed_cost_simulation_basic(db_session, base_test_data):
     assert res.total_freight_egp == 0.0
     assert res.freight_status == "MISSING"
     assert any(m.code == "XCHK_EXW_FREIGHT_BLANK" for m in res.messages)
-    # Insurance deemed 2.5% of FOB EGP = 25,000
-    assert res.total_insurance_egp == 25000.0
+    # Insurance deemed 1.0% of (FOB + Freight) EGP = 10,000
+    assert res.total_insurance_egp == 10000.0
 
     # Total expenses > 0 and landed cost = FOB + expenses
     assert res.total_expenses_egp > 0

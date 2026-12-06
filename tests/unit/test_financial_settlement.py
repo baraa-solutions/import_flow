@@ -865,18 +865,18 @@ class TestFinancialSettlementModule(unittest.TestCase):
         self.assertEqual(freight_line.amount_egp, 150000.0)
         self.assertIn("نولون الشحن البحري للعرض الفائز في المناقصة", freight_line.source)
 
-        # 2. Deemed Insurance (2.5% of 100,000 USD = 2,500 USD = 125,000 EGP)
-        self.assertEqual(res.total_insurance_egp, 125000.0)
+        # 2. Deemed Insurance (1.0% of (5,000,000 + 150,000) = 51,500 EGP / 1,030 USD)
+        self.assertEqual(res.total_insurance_egp, 51500.0)
         ins_line = next(e for e in res.expenses_breakdown if "Marine Insurance" in e.category)
-        self.assertEqual(ins_line.amount_fc, 2500.0)
-        self.assertEqual(ins_line.amount_egp, 125000.0)
+        self.assertEqual(ins_line.amount_fc, 1030.0)
+        self.assertEqual(ins_line.amount_egp, 51500.0)
 
-        # 3. Customs Duty and VAT calculated on CIF 5,275,000.00 EGP
-        # Duty = 10% of CIF = 527,500.00 EGP
-        self.assertEqual(res.total_customs_duty_egp, 527500.0)
-        # VAT = 14% of (CIF + Duty) = 14% of 5,802,500 = 812,350.00 EGP
-        self.assertEqual(res.total_vat_and_fees_egp, 812350.0)
-        self.assertEqual(res.total_customs_and_taxes_egp, 527500.0 + 812350.0)
+        # 3. Customs Duty and VAT calculated on CIF 5,201,500.00 EGP
+        # Duty = 10% of CIF = 520,150.00 EGP
+        self.assertEqual(res.total_customs_duty_egp, 520150.0)
+        # VAT = 14% of (CIF + Duty) = 14% of 5,721,650 = 801,031.00 EGP
+        self.assertEqual(res.total_vat_and_fees_egp, 801031.0)
+        self.assertEqual(res.total_customs_and_taxes_egp, 520150.0 + 801031.0)
 
     def test_legacy_row_tolerance_status_null(self):
         """A legacy row with status=NULL, created_by=NULL inserted by SQL -> list 200 and status is None (BE09-T12)."""

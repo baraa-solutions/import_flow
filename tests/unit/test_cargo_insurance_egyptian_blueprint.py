@@ -91,7 +91,7 @@ def test_delta_insurance_specimen_calculation():
 def test_uninsured_shipment_customs_deemed_insurance():
     """
     Shipment with is_uninsured=True:
-    Egyptian Customs applies 0.5% statutory deemed insurance on C&F in EGP.
+    Egyptian Customs applies 1.0% default deemed insurance on C&F in EGP.
     No policy is issued and premium payable to insurance company is 0.0.
     """
     payload = InsuranceCalculationInput(
@@ -106,8 +106,8 @@ def test_uninsured_shipment_customs_deemed_insurance():
 
     assert res.is_uninsured is True
     assert res.cif_value_egp == 2600000.00  # (50,000 + 2,000) * 50.0
-    assert res.deemed_insurance_rate == 0.005
-    assert res.deemed_insurance_amount_egp == 13000.00  # 2,600,000 * 0.005
+    assert res.deemed_insurance_rate == 0.01
+    assert res.deemed_insurance_amount_egp == 26000.00  # 2,600,000 * 0.01
     assert res.total_premium_egp == 0.0
 
 
@@ -157,6 +157,8 @@ def test_damage_claim_eligibility_gate_rejection_for_draft_policy(db_session):
         insured_entity_name="Al Sorour Import Co",
         port_of_loading="Shanghai Port",
         port_of_discharge="Alexandria Port",
+        currency="USD",
+        exchange_rate=50.0,
         invoice_value=100000.0,
         freight_cost=5000.0,
         policy_number="POL-DELTA-9988",
@@ -293,7 +295,7 @@ def test_cargo_insurance_other_costs_excluded_from_cif_egp_and_deemed_insurance(
     assert res_with_other.cif_value == res_no_other.cif_value
     assert res_with_other.cif_value_egp == 2600000.0
     assert res_with_other.cif_value_egp == res_no_other.cif_value_egp
-    assert res_with_other.deemed_insurance_amount_egp == 13000.0
+    assert res_with_other.deemed_insurance_amount_egp == 26000.0
     assert res_with_other.deemed_insurance_amount_egp == res_no_other.deemed_insurance_amount_egp
 
 

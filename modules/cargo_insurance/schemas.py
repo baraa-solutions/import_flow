@@ -16,7 +16,7 @@ class InsuranceCalculationInput(BaseModel):
     transport_mode: str = Field("OCEAN", description="Transport mode: OCEAN, AIR, ROAD")
     include_war_and_strikes: bool = Field(True, description="Include War & Strikes Risk clauses")
     currency: str = Field("USD", description="Currency code for commercial invoice")
-    exchange_rate: Optional[float] = Field(None, ge=0.0, description="Exchange rate from invoice currency to EGP (null = 1.0 or system param)")
+    exchange_rate: Optional[float] = Field(None, ge=0.0, description="Exchange rate from invoice currency to EGP (null = 1.0 for EGP or approved rate from exchange_rates)")
 
     # Egyptian Market & Mixed Currency Additions (Delta Insurance Blueprint)
     freight_currency: Optional[str] = Field(None, description="Freight currency if different (e.g. GBP, EUR, USD)")
@@ -27,7 +27,7 @@ class InsuranceCalculationInput(BaseModel):
     supervisory_fee_rate: Optional[float] = Field(None, ge=0.0, description="Unified supervisory/guarantee fee rate (statutory 0.009 = 0.9%)")
     specific_tax_egp: Optional[float] = Field(None, ge=0.0, description="Specific tax in EGP (default 3.00 EGP)")
     issuance_fee_egp: Optional[float] = Field(None, ge=0.0, description="Policy issuance fee in EGP (default 50.00 EGP)")
-    is_uninsured: bool = Field(False, description="Whether shipment is uninsured (deemed customs insurance 0.5% applied)")
+    is_uninsured: bool = Field(False, description="Whether shipment is uninsured (deemed customs insurance applied)")
     is_egyptian_statutory: bool = Field(False, description="Explicit flag to run Egyptian statutory EGP settlement breakdown")
 
     minimum_premium: Optional[float] = Field(None, ge=0.0, description="Minimum policy net premium (null = system parameter INSURANCE_MIN_PREMIUM)")
@@ -52,6 +52,7 @@ class InsuranceCalculationResult(BaseModel):
     tax_amount: float
     total_payable_premium: float
     currency: str
+    exchange_rate: Optional[float] = None
     fixed_amounts_fx_rate: Optional[float] = None
 
     # Egyptian Statutory & Mixed Currency outputs (Delta Insurance Blueprint)
@@ -66,7 +67,7 @@ class InsuranceCalculationResult(BaseModel):
     issuance_fee_egp: float = 50.0
     total_premium_egp: float = 0.0
     is_uninsured: bool = False
-    deemed_insurance_rate: float = 0.005
+    deemed_insurance_rate: float = 0.01
     deemed_insurance_amount_egp: float = 0.0
     freight_currency: Optional[str] = None
     freight_exchange_rate: Optional[float] = None
@@ -216,7 +217,7 @@ class CargoInsuranceCertificateResponse(LegacyRowTolerantModel):
     issuance_fee_egp: Optional[float] = 50.0
     total_premium_egp: Optional[float] = None
     is_uninsured: bool = False
-    deemed_insurance_rate: Optional[float] = 0.005
+    deemed_insurance_rate: Optional[float] = 0.01
     deemed_insurance_amount_egp: Optional[float] = None
 
     coverage_clause: str = "ICC_A"

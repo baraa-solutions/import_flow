@@ -64,6 +64,7 @@ def test_cargo_insurance_restore_and_uniqueness_guard(db):
         invoice_value=10000.0,
         freight_cost=1500.0,
         currency="USD",
+        exchange_rate=50.0,
     )
     cert1 = service.create_certificate(cert_data, current_user="admin")
     cert1_id = cert1.certificate_id

@@ -46,6 +46,7 @@ def test_cargo_insurance_calculation_formula_standard():
         transport_mode="OCEAN",
         include_war_and_strikes=True,
         currency="USD",
+        exchange_rate=50.0,
         minimum_premium=30.0,
         issuance_fee=15.0,
         tax_rate=0.05,
@@ -70,6 +71,7 @@ def test_cargo_insurance_air_and_icc_clauses():
         invoice_value=50000.0,
         freight_cost=2000.0,
         other_costs=0.0,
+        exchange_rate=50.0,
         coverage_clause="AIR_ALL_RISKS",
         transport_mode="AIR",
         include_war_and_strikes=False,
@@ -85,6 +87,7 @@ def test_cargo_insurance_air_and_icc_clauses():
         invoice_value=50000.0,
         freight_cost=2000.0,
         other_costs=0.0,
+        exchange_rate=50.0,
         coverage_clause="ICC_C",
         transport_mode="OCEAN",
         include_war_and_strikes=False,
@@ -100,6 +103,7 @@ def test_cargo_insurance_minimum_premium_policy():
         invoice_value=1000.0,
         freight_cost=100.0,
         other_costs=0.0,
+        exchange_rate=50.0,
         coverage_clause="ICC_C",
         include_war_and_strikes=False,
         minimum_premium=30.0,
@@ -255,6 +259,7 @@ def test_draft_edit_keeps_stored_rates(db_session):
             port_of_loading="Shanghai",
             port_of_discharge="Alexandria",
             currency="USD",
+            exchange_rate=50.0,
             invoice_value=100000.0,
             freight_cost=5000.0,
             coverage_clause="ICC_A",
@@ -292,6 +297,7 @@ def test_issue_certificate_rejects_missing_insurer_422(db_session):
             insured_entity_name="No Insurer Importer",
             port_of_loading="Shanghai",
             port_of_discharge="Alexandria",
+            exchange_rate=50.0,
             invoice_value=5000.0,
             insurance_company_id=None,
             insurance_company_name=None,
@@ -310,5 +316,30 @@ def test_issue_certificate_rejects_missing_insurer_422(db_session):
     with pytest.raises(HTTPException) as exc_info:
         service.issue_certificate(cert.certificate_id, current_user="tester")
     assert exc_info.value.status_code == 422
+
+
+def test_foreign_currency_missing_fx_rate_409(db_session):
+    service = CargoInsuranceService(db_session)
+    with pytest.raises(HTTPException) as exc_info:
+        service.calculate_insurance(
+            InsuranceCalculationInput(
+                invoice_value=10000.0,
+                freight_cost=0.0,
+                currency="USD",
+                exchange_rate=None,
+            )
+        )
+    assert exc_info.value.status_code == 409
+
+    with pytest.raises(HTTPException) as exc_info_engine:
+        calculate_cargo_insurance_engine(
+            InsuranceCalculationInput(
+                invoice_value=10000.0,
+                freight_cost=0.0,
+                currency="USD",
+                exchange_rate=None,
+            )
+        )
+    assert exc_info_engine.value.status_code == 409
 
 
