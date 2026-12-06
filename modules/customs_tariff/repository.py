@@ -7,6 +7,13 @@ from sqlalchemy.orm import Session
 from .model import CustomsTariff, PreferentialAgreement, TradeRemedyMeasure
 
 
+EU_MEMBER_ISO2_CODES = frozenset({
+    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI",
+    "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT",
+    "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+})
+
+
 # ==================================================
 # Basic CRUD
 # ==================================================
@@ -288,12 +295,22 @@ def get_agreements_by_hs_code(
     results = query.all()
     if origin_country:
         target_origin = origin_country.strip().upper()
-        results = [
-            ag
-            for ag in results
-            if target_origin
-            in [c.strip().upper() for c in (ag.origin_countries or "").split(",") if c.strip()]
-        ]
+        matched_results = []
+        for ag in results:
+            ag_origins = {
+                c.strip().upper()
+                for c in (ag.origin_countries or "").split(",")
+                if c.strip()
+            }
+            if target_origin == "EU":
+                if "EU" in ag_origins or (ag_origins & EU_MEMBER_ISO2_CODES):
+                    matched_results.append(ag)
+            elif target_origin in EU_MEMBER_ISO2_CODES:
+                if target_origin in ag_origins or "EU" in ag_origins:
+                    matched_results.append(ag)
+            elif target_origin in ag_origins:
+                matched_results.append(ag)
+        results = matched_results
     return results
 
 
@@ -326,11 +343,17 @@ def bulk_create_or_update_tariff_with_agreements(
                     setattr(existing, key, val)
             tariff = existing
 
-            # Replace agreements created today for this version
-            db.query(PreferentialAgreement).filter(
+            # Close out earlier same-day agreements for this version instead of hard-deleting
+            same_day_agreements = db.query(PreferentialAgreement).filter(
                 PreferentialAgreement.hs_code == hs_code,
-                PreferentialAgreement.effective_from == eff_date
-            ).delete(synchronize_session=False)
+                PreferentialAgreement.effective_from == eff_date,
+                or_(
+                    PreferentialAgreement.effective_to == None,
+                    PreferentialAgreement.effective_to >= eff_date,
+                ),
+            ).all()
+            for ag in same_day_agreements:
+                ag.effective_to = eff_date - timedelta(days=1)
         else:
             # 1. Close out previous active version as a historical snapshot
             existing.effective_to = eff_date

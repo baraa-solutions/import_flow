@@ -24,6 +24,8 @@ from modules.customs_consultation.schemas import (
     CustomsRecalculationResponse,
     CloneBrokerPriceListRequest,
     CloneConsultationRequest,
+    ImportFileCustomsSimulationRequest,
+    ImportFileCustomsSimulationResponse,
 )
 from modules.customs_consultation.service import (
     ClearanceExpenseTypeService,
@@ -363,4 +365,21 @@ def clone_consultation(
     current_user: User = Depends(require_permission(MANAGE)),
 ):
     return CustomsConsultationService.clone_consultation(db, consultation_id, payload, modified_by=current_user.username)
+
+
+@router.post(
+    "/{consultation_id}/estimate-duties",
+    response_model=ImportFileCustomsSimulationResponse,
+    summary="Estimate customs duties via central tariff engine and write to consultation (ACC1-T05)",
+)
+def estimate_consultation_duties(
+    consultation_id: int,
+    payload: Optional[ImportFileCustomsSimulationRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(MANAGE)),
+):
+    req = payload or ImportFileCustomsSimulationRequest()
+    return CustomsConsultationService.estimate_duties_service(
+        db, consultation_id, req, modified_by=current_user.username
+    )
 
