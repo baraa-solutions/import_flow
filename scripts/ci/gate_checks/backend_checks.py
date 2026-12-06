@@ -44,7 +44,7 @@ class BackendGateChecker:
         """Resolve live DB via DATABASE_PATH or canonical default_db_path() (no hardcoded paths)."""
         from utils.db_safety import app_base_dir, default_db_path, is_frozen_build
 
-        db_path_env = os.environ.get("DATABASE_PATH")
+        db_path_env = (os.environ.get("DATABASE_PATH") or "").strip()
         if db_path_env:
             env_candidate = Path(db_path_env)
             return env_candidate if env_candidate.exists() else None
@@ -755,7 +755,9 @@ class BackendGateChecker:
             scratch = Path(tmp_dir)
             junit = scratch / "backend-junit.xml"
             env = dict(os.environ)
-            env["DATABASE_PATH"] = str(scratch / "release_tests.db")
+            scratch_db = scratch / "release_tests.db"
+            env["DATABASE_PATH"] = str(scratch_db)
+            env["DATABASE_URL"] = f"sqlite:///{scratch_db.as_posix()}"
             env.setdefault("UPDATE_DATA_DIR", str(scratch / "updates"))
 
             cmd = [
