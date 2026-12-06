@@ -11,11 +11,13 @@ import 'duty_calculator_state.dart';
 class DutyCalcFreightInsuranceCard extends ConsumerWidget {
   final DutyCalculatorState state;
   final bool isArabic;
+  final double? deemedFreightPct;
 
   const DutyCalcFreightInsuranceCard({
     super.key,
     required this.state,
     required this.isArabic,
+    this.deemedFreightPct,
   });
 
   Widget _pendingSuffixIcon(Color color) {
@@ -43,9 +45,11 @@ class DutyCalcFreightInsuranceCard extends ConsumerWidget {
     final deemedPctLabel = state.deemedInsurancePct != null
         ? '${formatDeemedRatePct(state.deemedInsurancePct!)}%'
         : null;
-    final deemedFreightPctLabel = state.deemedFreightPct != null
-        ? '${formatDeemedRatePct(state.deemedFreightPct!)}%'
-        : null;
+    final effectiveFreightPct = state.deemedFreightPct ?? deemedFreightPct;
+    final deemedFreightPctLabel =
+        (effectiveFreightPct != null && effectiveFreightPct > 0)
+            ? '${formatDeemedRatePct(effectiveFreightPct)}%'
+            : null;
 
     return Column(
       children: [
@@ -353,9 +357,7 @@ class DutyCalcFreightInsuranceCard extends ConsumerWidget {
                         controller: state.multiFreightCtrl,
                         readOnly: true,
                         decoration: InputDecoration(
-                          labelText: isArabic
-                              ? 'النولون الفعلي (ج.م) — يُضبط صفراً'
-                              : 'Actual Freight (EGP) — set to 0',
+                          labelText: l.dutyCalcActualFreightZeroLabel,
                           hintText: '—',
                           isDense: true,
                           filled: true,

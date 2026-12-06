@@ -85,8 +85,7 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         AppTheme.snackBar(
           context,
-          // TODO(E-L10N): splitShipmentsAllocationSuccess
-          'تم تسجيل تجزئة البوليصة وتخصيص البند بنجاح',
+          context.l10n.splitShipmentsAllocationSuccess,
           severity: AppSeverity.success,
         ),
       );
@@ -113,8 +112,7 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         AppTheme.snackBar(
           context,
-          // TODO(E-L10N): splitShipmentsPoolRecalcSuccess
-          'تمت إعادة احتساب وتحديث مجمع التكاليف التناسبية بنجاح',
+          context.l10n.splitShipmentsPoolRecalcSuccess,
           severity: AppSeverity.success,
         ),
       );
@@ -127,24 +125,21 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
     final l10n = context.l10n;
     final fileId = _fileId;
 
-    const tabs = [
+    final tabs = [
       VerticalNavTabItem(
         icon: Icons.list_alt,
-        // TODO(E-L10N): splitShipmentsTabPoItems
-        titleAr: 'بنود أوامر الشراء',
-        titleEn: 'PO Line Items',
+        titleAr: l10n.splitShipmentsTabPoItems,
+        titleEn: l10n.splitShipmentsTabPoItems,
       ),
       VerticalNavTabItem(
         icon: Icons.call_split,
-        // TODO(E-L10N): splitShipmentsTabSplitBl
-        titleAr: 'تجزئة البوالص',
-        titleEn: 'Split B/L Form',
+        titleAr: l10n.splitShipmentsTabSplitBl,
+        titleEn: l10n.splitShipmentsTabSplitBl,
       ),
       VerticalNavTabItem(
         icon: Icons.pie_chart,
-        // TODO(E-L10N): splitShipmentsTabProratedCosts
-        titleAr: 'التكاليف التناسبية',
-        titleEn: 'Prorated Costs',
+        titleAr: l10n.splitShipmentsTabProratedCosts,
+        titleEn: l10n.splitShipmentsTabProratedCosts,
       ),
     ];
 
@@ -153,9 +148,8 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
     return SelectionArea(
       child: VerticalStageScaffold(
         stageCode: 'SPLIT-BL',
-        // TODO(E-L10N): splitShipmentsTitle
-        titleAr: 'تجزئة بوالص الشحن وتوزيع بنود أوامر الشراء',
-        titleEn: 'Split Shipments & Multi-PO Allocations',
+        titleAr: l10n.splitShipmentsTitle,
+        titleEn: l10n.splitShipmentsTitle,
         headerIcon: Icons.alt_route,
         headerColor: AppTheme.cobalt,
         tabs: tabs,

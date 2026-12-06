@@ -90,11 +90,13 @@ class DutyCalcPrimaryActionBar extends StatelessWidget {
 class DutyCalcExportActionBar extends StatelessWidget {
   final DutyCalculatorState state;
   final bool isArabic;
+  final double? deemedFreightPct;
 
   const DutyCalcExportActionBar({
     super.key,
     required this.state,
     required this.isArabic,
+    this.deemedFreightPct,
   });
 
   Map<String, dynamic>? get _breakdown =>
@@ -165,8 +167,8 @@ class DutyCalcExportActionBar extends StatelessWidget {
     if (state.freightType != 'deemed') {
       return l.dutyCalcModeActual;
     }
-    final pct = state.deemedFreightPct;
-    if (pct != null) {
+    final pct = state.deemedFreightPct ?? deemedFreightPct;
+    if (pct != null && pct > 0) {
       final label = '${formatDeemedRatePct(pct)}%';
       return l.dutyCalcModeDeemedWithRate(label);
     }

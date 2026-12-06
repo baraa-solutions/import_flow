@@ -149,6 +149,7 @@ class _DutyCalculatorDialogState extends ConsumerState<DutyCalculatorDialog> {
                     DutyCalcFreightInsuranceCard(
                       state: _calcState,
                       isArabic: isArabic,
+                      deemedFreightPct: ref.watch(systemParametersProvider).deemedFreightPct,
                     ),
                     const SizedBox(height: 16),
                     DutyCalcInvoiceLinesCard(
@@ -174,6 +175,7 @@ class _DutyCalculatorDialogState extends ConsumerState<DutyCalculatorDialog> {
                       DutyCalcExportActionBar(
                         state: _calcState,
                         isArabic: isArabic,
+                        deemedFreightPct: ref.watch(systemParametersProvider).deemedFreightPct,
                       ),
                     ],
                   ],

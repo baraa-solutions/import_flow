@@ -18,7 +18,6 @@ class CertificateAuthenticityChecklist extends ConsumerWidget {
   });
 
   String _formatAgreement(String name, AppLocalizations l10n) {
-    final isArabic = l10n.isArabic;
     switch (name.toUpperCase()) {
       case 'EUR1':
         return l10n.tradeAgreementEur1;
@@ -29,31 +28,26 @@ class CertificateAuthenticityChecklist extends ConsumerWidget {
       case 'COMESA':
         return l10n.tradeAgreementComesa;
       case 'EFTA':
-        // TODO(E-L10N): tradeAgreementEfta
-        return isArabic ? 'اتفاقية التجارة الحرة مع دول إفتا' : 'EFTA Free Trade Agreement';
+        return l10n.tradeAgreementEfta;
       case 'TURKEY':
         return l10n.tradeAgreementTurkey;
       case 'MERCOSUR':
         return l10n.tradeAgreementMercosur;
       default:
-        // TODO(E-L10N): tradeAgreementOther
-        return isArabic ? 'اتفاقية تفضيلية أخرى' : 'Preferential Trade Agreement';
+        return l10n.tradeAgreementOther;
     }
   }
 
   String _formatCriterion(String? criterion, AppLocalizations l10n) {
-    final isArabic = l10n.isArabic;
     switch (criterion) {
       case 'WHOLLY_OBTAINED':
         return l10n.tradeOriginWhollyObtained;
       case 'VALUE_ADDED':
-        // TODO(E-L10N): tradeOriginValueAdded
-        return isArabic ? 'نسبة قيمة مضافة محلية مطابقة' : 'Value-Added Criterion Met';
+        return l10n.tradeOriginValueAdded;
       case 'SUFFICIENT_PROCESSING':
         return l10n.tradeOriginSufficientWorking;
       default:
-        // TODO(E-L10N): tradeOriginNotSpecified
-        return isArabic ? 'غير محدد' : 'Not Specified';
+        return l10n.tradeOriginNotSpecified;
     }
   }
 
@@ -61,7 +55,6 @@ class CertificateAuthenticityChecklist extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
-    final isArabic = l10n.isArabic;
 
     return Card(
       elevation: 0,
@@ -81,10 +74,7 @@ class CertificateAuthenticityChecklist extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    // TODO(E-L10N): tradeAgreementsChecklistTitle
-                    isArabic
-                        ? 'التحقق من صحة واشتراطات شهادة المنشأ: ${item.certificateNumber}'
-                        : 'Verify Certificate Authenticity: ${item.certificateNumber}',
+                    l10n.tradeAgreementsChecklistTitle(item.certificateNumber),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: DisplayDensityMode.clampFontSize(15),
@@ -111,18 +101,14 @@ class CertificateAuthenticityChecklist extends ConsumerWidget {
             ),
             const Divider(height: 24),
             _buildCheckItem(
-              // TODO(E-L10N): tradeAgreementsCheckOriginalTitle
-              title: isArabic ? 'تقديم أصل الشهادة الجمركية' : 'Customs Original Certificate Submission',
+              title: l10n.tradeAgreementsCheckOriginalTitle,
               subtitle: item.hasOriginalReceived
-                  // TODO(E-L10N): tradeAgreementsCheckOriginalVerifiedSub
-                  ? (isArabic ? 'تم استلام وفحص أصل الشهادة وتوثيقه' : 'Original certificate verified and documented')
-                  // TODO(E-L10N): tradeAgreementsCheckOriginalCopySub
-                  : (isArabic ? 'مقدم صورة ضوئية فقط لحين إحضار الأصل' : 'Provisional copy submitted pending original'),
+                  ? l10n.tradeAgreementsCheckOriginalVerifiedSub
+                  : l10n.tradeAgreementsCheckOriginalCopySub,
               isChecked: item.hasOriginalReceived,
               trailing: !item.hasOriginalReceived
                   ? AppButton(
-                      // TODO(E-L10N): tradeAgreementsVerifyOriginalBtn
-                      label: isArabic ? 'إثبات استلام الأصل' : 'Verify Original',
+                      label: l10n.tradeAgreementsVerifyOriginalBtn,
                       icon: Icons.check,
                       variant: AppButtonVariant.primary,
                       size: AppButtonSize.small,
@@ -132,33 +118,27 @@ class CertificateAuthenticityChecklist extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              // TODO(E-L10N): tradeAgreementsCheckDirectTransportTitle
-              title: isArabic ? 'استيفاء شرط الشحن المباشر' : 'Direct Transport Rule Compliance',
+              title: l10n.tradeAgreementsCheckDirectTransportTitle,
               subtitle: item.directTransportCompliant
-                  // TODO(E-L10N): tradeAgreementsCheckDirectTransportOkSub
-                  ? (isArabic ? 'تم الشحن مباشرة من بلد المنشأ دون عبور وسيط مخل' : 'Direct transport compliant')
-                  // TODO(E-L10N): tradeAgreementsCheckDirectTransportFailSub
-                  : (isArabic ? 'مخالف لشرط الشحن المباشر أو يستلزم إثبات عدم التلاعب' : 'Non-compliant or requires non-manipulation certificate'),
+                  ? l10n.tradeAgreementsCheckDirectTransportOkSub
+                  : l10n.tradeAgreementsCheckDirectTransportFailSub,
               isChecked: item.directTransportCompliant,
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              // TODO(E-L10N): tradeAgreementsCheckOriginRuleTitle
-              title: isArabic ? 'معيار قواعد المنشأ التفضيلية' : 'Preferential Origin Rule Criterion',
+              title: l10n.tradeAgreementsCheckOriginRuleTitle,
               subtitle: _formatCriterion(item.rulesOfOriginCriterion, l10n),
               isChecked: item.rulesOfOriginCriterion != null,
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              // TODO(E-L10N): tradeAgreementsCheckValidityTitle
-              title: isArabic ? 'سريان الصلاحية الزمنية للشهادة' : 'Certificate Temporal Validity',
+              title: l10n.tradeAgreementsCheckValidityTitle,
               subtitle: item.expiryDate != null
-                  // TODO(E-L10N): tradeAgreementsCheckValidityExpirySub
-                  ? (isArabic
-                      ? 'تاريخ الانتهاء المحدد: ${item.expiryDate!.toIso8601String().substring(0, 10)} (متبقي ${item.daysUntilExpiry ?? 0} يوم)'
-                      : 'Expiry date: ${item.expiryDate!.toIso8601String().substring(0, 10)} (${item.daysUntilExpiry ?? 0} days remaining)')
-                  // TODO(E-L10N): tradeAgreementsCheckValidityUnspecifiedSub
-                  : (isArabic ? 'صلاحية الشهادة غير محددة' : 'Validity period unspecified'),
+                  ? l10n.tradeAgreementsCheckValidityExpirySub(
+                      item.expiryDate!.toIso8601String().substring(0, 10),
+                      item.daysUntilExpiry ?? 0,
+                    )
+                  : l10n.tradeAgreementsCheckValidityUnspecifiedSub,
               isChecked: !item.isCertExpired,
             ),
           ],

@@ -59,13 +59,9 @@ class InsuranceEgyptianFields extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isAr
-                          ? (rateLabel != null
-                              ? 'شحنة بدون وثيقة تأمين فعلية (تأمين حكمي $rateLabel)'
-                              : 'شحنة بدون وثيقة تأمين فعلية (تأمين حكمي)')
-                          : (rateLabel != null
-                              ? 'Uninsured Shipment (Deemed Customs Insurance $rateLabel)'
-                              : 'Uninsured Shipment (Deemed Customs Insurance)'),
+                      rateLabel != null
+                          ? l.insuranceUninsuredDeemedTitleWithRate(rateLabel)
+                          : l.insuranceUninsuredDeemedTitle,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -73,11 +69,9 @@ class InsuranceEgyptianFields extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      isAr
-                          ? 'تطبيق نسبة التأمين الحكمي الجمركي دون إصدار وثيقة تأمين تجارية'
-                          : (rateLabel != null
-                              ? 'Applies deemed customs rate ($rateLabel) without issuing commercial policy'
-                              : 'Applies deemed customs rate without issuing commercial policy'),
+                      rateLabel != null
+                          ? l.insuranceUninsuredDeemedSubtitleWithRate(rateLabel)
+                          : l.insuranceUninsuredDeemedSubtitle,
                       style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryOf(context)),
                     ),
                   ],

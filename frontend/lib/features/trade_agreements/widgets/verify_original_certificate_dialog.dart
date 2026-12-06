@@ -75,7 +75,6 @@ class _VerifyOriginalCertificateDialogState
   Widget build(BuildContext context) {
     final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
-    final isArabic = l10n.isArabic;
     final screenSize = MediaQuery.sizeOf(context);
     final maxDialogWidth = math.min(440.0, screenSize.width * 0.9);
 
@@ -86,10 +85,7 @@ class _VerifyOriginalCertificateDialogState
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              // TODO(E-L10N): tradeAgreementsVerifyDialogTitle
-              isArabic
-                  ? 'إثبات استلام أصل الشهادة: ${widget.item.certificateNumber}'
-                  : 'Verify Original Certificate: ${widget.item.certificateNumber}',
+              l10n.tradeAgreementsVerifyDialogTitle(widget.item.certificateNumber),
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: DisplayDensityMode.clampFontSize(16),
@@ -123,10 +119,7 @@ class _VerifyOriginalCertificateDialogState
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          // TODO(E-L10N): tradeAgreementsVerifyInspectionNote
-                          isArabic
-                              ? 'تم فحص أصل الشهادة الورقية ومطابقتها للأختام والبيانات المسجلة.'
-                              : 'The physical certificate was inspected and validated against recorded stamps.',
+                          l10n.tradeAgreementsVerifyInspectionNote,
                           style: TextStyle(fontSize: DisplayDensityMode.clampFontSize(12.5)),
                         ),
                       ),
@@ -141,20 +134,17 @@ class _VerifyOriginalCertificateDialogState
                       contentPadding: EdgeInsets.zero,
                       activeColor: AppTheme.emerald,
                       title: Text(
-                        // TODO(E-L10N): tradeAgreementsVerifyEscrowRefundedTitle
-                        isArabic
-                            ? 'تم استرداد الأمانة النقدية المعلقة من الجمارك'
-                            : 'Provisional cash escrow was refunded from Customs',
+                        l10n.tradeAgreementsVerifyEscrowRefundedTitle,
                         style: TextStyle(
                           fontSize: DisplayDensityMode.clampFontSize(13),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       subtitle: Text(
-                        // TODO(E-L10N): tradeAgreementsVerifyEscrowAmountLabel
-                        isArabic
-                            ? 'المبلغ المستحق: ${widget.item.provisionalEscrowAmount.toStringAsFixed(2)} ${l10n.egpCurrency}'
-                            : 'Amount: ${widget.item.provisionalEscrowAmount.toStringAsFixed(2)} ${l10n.egpCurrency}',
+                        l10n.tradeAgreementsVerifyEscrowAmountLabel(
+                          widget.item.provisionalEscrowAmount.toStringAsFixed(2),
+                          l10n.egpCurrency,
+                        ),
                         style: TextStyle(fontSize: DisplayDensityMode.clampFontSize(11)),
                       ),
                       value: _refundEscrow,
@@ -175,8 +165,7 @@ class _VerifyOriginalCertificateDialogState
           onPressed: () => Navigator.of(context).pop(false),
         ),
         AppButton(
-          // TODO(E-L10N): tradeAgreementsConfirmReceiptBtn
-          label: isArabic ? 'تأكيد الاستلام' : 'Confirm Receipt',
+          label: l10n.tradeAgreementsConfirmReceiptBtn,
           icon: Icons.check,
           variant: AppButtonVariant.primary,
           size: AppButtonSize.medium,

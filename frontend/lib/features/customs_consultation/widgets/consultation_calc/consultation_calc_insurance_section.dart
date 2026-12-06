@@ -30,10 +30,9 @@ class ConsultationCalcInsuranceSection extends StatelessWidget {
         ? '${formatDeemedRatePct(deemedInsurancePct!)}%'
         : null;
     final deemedSegmentLabel = deemedRateText != null
-        ? (l.isArabic ? 'حكمي ($deemedRateText)' : 'Deemed ($deemedRateText)')
-        : (l.isArabic ? 'التأمين الحكمي (القياسي)' : 'Deemed (Standard)');
-    final helperOption =
-        deemedRateText ?? (l.isArabic ? 'نسبة النظام' : 'System Rate');
+        ? l.deemedInsuranceWithRate(deemedRateText)
+        : l.deemedInsuranceStandard;
+    final helperOption = deemedRateText ?? l.deemedSystemRateLabel;
 
     return Container(
       padding: const EdgeInsets.all(12),
