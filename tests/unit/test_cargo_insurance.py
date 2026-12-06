@@ -343,3 +343,98 @@ def test_foreign_currency_missing_fx_rate_409(db_session):
     assert exc_info_engine.value.status_code == 409
 
 
+def test_set_uninsured_uses_approved_fx_rate_for_non_usd(db_session):
+    from decimal import Decimal
+    from modules.currencies.model import Currency, ExchangeRate
+
+    eur = Currency(currency_code="EUR", currency_name="Euro", currency_symbol="€", is_active=True)
+    db_session.add(eur)
+    db_session.flush()
+    db_session.add(
+        ExchangeRate(
+            currency_id=eur.currency_id,
+            commercial_rate=Decimal("55.0"),
+            customs_rate=Decimal("55.0"),
+            effective_date=date(2020, 1, 1),
+            is_active=True,
+        )
+    )
+    imp_file = ImportFile(
+        import_file_code="IMP-FX-EUR-001",
+        company_name="Al Sorour Co",
+        supplier_name="Euro Supplier",
+        estimated_cost=10000.0,
+        estimated_cost_currency="EUR",
+    )
+    db_session.add(imp_file)
+    db_session.commit()
+
+    service = CargoInsuranceService(db_session)
+    res = service.set_uninsured(imp_file.import_file_id, True, current_user="tester")
+
+    assert res["is_uninsured"] is True
+    assert res["deemed_insurance_rate"] == 0.01
+    assert res["deemed_insurance_amount_egp"] == 5500.0
+    db_session.refresh(imp_file)
+    assert imp_file.deemed_insurance_amount_egp == 5500.0
+
+
+def test_set_uninsured_missing_fx_rate_409(db_session):
+    imp_file = ImportFile(
+        import_file_code="IMP-FX-MISSING-001",
+        company_name="Al Sorour Co",
+        supplier_name="Euro Supplier",
+        estimated_cost=10000.0,
+        estimated_cost_currency="EUR",
+    )
+    db_session.add(imp_file)
+    db_session.commit()
+
+    service = CargoInsuranceService(db_session)
+    with pytest.raises(HTTPException) as exc_info:
+        service.set_uninsured(imp_file.import_file_id, True, current_user="tester")
+    assert exc_info.value.status_code == 409
+    assert "EUR" in str(exc_info.value.detail)
+    db_session.refresh(imp_file)
+    assert imp_file.is_uninsured is False
+
+
+def test_set_uninsured_egp_currency_no_fx_row_needed(db_session):
+    imp_file = ImportFile(
+        import_file_code="IMP-FX-EGP-001",
+        company_name="Al Sorour Co",
+        supplier_name="Local Supplier",
+        estimated_cost=10000.0,
+        estimated_cost_currency="EGP",
+    )
+    db_session.add(imp_file)
+    db_session.commit()
+
+    service = CargoInsuranceService(db_session)
+    res = service.set_uninsured(imp_file.import_file_id, True, current_user="tester")
+
+    assert res["is_uninsured"] is True
+    assert res["deemed_insurance_rate"] == 0.01
+    assert res["deemed_insurance_amount_egp"] == 100.0
+
+
+def test_set_uninsured_false_clears_without_fx_rate(db_session):
+    imp_file = ImportFile(
+        import_file_code="IMP-FX-CLEAR-001",
+        company_name="Al Sorour Co",
+        supplier_name="Euro Supplier",
+        estimated_cost=10000.0,
+        estimated_cost_currency="EUR",
+        is_uninsured=True,
+        deemed_insurance_rate=0.01,
+        deemed_insurance_amount_egp=5500.0,
+    )
+    db_session.add(imp_file)
+    db_session.commit()
+
+    service = CargoInsuranceService(db_session)
+    res = service.set_uninsured(imp_file.import_file_id, False, current_user="tester")
+
+    assert res["is_uninsured"] is False
+    assert res["deemed_insurance_amount_egp"] == 0.0
+

@@ -645,9 +645,11 @@ class CargoInsuranceService:
             raise not_found("ImportFile", import_file_id)
 
         deemed_rate = load_insurance_rates(self.db).deemed_insurance_rate
-        imp_file.is_uninsured = is_uninsured
         if is_uninsured:
-            c_and_f_egp = round((imp_file.estimated_cost or 0.0) * 50.0, 2)
+            ccy = (imp_file.estimated_cost_currency or "USD").strip().upper() or "USD"
+            fx_rate = 1.0 if ccy == "EGP" else resolve_insurance_fx_rate(self.db, ccy, "EGP", date.today())
+            c_and_f_egp = round((imp_file.estimated_cost or 0.0) * fx_rate, 2)
+            imp_file.is_uninsured = True
             imp_file.deemed_insurance_rate = deemed_rate
             imp_file.deemed_insurance_amount_egp = round(c_and_f_egp * deemed_rate, 2)
 
@@ -659,6 +661,7 @@ class CargoInsuranceService:
                 cert.status = "CANCELLED"
                 cert.updated_by = current_user
         else:
+            imp_file.is_uninsured = False
             imp_file.deemed_insurance_rate = deemed_rate
             imp_file.deemed_insurance_amount_egp = 0.0
 
