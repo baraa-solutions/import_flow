@@ -139,6 +139,24 @@ def load_or_create_secret_key(env_path: Path) -> str:
     return secret
 
 
+def load_or_create_backup_encryption_key(env_path: Path) -> str:
+    """Return BACKUP_ENCRYPTION_KEY from env/.env, enforcing the fail-closed DB guard before generation."""
+    from utils.crypto_utils import _read_backup_key_string, ensure_backup_key_regeneration_allowed
+
+    key_str = _read_backup_key_string(env_path)
+    if key_str:
+        return key_str
+
+    custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+    active_db = Path(custom_db_env) if custom_db_env else default_db_path()
+    ensure_backup_key_regeneration_allowed(env_path, active_db=active_db, warn_logger=_logger)
+
+    key_str = secrets.token_hex(32)
+    _append_env_lines(env_path, {"BACKUP_ENCRYPTION_KEY": key_str})
+    os.environ["BACKUP_ENCRYPTION_KEY"] = key_str
+    return key_str
+
+
 # Known first-login password of the admin seeded on an empty users table (CTO decision 2026-09-29).
 # The seeded account has must_change_password=True, so it cannot use anything but the auth/me routes
 # until the password is changed. Never written to .env.
@@ -209,6 +227,7 @@ if ENV_PATH.exists():
     load_dotenv(ENV_PATH)
 
 SECRET_KEY: str = load_or_create_secret_key(ENV_PATH)
+BACKUP_ENCRYPTION_KEY: str = load_or_create_backup_encryption_key(ENV_PATH)
 
 # SECURITY: Strictly False in production to enforce JWT Bearer tokens on all endpoints.
 # Forced False in the frozen build whatever .env says.
