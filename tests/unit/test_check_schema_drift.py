@@ -246,3 +246,87 @@ def test_stale_warning_emitted_for_non_active_db(tmp_path):
     report = check_schema_drift(db_file, strict=False)
     assert any("NON-ACTIVE DATABASE" in w for w in report["warnings"])
     assert any("STALE/ARCHIVE PATTERN" in w for w in report["warnings"])
+
+
+def test_cli_respects_database_path_env_when_db_flag_omitted(tmp_path):
+    """CLI without --db must inspect DATABASE_PATH when set, instead of default_db_path()."""
+    import json
+    import os
+
+    env_db = tmp_path / "env_active.db"
+    eng = create_engine(f"sqlite:///{env_db.as_posix()}")
+    Base = register_all_models()
+    Base.metadata.create_all(bind=eng)
+    stamp_head(eng)
+    eng.dispose()
+
+    env = dict(os.environ)
+    env["DATABASE_PATH"] = str(env_db)
+
+    res = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "check_schema_drift.py"), "--format", "json"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert res.returncode == 0, f"stderr={res.stderr}\nstdout={res.stdout}"
+    report = json.loads(res.stdout)
+    assert Path(report["database_path"]).resolve() == env_db.resolve()
+    assert report["is_active_database"] is True
+    assert not any("NON-ACTIVE DATABASE" in w for w in report["warnings"])
+
+
+def test_cli_explicit_db_overrides_database_path_env(tmp_path):
+    """Explicit --db flag must take precedence over DATABASE_PATH."""
+    import json
+    import os
+
+    env_db = tmp_path / "env_ignored.db"
+    cli_db = tmp_path / "cli_explicit.db"
+    Base = register_all_models()
+    for target in (env_db, cli_db):
+        eng = create_engine(f"sqlite:///{target.as_posix()}")
+        Base.metadata.create_all(bind=eng)
+        stamp_head(eng)
+        eng.dispose()
+
+    env = dict(os.environ)
+    env["DATABASE_PATH"] = str(env_db)
+
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "check_schema_drift.py"),
+            "--db",
+            str(cli_db),
+            "--format",
+            "json",
+        ],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert res.returncode == 0, f"stderr={res.stderr}\nstdout={res.stdout}"
+    report = json.loads(res.stdout)
+    assert Path(report["database_path"]).resolve() == cli_db.resolve()
+    assert report["is_active_database"] is False
+    assert any("NON-ACTIVE DATABASE" in w for w in report["warnings"])
+
+
+def test_resolve_db_path_falls_back_to_default_when_database_path_blank(tmp_path, monkeypatch):
+    """Blank/whitespace DATABASE_PATH falls back to default_db_path(), preserving imports."""
+    import scripts.check_schema_drift as drift_mod
+    from scripts.check_schema_drift import ACTIVE_CANONICAL_DB, resolve_db_path
+
+    fallback = tmp_path / "fallback_canonical.db"
+    monkeypatch.setenv("DATABASE_PATH", "   ")
+    monkeypatch.setattr(drift_mod, "default_db_path", lambda: fallback)
+
+    assert ACTIVE_CANONICAL_DB == default_db_path().resolve()
+    assert resolve_db_path() == fallback.resolve()
