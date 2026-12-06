@@ -185,6 +185,18 @@ def validate_parameter_value(key: str, raw_value: str) -> str:
             )
         return val
 
+    # Percentage bounded in [0, 100]
+    if key == "settlement.deemed_insurance_pct":
+        if num < 0 or num > 100:
+            raise coded_error(
+                422,
+                "SYSPARAM_INVALID_VALUE",
+                f"النسبة المئوية '{key}' يجب أن تكون بين 0 و 100 (القيمة الحالية: {num}).",
+                param_key=key,
+                reason=f"Percentage must be between 0 and 100, got {num}",
+            )
+        return val
+
     # Non-negative numbers for fees, days, deemed percents, defaults
     if num < 0:
         raise coded_error(

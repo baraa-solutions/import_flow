@@ -253,6 +253,46 @@ def test_invalid_rates_rejected_with_422(client, admin_user):
     assert res_short.status_code == 422
 
 
+@pytest.mark.parametrize("bad_value", ["101", "500", "-1"])
+def test_deemed_insurance_pct_rejects_out_of_bounds_values(client, admin_user, bad_value):
+    headers = _bearer(admin_user)
+    res = client.put(
+        "/api/v1/system-parameters/settlement.deemed_insurance_pct",
+        json={"param_value": bad_value, "justification": "Bounds check for deemed insurance pct"},
+        headers=headers,
+    )
+    assert res.status_code == 422, f"Expected 422 for {bad_value}, got {res.status_code}: {res.text}"
+    assert res.json()["detail"]["code"] == "SYSPARAM_INVALID_VALUE"
+
+
+@pytest.mark.parametrize("valid_value", ["0", "1.25", "100"])
+def test_deemed_insurance_pct_accepts_valid_values(client, admin_user, valid_value):
+    headers = _bearer(admin_user)
+    res = client.put(
+        "/api/v1/system-parameters/settlement.deemed_insurance_pct",
+        json={"param_value": valid_value, "justification": "Valid percentage within [0, 100]"},
+        headers=headers,
+    )
+    assert res.status_code == 200, f"Expected 200 for {valid_value}, got {res.status_code}: {res.text}"
+    assert res.json()["param_value"] == valid_value
+
+
+def test_other_numeric_parameters_above_100_remain_accepted(client, admin_user):
+    headers = _bearer(admin_user)
+    for key, val in [
+        ("settlement.default_clearance_egp", "4500"),
+        ("DD_DEFAULT_STORAGE_RATE_EGP", "250"),
+        ("AIR_VOLUMETRIC_KG_PER_CBM", "200"),
+    ]:
+        res = client.put(
+            f"/api/v1/system-parameters/{key}",
+            json={"param_value": val, "justification": "Verify non-percentage numeric parameter > 100"},
+            headers=headers,
+        )
+        assert res.status_code == 200, f"Expected 200 for {key}={val}, got {res.status_code}: {res.text}"
+        assert res.json()["param_value"] == val
+
+
 # ─── 4. Demurrage / Detention Tiers JSON Validation ──────────────────────────
 
 def test_tiers_json_validation(client, admin_user):
