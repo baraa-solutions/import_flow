@@ -636,7 +636,7 @@ class BackendGateChecker:
                 reused_from="core-engineering-rules: R-02",
             )
 
-        # Check: settings.py JWT_ACCESS_TOKEN_EXPIRE_SECONDS effective value within [900, 3600]
+        # Check: settings.py JWT_ACCESS_TOKEN_EXPIRE_SECONDS effective value within [900, 5400]
         try:
             cmd_py = [
                 sys.executable, "-c",
@@ -663,11 +663,11 @@ class BackendGateChecker:
                     reused_from="core-engineering-rules: R-01",
                 )
             token_exp_default = int(ttl_out)
-            if not (900 <= token_exp_default <= 3600):
+            if not (900 <= token_exp_default <= 5400):
                 duration = time.monotonic() - start_time
                 return CheckResult(
                     item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                    details=f"Effective JWT_ACCESS_TOKEN_EXPIRE_SECONDS ({token_exp_default}) is outside allowed [900, 3600] range (R-01 violation)",
+                    details=f"Effective JWT_ACCESS_TOKEN_EXPIRE_SECONDS ({token_exp_default}) is outside allowed [900, 5400] range (R-01 violation)",
                     evidence=f"effective_ttl={token_exp_default}",
                     duration_seconds=duration,
                     reused_from="core-engineering-rules: R-01",

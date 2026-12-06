@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import json
 import logging
 from pathlib import Path
 import tempfile
@@ -24,6 +25,7 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from starlette.websockets import WebSocketDisconnect
 
 import modules.auth.permissions as auth_permissions
 from database.database import Base, get_db
@@ -48,7 +50,9 @@ from modules.auth.security import (
     token_revocation_manager,
 )
 from modules.auth.service import AuthService
-from modules.users.model import User
+from modules.notifications.router import ws_router
+from modules.notifications.websocket_manager import websocket_manager
+from modules.users.model import Permission, Role, User
 import settings
 
 
@@ -160,8 +164,7 @@ def _login(client: TestClient, username: str, password: str) -> dict:
 
 
 def test_configured_token_lifetimes_within_r01_bounds():
-    # Note: bumping settings.py default from 1800 -> 11940 is requested from @coordinator (shared file).
-    assert 900 <= settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS <= 11940
+    assert 900 <= settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS <= 5400
     assert settings.JWT_REFRESH_TOKEN_EXPIRE_SECONDS == 86400 * 14
 
 
@@ -560,7 +563,7 @@ def test_grace_window_single_active_token_remaining_expires_in_and_fourth_replay
       accurate remaining `expires_in` strictly reflecting elapsed time.
     - The 4th replay of R1 (> MAX_GRACE_HITS = 3) immediately revokes the family & bumps token_version.
     """
-    monkeypatch.setattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_SECONDS", 11940)
+    monkeypatch.setattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_SECONDS", 5400)
     client, SessionFactory, user_a, _, _ = isolated_auth_app
     login_data = _login(client, "auth_user_a", "UserAPass123!")
     r1 = login_data["refresh_token"]
@@ -571,7 +574,7 @@ def test_grace_window_single_active_token_remaining_expires_in_and_fourth_replay
     r2 = d1["refresh_token"]
     a2 = d1["access_token"]
     exp1 = d1["expires_in"]
-    assert exp1 == 11940
+    assert exp1 == 5400
 
     time.sleep(2.1)
 
@@ -971,3 +974,298 @@ def test_active_user_missing_permission_returns_403_without_session_invalidation
     # Session stays active (neither access token nor refresh family invalidated by 403)
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {sess_a['access_token']}"}).status_code == 200
     assert client.post("/api/v1/auth/refresh", json={"refresh_token": sess_a["refresh_token"]}).status_code == 200
+
+
+def test_role_change_via_update_user_permissions_revokes_refresh_and_ws(isolated_auth_app, monkeypatch):
+    """
+    Updating permissions without changing role must leave refresh tokens & open WebSockets intact;
+    actually changing the user's role via update_user_permissions must revoke refresh tokens,
+    invalidate grace cache, bump token_version, and close open WebSockets (code 1008).
+    """
+    client, SessionFactory, user_a, _user_b, _admin = isolated_auth_app
+    monkeypatch.setattr(auth_permissions, "SessionLocal", SessionFactory)
+    client.app.include_router(ws_router)
+
+    db = SessionFactory()
+    try:
+        role_op = Role(
+            role_code="LOGISTICS_OPERATOR",
+            name_en="Logistics Operator",
+            name_ar="مشغل لوجستي",
+            is_system_role=True,
+            is_active=True,
+        )
+        role_mgr = Role(
+            role_code="GENERAL_MANAGER",
+            name_en="General Manager",
+            name_ar="مدير عام",
+            is_system_role=True,
+            is_active=True,
+        )
+        perm_view = Permission(
+            permission_code="shipments.view",
+            module_name="shipments",
+            action="view",
+            name_en="View Shipments",
+            name_ar="عرض الشحنات",
+        )
+        db.add_all([role_op, role_mgr, perm_view])
+        db.commit()
+        db.refresh(role_op)
+        db.refresh(role_mgr)
+        role_op_id = role_op.role_id
+        role_mgr_id = role_mgr.role_id
+
+        db_user_a = db.get(User, user_a.user_id)
+        db_user_a.role_id = role_op_id
+        db_user_a.role = "LOGISTICS_OPERATOR"
+        db.commit()
+    finally:
+        db.close()
+
+    sess_a = _login(client, "auth_user_a", "UserAPass123!")
+    sess_adm = _login(client, "auth_admin", "AdminPass123!")
+    before_ws = len(websocket_manager.active_connections)
+
+    with client.websocket_connect("/api/v1/notifications/ws") as ws:
+        ws.send_text(json.dumps({"type": "auth", "token": sess_a["access_token"]}))
+        assert ws.receive_json() == {"event": "auth_ok"}
+        assert len(websocket_manager.active_connections) == before_ws + 1
+
+        # 1. Grant an override WITHOUT changing role -> refresh & WS stay alive
+        same_role_resp = client.put(
+            f"/api/v1/auth/users/{user_a.user_id}/permissions",
+            headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
+            json={
+                "role_id": role_op_id,
+                "permissions": [{"permission_code": "shipments.view", "is_granted": True}],
+            },
+        )
+        assert same_role_resp.status_code == 200, same_role_resp.text
+
+        ws.send_text("ping")
+        assert ws.receive_json() == {"event": "pong"}
+
+        rot_resp = client.post("/api/v1/auth/refresh", json={"refresh_token": sess_a["refresh_token"]})
+        assert rot_resp.status_code == 200, rot_resp.text
+        sess_a2 = rot_resp.json()
+        assert refresh_grace_cache.count_entries(user_id=user_a.user_id) >= 1
+
+        # 2. Change role via update_user_permissions -> refresh, grace cache & WS are all revoked
+        role_change_resp = client.put(
+            f"/api/v1/auth/users/{user_a.user_id}/permissions",
+            headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
+            json={
+                "role_id": role_mgr_id,
+                "permissions": [{"permission_code": "shipments.view", "is_granted": True}],
+            },
+        )
+        assert role_change_resp.status_code == 200, role_change_resp.text
+
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and len(websocket_manager.active_connections) > before_ws:
+            time.sleep(0.02)
+        assert len(websocket_manager.active_connections) == before_ws
+
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+        assert exc.value.code == 1008
+
+        assert refresh_grace_cache.count_entries(user_id=user_a.user_id) == 0
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": sess_a2["refresh_token"]}).status_code == 401
+        assert client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {sess_a2['access_token']}"},
+        ).status_code == 401
+
+
+def test_role_change_revokes_refresh_before_commit_no_reissue_window(isolated_auth_app):
+    """
+    Simulates a concurrent /auth/refresh arriving after revoke_refresh_family() completes its
+    internal db.commit() and before the outer db.commit() in AuthService.update_user_permissions():
+    - Covers: the window after revoke_refresh_family()'s internal commit and before the outer
+      db.commit() (proves R1/R2 return 401 and no new token pair is issued in this interval).
+    - Does NOT cover: the earlier pre-revocation window where rotate_refresh_token() reads the
+      pre-change User state before revoke_refresh_family() executes (open G2 item).
+    """
+    from modules.auth.schemas import UserPermissionsUpdatePayload
+
+    client, SessionFactory, user_a, _user_b, admin = isolated_auth_app
+
+    db = SessionFactory()
+    try:
+        role_op = Role(
+            role_code="LOGISTICS_OPERATOR",
+            name_en="Logistics Operator",
+            name_ar="مشغل لوجستي",
+            is_system_role=True,
+            is_active=True,
+        )
+        role_mgr = Role(
+            role_code="GENERAL_MANAGER",
+            name_en="General Manager",
+            name_ar="مدير عام",
+            is_system_role=True,
+            is_active=True,
+        )
+        db.add_all([role_op, role_mgr])
+        db.commit()
+        db.refresh(role_op)
+        db.refresh(role_mgr)
+        role_mgr_id = role_mgr.role_id
+
+        db_user_a = db.get(User, user_a.user_id)
+        db_user_a.role_id = role_op.role_id
+        db_user_a.role = "LOGISTICS_OPERATOR"
+        db.commit()
+    finally:
+        db.close()
+
+    sess_a = _login(client, "auth_user_a", "UserAPass123!")
+    r1 = sess_a["refresh_token"]
+    rot = client.post("/api/v1/auth/refresh", json={"refresh_token": r1})
+    assert rot.status_code == 200, rot.text
+    r2 = rot.json()["refresh_token"]
+
+    admin_db = SessionFactory()
+    try:
+        db_admin = admin_db.get(User, admin.user_id)
+        svc = AuthService(admin_db)
+
+        events: list[str] = []
+        concurrent_statuses: dict[str, int] = {}
+        state = {"in_revoke": False, "revoke_done": False, "outer_commit_done": False}
+
+        orig_revoke = svc.revoke_refresh_family
+        orig_commit = admin_db.commit
+
+        def tracked_revoke(*args, **kwargs):
+            state["in_revoke"] = True
+            try:
+                res = orig_revoke(*args, **kwargs)
+                events.append("revoke")
+                state["revoke_done"] = True
+                return res
+            finally:
+                state["in_revoke"] = False
+
+        def intercept_outer_commit():
+            if state["revoke_done"] and not state["in_revoke"] and not state["outer_commit_done"]:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_r2 = pool.submit(client.post, "/api/v1/auth/refresh", json={"refresh_token": r2})
+                    fut_r1 = pool.submit(client.post, "/api/v1/auth/refresh", json={"refresh_token": r1})
+                    concurrent_statuses["r2"] = fut_r2.result().status_code
+                    concurrent_statuses["r1"] = fut_r1.result().status_code
+                events.append("concurrent_refresh_checked")
+                state["outer_commit_done"] = True
+                res = orig_commit()
+                events.append("outer_commit")
+                return res
+            return orig_commit()
+
+        svc.revoke_refresh_family = tracked_revoke
+        admin_db.commit = intercept_outer_commit
+
+        svc.update_user_permissions(
+            user_a.user_id,
+            UserPermissionsUpdatePayload(role_id=role_mgr_id, permissions=[]),
+            actor=db_admin,
+        )
+    finally:
+        admin_db.close()
+
+    assert events == ["revoke", "concurrent_refresh_checked", "outer_commit"]
+    assert concurrent_statuses == {"r2": 401, "r1": 401}
+
+    check_db = SessionFactory()
+    try:
+        rows = check_db.query(RefreshToken).filter(RefreshToken.user_id == user_a.user_id).all()
+        assert len(rows) == 2
+        assert all(row.revoked_at is not None for row in rows)
+        assert check_db.get(User, user_a.user_id).token_version >= 1
+    finally:
+        check_db.close()
+
+
+def test_concurrent_revoke_between_rotate_commit_and_grace_store_keeps_cache_empty(isolated_auth_app):
+    """
+    Pauses Thread A inside rotate_refresh_token() right after db.commit() (before grace store)
+    while Thread B completes revoke_refresh_family(user_id=...) and invalidate_user().
+    Verifies no deadlock (revoke_refresh_family does not take rotate_lock) and that
+    count_entries(user_id=user_a.user_id) == 0 after Thread A resumes.
+    """
+    client, SessionFactory, user_a, _user_b, _admin = isolated_auth_app
+    r1 = _login(client, "auth_user_a", "UserAPass123!")["refresh_token"]
+
+    committed_event = threading.Event()
+    revoke_done_event = threading.Event()
+    thread_b_result: dict[str, int] = {}
+
+    db_a = SessionFactory()
+    orig_commit = db_a.commit
+    state = {"paused_once": False}
+
+    def pause_after_rotate_commit():
+        orig_commit()
+        if not state["paused_once"]:
+            state["paused_once"] = True
+            committed_event.set()
+            assert revoke_done_event.wait(timeout=5.0), "Thread B did not finish revoke_refresh_family in time"
+
+    db_a.commit = pause_after_rotate_commit
+
+    def _run_thread_a():
+        try:
+            return AuthService(db_a).rotate_refresh_token(r1, client_ip="127.0.0.1")
+        finally:
+            db_a.close()
+
+    def _run_thread_b():
+        assert committed_event.wait(timeout=5.0), "Thread A did not reach post-commit pause in time"
+        db_b = SessionFactory()
+        try:
+            thread_b_result["revoked_count"] = AuthService(db_b).revoke_refresh_family(user_id=user_a.user_id)
+        finally:
+            db_b.close()
+            revoke_done_event.set()
+
+    gen_before = refresh_grace_cache.get_user_generation(user_a.user_id)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_a = pool.submit(_run_thread_a)
+        fut_b = pool.submit(_run_thread_b)
+        _access_2, r2, _exp, _u = fut_a.result(timeout=10.0)
+        fut_b.result(timeout=10.0)
+
+    assert thread_b_result["revoked_count"] >= 1
+    assert refresh_grace_cache.get_user_generation(user_a.user_id) == gen_before + 1
+    assert refresh_grace_cache.count_entries(user_id=user_a.user_id) == 0
+
+    # Both R1 and R2 are revoked in DB and cannot be refreshed
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": r1}).status_code == 401
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": r2}).status_code == 401
+
+
+def test_normal_rotation_without_concurrent_revocation_stores_and_replays_grace(isolated_auth_app):
+    """
+    Verifies normal refresh rotation (including when an unrelated user is invalidated concurrently)
+    still populates refresh_grace_cache and serves grace replays identically.
+    """
+    client, _SessionFactory, user_a, user_b, _admin = isolated_auth_app
+    r1 = _login(client, "auth_user_a", "UserAPass123!")["refresh_token"]
+
+    # Unrelated invalidation for user_b must not prevent user_a from storing its grace entry
+    refresh_grace_cache.invalidate_user(user_b.user_id)
+
+    rot = client.post("/api/v1/auth/refresh", json={"refresh_token": r1})
+    assert rot.status_code == 200, rot.text
+    rot_data = rot.json()
+    assert refresh_grace_cache.count_entries(user_id=user_a.user_id) == 1
+
+    replay = client.post("/api/v1/auth/refresh", json={"refresh_token": r1})
+    assert replay.status_code == 200, replay.text
+    replay_data = replay.json()
+    assert replay_data["refresh_token"] == rot_data["refresh_token"]
+    assert replay_data["access_token"] == rot_data["access_token"]
+
+
+

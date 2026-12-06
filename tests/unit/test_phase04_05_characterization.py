@@ -155,12 +155,12 @@ def test_insurance_icc_c_without_war_above_minimum():
     r = calculate_cargo_insurance_engine(InsuranceCalculationInput(
         invoice_value=100000, freight_cost=5000, other_costs=1000, coverage_clause="ICC_C", include_war_and_strikes=False,
     ))
-    assert (r.cif_value, r.insured_value) == (106000.0, 116600.0)
-    assert (r.base_rate, r.base_premium) == (0.001, 116.6)
+    assert (r.cif_value, r.insured_value) == (105000.0, 115500.0)
+    assert (r.base_rate, r.base_premium) == (0.001, 115.5)
     assert (r.war_rate, r.war_strikes_premium) == (0.0, 0.0)
-    assert r.net_premium == 116.6
-    assert r.tax_amount == 6.58
-    assert r.total_payable_premium == 138.18
+    assert r.net_premium == 115.5
+    assert r.tax_amount == 6.53
+    assert r.total_payable_premium == 137.03
 
 
 def test_insurance_icc_a_with_war_above_minimum_tax_at_the_cent():

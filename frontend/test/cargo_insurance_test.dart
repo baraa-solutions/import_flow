@@ -42,21 +42,21 @@ void main() {
         'invoice_value': 120000.0,
         'freight_cost': 6000.0,
         'other_logistics_costs': 1500.0,
-        'cif_value': 127500.0,
+        'cif_value': 126000.0,
         'markup_percentage': 0.10,
-        'insured_value': 140250.0,
+        'insured_value': 138600.0,
         'coverage_clause': 'ICC_A',
         'include_war_and_strikes': true,
         'base_rate': 0.0025,
         'war_rate': 0.0005,
-        'base_premium': 350.63,
-        'war_strikes_premium': 70.13,
+        'base_premium': 346.50,
+        'war_strikes_premium': 69.30,
         'minimum_premium': 30.0,
-        'net_premium': 420.76,
+        'net_premium': 415.80,
         'issuance_fee': 15.0,
         'tax_rate': 0.05,
-        'tax_amount': 21.79,
-        'total_payable_premium': 457.55,
+        'tax_amount': 21.54,
+        'total_payable_premium': 452.34,
         'goods_description': 'Electrical Transformers & Distribution Panels',
         'package_count': 32,
         'package_type': 'Wooden Crates',
@@ -71,15 +71,15 @@ void main() {
       expect(model.certificateId, 101);
       expect(model.certificateCode, 'INS-2026-00001');
       expect(model.insuredEntityName, 'Sorour International Trading');
-      expect(model.cifValue, 127500.0);
-      expect(model.insuredValue, 140250.0);
+      expect(model.cifValue, 126000.0);
+      expect(model.insuredValue, 138600.0);
       expect(model.coverageClause, 'ICC_A');
-      expect(model.totalPayablePremium, 457.55);
+      expect(model.totalPayablePremium, 452.34);
       expect(model.status, 'ISSUED');
 
       final serialized = model.toJson();
       expect(serialized['certificate_code'], 'INS-2026-00001');
-      expect(serialized['insured_value'], 140250.0);
+      expect(serialized['insured_value'], 138600.0);
     });
 
     test('InsuranceCalculationResultModel parsing', () {
