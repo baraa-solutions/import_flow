@@ -19,13 +19,13 @@ import '../../models/customs_consultation_model.dart';
 import '../../providers/customs_consultation_provider.dart';
 import '../../services/customs_consultation_pdf_service.dart';
 import '../../services/customs_export_service.dart';
-import '../../utils/customs_estimate_payload_builder.dart';
 import '../broker_quote_details_card.dart';
 import '../dialogs/consultation_clone_dialog.dart';
 import '../add_checklist_item_dialog.dart';
 import '../add_custom_expense_dialog.dart';
 import '../blocking_issues_dialog.dart';
 import 'consultation_calc_actions_bar.dart';
+import 'consultation_calc_backend_state.dart';
 import 'consultation_calc_broker_quote_helper.dart';
 import 'consultation_calc_checklist_card.dart';
 import 'consultation_calc_edit_banner.dart';
@@ -75,12 +75,7 @@ class ConsultationCalcCoordinator {
   String? currentEstimateCacheKey;
   int _dutyEstimateRequestId = 0;
   double? engineGrandTotal;
-  double? engineFobEgp;
-  double? engineCandFEgp;
-  double? engineFreightEgp;
-  double? engineInsuranceEgp;
-  double? engineCifEgp;
-  double? engineCifForeign;
+  final engineTotals = ConsultationCalcBackendTotals();
 
   int? editingConsultationId;
   String? editingConsultationCode;
@@ -238,12 +233,7 @@ class ConsultationCalcCoordinator {
     engineCalculatedLines = [];
     currentEstimateCacheKey = null;
     engineGrandTotal = null;
-    engineFobEgp = null;
-    engineCandFEgp = null;
-    engineFreightEgp = null;
-    engineInsuranceEgp = null;
-    engineCifEgp = null;
-    engineCifForeign = null;
+    engineTotals.clear();
   }
 
   void handleImportFileChanged(int? fileId) {
@@ -338,12 +328,11 @@ class ConsultationCalcCoordinator {
   }
 
   void recalculateFreightEgp() {
-    if (freightCurrency.toUpperCase() == 'EGP') {
-      freightEgpController.text = freightForeignController.text.trim();
-    } else if (freightForeignController.text.trim().isNotEmpty) {
-      freightEgpController.clear();
-    }
-    engineFreightEgp = null;
+    engineTotals.applyFreightCurrencyChange(
+      freightCurrency: freightCurrency,
+      freightForeignController: freightForeignController,
+      freightEgpController: freightEgpController,
+    );
     triggerDutyEstimateDebounced();
   }
 
@@ -429,48 +418,16 @@ class ConsultationCalcCoordinator {
       }
     }
 
-    final double poItemsFobSum =
-        allPoLines.fold(0.0, (s, l) => s + l.totalPrice);
-    final double scaleFactor = (totalInvoicesForeign > 0 && poItemsFobSum > 0)
-        ? (totalInvoicesForeign / poItemsFobSum)
-        : 1.0;
-    final double freightForeign =
-        double.tryParse(freightForeignController.text.trim()) ?? 0.0;
-    final double? freightFxTyped =
-        double.tryParse(freightExchangeRateController.text.trim());
-    final double freightEgpInput =
-        double.tryParse(freightEgpController.text.trim()) ?? 0.0;
-
-    final sysParams = ref.read(systemParametersProvider);
-    final double? deemedRate = sysParams.deemedInsuranceRate;
-    final bool isDeemed =
-        insuranceOption != 'Custom' && insuranceOption != 'actual';
-
-    if (isDeemed) {
-      insuranceEgpController.clear();
-    }
-    final double insuranceEgpInput = isDeemed
-        ? 0.0
-        : (double.tryParse(insuranceEgpController.text.trim()) ?? 0.0);
-
-    final payload = CustomsEstimatePayloadBuilder.buildPayload(
-      lines: allPoLines,
-      tariffs: tariffsList,
-      currency: customsCurrency,
-      exchangeRate: fxRate,
-      freightForeign: freightForeign,
-      freightCurrency: freightCurrency,
-      freightExchangeRate: freightFxTyped,
-      freightEgp: freightEgpInput,
-      insuranceEgp: insuranceEgpInput,
-      insuranceOption: insuranceOption,
-      deemedInsuranceRate: deemedRate,
-      estimateDate: studyDate,
-      scaleFactor: scaleFactor,
-      defaultOriginCountry: defaultOriginCountry,
+    final req = engineTotals.prepareEstimateRequest(
+      fxRate: fxRate, totalInvoicesForeign: totalInvoicesForeign,
+      allPoLines: allPoLines, tariffsList: tariffsList,
+      customsCurrency: customsCurrency, freightCurrency: freightCurrency,
+      freightForeignController: freightForeignController, freightExchangeRateController: freightExchangeRateController,
+      freightEgpController: freightEgpController, insuranceEgpController: insuranceEgpController,
+      insuranceOption: insuranceOption, deemedRate: ref.read(systemParametersProvider).deemedInsuranceRate,
+      studyDate: studyDate, defaultOriginCountry: defaultOriginCountry,
     );
-
-    if (payload == null) return;
+    if (req == null) return;
     if (isMounted() && reqId == _dutyEstimateRequestId) {
       setState(() => isEstimatingDuty = true);
     }
@@ -478,44 +435,21 @@ class ConsultationCalcCoordinator {
     try {
       final res = await ref
           .read(customsTariffProvider.notifier)
-          .estimateMultiItemDuty(payload);
+          .estimateMultiItemDuty(req.payload);
       if (!isMounted() || reqId != _dutyEstimateRequestId) return;
       if (res != null) {
-        final backendInsurance =
-            CustomsEstimatePayloadBuilder.parseToDouble(res['insurance_egp']);
-        if (isDeemed && backendInsurance != null) {
-          insuranceEgpController.text = backendInsurance.toStringAsFixed(2);
-        }
-        final backendFreight =
-            CustomsEstimatePayloadBuilder.parseToDouble(res['freight_egp']);
-        if (backendFreight != null && freightForeign > 0) {
-          freightEgpController.text = backendFreight.toStringAsFixed(2);
-        }
-        final grandTotal =
-            CustomsEstimatePayloadBuilder.parseToDouble(
-                    res['grand_total_payable_egp']) ??
-                0.0;
-        final rows = CustomsEstimatePayloadBuilder.mapEngineResponseToCalcRows(
-          engineResponse: res,
-          allLines: allPoLines,
-          tariffs: tariffsList,
-          defaultOriginCountry: defaultOriginCountry,
-          scaleFactor: scaleFactor,
-          exchangeRate: fxRate,
+        final applied = engineTotals.applyBackendResponse(
+          res: res, allPoLines: allPoLines, tariffsList: tariffsList,
+          defaultOriginCountry: defaultOriginCountry, scaleFactor: req.scaleFactor,
+          fxRate: fxRate, freightForeign: req.freightForeign, isDeemed: req.isDeemed,
+          insuranceEgpController: insuranceEgpController, freightEgpController: freightEgpController,
         );
         setState(() {
-          engineCalculatedLines = rows;
-          engineGrandTotal = grandTotal;
-          engineFobEgp = CustomsEstimatePayloadBuilder.parseToDouble(res['fob_value_egp']);
-          engineCandFEgp = CustomsEstimatePayloadBuilder.parseToDouble(
-              res['candf_base_egp'] ?? res['candf_egp'] ?? res['c_and_f_egp']);
-          engineFreightEgp = backendFreight;
-          engineInsuranceEgp = backendInsurance;
-          engineCifEgp = CustomsEstimatePayloadBuilder.parseToDouble(res['cif_total_egp']);
-          engineCifForeign = CustomsEstimatePayloadBuilder.parseToDouble(res['cif_total_fc']);
+          engineCalculatedLines = applied.rows;
+          engineGrandTotal = applied.grandTotal;
           currentEstimateCacheKey = key;
           isEstimatingDuty = false;
-          estimatedDutiesController.text = grandTotal.toStringAsFixed(2);
+          estimatedDutiesController.text = applied.grandTotal.toStringAsFixed(2);
         });
       }
     } catch (_) {
@@ -735,18 +669,20 @@ class ConsultationCalcCoordinator {
     );
 
     final double? fxRate = double.tryParse(exchangeRateController.text.trim());
-    final double totalFreightEgp = engineFreightEgp ??
-        (double.tryParse(freightEgpController.text.trim()) ?? 0.0);
-    final double totalInsuranceEgp = engineInsuranceEgp ??
-        (double.tryParse(insuranceEgpController.text.trim()) ?? 0.0);
+    final displayTotals = engineTotals.resolveDisplayTotals(
+      freightEgpController: freightEgpController,
+      insuranceEgpController: insuranceEgpController,
+    );
+    final totalFreightEgp = displayTotals.freightEgp;
+    final totalInsuranceEgp = displayTotals.insuranceEgp;
     final validCalcLines =
         rawCalcLines.where((l) => !l.isTariffMissing).toList();
     final totalFobForeign =
         validCalcLines.fold(0.0, (s, l) => s + l.foreignPrice);
-    final double totalFobEgp = engineFobEgp ?? 0.0;
-    final double totalCandFEgp = engineCandFEgp ?? 0.0;
-    final double totalCifEgp = engineCifEgp ?? 0.0;
-    final double totalCifForeign = engineCifForeign ?? 0.0;
+    final totalFobEgp = displayTotals.fobEgp;
+    final totalCandFEgp = displayTotals.candFEgp;
+    final totalCifEgp = displayTotals.cifEgp;
+    final totalCifForeign = displayTotals.cifForeign;
     final totalDutyEgp =
         validCalcLines.fold(0.0, (s, l) => s + l.dutyAmountEgp);
     final totalVatEgp = validCalcLines.fold(0.0, (s, l) => s + l.vatAmountEgp);

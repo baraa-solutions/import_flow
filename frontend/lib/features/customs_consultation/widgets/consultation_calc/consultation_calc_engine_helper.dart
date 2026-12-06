@@ -10,6 +10,7 @@ import '../../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../../../shipping_scenarios/providers/shipping_scenarios_provider.dart';
 import '../../models/customs_consultation_model.dart';
 import '../../utils/customs_estimate_payload_builder.dart';
+import 'consultation_calc_backend_state.dart';
 
 /// Calculation engine, valuation aggregation, and compliance sync helpers.
 class ConsultationCalcEngineHelper {
@@ -243,28 +244,13 @@ class ConsultationCalcEngineHelper {
         double.tryParse(exchangeRateController.text);
     if (rate == null || rate <= 0) return;
 
-    onApplied(
-      foreignAmount: highestQuotation.toStringAsFixed(2),
-      currency: highestCurrency,
-      fxRate: rate.toStringAsFixed(4),
-      freightEgp: '',
+    ConsultationCalcBackendTotals.applyFreightQuotationResult(
+      context: context,
+      highestQuotation: highestQuotation,
+      highestCurrency: highestCurrency,
+      rate: rate,
+      onApplied: onApplied,
     );
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        AppTheme.snackBar(
-          context,
-          context.l10n.freightAutoFetchedDetailsToast(
-            highestQuotation.toStringAsFixed(2),
-            highestCurrency,
-            rate.toStringAsFixed(4),
-            context.l10n.calculatedUponCalculation,
-          ),
-          severity: AppSeverity.info,
-          duration: const Duration(seconds: 5),
-        ),
-      );
-    }
   }
 
   /// Synchronizes detected regulatory requirements from HS codes into the checklist.

@@ -239,6 +239,7 @@ void main() {
         'lib/features/customs_tariff/widgets/duty_calculator/duty_calc_actions_bar.dart',
         'lib/features/customs_tariff/widgets/duty_calculator/duty_calc_payload_helper.dart',
         'lib/features/customs_tariff/widgets/duty_calculator/duty_calc_header.dart',
+        'lib/features/customs_consultation/widgets/consultation_calc/consultation_calc_backend_state.dart',
       ];
       final forbiddenPatterns = [
         RegExp(r'computeTotalFobEgp'),
