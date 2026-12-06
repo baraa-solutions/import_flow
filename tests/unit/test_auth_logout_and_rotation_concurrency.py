@@ -169,20 +169,47 @@ def test_configured_token_lifetimes_within_r01_bounds():
 
 
 def test_short_ttl_expiry_and_refresh_in_test_env(isolated_auth_app, monkeypatch):
+    import jwt.api_jwt as jwt_api
+    import modules.auth.security as auth_security
+
     client, _, _, _, _ = isolated_auth_app
-    monkeypatch.setattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_SECONDS", 1)
+    # Generous short TTL so login + pre-expiry /me and post-refresh /me never race
+    # wall-clock scheduling under load; advance clock past TTL deterministically.
+    monkeypatch.setattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_SECONDS", 15)
+
+    clock_shift = {"seconds": 0}
+    real_datetime = datetime
+    real_time = time
+
+    class _ShiftableDatetime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.now(tz=tz) + timedelta(seconds=clock_shift["seconds"])
+
+    class _ShiftableTime:
+        def time(self):
+            return real_time.time() + clock_shift["seconds"]
+
+        def __getattr__(self, name):
+            return getattr(real_time, name)
+
+    monkeypatch.setattr(jwt_api, "datetime", _ShiftableDatetime)
+    monkeypatch.setattr(auth_security, "time", _ShiftableTime())
 
     login_data = _login(client, "auth_user_a", "UserAPass123!")
-    assert login_data["expires_in"] == 1
+    assert login_data["expires_in"] == 15
     access_1 = login_data["access_token"]
     refresh_1 = login_data["refresh_token"]
 
-    time.sleep(1.5)
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {access_1}"}).status_code == 200
+
+    clock_shift["seconds"] = 30
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {access_1}"}).status_code == 401
 
     ref_resp = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh_1})
     assert ref_resp.status_code == 200, ref_resp.text
     ref_data = ref_resp.json()
+    assert ref_data["expires_in"] == 15
     assert ref_data["access_token"] != access_1
     assert ref_data["refresh_token"] != refresh_1
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {ref_data['access_token']}"}).status_code == 200
