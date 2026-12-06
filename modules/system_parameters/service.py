@@ -141,6 +141,19 @@ def validate_parameter_value(key: str, raw_value: str) -> str:
             )
         return clean_curr
 
+    if key == "INSURANCE_FIXED_AMOUNTS_CURRENCY":
+        # Formal 3-uppercase-ASCII check: validate_parameter_value has no db session, and
+        # modules.common.validators.require_currency_code uppercases lowercase codes and raises 400.
+        if len(val) != 3 or not (val.isascii() and val.isalpha() and val.isupper()):
+            raise coded_error(
+                422,
+                "SYSPARAM_INVALID_VALUE",
+                f"رمز العملة '{val}' غير صالح؛ يجب أن يتكون من 3 أحرف إنجليزية كبيرة.",
+                param_key=key,
+                reason="Currency must be a 3-letter uppercase ASCII alphabetic code",
+            )
+        return val
+
     # 3. Numeric float validation
     try:
         num = float(val)

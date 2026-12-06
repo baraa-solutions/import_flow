@@ -53,6 +53,10 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     "INSURANCE_ISSUANCE_FEE": ("15", "Cargo insurance fixed certificate issuance fee (certificate currency)"),
     "INSURANCE_MIN_PREMIUM": ("30", "Cargo insurance minimum net premium (certificate currency)"),
     "INSURANCE_MARKUP": ("0.10", "Cargo insurance insured value markup on CIF (0.10 = 110% CIF)"),
+    "INSURANCE_FIXED_AMOUNTS_CURRENCY": (
+        "USD",
+        "Currency for fixed cargo insurance amounts (issuance fee and minimum premium)",
+    ),
     # ── Demurrage & detention defaults without a carrier policy (04-05 shared needs) ──
     "DD_DEFAULT_DEMURRAGE_TIERS": (
         '[{"from_day":1,"to_day":7,"rate_per_day":40.0},{"from_day":8,"to_day":14,"rate_per_day":70.0},'

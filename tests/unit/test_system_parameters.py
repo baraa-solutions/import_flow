@@ -73,6 +73,50 @@ def test_seed_default_parameters_is_insert_only(db):
     assert sp.air_volumetric_kg_per_cbm(db) == 170.0
 
 
+def test_default_parameters_count_and_insurance_fixed_currency_default(db):
+    # Derived count:
+    # 1 (AIR_VOLUMETRIC_KG_PER_CBM)
+    # + 10 (9 existing INSURANCE_* + INSURANCE_FIXED_AMOUNTS_CURRENCY)
+    # + 10 (DD_*)
+    # + 7 (settlement.*)
+    # + 2 (VAT_STANDARD_RATE, DEFAULT_TARIFF_VAT_RATE)
+    # + 1 (EXTERNAL_LLM_PARSING_ENABLED)
+    # = 31
+    assert len(sp.DEFAULT_PARAMETERS) == 31
+    assert "INSURANCE_FIXED_AMOUNTS_CURRENCY" in sp.DEFAULT_PARAMETERS
+    val, desc = sp.DEFAULT_PARAMETERS["INSURANCE_FIXED_AMOUNTS_CURRENCY"]
+    assert val == "USD"
+    assert desc and len(desc) <= 255
+
+    from modules.cargo_insurance.schemas import InsuranceCalculationInput
+    from modules.cargo_insurance.service import (
+        DEFAULT_INSURANCE_RATES,
+        calculate_cargo_insurance_engine,
+        load_insurance_rates,
+    )
+
+    # Fallback to USD without seeding remains unchanged
+    assert DEFAULT_INSURANCE_RATES.fixed_amounts_currency == "USD"
+    assert load_insurance_rates(db).fixed_amounts_currency == "USD"
+    fx_calls = []
+
+    def fake_fx(src, dst, on_date):
+        fx_calls.append((src, dst))
+        return 2.0
+
+    inp = InsuranceCalculationInput(invoice_value=1000.0, currency="EUR", exchange_rate=50.0)
+    unseeded_res = calculate_cargo_insurance_engine(inp, rates=load_insurance_rates(db), fx=fake_fx)
+    assert fx_calls == [("USD", "EUR")]
+    assert unseeded_res.issuance_fee == 30.0  # 15 * 2.0
+
+    sp.seed_default_parameters(db)
+    assert load_insurance_rates(db).fixed_amounts_currency == "USD"
+    fx_calls.clear()
+    seeded_res = calculate_cargo_insurance_engine(inp, rates=load_insurance_rates(db), fx=fake_fx)
+    assert fx_calls == [("USD", "EUR")]
+    assert seeded_res.issuance_fee == unseeded_res.issuance_fee
+
+
 # ── migration e5f6a7b8c9d0 ──
 
 def _make_db(db_file: Path, drop_new: bool) -> None:
