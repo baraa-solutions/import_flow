@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -174,26 +176,34 @@ class _UniversalEntityExtractorDialogState extends ConsumerState<UniversalEntity
   Widget build(BuildContext context) {
     final isArabic = Directionality.of(context) == TextDirection.rtl;
 
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogWidth = math.min(1080.0, screenSize.width * 0.94);
+    final dialogHeight = screenSize.height * 0.88;
+    final leftInputHeight = math.max(160.0, dialogHeight * 0.42);
+
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       child: SelectionArea(
-        child: Container(
-          width: 1080,
-          height: 720,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.2),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: dialogWidth,
+            maxHeight: dialogHeight,
           ),
-          child: Column(
-            children: [
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
               ExtractorDialogHeader(
                 target: _selectedTarget,
                 onClose: () => Navigator.of(context).pop(),
@@ -217,33 +227,36 @@ class _UniversalEntityExtractorDialogState extends ConsumerState<UniversalEntity
                               ? BorderDirectional(start: BorderSide(color: Colors.grey.shade200))
                               : BorderDirectional(end: BorderSide(color: Colors.grey.shade200)),
                         ),
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ExtractorInputModeSwitcher(
-                              selectedIndex: _inputModeTab,
-                              onIndexChanged: (idx) => setState(() => _inputModeTab = idx),
-                            ),
-                            const SizedBox(height: 12),
-                            Expanded(
-                              child: _inputModeTab == 0
-                                  ? ExtractorRawTextInput(
-                                      controller: _controllers.rawTextCtrl,
-                                      target: _selectedTarget,
-                                    )
-                                  : ExtractorFileUploadArea(
-                                      selectedFileName: _controllers.selectedFileName,
-                                      isExtracting: _isExtracting,
-                                      onPickFile: _onPickAndExtractFile,
-                                    ),
-                            ),
-                            const SizedBox(height: 12),
-                            ExtractorSmartExtractButton(
-                              isExtracting: _isExtracting,
-                              onExtract: _inputModeTab == 0 ? _onExtractFromRawText : _onPickAndExtractFile,
-                            ),
-                          ],
+                        padding: const EdgeInsetsDirectional.all(16),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ExtractorInputModeSwitcher(
+                                selectedIndex: _inputModeTab,
+                                onIndexChanged: (idx) => setState(() => _inputModeTab = idx),
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                height: leftInputHeight,
+                                child: _inputModeTab == 0
+                                    ? ExtractorRawTextInput(
+                                        controller: _controllers.rawTextCtrl,
+                                        target: _selectedTarget,
+                                      )
+                                    : ExtractorFileUploadArea(
+                                        selectedFileName: _controllers.selectedFileName,
+                                        isExtracting: _isExtracting,
+                                        onPickFile: _onPickAndExtractFile,
+                                      ),
+                              ),
+                              const SizedBox(height: 12),
+                              ExtractorSmartExtractButton(
+                                isExtracting: _isExtracting,
+                                onExtract: _inputModeTab == 0 ? _onExtractFromRawText : _onPickAndExtractFile,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -285,6 +298,7 @@ class _UniversalEntityExtractorDialogState extends ConsumerState<UniversalEntity
                 ),
               ),
             ],
+            ),
           ),
         ),
       ),

@@ -183,5 +183,77 @@ void main() {
       // Check Done button
       expect(find.text('Done'), findsOneWidget);
     });
+
+    for (final size in [const Size(800, 600), const Size(1024, 600)]) {
+      testWidgets(
+        'fits proportionally without overflow and reaches last element by scrolling at ${size.width.toInt()}x${size.height.toInt()}',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+
+          await tester.pumpWidget(
+            const ProviderScope(
+              child: AppLocalizationsProvider(
+                locale: Locale('en'),
+                child: MaterialApp(
+                  locale: Locale('en'),
+                  home: Scaffold(
+                    body: SystemSettingsDialog(),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Assert proportional height (no fixed 720px box exceeding 600px height)
+          final dialogBox = find.byType(Dialog);
+          expect(dialogBox, findsOneWidget);
+          final constrainedInDialog = find.descendant(
+            of: dialogBox,
+            matching: find.byWidgetPredicate(
+              (w) => w is ConstrainedBox && w.constraints.maxHeight == 720,
+            ),
+          );
+          expect(
+            constrainedInDialog,
+            findsNothing,
+            reason: 'SystemSettingsDialog must not hardcode maxHeight: 720',
+          );
+
+          final renderedHeight = tester.getSize(find.byType(SelectionArea)).height;
+          expect(renderedHeight, lessThanOrEqualTo(size.height * 0.92));
+
+          // Scroll inside Language tab to reach the very last element
+          final lastLanguageNote = find.text(
+            'Language preference is securely persisted and automatically restored upon next launch.',
+          );
+          final tabScroll = find.descendant(
+            of: find.byType(TabBarView),
+            matching: find.byType(Scrollable),
+          ).first;
+          await tester.scrollUntilVisible(
+            lastLanguageNote,
+            120.0,
+            scrollable: tabScroll,
+          );
+          await tester.pumpAndSettle();
+
+          final noteRect = tester.getRect(lastLanguageNote);
+          expect(noteRect.bottom, lessThanOrEqualTo(size.height));
+          expect(tester.takeException(), isNull);
+
+          // Verify footer Done button is reachable within viewport
+          final doneBtn = find.text('Done');
+          await tester.ensureVisible(doneBtn);
+          await tester.pumpAndSettle();
+          expect(tester.getRect(doneBtn).bottom, lessThanOrEqualTo(size.height));
+          await tester.tap(doneBtn);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 }
