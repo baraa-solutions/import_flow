@@ -121,8 +121,12 @@ def resolve_insurance_freight(
         frt_rate = freight_exchange_rate if (freight_exchange_rate and freight_exchange_rate > Decimal("0.00")) else Decimal("0.00")
         effective_actual_freight_egp = _round(freight_foreign_amount * frt_rate)
 
-    if has_freight_document and effective_actual_freight_egp > Decimal("0.00"):
-        resolved_freight = effective_actual_freight_egp
+    if has_freight_document and effective_actual_freight_egp >= Decimal("0.00"):
+        resolved_freight = (
+            Decimal("0.00")
+            if effective_actual_freight_egp == Decimal("0.00")
+            else effective_actual_freight_egp
+        )
         freight_source = "actual"
     else:
         resolved_freight = _round(fob_value_egp * deemed_freight_rate)
@@ -928,8 +932,14 @@ def simulate_import_file_customs_duty_service(
         )
 
     # 2. Resolve Freight & Insurance
-    has_freight_doc = req.freight_egp is not None and req.freight_egp > Decimal("0.00")
-    freight_val_egp = req.freight_egp or Decimal("0.00")
+    from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+
+    has_freight_doc = req.freight_egp is not None and req.freight_egp >= Decimal("0.00")
+    freight_val_egp = (
+        Decimal("0.00")
+        if (req.freight_egp is not None and req.freight_egp == Decimal("0.00"))
+        else (req.freight_egp or Decimal("0.00"))
+    )
     if not has_freight_doc:
         from modules.freight_quotations.model import FreightRFQRequest, FreightQuotationItem
         awarded_rfq = (
@@ -955,6 +965,12 @@ def simulate_import_file_customs_duty_service(
                         freight_val_egp = _round(q_cost * q_rate)
                     has_freight_doc = True
 
+    if not has_freight_doc:
+        incoterm_code = str(getattr(import_file, "incoterm_code", None) or "FOB").strip().upper()
+        if incoterm_code not in IMPORTER_PAYS_FREIGHT:
+            freight_val_egp = Decimal("0.00")
+            has_freight_doc = True
+
     has_ins_doc = req.insurance_egp is not None and req.insurance_egp > Decimal("0.00")
     ins_val_egp = req.insurance_egp or Decimal("0.00")
     if not has_ins_doc:
@@ -971,7 +987,7 @@ def simulate_import_file_customs_duty_service(
             .first()
         )
         if issued_cert and (issued_cert.total_premium_egp or 0.0) > 0:
-            ins_val_egp = Decimal(str(round(issued_cert.total_premium_egp, 2)))
+            ins_val_egp = _round(Decimal(str(issued_cert.total_premium_egp)))
             has_ins_doc = True
 
     deemed_pct = get_float_parameter(

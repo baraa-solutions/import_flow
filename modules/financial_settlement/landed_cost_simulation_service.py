@@ -1,7 +1,7 @@
 import logging
 import math
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional, Dict, Any, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.orm import Session
@@ -118,7 +118,15 @@ ESTIMATE_PARAMETER_DEFAULTS: Dict[str, float] = {
 from .landed_cost_engine_service import *
 
 def _estimate_parameter(db: Session, key: str) -> float:
+    if key == PARAM_DEEMED_INSURANCE_PCT:
+        return get_float_parameter(
+            db, key, ESTIMATE_PARAMETER_DEFAULTS[key], min_value=0.0, max_value=100.0
+        )
     return get_float_parameter(db, key, ESTIMATE_PARAMETER_DEFAULTS[key])
+
+
+def _round_half_up_egp(value: Any) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def simulate_estimated_landed_cost_service(
@@ -282,7 +290,13 @@ def simulate_estimated_landed_cost_service(
     total_fob_fc = sum(i["fob_total_fc"] for i in items_raw)
     total_fob_egp = total_fob_fc * fx_rate
 
-    deemed_insurance_pct = _estimate_parameter(db, PARAM_DEEMED_INSURANCE_PCT)
+    deemed_insurance_pct = get_float_parameter(
+        db,
+        PARAM_DEEMED_INSURANCE_PCT,
+        ESTIMATE_PARAMETER_DEFAULTS[PARAM_DEEMED_INSURANCE_PCT],
+        min_value=0.0,
+        max_value=100.0,
+    )
 
     # 3. Resolve Freight (WP-1.7: Awarded quote/booking, user override, or explicit MISSING; never fabricated)
     from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
@@ -372,19 +386,24 @@ def simulate_estimated_landed_cost_service(
             .first()
         )
         if issued_cert and (issued_cert.total_premium_egp or 0.0) > 0:
-            insurance_egp = float(issued_cert.total_premium_egp)
+            insurance_egp = float(_round_half_up_egp(issued_cert.total_premium_egp))
             ins_src = f"وثيقة تأمين معتمدة ({issued_cert.certificate_code})"
             has_ins_doc = True
         else:
-            insurance_egp = (total_fob_egp + freight_egp) * (deemed_insurance_pct / 100.0)
+            fob_dec = _round_half_up_egp(total_fob_egp)
+            freight_dec = _round_half_up_egp(freight_egp)
+            rate_dec = Decimal(str(deemed_insurance_pct)) / Decimal("100")
+            insurance_egp = float(((fob_dec + freight_dec) * rate_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
             ins_src = f"تأمين بحري حكمي جمركي ({deemed_insurance_pct:.1f}% من قيمة البضاعة + النولون)"
+
+    insurance_egp_rounded = float(_round_half_up_egp(insurance_egp))
 
     expenses_breakdown.append(EstimatedLandedCostExpenseItem(
         category="Marine Insurance",
         description="التأمين البحري / الجوي التقديري",
         amount_fc=round(insurance_egp / fx_rate, 2),
         currency=currency,
-        amount_egp=round(insurance_egp, 2),
+        amount_egp=insurance_egp_rounded,
         is_estimated=True,
         source=ins_src,
         allocation_rule="Value-Based",
@@ -417,12 +436,12 @@ def simulate_estimated_landed_cost_service(
         calc_req = MultiItemCustomsEstimateRequest(
             currency=currency,
             exchange_rate=Decimal(str(round(fx_rate, 4))),
-            insurance_egp=Decimal(str(round(customs_insurance_egp, 2))),
-            freight_egp=Decimal(str(round(customs_freight_egp, 2))),
+            insurance_egp=_round_half_up_egp(customs_insurance_egp),
+            freight_egp=_round_half_up_egp(customs_freight_egp),
             packaging_egp=Decimal("0.00"),
             has_insurance_document=has_ins_doc,
             has_freight_document=has_freight_doc,
-            deemed_insurance_rate=Decimal(str(deemed_insurance_pct / 100.0)),
+            deemed_insurance_rate=Decimal(str(deemed_insurance_pct)) / Decimal("100"),
             estimate_date=calc_date,
             lines=customs_lines,
         )
@@ -660,7 +679,7 @@ def simulate_estimated_landed_cost_service(
         total_fob_fc=round(total_fob_fc, 2),
         total_fob_egp=round(total_fob_egp, 2),
         total_freight_egp=round(freight_egp, 2),
-        total_insurance_egp=round(insurance_egp, 2),
+        total_insurance_egp=float(_round_half_up_egp(insurance_egp)),
         total_customs_and_taxes_egp=total_customs_and_taxes_rounded,
         total_clearance_and_port_egp=round(total_clearance_and_port, 2),
         total_inland_transport_egp=round(inland_trucking, 2),
