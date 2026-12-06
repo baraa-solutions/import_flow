@@ -41,6 +41,9 @@ class SystemParametersState {
   /// Configured deemed insurance percentage (e.g. `1.0` for 1.0%) from `settlement.deemed_insurance_pct`.
   double? get deemedInsurancePct => getDoubleParameter('settlement.deemed_insurance_pct');
 
+  /// Configured deemed freight percentage (e.g. `2.0` for 2.0%) from `settlement.deemed_freight_pct`.
+  double? get deemedFreightPct => getDoubleParameter('settlement.deemed_freight_pct');
+
   /// Configured deemed insurance decimal rate (e.g. `0.01` for 1.0%).
   double? get deemedInsuranceRate {
     final pct = deemedInsurancePct;

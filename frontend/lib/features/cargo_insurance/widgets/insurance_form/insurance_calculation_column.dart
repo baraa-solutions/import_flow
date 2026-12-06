@@ -68,13 +68,9 @@ class InsuranceCalculationColumn extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                isAr
-                                    ? (deemedPct != null
-                                        ? 'شحنة بدون وثيقة تأمين تجارية (تأمين حكمي $deemedPct)'
-                                        : 'شحنة بدون وثيقة تأمين تجارية (تأمين حكمي)')
-                                    : (deemedPct != null
-                                        ? 'Uninsured Shipment (Deemed Customs Insurance $deemedPct)'
-                                        : 'Uninsured Shipment (Deemed Customs Insurance)'),
+                                deemedPct != null
+                                    ? l.insuranceUninsuredDeemedBannerWithRate(deemedPct)
+                                    : l.insuranceUninsuredDeemedBanner,
                                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppTheme.orange),
                               ),
                             ),
@@ -82,25 +78,25 @@ class InsuranceCalculationColumn extends StatelessWidget {
                         ),
                         const Divider(height: 14),
                         _buildBreakdownRow(
-                          isAr ? 'قيمة C&F بالجنيه:' : 'C&F Base (EGP):',
-                          '${calculationPreview!.cifValueEgp.toStringAsFixed(2)} جم',
+                          l.insuranceCfBaseLabel,
+                          '${calculationPreview!.cifValueEgp.toStringAsFixed(2)} ${l.financialSettlementCurrencyEgp}',
                         ),
                         const SizedBox(height: 4),
                         _buildBreakdownRow(
-                          isAr ? 'نسبة التأمين الحكمي:' : 'Deemed Rate:',
-                          deemedPct ?? (isAr ? 'حسب إعدادات النظام' : 'Per System Settings'),
+                          l.insuranceDeemedRateLabel,
+                          deemedPct ?? l.insurancePerSystemSettings,
                         ),
                         const SizedBox(height: 4),
                         _buildBreakdownRow(
-                          isAr ? 'مبلغ التأمين الحكمي الجمركي:' : 'Deemed Insurance (EGP):',
-                          '${calculationPreview!.deemedInsuranceAmountEgp.toStringAsFixed(2)} جم',
+                          l.insuranceDeemedAmountLabel,
+                          '${calculationPreview!.deemedInsuranceAmountEgp.toStringAsFixed(2)} ${l.financialSettlementCurrencyEgp}',
                           isBold: true,
                           valueColor: AppTheme.orange,
                         ),
                         const Divider(height: 12),
                         _buildBreakdownRow(
-                          isAr ? 'القسط المسدد لشركة التأمين:' : 'Payable to Insurer:',
-                          '0.00 جم',
+                          l.insurancePayableToInsurerLabel,
+                          '0.00 ${l.financialSettlementCurrencyEgp}',
                           isBold: true,
                           valueColor: AppTheme.emerald,
                         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
@@ -89,11 +90,13 @@ class DutyCalcPrimaryActionBar extends StatelessWidget {
 class DutyCalcExportActionBar extends StatelessWidget {
   final DutyCalculatorState state;
   final bool isArabic;
+  final double? deemedFreightPct;
 
   const DutyCalcExportActionBar({
     super.key,
     required this.state,
     required this.isArabic,
+    this.deemedFreightPct,
   });
 
   double _getCalculatedRate() {
@@ -122,21 +125,34 @@ class DutyCalcExportActionBar extends StatelessWidget {
         (fobEgp + insEgp + frtEgp);
   }
 
-  String _insuranceModeLabel() {
+  String _insuranceModeLabel(AppLocalizations l) {
     if (state.insuranceType != 'deemed') {
-      return isArabic ? 'فعلي' : 'Actual';
+      return l.dutyCalcModeActual;
     }
     final pct = state.deemedInsurancePct;
     if (pct != null) {
       final label = '${formatDeemedRatePct(pct)}%';
-      return isArabic ? 'حكمي $label' : 'Deemed $label';
+      return l.dutyCalcModeDeemedWithRate(label);
     }
-    return isArabic ? 'حكمي' : 'Deemed';
+    return l.dutyCalcModeDeemed;
+  }
+
+  String _freightModeLabel(AppLocalizations l) {
+    if (state.freightType != 'deemed') {
+      return l.dutyCalcModeActual;
+    }
+    final pct = deemedFreightPct;
+    if (pct != null && pct > 0) {
+      final label = '${formatDeemedRatePct(pct)}%';
+      return l.dutyCalcModeDeemedWithRate(label);
+    }
+    return l.dutyCalcModeDeemed;
   }
 
   @override
   Widget build(BuildContext context) {
     if (state.multiResult == null) return const SizedBox.shrink();
+    final l = context.l10n;
 
     return Row(
       children: [
@@ -164,10 +180,8 @@ class DutyCalcExportActionBar extends StatelessWidget {
                 freightEgp: frtEgp,
                 additionalFeesEgp: addEgp,
                 totalCifEgp: cifEgp,
-                insuranceMode: _insuranceModeLabel(),
-                freightMode: state.freightType == 'deemed'
-                    ? (isArabic ? 'حكمي 2.0%' : 'Deemed 2.0%')
-                    : (isArabic ? 'فعلي' : 'Actual'),
+                insuranceMode: _insuranceModeLabel(l),
+                freightMode: _freightModeLabel(l),
                 result: state.multiResult!,
               );
             },
@@ -198,10 +212,8 @@ class DutyCalcExportActionBar extends StatelessWidget {
                 freightEgp: frtEgp,
                 additionalFeesEgp: addEgp,
                 totalCifEgp: cifEgp,
-                insuranceMode: _insuranceModeLabel(),
-                freightMode: state.freightType == 'deemed'
-                    ? (isArabic ? 'حكمي 2.0%' : 'Deemed 2.0%')
-                    : (isArabic ? 'فعلي' : 'Actual'),
+                insuranceMode: _insuranceModeLabel(l),
+                freightMode: _freightModeLabel(l),
                 result: state.multiResult!,
               );
 

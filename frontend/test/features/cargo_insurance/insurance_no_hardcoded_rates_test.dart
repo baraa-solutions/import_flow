@@ -107,6 +107,6 @@ void main() {
     expect(find.textContaining('2.5%'), findsNothing);
     expect(find.text('Uninsured Shipment (Deemed Customs Insurance 1.5%)'), findsOneWidget);
     expect(find.text('1.5%'), findsOneWidget);
-    expect(find.text('82500.00 جم'), findsOneWidget);
+    expect(find.text('82500.00 EGP'), findsOneWidget);
   });
 }

@@ -126,8 +126,7 @@ class _BlAllocationSplitterCardState extends ConsumerState<BlAllocationSplitterC
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          // TODO(E-L10N): splitShipmentsSplitterCardTitle
-                          'تجزئة بوليصة الشحن وتوزيع الكميات',
+                          l10n.splitShipmentsSplitterCardTitle,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 2),
@@ -143,14 +142,12 @@ class _BlAllocationSplitterCardState extends ConsumerState<BlAllocationSplitterC
                     gap,
                     TextFormField(
                       controller: _parentBlController,
-                      // TODO(E-L10N): splitShipmentsParentBlLabel
-                      decoration: const InputDecoration(labelText: 'بوليصة الشحن الرئيسية'),
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsParentBlLabel),
                       validator: (v) => v == null || v.trim().isEmpty ? l10n.requiredField : null,
                     ),
                     TextFormField(
                       controller: _splitBlController,
-                      // TODO(E-L10N): splitShipmentsTargetBlLabel
-                      decoration: const InputDecoration(labelText: 'بوليصة الشحن الجزئية المستهدفة'),
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsTargetBlLabel),
                       validator: (v) => v == null || v.trim().isEmpty ? l10n.requiredField : null,
                     ),
                   ),
@@ -160,28 +157,23 @@ class _BlAllocationSplitterCardState extends ConsumerState<BlAllocationSplitterC
                     gap,
                     TextFormField(
                       controller: _skuController,
-                      // TODO(E-L10N): splitShipmentsItemSkuLabel
-                      decoration: const InputDecoration(labelText: 'رمز الصنف / المادة'),
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsItemSkuLabel),
                       validator: (v) => v == null || v.trim().isEmpty ? l10n.requiredField : null,
                     ),
                     TextFormField(
                       controller: _qtyController,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        // TODO(E-L10N): splitShipmentsAllocatedQtyLabel
-                        labelText: 'الكمية المخصصة في هذا الجزء',
-                        // TODO(E-L10N): splitShipmentsMaxAvailableHelper
+                        labelText: l10n.splitShipmentsAllocatedQtyLabel,
                         helperText: widget.maxQuantity != null
-                            ? 'الحد الأقصى المتاح: ${widget.maxQuantity!.toStringAsFixed(0)}'
+                            ? l10n.splitShipmentsMaxAvailableHelper(widget.maxQuantity!.toStringAsFixed(0))
                             : null,
                       ),
                       validator: (v) {
                         final val = double.tryParse(v ?? '');
-                        // TODO(E-L10N): splitShipmentsInvalidQtyError
-                        if (val == null || val <= 0) return 'كمية غير صالحة';
+                        if (val == null || val <= 0) return l10n.splitShipmentsInvalidQtyError;
                         if (widget.maxQuantity != null && val > widget.maxQuantity!) {
-                          // TODO(E-L10N): splitShipmentsExceedsMaxQtyError
-                          return 'تتجاوز الكمية المتاحة';
+                          return l10n.splitShipmentsExceedsMaxQtyError;
                         }
                         return null;
                       },
@@ -194,14 +186,12 @@ class _BlAllocationSplitterCardState extends ConsumerState<BlAllocationSplitterC
                     TextFormField(
                       controller: _customsPoolController,
                       keyboardType: TextInputType.number,
-                      // TODO(E-L10N): splitShipmentsCustomsPoolEgpLabel
-                      decoration: const InputDecoration(labelText: 'مجمع الرسوم الجمركية للتوزيع (جنيه)'),
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsCustomsPoolEgpLabel),
                     ),
                     TextFormField(
                       controller: _freightPoolController,
                       keyboardType: TextInputType.number,
-                      // TODO(E-L10N): splitShipmentsFreightPoolEgpLabel
-                      decoration: const InputDecoration(labelText: 'مجمع نولون الشحن للتوزيع (جنيه)'),
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsFreightPoolEgpLabel),
                     ),
                   ),
                   SizedBox(height: density.byDensity(20.0, 14.0, 10.0)),
@@ -218,8 +208,7 @@ class _BlAllocationSplitterCardState extends ConsumerState<BlAllocationSplitterC
                           onPressed: widget.onCancel,
                         ),
                         AppButton(
-                          // TODO(E-L10N): splitShipmentsConfirmSplitBtn
-                          label: 'اعتماد التجزئة والتوزيع',
+                          label: l10n.splitShipmentsConfirmSplitBtn,
                           icon: Icons.check,
                           variant: AppButtonVariant.primary,
                           onPressed: _handleSubmit,

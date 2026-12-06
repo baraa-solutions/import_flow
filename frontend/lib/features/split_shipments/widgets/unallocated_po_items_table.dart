@@ -31,8 +31,7 @@ class UnallocatedPoItemsTable extends ConsumerWidget {
         padding: density.contentPadding,
         alignment: Alignment.center,
         child: Text(
-          // TODO(E-L10N): splitShipmentsAllPoItemsAllocated
-          'جميع بنود أوامر الشراء موزعة ومخصصة بالكامل للبوالص',
+          l10n.splitShipmentsAllPoItemsAllocated,
           style: TextStyle(
             color: AppTheme.emerald,
             fontWeight: FontWeight.bold,
@@ -59,14 +58,11 @@ class UnallocatedPoItemsTable extends ConsumerWidget {
                 horizontalMargin: density.byDensity(20.0, 14.0, 10.0),
                 columns: [
                   DataColumn(label: Text(l10n.operationalTsvHeaderPoNumber, style: headerStyle)),
-                  // TODO(E-L10N): splitShipmentsColItemSku
-                  DataColumn(label: Text('رمز الصنف', style: headerStyle)),
+                  DataColumn(label: Text(l10n.splitShipmentsColItemSku, style: headerStyle)),
                   DataColumn(label: Text(l10n.colItemName, style: headerStyle)),
                   DataColumn(label: Text(l10n.poBalanceColOrderedQty, style: headerStyle)),
-                  // TODO(E-L10N): splitShipmentsColPreviouslyAllocated
-                  DataColumn(label: Text('المخصص سابقاً', style: headerStyle)),
-                  // TODO(E-L10N): splitShipmentsColRemainingForSplit
-                  DataColumn(label: Text('المتبقي للتجزئة', style: headerStyle)),
+                  DataColumn(label: Text(l10n.splitShipmentsColPreviouslyAllocated, style: headerStyle)),
+                  DataColumn(label: Text(l10n.splitShipmentsColRemainingForSplit, style: headerStyle)),
                   DataColumn(label: Text(l10n.tableActions, style: headerStyle)),
                 ],
                 rows: items.map((item) {
@@ -80,8 +76,7 @@ class UnallocatedPoItemsTable extends ConsumerWidget {
                             Text(item.poNumber, style: TextStyle(fontWeight: FontWeight.bold, fontSize: cellFontSize)),
                             IconButton(
                               icon: const Icon(Icons.copy, size: 14, color: AppTheme.textSecondary),
-                              // TODO(E-L10N): splitShipmentsCopyPoTooltip
-                              tooltip: 'نسخ رقم أمر الشراء',
+                              tooltip: l10n.splitShipmentsCopyPoTooltip,
                               onPressed: () => CopyHelper.copy(context, item.poNumber),
                             ),
                           ],
@@ -103,8 +98,7 @@ class UnallocatedPoItemsTable extends ConsumerWidget {
                       ),
                       DataCell(
                         AppButton(
-                          // TODO(E-L10N): splitShipmentsAllocateToBlBtn
-                          label: 'تخصيص لبوليصة',
+                          label: l10n.splitShipmentsAllocateToBlBtn,
                           icon: Icons.call_split,
                           size: AppButtonSize.small,
                           variant: AppButtonVariant.primary,

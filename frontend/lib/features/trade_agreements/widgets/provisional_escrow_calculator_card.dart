@@ -20,7 +20,6 @@ class ProvisionalEscrowCalculatorCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
-    final isArabic = l10n.isArabic;
 
     if (!item.provisionalEscrowRequired) {
       return Card(
@@ -41,10 +40,7 @@ class ProvisionalEscrowCalculatorCard extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  // TODO(E-L10N): tradeAgreementsEscrowNotRequiredNote
-                  isArabic
-                      ? 'لم يتم فرض أمانة جمركية مؤقتة على هذه الشهادة (أصل مستوفٍ فورياً)'
-                      : 'No provisional customs escrow imposed on this certificate (original supplied immediately)',
+                  l10n.tradeAgreementsEscrowNotRequiredNote,
                   style: TextStyle(
                     fontSize: DisplayDensityMode.clampFontSize(13),
                     color: AppTheme.textMuted,
@@ -63,34 +59,19 @@ class ProvisionalEscrowCalculatorCard extends ConsumerWidget {
 
     if (item.provisionalEscrowRefunded) {
       bannerColor = AppTheme.emerald;
-      // TODO(E-L10N): tradeAgreementsEscrowRefundedBanner
-      bannerTitle = isArabic
-          ? 'تم استرداد مبلغ الأمانة المؤقتة بالكامل بعد تقديم الأصل'
-          : 'Provisional escrow fully refunded after submitting original certificate';
+      bannerTitle = l10n.tradeAgreementsEscrowRefundedBanner;
     } else if (days == null) {
       bannerColor = AppTheme.orange;
-      // TODO(E-L10N): tradeAgreementsEscrowPendingBanner
-      bannerTitle = isArabic
-          ? 'أمانة جمركية مؤقتة مسددة وبانتظار تقديم الأصل للاسترداد'
-          : 'Provisional customs escrow paid, awaiting original certificate for refund';
+      bannerTitle = l10n.tradeAgreementsEscrowPendingBanner;
     } else if (days < 0) {
       bannerColor = AppTheme.crimson;
-      // TODO(E-L10N): tradeAgreementsEscrowExpiredBanner
-      bannerTitle = isArabic
-          ? 'انقضت المهلة القانونية لاسترداد الأمانة (خطر السقوط والتحويل النهائي)'
-          : 'Legal deadline for escrow refund has expired (forfeiture risk)';
+      bannerTitle = l10n.tradeAgreementsEscrowExpiredBanner;
     } else if (days <= 15) {
       bannerColor = AppTheme.orange;
-      // TODO(E-L10N): tradeAgreementsEscrowUrgentBanner
-      bannerTitle = isArabic
-          ? 'تنبيه عاجل: اقتراب انقضاء مهلة استرداد الأمانة الجمركية (متبقي $days يوم)'
-          : 'Urgent alert: Escrow refund deadline approaching ($days days remaining)';
+      bannerTitle = l10n.tradeAgreementsEscrowUrgentBanner(days);
     } else {
       bannerColor = AppTheme.cobalt;
-      // TODO(E-L10N): tradeAgreementsEscrowActiveBanner
-      bannerTitle = isArabic
-          ? 'مهلة تقديم الأصل واسترداد الأمانة سارية (متبقي $days يوم)'
-          : 'Original submission & escrow refund deadline active ($days days remaining)';
+      bannerTitle = l10n.tradeAgreementsEscrowActiveBanner(days);
     }
 
     return Card(
@@ -128,8 +109,7 @@ class ProvisionalEscrowCalculatorCard extends ConsumerWidget {
                 ),
                 if (!item.provisionalEscrowRefunded && item.hasOriginalReceived)
                   AppButton(
-                    // TODO(E-L10N): tradeAgreementsRecordRefundBtn
-                    label: isArabic ? 'إثبات استرداد الأمانة' : 'Record Escrow Refund',
+                    label: l10n.tradeAgreementsRecordRefundBtn,
                     icon: Icons.payments_outlined,
                     variant: AppButtonVariant.success,
                     size: AppButtonSize.small,
@@ -142,22 +122,19 @@ class ProvisionalEscrowCalculatorCard extends ConsumerWidget {
               children: [
                 Expanded(
                   child: _buildTile(
-                    // TODO(E-L10N): tradeAgreementsEscrowAmountTile
-                    isArabic ? 'مبلغ الأمانة الجمركية المؤقتة' : 'Provisional Customs Escrow',
+                    l10n.tradeAgreementsEscrowAmountTile,
                     '${item.provisionalEscrowAmount.toStringAsFixed(2)} ${l10n.egpCurrency}',
                   ),
                 ),
                 Expanded(
                   child: _buildTile(
-                    // TODO(E-L10N): tradeAgreementsEscrowReceiptTile
-                    isArabic ? 'رقم قسيمة سداد الأمانة' : 'Escrow Receipt No.',
+                    l10n.tradeAgreementsEscrowReceiptTile,
                     item.provisionalEscrowReceipt ?? l10n.logisticsExceptionsNotRegistered,
                   ),
                 ),
                 Expanded(
                   child: _buildTile(
-                    // TODO(E-L10N): tradeAgreementsEscrowDeadlineTile
-                    isArabic ? 'المهلة القانونية لتقديم الأصل' : 'Original Submission Deadline',
+                    l10n.tradeAgreementsEscrowDeadlineTile,
                     item.provisionalEscrowDeadline != null
                         ? item.provisionalEscrowDeadline!.toIso8601String().substring(0, 10)
                         : l10n.logisticsExceptionsNotRegistered,
@@ -165,15 +142,11 @@ class ProvisionalEscrowCalculatorCard extends ConsumerWidget {
                 ),
                 Expanded(
                   child: _buildTile(
-                    // TODO(E-L10N): tradeAgreementsEscrowStatusTile
-                    isArabic ? 'حالة الاسترداد النقدي' : 'Cash Refund Status',
+                    l10n.tradeAgreementsEscrowStatusTile,
                     item.provisionalEscrowRefunded
-                        // TODO(E-L10N): tradeAgreementsEscrowRefundedOnDate
-                        ? (isArabic
-                            ? 'مسترد في ${item.refundDate?.toIso8601String().substring(0, 10) ?? ""}'
-                            : 'Refunded on ${item.refundDate?.toIso8601String().substring(0, 10) ?? ""}')
-                        // TODO(E-L10N): tradeAgreementsEscrowPendingTreasury
-                        : (isArabic ? 'معلق بالخزينة' : 'Pending in Treasury'),
+                        ? l10n.tradeAgreementsEscrowRefundedOnDate(
+                            item.refundDate?.toIso8601String().substring(0, 10) ?? '')
+                        : l10n.tradeAgreementsEscrowPendingTreasury,
                   ),
                 ),
               ],

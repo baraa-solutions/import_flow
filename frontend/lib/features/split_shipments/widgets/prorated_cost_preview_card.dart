@@ -31,8 +31,7 @@ class ProratedCostPreviewCard extends ConsumerWidget {
         padding: density.contentPadding,
         alignment: Alignment.center,
         child: Text(
-          // TODO(E-L10N): splitShipmentsEmptyAllocations
-          'لا توجد بوالص شحن مجزأة مسجلة حالياً',
+          l10n.splitShipmentsEmptyAllocations,
           style: TextStyle(color: AppTheme.textSecondary, fontSize: cellFontSize),
         ),
       );
@@ -59,8 +58,7 @@ class ProratedCostPreviewCard extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    // TODO(E-L10N): splitShipmentsProratedTitle
-                    'توزيع التكاليف التناسبية على البوالص المجزأة',
+                    l10n.splitShipmentsProratedTitle,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 2),
@@ -70,8 +68,7 @@ class ProratedCostPreviewCard extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 AppButton(
-                  // TODO(E-L10N): splitShipmentsRecalculatePoolBtn
-                  label: 'تحديث مجمع التكاليف',
+                  label: l10n.splitShipmentsRecalculatePoolBtn,
                   icon: Icons.refresh,
                   size: density.isUltraCompact ? AppButtonSize.small : AppButtonSize.medium,
                   variant: AppButtonVariant.secondary,
@@ -96,18 +93,12 @@ class ProratedCostPreviewCard extends ConsumerWidget {
                       columnSpacing: density.byDensity(20.0, 14.0, 10.0),
                       horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
                       columns: [
-                        // TODO(E-L10N): splitShipmentsColSplitBl
-                        DataColumn(label: Text('البوليصة المجزأة', style: headerStyle)),
-                        // TODO(E-L10N): splitShipmentsColItemSku
-                        DataColumn(label: Text('رمز الصنف', style: headerStyle)),
-                        // TODO(E-L10N): splitShipmentsColAllocatedQty
-                        DataColumn(label: Text('الكمية المخصصة', style: headerStyle)),
-                        // TODO(E-L10N): splitShipmentsColAllocationRatio
-                        DataColumn(label: Text('نسبة التخصيص', style: headerStyle)),
-                        // TODO(E-L10N): splitShipmentsColProratedCustoms
-                        DataColumn(label: Text('جمارك تناسبية', style: headerStyle)),
-                        // TODO(E-L10N): splitShipmentsColProratedFreight
-                        DataColumn(label: Text('نولون تناسبي', style: headerStyle)),
+                        DataColumn(label: Text(l10n.splitShipmentsColSplitBl, style: headerStyle)),
+                        DataColumn(label: Text(l10n.splitShipmentsColItemSku, style: headerStyle)),
+                        DataColumn(label: Text(l10n.splitShipmentsColAllocatedQty, style: headerStyle)),
+                        DataColumn(label: Text(l10n.splitShipmentsColAllocationRatio, style: headerStyle)),
+                        DataColumn(label: Text(l10n.splitShipmentsColProratedCustoms, style: headerStyle)),
+                        DataColumn(label: Text(l10n.splitShipmentsColProratedFreight, style: headerStyle)),
                         DataColumn(label: Text(l10n.totalCostMetric, style: headerStyle)),
                       ],
                       rows: allocations.map((alloc) {
@@ -124,8 +115,7 @@ class ProratedCostPreviewCard extends ConsumerWidget {
                                   ),
                                   IconButton(
                                     icon: const Icon(Icons.copy, size: 14, color: AppTheme.textSecondary),
-                                    // TODO(E-L10N): splitShipmentsCopySplitBlTooltip
-                                    tooltip: 'نسخ رقم البوليصة الجزئية',
+                                    tooltip: l10n.splitShipmentsCopySplitBlTooltip,
                                     onPressed: () => CopyHelper.copy(context, alloc.splitBlNumber),
                                   ),
                                 ],
@@ -165,12 +155,9 @@ class ProratedCostPreviewCard extends ConsumerWidget {
                 spacing: 16,
                 runSpacing: 8,
                 children: [
-                  // TODO(E-L10N): splitShipmentsTotalProratedCustoms
-                  _buildSummaryItem(density, 'إجمالي الجمارك الموزعة', '${totalCustoms.toStringAsFixed(2)} ${l10n.egpCurrency}'),
-                  // TODO(E-L10N): splitShipmentsTotalProratedFreight
-                  _buildSummaryItem(density, 'إجمالي النولون الموزع', '${totalFreight.toStringAsFixed(2)} ${l10n.egpCurrency}'),
-                  // TODO(E-L10N): splitShipmentsTotalProratedLanded
-                  _buildSummaryItem(density, 'إجمالي التكلفة التناسبية', '${totalLanded.toStringAsFixed(2)} ${l10n.egpCurrency}', isBold: true),
+                  _buildSummaryItem(density, l10n.splitShipmentsTotalProratedCustoms, '${totalCustoms.toStringAsFixed(2)} ${l10n.egpCurrency}'),
+                  _buildSummaryItem(density, l10n.splitShipmentsTotalProratedFreight, '${totalFreight.toStringAsFixed(2)} ${l10n.egpCurrency}'),
+                  _buildSummaryItem(density, l10n.splitShipmentsTotalProratedLanded, '${totalLanded.toStringAsFixed(2)} ${l10n.egpCurrency}', isBold: true),
                 ],
               ),
             ),
