@@ -34,6 +34,7 @@ class DutyCalculatorState extends ChangeNotifier {
 
   String insuranceType = 'actual';
   String freightType = 'actual';
+  double? deemedInsurancePct;
 
   List<Map<String, dynamic>> multiLines = [];
   Map<String, dynamic>? multiResult;
@@ -48,6 +49,7 @@ class DutyCalculatorState extends ChangeNotifier {
     double? initialFreightAmount,
     double? initialInsuranceAmount,
     List<Map<String, dynamic>>? initialExtractedLines,
+    this.deemedInsurancePct,
   }) {
     if (initialCurrency != null && initialCurrency.trim().isNotEmpty) {
       selectedCurrency = initialCurrency.trim().toUpperCase();
@@ -85,11 +87,35 @@ class DutyCalculatorState extends ChangeNotifier {
     return computeTotalInvoiceFc() * rate;
   }
 
+  void setDeemedInsurancePct(double? pct) {
+    if (deemedInsurancePct == pct) return;
+    deemedInsurancePct = pct;
+    syncCalculatedFields();
+  }
+
   void recalcDeemedInsurance() {
     if (insuranceType != 'deemed') return;
-    final deemed = computeTotalFobEgp() * 0.025;
-    deemedInsuranceCtrl.text = deemed > 0 ? deemed.toStringAsFixed(3) : '';
     insuranceCtrl.text = '';
+    final pct = deemedInsurancePct;
+    if (pct == null || pct < 0) {
+      final resSource = multiResult?['insurance_source'] ??
+          (multiResult?['breakdown'] is Map
+              ? multiResult!['breakdown']['insurance_source']
+              : null);
+      final backendIns = resSource == 'deemed'
+          ? numToDouble(multiResult?['insurance_egp'] ??
+              (multiResult?['breakdown'] is Map
+                  ? multiResult!['breakdown']['insurance_egp']
+                  : null))
+          : 0.0;
+      deemedInsuranceCtrl.text =
+          backendIns > 0 ? backendIns.toStringAsFixed(2) : '';
+      return;
+    }
+    final rate = pct / 100.0;
+    final baseEgp = computeTotalFobEgp() + effectiveFreight;
+    final deemed = baseEgp * rate;
+    deemedInsuranceCtrl.text = deemed > 0 ? deemed.toStringAsFixed(3) : '';
   }
 
   void recalcDeemedFreight() {
@@ -116,10 +142,6 @@ class DutyCalculatorState extends ChangeNotifier {
     final rate = double.tryParse(exchangeRateCtrl.text.trim()) ?? 0.0;
     final fobEgp = totalFc * rate;
 
-    if (insuranceType == 'deemed') {
-      recalcDeemedInsurance();
-    }
-
     if (freightType == 'deemed') {
       recalcDeemedFreight();
     } else {
@@ -130,6 +152,10 @@ class DutyCalculatorState extends ChangeNotifier {
           : (customRate ?? (selectedFreightCurrency == selectedCurrency ? rate : null));
       multiFreightCtrl.text =
           (fRate != null && fAmt > 0) ? (fAmt * fRate).toStringAsFixed(3) : '';
+    }
+
+    if (insuranceType == 'deemed') {
+      recalcDeemedInsurance();
     }
 
     final calculatedCifEgp = fobEgp + effectiveInsurance + effectiveFreight;

@@ -68,22 +68,29 @@ class DutyCalcPayloadHelper {
       state.exchangeRateCtrl.text =
           numToDouble(res['exchange_rate']).toStringAsFixed(4);
     }
-    if (res['insurance_egp'] != null) {
-      state.insuranceCtrl.text =
-          numToDouble(res['insurance_egp']).toStringAsFixed(2);
+    final breakdown = res['breakdown'] is Map<String, dynamic>
+        ? res['breakdown'] as Map<String, dynamic>
+        : null;
+    final insEgp = res['insurance_egp'] ?? breakdown?['insurance_egp'];
+    if (insEgp != null) {
+      state.insuranceCtrl.text = numToDouble(insEgp).toStringAsFixed(2);
     }
-    if (res['insurance_source'] == 'deemed_2.5_percent') {
+    final insSource = (res['insurance_source'] ?? breakdown?['insurance_source'])
+        ?.toString();
+    if (insSource == 'deemed') {
       state.insuranceType = 'deemed';
       state.deemedInsuranceCtrl.text = state.insuranceCtrl.text;
       state.insuranceCtrl.text = '0.00';
     } else {
       state.insuranceType = 'actual';
     }
-    if (res['freight_egp'] != null) {
-      state.multiFreightCtrl.text =
-          numToDouble(res['freight_egp']).toStringAsFixed(2);
+    final frtEgp = res['freight_egp'] ?? breakdown?['freight_egp'];
+    if (frtEgp != null) {
+      state.multiFreightCtrl.text = numToDouble(frtEgp).toStringAsFixed(2);
     }
-    if (res['freight_source'] == 'deemed_2.0_percent') {
+    final frtSource =
+        (res['freight_source'] ?? breakdown?['freight_source'])?.toString();
+    if (frtSource == 'deemed' || frtSource == 'deemed_2.0_percent') {
       state.freightType = 'deemed';
       state.deemedFreightCtrl.text = state.multiFreightCtrl.text;
       state.multiFreightCtrl.text = '0.00';

@@ -107,7 +107,7 @@ class CargoInsuranceModel {
     this.issuanceFeeEgp = 50.0,
     this.totalPremiumEgp = 0.0,
     this.isUninsured = false,
-    this.deemedInsuranceRate = 0.005,
+    this.deemedInsuranceRate = 0.0,
     this.deemedInsuranceAmountEgp = 0.0,
     this.coverageClause = 'ICC_A',
     this.includeWarAndStrikes = true,
@@ -174,7 +174,7 @@ class CargoInsuranceModel {
       issuanceFeeEgp: (json['issuance_fee_egp'] as num?)?.toDouble() ?? 50.0,
       totalPremiumEgp: (json['total_premium_egp'] as num?)?.toDouble() ?? 0.0,
       isUninsured: json['is_uninsured'] ?? false,
-      deemedInsuranceRate: (json['deemed_insurance_rate'] as num?)?.toDouble() ?? 0.005,
+      deemedInsuranceRate: (json['deemed_insurance_rate'] as num?)?.toDouble() ?? 0.0,
       deemedInsuranceAmountEgp: (json['deemed_insurance_amount_egp'] as num?)?.toDouble() ?? 0.0,
       coverageClause: json['coverage_clause'] ?? 'ICC_A',
       includeWarAndStrikes: json['include_war_and_strikes'] ?? true,
@@ -326,7 +326,7 @@ class InsuranceCalculationResultModel {
     this.issuanceFeeEgp = 50.0,
     this.totalPremiumEgp = 0.0,
     this.isUninsured = false,
-    this.deemedInsuranceRate = 0.005,
+    this.deemedInsuranceRate = 0.0,
     this.deemedInsuranceAmountEgp = 0.0,
   });
 
@@ -357,7 +357,7 @@ class InsuranceCalculationResultModel {
       issuanceFeeEgp: (json['issuance_fee_egp'] as num?)?.toDouble() ?? 50.0,
       totalPremiumEgp: (json['total_premium_egp'] as num?)?.toDouble() ?? 0.0,
       isUninsured: json['is_uninsured'] ?? false,
-      deemedInsuranceRate: (json['deemed_insurance_rate'] as num?)?.toDouble() ?? 0.005,
+      deemedInsuranceRate: (json['deemed_insurance_rate'] as num?)?.toDouble() ?? 0.0,
       deemedInsuranceAmountEgp: (json['deemed_insurance_amount_egp'] as num?)?.toDouble() ?? 0.0,
     );
   }

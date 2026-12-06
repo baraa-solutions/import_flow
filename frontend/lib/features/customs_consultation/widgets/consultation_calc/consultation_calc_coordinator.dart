@@ -14,6 +14,7 @@ import '../../../projects/providers/projects_provider.dart';
 import '../../../purchase_orders/models/purchase_order_model.dart';
 import '../../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../../../shipping_scenarios/providers/shipping_scenarios_provider.dart';
+import '../../../system_parameters/providers/system_parameters_provider.dart';
 import '../../models/customs_consultation_model.dart';
 import '../../providers/customs_consultation_provider.dart';
 import '../../services/customs_consultation_pdf_service.dart';
@@ -59,7 +60,7 @@ class ConsultationCalcCoordinator {
   final freightExchangeRateController = TextEditingController();
   final freightEgpController = TextEditingController();
   final insuranceEgpController = TextEditingController();
-  String insuranceOption = '0.5%';
+  String insuranceOption = 'Deemed';
   String customsCurrency = 'USD';
   bool isCustomsCalculatorExpanded = true;
   bool groupByHsCode = true;
@@ -433,13 +434,17 @@ class ConsultationCalcCoordinator {
                 fxRate) +
             totalFreightEgp;
 
+    final sysParams = ref.read(systemParametersProvider);
+    final double? deemedRate = sysParams.deemedInsuranceRate;
+    final bool isDeemed =
+        insuranceOption != 'Custom' && insuranceOption != 'actual';
+
     double totalInsuranceEgp = 0.0;
-    if (insuranceOption == '0.5%') {
-      totalInsuranceEgp = candfBaseEgp * 0.005;
-      insuranceEgpController.text = totalInsuranceEgp.toStringAsFixed(2);
-    } else if (insuranceOption == '1.0%') {
-      totalInsuranceEgp = candfBaseEgp * 0.01;
-      insuranceEgpController.text = totalInsuranceEgp.toStringAsFixed(2);
+    if (isDeemed) {
+      if (deemedRate != null) {
+        totalInsuranceEgp = candfBaseEgp * deemedRate;
+        insuranceEgpController.text = totalInsuranceEgp.toStringAsFixed(2);
+      }
     } else {
       totalInsuranceEgp =
           double.tryParse(insuranceEgpController.text.trim()) ?? 0.0;
@@ -456,6 +461,7 @@ class ConsultationCalcCoordinator {
       freightEgp: totalFreightEgp,
       insuranceEgp: totalInsuranceEgp,
       insuranceOption: insuranceOption,
+      deemedInsuranceRate: deemedRate,
       estimateDate: studyDate,
       scaleFactor: scaleFactor,
       defaultOriginCountry: defaultOriginCountry,
@@ -472,6 +478,11 @@ class ConsultationCalcCoordinator {
           .estimateMultiItemDuty(payload);
       if (!isMounted() || reqId != _dutyEstimateRequestId) return;
       if (res != null) {
+        final backendInsurance =
+            CustomsEstimatePayloadBuilder.parseToDouble(res['insurance_egp']);
+        if (isDeemed && backendInsurance != null) {
+          insuranceEgpController.text = backendInsurance.toStringAsFixed(2);
+        }
         final grandTotal =
             CustomsEstimatePayloadBuilder.parseToDouble(
                     res['grand_total_payable_egp']) ??
@@ -612,6 +623,7 @@ class ConsultationCalcCoordinator {
       freightExchangeRateController.clear();
       freightEgpController.clear();
       insuranceEgpController.clear();
+      insuranceOption = 'Deemed';
       notesController.clear();
       brokerQuoteItems.clear();
       brokerPriceListId = null;
@@ -685,6 +697,8 @@ class ConsultationCalcCoordinator {
     final currenciesList = ref.watch(currenciesProvider).valueOrNull ?? [];
     final importFiles = ref.watch(importFilesProvider).valueOrNull ?? [];
     final allPOs = ref.watch(purchaseOrdersProvider).purchaseOrders;
+    final deemedInsurancePct =
+        ref.watch(systemParametersProvider).deemedInsurancePct;
 
     final totalDocs = checklist.length;
     final approvedDocs = checklist.where((i) => i.status == 'Approved').length;
@@ -997,6 +1011,7 @@ class ConsultationCalcCoordinator {
                   triggerDutyEstimateDebounced();
                 },
                 insuranceEgpController: insuranceEgpController,
+                deemedInsurancePct: deemedInsurancePct,
                 totalFobForeign: totalFobForeign,
                 totalCandFEgp: totalCandFEgp,
                 totalFreightEgp: totalFreightEgp,

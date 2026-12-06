@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../system_parameters/providers/system_parameters_provider.dart';
 import '../../models/cargo_insurance_model.dart';
 import 'insurance_form_controllers.dart';
 
@@ -44,60 +45,71 @@ class InsuranceCalculationColumn extends StatelessWidget {
               child: Text(calcError!, style: const TextStyle(color: AppTheme.crimson, fontSize: 12)),
             ),
           if (calculationPreview != null) ...[
-            if (calculationPreview!.isUninsured)
-              Container(
-                margin: const EdgeInsetsDirectional.only(bottom: 12),
-                padding: const EdgeInsetsDirectional.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.orange.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.orange),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+            if (calculationPreview!.isUninsured) ...[
+              Builder(
+                builder: (context) {
+                  final deemedPct = calculationPreview!.deemedInsuranceRate > 0
+                      ? '${formatDeemedRatePct(calculationPreview!.deemedInsuranceRate * 100)}%'
+                      : null;
+                  return Container(
+                    margin: const EdgeInsetsDirectional.only(bottom: 12),
+                    padding: const EdgeInsetsDirectional.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.orange.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.orange),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.info_outline, color: AppTheme.orange, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            isAr
-                                ? 'شحنة بدون وثيقة تأمين تجارية (تأمين حكمي 0.5%)'
-                                : 'Uninsured Shipment (0.5% Deemed Customs Insurance)',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppTheme.orange),
-                          ),
+                        Row(
+                          children: [
+                            const Icon(Icons.info_outline, color: AppTheme.orange, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isAr
+                                    ? (deemedPct != null
+                                        ? 'شحنة بدون وثيقة تأمين تجارية (تأمين حكمي $deemedPct)'
+                                        : 'شحنة بدون وثيقة تأمين تجارية (تأمين حكمي)')
+                                    : (deemedPct != null
+                                        ? 'Uninsured Shipment (Deemed Customs Insurance $deemedPct)'
+                                        : 'Uninsured Shipment (Deemed Customs Insurance)'),
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppTheme.orange),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 14),
+                        _buildBreakdownRow(
+                          isAr ? 'قيمة C&F بالجنيه:' : 'C&F Base (EGP):',
+                          '${calculationPreview!.cifValueEgp.toStringAsFixed(2)} جم',
+                        ),
+                        const SizedBox(height: 4),
+                        _buildBreakdownRow(
+                          isAr ? 'نسبة التأمين الحكمي:' : 'Deemed Rate:',
+                          deemedPct ?? (isAr ? 'حسب إعدادات النظام' : 'Per System Settings'),
+                        ),
+                        const SizedBox(height: 4),
+                        _buildBreakdownRow(
+                          isAr ? 'مبلغ التأمين الحكمي الجمركي:' : 'Deemed Insurance (EGP):',
+                          '${calculationPreview!.deemedInsuranceAmountEgp.toStringAsFixed(2)} جم',
+                          isBold: true,
+                          valueColor: AppTheme.orange,
+                        ),
+                        const Divider(height: 12),
+                        _buildBreakdownRow(
+                          isAr ? 'القسط المسدد لشركة التأمين:' : 'Payable to Insurer:',
+                          '0.00 جم',
+                          isBold: true,
+                          valueColor: AppTheme.emerald,
                         ),
                       ],
                     ),
-                    const Divider(height: 14),
-                    _buildBreakdownRow(
-                      isAr ? 'قيمة C&F بالجنيه:' : 'C&F Base (EGP):',
-                      '${calculationPreview!.cifValueEgp.toStringAsFixed(2)} جم',
-                    ),
-                    const SizedBox(height: 4),
-                    _buildBreakdownRow(
-                      isAr ? 'نسبة التأمين الحكمي:' : 'Deemed Rate:',
-                      '0.5%',
-                    ),
-                    const SizedBox(height: 4),
-                    _buildBreakdownRow(
-                      isAr ? 'مبلغ التأمين الحكمي الجمركي:' : 'Deemed Insurance (EGP):',
-                      '${calculationPreview!.deemedInsuranceAmountEgp.toStringAsFixed(2)} جم',
-                      isBold: true,
-                      valueColor: AppTheme.orange,
-                    ),
-                    const Divider(height: 12),
-                    _buildBreakdownRow(
-                      isAr ? 'القسط المسدد لشركة التأمين:' : 'Payable to Insurer:',
-                      '0.00 جم',
-                      isBold: true,
-                      valueColor: AppTheme.emerald,
-                    ),
-                  ],
-                ),
-              )
-            else
+                  );
+                },
+              ),
+            ] else
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(

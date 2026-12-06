@@ -46,7 +46,8 @@ class CustomsEstimatePayloadBuilder {
     double? freightExchangeRate,
     double freightEgp = 0.0,
     double insuranceEgp = 0.0,
-    String insuranceOption = '0.5%',
+    String insuranceOption = 'Deemed',
+    double? deemedInsuranceRate,
     DateTime? estimateDate,
     double scaleFactor = 1.0,
     String? defaultOriginCountry,
@@ -96,7 +97,8 @@ class CustomsEstimatePayloadBuilder {
 
     if (requestLines.isEmpty) return null;
 
-    final isActualInsurance = insuranceOption != '0.5%' && insuranceOption != '1.0%';
+    final isActualInsurance =
+        insuranceOption == 'Custom' || insuranceOption == 'actual';
     final hasFreightDoc = freightForeign > 0 || freightEgp > 0;
 
     return {
@@ -110,8 +112,8 @@ class CustomsEstimatePayloadBuilder {
         'freight_exchange_rate': freightExchangeRate,
       'has_insurance_document': isActualInsurance,
       'has_freight_document': hasFreightDoc,
-      if (insuranceOption == '0.5%') 'deemed_insurance_rate': 0.005,
-      if (insuranceOption == '1.0%') 'deemed_insurance_rate': 0.01,
+      if (!isActualInsurance && deemedInsuranceRate != null)
+        'deemed_insurance_rate': deemedInsuranceRate,
       if (estimateDate != null)
         'estimate_date':
             '${estimateDate.year.toString().padLeft(4, '0')}-${estimateDate.month.toString().padLeft(2, '0')}-${estimateDate.day.toString().padLeft(2, '0')}',
