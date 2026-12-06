@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../core/widgets/app_date_picker_field.dart';
 import '../../../core/widgets/app_status_badge.dart';
@@ -22,17 +25,22 @@ class AcidImpactResolverCard extends ConsumerWidget {
     String status = 'EXTENSION_REQUESTED';
     final notesController = TextEditingController();
 
+    final screenSize = MediaQuery.sizeOf(context);
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Dialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: BoxConstraints(
+              maxWidth: math.min(520.0, screenSize.width * 0.9),
+              maxHeight: screenSize.height * 0.85,
+            ),
             child: SelectionArea(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -103,18 +111,20 @@ class AcidImpactResolverCard extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
     final isActionRequired = exception.acidImpactStatus == 'ACTION_REQUIRED';
 
     return SelectionArea(
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
+        margin: EdgeInsets.only(bottom: density.byDensity(12.0, 8.0, 6.0)),
+        padding: density.cardPadding,
         decoration: BoxDecoration(
           color: isActionRequired ? AppTheme.orange.withValues(alpha: 0.05) : AppTheme.surface,
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -146,19 +156,35 @@ class AcidImpactResolverCard extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        exception.titleAr,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () => CopyHelper.copy(context, exception.exceptionCode),
-                        child: Text(
-                          exception.exceptionCode,
-                          style: const TextStyle(color: AppTheme.cobalt, fontSize: 12),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                exception.titleAr,
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 2,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              onTap: () => CopyHelper.copy(context, exception.exceptionCode),
+                              child: Text(
+                                exception.exceptionCode,
+                                style: TextStyle(
+                                  color: AppTheme.cobalt,
+                                  fontSize: DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       AppStatusBadge(
                         label: exception.acidImpactStatus == 'ACTION_REQUIRED'
                             ? l10n.logisticsExceptionsBadgeUrgentExtension

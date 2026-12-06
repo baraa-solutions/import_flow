@@ -157,10 +157,12 @@ void main() {
         isEscrowAtRisk: false,
       );
 
-      await tester.pumpWidget(_wrap(
-        CertificateAuthenticityChecklist(
-          item: item,
-          onVerifyOriginal: () {},
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          CertificateAuthenticityChecklist(
+            item: item,
+            onVerifyOriginal: () {},
+          ),
         ),
       ));
 
@@ -196,10 +198,12 @@ void main() {
         daysUntilEscrowDeadline: 10,
       );
 
-      await tester.pumpWidget(_wrap(
-        ProvisionalEscrowCalculatorCard(
-          item: item,
-          onRecordRefund: () {},
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          ProvisionalEscrowCalculatorCard(
+            item: item,
+            onRecordRefund: () {},
+          ),
         ),
       ));
 

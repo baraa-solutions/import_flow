@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/density_provider.dart';
 import '../../core/widgets/app_status_badge.dart';
 import '../../core/widgets/buttons/app_button.dart';
 import '../../core/widgets/copyable_data_helper.dart';
@@ -55,8 +56,12 @@ class _TradeAgreementsScreenState extends ConsumerState<TradeAgreementsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final state = ref.watch(tradeAgreementsProvider);
     final l10n = context.l10n;
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final headerTextStyle = TextStyle(fontSize: headerFontSize, fontWeight: FontWeight.w700);
 
     return SelectionArea(
       child: Scaffold(
@@ -103,7 +108,7 @@ class _TradeAgreementsScreenState extends ConsumerState<TradeAgreementsScreen> {
                           ],
                           Card(
                             elevation: 0,
-                            margin: const EdgeInsetsDirectional.all(12),
+                            margin: EdgeInsetsDirectional.all(density.byDensity(12.0, 8.0, 6.0)),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                               side: BorderSide(color: AppTheme.borderOf(context)),
@@ -111,16 +116,21 @@ class _TradeAgreementsScreenState extends ConsumerState<TradeAgreementsScreen> {
                             child: SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: DataTable(
+                                headingRowHeight: density.tableHeadingHeight,
+                                dataRowMinHeight: density.tableRowHeight,
+                                dataRowMaxHeight: density.tableRowHeight + 12,
+                                horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                                columnSpacing: density.byDensity(24.0, 16.0, 12.0),
                                 headingRowColor: WidgetStateProperty.all(AppTheme.sorourSurfaceTint),
                                 columns: [
-                                  DataColumn(label: Text(l10n.tradeAgreementsColCode)),
-                                  DataColumn(label: Text(l10n.tradeAgreementsColAgreement)),
-                                  DataColumn(label: Text(l10n.tradeAgreementsColCertNumber)),
-                                  DataColumn(label: Text(l10n.tradeAgreementsColOriginCountry)),
-                                  DataColumn(label: Text(l10n.tradeAgreementsColSubmissionState)),
-                                  DataColumn(label: Text(l10n.tradeAgreementsColEscrowAmount)),
-                                  DataColumn(label: Text(l10n.tradeAgreementsColEscrowDeadline)),
-                                  DataColumn(label: Text(l10n.tradeAgreementsColActions)),
+                                  DataColumn(label: Text(l10n.tradeAgreementsColCode, style: headerTextStyle)),
+                                  DataColumn(label: Text(l10n.tradeAgreementsColAgreement, style: headerTextStyle)),
+                                  DataColumn(label: Text(l10n.tradeAgreementsColCertNumber, style: headerTextStyle)),
+                                  DataColumn(label: Text(l10n.tradeAgreementsColOriginCountry, style: headerTextStyle)),
+                                  DataColumn(label: Text(l10n.tradeAgreementsColSubmissionState, style: headerTextStyle)),
+                                  DataColumn(label: Text(l10n.tradeAgreementsColEscrowAmount, style: headerTextStyle)),
+                                  DataColumn(label: Text(l10n.tradeAgreementsColEscrowDeadline, style: headerTextStyle)),
+                                  DataColumn(label: Text(l10n.tradeAgreementsColActions, style: headerTextStyle)),
                                 ],
                                 rows: state.items.map((it) {
                                   return DataRow(
@@ -130,21 +140,21 @@ class _TradeAgreementsScreenState extends ConsumerState<TradeAgreementsScreen> {
                                           onTap: () => CopyHelper.copy(context, it.verificationCode),
                                           child: Text(
                                             it.verificationCode,
-                                            style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt),
+                                            style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.bold, color: AppTheme.cobalt),
                                           ),
                                         ),
                                       ),
-                                      DataCell(Text(it.agreementName)),
+                                      DataCell(Text(it.agreementName, style: TextStyle(fontSize: cellFontSize))),
                                       DataCell(
                                         InkWell(
                                           onTap: () => CopyHelper.copy(context, it.certificateNumber),
                                           child: Text(
                                             it.certificateNumber,
-                                            style: const TextStyle(fontWeight: FontWeight.w600),
+                                            style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.w600),
                                           ),
                                         ),
                                       ),
-                                      DataCell(Text(it.issuingCountry)),
+                                      DataCell(Text(it.issuingCountry, style: TextStyle(fontSize: cellFontSize))),
                                       DataCell(
                                         AppStatusBadge.fromStatus(
                                           status: it.submissionStatus,
@@ -154,9 +164,12 @@ class _TradeAgreementsScreenState extends ConsumerState<TradeAgreementsScreen> {
                                         ),
                                       ),
                                       DataCell(
-                                        Text(it.provisionalEscrowRequired
-                                            ? '${it.provisionalEscrowAmount.toStringAsFixed(0)} ${l10n.egpCurrency}'
-                                            : l10n.tradeAgreementsNoEscrow),
+                                        Text(
+                                          it.provisionalEscrowRequired
+                                              ? '${it.provisionalEscrowAmount.toStringAsFixed(0)} ${l10n.egpCurrency}'
+                                              : l10n.tradeAgreementsNoEscrow,
+                                          style: TextStyle(fontSize: cellFontSize),
+                                        ),
                                       ),
                                       DataCell(
                                         Text(
@@ -164,6 +177,7 @@ class _TradeAgreementsScreenState extends ConsumerState<TradeAgreementsScreen> {
                                               ? it.provisionalEscrowDeadline!.toIso8601String().substring(0, 10)
                                               : l10n.tradeAgreementsNotApplicable,
                                           style: TextStyle(
+                                            fontSize: cellFontSize,
                                             color: it.isEscrowAtRisk ? AppTheme.crimson : AppTheme.charcoal,
                                             fontWeight: it.isEscrowAtRisk ? FontWeight.bold : FontWeight.normal,
                                           ),

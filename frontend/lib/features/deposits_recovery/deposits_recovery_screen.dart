@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/density_provider.dart';
 import '../../core/widgets/app_date_picker_field.dart';
 import '../../core/widgets/app_status_badge.dart';
 import '../../core/widgets/back_to_dashboard_button.dart';
@@ -62,17 +65,22 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
       SearchableDropdownItem(value: 'PORT_AUTHORITY_SECURITY', label: l10n.depositsRecoveryTypePortAuthoritySecurity),
     ];
 
+    final screenSize = MediaQuery.sizeOf(context);
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Dialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
+            constraints: BoxConstraints(
+              maxWidth: math.min(620.0, screenSize.width * 0.9),
+              maxHeight: screenSize.height * 0.85,
+            ),
             child: SelectionArea(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -182,12 +190,17 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
             ),
           ),
         ),
+        ),
       ),
     );
   }
 
-  List<EnterpriseColumn<RefundableDepositModel>> _buildColumns(BuildContext context) {
+  List<EnterpriseColumn<RefundableDepositModel>> _buildColumns(
+    BuildContext context,
+    DisplayDensityMode density,
+  ) {
     final l10n = context.l10n;
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
 
     return [
       EnterpriseColumn<RefundableDepositModel>(
@@ -196,47 +209,47 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
         width: 140,
         cellBuilder: (ctx, item, _) => InkWell(
           onTap: () => CopyHelper.copy(ctx, item.depositCode),
-          child: Text(item.depositCode, style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt)),
+          child: Text(item.depositCode, style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.bold, color: AppTheme.cobalt)),
         ),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'beneficiary',
         title: l10n.depositsRecoveryColBeneficiary,
         width: 200,
-        cellBuilder: (ctx, item, _) => Text(item.beneficiaryName, style: const TextStyle(fontWeight: FontWeight.w500)),
+        cellBuilder: (ctx, item, _) => Text(item.beneficiaryName, style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.w500)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'amount',
         title: l10n.depositsRecoveryColAmount,
         width: 130,
         isNumeric: true,
-        cellBuilder: (ctx, item, _) => Text(item.depositAmount.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.bold)),
+        cellBuilder: (ctx, item, _) => Text(item.depositAmount.toStringAsFixed(2), style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.bold)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'container',
         title: l10n.depositsRecoveryColContainerOrLg,
         width: 160,
-        cellBuilder: (ctx, item, _) => Text(item.containerNumber ?? item.bankLgNumber ?? '-'),
+        cellBuilder: (ctx, item, _) => Text(item.containerNumber ?? item.bankLgNumber ?? '-', style: TextStyle(fontSize: cellFontSize)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'eir',
         title: l10n.depositsRecoveryColEir,
         width: 140,
-        cellBuilder: (ctx, item, _) => Text(item.eirNumber ?? l10n.depositsRecoveryEirPending, style: TextStyle(color: item.eirNumber != null ? AppTheme.emerald : AppTheme.crimson)),
+        cellBuilder: (ctx, item, _) => Text(item.eirNumber ?? l10n.depositsRecoveryEirPending, style: TextStyle(fontSize: cellFontSize, color: item.eirNumber != null ? AppTheme.emerald : AppTheme.crimson)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'refunded',
         title: l10n.depositsRecoveryColRefunded,
         width: 130,
         isNumeric: true,
-        cellBuilder: (ctx, item, _) => Text(item.refundedAmount.toStringAsFixed(2), style: const TextStyle(color: AppTheme.emerald, fontWeight: FontWeight.bold)),
+        cellBuilder: (ctx, item, _) => Text(item.refundedAmount.toStringAsFixed(2), style: TextStyle(fontSize: cellFontSize, color: AppTheme.emerald, fontWeight: FontWeight.bold)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'deduction',
         title: l10n.depositsRecoveryColDeductions,
         width: 120,
         isNumeric: true,
-        cellBuilder: (ctx, item, _) => Text(item.deductionAmount.toStringAsFixed(2), style: TextStyle(color: item.deductionAmount > 0 ? AppTheme.crimson : AppTheme.textSecondary)),
+        cellBuilder: (ctx, item, _) => Text(item.deductionAmount.toStringAsFixed(2), style: TextStyle(fontSize: cellFontSize, color: item.deductionAmount > 0 ? AppTheme.crimson : AppTheme.textSecondary)),
       ),
       EnterpriseColumn<RefundableDepositModel>(
         id: 'status',
@@ -249,6 +262,7 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
     final depositsAsync = ref.watch(depositsRecoveryProvider);
 
@@ -283,12 +297,15 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
         ),
         body: Column(
           children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-              child: PendingRecoveryStrip(),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: density.contentPadding.left,
+                vertical: density.byDensity(8.0, 6.0, 4.0),
+              ),
+              child: const PendingRecoveryStrip(),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              padding: EdgeInsets.symmetric(horizontal: density.contentPadding.left),
               child: MasterDataToolbarWidget(
                 moduleEndpoint: 'deposits-recovery',
                 title: l10n.depositsRecoveryToolbarTitle,
@@ -319,12 +336,16 @@ class _DepositsRecoveryScreenState extends ConsumerState<DepositsRecoveryScreen>
                   controller: _tabController,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(16.0),
+                      padding: density.contentPadding,
                       child: EnterpriseDataTable<RefundableDepositModel>(
                         storageKey: 'deposits_recovery_master_table',
                         data: items,
-                        columns: _buildColumns(context),
+                        columns: _buildColumns(context, density),
                         minWidth: 1160,
+                        isScrollable: true,
+                        stickyHeader: true,
+                        rowHeight: density.tableRowHeight,
+                        headerHeight: density.tableHeadingHeight,
                         emptyMessage: l10n.depositsRecoveryEmptyMasterTable,
                         emptyIcon: Icons.account_balance_wallet_outlined,
                       ),

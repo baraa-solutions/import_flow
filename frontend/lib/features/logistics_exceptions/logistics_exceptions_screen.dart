@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/density_provider.dart';
 import '../../core/widgets/app_status_badge.dart';
 import '../../core/widgets/back_to_dashboard_button.dart';
 import '../../core/widgets/buttons/app_button.dart';
@@ -41,49 +44,67 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
   void _openResolveDialog(BuildContext context, LogisticsExceptionModel exception) {
     final l10n = context.l10n;
     final strategyController = TextEditingController();
+    final screenSize = MediaQuery.sizeOf(context);
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
+          constraints: BoxConstraints(
+            maxWidth: math.min(480.0, screenSize.width * 0.9),
+            maxHeight: screenSize.height * 0.85,
+          ),
           child: SelectionArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(l10n.logisticsExceptionsResolveDialogTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Text('${l10n.logisticsExceptionsExceptionLabel} ${exception.titleAr}', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                  const Divider(height: 20),
-                  TextField(
-                    controller: strategyController,
-                    maxLines: 3,
-                    decoration: InputDecoration(labelText: l10n.logisticsExceptionsResolutionPlanLabel),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      AppButton(label: l10n.cancel, variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
-                      const SizedBox(width: 8),
-                      AppButton(
-                        label: l10n.logisticsExceptionsConfirmResolutionBtn,
-                        variant: AppButtonVariant.primary,
-                        onPressed: () async {
-                          if (strategyController.text.trim().isEmpty) return;
-                          await ref.read(logisticsExceptionsActionsProvider).resolveException(
-                                exception.id,
-                                strategyController.text.trim(),
-                              );
-                          if (ctx.mounted) Navigator.of(ctx).pop();
-                        },
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(20.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.logisticsExceptionsResolveDialogTitle,
+                      style: TextStyle(
+                        fontSize: DisplayDensityMode.clampFontSize(16),
+                        fontWeight: FontWeight.bold,
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${l10n.logisticsExceptionsExceptionLabel} ${exception.titleAr}',
+                      style: TextStyle(
+                        fontSize: DisplayDensityMode.clampFontSize(12),
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const Divider(height: 20),
+                    TextField(
+                      controller: strategyController,
+                      maxLines: 3,
+                      decoration: InputDecoration(labelText: l10n.logisticsExceptionsResolutionPlanLabel),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        AppButton(label: l10n.cancel, variant: AppButtonVariant.ghost, onPressed: () => Navigator.of(ctx).pop()),
+                        const SizedBox(width: 8),
+                        AppButton(
+                          label: l10n.logisticsExceptionsConfirmResolutionBtn,
+                          variant: AppButtonVariant.primary,
+                          onPressed: () async {
+                            if (strategyController.text.trim().isEmpty) return;
+                            await ref.read(logisticsExceptionsActionsProvider).resolveException(
+                                  exception.id,
+                                  strategyController.text.trim(),
+                                );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -130,6 +151,7 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
     final exceptionsAsync = ref.watch(logisticsExceptionsProvider);
     final metricsAsync = ref.watch(exceptionMetricsProvider);
@@ -170,7 +192,10 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
         body: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              padding: EdgeInsets.symmetric(
+                horizontal: density.contentPadding.left,
+                vertical: density.byDensity(8.0, 6.0, 4.0),
+              ),
               child: MetricCardStrip(metrics: _buildMetricCards(context, metrics)),
             ),
             Container(
@@ -193,9 +218,9 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
                 data: (items) => TabBarView(
                   controller: _tabController,
                   children: [
-                    _buildAllExceptionsList(context, items),
-                    _buildAcidResolversList(context, items.where((x) => x.acidNumber != null || x.delayImpactDays > 0).toList()),
-                    _buildValuationAppealsList(context, items.where((x) => x.exceptionType == 'VALUATION_DISPUTE' || (x.valuationDisputeAmount != null && x.valuationDisputeAmount! > 0)).toList()),
+                    _buildAllExceptionsList(context, items, density),
+                    _buildAcidResolversList(context, items.where((x) => x.acidNumber != null || x.delayImpactDays > 0).toList(), density),
+                    _buildValuationAppealsList(context, items.where((x) => x.exceptionType == 'VALUATION_DISPUTE' || (x.valuationDisputeAmount != null && x.valuationDisputeAmount! > 0)).toList(), density),
                   ],
                 ),
               ),
@@ -206,20 +231,24 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
     );
   }
 
-  Widget _buildAllExceptionsList(BuildContext context, List<LogisticsExceptionModel> items) {
+  Widget _buildAllExceptionsList(
+    BuildContext context,
+    List<LogisticsExceptionModel> items,
+    DisplayDensityMode density,
+  ) {
     final l10n = context.l10n;
     if (items.isEmpty) {
       return Center(child: Text(l10n.logisticsExceptionsEmptyActive));
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: density.contentPadding,
       itemCount: items.length,
       itemBuilder: (ctx, idx) {
         final item = items[idx];
         return Card(
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: EdgeInsets.only(bottom: density.byDensity(12.0, 8.0, 6.0)),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: density.cardPadding,
             child: Row(
               children: [
                 Icon(
@@ -234,25 +263,66 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
                     children: [
                       Row(
                         children: [
-                          Text(item.titleAr, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                          const SizedBox(width: 8),
-                          InkWell(
-                            onTap: () => CopyHelper.copy(ctx, item.exceptionCode),
-                            child: Text(item.exceptionCode, style: const TextStyle(color: AppTheme.cobalt, fontSize: 12)),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    item.titleAr,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  onTap: () => CopyHelper.copy(ctx, item.exceptionCode),
+                                  child: Text(
+                                    item.exceptionCode,
+                                    style: TextStyle(
+                                      color: AppTheme.cobalt,
+                                      fontSize: DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           AppStatusBadge.fromStatus(status: item.status),
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text(item.description ?? l10n.logisticsExceptionsNoDesc, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                      Text(
+                        item.description ?? l10n.logisticsExceptionsNoDesc,
+                        style: TextStyle(
+                          fontSize: DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize),
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 12,
                         children: [
-                          Text(l10n.logisticsExceptionsTimeImpact(item.delayImpactDays), style: const TextStyle(fontSize: 11, color: AppTheme.crimson)),
+                          Text(
+                            l10n.logisticsExceptionsTimeImpact(item.delayImpactDays),
+                            style: TextStyle(
+                              fontSize: DisplayDensityMode.clampFontSize(11),
+                              color: AppTheme.crimson,
+                            ),
+                          ),
                           if (item.delayKpiSuspended)
-                            Text(l10n.logisticsExceptionsKpiSuspendedLabel, style: const TextStyle(fontSize: 11, color: AppTheme.orange, fontWeight: FontWeight.bold)),
+                            Text(
+                              l10n.logisticsExceptionsKpiSuspendedLabel,
+                              style: TextStyle(
+                                fontSize: DisplayDensityMode.clampFontSize(11),
+                                color: AppTheme.orange,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                         ],
                       ),
                     ],
@@ -274,25 +344,33 @@ class _LogisticsExceptionsScreenState extends ConsumerState<LogisticsExceptionsS
     );
   }
 
-  Widget _buildAcidResolversList(BuildContext context, List<LogisticsExceptionModel> items) {
+  Widget _buildAcidResolversList(
+    BuildContext context,
+    List<LogisticsExceptionModel> items,
+    DisplayDensityMode density,
+  ) {
     final l10n = context.l10n;
     if (items.isEmpty) {
       return Center(child: Text(l10n.logisticsExceptionsEmptyAcid));
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: density.contentPadding,
       itemCount: items.length,
       itemBuilder: (ctx, idx) => AcidImpactResolverCard(exception: items[idx]),
     );
   }
 
-  Widget _buildValuationAppealsList(BuildContext context, List<LogisticsExceptionModel> items) {
+  Widget _buildValuationAppealsList(
+    BuildContext context,
+    List<LogisticsExceptionModel> items,
+    DisplayDensityMode density,
+  ) {
     final l10n = context.l10n;
     if (items.isEmpty) {
       return Center(child: Text(l10n.logisticsExceptionsEmptyValuation));
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: density.contentPadding,
       itemCount: items.length,
       itemBuilder: (ctx, idx) => ValuationAppealTracker(exception: items[idx]),
     );

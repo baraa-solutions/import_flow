@@ -44,7 +44,7 @@ class _VendorQualityScreenState extends ConsumerState<VendorQualityScreen>
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(displayDensityProvider);
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
     final assessmentsAsync = ref.watch(vendorQualityProvider);
 
@@ -82,7 +82,10 @@ class _VendorQualityScreenState extends ConsumerState<VendorQualityScreen>
         body: Column(
           children: [
             Padding(
-              padding: const EdgeInsetsDirectional.symmetric(horizontal: 16.0, vertical: 8.0),
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: density.contentPadding.left,
+                vertical: density.byDensity(8.0, 6.0, 4.0),
+              ),
               child: MasterDataToolbarWidget(
                 moduleEndpoint: 'api/v1/vendor-quality',
                 title: l10n.vendorQualityToolbarTitle,
@@ -95,11 +98,16 @@ class _VendorQualityScreenState extends ConsumerState<VendorQualityScreen>
               ),
             ),
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 16.0, 8.0),
+              padding: EdgeInsetsDirectional.fromSTEB(
+                density.contentPadding.left,
+                0.0,
+                density.contentPadding.right,
+                density.byDensity(8.0, 6.0, 4.0),
+              ),
               child: Column(
                 children: [
                   const InspectionShipmentSelector(),
-                  const SizedBox(height: 8),
+                  SizedBox(height: density.byDensity(8.0, 6.0, 4.0)),
                   InspectionFeasibilityBanner(
                     onViewPrecedents: () => _tabController.animateTo(3),
                   ),
@@ -135,8 +143,8 @@ class _VendorQualityScreenState extends ConsumerState<VendorQualityScreen>
                 data: (items) => TabBarView(
                   controller: _tabController,
                   children: [
-                    _buildScorecardsTab(items, l10n),
-                    _buildPsiCertificatesTab(items, l10n),
+                    _buildScorecardsTab(items, l10n, density),
+                    _buildPsiCertificatesTab(items, l10n, density),
                     const VendorHistoricalRankingTable(),
                     const ImportPrecedentsTable(),
                   ],
@@ -149,7 +157,11 @@ class _VendorQualityScreenState extends ConsumerState<VendorQualityScreen>
     );
   }
 
-  Widget _buildScorecardsTab(List<VendorQualityModel> items, AppLocalizations l10n) {
+  Widget _buildScorecardsTab(
+    List<VendorQualityModel> items,
+    AppLocalizations l10n,
+    DisplayDensityMode density,
+  ) {
     if (items.isEmpty) {
       return Center(
         child: Text(
@@ -162,13 +174,17 @@ class _VendorQualityScreenState extends ConsumerState<VendorQualityScreen>
       );
     }
     return ListView.builder(
-      padding: const EdgeInsetsDirectional.all(16),
+      padding: density.contentPadding,
       itemCount: items.length,
       itemBuilder: (ctx, idx) => VendorScorecardRadarChart(assessment: items[idx]),
     );
   }
 
-  Widget _buildPsiCertificatesTab(List<VendorQualityModel> items, AppLocalizations l10n) {
+  Widget _buildPsiCertificatesTab(
+    List<VendorQualityModel> items,
+    AppLocalizations l10n,
+    DisplayDensityMode density,
+  ) {
     if (items.isEmpty) {
       return Center(
         child: Text(
@@ -181,7 +197,7 @@ class _VendorQualityScreenState extends ConsumerState<VendorQualityScreen>
       );
     }
     return ListView.builder(
-      padding: const EdgeInsetsDirectional.all(16),
+      padding: density.contentPadding,
       itemCount: items.length,
       itemBuilder: (ctx, idx) => PsiCertificateUploaderCard(assessment: items[idx]),
     );
