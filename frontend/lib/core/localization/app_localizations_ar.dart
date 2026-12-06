@@ -14332,8 +14332,8 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String splitShipmentsMaxAvailableHelper(String maxQty) => 'الحد الأقصى المتاح: $maxQty';
   @override String get splitShipmentsInvalidQtyError => 'كمية غير صالحة';
   @override String get splitShipmentsExceedsMaxQtyError => 'تتجاوز الكمية المتاحة';
-  @override String get splitShipmentsCustomsPoolEgpLabel => 'مجمع الرسوم الجمركية للتوزيع (جنيه)';
-  @override String get splitShipmentsFreightPoolEgpLabel => 'مجمع نولون الشحن للتوزيع (جنيه)';
+  @override String get splitShipmentsCustomsPoolEgpLabel => 'مجمع الرسوم الجمركية للتوزيع (ج.م)';
+  @override String get splitShipmentsFreightPoolEgpLabel => 'مجمع نولون الشحن للتوزيع (ج.م)';
   @override String get splitShipmentsConfirmSplitBtn => 'اعتماد التجزئة والتوزيع';
   @override String get splitShipmentsEmptyAllocations => 'لا توجد بوالص شحن مجزأة مسجلة حالياً';
   @override String get splitShipmentsProratedTitle => 'توزيع التكاليف التناسبية على البوالص المجزأة';
@@ -14397,7 +14397,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get tradeAgreementsEscrowNotRequiredNote => 'لم يتم فرض أمانة جمركية مؤقتة على هذه الشهادة (أصل مستوفٍ فورياً)';
   @override String get tradeAgreementsEscrowRefundedBanner => 'تم استرداد مبلغ الأمانة المؤقتة بالكامل بعد تقديم الأصل';
   @override String get tradeAgreementsEscrowPendingBanner => 'أمانة جمركية مؤقتة مسددة وبانتظار تقديم الأصل للاسترداد';
-  @override String get tradeAgreementsEscrowExpiredBanner => 'انقضت المهلة القانونية لاسترداد الأمانة (خطر السقوط والتحويل النهائي)';
+  @override String get tradeAgreementsEscrowExpiredBanner => 'انقضت المهلة القانونية لاسترداد الأمانة (خطر مصادرة الأمانة)';
   @override String tradeAgreementsEscrowUrgentBanner(int days) => 'تنبيه عاجل: اقتراب انقضاء مهلة استرداد الأمانة الجمركية (متبقي $days يوم)';
   @override String tradeAgreementsEscrowActiveBanner(int days) => 'مهلة تقديم الأصل واسترداد الأمانة سارية (متبقي $days يوم)';
   @override String get tradeAgreementsRecordRefundBtn => 'إثبات استرداد الأمانة';
@@ -14421,7 +14421,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String insuranceUninsuredDeemedSubtitleWithRate(String rate) => 'تطبيق نسبة التأمين الحكمي الجمركي ($rate) بلا وثيقة تجارية';
   @override String get insuranceUninsuredDeemedBanner => 'شحنة بدون وثيقة تأمين تجارية — تأمين حكمي';
   @override String insuranceUninsuredDeemedBannerWithRate(String rate) => 'شحنة بدون وثيقة تأمين تجارية — تأمين حكمي $rate';
-  @override String get insuranceCfBaseLabel => 'قيمة البضاعة والنولون بالجنيه:';
+  @override String get insuranceCfBaseLabel => 'قيمة البضاعة والنولون (ج.م):';
   @override String get insuranceDeemedRateLabel => 'نسبة التأمين الحكمي:';
   @override String get insurancePerSystemSettings => 'حسب إعدادات النظام';
   @override String get insuranceDeemedAmountLabel => 'مبلغ التأمين الحكمي الجمركي:';

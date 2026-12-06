@@ -215,5 +215,14 @@ void main() {
     const en = AppLocalizationsEn();
     expect(ar.isArabic, isTrue);
     expect(en.isArabic, isFalse);
+
+    expect(ar.splitShipmentsCustomsPoolEgpLabel, contains('(ج.م)'));
+    expect(ar.splitShipmentsCustomsPoolEgpLabel, isNot(contains('(جنيه)')));
+    expect(ar.splitShipmentsFreightPoolEgpLabel, contains('(ج.م)'));
+    expect(ar.splitShipmentsFreightPoolEgpLabel, isNot(contains('(جنيه)')));
+    expect(ar.insuranceCfBaseLabel, contains('(ج.م)'));
+    expect(ar.tradeAgreementsEscrowExpiredBanner, contains('خطر مصادرة الأمانة'));
+    expect(ar.tradeAgreementsEscrowExpiredBanner, isNot(contains('السقوط والتحويل النهائي')));
+    expect(en.tradeAgreementsEscrowExpiredBanner, contains('escrow forfeiture risk'));
   });
 }

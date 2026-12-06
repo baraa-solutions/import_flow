@@ -14396,7 +14396,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get tradeAgreementsEscrowNotRequiredNote => 'No provisional customs escrow imposed on this certificate (original supplied immediately)';
   @override String get tradeAgreementsEscrowRefundedBanner => 'Provisional escrow fully refunded after submitting original certificate';
   @override String get tradeAgreementsEscrowPendingBanner => 'Provisional customs escrow paid, awaiting original certificate for refund';
-  @override String get tradeAgreementsEscrowExpiredBanner => 'Legal deadline for escrow refund has expired (forfeiture risk)';
+  @override String get tradeAgreementsEscrowExpiredBanner => 'Legal deadline for escrow refund has expired (escrow forfeiture risk)';
   @override String tradeAgreementsEscrowUrgentBanner(int days) => 'Urgent alert: Escrow refund deadline approaching ($days days remaining)';
   @override String tradeAgreementsEscrowActiveBanner(int days) => 'Original submission & escrow refund deadline active ($days days remaining)';
   @override String get tradeAgreementsRecordRefundBtn => 'Record Escrow Refund';
