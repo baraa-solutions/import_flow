@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 
 /// Asks the user for the file's customs and freight cost pools before redistributing
@@ -12,14 +14,14 @@ Future<(double, double)?> showProratedCostPoolDialog(BuildContext context) {
   );
 }
 
-class _ProratedCostPoolDialog extends StatefulWidget {
+class _ProratedCostPoolDialog extends ConsumerStatefulWidget {
   const _ProratedCostPoolDialog();
 
   @override
-  State<_ProratedCostPoolDialog> createState() => _ProratedCostPoolDialogState();
+  ConsumerState<_ProratedCostPoolDialog> createState() => _ProratedCostPoolDialogState();
 }
 
-class _ProratedCostPoolDialogState extends State<_ProratedCostPoolDialog> {
+class _ProratedCostPoolDialogState extends ConsumerState<_ProratedCostPoolDialog> {
   final _formKey = GlobalKey<FormState>();
   final _customsController = TextEditingController();
   final _freightController = TextEditingController();
@@ -50,33 +52,45 @@ class _ProratedCostPoolDialogState extends State<_ProratedCostPoolDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
     return SelectionArea(
       child: AlertDialog(
-        title: Text(l10n.splitPoolDialogTitle),
-        content: SizedBox(
-          width: 360,
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  key: const Key('splitPoolCustomsField'),
-                  controller: _customsController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: l10n.splitPoolCustomsLabel),
-                  validator: _validate,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  key: const Key('splitPoolFreightField'),
-                  controller: _freightController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: l10n.splitPoolFreightLabel),
-                  validator: _validate,
-                ),
-              ],
+        title: Text(
+          l10n.splitPoolDialogTitle,
+          style: TextStyle(
+            fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 2),
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 360,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+          ),
+          child: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    key: const Key('splitPoolCustomsField'),
+                    controller: _customsController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(labelText: l10n.splitPoolCustomsLabel),
+                    validator: _validate,
+                  ),
+                  SizedBox(height: density.byDensity(12.0, 8.0, 6.0)),
+                  TextFormField(
+                    key: const Key('splitPoolFreightField'),
+                    controller: _freightController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(labelText: l10n.splitPoolFreightLabel),
+                    validator: _validate,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
