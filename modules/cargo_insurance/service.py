@@ -638,25 +638,33 @@ class CargoInsuranceService:
         """
         Toggle uninsured status for a shipment.
         Computes statutory deemed insurance on C&F in EGP using system_parameters (default 1.0%).
+        For CIF/CIP contracts (D5), zeroes deemed insurance amount without error.
         """
+        from modules.common.incoterm_freight_rules import is_insurance_included
         from modules.import_files.model import ImportFile
+
         imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
         if not imp_file:
             raise not_found("ImportFile", import_file_id)
 
         deemed_rate = load_insurance_rates(self.db).deemed_insurance_rate
         if is_uninsured:
-            ccy = (imp_file.estimated_cost_currency or "USD").strip().upper() or "USD"
-            fx_rate = 1.0 if ccy == "EGP" else resolve_insurance_fx_rate(self.db, ccy, "EGP", date.today())
-            c_and_f_egp = round((imp_file.estimated_cost or 0.0) * fx_rate, 2)
-            imp_file.is_uninsured = True
-            imp_file.deemed_insurance_rate = deemed_rate
-            imp_file.deemed_insurance_amount_egp = round(c_and_f_egp * deemed_rate, 2)
+            if is_insurance_included(getattr(imp_file, "incoterm_code", None)):
+                imp_file.is_uninsured = True
+                imp_file.deemed_insurance_rate = 0.0
+                imp_file.deemed_insurance_amount_egp = 0.0
+            else:
+                ccy = (imp_file.estimated_cost_currency or "USD").strip().upper() or "USD"
+                fx_rate = 1.0 if ccy == "EGP" else resolve_insurance_fx_rate(self.db, ccy, "EGP", date.today())
+                c_and_f_egp = round((imp_file.estimated_cost or 0.0) * fx_rate, 2)
+                imp_file.is_uninsured = True
+                imp_file.deemed_insurance_rate = deemed_rate
+                imp_file.deemed_insurance_amount_egp = round(c_and_f_egp * deemed_rate, 2)
 
             cert = self.repo.get_active_for_file(import_file_id)
             if cert and cert.status == "DRAFT":
                 cert.is_uninsured = True
-                cert.deemed_insurance_rate = deemed_rate
+                cert.deemed_insurance_rate = imp_file.deemed_insurance_rate
                 cert.deemed_insurance_amount_egp = imp_file.deemed_insurance_amount_egp
                 cert.status = "CANCELLED"
                 cert.updated_by = current_user

@@ -259,8 +259,8 @@ def test_estimated_landed_cost_simulation_basic(db_session, base_test_data):
     assert res.total_freight_egp == 0.0
     assert res.freight_status == "MISSING"
     assert any(m.code == "XCHK_EXW_FREIGHT_BLANK" for m in res.messages)
-    # Insurance deemed 1.0% of (FOB + Freight) EGP = 10,000
-    assert res.total_insurance_egp == 10000.0
+    # D4: Insurance deemed 1.0% of (FOB + 2% deemed customs freight 20,000) EGP = 10,200
+    assert res.total_insurance_egp == 10200.0
 
     # Total expenses > 0 and landed cost = FOB + expenses
     assert res.total_expenses_egp > 0

@@ -438,3 +438,26 @@ def test_set_uninsured_false_clears_without_fx_rate(db_session):
     assert res["is_uninsured"] is False
     assert res["deemed_insurance_amount_egp"] == 0.0
 
+
+@pytest.mark.parametrize("incoterm_code", ["CIF", "CIP"])
+def test_set_uninsured_on_cif_cip_zeroes_deemed_insurance(db_session, incoterm_code):
+    imp_file = ImportFile(
+        import_file_code=f"IMP-UNINS-{incoterm_code}",
+        company_name="Al Sorour Co",
+        supplier_name="Global Exporter",
+        incoterm_code=incoterm_code,
+        estimated_cost=100000.0,
+        estimated_cost_currency="EGP",
+    )
+    db_session.add(imp_file)
+    db_session.commit()
+
+    service = CargoInsuranceService(db_session)
+    res = service.set_uninsured(imp_file.import_file_id, True, current_user="tester")
+
+    assert res["is_uninsured"] is True
+    assert res["deemed_insurance_amount_egp"] == 0.0
+    db_session.refresh(imp_file)
+    assert imp_file.is_uninsured is True
+    assert imp_file.deemed_insurance_amount_egp == 0.0
+
