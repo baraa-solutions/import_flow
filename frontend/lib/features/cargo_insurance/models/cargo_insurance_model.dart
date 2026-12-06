@@ -38,8 +38,8 @@ class CargoInsuranceModel {
   final double issuanceFeeEgp;
   final double totalPremiumEgp;
   final bool isUninsured;
-  final double deemedInsuranceRate;
-  final double deemedInsuranceAmountEgp;
+  final double? deemedInsuranceRate;
+  final double? deemedInsuranceAmountEgp;
 
   final String coverageClause; // ICC_A, AIR_ALL_RISKS, ICC_B, ICC_C
   final bool includeWarAndStrikes;
@@ -107,8 +107,8 @@ class CargoInsuranceModel {
     this.issuanceFeeEgp = 50.0,
     this.totalPremiumEgp = 0.0,
     this.isUninsured = false,
-    this.deemedInsuranceRate = 0.0,
-    this.deemedInsuranceAmountEgp = 0.0,
+    this.deemedInsuranceRate,
+    this.deemedInsuranceAmountEgp,
     this.coverageClause = 'ICC_A',
     this.includeWarAndStrikes = true,
     this.baseRate = 0.0,
@@ -174,8 +174,8 @@ class CargoInsuranceModel {
       issuanceFeeEgp: (json['issuance_fee_egp'] as num?)?.toDouble() ?? 50.0,
       totalPremiumEgp: (json['total_premium_egp'] as num?)?.toDouble() ?? 0.0,
       isUninsured: json['is_uninsured'] ?? false,
-      deemedInsuranceRate: (json['deemed_insurance_rate'] as num?)?.toDouble() ?? 0.0,
-      deemedInsuranceAmountEgp: (json['deemed_insurance_amount_egp'] as num?)?.toDouble() ?? 0.0,
+      deemedInsuranceRate: (json['deemed_insurance_rate'] as num?)?.toDouble(),
+      deemedInsuranceAmountEgp: (json['deemed_insurance_amount_egp'] as num?)?.toDouble(),
       coverageClause: json['coverage_clause'] ?? 'ICC_A',
       includeWarAndStrikes: json['include_war_and_strikes'] ?? true,
       baseRate: (json['base_rate'] as num?)?.toDouble() ?? 0.0,
@@ -284,6 +284,8 @@ class InsuranceCalculationResultModel {
   final double taxAmount;
   final double totalPayablePremium;
   final String currency;
+  final double? exchangeRate;
+  final double? freightExchangeRate;
 
   // Egyptian Blueprint Additions
   final double invoiceEgp;
@@ -297,8 +299,8 @@ class InsuranceCalculationResultModel {
   final double issuanceFeeEgp;
   final double totalPremiumEgp;
   final bool isUninsured;
-  final double deemedInsuranceRate;
-  final double deemedInsuranceAmountEgp;
+  final double? deemedInsuranceRate;
+  final double? deemedInsuranceAmountEgp;
 
   InsuranceCalculationResultModel({
     required this.cifValue,
@@ -315,6 +317,8 @@ class InsuranceCalculationResultModel {
     required this.taxAmount,
     required this.totalPayablePremium,
     required this.currency,
+    this.exchangeRate,
+    this.freightExchangeRate,
     this.invoiceEgp = 0.0,
     this.freightEgp = 0.0,
     this.cifValueEgp = 0.0,
@@ -326,8 +330,8 @@ class InsuranceCalculationResultModel {
     this.issuanceFeeEgp = 50.0,
     this.totalPremiumEgp = 0.0,
     this.isUninsured = false,
-    this.deemedInsuranceRate = 0.0,
-    this.deemedInsuranceAmountEgp = 0.0,
+    this.deemedInsuranceRate,
+    this.deemedInsuranceAmountEgp,
   });
 
   factory InsuranceCalculationResultModel.fromJson(Map<String, dynamic> json) {
@@ -346,6 +350,8 @@ class InsuranceCalculationResultModel {
       taxAmount: (json['tax_amount'] as num?)?.toDouble() ?? 0.0,
       totalPayablePremium: (json['total_payable_premium'] as num?)?.toDouble() ?? 0.0,
       currency: json['currency'] ?? 'USD',
+      exchangeRate: (json['exchange_rate'] as num?)?.toDouble(),
+      freightExchangeRate: (json['freight_exchange_rate'] as num?)?.toDouble(),
       invoiceEgp: (json['invoice_egp'] as num?)?.toDouble() ?? 0.0,
       freightEgp: (json['freight_egp'] as num?)?.toDouble() ?? 0.0,
       cifValueEgp: (json['cif_value_egp'] as num?)?.toDouble() ?? 0.0,
@@ -357,8 +363,8 @@ class InsuranceCalculationResultModel {
       issuanceFeeEgp: (json['issuance_fee_egp'] as num?)?.toDouble() ?? 50.0,
       totalPremiumEgp: (json['total_premium_egp'] as num?)?.toDouble() ?? 0.0,
       isUninsured: json['is_uninsured'] ?? false,
-      deemedInsuranceRate: (json['deemed_insurance_rate'] as num?)?.toDouble() ?? 0.0,
-      deemedInsuranceAmountEgp: (json['deemed_insurance_amount_egp'] as num?)?.toDouble() ?? 0.0,
+      deemedInsuranceRate: (json['deemed_insurance_rate'] as num?)?.toDouble(),
+      deemedInsuranceAmountEgp: (json['deemed_insurance_amount_egp'] as num?)?.toDouble(),
     );
   }
 }

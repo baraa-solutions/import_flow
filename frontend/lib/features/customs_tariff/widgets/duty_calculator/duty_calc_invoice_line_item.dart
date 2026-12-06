@@ -96,7 +96,7 @@ class DutyCalcInvoiceLineItem extends StatelessWidget {
                   onChanged: (val) {
                     if (val != null) {
                       (line['hs'] as TextEditingController).text = val;
-                      state.syncCalculatedFields();
+                      state.onInputChanged();
                     }
                   },
                 ),
@@ -107,7 +107,7 @@ class DutyCalcInvoiceLineItem extends StatelessWidget {
                 child: TextField(
                   controller: line['value'] as TextEditingController,
                   keyboardType: TextInputType.number,
-                  onChanged: (_) => state.syncCalculatedFields(),
+                  onChanged: (_) => state.onInputChanged(),
                   decoration: InputDecoration(
                     labelText: isArabic
                         ? 'القيمة (${state.selectedCurrency})'

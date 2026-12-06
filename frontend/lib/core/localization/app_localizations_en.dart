@@ -14315,6 +14315,28 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get sellRateInputLabel => 'Bank Sell Rate (EGP)';
   @override String cbeSyncFailed(String error) => 'CBE sync failed: $error';
   @override String cbeExcelImportFailed(String error) => 'CBE Excel import failed: $error';
+
+  // Calculation Status & Duty / Insurance Mode Labels
+  @override String get calculatedUponCalculation => 'Calculated upon calculation';
+  @override String get calculatingStatus => 'Calculating...';
+  @override String get dutyCalcModeActual => 'Actual';
+  @override String get dutyCalcModeDeemed => 'Deemed';
+  @override String dutyCalcModeDeemedWithRate(String rate) => 'Deemed $rate';
+  @override String get dutyCalcChoiceDeemed => 'Deemed ⚡';
+  @override String dutyCalcChoiceDeemedWithRate(String rate) => 'Deemed $rate ⚡';
+  @override String get dutyCalcDeemedInsuranceLabel => 'Deemed Insurance (EGP) — on (Goods + Freight)';
+  @override String dutyCalcDeemedInsuranceLabelWithRate(String rate) => 'Deemed Insurance (EGP) — $rate of (Goods + Freight)';
+  @override String get dutyCalcDeemedFreightLabel => 'Deemed Freight (EGP)';
+  @override String dutyCalcDeemedFreightLabelWithRate(String rate) => 'Deemed Freight (EGP) — $rate of FOB';
+  @override String get dutyCalcActualInsuranceZeroLabel => 'Actual Insurance (EGP) — set to 0';
+  @override String get dutyCalcActualInsuranceZeroHelper => 'Zero to prevent double counting';
+  @override String get dutyCalcFreightInEgpHelper => 'Freight in EGP';
+  @override String get insuranceUninsuredDeemedBanner => 'Uninsured Shipment (Deemed Customs Insurance)';
+  @override String insuranceUninsuredDeemedBannerWithRate(String rate) => 'Uninsured Shipment (Deemed Customs Insurance $rate)';
+  @override String get insuranceCfBaseLabel => 'C&F Base (EGP):';
+  @override String get insuranceDeemedRateLabel => 'Deemed Rate:';
+  @override String get insuranceDeemedAmountLabel => 'Deemed Insurance (EGP):';
+  @override String get insurancePayableToInsurerLabel => 'Payable to Insurer:';
 }
 
 

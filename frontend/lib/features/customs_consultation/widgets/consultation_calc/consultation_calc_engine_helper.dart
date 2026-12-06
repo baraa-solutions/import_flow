@@ -242,13 +242,12 @@ class ConsultationCalcEngineHelper {
     final rate = matchedCurrency?.latestCustomsRate ??
         double.tryParse(exchangeRateController.text);
     if (rate == null || rate <= 0) return;
-    final freightEgp = highestQuotation * rate;
 
     onApplied(
       foreignAmount: highestQuotation.toStringAsFixed(2),
       currency: highestCurrency,
       fxRate: rate.toStringAsFixed(4),
-      freightEgp: freightEgp.toStringAsFixed(2),
+      freightEgp: '',
     );
 
     if (context.mounted) {
@@ -259,7 +258,7 @@ class ConsultationCalcEngineHelper {
             highestQuotation.toStringAsFixed(2),
             highestCurrency,
             rate.toStringAsFixed(4),
-            freightEgp.toStringAsFixed(2),
+            context.l10n.calculatedUponCalculation,
           ),
           severity: AppSeverity.info,
           duration: const Duration(seconds: 5),

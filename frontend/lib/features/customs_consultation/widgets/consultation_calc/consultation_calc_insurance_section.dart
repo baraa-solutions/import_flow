@@ -99,6 +99,7 @@ class ConsultationCalcInsuranceSection extends StatelessWidget {
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: '${l.insuranceEgpLabel} ($egpLabel)',
+                    hintText: !isCustom ? l.calculatedUponCalculation : null,
                     border: const OutlineInputBorder(),
                     filled: !isCustom,
                     fillColor: !isCustom

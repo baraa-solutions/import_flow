@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/app_date_picker_field.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
@@ -23,6 +25,12 @@ class DutyCalcHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
+    final helperFontSize =
+        DisplayDensityMode.clampFontSize(11.0 + density.fontSizeDelta);
+    final pendingHint =
+        state.isMultiCalculating ? l.calculatingStatus : l.calculatedUponCalculation;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -130,7 +138,7 @@ class DutyCalcHeader extends StatelessWidget {
               child: TextField(
                 controller: state.exchangeRateCtrl,
                 keyboardType: TextInputType.number,
-                onChanged: (_) => state.syncCalculatedFields(),
+                onChanged: (_) => state.onInputChanged(),
                 decoration: InputDecoration(
                   labelText: isArabic
                       ? 'سعر التحويل (ج.م/${state.selectedCurrency}) *'
@@ -166,10 +174,9 @@ class DutyCalcHeader extends StatelessWidget {
                   labelText: isArabic
                       ? 'إجمالي قيمة الفاتورة المقر عنها (${state.selectedCurrency})'
                       : 'Total Declared Invoice Value (${state.selectedCurrency})',
-                  helperText: isArabic
-                      ? 'حاصل جمع قيم جميع السطور بالعملة'
-                      : 'Sum of all invoice lines in currency',
-                  helperStyle: const TextStyle(fontSize: 9),
+                  hintText: pendingHint,
+                  helperText: l.calculatedUponCalculation,
+                  helperStyle: TextStyle(fontSize: helperFontSize),
                   isDense: true,
                   filled: true,
                   fillColor: AppTheme.cobaltLight,
@@ -189,14 +196,14 @@ class DutyCalcHeader extends StatelessWidget {
               child: TextField(
                 controller: state.declaredCifCtrl,
                 keyboardType: TextInputType.number,
+                onChanged: (_) => state.declaredCifFromBackend = false,
                 decoration: InputDecoration(
                   labelText: isArabic
                       ? 'إجمالي القيمة المقرة سيف (ج.م)'
                       : 'Declared CIF Value (EGP)',
-                  helperText: isArabic
-                      ? 'محسوبة تلقائياً: (فوب + تأمين + نولون)'
-                      : 'Calculated: (FOB + Insurance + Freight)',
-                  helperStyle: const TextStyle(fontSize: 9),
+                  hintText: pendingHint,
+                  helperText: l.calculatedUponCalculation,
+                  helperStyle: TextStyle(fontSize: helperFontSize),
                   isDense: true,
                 ),
               ),

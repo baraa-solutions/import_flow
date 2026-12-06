@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../system_parameters/providers/system_parameters_provider.dart';
 import 'duty_calculator_state.dart';
 
 /// Card containing interactive Insurance and Freight configuration (actual vs deemed).
-class DutyCalcFreightInsuranceCard extends StatelessWidget {
+class DutyCalcFreightInsuranceCard extends ConsumerWidget {
   final DutyCalculatorState state;
   final bool isArabic;
 
@@ -15,17 +18,40 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
     required this.isArabic,
   });
 
+  Widget _pendingSuffixIcon(Color color) {
+    if (state.isMultiCalculating) {
+      return const Padding(
+        padding: EdgeInsetsDirectional.all(10),
+        child: SizedBox(
+          width: 14,
+          height: 14,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    return Icon(Icons.calculate_outlined, size: 16, color: color);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
+    final helperFontSize =
+        DisplayDensityMode.clampFontSize(11.0 + density.fontSizeDelta);
+    final pendingHint =
+        state.isMultiCalculating ? l.calculatingStatus : l.calculatedUponCalculation;
     final deemedPctLabel = state.deemedInsurancePct != null
         ? '${formatDeemedRatePct(state.deemedInsurancePct!)}%'
+        : null;
+    final deemedFreightPctLabel = state.deemedFreightPct != null
+        ? '${formatDeemedRatePct(state.deemedFreightPct!)}%'
         : null;
 
     return Column(
       children: [
         // ── Insurance Interactive Row ──
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: (state.insuranceType == 'deemed'
                     ? AppTheme.orangeLight
@@ -73,11 +99,9 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                   ChoiceChip(
                     label: Text(
                         deemedPctLabel != null
-                            ? (isArabic
-                                ? 'حكمي $deemedPctLabel ⚡'
-                                : 'Deemed $deemedPctLabel ⚡')
-                            : (isArabic ? 'حكمي ⚡' : 'Deemed ⚡'),
-                        style: const TextStyle(fontSize: 11)),
+                            ? l.dutyCalcChoiceDeemedWithRate(deemedPctLabel)
+                            : l.dutyCalcChoiceDeemed,
+                        style: TextStyle(fontSize: helperFontSize)),
                     selected: state.insuranceType == 'deemed',
                     selectedColor: AppTheme.orange.withValues(alpha: 0.2),
                     onSelected: (_) => state.setInsuranceType('deemed'),
@@ -92,7 +116,7 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                       child: TextField(
                         controller: state.insuranceCtrl,
                         keyboardType: TextInputType.number,
-                        onChanged: (_) => state.syncCalculatedFields(),
+                        onChanged: (_) => state.onInputChanged(),
                         decoration: InputDecoration(
                           labelText: isArabic
                               ? 'مبلغ التأمين الفعلي (ج.م)'
@@ -109,20 +133,13 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                         readOnly: true,
                         decoration: InputDecoration(
                           labelText: deemedPctLabel != null
-                              ? (isArabic
-                                  ? 'التأمين الحكمي المحتسب (ج.م) — $deemedPctLabel من (البضاعة + النولون)'
-                                  : 'Deemed Insurance (EGP) — $deemedPctLabel of (Goods + Freight)')
-                              : (isArabic
-                                  ? 'التأمين الحكمي المحتسب (ج.م) — من (البضاعة + النولون)'
-                                  : 'Deemed Insurance (EGP) — on (Goods + Freight)'),
+                              ? l.dutyCalcDeemedInsuranceLabelWithRate(deemedPctLabel)
+                              : l.dutyCalcDeemedInsuranceLabel,
+                          hintText: pendingHint,
                           isDense: true,
                           filled: true,
                           fillColor: AppTheme.orangeLight,
-                          suffixIcon: const Icon(
-                            Icons.calculate_outlined,
-                            size: 16,
-                            color: AppTheme.orange,
-                          ),
+                          suffixIcon: _pendingSuffixIcon(AppTheme.orange),
                         ),
                       ),
                     ),
@@ -132,17 +149,15 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                         controller: state.insuranceCtrl,
                         readOnly: true,
                         decoration: InputDecoration(
-                          labelText: isArabic
-                              ? 'التأمين الفعلي (ج.م) — يُضبط صفراً'
-                              : 'Actual Insurance (EGP) — set to 0',
+                          labelText: l.dutyCalcActualInsuranceZeroLabel,
+                          hintText: '—',
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.grey.withValues(alpha: 0.08),
-                          helperText: isArabic
-                              ? 'صفر لتجنب الاحتساب المزدوج'
-                              : 'Zero to prevent double counting',
-                          helperStyle: const TextStyle(
-                              fontSize: 9, color: Colors.grey),
+                          fillColor: AppTheme.surfaceAltOf(context),
+                          helperText: l.dutyCalcActualInsuranceZeroHelper,
+                          helperStyle: TextStyle(
+                              fontSize: helperFontSize,
+                              color: AppTheme.textSecondaryOf(context)),
                         ),
                       ),
                     ),
@@ -156,7 +171,7 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
 
         // ── Freight Interactive Row (Foreign Currency & Amount) ──
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: (state.freightType == 'deemed'
                     ? AppTheme.orangeLight
@@ -202,8 +217,11 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   ChoiceChip(
-                    label: Text(isArabic ? 'حكمي 2.0% ⚡' : 'Deemed 2.0% ⚡',
-                        style: const TextStyle(fontSize: 11)),
+                    label: Text(
+                        deemedFreightPctLabel != null
+                            ? l.dutyCalcChoiceDeemedWithRate(deemedFreightPctLabel)
+                            : l.dutyCalcChoiceDeemed,
+                        style: TextStyle(fontSize: helperFontSize)),
                     selected: state.freightType == 'deemed',
                     selectedColor: AppTheme.orange.withValues(alpha: 0.2),
                     onSelected: (_) => state.setFreightType('deemed'),
@@ -260,7 +278,7 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                       child: TextField(
                         controller: state.freightForeignCtrl,
                         keyboardType: TextInputType.number,
-                        onChanged: (_) => state.syncCalculatedFields(),
+                        onChanged: (_) => state.onInputChanged(),
                         decoration: InputDecoration(
                           labelText: isArabic
                               ? 'مبلغ النولون (${state.selectedFreightCurrency}) *'
@@ -277,7 +295,7 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                         child: TextField(
                           controller: state.freightExchangeRateCtrl,
                           keyboardType: TextInputType.number,
-                          onChanged: (_) => state.syncCalculatedFields(),
+                          onChanged: (_) => state.onInputChanged(),
                           decoration: InputDecoration(
                             labelText: isArabic
                                 ? 'معامل تحويل عملة النولون (اختياري)'
@@ -300,20 +318,15 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                           labelText: isArabic
                               ? 'إجمالي النولون الفعلي (ج.م)'
                               : 'Total Actual Freight (EGP)',
+                          hintText: pendingHint,
                           helperText: state.selectedFreightCurrency == 'EGP'
-                              ? (isArabic ? 'نولون بالجنيه' : 'Freight in EGP')
-                              : (isArabic
-                                  ? '= النولون (${state.selectedFreightCurrency}) × معامل التحويل'
-                                  : '= Freight (${state.selectedFreightCurrency}) × FX Rate'),
-                          helperStyle: const TextStyle(fontSize: 9),
+                              ? l.dutyCalcFreightInEgpHelper
+                              : l.calculatedUponCalculation,
+                          helperStyle: TextStyle(fontSize: helperFontSize),
                           isDense: true,
                           filled: true,
                           fillColor: AppTheme.cobaltLight,
-                          suffixIcon: const Icon(
-                            Icons.calculate_outlined,
-                            size: 16,
-                            color: AppTheme.cobalt,
-                          ),
+                          suffixIcon: _pendingSuffixIcon(AppTheme.cobalt),
                         ),
                       ),
                     ),
@@ -323,17 +336,14 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                         controller: state.deemedFreightCtrl,
                         readOnly: true,
                         decoration: InputDecoration(
-                          labelText: isArabic
-                              ? 'النولون الحكمي المحتسب (ج.م) — 2.0% من إجمالي فوب'
-                              : 'Deemed Freight (EGP) — 2.0% of FOB',
+                          labelText: deemedFreightPctLabel != null
+                              ? l.dutyCalcDeemedFreightLabelWithRate(deemedFreightPctLabel)
+                              : l.dutyCalcDeemedFreightLabel,
+                          hintText: pendingHint,
                           isDense: true,
                           filled: true,
                           fillColor: AppTheme.orangeLight,
-                          suffixIcon: const Icon(
-                            Icons.calculate_outlined,
-                            size: 16,
-                            color: AppTheme.orange,
-                          ),
+                          suffixIcon: _pendingSuffixIcon(AppTheme.orange),
                         ),
                       ),
                     ),
@@ -346,14 +356,14 @@ class DutyCalcFreightInsuranceCard extends StatelessWidget {
                           labelText: isArabic
                               ? 'النولون الفعلي (ج.م) — يُضبط صفراً'
                               : 'Actual Freight (EGP) — set to 0',
+                          hintText: '—',
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.grey.withValues(alpha: 0.08),
-                          helperText: isArabic
-                              ? 'صفر لتجنب الاحتساب المزدوج'
-                              : 'Zero to prevent double counting',
-                          helperStyle: const TextStyle(
-                              fontSize: 9, color: Colors.grey),
+                          fillColor: AppTheme.surfaceAltOf(context),
+                          helperText: l.dutyCalcActualInsuranceZeroHelper,
+                          helperStyle: TextStyle(
+                              fontSize: helperFontSize,
+                              color: AppTheme.textSecondaryOf(context)),
                         ),
                       ),
                     ),
