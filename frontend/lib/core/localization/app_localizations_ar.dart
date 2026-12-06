@@ -14316,6 +14316,28 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get sellRateInputLabel => 'سعر البيع بالبنك (ج.م)';
   @override String cbeSyncFailed(String error) => 'تعذر التحديث من البنك المركزي: $error';
   @override String cbeExcelImportFailed(String error) => 'فشل استيراد ملف البنك المركزي: $error';
+
+  // Calculation Status & Duty / Insurance Mode Labels
+  @override String get calculatedUponCalculation => 'يُحسب بعد الحساب';
+  @override String get calculatingStatus => 'جاري الحساب...';
+  @override String get dutyCalcModeActual => 'فعلي';
+  @override String get dutyCalcModeDeemed => 'حكمي';
+  @override String dutyCalcModeDeemedWithRate(String rate) => 'حكمي $rate';
+  @override String get dutyCalcChoiceDeemed => 'حكمي ⚡';
+  @override String dutyCalcChoiceDeemedWithRate(String rate) => 'حكمي $rate ⚡';
+  @override String get dutyCalcDeemedInsuranceLabel => 'التأمين الحكمي المحتسب (ج.م) — من (البضاعة + النولون)';
+  @override String dutyCalcDeemedInsuranceLabelWithRate(String rate) => 'التأمين الحكمي المحتسب (ج.م) — $rate من (البضاعة + النولون)';
+  @override String get dutyCalcDeemedFreightLabel => 'النولون الحكمي المحتسب (ج.م)';
+  @override String dutyCalcDeemedFreightLabelWithRate(String rate) => 'النولون الحكمي المحتسب (ج.م) — $rate من فوب';
+  @override String get dutyCalcActualInsuranceZeroLabel => 'التأمين الفعلي (ج.م) — يُضبط صفراً';
+  @override String get dutyCalcActualInsuranceZeroHelper => 'صفر لتجنب الاحتساب المزدوج';
+  @override String get dutyCalcFreightInEgpHelper => 'نولون بالجنيه';
+  @override String get insuranceUninsuredDeemedBanner => 'شحنة بدون وثيقة تأمين تجارية (تأمين حكمي)';
+  @override String insuranceUninsuredDeemedBannerWithRate(String rate) => 'شحنة بدون وثيقة تأمين تجارية (تأمين حكمي $rate)';
+  @override String get insuranceCfBaseLabel => 'قيمة C&F بالجنيه:';
+  @override String get insuranceDeemedRateLabel => 'نسبة التأمين الحكمي:';
+  @override String get insuranceDeemedAmountLabel => 'مبلغ التأمين الحكمي الجمركي:';
+  @override String get insurancePayableToInsurerLabel => 'القسط المسدد لشركة التأمين:';
 }
 
 

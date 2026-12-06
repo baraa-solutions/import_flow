@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../system_parameters/providers/system_parameters_provider.dart';
 import 'duty_calculator/duty_calc_actions_bar.dart';
 import 'duty_calculator/duty_calc_freight_insurance_card.dart';
@@ -73,6 +74,7 @@ class _DutyCalculatorDialogState extends ConsumerState<DutyCalculatorDialog> {
       initialInsuranceAmount: widget.initialInsuranceAmount,
       initialExtractedLines: widget.initialExtractedLines,
       deemedInsurancePct: ref.read(systemParametersProvider).deemedInsurancePct,
+      deemedFreightPct: ref.read(systemParametersProvider).deemedFreightPct,
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -97,11 +99,16 @@ class _DutyCalculatorDialogState extends ConsumerState<DutyCalculatorDialog> {
   Widget build(BuildContext context) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    ref.watch(displayDensityProvider);
 
     ref.listen<SystemParametersState>(systemParametersProvider, (_, next) {
       final pct = next.deemedInsurancePct;
       if (pct != _calcState.deemedInsurancePct) {
         _calcState.setDeemedInsurancePct(pct);
+      }
+      final frtPct = next.deemedFreightPct;
+      if (frtPct != _calcState.deemedFreightPct) {
+        _calcState.setDeemedFreightPct(frtPct);
       }
     });
 

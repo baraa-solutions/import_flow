@@ -143,9 +143,9 @@ class CargoInsuranceFormDialogState extends ConsumerState<CargoInsuranceFormDial
     final l = context.l10n;
     final importFiles = ref.watch(importFilesProvider).asData?.value ?? [];
     final sysParams = ref.watch(systemParametersProvider);
-    final double? deemedRatePct = (_calculationPreview != null &&
-            _calculationPreview!.deemedInsuranceRate > 0)
-        ? _calculationPreview!.deemedInsuranceRate * 100
+    final double? deemedRate = _calculationPreview?.deemedInsuranceRate;
+    final double? deemedRatePct = (deemedRate != null && deemedRate > 0)
+        ? deemedRate * 100
         : sysParams.deemedInsurancePct;
 
     return Form(

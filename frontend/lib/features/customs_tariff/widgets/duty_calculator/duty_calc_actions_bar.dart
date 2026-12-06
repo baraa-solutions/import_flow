@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
@@ -96,47 +97,86 @@ class DutyCalcExportActionBar extends StatelessWidget {
     required this.isArabic,
   });
 
+  Map<String, dynamic>? get _breakdown =>
+      state.multiResult?['breakdown'] is Map<String, dynamic>
+          ? state.multiResult!['breakdown'] as Map<String, dynamic>
+          : null;
+
   double _getCalculatedRate() {
-    return double.tryParse(state.exchangeRateCtrl.text.trim()) ??
-        numToDouble(state.multiResult?['exchange_rate'], 1.0);
+    return numToDouble(state.multiResult?['exchange_rate']) > 0
+        ? numToDouble(state.multiResult?['exchange_rate'])
+        : numToDouble(state.exchangeRateCtrl.text.trim());
+  }
+
+  double _getTotalFc() {
+    return numToDouble(
+      state.multiResult?['invoice_total_value_fc'] ??
+          _breakdown?['invoice_total_value_fc'],
+    );
+  }
+
+  double _getFobEgp() {
+    return numToDouble(
+      state.multiResult?['fob_value_egp'] ?? _breakdown?['fob_value_egp'],
+    );
   }
 
   double _getInsEgp() {
-    return (state.insuranceType == 'deemed')
-        ? (double.tryParse(state.deemedInsuranceCtrl.text.trim()) ?? 0)
-        : (double.tryParse(state.insuranceCtrl.text.trim()) ?? 0);
+    return numToDouble(
+      state.multiResult?['insurance_egp'] ?? _breakdown?['insurance_egp'],
+    );
   }
 
   double _getFrtEgp() {
-    return (state.freightType == 'deemed')
-        ? (double.tryParse(state.deemedFreightCtrl.text.trim()) ?? 0)
-        : (double.tryParse(state.multiFreightCtrl.text.trim()) ?? 0);
+    return numToDouble(
+      state.multiResult?['freight_egp'] ?? _breakdown?['freight_egp'],
+    );
   }
 
   double _getAddEgp() {
-    return double.tryParse(state.additionalFeesCtrl.text.trim()) ?? 0;
+    return numToDouble(
+      state.multiResult?['additional_fees_egp'] ??
+          state.multiResult?['total_other_fees_egp'],
+    );
   }
 
-  double _getCifEgp(double fobEgp, double insEgp, double frtEgp) {
-    return double.tryParse(state.declaredCifCtrl.text.trim()) ??
-        (fobEgp + insEgp + frtEgp);
+  double _getCifEgp() {
+    return numToDouble(
+      state.multiResult?['cif_total_egp'] ??
+          state.multiResult?['cif_base_egp'] ??
+          _breakdown?['cif_total_egp'] ??
+          _breakdown?['cif_base_egp'],
+    );
   }
 
-  String _insuranceModeLabel() {
+  String _insuranceModeLabel(AppLocalizations l) {
     if (state.insuranceType != 'deemed') {
-      return isArabic ? 'فعلي' : 'Actual';
+      return l.dutyCalcModeActual;
     }
     final pct = state.deemedInsurancePct;
     if (pct != null) {
       final label = '${formatDeemedRatePct(pct)}%';
-      return isArabic ? 'حكمي $label' : 'Deemed $label';
+      return l.dutyCalcModeDeemedWithRate(label);
     }
-    return isArabic ? 'حكمي' : 'Deemed';
+    return l.dutyCalcModeDeemed;
+  }
+
+  String _freightModeLabel(AppLocalizations l) {
+    if (state.freightType != 'deemed') {
+      return l.dutyCalcModeActual;
+    }
+    final pct = state.deemedFreightPct;
+    if (pct != null) {
+      final label = '${formatDeemedRatePct(pct)}%';
+      return l.dutyCalcModeDeemedWithRate(label);
+    }
+    return l.dutyCalcModeDeemed;
   }
 
   @override
   Widget build(BuildContext context) {
     if (state.multiResult == null) return const SizedBox.shrink();
+    final l = context.l10n;
 
     return Row(
       children: [
@@ -148,12 +188,12 @@ class DutyCalcExportActionBar extends StatelessWidget {
             size: AppButtonSize.medium,
             onPressed: () async {
               final rate = _getCalculatedRate();
-              final totalFc = state.computeTotalInvoiceFc();
-              final fobEgp = totalFc * rate;
+              final totalFc = _getTotalFc();
+              final fobEgp = _getFobEgp();
               final insEgp = _getInsEgp();
               final frtEgp = _getFrtEgp();
               final addEgp = _getAddEgp();
-              final cifEgp = _getCifEgp(fobEgp, insEgp, frtEgp);
+              final cifEgp = _getCifEgp();
 
               await CustomsPdfService.printStatement(
                 currency: state.selectedCurrency,
@@ -164,10 +204,8 @@ class DutyCalcExportActionBar extends StatelessWidget {
                 freightEgp: frtEgp,
                 additionalFeesEgp: addEgp,
                 totalCifEgp: cifEgp,
-                insuranceMode: _insuranceModeLabel(),
-                freightMode: state.freightType == 'deemed'
-                    ? (isArabic ? 'حكمي 2.0%' : 'Deemed 2.0%')
-                    : (isArabic ? 'فعلي' : 'Actual'),
+                insuranceMode: _insuranceModeLabel(l),
+                freightMode: _freightModeLabel(l),
                 result: state.multiResult!,
               );
             },
@@ -182,12 +220,12 @@ class DutyCalcExportActionBar extends StatelessWidget {
             size: AppButtonSize.medium,
             onPressed: () async {
               final rate = _getCalculatedRate();
-              final totalFc = state.computeTotalInvoiceFc();
-              final fobEgp = totalFc * rate;
+              final totalFc = _getTotalFc();
+              final fobEgp = _getFobEgp();
               final insEgp = _getInsEgp();
               final frtEgp = _getFrtEgp();
               final addEgp = _getAddEgp();
-              final cifEgp = _getCifEgp(fobEgp, insEgp, frtEgp);
+              final cifEgp = _getCifEgp();
 
               final savedPath = await CustomsPdfService.downloadPdf(
                 currency: state.selectedCurrency,
@@ -198,10 +236,8 @@ class DutyCalcExportActionBar extends StatelessWidget {
                 freightEgp: frtEgp,
                 additionalFeesEgp: addEgp,
                 totalCifEgp: cifEgp,
-                insuranceMode: _insuranceModeLabel(),
-                freightMode: state.freightType == 'deemed'
-                    ? (isArabic ? 'حكمي 2.0%' : 'Deemed 2.0%')
-                    : (isArabic ? 'فعلي' : 'Actual'),
+                insuranceMode: _insuranceModeLabel(l),
+                freightMode: _freightModeLabel(l),
                 result: state.multiResult!,
               );
 
@@ -230,12 +266,11 @@ class DutyCalcExportActionBar extends StatelessWidget {
             size: AppButtonSize.medium,
             onPressed: () {
               final rate = _getCalculatedRate();
-              final totalFc = state.computeTotalInvoiceFc();
-              final fobEgp = totalFc * rate;
+              final fobEgp = _getFobEgp();
               final insEgp = _getInsEgp();
               final frtEgp = _getFrtEgp();
               final addEgp = _getAddEgp();
-              final cifEgp = _getCifEgp(fobEgp, insEgp, frtEgp);
+              final cifEgp = _getCifEgp();
 
               copyDutyCalculatorStatement(
                 context,

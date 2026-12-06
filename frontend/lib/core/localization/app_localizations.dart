@@ -11505,6 +11505,28 @@ abstract class AppLocalizations {
   String get sellRateInputLabel;
   String cbeSyncFailed(String error);
   String cbeExcelImportFailed(String error);
+
+  // Calculation Status & Duty / Insurance Mode Labels
+  String get calculatedUponCalculation;
+  String get calculatingStatus;
+  String get dutyCalcModeActual;
+  String get dutyCalcModeDeemed;
+  String dutyCalcModeDeemedWithRate(String rate);
+  String get dutyCalcChoiceDeemed;
+  String dutyCalcChoiceDeemedWithRate(String rate);
+  String get dutyCalcDeemedInsuranceLabel;
+  String dutyCalcDeemedInsuranceLabelWithRate(String rate);
+  String get dutyCalcDeemedFreightLabel;
+  String dutyCalcDeemedFreightLabelWithRate(String rate);
+  String get dutyCalcActualInsuranceZeroLabel;
+  String get dutyCalcActualInsuranceZeroHelper;
+  String get dutyCalcFreightInEgpHelper;
+  String get insuranceUninsuredDeemedBanner;
+  String insuranceUninsuredDeemedBannerWithRate(String rate);
+  String get insuranceCfBaseLabel;
+  String get insuranceDeemedRateLabel;
+  String get insuranceDeemedAmountLabel;
+  String get insurancePayableToInsurerLabel;
 }
 
 
