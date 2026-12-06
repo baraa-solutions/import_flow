@@ -4730,6 +4730,7 @@ abstract class AppLocalizations {
   String editLocationDialogTitle(String locode);
   String get unLocodeLabel;
   String get unLocodeHint;
+  String get unLocodeInvalidFormat;
   String get locationTypeLabel;
   String get locationNameLabel;
   String get locationNameHint;

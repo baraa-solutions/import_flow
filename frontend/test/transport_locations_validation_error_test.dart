@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
+import 'package:frontend/core/localization/app_localizations_ar.dart';
 import 'package:frontend/core/localization/app_localizations_en.dart';
 import 'package:frontend/core/network/api_client.dart';
 import 'package:frontend/features/transport_locations/models/transport_location_model.dart';
@@ -47,14 +48,17 @@ class _FakeTransportLocationsAdapter implements HttpClientAdapter {
 void main() {
   test(r'UN/LOCODE validator enforces strict 5-char ^[A-Z]{2}[A-Z2-9]{3}$ format', () {
     const l10n = AppLocalizationsEn();
+    const ar = AppLocalizationsAr();
 
-    expect(TransportLocationFormDialog.validateUnLocode('', l10n), isNotNull);
-    expect(TransportLocationFormDialog.validateUnLocode('EG', l10n), isNotNull);
-    expect(TransportLocationFormDialog.validateUnLocode('EGAL', l10n), isNotNull);
-    expect(TransportLocationFormDialog.validateUnLocode('EGALYY', l10n), isNotNull);
-    expect(TransportLocationFormDialog.validateUnLocode('12ALY', l10n), isNotNull);
-    expect(TransportLocationFormDialog.validateUnLocode('EG0LY', l10n), isNotNull);
-    expect(TransportLocationFormDialog.validateUnLocode('EG1LY', l10n), isNotNull);
+    expect(TransportLocationFormDialog.validateUnLocode('', l10n), l10n.requiredField);
+    expect(TransportLocationFormDialog.validateUnLocode('EG', l10n), l10n.unLocodeInvalidFormat);
+    expect(TransportLocationFormDialog.validateUnLocode('EGAL', l10n), l10n.unLocodeInvalidFormat);
+    expect(TransportLocationFormDialog.validateUnLocode('EGALYY', l10n), l10n.unLocodeInvalidFormat);
+    expect(TransportLocationFormDialog.validateUnLocode('12ALY', l10n), l10n.unLocodeInvalidFormat);
+    expect(TransportLocationFormDialog.validateUnLocode('EG0LY', l10n), l10n.unLocodeInvalidFormat);
+    expect(TransportLocationFormDialog.validateUnLocode('EG1LY', l10n), l10n.unLocodeInvalidFormat);
+    expect(TransportLocationFormDialog.validateUnLocode('EG', ar), ar.unLocodeInvalidFormat);
+    expect(ar.unLocodeInvalidFormat, isNotEmpty);
 
     expect(TransportLocationFormDialog.validateUnLocode('egaly', l10n), isNull);
     expect(TransportLocationFormDialog.validateUnLocode('CNSHA', l10n), isNull);

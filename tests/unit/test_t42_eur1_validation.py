@@ -11,13 +11,13 @@ Unit tests for T42 EUR.1 Movement Certificate validations:
 from datetime import date, timedelta
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import main  # noqa: F401 - ensures all SQLAlchemy models are registered
 from database.database import Base
 from modules.common.acid_rules import validate_acid_importer_tax_match
+from modules.common.errors import CodedHTTPException
 from modules.import_companies.model import ImportCompany
 from modules.import_documentation.certificate_review_service import (
     compare_coo_service,
@@ -257,8 +257,8 @@ def test_coo_cross_file_anti_duplicate_prevention(db_session):
     )
     assert draft2.is_draft
 
-    # Certifying File 2 via create_coo_review_service raises 409
-    with pytest.raises(HTTPException) as exc_create:
+    # Certifying File 2 via create_coo_review_service raises 409 CodedHTTPException
+    with pytest.raises(CodedHTTPException) as exc_create:
         create_coo_review_service(
             db_session,
             CertificateOfOriginReviewCreate(
@@ -273,10 +273,12 @@ def test_coo_cross_file_anti_duplicate_prevention(db_session):
             ),
         )
     assert exc_create.value.status_code == 409
+    assert exc_create.value.code == "COO_CERTIFICATE_NUMBER_ALREADY_USED"
     assert exc_create.value.detail["code"] == "COO_CERTIFICATE_NUMBER_ALREADY_USED"
+    assert exc_create.value.detail["existing_import_file_id"] == 1
 
-    # Promoting File 2 draft to certified via update_coo_review_service also raises 409
-    with pytest.raises(HTTPException) as exc_update:
+    # Promoting File 2 draft to certified via update_coo_review_service also raises 409 CodedHTTPException
+    with pytest.raises(CodedHTTPException) as exc_update:
         update_coo_review_service(
             db_session,
             draft2.coo_review_id,
@@ -286,4 +288,6 @@ def test_coo_cross_file_anti_duplicate_prevention(db_session):
             ),
         )
     assert exc_update.value.status_code == 409
+    assert exc_update.value.code == "COO_CERTIFICATE_NUMBER_ALREADY_USED"
     assert exc_update.value.detail["code"] == "COO_CERTIFICATE_NUMBER_ALREADY_USED"
+    assert exc_update.value.detail["existing_import_file_id"] == 1
