@@ -512,7 +512,6 @@ def test_rule4_boundary_freight_zero(db_session):
         insurance_egp=Decimal("0.00"),
         has_freight_document=True,
         has_insurance_document=False,
-        deemed_freight_rate=Decimal("0.000"),
         deemed_insurance_rate=Decimal("0.005"),
         lines=[
             MultiItemCustomsEstimateLine(

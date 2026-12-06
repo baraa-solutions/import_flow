@@ -670,21 +670,23 @@ class TestPL07CustomsDutySimulation:
         )
         res = simulate_import_file_customs_duty_service(db_session, imp_file.import_file_id, req)
 
+        # Explicit freight_egp=0.00 sets actual freight = 0.00 (no 2% deemed freight);
+        # deemed insurance = (105,000.00 + 0.00) * 1.0% = 1,050.00 EGP.
         assert res.breakdown.fob_value_egp == Decimal("105000.00")
-        assert res.breakdown.insurance_egp == Decimal("1071.00")
-        assert res.breakdown.freight_egp == Decimal("2100.00")
+        assert res.breakdown.insurance_egp == Decimal("1050.00")
+        assert res.breakdown.freight_egp == Decimal("0.00")
         assert res.breakdown.insurance_source == "deemed"
-        assert res.breakdown.freight_source == "deemed"
+        assert res.breakdown.freight_source == "actual"
 
-        # Line 1 (USD 1,000 -> 50,000 EGP)
+        # Line 1 (USD 1,000 -> 50,000 EGP, alloc 1050 * 50/105 = 500.00)
         l1 = res.breakdown.lines[0]
-        assert l1.cif_value_egp == Decimal("51510.00")
-        assert l1.duty_egp == Decimal("5151.00")
+        assert l1.cif_value_egp == Decimal("50500.00")
+        assert l1.duty_egp == Decimal("5050.00")
 
-        # Line 2 (EUR 1,000 -> 55,000 EGP)
+        # Line 2 (EUR 1,000 -> 55,000 EGP, alloc 1050 * 55/105 = 550.00)
         l2 = res.breakdown.lines[1]
-        assert l2.cif_value_egp == Decimal("56661.00")
-        assert l2.duty_egp == Decimal("5666.10")
+        assert l2.cif_value_egp == Decimal("55550.00")
+        assert l2.duty_egp == Decimal("5555.00")
         assert res.currency == "EGP"
 
     def test_simulation_line_without_hs_appended_to_skipped_lines(self, db_session):
