@@ -297,12 +297,27 @@ def simulate_estimated_landed_cost_service(
         min_value=0.0,
         max_value=100.0,
     )
+    deemed_freight_pct = get_float_parameter(
+        db,
+        PARAM_DEEMED_FREIGHT_PCT,
+        ESTIMATE_PARAMETER_DEFAULTS[PARAM_DEEMED_FREIGHT_PCT],
+        min_value=0.0,
+        max_value=100.0,
+    )
+    deemed_freight_rate_dec = Decimal(str(deemed_freight_pct)) / Decimal("100")
 
     # 3. Resolve Freight (WP-1.7: Awarded quote/booking, user override, or explicit MISSING; never fabricated)
-    from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+    from modules.common.incoterm_freight_rules import (
+        IMPORTER_PAYS_FREIGHT,
+        is_insurance_included,
+        normalize_incoterm,
+    )
     from modules.financial_settlement.exw_freight_accrual import resolve_awarded_freight_estimate
 
-    incoterm_code = str(getattr(imp_file, "incoterm_code", None) or getattr(imp_file, "incoterm", "") or "FOB").strip().upper()
+    incoterm_code = normalize_incoterm(
+        getattr(imp_file, "incoterm_code", None) or getattr(imp_file, "incoterm", None),
+        default="FOB",
+    )
     expenses_breakdown: List[EstimatedLandedCostExpenseItem] = []
     has_freight_doc = False
 
@@ -366,7 +381,7 @@ def simulate_estimated_landed_cost_service(
         allocation_rule=actual_freight_rule,
     ))
 
-    # 4. Resolve Marine Insurance (override, active ISSUED certificate, or deemed %)
+    # 4. Resolve Marine Insurance (override, active ISSUED certificate, CIF/CIP included, or deemed %)
     has_ins_doc = False
     if req.insurance_amount_egp_override is not None and req.insurance_amount_egp_override >= 0:
         insurance_egp = float(req.insurance_amount_egp_override)
@@ -389,9 +404,18 @@ def simulate_estimated_landed_cost_service(
             insurance_egp = float(_round_half_up_egp(issued_cert.total_premium_egp))
             ins_src = f"وثيقة تأمين معتمدة ({issued_cert.certificate_code})"
             has_ins_doc = True
+        elif is_insurance_included(incoterm_code):
+            insurance_egp = 0.0
+            ins_src = f"تأمين الشحن مضمن في قيمة العقد ({incoterm_code})"
+            has_ins_doc = False
         else:
             fob_dec = _round_half_up_egp(total_fob_egp)
-            freight_dec = _round_half_up_egp(freight_egp)
+            if has_freight_doc:
+                freight_dec = _round_half_up_egp(freight_egp)
+            else:
+                # GO-D4: When freight is MISSING, deemed-insurance base follows customs deemed freight
+                # (read from PARAM_DEEMED_FREIGHT_PCT) while total_freight_egp and total_expenses stay 0.0.
+                freight_dec = _round_half_up_egp(fob_dec * deemed_freight_rate_dec)
             rate_dec = Decimal(str(deemed_insurance_pct)) / Decimal("100")
             insurance_egp = float(((fob_dec + freight_dec) * rate_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
             ins_src = f"تأمين بحري حكمي جمركي ({deemed_insurance_pct:.1f}% من قيمة البضاعة + النولون)"
@@ -433,20 +457,23 @@ def simulate_estimated_landed_cost_service(
         customs_insurance_egp = insurance_egp
 
     if customs_lines:
+        # D1 + D3: Issued policy on CIF/CIP stays in landed cost but does not enter customs base
         calc_req = MultiItemCustomsEstimateRequest(
             currency=currency,
             exchange_rate=Decimal(str(round(fx_rate, 4))),
-            insurance_egp=_round_half_up_egp(customs_insurance_egp),
+            insurance_egp=Decimal("0.00") if is_insurance_included(incoterm_code) else _round_half_up_egp(customs_insurance_egp),
             freight_egp=_round_half_up_egp(customs_freight_egp),
             packaging_egp=Decimal("0.00"),
-            has_insurance_document=has_ins_doc,
+            has_insurance_document=False if is_insurance_included(incoterm_code) else has_ins_doc,
             has_freight_document=has_freight_doc,
             deemed_insurance_rate=Decimal(str(deemed_insurance_pct)) / Decimal("100"),
+            deemed_freight_rate=deemed_freight_rate_dec,
             estimate_date=calc_date,
+            incoterm=incoterm_code,
             lines=customs_lines,
         )
 
-        customs_breakdown = estimate_multi_item_customs_duty_service(db, calc_req)
+        customs_breakdown = estimate_multi_item_customs_duty_service(db, calc_req, incoterm=incoterm_code)
 
         total_customs_duty_egp = float(customs_breakdown.total_duty_egp)
         total_vat_egp = float(customs_breakdown.total_vat_egp)

@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Union
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT, normalize_incoterm
 
 logger = logging.getLogger(__name__)
 
@@ -309,7 +309,7 @@ def sync_exw_freight_accrual(
         - If no actual invoice exists: adds/updates full estimated line labeled [ESTIMATED].
     - Idempotency: ensures calling aggregation repeatedly produces no duplicate accrual lines.
     """
-    inco = str(incoterm or "").strip().upper()
+    inco = normalize_incoterm(incoterm)
     actual_exists = has_actual_freight_invoice(db, import_file_id, existing_expenses)
 
     # If incoterm does not require importer to pay freight:
@@ -449,7 +449,7 @@ def determine_freight_status(
     - 'MISSING': Importer pays freight (EXW, FOB, FCA, FAS) but no actual or estimated freight exists.
     - 'NOT_APPLICABLE': Foreign seller pays freight (CIF, CFR, CIP, CPT, DDP, DAP, DPU, etc.) and no separate freight invoice is charged.
     """
-    inco = str(incoterm or "FOB").strip().upper()
+    inco = normalize_incoterm(incoterm, default="FOB")
     has_actual = has_actual_freight_invoice(db, import_file_id, existing_expenses)
     has_estimated = False
     if existing_expenses:

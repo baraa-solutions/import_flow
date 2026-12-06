@@ -19,6 +19,12 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common.errors import CodedHTTPException
+from modules.common.incoterm_freight_rules import (
+    EXPORTER_PAYS_FREIGHT,
+    IMPORTER_PAYS_FREIGHT,
+    is_insurance_included,
+    normalize_incoterm,
+)
 from modules.common.system_parameters import get_float_parameter
 from modules.common.validators import ensure_file_open
 from . import repository
@@ -108,12 +114,14 @@ def resolve_insurance_freight(
     freight_foreign_amount: Decimal = Decimal("0.00"),
     freight_exchange_rate: Optional[Decimal] = None,
     packaging_egp: Decimal = Decimal("0.00"),
+    incoterm: Optional[str] = None,
 ) -> Tuple[Decimal, Decimal, str, str, Decimal]:
     """
     حساب وتأكيد قيم التأمين والنولون الفعلي أو الحكمي (Statutory / Deemed Costs)
     يدعم تحويل النولون الفعلي بالعملة الأجنبية باستخدام معامل تحويل النولون الفعلي أو سعر الصرف الأساسي
     """
     fob_value_egp = _round((invoice_total_value_fc * exchange_rate) + packaging_egp)
+    norm_inco = normalize_incoterm(incoterm)
 
     # Resolution of Freight first (support foreign currency freight & specific freight exchange rate)
     effective_actual_freight_egp = actual_freight_egp
@@ -121,7 +129,9 @@ def resolve_insurance_freight(
         frt_rate = freight_exchange_rate if (freight_exchange_rate and freight_exchange_rate > Decimal("0.00")) else Decimal("0.00")
         effective_actual_freight_egp = _round(freight_foreign_amount * frt_rate)
 
-    if has_freight_document and effective_actual_freight_egp >= Decimal("0.00"):
+    if (has_freight_document and effective_actual_freight_egp >= Decimal("0.00")) or (
+        norm_inco in EXPORTER_PAYS_FREIGHT and effective_actual_freight_egp <= Decimal("0.00")
+    ):
         resolved_freight = (
             Decimal("0.00")
             if effective_actual_freight_egp == Decimal("0.00")
@@ -132,8 +142,11 @@ def resolve_insurance_freight(
         resolved_freight = _round(fob_value_egp * deemed_freight_rate)
         freight_source = "deemed"
 
-    # Resolution of Insurance (deemed insurance applies to goods value + resolved freight, no gross-up)
-    if has_insurance_document and actual_insurance_egp > Decimal("0.00"):
+    # Resolution of Insurance (D1+D3: CIF/CIP exclude deemed & issued cert from customs base)
+    if is_insurance_included(norm_inco):
+        resolved_insurance = Decimal("0.00")
+        insurance_source = "actual"
+    elif has_insurance_document and actual_insurance_egp > Decimal("0.00"):
         resolved_insurance = actual_insurance_egp
         insurance_source = "actual"
     else:
@@ -381,7 +394,10 @@ def estimate_customs_duty_service(
 # ==================================================
 
 def estimate_multi_item_customs_duty_service(
-    db: Session, request: MultiItemCustomsEstimateRequest
+    db: Session,
+    request: MultiItemCustomsEstimateRequest,
+    *,
+    incoterm: Optional[str] = None,
 ) -> MultiItemCustomsBreakdown:
     """
     محرك الحساب الجمركي المصري لشحنة متعددة الأصناف (Multi-HS Code Customs Engine)
@@ -428,6 +444,12 @@ def estimate_multi_item_customs_duty_service(
         )
         effective_deemed_insurance_rate = Decimal(str(deemed_pct)) / Decimal("100")
 
+    effective_incoterm = normalize_incoterm(
+        incoterm
+        if incoterm is not None
+        else (getattr(request, "incoterm", None) or getattr(request, "incoterm_code", None))
+    )
+
     (
         resolved_insurance_egp,
         resolved_freight_egp,
@@ -447,6 +469,7 @@ def estimate_multi_item_customs_duty_service(
         freight_foreign_amount=freight_foreign_amt,
         freight_exchange_rate=freight_rate_used,
         packaging_egp=request.packaging_egp or Decimal("0.00"),
+        incoterm=effective_incoterm,
     )
 
     if freight_source == "deemed" or freight_curr == "EGP" or freight_foreign_amt <= Decimal("0.00"):
@@ -932,7 +955,7 @@ def simulate_import_file_customs_duty_service(
         )
 
     # 2. Resolve Freight & Insurance
-    from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+    incoterm_code = normalize_incoterm(getattr(import_file, "incoterm_code", None), default="FOB")
 
     has_freight_doc = req.freight_egp is not None and req.freight_egp >= Decimal("0.00")
     freight_val_egp = (
@@ -966,29 +989,33 @@ def simulate_import_file_customs_duty_service(
                     has_freight_doc = True
 
     if not has_freight_doc:
-        incoterm_code = str(getattr(import_file, "incoterm_code", None) or "FOB").strip().upper()
         if incoterm_code not in IMPORTER_PAYS_FREIGHT:
             freight_val_egp = Decimal("0.00")
             has_freight_doc = True
 
-    has_ins_doc = req.insurance_egp is not None and req.insurance_egp > Decimal("0.00")
-    ins_val_egp = req.insurance_egp or Decimal("0.00")
-    if not has_ins_doc:
-        from modules.cargo_insurance.model import CargoInsuranceCertificate
-        issued_cert = (
-            db.query(CargoInsuranceCertificate)
-            .filter(
-                CargoInsuranceCertificate.import_file_id == import_file_id,
-                CargoInsuranceCertificate.status == "ISSUED",
-                CargoInsuranceCertificate.is_active == True,
-                CargoInsuranceCertificate.is_uninsured == False,
+    if is_insurance_included(incoterm_code):
+        # D1 + D3: CIF/CIP exclude deemed insurance and issued policies from the customs base
+        has_ins_doc = False
+        ins_val_egp = Decimal("0.00")
+    else:
+        has_ins_doc = req.insurance_egp is not None and req.insurance_egp > Decimal("0.00")
+        ins_val_egp = req.insurance_egp or Decimal("0.00")
+        if not has_ins_doc:
+            from modules.cargo_insurance.model import CargoInsuranceCertificate
+            issued_cert = (
+                db.query(CargoInsuranceCertificate)
+                .filter(
+                    CargoInsuranceCertificate.import_file_id == import_file_id,
+                    CargoInsuranceCertificate.status == "ISSUED",
+                    CargoInsuranceCertificate.is_active == True,
+                    CargoInsuranceCertificate.is_uninsured == False,
+                )
+                .order_by(CargoInsuranceCertificate.certificate_id.desc())
+                .first()
             )
-            .order_by(CargoInsuranceCertificate.certificate_id.desc())
-            .first()
-        )
-        if issued_cert and (issued_cert.total_premium_egp or 0.0) > 0:
-            ins_val_egp = _round(Decimal(str(issued_cert.total_premium_egp)))
-            has_ins_doc = True
+            if issued_cert and (issued_cert.total_premium_egp or 0.0) > 0:
+                ins_val_egp = _round(Decimal(str(issued_cert.total_premium_egp)))
+                has_ins_doc = True
 
     deemed_pct = get_float_parameter(
         db, "settlement.deemed_insurance_pct", 1.0, min_value=0.0, max_value=100.0
@@ -1010,7 +1037,7 @@ def simulate_import_file_customs_duty_service(
         lines=estimate_lines,
     )
 
-    breakdown = estimate_multi_item_customs_duty_service(db, calc_request)
+    breakdown = estimate_multi_item_customs_duty_service(db, calc_request, incoterm=incoterm_code)
 
     # 4. Persist to Consultation Session if requested
     consultation_id = None

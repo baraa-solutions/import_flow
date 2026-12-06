@@ -42,7 +42,21 @@ from modules.suppliers.model import Supplier
 # Independent Pure-Decimal Oracle (ZERO imports from modules/)
 # =============================================================================
 
-_EXPORTER_PAYS_FREIGHT_INCOTERMS = {"CIF", "CFR", "CPT", "CIP", "DDP", "DAP"}
+_EXPORTER_PAYS_FREIGHT_INCOTERMS = {"CIF", "CFR", "CPT", "CIP", "DDP", "DAP", "DPU"}
+_INSURANCE_INCLUDED_INCOTERMS = {"CIF", "CIP"}
+_INCOTERM_ALIASES = {
+    "EXFACTORY": "EXW",
+    "C&F": "CFR",
+    "DAT": "DPU",
+}
+
+
+def _normalize_oracle_incoterm(incoterm_code: str) -> str:
+    cleaned = " ".join((incoterm_code or "FOB").strip().upper().split())
+    compact = cleaned.replace("-", "").replace(" ", "")
+    if compact in _INCOTERM_ALIASES:
+        return _INCOTERM_ALIASES[compact]
+    return _INCOTERM_ALIASES.get(cleaned, cleaned)
 
 
 def _r2(val: Decimal) -> Decimal:
@@ -88,7 +102,7 @@ def compute_cif_oracle(
     total_fc = sum((l["value_fc"] for l in lines), Decimal("0.00"))
     goods_value_egp = _r2(total_fc * exchange_rate)
 
-    inco = (incoterm_code or "FOB").strip().upper()
+    inco = _normalize_oracle_incoterm(incoterm_code)
     if inco in _EXPORTER_PAYS_FREIGHT_INCOTERMS and actual_freight_egp <= Decimal("0.00"):
         freight_egp = Decimal("0.00")
         freight_source = "actual"
@@ -100,12 +114,23 @@ def compute_cif_oracle(
         freight_source = "deemed"
 
     rate = deemed_insurance_pct / Decimal("100")
-    if has_valid_issued_cert and actual_cert_premium_egp > Decimal("0.00"):
+    if inco in _INSURANCE_INCLUDED_INCOTERMS:
+        # D1 + D3: CIF/CIP price already includes insurance; no deemed insurance and issued certs are excluded from customs base
+        insurance_egp = Decimal("0.00")
+        insurance_source = "actual"
+        landed_insurance_egp = (
+            _r2(actual_cert_premium_egp)
+            if (has_valid_issued_cert and actual_cert_premium_egp > Decimal("0.00"))
+            else Decimal("0.00")
+        )
+    elif has_valid_issued_cert and actual_cert_premium_egp > Decimal("0.00"):
         insurance_egp = _r2(actual_cert_premium_egp)
         insurance_source = "actual"
+        landed_insurance_egp = insurance_egp
     else:
         insurance_egp = _r2((goods_value_egp + freight_egp) * rate)
         insurance_source = "deemed"
+        landed_insurance_egp = insurance_egp
 
     cif_total_egp = goods_value_egp + freight_egp + insurance_egp
     weights = [l["value_fc"] for l in lines]
@@ -156,6 +181,7 @@ def compute_cif_oracle(
         "freight_egp": freight_egp,
         "freight_source": freight_source,
         "insurance_egp": insurance_egp,
+        "landed_insurance_egp": landed_insurance_egp,
         "insurance_source": insurance_source,
         "cif_total_egp": cif_total_egp,
         "total_duty_egp": total_duty,
@@ -471,7 +497,8 @@ def _assert_matches_landed_cost(res, oracle: Dict[str, object], *, allow_missing
     assert res.total_fob_egp == float(oracle["goods_value_egp"])
     if not allow_missing_freight_header:
         assert res.total_freight_egp == float(oracle["freight_egp"])
-        assert res.total_insurance_egp == float(oracle["insurance_egp"])
+    expected_ins = oracle.get("landed_insurance_egp", oracle["insurance_egp"])
+    assert res.total_insurance_egp == float(expected_ins)
     assert res.total_customs_duty_egp == float(oracle["total_duty_egp"])
     expected_vat_and_fees = float(oracle["items_taxes_total_egp"] - oracle["total_duty_egp"])
     assert res.total_vat_and_fees_egp == expected_vat_and_fees
@@ -906,6 +933,163 @@ def test_extra_cif_contract_zero_freight_no_deemed(db_session):
     _assert_matches_landed_cost(lc, oracle)
 
 
+@pytest.mark.parametrize(
+    "raw_incoterm,expected_freight_status,expect_zero_insurance",
+    [
+        ("EXW", "MISSING", False),
+        ("EXFACTORY", "MISSING", False),
+        ("FOB", "MISSING", False),
+        ("CFR", "NOT_APPLICABLE", False),
+        ("C&F", "NOT_APPLICABLE", False),
+        ("CIF", "NOT_APPLICABLE", True),
+        ("CIP", "NOT_APPLICABLE", True),
+        ("DAT", "NOT_APPLICABLE", False),
+        ("DPU", "NOT_APPLICABLE", False),
+        ("DAP", "NOT_APPLICABLE", False),
+        ("DDP", "NOT_APPLICABLE", False),
+    ],
+)
+def test_incoterm_oracle_scenarios(
+    db_session, raw_incoterm, expected_freight_status, expect_zero_insurance
+):
+    """D1/D2/D4 pure-Decimal oracle matrix across EXW, FOB, CFR, CIF, CIP, aliases, and D-terms."""
+    large_line_100k = [
+        {
+            "line_no": 1,
+            "hs_code": "8536410000",
+            "value_fc": Decimal("100000.00"),
+            "duty_rate": Decimal("10.00"),
+            "vat_rate": Decimal("14.00"),
+            "sched_rate": Decimal("0.00"),
+            "svc_rate": Decimal("1.00"),
+        }
+    ]
+    code_slug = raw_incoterm.replace("&", "AND")
+    imp = _seed_shipment_lines(
+        db_session,
+        code=f"IMP-INCO-{code_slug}",
+        currency_code="USD",
+        incoterm_code=raw_incoterm,
+        lines_spec=large_line_100k,
+    )
+
+    oracle = compute_cif_oracle(
+        exchange_rate=Decimal("50.00"),
+        lines=large_line_100k,
+        has_freight_document=False,
+        actual_freight_egp=Decimal("0.00"),
+        incoterm_code=raw_incoterm,
+        flat_extra_fees_egp=FLAT_FEES_EGP,
+    )
+    if expect_zero_insurance:
+        assert oracle["insurance_egp"] == Decimal("0.00")
+
+    est = estimate_multi_item_customs_duty_service(
+        db_session,
+        MultiItemCustomsEstimateRequest(
+            currency="USD",
+            exchange_rate=Decimal("50.00"),
+            freight_egp=Decimal("0.00"),
+            insurance_egp=Decimal("0.00"),
+            has_freight_document=False,
+            has_insurance_document=False,
+            lines=[MultiItemCustomsEstimateLine(line_no=1, hs_code="8536410000", value_fc=Decimal("100000.00"))],
+        ),
+        incoterm=raw_incoterm,
+    )
+    _assert_matches_estimate(est, oracle)
+
+    sim = simulate_import_file_customs_duty_service(db_session, imp.import_file_id)
+    _assert_matches_estimate(sim.breakdown, oracle)
+
+    lc = simulate_estimated_landed_cost_service(db_session, imp.import_file_id)
+    assert lc.freight_status == expected_freight_status
+    _assert_matches_landed_cost(
+        lc,
+        oracle,
+        allow_missing_freight_header=(expected_freight_status == "MISSING"),
+    )
+
+
+@pytest.mark.parametrize("raw_incoterm", ["CIF", "CIP"])
+def test_cif_cip_issued_cert_excluded_from_customs_kept_in_landed_cost(db_session, raw_incoterm):
+    """D3: An issued insurance policy on CIF/CIP stays in landed cost and is excluded from customs base."""
+    imp = _seed_shipment_lines(
+        db_session,
+        code=f"IMP-D3-{raw_incoterm}",
+        currency_code="USD",
+        incoterm_code=raw_incoterm,
+        lines_spec=SINGLE_LINE_10K,
+    )
+    cert = _create_cert(db_session, imp.import_file_id, status="ISSUED", net_premium_egp=2000.0)
+    premium = Decimal(str(round(cert.total_premium_egp, 2)))
+    assert premium == Decimal("2181.00")
+
+    oracle = compute_cif_oracle(
+        exchange_rate=Decimal("50.00"),
+        lines=SINGLE_LINE_10K,
+        has_freight_document=False,
+        actual_freight_egp=Decimal("0.00"),
+        has_valid_issued_cert=True,
+        actual_cert_premium_egp=premium,
+        incoterm_code=raw_incoterm,
+        flat_extra_fees_egp=FLAT_FEES_EGP,
+    )
+    assert oracle["insurance_egp"] == Decimal("0.00")
+    assert oracle["landed_insurance_egp"] == Decimal("2181.00")
+
+    est = estimate_multi_item_customs_duty_service(
+        db_session,
+        MultiItemCustomsEstimateRequest(
+            currency="USD",
+            exchange_rate=Decimal("50.00"),
+            freight_egp=Decimal("0.00"),
+            insurance_egp=premium,
+            has_freight_document=False,
+            has_insurance_document=True,
+            lines=[MultiItemCustomsEstimateLine(line_no=1, hs_code="8536410000", value_fc=Decimal("10000.00"))],
+        ),
+        incoterm=raw_incoterm,
+    )
+    _assert_matches_estimate(est, oracle)
+
+    sim = simulate_import_file_customs_duty_service(db_session, imp.import_file_id)
+    _assert_matches_estimate(sim.breakdown, oracle)
+
+    lc = simulate_estimated_landed_cost_service(db_session, imp.import_file_id)
+    assert lc.total_insurance_egp == 2181.0
+    _assert_matches_landed_cost(lc, oracle)
+
+
+@pytest.mark.parametrize("raw_incoterm", ["CIF", "CIP"])
+def test_cif_cip_no_docs_no_phantom_50k_insurance(db_session, raw_incoterm):
+    """D1: 100,000 USD * 50 = 5,000,000 EGP CIF/CIP without docs must have 0.00 customs insurance (no +50,000 phantom)."""
+    large_line_100k = [
+        {
+            "line_no": 1,
+            "hs_code": "8536410000",
+            "value_fc": Decimal("100000.00"),
+            "duty_rate": Decimal("10.00"),
+            "vat_rate": Decimal("14.00"),
+            "sched_rate": Decimal("0.00"),
+            "svc_rate": Decimal("1.00"),
+        }
+    ]
+    imp = _seed_shipment_lines(
+        db_session,
+        code=f"IMP-NO50K-{raw_incoterm}",
+        currency_code="USD",
+        incoterm_code=raw_incoterm,
+        lines_spec=large_line_100k,
+    )
+    sim = simulate_import_file_customs_duty_service(db_session, imp.import_file_id)
+    assert sim.breakdown.insurance_egp == Decimal("0.00")
+    assert sim.breakdown.cif_total_egp == Decimal("5000000.00")
+
+    lc = simulate_estimated_landed_cost_service(db_session, imp.import_file_id)
+    assert lc.total_insurance_egp == 0.0
+
+
 @pytest.mark.parametrize("bad_pct", ["-5.0", "150.0"])
 def test_extra_deemed_insurance_pct_clamped_across_engines(db_session, bad_pct):
     imp = _seed_shipment_lines(
@@ -933,3 +1117,210 @@ def test_extra_deemed_insurance_pct_clamped_across_engines(db_session, bad_pct):
 
     lc = simulate_estimated_landed_cost_service(db_session, imp.import_file_id)
     _assert_matches_landed_cost(lc, oracle)
+
+
+@pytest.mark.parametrize(
+    "raw_incoterm,expected_freight_egp,expected_insurance_egp",
+    [
+        ("CIF", "0.00", "0.00"),
+        ("CIP", "0.00", "0.00"),
+        ("DAP", "0.00", "5000.00"),
+        ("DPU", "0.00", "5000.00"),
+        ("DAT", "0.00", "5000.00"),
+        ("DDP", "0.00", "5000.00"),
+        ("EX FACTORY", "10000.00", "5100.00"),
+        ("EX-FACTORY", "10000.00", "5100.00"),
+        ("C & F", "0.00", "5000.00"),
+    ],
+)
+def test_estimate_multi_schema_and_http_incoterm_path(
+    db_session, raw_incoterm, expected_freight_egp, expected_insurance_egp
+):
+    """Schema + HTTP POST /api/v1/customs-tariff/estimate-multi respects request.incoterm (D1, D2)."""
+    from fastapi.testclient import TestClient
+    from database.database import get_db
+    from main import app
+    from modules.auth.security import create_access_token
+    from modules.users.model import User
+
+    _seed_tariff(db_session, "8536410000", duty_rate=Decimal("10.00"), vat_rate=Decimal("14.00"))
+    oracle = compute_cif_oracle(
+        exchange_rate=Decimal("50.00"),
+        lines=SINGLE_LINE_10K,
+        has_freight_document=False,
+        actual_freight_egp=Decimal("0.00"),
+        incoterm_code=raw_incoterm,
+        flat_extra_fees_egp=FLAT_FEES_EGP,
+    )
+    assert str(oracle["freight_egp"]) == expected_freight_egp
+    assert str(oracle["insurance_egp"]) == expected_insurance_egp
+
+    req = MultiItemCustomsEstimateRequest(
+        currency="USD",
+        exchange_rate=Decimal("50.00"),
+        freight_egp=Decimal("0.00"),
+        insurance_egp=Decimal("0.00"),
+        has_freight_document=False,
+        has_insurance_document=False,
+        incoterm=raw_incoterm,
+        lines=[MultiItemCustomsEstimateLine(line_no=1, hs_code="8536410000", value_fc=Decimal("10000.00"))],
+    )
+    assert req.incoterm == raw_incoterm
+    est = estimate_multi_item_customs_duty_service(db_session, req)
+    _assert_matches_estimate(est, oracle)
+
+    user = User(
+        username=f"u_{raw_incoterm.replace(' ', '_').replace('&', 'A').replace('-', '_')}",
+        email="est@test.com",
+        full_name="Tester",
+        hashed_password="x",
+        role="ADMIN",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    token = create_access_token({"sub": str(user.user_id), "role": user.role})
+
+    def _override_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/api/v1/customs-tariff/estimate-multi",
+            json={
+                "currency": "USD",
+                "exchange_rate": "50.00",
+                "freight_egp": "0.00",
+                "insurance_egp": "0.00",
+                "has_freight_document": False,
+                "has_insurance_document": False,
+                "incoterm": raw_incoterm,
+                "lines": [{"line_no": 1, "hs_code": "8536410000", "value_fc": "10000.00"}],
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert Decimal(str(body["freight_egp"])) == oracle["freight_egp"]
+        assert Decimal(str(body["insurance_egp"])) == oracle["insurance_egp"]
+        assert Decimal(str(body["cif_total_egp"])) == oracle["cif_total_egp"]
+        assert Decimal(str(body["items_taxes_total_egp"])) == oracle["items_taxes_total_egp"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_estimate_multi_http_cif_issued_cert_excluded_from_customs(db_session):
+    """HTTP /estimate-multi with incoterm=CIF and issued insurance premium excludes it from customs base (D3)."""
+    from fastapi.testclient import TestClient
+    from database.database import get_db
+    from main import app
+    from modules.auth.security import create_access_token
+    from modules.users.model import User
+
+    _seed_tariff(db_session, "8536410000", duty_rate=Decimal("10.00"), vat_rate=Decimal("14.00"))
+    oracle = compute_cif_oracle(
+        exchange_rate=Decimal("50.00"),
+        lines=SINGLE_LINE_10K,
+        has_freight_document=False,
+        actual_freight_egp=Decimal("0.00"),
+        has_valid_issued_cert=True,
+        actual_cert_premium_egp=Decimal("2181.00"),
+        incoterm_code="CIF",
+        flat_extra_fees_egp=FLAT_FEES_EGP,
+    )
+    assert oracle["insurance_egp"] == Decimal("0.00")
+
+    user = User(
+        username="u_cif_d3_http",
+        email="d3@test.com",
+        full_name="Tester",
+        hashed_password="x",
+        role="ADMIN",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    token = create_access_token({"sub": str(user.user_id), "role": user.role})
+
+    def _override_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/api/v1/customs-tariff/estimate-multi",
+            json={
+                "currency": "USD",
+                "exchange_rate": "50.00",
+                "freight_egp": "0.00",
+                "insurance_egp": "2181.00",
+                "has_freight_document": False,
+                "has_insurance_document": True,
+                "incoterm": "CIF",
+                "lines": [{"line_no": 1, "hs_code": "8536410000", "value_fc": "10000.00"}],
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert Decimal(str(body["insurance_egp"])) == Decimal("0.00")
+        assert Decimal(str(body["cif_total_egp"])) == Decimal("500000.00")
+        assert Decimal(str(body["items_taxes_total_egp"])) == oracle["items_taxes_total_egp"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_landed_cost_missing_freight_reads_deemed_freight_pct_parameter(db_session):
+    """GO-D4: Changing settlement.deemed_freight_pct (2% -> 5%) updates deemed insurance base without entering total_freight_egp or total_expenses_egp."""
+    from modules.financial_settlement.landed_cost_simulation_service import PARAM_DEEMED_FREIGHT_PCT
+
+    imp = _seed_shipment_lines(
+        db_session,
+        code="IMP-D4-PARAM5",
+        currency_code="USD",
+        incoterm_code="FOB",
+        lines_spec=SINGLE_LINE_10K,
+    )
+    row = db_session.query(SystemParameter).filter(SystemParameter.param_key == PARAM_DEEMED_FREIGHT_PCT).first()
+    if row:
+        row.param_value = "5.0"
+        row.is_active = True
+    else:
+        db_session.add(SystemParameter(param_key=PARAM_DEEMED_FREIGHT_PCT, param_value="5.0", is_active=True))
+    db_session.commit()
+
+    # Pure Decimal oracle with 5% deemed freight:
+    # FOB = 500,000; deemed freight = 25,000; deemed insurance = (500,000 + 25,000) * 1% = 5,250.00
+    oracle = compute_cif_oracle(
+        exchange_rate=Decimal("50.00"),
+        lines=SINGLE_LINE_10K,
+        has_freight_document=False,
+        actual_freight_egp=Decimal("0.00"),
+        deemed_freight_rate=Decimal("0.050"),
+        incoterm_code="FOB",
+        flat_extra_fees_egp=FLAT_FEES_EGP,
+    )
+    assert oracle["freight_egp"] == Decimal("25000.00")
+    assert oracle["insurance_egp"] == Decimal("5250.00")
+
+    lc = simulate_estimated_landed_cost_service(db_session, imp.import_file_id)
+    assert lc.freight_status == "MISSING"
+    assert lc.total_freight_egp == 0.0
+    assert any(m.code == "XCHK_EXW_FREIGHT_BLANK" for m in lc.messages)
+    assert lc.total_insurance_egp == 5250.0
+    _assert_matches_landed_cost(lc, oracle, allow_missing_freight_header=True)
+    expected_expenses = round(
+        0.0
+        + lc.total_insurance_egp
+        + lc.total_customs_and_taxes_egp
+        + lc.total_clearance_and_port_egp
+        + lc.total_inland_transport_egp
+        + lc.total_other_expenses_egp,
+        2,
+    )
+    assert lc.total_expenses_egp == expected_expenses

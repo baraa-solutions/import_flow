@@ -467,7 +467,7 @@ def test_flutter_egp_payload_without_exchange_rate_is_accepted(db):
         username="admin_flutter_egp",
         email="admin_flutter_egp@test.com",
         full_name="Admin EGP",
-        hashed_password=hash_password("Admin@123"),
+        hashed_password=hash_password("[REDACTED]"),
         role="ADMIN",
         is_active=True,
     )
@@ -700,9 +700,9 @@ def _capture_customs_request(db, imp, **overrides):
     seen = {}
     real = tariff_service.estimate_multi_item_customs_duty_service
 
-    def _spy(db_, req):
+    def _spy(db_, req, **kwargs):
         seen["req"] = req
-        return real(db_, req)
+        return real(db_, req, **kwargs)
 
     with patch.object(tariff_service, "estimate_multi_item_customs_duty_service", _spy):
         res = fs.simulate_estimated_landed_cost_service(
