@@ -18,7 +18,7 @@ class CargoInsuranceModel {
   final String? finalDestination;
 
   final String currency;
-  final double exchangeRate;
+  final double? exchangeRate;
   final double invoiceValue;
   final double freightCost;
   final double otherLogisticsCosts;
@@ -89,7 +89,7 @@ class CargoInsuranceModel {
     required this.portOfDischarge,
     this.finalDestination,
     this.currency = 'USD',
-    this.exchangeRate = 1.0,
+    this.exchangeRate,
     this.invoiceValue = 0.0,
     this.freightCost = 0.0,
     this.otherLogisticsCosts = 0.0,
@@ -156,7 +156,7 @@ class CargoInsuranceModel {
       portOfDischarge: json['port_of_discharge'] ?? '',
       finalDestination: json['final_destination'],
       currency: json['currency'] ?? 'USD',
-      exchangeRate: (json['exchange_rate'] as num?)?.toDouble() ?? 1.0,
+      exchangeRate: (json['exchange_rate'] as num?)?.toDouble(),
       invoiceValue: (json['invoice_value'] as num?)?.toDouble() ?? 0.0,
       freightCost: (json['freight_cost'] as num?)?.toDouble() ?? 0.0,
       otherLogisticsCosts: (json['other_logistics_costs'] as num?)?.toDouble() ?? 0.0,

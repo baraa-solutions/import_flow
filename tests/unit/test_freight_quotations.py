@@ -238,3 +238,58 @@ class TestFreightQuotationsBackend:
         assert winner.composite_score == round(
             winner.cost_score + winner.free_days_score + winner.transit_score + winner.reliability_score, 1
         )
+
+    def test_benchmark_ignores_excluded_quotes_in_average(self, db_session):
+        carriers = db_session.query(ExternalServiceProvider).all()
+        crd = date.today() + timedelta(days=10)
+        rfq_in = FreightRFQRequestCreate(
+            title="Benchmark Excluded Test",
+            crd_date=crd,
+            pol_name="Shanghai",
+            pod_name="Alexandria",
+            quotations=[
+                FreightQuotationItemCreate(
+                    provider_id=carriers[0].provider_id,
+                    provider_name="Carrier 1",
+                    ocean_freight_cost=2000.0,
+                    currency_code="USD",
+                    free_days_at_pod=14,
+                    sailing_date=crd + timedelta(days=2),
+                    estimated_arrival_date=crd + timedelta(days=20),
+                    is_excluded_from_avg=False,
+                ),
+                FreightQuotationItemCreate(
+                    provider_id=carriers[1].provider_id,
+                    provider_name="Carrier 2",
+                    ocean_freight_cost=2200.0,
+                    currency_code="USD",
+                    free_days_at_pod=14,
+                    sailing_date=crd + timedelta(days=2),
+                    estimated_arrival_date=crd + timedelta(days=25),
+                    is_excluded_from_avg=False,
+                ),
+                FreightQuotationItemCreate(
+                    provider_id=carriers[0].provider_id,
+                    provider_name="Outlier Carrier",
+                    ocean_freight_cost=9000.0,
+                    currency_code="USD",
+                    free_days_at_pod=14,
+                    sailing_date=crd + timedelta(days=2),
+                    estimated_arrival_date=crd + timedelta(days=40),
+                    is_excluded_from_avg=True,
+                ),
+            ],
+        )
+
+        rfq = FreightQuotationService.create_rfq(db_session, rfq_in)
+        assert rfq.average_freight_cost == 2100.0
+
+        benchmark = FreightQuotationService.evaluate_and_rank_rfq_quotes(db_session, rfq.rfq_id)
+        assert benchmark.average_cost_usd == 2100.0
+
+        quotes_by_name = {q.provider_name: q for q in benchmark.all_ranked_quotes}
+        q2200 = quotes_by_name["Carrier 2"]
+        assert q2200.cost_saving_vs_average == -100.0
+        q9000 = quotes_by_name["Outlier Carrier"]
+        assert q9000.cost_score == 0.0
+        assert q9000.transit_score == 0.0

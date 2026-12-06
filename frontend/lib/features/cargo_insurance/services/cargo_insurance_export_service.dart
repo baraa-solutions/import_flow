@@ -9,6 +9,7 @@ import '../../../core/services/file_save_helper.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../models/cargo_insurance_model.dart';
+import 'cargo_insurance_totals_helper.dart';
 
 /// Dedicated Export & Dossier Service for Screen 65:
 /// Cargo & Marine Insurance Hub (Certificates Registry, Valuation & Policies).
@@ -248,20 +249,16 @@ class CargoInsuranceExportService {
 
     final totalCount = certs.length;
     final issuedCount = certs.where((c) => c.status == 'ISSUED').length;
-    final totalInsuredUSD = certs.fold<double>(
-      0.0,
-      (sum, c) => sum + (c.currency == 'USD' ? c.insuredValue : c.insuredValue * c.exchangeRate),
-    );
-    final totalPremiumsUSD = certs.fold<double>(
-      0.0,
-      (sum, c) => sum + (c.currency == 'USD' ? c.totalPayablePremium : c.totalPayablePremium * c.exchangeRate),
-    );
+    final insuredTotals = InsuranceTotalsHelper.computeInsuredTotals(certs);
+    final premiumTotals = InsuranceTotalsHelper.computePremiumTotals(certs);
+    final insuredSummary = InsuranceTotalsHelper.formatPerCurrencyTotals(insuredTotals);
+    final premiumSummary = InsuranceTotalsHelper.formatPerCurrencyTotals(premiumTotals);
 
     buf.writeln(l.insuranceDossierKpiSummary);
     buf.writeln('• ${l.insuranceKpiTotalPolicies}: $totalCount');
     buf.writeln('• ${l.insuranceKpiIssuedValid}: $issuedCount');
-    buf.writeln('• ${l.insuranceKpiTotalInsured}: \$${totalInsuredUSD.toStringAsFixed(2)} USD eq');
-    buf.writeln('• ${l.insuranceKpiTotalPremiums}: \$${totalPremiumsUSD.toStringAsFixed(2)} USD eq');
+    buf.writeln('• ${l.insuranceKpiTotalInsured}: $insuredSummary');
+    buf.writeln('• ${l.insuranceKpiTotalPremiums}: $premiumSummary');
     buf.writeln('----------------------------------------------------------------');
     buf.writeln(l.insuranceDossierRecordsDetails);
     buf.writeln('----------------------------------------------------------------');
@@ -346,14 +343,10 @@ class CargoInsuranceExportService {
 
     final totalCount = certs.length;
     final issuedCount = certs.where((c) => c.status == 'ISSUED').length;
-    final totalInsuredUSD = certs.fold<double>(
-      0.0,
-      (sum, c) => sum + (c.currency == 'USD' ? c.insuredValue : c.insuredValue * c.exchangeRate),
-    );
-    final totalPremiumsUSD = certs.fold<double>(
-      0.0,
-      (sum, c) => sum + (c.currency == 'USD' ? c.totalPayablePremium : c.totalPayablePremium * c.exchangeRate),
-    );
+    final insuredTotals = InsuranceTotalsHelper.computeInsuredTotals(certs);
+    final premiumTotals = InsuranceTotalsHelper.computePremiumTotals(certs);
+    final insuredSummary = InsuranceTotalsHelper.formatPerCurrencyTotals(insuredTotals);
+    final premiumSummary = InsuranceTotalsHelper.formatPerCurrencyTotals(premiumTotals);
 
     doc.addPage(
       pw.MultiPage(
@@ -437,8 +430,8 @@ class CargoInsuranceExportService {
                 children: [
                   _buildPdfKpiItem(l.insuranceKpiTotalPolicies, '$totalCount', PdfColors.blueGrey800),
                   _buildPdfKpiItem(l.insuranceKpiIssuedValid, '$issuedCount', PdfColors.teal700),
-                  _buildPdfKpiItem(l.insuranceKpiTotalInsured, '\$${totalInsuredUSD.toStringAsFixed(0)}', PdfColors.indigo700),
-                  _buildPdfKpiItem(l.insuranceKpiTotalPremiums, '\$${totalPremiumsUSD.toStringAsFixed(2)}', PdfColors.green800),
+                  _buildPdfKpiItem(l.insuranceKpiTotalInsured, insuredSummary, PdfColors.indigo700),
+                  _buildPdfKpiItem(l.insuranceKpiTotalPremiums, premiumSummary, PdfColors.green800),
                 ],
               ),
             ),
