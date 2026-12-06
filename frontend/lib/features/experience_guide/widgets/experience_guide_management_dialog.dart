@@ -92,7 +92,7 @@ class _ExperienceGuideManagementDialogState
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: SelectionArea(
         child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 750),
+        constraints: BoxConstraints(maxWidth: 880, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Column(

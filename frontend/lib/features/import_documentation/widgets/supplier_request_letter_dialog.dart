@@ -193,7 +193,7 @@ class _SupplierRequestLetterDialogState extends ConsumerState<SupplierRequestLet
       backgroundColor: isDark ? AppTheme.darkSurface : AppTheme.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 720),
+        constraints: BoxConstraints(maxWidth: 820, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         child: SelectionArea(
           child: Padding(
             padding: const EdgeInsetsDirectional.all(24),
@@ -262,29 +262,31 @@ class _SupplierRequestLetterDialogState extends ConsumerState<SupplierRequestLet
 
   Widget _buildCannotGenerateView(BuildContext context) {
     return Center(
-      child: Container(
-        padding: const EdgeInsetsDirectional.all(24),
-        decoration: BoxDecoration(
-          color: AppTheme.orange.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.orange.withValues(alpha: 0.4)),
-        ),
-        child: Column(
-          mainAxisSize: minAxisSize,
-          children: [
-            const Icon(Icons.warning_amber_rounded, size: 48, color: AppTheme.orange),
-            const SizedBox(height: 16),
-            const Text(
-              'لا يمكن إصدار طلب أصول المستندات حالياً',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.orange),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              _status?.cannotGenerateReason ?? 'يجب اعتماد مسودة المستندات الجمركية بالكامل أولاً.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: AppTheme.textPrimaryOf(context)),
-            ),
-          ],
+      child: SingleChildScrollView(
+        child: Container(
+          padding: const EdgeInsetsDirectional.all(24),
+          decoration: BoxDecoration(
+            color: AppTheme.orange.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.orange.withValues(alpha: 0.4)),
+          ),
+          child: Column(
+            mainAxisSize: minAxisSize,
+            children: [
+              const Icon(Icons.warning_amber_rounded, size: 48, color: AppTheme.orange),
+              const SizedBox(height: 16),
+              const Text(
+                'لا يمكن إصدار طلب أصول المستندات حالياً',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.orange),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _status?.cannotGenerateReason ?? 'يجب اعتماد مسودة المستندات الجمركية بالكامل أولاً.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: AppTheme.textPrimaryOf(context)),
+              ),
+            ],
+          ),
         ),
       ),
     );

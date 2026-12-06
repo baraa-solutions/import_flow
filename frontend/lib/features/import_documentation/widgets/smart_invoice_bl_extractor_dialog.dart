@@ -268,7 +268,7 @@ class _SmartInvoiceBLExtractorDialogState
       child: SelectionArea(
         child: Container(
           width: 1120,
-          height: 760,
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           padding: const EdgeInsets.all(24),
           child: Column(
             children: [

@@ -85,7 +85,7 @@ class PoFormLoadPlannerDialog {
                 insetPadding: const EdgeInsets.all(16),
                 child: Container(
                   width: 1180,
-                  height: 780,
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

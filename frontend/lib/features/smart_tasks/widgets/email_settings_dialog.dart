@@ -272,7 +272,7 @@ class _EmailSettingsDialogState extends ConsumerState<EmailSettingsDialog> {
       child: SelectionArea(
         child: Container(
           width: 820,
-          height: 720,
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           padding: const EdgeInsets.all(24),
           child: Column(
             children: [

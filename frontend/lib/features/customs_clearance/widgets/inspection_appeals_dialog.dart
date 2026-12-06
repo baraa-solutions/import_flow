@@ -104,7 +104,7 @@ class _InspectionAppealsDialogState extends ConsumerState<InspectionAppealsDialo
       backgroundColor: Colors.transparent,
       child: Container(
         width: 1100,
-        height: 740,
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         decoration: BoxDecoration(
           color: Theme.of(context).scaffoldBackgroundColor,
           borderRadius: BorderRadius.circular(12),

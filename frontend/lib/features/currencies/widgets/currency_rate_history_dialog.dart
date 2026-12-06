@@ -21,7 +21,7 @@ class CurrencyRateHistoryDialog {
         child: SelectionArea(
           child: Container(
             width: 850,
-            constraints: const BoxConstraints(maxHeight: 720),
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
             padding: const EdgeInsets.all(24),
             child: FutureBuilder<CurrencyModel?>(
               future: ref.read(currenciesProvider.notifier).fetchCurrencyHistory(initialCurrency.currencyId!),

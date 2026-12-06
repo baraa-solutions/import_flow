@@ -27,7 +27,7 @@ class ReportDocumentsCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
           width: 1050,
-          height: 720,
+          height: MediaQuery.sizeOf(dialogCtx).height * 0.85,
           child: Stack(
             children: [
               BankForm4Screen(

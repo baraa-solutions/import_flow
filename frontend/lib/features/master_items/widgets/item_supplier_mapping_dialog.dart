@@ -50,9 +50,9 @@ class _ItemSupplierMappingDialogState extends ConsumerState<ItemSupplierMappingD
       backgroundColor: isDark ? AppTheme.darkCardBackground : AppTheme.cloudWhite,
       child: SelectionArea(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
+          constraints: BoxConstraints(
             maxWidth: 880,
-            maxHeight: 740,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.85,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

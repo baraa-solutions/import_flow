@@ -178,7 +178,7 @@ class _StepActionDialogState extends ConsumerState<StepActionDialog> {
         backgroundColor: AppTheme.surfaceOf(context),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 780, maxHeight: 720),
+          constraints: BoxConstraints(maxWidth: 780, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,

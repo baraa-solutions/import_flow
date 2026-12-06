@@ -175,7 +175,7 @@ class _ClearanceFollowupDialogState extends ConsumerState<ClearanceFollowupDialo
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       backgroundColor: AppTheme.surfaceOf(context),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 860, maxHeight: 760),
+        constraints: BoxConstraints(maxWidth: 860, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         child: SelectionArea(
           child: Column(
             children: [
