@@ -495,6 +495,7 @@ class MultiItemCustomsEstimateRequest(BaseModel):
     vat_rate_override: Optional[Decimal] = Field(None, description="تجاوز نسبة ضريبة القيمة المضافة العامة إن وجد")
     exemption_code: Optional[str] = Field(None, description="كود إعفاء عام للشحنة إن وجد")
     estimate_date: Optional[date] = Field(None, description="تاريخ الإقرار الجمركي")
+    incoterm: Optional[str] = Field(None, description="شرط التعاقد التجاري (Incoterm e.g. FOB, CIF, CIP, EXW)")
     lines: List[MultiItemCustomsEstimateLine] = Field(..., min_length=1, description="قائمة أصناف الفاتورة")
 
 

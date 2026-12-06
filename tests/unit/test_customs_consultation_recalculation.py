@@ -188,7 +188,7 @@ def test_customs_recalculation_api_endpoint(db_session):
         username="admin_recalc_test",
         email="admin_recalc@test.com",
         full_name="Admin Test",
-        hashed_password=hash_password("Admin@123"),
+        hashed_password=hash_password("[REDACTED]"),
         role="ADMIN",
         is_active=True,
     )
@@ -480,3 +480,24 @@ def test_empty_file_returns_zero_totals_without_rate_lookup(db_session):
     res = _recalc(db_session)  # no rate configured: must not 409
     assert res.comparison_lines == []
     assert (res.preliminary_fob_egp, res.final_total_taxes_egp) == (0.0, 0.0)
+
+
+@pytest.mark.parametrize("incoterm_code", ["CIF", "CIP"])
+def test_recalculation_excludes_insurance_from_cif_base_for_cif_cip_import_file(db_session, incoterm_code):
+    """(و): Linked ImportFile incoterm_code (CIF/CIP) passes into MultiItemCustomsEstimateRequest.incoterm."""
+    imp_file = db_session.query(ImportFile).first()
+    imp_file.incoterm_code = incoterm_code
+    db_session.commit()
+
+    res = CustomsConsultationService.recalculate_from_reconciliation_service(
+        db_session,
+        import_file_id=imp_file.import_file_id,
+        exchange_rate=50.0,
+        freight_egp=0.0,
+        insurance_egp=2181.0,
+    )
+    # CIF/CIP: insurance_egp is excluded from customs base -> CIF = FOB (660,000.0) without +2,181.0
+    assert res.preliminary_fob_egp == 500000.0
+    assert res.preliminary_cif_egp == 500000.0
+    assert res.final_fob_egp == 660000.0
+    assert res.final_cif_egp == 660000.0

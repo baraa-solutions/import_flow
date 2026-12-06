@@ -457,7 +457,9 @@ def test_set_uninsured_on_cif_cip_zeroes_deemed_insurance(db_session, incoterm_c
 
     assert res["is_uninsured"] is True
     assert res["deemed_insurance_amount_egp"] == 0.0
+    assert res["deemed_insurance_rate"] == 0.01
     db_session.refresh(imp_file)
     assert imp_file.is_uninsured is True
     assert imp_file.deemed_insurance_amount_egp == 0.0
+    assert imp_file.deemed_insurance_rate == 0.01
 

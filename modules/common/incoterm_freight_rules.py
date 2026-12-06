@@ -19,7 +19,10 @@ INSURANCE_INCLUDED_INCOTERMS: FrozenSet[str] = frozenset({"CIF", "CIP"})
 # D2: Single canonical normalization mapping (no stored code renaming, no new message codes)
 INCOTERM_ALIASES: Dict[str, str] = {
     "EXFACTORY": "EXW",
+    "EX FACTORY": "EXW",
+    "EX-FACTORY": "EXW",
     "C&F": "CFR",
+    "C & F": "CFR",
     "DAT": "DPU",
 }
 
@@ -28,9 +31,12 @@ def normalize_incoterm(incoterm: Optional[str], default: str = "") -> str:
     """Normalize an incoterm code to its canonical uppercase form."""
     if incoterm is None:
         return default
-    cleaned = str(incoterm).strip().upper()
+    cleaned = " ".join(str(incoterm).strip().upper().split())
     if not cleaned:
         return default
+    compact = cleaned.replace("-", "").replace(" ", "")
+    if compact in INCOTERM_ALIASES:
+        return INCOTERM_ALIASES[compact]
     return INCOTERM_ALIASES.get(cleaned, cleaned)
 
 

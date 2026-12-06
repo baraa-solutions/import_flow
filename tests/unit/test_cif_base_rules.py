@@ -568,7 +568,8 @@ def test_rule4_boundary_non_egp_currency_uses_approved_exchange_rate(db_session)
 
 
 def test_incoterm_normalization_and_insurance_included_rules():
-    from modules.common.incoterm_freight_rules import (
+    from modules.common import (
+        INCOTERM_ALIASES,
         INSURANCE_INCLUDED_INCOTERMS,
         blank_freight_with_importer_pays,
         is_insurance_included,
@@ -576,11 +577,23 @@ def test_incoterm_normalization_and_insurance_included_rules():
     )
 
     assert set(INSURANCE_INCLUDED_INCOTERMS) == {"CIF", "CIP"}
+    assert INCOTERM_ALIASES["EXFACTORY"] == "EXW"
     assert normalize_incoterm("exfactory") == "EXW"
+    assert normalize_incoterm("EX FACTORY") == "EXW"
+    assert normalize_incoterm("  ex   factory ") == "EXW"
+    assert normalize_incoterm("ex-factory") == "EXW"
+    assert normalize_incoterm("EX - FACTORY") == "EXW"
     assert normalize_incoterm(" C&F ") == "CFR"
+    assert normalize_incoterm("C & F") == "CFR"
+    assert normalize_incoterm(" c  &  f ") == "CFR"
     assert normalize_incoterm("dat") == "DPU"
+    assert normalize_incoterm("exw") == "EXW"
     assert is_insurance_included("cif") is True
     assert is_insurance_included("CIP") is True
-    for non_ins in ("EXW", "EXFACTORY", "FOB", "CFR", "C&F", "DAP", "DPU", "DAT", "DDP"):
+    for non_ins in (
+        "EXW", "EXFACTORY", "EX FACTORY", "EX-FACTORY",
+        "FOB", "CFR", "C&F", "C & F", "DAP", "DPU", "DAT", "DDP",
+    ):
         assert is_insurance_included(non_ins) is False
-    assert blank_freight_with_importer_pays("EXFACTORY", None) is True
+    for imp_pays in ("EXFACTORY", "EX FACTORY", "EX-FACTORY"):
+        assert blank_freight_with_importer_pays(imp_pays, None) is True

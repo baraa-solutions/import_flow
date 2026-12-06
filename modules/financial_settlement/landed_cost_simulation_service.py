@@ -297,6 +297,14 @@ def simulate_estimated_landed_cost_service(
         min_value=0.0,
         max_value=100.0,
     )
+    deemed_freight_pct = get_float_parameter(
+        db,
+        PARAM_DEEMED_FREIGHT_PCT,
+        ESTIMATE_PARAMETER_DEFAULTS[PARAM_DEEMED_FREIGHT_PCT],
+        min_value=0.0,
+        max_value=100.0,
+    )
+    deemed_freight_rate_dec = Decimal(str(deemed_freight_pct)) / Decimal("100")
 
     # 3. Resolve Freight (WP-1.7: Awarded quote/booking, user override, or explicit MISSING; never fabricated)
     from modules.common.incoterm_freight_rules import (
@@ -405,8 +413,9 @@ def simulate_estimated_landed_cost_service(
             if has_freight_doc:
                 freight_dec = _round_half_up_egp(freight_egp)
             else:
-                # D4: When freight is MISSING, landed-cost header follows customs engine deemed freight (2.0%)
-                freight_dec = _round_half_up_egp(fob_dec * Decimal("0.020"))
+                # GO-D4: When freight is MISSING, deemed-insurance base follows customs deemed freight
+                # (read from PARAM_DEEMED_FREIGHT_PCT) while total_freight_egp and total_expenses stay 0.0.
+                freight_dec = _round_half_up_egp(fob_dec * deemed_freight_rate_dec)
             rate_dec = Decimal(str(deemed_insurance_pct)) / Decimal("100")
             insurance_egp = float(((fob_dec + freight_dec) * rate_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
             ins_src = f"تأمين بحري حكمي جمركي ({deemed_insurance_pct:.1f}% من قيمة البضاعة + النولون)"
@@ -458,7 +467,9 @@ def simulate_estimated_landed_cost_service(
             has_insurance_document=False if is_insurance_included(incoterm_code) else has_ins_doc,
             has_freight_document=has_freight_doc,
             deemed_insurance_rate=Decimal(str(deemed_insurance_pct)) / Decimal("100"),
+            deemed_freight_rate=deemed_freight_rate_dec,
             estimate_date=calc_date,
+            incoterm=incoterm_code,
             lines=customs_lines,
         )
 

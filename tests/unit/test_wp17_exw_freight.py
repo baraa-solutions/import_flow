@@ -781,3 +781,46 @@ def test_wp17_non_ocean_freight_invoice_does_not_suppress_estimate_no_double_cou
 
         # Grand total is 134,400 + 50,000 = 184,400 EGP with zero cross-bucket double counting
         assert res.total_amount_egp == (134400.0 + 50000.0)
+
+
+@pytest.mark.parametrize("raw_exw", ["EXFACTORY", "EX FACTORY", "EX-FACTORY"])
+def test_exw_freight_accrual_normalizes_exfactory_variants(raw_exw):
+    """D2: EXFACTORY / EX FACTORY / EX-FACTORY normalize to EXW in exw_freight_accrual."""
+    from modules.financial_settlement.exw_freight_accrual import (
+        determine_freight_status,
+        sync_exw_freight_accrual,
+    )
+
+    db = MagicMock()
+    db.query.return_value.filter.return_value.all.return_value = []
+    db.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+    db.query.return_value.filter.return_value.count.return_value = 0
+
+    assert determine_freight_status(raw_exw, existing_expenses=[], db=db, import_file_id=101) == "MISSING"
+
+    with patch("modules.financial_settlement.exw_freight_accrual.resolve_awarded_freight_estimate") as mock_est:
+        mock_est.return_value = {"amount": 2800.0, "currency": "USD", "provider_name": "Maersk"}
+        mock_fx = MagicMock()
+        mock_fx.rate_or_none.return_value = 48.0
+        updated = sync_exw_freight_accrual(db, 101, raw_exw, [], fx=mock_fx)
+        assert len(updated) == 1
+        assert updated[0]["invoice_no"] == "EST-FRT-ACCRUAL"
+        assert updated[0]["amount_egp"] == 134400.0
+
+
+@pytest.mark.parametrize("raw_seller", ["C&F", "C & F", "DAT", "DPU"])
+def test_exw_freight_accrual_seller_pays_aliases_not_applicable(raw_seller):
+    """D2: Seller-pays-freight aliases C&F / C & F / DAT normalize to CFR / DPU."""
+    from modules.financial_settlement.exw_freight_accrual import (
+        determine_freight_status,
+        sync_exw_freight_accrual,
+    )
+
+    db = MagicMock()
+    db.query.return_value.filter.return_value.all.return_value = []
+    db.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+    db.query.return_value.filter.return_value.count.return_value = 0
+
+    assert determine_freight_status(raw_seller, existing_expenses=[], db=db, import_file_id=101) == "NOT_APPLICABLE"
+    kept = sync_exw_freight_accrual(db, 101, raw_seller, [{"invoice_no": "EST-FRT-ACCRUAL", "is_estimated": True}])
+    assert kept == []

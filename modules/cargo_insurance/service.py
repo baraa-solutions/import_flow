@@ -651,7 +651,7 @@ class CargoInsuranceService:
         if is_uninsured:
             if is_insurance_included(getattr(imp_file, "incoterm_code", None)):
                 imp_file.is_uninsured = True
-                imp_file.deemed_insurance_rate = 0.0
+                imp_file.deemed_insurance_rate = deemed_rate
                 imp_file.deemed_insurance_amount_egp = 0.0
             else:
                 ccy = (imp_file.estimated_cost_currency or "USD").strip().upper() or "USD"

@@ -824,8 +824,9 @@ class CustomsConsultationService:
             f_source = "manual" if f_manual else "table"
 
         # Two engine runs: freight / insurance are allocated by value share within each side.
-        prelim = _engine_taxes(db, lines, "prelim", prelim_currency, p_rate, freight_val, ins_val, calc_date)
-        final = _engine_taxes(db, lines, "final", final_currency, f_rate, freight_val, ins_val, calc_date)
+        file_incoterm = getattr(imp_file, "incoterm_code", None)
+        prelim = _engine_taxes(db, lines, "prelim", prelim_currency, p_rate, freight_val, ins_val, calc_date, incoterm=file_incoterm)
+        final = _engine_taxes(db, lines, "final", final_currency, f_rate, freight_val, ins_val, calc_date, incoterm=file_incoterm)
 
         total_p, total_f = _Side(), _Side()
         comparison: List[LineVarianceComparison] = []
@@ -1121,6 +1122,7 @@ def _engine_taxes(
     freight_egp: float,
     insurance_egp: float,
     on_date: date,
+    incoterm: Optional[str] = None,
 ) -> Dict[int, Any]:
     """Run the shared customs engine for one side ("prelim" / "final") over the lines that have a tariff
     and a positive value. Returns line index -> MultiItemCustomsLineBreakdown.
@@ -1164,6 +1166,7 @@ def _engine_taxes(
         deemed_freight_rate=Decimal("0"),
         deemed_insurance_rate=Decimal("0"),
         estimate_date=on_date,
+        incoterm=incoterm,
         lines=engine_lines,
     )
     breakdown = estimate_multi_item_customs_duty_service(db, request)
