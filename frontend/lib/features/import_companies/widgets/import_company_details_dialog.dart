@@ -41,7 +41,7 @@ class ImportCompanyDetailsDialog extends StatelessWidget {
       child: SelectionArea(
         child: Container(
           width: 720,
-          constraints: const BoxConstraints(maxHeight: 760),
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           decoration: BoxDecoration(
             color: AppTheme.white,
             borderRadius: BorderRadius.circular(16),

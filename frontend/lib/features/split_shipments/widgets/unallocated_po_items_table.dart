@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../split_shipments_provider.dart';
 
 /// Table displaying purchase order items and their remaining unallocated quantities.
-class UnallocatedPoItemsTable extends StatelessWidget {
+class UnallocatedPoItemsTable extends ConsumerWidget {
   final List<UnallocatedPoItem> items;
   final ValueChanged<UnallocatedPoItem> onAllocate;
 
@@ -16,14 +19,24 @@ class UnallocatedPoItemsTable extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
+    final l10n = context.l10n;
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final headerStyle = TextStyle(fontWeight: FontWeight.bold, fontSize: headerFontSize);
+
     if (items.isEmpty) {
       return Container(
-        padding: const EdgeInsets.all(24),
+        padding: density.contentPadding,
         alignment: Alignment.center,
-        child: const Text(
-          'جميع بنود أوامر الشراء موزعة ومخصصة بالكامل للبوالص',
-          style: TextStyle(color: AppTheme.emerald, fontWeight: FontWeight.bold),
+        child: Text(
+          l10n.splitShipmentsAllPoItemsAllocated,
+          style: TextStyle(
+            color: AppTheme.emerald,
+            fontWeight: FontWeight.bold,
+            fontSize: cellFontSize,
+          ),
         ),
       );
     }
@@ -31,63 +44,71 @@ class UnallocatedPoItemsTable extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: constraints.maxWidth),
-            child: DataTable(
-              headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAlt),
-              dataRowMinHeight: 46,
-              dataRowMaxHeight: 52,
-              columns: const [
-                DataColumn(label: Text('أمر الشراء', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('رمز الصنف', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('اسم البند', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('الكمية المطلوبة', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('المخصص سابقاً', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('المتبقي للتجزئة', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('الإجراء', style: TextStyle(fontWeight: FontWeight.bold))),
-              ],
-              rows: items.map((item) {
-                final rem = item.remainingQuantity;
-                return DataRow(
-                  cells: [
-                    DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(item.poNumber, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          IconButton(
-                            icon: const Icon(Icons.copy, size: 14, color: AppTheme.textSecondary),
-                            tooltip: 'نسخ رقم أمر الشراء',
-                            onPressed: () => CopyHelper.copy(context, item.poNumber),
-                          ),
-                        ],
-                      ),
-                    ),
-                    DataCell(Text(item.itemSku, style: const TextStyle(color: AppTheme.cobalt))),
-                    DataCell(Text(item.itemName)),
-                    DataCell(Text(item.totalQuantity.toStringAsFixed(0))),
-                    DataCell(Text(item.allocatedQuantity.toStringAsFixed(0))),
-                    DataCell(
-                      Text(
-                        rem.toStringAsFixed(0),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: rem > 0 ? AppTheme.orange : AppTheme.emerald,
+          scrollDirection: Axis.vertical,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: DataTable(
+                headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAlt),
+                headingRowHeight: density.tableHeadingHeight,
+                dataRowMinHeight: density.tableRowHeight,
+                dataRowMaxHeight: density.tableRowHeight + 8,
+                columnSpacing: density.byDensity(20.0, 14.0, 10.0),
+                horizontalMargin: density.byDensity(20.0, 14.0, 10.0),
+                columns: [
+                  DataColumn(label: Text(l10n.operationalTsvHeaderPoNumber, style: headerStyle)),
+                  DataColumn(label: Text(l10n.splitShipmentsColItemSku, style: headerStyle)),
+                  DataColumn(label: Text(l10n.colItemName, style: headerStyle)),
+                  DataColumn(label: Text(l10n.poBalanceColOrderedQty, style: headerStyle)),
+                  DataColumn(label: Text(l10n.splitShipmentsColPreviouslyAllocated, style: headerStyle)),
+                  DataColumn(label: Text(l10n.splitShipmentsColRemainingForSplit, style: headerStyle)),
+                  DataColumn(label: Text(l10n.tableActions, style: headerStyle)),
+                ],
+                rows: items.map((item) {
+                  final rem = item.remainingQuantity;
+                  return DataRow(
+                    cells: [
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(item.poNumber, style: TextStyle(fontWeight: FontWeight.bold, fontSize: cellFontSize)),
+                            IconButton(
+                              icon: const Icon(Icons.copy, size: 14, color: AppTheme.textSecondary),
+                              tooltip: l10n.splitShipmentsCopyPoTooltip,
+                              onPressed: () => CopyHelper.copy(context, item.poNumber),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    DataCell(
-                      AppButton(
-                        label: 'تخصيص لبوليصة',
-                        icon: Icons.call_split,
-                        variant: AppButtonVariant.primary,
-                        onPressed: rem > 0 ? () => onAllocate(item) : null,
+                      DataCell(Text(item.itemSku, style: TextStyle(color: AppTheme.cobalt, fontSize: cellFontSize))),
+                      DataCell(Text(item.itemName, style: TextStyle(fontSize: cellFontSize))),
+                      DataCell(Text(item.totalQuantity.toStringAsFixed(0), style: TextStyle(fontSize: cellFontSize))),
+                      DataCell(Text(item.allocatedQuantity.toStringAsFixed(0), style: TextStyle(fontSize: cellFontSize))),
+                      DataCell(
+                        Text(
+                          rem.toStringAsFixed(0),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: cellFontSize,
+                            color: rem > 0 ? AppTheme.orange : AppTheme.emerald,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
-                );
-              }).toList(),
+                      DataCell(
+                        AppButton(
+                          label: l10n.splitShipmentsAllocateToBlBtn,
+                          icon: Icons.call_split,
+                          size: AppButtonSize.small,
+                          variant: AppButtonVariant.primary,
+                          onPressed: rem > 0 ? () => onAllocate(item) : null,
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
             ),
           ),
         );

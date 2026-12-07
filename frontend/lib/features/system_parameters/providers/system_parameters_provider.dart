@@ -30,6 +30,34 @@ class SystemParametersState {
       errorMessage: errorMessage,
     );
   }
+
+  /// Parses an active parameter value as a double, returning null if absent or invalid.
+  double? getDoubleParameter(String key) {
+    final match = parameters.where((p) => p.paramKey == key && p.isActive).firstOrNull;
+    if (match == null) return null;
+    return double.tryParse(match.paramValue.trim());
+  }
+
+  /// Configured deemed insurance percentage (e.g. `1.0` for 1.0%) from `settlement.deemed_insurance_pct`.
+  double? get deemedInsurancePct => getDoubleParameter('settlement.deemed_insurance_pct');
+
+  /// Configured deemed freight percentage (e.g. `2.0` for 2.0%) from `settlement.deemed_freight_pct`.
+  double? get deemedFreightPct => getDoubleParameter('settlement.deemed_freight_pct');
+
+  /// Configured deemed insurance decimal rate (e.g. `0.01` for 1.0%).
+  double? get deemedInsuranceRate {
+    final pct = deemedInsurancePct;
+    return pct != null ? pct / 100.0 : null;
+  }
+}
+
+/// Formats a percentage value cleanly for UI display (e.g. `1.0` -> `'1.0'`, `1.25` -> `'1.25'`).
+String formatDeemedRatePct(double pct) {
+  final oneDec = double.parse(pct.toStringAsFixed(1));
+  if ((pct - oneDec).abs() < 1e-6) {
+    return pct.toStringAsFixed(1);
+  }
+  return pct.toStringAsFixed(2);
 }
 
 class SystemParametersNotifier extends StateNotifier<SystemParametersState> {

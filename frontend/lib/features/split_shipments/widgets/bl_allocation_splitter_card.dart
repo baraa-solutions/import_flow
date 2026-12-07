@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 
 /// Card form for splitting Master B/L into partial consignments.
-class BlAllocationSplitterCard extends StatefulWidget {
+class BlAllocationSplitterCard extends ConsumerStatefulWidget {
   final String initialParentBl;
   final String? initialSku;
   final double? maxQuantity;
@@ -20,11 +23,11 @@ class BlAllocationSplitterCard extends StatefulWidget {
   });
 
   @override
-  State<BlAllocationSplitterCard> createState() =>
+  ConsumerState<BlAllocationSplitterCard> createState() =>
       _BlAllocationSplitterCardState();
 }
 
-class _BlAllocationSplitterCardState extends State<BlAllocationSplitterCard> {
+class _BlAllocationSplitterCardState extends ConsumerState<BlAllocationSplitterCard> {
   late final TextEditingController _parentBlController;
   late final TextEditingController _splitBlController;
   late final TextEditingController _skuController;
@@ -77,125 +80,146 @@ class _BlAllocationSplitterCardState extends State<BlAllocationSplitterCard> {
     });
   }
 
+  Widget _responsivePair(bool narrow, double gap, Widget first, Widget second) {
+    if (narrow) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [first, SizedBox(height: gap), second],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: first),
+        SizedBox(width: gap),
+        Expanded(child: second),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
+    final l10n = context.l10n;
+    final gap = density.byDensity(12.0, 8.0, 6.0);
+
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(color: AppTheme.border.withValues(alpha: 0.3)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Row(
+      child: SingleChildScrollView(
+        padding: density.cardPadding,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final narrow = constraints.maxWidth < 520;
+            return Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.call_split, color: AppTheme.cobalt, size: 22),
-                  SizedBox(width: 8),
-                  Text(
-                    'تجزئة بوليصة الشحن وتوزيع الكميات',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.charcoal),
+                  Row(
+                    children: [
+                      Icon(Icons.call_split, color: AppTheme.cobalt, size: density.headerIconSize),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.splitShipmentsSplitterCardTitle,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 2),
+                            color: AppTheme.charcoal,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
+                  SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
+                  _responsivePair(
+                    narrow,
+                    gap,
+                    TextFormField(
                       controller: _parentBlController,
-                      decoration: const InputDecoration(labelText: 'بوليصة الشحن الرئيسية'),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null,
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsParentBlLabel),
+                      validator: (v) => v == null || v.trim().isEmpty ? l10n.requiredField : null,
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: TextFormField(
+                    TextFormField(
                       controller: _splitBlController,
-                      decoration: const InputDecoration(labelText: 'بوليصة الشحن الجزئية المستهدفة'),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null,
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsTargetBlLabel),
+                      validator: (v) => v == null || v.trim().isEmpty ? l10n.requiredField : null,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
+                  SizedBox(height: gap),
+                  _responsivePair(
+                    narrow,
+                    gap,
+                    TextFormField(
                       controller: _skuController,
-                      decoration: const InputDecoration(labelText: 'رمز الصنف / المادة'),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null,
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsItemSkuLabel),
+                      validator: (v) => v == null || v.trim().isEmpty ? l10n.requiredField : null,
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: TextFormField(
+                    TextFormField(
                       controller: _qtyController,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: 'الكمية المخصصة في هذا الجزء',
+                        labelText: l10n.splitShipmentsAllocatedQtyLabel,
                         helperText: widget.maxQuantity != null
-                            ? 'الحد الأقصى المتاح: ${widget.maxQuantity!.toStringAsFixed(0)}'
+                            ? l10n.splitShipmentsMaxAvailableHelper(widget.maxQuantity!.toStringAsFixed(0))
                             : null,
                       ),
                       validator: (v) {
                         final val = double.tryParse(v ?? '');
-                        if (val == null || val <= 0) return 'كمية غير صالحة';
+                        if (val == null || val <= 0) return l10n.splitShipmentsInvalidQtyError;
                         if (widget.maxQuantity != null && val > widget.maxQuantity!) {
-                          return 'تتجاوز الكمية المتاحة';
+                          return l10n.splitShipmentsExceedsMaxQtyError;
                         }
                         return null;
                       },
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
+                  SizedBox(height: gap),
+                  _responsivePair(
+                    narrow,
+                    gap,
+                    TextFormField(
                       controller: _customsPoolController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'مجمع الرسوم الجمركية للتوزيع (جنيه)'),
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsCustomsPoolEgpLabel),
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: TextFormField(
+                    TextFormField(
                       controller: _freightPoolController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'مجمع نولون الشحن للتوزيع (جنيه)'),
+                      decoration: InputDecoration(labelText: l10n.splitShipmentsFreightPoolEgpLabel),
+                    ),
+                  ),
+                  SizedBox(height: density.byDensity(20.0, 14.0, 10.0)),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        AppButton(
+                          label: l10n.cancel,
+                          variant: AppButtonVariant.secondary,
+                          onPressed: widget.onCancel,
+                        ),
+                        AppButton(
+                          label: l10n.splitShipmentsConfirmSplitBtn,
+                          icon: Icons.check,
+                          variant: AppButtonVariant.primary,
+                          onPressed: _handleSubmit,
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  AppButton(
-                    label: 'إلغاء',
-                    variant: AppButtonVariant.secondary,
-                    onPressed: widget.onCancel,
-                  ),
-                  const SizedBox(width: 8),
-                  AppButton(
-                    label: 'اعتماد التجزئة والتوزيع',
-                    icon: Icons.check,
-                    variant: AppButtonVariant.primary,
-                    onPressed: _handleSubmit,
-                  ),
-                ],
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

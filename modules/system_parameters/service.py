@@ -141,6 +141,19 @@ def validate_parameter_value(key: str, raw_value: str) -> str:
             )
         return clean_curr
 
+    if key == "INSURANCE_FIXED_AMOUNTS_CURRENCY":
+        # Formal 3-uppercase-ASCII check: validate_parameter_value has no db session, and
+        # modules.common.validators.require_currency_code uppercases lowercase codes and raises 400.
+        if len(val) != 3 or not (val.isascii() and val.isalpha() and val.isupper()):
+            raise coded_error(
+                422,
+                "SYSPARAM_INVALID_VALUE",
+                f"رمز العملة '{val}' غير صالح؛ يجب أن يتكون من 3 أحرف إنجليزية كبيرة.",
+                param_key=key,
+                reason="Currency must be a 3-letter uppercase ASCII alphabetic code",
+            )
+        return val
+
     # 3. Numeric float validation
     try:
         num = float(val)
@@ -182,6 +195,18 @@ def validate_parameter_value(key: str, raw_value: str) -> str:
                 f"معدل التأمين '{key}' يجب أن يكون بين 0 و 1 (القيمة الحالية: {num}).",
                 param_key=key,
                 reason=f"Rate must be between 0 and 1, got {num}",
+            )
+        return val
+
+    # Percentage bounded in [0, 100]
+    if key == "settlement.deemed_insurance_pct":
+        if num < 0 or num > 100:
+            raise coded_error(
+                422,
+                "SYSPARAM_INVALID_VALUE",
+                f"النسبة المئوية '{key}' يجب أن تكون بين 0 و 100 (القيمة الحالية: {num}).",
+                param_key=key,
+                reason=f"Percentage must be between 0 and 100, got {num}",
             )
         return val
 

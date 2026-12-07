@@ -172,7 +172,10 @@ void main() {
             freightExchangeRateController: freightFxCtrl,
             freightEgpController: freightEgpCtrl,
             onRecalculateFreightEgp: () {},
-            insuranceOption: '0.5%',
+            // Derivation: backend settlement.deemed_insurance_pct is 1.0% (modules/common/system_parameters.py),
+            // replacing the obsolete hardcoded '0.5%' option with 'Deemed' + deemedInsurancePct.
+            insuranceOption: 'Deemed',
+            deemedInsurancePct: 1.0,
             onInsuranceOptionChanged: (_) {},
             insuranceEgpController: insuranceEgpCtrl,
             totalFobForeign: 5000.0,
@@ -206,6 +209,45 @@ void main() {
       expect(find.byType(CustomsDutiesCalculatorTab), findsOneWidget);
       expect(find.byType(SelectionArea), findsWidgets);
       expect(find.text('8471.30.00'), findsOneWidget);
+      expect(find.textContaining('0.5%'), findsNothing);
+      expect(find.textContaining('2.5%'), findsNothing);
+      expect(find.textContaining('1.0%'), findsWidgets);
+    });
+
+    testWidgets('ConsultationCalcInsuranceSection displays generic text when rate unavailable and dynamic rate when provided', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 600));
+      final ctrl = TextEditingController();
+
+      await tester.pumpWidget(wrapWithLocalization(
+        ConsultationCalcInsuranceSection(
+          insuranceOption: 'Deemed',
+          onInsuranceOptionChanged: (_) {},
+          insuranceEgpController: ctrl,
+        ),
+        AppLocales.english,
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('0.5%'), findsNothing);
+      expect(find.textContaining('2.5%'), findsNothing);
+      expect(find.text('Deemed (Standard)'), findsOneWidget);
+
+      await tester.pumpWidget(wrapWithLocalization(
+        ConsultationCalcInsuranceSection(
+          insuranceOption: 'Deemed',
+          onInsuranceOptionChanged: (_) {},
+          insuranceEgpController: ctrl,
+          deemedInsurancePct: 1.5,
+        ),
+        AppLocales.english,
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('0.5%'), findsNothing);
+      expect(find.text('Deemed (1.5%)'), findsOneWidget);
+      expect(find.text('Auto-calculated from (C&F × 1.5%)'), findsOneWidget);
+
+      ctrl.dispose();
     });
   });
 }

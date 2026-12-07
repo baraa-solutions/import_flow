@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'duty_calc_sample_data.dart';
 import 'duty_calculator_state.dart';
 
-/// Helper methods to assemble payloads, parse simulation results, and reset state.
+/// Helper methods to assemble payloads, apply backend calculation results, and reset state.
 class DutyCalcPayloadHelper {
   static List<Map<String, dynamic>> buildLinesPayload(
       List<Map<String, dynamic>> multiLines) {
@@ -56,58 +56,100 @@ class DutyCalcPayloadHelper {
     };
   }
 
-  static void applySimulationResult({
+  static void applyBackendResult({
     required Map<String, dynamic> res,
     required DutyCalculatorState state,
+    required bool replaceLines,
   }) {
     state.multiResult = res;
-    if (res['currency_code'] != null) {
-      state.selectedCurrency = res['currency_code'].toString();
+    final currCode = res['currency_code'] ?? res['currency'];
+    if (currCode != null) {
+      state.selectedCurrency = currCode.toString();
     }
     if (res['exchange_rate'] != null) {
       state.exchangeRateCtrl.text =
           numToDouble(res['exchange_rate']).toStringAsFixed(4);
     }
-    if (res['insurance_egp'] != null) {
-      state.insuranceCtrl.text =
-          numToDouble(res['insurance_egp']).toStringAsFixed(2);
-    }
-    if (res['insurance_source'] == 'deemed_2.5_percent') {
-      state.insuranceType = 'deemed';
-      state.deemedInsuranceCtrl.text = state.insuranceCtrl.text;
-      state.insuranceCtrl.text = '0.00';
-    } else {
-      state.insuranceType = 'actual';
-    }
-    if (res['freight_egp'] != null) {
-      state.multiFreightCtrl.text =
-          numToDouble(res['freight_egp']).toStringAsFixed(2);
-    }
-    if (res['freight_source'] == 'deemed_2.0_percent') {
-      state.freightType = 'deemed';
-      state.deemedFreightCtrl.text = state.multiFreightCtrl.text;
-      state.multiFreightCtrl.text = '0.00';
-    } else {
-      state.freightType = 'actual';
-    }
-    if (res['cif_base_egp'] != null) {
-      state.declaredCifCtrl.text =
-          numToDouble(res['cif_base_egp']).toStringAsFixed(2);
-    }
-    if (res['total_other_fees_egp'] != null) {
-      state.additionalFeesCtrl.text =
-          numToDouble(res['total_other_fees_egp']).toStringAsFixed(2);
+
+    final breakdown = res['breakdown'] is Map<String, dynamic>
+        ? res['breakdown'] as Map<String, dynamic>
+        : null;
+
+    final totalFc = res['invoice_total_value_fc'] ?? breakdown?['invoice_total_value_fc'];
+    if (totalFc != null) {
+      state.totalInvoiceFcCtrl.text = numToDouble(totalFc).toStringAsFixed(2);
     }
 
-    final resLines = (res['lines'] as List<dynamic>?) ?? [];
-    if (resLines.isNotEmpty) {
-      state.disposeCurrentLines();
-      state.multiLines = resLines
-          .map((l) => DutyCalcLineFactory.createFromSimulation(
-              l as Map<String, dynamic>, numToDouble))
-          .toList();
+    final insEgp = res['insurance_egp'] ?? breakdown?['insurance_egp'];
+    final insSource = (res['insurance_source'] ?? breakdown?['insurance_source'])
+        ?.toString();
+    if (insSource == 'deemed') {
+      state.insuranceType = 'deemed';
+      state.deemedInsuranceCtrl.text =
+          insEgp != null ? numToDouble(insEgp).toStringAsFixed(2) : '';
+      state.insuranceCtrl.clear();
+    } else {
+      state.insuranceType = 'actual';
+      state.deemedInsuranceCtrl.clear();
+      if (insEgp != null) {
+        state.insuranceCtrl.text = numToDouble(insEgp).toStringAsFixed(2);
+      }
     }
-    state.syncCalculatedFields();
+
+    final frtEgp = res['freight_egp'] ?? breakdown?['freight_egp'];
+    final frtSource =
+        (res['freight_source'] ?? breakdown?['freight_source'])?.toString();
+    if (frtSource == 'deemed' || frtSource == 'deemed_2.0_percent') {
+      state.freightType = 'deemed';
+      state.deemedFreightCtrl.text =
+          frtEgp != null ? numToDouble(frtEgp).toStringAsFixed(2) : '';
+      state.multiFreightCtrl.clear();
+    } else {
+      state.freightType = 'actual';
+      state.deemedFreightCtrl.clear();
+      if (frtEgp != null) {
+        state.multiFreightCtrl.text = numToDouble(frtEgp).toStringAsFixed(2);
+      }
+    }
+
+    final cifEgp = res['cif_total_egp'] ??
+        res['cif_base_egp'] ??
+        breakdown?['cif_total_egp'] ??
+        breakdown?['cif_base_egp'];
+    if (cifEgp != null) {
+      state.declaredCifCtrl.text = numToDouble(cifEgp).toStringAsFixed(2);
+      state.declaredCifFromBackend = true;
+    }
+
+    final addFees = res['total_other_fees_egp'] ?? res['additional_fees_egp'];
+    if (addFees != null) {
+      state.additionalFeesCtrl.text = numToDouble(addFees).toStringAsFixed(2);
+    }
+
+    if (replaceLines) {
+      final resLines = (res['lines'] as List<dynamic>?) ?? [];
+      if (resLines.isNotEmpty) {
+        state.disposeCurrentLines();
+        state.multiLines = resLines
+            .map((l) => DutyCalcLineFactory.createFromSimulation(
+                l as Map<String, dynamic>, numToDouble))
+            .toList();
+      }
+    }
+  }
+
+  static void applySimulationResult({
+    required Map<String, dynamic> res,
+    required DutyCalculatorState state,
+  }) {
+    applyBackendResult(res: res, state: state, replaceLines: true);
+  }
+
+  static void applyEstimateResult({
+    required Map<String, dynamic> res,
+    required DutyCalculatorState state,
+  }) {
+    applyBackendResult(res: res, state: state, replaceLines: false);
   }
 
   static void clearInputs(DutyCalculatorState state) {
@@ -121,6 +163,7 @@ class DutyCalcPayloadHelper {
     state.deemedFreightCtrl.clear();
     state.additionalFeesCtrl.clear();
     state.declaredCifCtrl.clear();
+    state.declaredCifFromBackend = false;
     state.multiResult = null;
     state.multiError = null;
     state.exchangeRateNotice = null;

@@ -49,7 +49,7 @@ def temp_project():
             'DEBUG = os.getenv("DEBUG", "false").lower() in ("true", "1")\n'
             'ALLOW_DEV_AUTH_BYPASS = False\n'
             'ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "false").lower() in ("true", "1")\n'
-            'JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "1800"))\n'
+            'JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "5400"))\n'
             'TRUSTED_PROXY_IPS = ["127.0.0.1"]\n',
             encoding="utf-8",
         )
@@ -467,10 +467,11 @@ def test_check_4_passes_when_migration_applied_and_exception_removed(temp_projec
 def test_active_database_read_only_mode_blocks_writes(tmp_path):
     """Prove that connecting with URI mode=ro strictly blocks any database writes."""
     import sqlite3
-    db_path = REPO_ROOT / "sorour_logistics.db"
-    if not db_path.exists():
-        db_path = tmp_path / "probe.db"
-        sqlite3.connect(db_path).close()
+    db_path = tmp_path / "probe.db"
+    init_conn = sqlite3.connect(db_path)
+    init_conn.execute("CREATE TABLE existing_probe (id INT)")
+    init_conn.commit()
+    init_conn.close()
 
     ro_uri = f"file:{db_path.as_posix()}?mode=ro"
     conn = sqlite3.connect(ro_uri, uri=True)
@@ -479,6 +480,86 @@ def test_active_database_read_only_mode_blocks_writes(tmp_path):
             conn.execute("CREATE TABLE test_readonly_probe (id INT)")
     finally:
         conn.close()
+
+
+def test_resolve_live_db_handles_whitespace_and_explicit_database_path(temp_project, tmp_path):
+    """Whitespace DATABASE_PATH falls back to project/default DB; explicit DATABASE_PATH never falls back to sorour_logistics.db."""
+    from scripts.ci.gate_checks.backend_checks import BackendGateChecker
+
+    project_db = temp_project / "sorour_logistics.db"
+    project_db.write_bytes(b"placeholder")
+    checker = BackendGateChecker(project_dir=temp_project)
+
+    # 1. Whitespace DATABASE_PATH should fall back to project_dir / sorour_logistics.db
+    with patch.dict(os.environ, {"DATABASE_PATH": "   "}):
+        resolved = checker._resolve_live_db()
+        assert resolved == project_db
+
+    # 2. Explicit non-existent DATABASE_PATH must return None (never fall back to sorour_logistics.db)
+    absent_env_db = tmp_path / "explicit_missing.db"
+    with patch.dict(os.environ, {"DATABASE_PATH": str(absent_env_db)}):
+        assert checker._resolve_live_db() is None
+
+    # 3. Explicit existing DATABASE_PATH must be chosen over project_dir / sorour_logistics.db
+    env_db = tmp_path / "explicit_present.db"
+    env_db.write_bytes(b"env-placeholder")
+    with patch.dict(os.environ, {"DATABASE_PATH": str(env_db)}):
+        assert checker._resolve_live_db() == env_db
+
+
+def test_check_4_and_10_respect_database_path_over_corrupt_project_db(temp_project, tmp_path):
+    """Even when project_dir/sorour_logistics.db is corrupt, setting DATABASE_PATH isolates Checks 4 & 10."""
+    import sqlite3
+
+    (temp_project / "sorour_logistics.db").write_bytes(b"corrupt live db should not be touched")
+    (temp_project / "scripts" / "schema_drift_ignore.txt").write_text("# clean\n", encoding="utf-8")
+
+    def mock_upgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("CREATE TABLE IF NOT EXISTS refresh_tokens (id INTEGER PRIMARY KEY)")
+        conn.commit()
+        conn.close()
+
+    def mock_downgrade(cfg, rev):
+        db_file = cfg.attributes["url"].replace("sqlite:///", "")
+        conn = sqlite3.connect(db_file)
+        conn.execute("DROP TABLE IF EXISTS refresh_tokens")
+        conn.commit()
+        conn.close()
+
+    absent_env_db = tmp_path / "isolated_absent.db"
+    gate = PreDeployGate(temp_project, target="backend")
+    with patch("alembic.command.upgrade", side_effect=mock_upgrade), \
+         patch("alembic.command.downgrade", side_effect=mock_downgrade), \
+         patch("scripts.check_schema_drift.check_schema_drift", return_value={"has_drift": False, "diffs": {}}), \
+         patch.dict(os.environ, {"DATABASE_PATH": str(absent_env_db)}):
+        res4 = gate.check_migrations()
+        assert res4.status == Status.PASS, res4.details
+        res10 = gate.check_rollback()
+        assert res10.status == Status.PASS, res10.details
+
+
+def test_check_validation_isolates_database_url_and_database_path(temp_project):
+    """Check 6 must pass scratch DATABASE_PATH and matching DATABASE_URL so leaked env cannot touch live DB."""
+    gate = PreDeployGate(temp_project, target="backend")
+    captured_env = {}
+
+    def spy_runner(cmd, **kwargs):
+        captured_env.update(kwargs.get("env", {}))
+        return MagicMock(returncode=0)
+
+    mock_counts = {"total": 1, "passed": 1, "failed": 0, "errors": 0, "skipped": 0, "exit_code": 0}
+    with patch("scripts.release.run_release_tests.parse_junit", return_value=mock_counts), \
+         patch.object(gate, "runner", side_effect=spy_runner), \
+         patch("pathlib.Path.is_file", return_value=True), \
+         patch.dict(os.environ, {"DATABASE_URL": "sqlite:///F:/Sorour_Logistics/sorour_logistics.db"}):
+        res = gate.check_validation()
+        assert res.status == Status.PASS, res.details
+
+    assert captured_env["DATABASE_PATH"].endswith("release_tests.db")
+    assert captured_env["DATABASE_URL"].startswith("sqlite:///")
+    assert "sorour_logistics.db" not in captured_env["DATABASE_URL"]
 
 
 def test_migrations_fails_on_multiple_heads(temp_project):
@@ -907,20 +988,20 @@ def test_security_fails_on_token_exp_out_of_range(temp_project):
     gate = PreDeployGate(temp_project, target="backend")
     res = gate.check_security()
     assert res.status == Status.FAIL
-    assert "outside allowed [900, 3600] range" in res.details
+    assert "outside allowed [900, 5400] range" in res.details
 
 
 def test_security_fails_on_effective_token_exp_out_of_range_env_var(temp_project):
-    """Check 5 must FAIL if JWT_ACCESS_TOKEN_EXPIRE_SECONDS via env var is outside [900, 3600]."""
+    """Check 5 must FAIL if JWT_ACCESS_TOKEN_EXPIRE_SECONDS via env var is outside [900, 5400]."""
     gate = PreDeployGate(temp_project, target="backend")
     with patch.dict(os.environ, {"JWT_ACCESS_TOKEN_EXPIRE_SECONDS": "100"}):
         res = gate.check_security()
         assert res.status == Status.FAIL
-        assert "outside allowed [900, 3600] range" in res.details
+        assert "outside allowed [900, 5400] range" in res.details
 
 
 def test_security_passes_on_effective_token_exp_default_without_env_var(temp_project):
-    """Check 5 must PASS reading default 1800s when env var is absent."""
+    """Check 5 must PASS reading default 5400s when env var is absent."""
     gate = PreDeployGate(temp_project, target="backend")
     real_runner = gate.runner
     def mock_runner(cmd, **kwargs):
@@ -934,7 +1015,29 @@ def test_security_passes_on_effective_token_exp_default_without_env_var(temp_pro
         os.environ.pop("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", None)
         res = gate.check_security()
         assert res.status == Status.PASS
-        assert "TTL (1800s) verified" in res.details
+        assert "TTL (5400s) verified" in res.details
+
+
+def test_security_passes_on_exact_max_token_exp_5400_and_fails_at_5401(temp_project):
+    """Check 5 must PASS at exact ceiling 5400s and FAIL at 5401s."""
+    gate = PreDeployGate(temp_project, target="backend")
+    real_runner = gate.runner
+    def mock_runner(cmd, **kwargs):
+        cmd_str = " ".join(cmd) if isinstance(cmd, list) else str(cmd)
+        if "pip_audit" in cmd_str or "pip-audit" in cmd_str:
+            return MagicMock(returncode=0, stdout="No known vulnerabilities found", stderr="")
+        return real_runner(cmd, **kwargs)
+
+    with patch.object(gate, "runner", side_effect=mock_runner), \
+         patch.dict(os.environ, {"JWT_ACCESS_TOKEN_EXPIRE_SECONDS": "5400"}):
+        res_ok = gate.check_security()
+        assert res_ok.status == Status.PASS
+        assert "TTL (5400s) verified" in res_ok.details
+
+    with patch.dict(os.environ, {"JWT_ACCESS_TOKEN_EXPIRE_SECONDS": "5401"}):
+        res_fail = gate.check_security()
+        assert res_fail.status == Status.FAIL
+        assert "outside allowed [900, 5400] range" in res_fail.details
 
 
 def test_security_fails_on_missing_algorithms_hs256(temp_project):

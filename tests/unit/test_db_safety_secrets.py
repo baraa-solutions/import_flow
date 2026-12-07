@@ -32,7 +32,15 @@ NEW_SECRET = "n" * 64
 
 @pytest.fixture(autouse=True)
 def _restore_env():
-    keys = ("SECRET_KEY", "ALLOW_DEV_AUTH_BYPASS", "ADMIN_INITIAL_PASSWORD")
+    keys = (
+        "SECRET_KEY",
+        "ALLOW_DEV_AUTH_BYPASS",
+        "ADMIN_INITIAL_PASSWORD",
+        "BACKUP_ENCRYPTION_KEY",
+        "ALLOW_UNSAFE_BACKUP_KEY_REGENERATION",
+        "ALLOW_UNSAFE_SECRET_KEY_REGENERATION",
+        "DATABASE_PATH",
+    )
     saved = {k: os.environ.get(k) for k in keys}
     yield
     for k, v in saved.items():
@@ -620,5 +628,277 @@ def test_guard_allows_generation_when_only_nafeza_token_is_present(tmp_path, mon
     generated = settings.load_or_create_secret_key(env_file)
     assert len(generated) == 64
     assert f"SECRET_KEY={generated}" in env_file.read_text(encoding="utf-8")
+
+
+# ==============================================================================
+# Fail-Closed BACKUP_ENCRYPTION_KEY Startup Guard Tests
+# ==============================================================================
+
+
+def test_backup_guard_pristine_and_zero_byte_db_generates_key(tmp_path, monkeypatch):
+    """Missing or 0-byte DB is treated as a clean first run and generates/persists BACKUP_ENCRYPTION_KEY."""
+    import utils.crypto_utils as crypto_utils
+
+    # 1. Missing DB via settings.load_or_create_backup_encryption_key
+    missing_db = tmp_path / "missing.db"
+    env_file_1 = tmp_path / "s1.env"
+    env_file_1.write_text("", encoding="utf-8")
+
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: missing_db)
+
+    generated = settings.load_or_create_backup_encryption_key(env_file_1)
+    assert len(generated) == 64
+    assert f"BACKUP_ENCRYPTION_KEY={generated}" in env_file_1.read_text(encoding="utf-8")
+
+    # 2. Zero-byte DB via crypto_utils.get_backup_encryption_key
+    zero_db = tmp_path / "zero.db"
+    zero_db.write_bytes(b"")
+    env_file_2 = tmp_path / "c1.env"
+    env_file_2.write_text("", encoding="utf-8")
+
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", str(zero_db))
+    monkeypatch.setattr(crypto_utils, "ENV_PATH", env_file_2)
+
+    key_bytes = crypto_utils.get_backup_encryption_key()
+    assert len(key_bytes) == 32
+    assert "BACKUP_ENCRYPTION_KEY=" in env_file_2.read_text(encoding="utf-8")
+
+
+def test_backup_guard_clean_or_plaintext_or_null_nafeza_token_generates_key(tmp_path, monkeypatch):
+    """DB with import_companies containing only NULL or plaintext nafeza_token allows key generation."""
+    import sqlite3
+    import utils.crypto_utils as crypto_utils
+
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
+    conn.execute("INSERT INTO import_companies VALUES (1, NULL);")
+    conn.execute("INSERT INTO import_companies VALUES (2, 'plaintext-legacy-token');")
+    conn.commit()
+    conn.close()
+
+    env_file_1 = tmp_path / "s2.env"
+    env_file_1.write_text("", encoding="utf-8")
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    generated = settings.load_or_create_backup_encryption_key(env_file_1)
+    assert len(generated) == 64
+    assert f"BACKUP_ENCRYPTION_KEY={generated}" in env_file_1.read_text(encoding="utf-8")
+
+    env_file_2 = tmp_path / "c2.env"
+    env_file_2.write_text("", encoding="utf-8")
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", str(scratch_db))
+    monkeypatch.setattr(crypto_utils, "ENV_PATH", env_file_2)
+
+    key_bytes = crypto_utils.get_backup_encryption_key()
+    assert len(key_bytes) == 32
+    assert "BACKUP_ENCRYPTION_KEY=" in env_file_2.read_text(encoding="utf-8")
+
+
+def test_backup_guard_encrypted_nafeza_token_fails_closed(tmp_path, monkeypatch):
+    """DB with import_companies.nafeza_token LIKE 'enc:%' refuses silent BACKUP_ENCRYPTION_KEY regeneration."""
+    import sqlite3
+    import utils.crypto_utils as crypto_utils
+
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
+    conn.execute("INSERT INTO import_companies VALUES (1, 'enc:AES256GCM_dummy_encrypted_nafeza_token');")
+    conn.commit()
+    conn.close()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("", encoding="utf-8")
+
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    with pytest.raises(RuntimeError) as exc_settings:
+        settings.load_or_create_backup_encryption_key(env_file)
+
+    msg_s = str(exc_settings.value)
+    assert "BACKUP_ENCRYPTION_KEY" in msg_s
+    assert "import_companies.nafeza_token" in msg_s
+    assert "تحذير أمني حرج" in msg_s
+    assert "ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true" in msg_s
+    assert env_file.read_text(encoding="utf-8") == ""
+    assert "BACKUP_ENCRYPTION_KEY" not in os.environ
+
+    # Also enforce in utils.crypto_utils.get_backup_encryption_key
+    monkeypatch.setattr(crypto_utils, "ENV_PATH", env_file)
+    monkeypatch.setenv("DATABASE_PATH", str(scratch_db))
+
+    with pytest.raises(RuntimeError) as exc_crypto:
+        crypto_utils.get_backup_encryption_key()
+
+    msg_c = str(exc_crypto.value)
+    assert "BACKUP_ENCRYPTION_KEY" in msg_c
+    assert "import_companies.nafeza_token" in msg_c
+    assert "تحذير أمني حرج" in msg_c
+    assert "ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true" in msg_c
+    assert env_file.read_text(encoding="utf-8") == ""
+    assert "BACKUP_ENCRYPTION_KEY" not in os.environ
+
+
+def test_backup_guard_corrupted_db_fails_closed(tmp_path, monkeypatch):
+    """Unreadable/corrupted DB fails closed with explicit inspection-failed error when BACKUP_ENCRYPTION_KEY is missing."""
+    import utils.crypto_utils as crypto_utils
+
+    corrupt_db = tmp_path / "corrupt.db"
+    corrupt_db.write_text("corrupted-not-a-sqlite-database", encoding="utf-8")
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("", encoding="utf-8")
+
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(settings, "default_db_path", lambda: corrupt_db)
+
+    with pytest.raises(RuntimeError, match="Database inspection failed") as exc_settings:
+        settings.load_or_create_backup_encryption_key(env_file)
+
+    msg_s = str(exc_settings.value)
+    assert "فشل فحص قاعدة البيانات" in msg_s
+    assert "ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true" in msg_s
+    assert "BACKUP_ENCRYPTION_KEY" not in os.environ
+
+    monkeypatch.setattr(crypto_utils, "ENV_PATH", env_file)
+    monkeypatch.setenv("DATABASE_PATH", str(corrupt_db))
+
+    with pytest.raises(RuntimeError, match="Database inspection failed") as exc_crypto:
+        crypto_utils.get_backup_encryption_key()
+
+    msg_c = str(exc_crypto.value)
+    assert "فشل فحص قاعدة البيانات" in msg_c
+    assert "ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true" in msg_c
+    assert "BACKUP_ENCRYPTION_KEY" not in os.environ
+
+
+def test_backup_guard_unsafe_override_allows_generation_with_loud_warning(tmp_path, monkeypatch, caplog):
+    """ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true allows key generation over encrypted tokens with loud bilingual warning."""
+    import sqlite3
+    import utils.crypto_utils as crypto_utils
+
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
+    conn.execute("INSERT INTO import_companies VALUES (1, 'enc:AES256GCM_dummy_encrypted_nafeza_token');")
+    conn.commit()
+    conn.close()
+
+    env_file_1 = tmp_path / "s_override.env"
+    env_file_1.write_text("", encoding="utf-8")
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", "true")
+    monkeypatch.setattr(settings, "default_db_path", lambda: scratch_db)
+
+    with caplog.at_level(logging.WARNING):
+        generated = settings.load_or_create_backup_encryption_key(env_file_1)
+
+    assert len(generated) == 64
+    assert f"BACKUP_ENCRYPTION_KEY={generated}" in env_file_1.read_text(encoding="utf-8")
+    assert any(
+        "CRITICAL SECURITY OVERRIDE" in r.message and "تحذير أمني حرج" in r.message
+        for r in caplog.records
+    )
+
+    caplog.clear()
+    env_file_2 = tmp_path / "c_override.env"
+    env_file_2.write_text("", encoding="utf-8")
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", str(scratch_db))
+    monkeypatch.setenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", "yes")
+    monkeypatch.setattr(crypto_utils, "ENV_PATH", env_file_2)
+
+    with caplog.at_level(logging.WARNING):
+        key_bytes = crypto_utils.get_backup_encryption_key()
+
+    assert len(key_bytes) == 32
+    assert "BACKUP_ENCRYPTION_KEY=" in env_file_2.read_text(encoding="utf-8")
+    assert any(
+        "CRITICAL SECURITY OVERRIDE" in r.message and "تحذير أمني حرج" in r.message
+        for r in caplog.records
+    )
+
+
+def test_backup_guard_reads_existing_key_from_env_file(tmp_path, monkeypatch):
+    """When BACKUP_ENCRYPTION_KEY is absent from os.environ but present in env_path, reuse it without failing."""
+    import sqlite3
+
+    scratch_db = tmp_path / "sorour_logistics.db"
+    conn = sqlite3.connect(scratch_db)
+    conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
+    conn.execute("INSERT INTO import_companies VALUES (1, 'enc:AES256GCM_dummy_encrypted_nafeza_token');")
+    conn.commit()
+    conn.close()
+
+    existing_hex = "a" * 64
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"BACKUP_ENCRYPTION_KEY={existing_hex}\n", encoding="utf-8")
+
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", str(scratch_db))
+
+    loaded = settings.load_or_create_backup_encryption_key(env_file)
+    assert loaded == existing_hex
+
+
+def test_backup_guard_startup_import_settings_fails_closed_subprocess(tmp_path):
+    """Importing settings in a fresh process fails closed when BACKUP_ENCRYPTION_KEY is missing and encrypted tokens exist."""
+    import sqlite3
+    import subprocess
+
+    repo_root = Path(__file__).resolve().parents[2]
+    app_dir = tmp_path / "app"
+    meipass = tmp_path / "_MEI_BACKUP"
+    app_dir.mkdir()
+    meipass.mkdir()
+
+    db_file = app_dir / "sorour_logistics.db"
+    conn = sqlite3.connect(db_file)
+    conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
+    conn.execute("INSERT INTO import_companies VALUES (1, 'enc:AES256GCM_dummy_encrypted_nafeza_token');")
+    conn.commit()
+    conn.close()
+
+    (app_dir / ".env").write_text("SECRET_KEY=" + "s" * 64 + "\n", encoding="utf-8")
+
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("BACKUP_ENCRYPTION_KEY", "ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", "DATABASE_PATH")
+    }
+    code = (
+        "import sys\n"
+        "sys.frozen = True\n"
+        f"sys.executable = {str(app_dir / 'backend.exe')!r}\n"
+        f"sys._MEIPASS = {str(meipass)!r}\n"
+        "import settings\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(repo_root),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode != 0
+    assert "RuntimeError" in proc.stderr
+    assert "BACKUP_ENCRYPTION_KEY" in proc.stderr
+    assert "import_companies.nafeza_token" in proc.stderr
 
 

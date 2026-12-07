@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/localization/api_error_text.dart';
-import '../../../core/localization/app_localizations.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/buttons/app_button.dart';
-import '../../../core/widgets/import_file_scope_selector.dart';
-import '../../../core/widgets/master_data_toolbar.dart';
-import '../../../core/widgets/page_header.dart';
+import '../../core/localization/api_error_text.dart';
+import '../../core/localization/app_localizations.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/density_provider.dart';
+import '../../core/widgets/buttons/app_button.dart';
+import '../../core/widgets/import_file_scope_selector.dart';
+import '../../core/widgets/master_data_toolbar.dart';
+import '../../core/widgets/page_header.dart';
 import 'multimodal_freight_provider.dart';
 import 'widgets/air_freight_details_card.dart';
 import 'widgets/lcl_consolidation_card.dart';
@@ -35,24 +36,26 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
       await ref.read(multimodalFreightRepositoryProvider).createDetails(fileId, payload);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(ApiErrorText.of(context.l10n, e)), backgroundColor: AppTheme.crimson));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppTheme.snackBar(context, ApiErrorText.of(context.l10n, e), severity: AppSeverity.danger),
+        );
       }
       return;
     }
     ref.invalidate(multimodalFreightListProvider);
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.multimodalSaveSuccess)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(context, context.l10n.multimodalSaveSuccess, severity: AppSeverity.success),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final fileId = _fileId;
     final l10n = context.l10n;
+    final pad = density.contentPadding;
 
     return SelectionArea(
       child: Scaffold(
@@ -84,30 +87,36 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
                 onRefreshNeeded: () => ref.invalidate(multimodalFreightListProvider),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                child: Row(
-                  children: [
-                    ChoiceChip(
-                      avatar: const Icon(Icons.flight_takeoff, size: 18),
-                      label: Text(l10n.multimodalModeAir),
-                      selected: _selectedModeIndex == 0,
-                      onSelected: (sel) => setState(() => _selectedModeIndex = 0),
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      avatar: const Icon(Icons.inventory_2_outlined, size: 18),
-                      label: Text(l10n.multimodalModeLcl),
-                      selected: _selectedModeIndex == 1,
-                      onSelected: (sel) => setState(() => _selectedModeIndex = 1),
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      avatar: const Icon(Icons.directions_car, size: 18),
-                      label: Text(l10n.multimodalModeRoroBulk),
-                      selected: _selectedModeIndex == 2,
-                      onSelected: (sel) => setState(() => _selectedModeIndex = 2),
-                    ),
-                  ],
+                padding: EdgeInsets.symmetric(
+                  horizontal: pad.left,
+                  vertical: density.byDensity(8.0, 5.0, 3.0),
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        avatar: const Icon(Icons.flight_takeoff, size: 18),
+                        label: Text(l10n.multimodalModeAir),
+                        selected: _selectedModeIndex == 0,
+                        onSelected: (sel) => setState(() => _selectedModeIndex = 0),
+                      ),
+                      ChoiceChip(
+                        avatar: const Icon(Icons.inventory_2_outlined, size: 18),
+                        label: Text(l10n.multimodalModeLcl),
+                        selected: _selectedModeIndex == 1,
+                        onSelected: (sel) => setState(() => _selectedModeIndex = 1),
+                      ),
+                      ChoiceChip(
+                        avatar: const Icon(Icons.directions_car, size: 18),
+                        label: Text(l10n.multimodalModeRoroBulk),
+                        selected: _selectedModeIndex == 2,
+                        onSelected: (sel) => setState(() => _selectedModeIndex = 2),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Expanded(
@@ -118,7 +127,10 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
                       error: (err, _) => Center(
                         child: Text(
                           ApiErrorText.of(context.l10n, err),
-                          style: const TextStyle(color: AppTheme.crimson),
+                          style: TextStyle(
+                            color: AppTheme.crimson,
+                            fontSize: DisplayDensityMode.clampFontSize(density.inputFontSize),
+                          ),
                         ),
                       ),
                       data: (result) {
@@ -143,12 +155,12 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
                         }
 
                         return SingleChildScrollView(
-                          padding: const EdgeInsets.all(16.0),
+                          padding: pad,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               cardWidget,
-                              const SizedBox(height: 16),
+                              SizedBox(height: density.byDensity(16.0, 10.0, 6.0)),
                               Card(
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
@@ -156,15 +168,18 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
                                   side: BorderSide(color: AppTheme.border.withValues(alpha: 0.3)),
                                 ),
                                 child: Padding(
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                  padding: density.cardPadding,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.spaceAround,
+                                    spacing: density.byDensity(16.0, 12.0, 8.0),
+                                    runSpacing: density.byDensity(10.0, 6.0, 4.0),
                                     children: [
-                                      _buildMetric(l10n.multimodalMetricAirCount, '${result.airCount}'),
-                                      _buildMetric(l10n.multimodalMetricLclCount, '${result.lclCount}'),
-                                      _buildMetric(l10n.multimodalMetricRoroCount, '${result.roroCount}'),
-                                      _buildMetric(l10n.multimodalMetricBulkCount, '${result.bulkCount}'),
+                                      _buildMetric(density, l10n.multimodalMetricAirCount, '${result.airCount}'),
+                                      _buildMetric(density, l10n.multimodalMetricLclCount, '${result.lclCount}'),
+                                      _buildMetric(density, l10n.multimodalMetricRoroCount, '${result.roroCount}'),
+                                      _buildMetric(density, l10n.multimodalMetricBulkCount, '${result.bulkCount}'),
                                       _buildMetric(
+                                        density,
                                         l10n.multimodalMetricTotalCost,
                                         '${result.totalEstimatedCharges.toStringAsFixed(2)} ${l10n.usdCurrency}',
                                         isHighlight: true,
@@ -186,15 +201,22 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
     );
   }
 
-  Widget _buildMetric(String title, String val, {bool isHighlight = false}) {
+  Widget _buildMetric(DisplayDensityMode density, String title, String val, {bool isHighlight = false}) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize),
+            color: AppTheme.textSecondary,
+          ),
+        ),
         const SizedBox(height: 4),
         Text(
           val,
           style: TextStyle(
-            fontSize: 15,
+            fontSize: DisplayDensityMode.clampFontSize(density.metricValueFontSize + 1),
             fontWeight: FontWeight.bold,
             color: isHighlight ? AppTheme.cobalt : AppTheme.charcoal,
           ),

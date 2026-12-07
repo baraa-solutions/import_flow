@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/localization/api_error_text.dart';
-import '../../../core/localization/app_localizations.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/searchable_dropdown_field.dart';
-import '../../../core/widgets/buttons/app_button.dart';
-import '../../../core/widgets/import_file_scope_selector.dart';
-import '../../../core/widgets/metric_card.dart';
-import '../../../core/widgets/page_header.dart';
+import '../../core/localization/api_error_text.dart';
+import '../../core/localization/app_localizations.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/density_provider.dart';
+import '../../core/widgets/searchable_dropdown_field.dart';
+import '../../core/widgets/buttons/app_button.dart';
+import '../../core/widgets/import_file_scope_selector.dart';
+import '../../core/widgets/metric_card.dart';
+import '../../core/widgets/page_header.dart';
 import 'container_tracking_provider.dart';
 import 'widgets/container_timeline_drawer.dart';
 import 'widgets/container_tracker_table.dart';
@@ -51,7 +52,11 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
     setState(() {
       _selectedContainerForDrawer = container;
     });
-    _scaffoldKey.currentState?.openEndDrawer();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _scaffoldKey.currentState?.openEndDrawer();
+      }
+    });
   }
 
   void _showAddContainerDialog() {
@@ -72,73 +77,91 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.containerTrackingAddDialogTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: numController,
-                decoration: InputDecoration(
-                  labelText: l10n.containerTrackingNumberLabel,
-                  hintText: l10n.containerTrackingNumberHint,
+      builder: (ctx) {
+        final density = ref.read(displayDensityProvider);
+        final fieldGap = density.byDensity(12.0, 8.0, 6.0);
+        return SelectionArea(
+          child: AlertDialog(
+            title: Text(
+              l10n.containerTrackingAddDialogTitle,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 2),
+              ),
+            ),
+            content: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 380,
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: numController,
+                      decoration: InputDecoration(
+                        labelText: l10n.containerTrackingNumberLabel,
+                        hintText: l10n.containerTrackingNumberHint,
+                      ),
+                    ),
+                    SizedBox(height: fieldGap),
+                    TextField(
+                      controller: sealController,
+                      decoration: InputDecoration(labelText: l10n.containerTrackingSealNumberLabel),
+                    ),
+                    SizedBox(height: fieldGap),
+                    StatefulBuilder(
+                      builder: (context, setFieldState) => SearchableDropdownField<String>(
+                        labelText: l10n.containerTrackingIsoTypeLabel,
+                        value: isoType,
+                        items: isoTypeOptions,
+                        onChanged: (v) => setFieldState(() => isoType = v ?? '40HC'),
+                        decoration: InputDecoration(labelText: l10n.containerTrackingIsoTypeLabel),
+                      ),
+                    ),
+                    SizedBox(height: fieldGap),
+                    TextField(
+                      controller: weightController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(labelText: l10n.containerTrackingGrossWeightLabel),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: sealController,
-                decoration: InputDecoration(labelText: l10n.containerTrackingSealNumberLabel),
-              ),
-              const SizedBox(height: 12),
-              StatefulBuilder(
-                builder: (context, setFieldState) => SearchableDropdownField<String>(
-                  labelText: l10n.containerTrackingIsoTypeLabel,
-                  value: isoType,
-                  items: isoTypeOptions,
-                  onChanged: (v) => setFieldState(() => isoType = v ?? '40HC'),
-                  decoration: InputDecoration(labelText: l10n.containerTrackingIsoTypeLabel),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: weightController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: l10n.containerTrackingGrossWeightLabel),
+            ),
+            actions: [
+              AppButton(label: l10n.cancel, variant: AppButtonVariant.secondary, onPressed: () => Navigator.of(ctx).pop()),
+              AppButton(
+                label: l10n.containerTrackingSaveContainerBtn,
+                variant: AppButtonVariant.primary,
+                onPressed: () async {
+                  if (numController.text.trim().isEmpty) return;
+                  final fileId = _fileId;
+                  if (fileId == null) return;
+                  Navigator.of(ctx).pop();
+                  final repo = ref.read(containerTrackingRepositoryProvider);
+                  await repo.createContainer(fileId, {
+                    'container_number': numController.text.trim().toUpperCase(),
+                    'seal_number': sealController.text.trim(),
+                    'iso_type': isoType,
+                    'gross_weight': double.tryParse(weightController.text.trim()),
+                    'initial_free_time_days': 14,
+                    'daily_demurrage_rate': 50.0,
+                  });
+                  ref.invalidate(containerTrackingListProvider);
+                },
               ),
             ],
           ),
-        ),
-        actions: [
-          AppButton(label: l10n.cancel, variant: AppButtonVariant.secondary, onPressed: () => Navigator.of(ctx).pop()),
-          AppButton(
-            label: l10n.containerTrackingSaveContainerBtn,
-            variant: AppButtonVariant.primary,
-            onPressed: () async {
-              if (numController.text.trim().isEmpty) return;
-              final fileId = _fileId;
-              if (fileId == null) return;
-              Navigator.of(ctx).pop();
-              final repo = ref.read(containerTrackingRepositoryProvider);
-              await repo.createContainer(fileId, {
-                'container_number': numController.text.trim().toUpperCase(),
-                'seal_number': sealController.text.trim(),
-                'iso_type': isoType,
-                'gross_weight': double.tryParse(weightController.text.trim()),
-                'initial_free_time_days': 14,
-                'daily_demurrage_rate': 50.0,
-              });
-              ref.invalidate(containerTrackingListProvider);
-            },
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final fileId = _fileId;
     final l10n = context.l10n;
 
@@ -170,6 +193,7 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
         ),
         endDrawer: _selectedContainerForDrawer != null
             ? Drawer(
+                width: (MediaQuery.sizeOf(context).width * 0.9).clamp(280.0, 360.0),
                 child: ContainerTimelineDrawer(
                   container: _selectedContainerForDrawer!,
                   onClose: () => Navigator.of(context).pop(),
@@ -185,15 +209,17 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
         body: Column(
           children: [
             ImportFileScopeSelector(selectedImportFileId: fileId, onChanged: (id) => setState(() => _fileId = id)),
-            Expanded(child: fileId == null ? const ImportFileRequiredState() : _buildBoard(fileId)),
+            Expanded(child: fileId == null ? const ImportFileRequiredState() : _buildBoard(fileId, density)),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildBoard(int fileId) {
+  Widget _buildBoard(int fileId, DisplayDensityMode density) {
     final l10n = context.l10n;
+    final pad = density.contentPadding;
+    final sectionGap = density.byDensity(12.0, 8.0, 4.0);
 
     return ref
         .watch(containerTrackingListProvider(fileId))
@@ -204,9 +230,15 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Icon(Icons.error_outline, size: 48, color: AppTheme.crimson),
-                const SizedBox(height: 12),
-                Text(ApiErrorText.of(context.l10n, err), style: const TextStyle(color: AppTheme.crimson)),
-                const SizedBox(height: 12),
+                SizedBox(height: sectionGap),
+                Text(
+                  ApiErrorText.of(context.l10n, err),
+                  style: TextStyle(
+                    color: AppTheme.crimson,
+                    fontSize: DisplayDensityMode.clampFontSize(density.inputFontSize),
+                  ),
+                ),
+                SizedBox(height: sectionGap),
                 AppButton(
                   label: l10n.retry,
                   icon: Icons.refresh,
@@ -259,12 +291,12 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
             return Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(16.0),
+                  padding: EdgeInsets.symmetric(vertical: density.byDensity(8.0, 4.0, 2.0)),
                   child: MetricCardStrip(metrics: metrics),
                 ),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    padding: EdgeInsetsDirectional.fromSTEB(pad.left, 0, pad.right, pad.bottom),
                     child: Card(
                       elevation: 0,
                       shape: RoundedRectangleBorder(
@@ -280,7 +312,6 @@ class _ContainerTrackingBoardScreenState extends ConsumerState<ContainerTracking
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
               ],
             );
           },

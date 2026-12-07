@@ -325,7 +325,7 @@ class _POLineItemDialogState extends ConsumerState<POLineItemDialog> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: Container(
           width: 760,
-          constraints: const BoxConstraints(maxHeight: 780),
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           padding: const EdgeInsets.all(20),
           child: Form(
             key: _formKey,

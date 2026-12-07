@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../customs_clearance/widgets/cc_dialog_shell.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../../import_files/providers/import_files_provider.dart';
+import '../../system_parameters/providers/system_parameters_provider.dart';
 import '../models/cargo_insurance_model.dart';
 import '../providers/cargo_insurance_provider.dart';
 import 'insurance_form/insurance_form_controllers.dart';
@@ -141,6 +142,11 @@ class CargoInsuranceFormDialogState extends ConsumerState<CargoInsuranceFormDial
   Widget build(BuildContext context) {
     final l = context.l10n;
     final importFiles = ref.watch(importFilesProvider).asData?.value ?? [];
+    final sysParams = ref.watch(systemParametersProvider);
+    final double? deemedRate = _calculationPreview?.deemedInsuranceRate;
+    final double? deemedRatePct = (deemedRate != null && deemedRate > 0)
+        ? deemedRate * 100
+        : sysParams.deemedInsurancePct;
 
     return Form(
       key: _formKey,
@@ -177,6 +183,7 @@ class CargoInsuranceFormDialogState extends ConsumerState<CargoInsuranceFormDial
                     onImportFileSelected: _handleImportFileSelected,
                     onLiveCalc: _runLiveCalculation,
                     onStateChanged: () => setState(() {}),
+                    deemedRatePct: deemedRatePct,
                   );
                   final right = InsuranceCalculationColumn(
                     controllers: _controllers,

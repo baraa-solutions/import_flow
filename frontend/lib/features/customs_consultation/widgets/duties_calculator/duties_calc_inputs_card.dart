@@ -33,6 +33,7 @@ class DutiesCalcInputsCard extends StatelessWidget {
   final String insuranceOption;
   final ValueChanged<String> onInsuranceOptionChanged;
   final TextEditingController insuranceEgpController;
+  final double? deemedInsurancePct;
 
   // CIF Base Breakdown Totals
   final double totalFobForeign;
@@ -63,6 +64,7 @@ class DutiesCalcInputsCard extends StatelessWidget {
     required this.insuranceOption,
     required this.onInsuranceOptionChanged,
     required this.insuranceEgpController,
+    this.deemedInsurancePct,
     required this.totalFobForeign,
     required this.totalFreightEgp,
     required this.totalCandFEgp,
@@ -214,6 +216,7 @@ class DutiesCalcInputsCard extends StatelessWidget {
             insuranceOption: insuranceOption,
             onInsuranceOptionChanged: onInsuranceOptionChanged,
             insuranceEgpController: insuranceEgpController,
+            deemedInsurancePct: deemedInsurancePct,
           ),
           const SizedBox(height: 14),
 

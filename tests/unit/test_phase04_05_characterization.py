@@ -142,7 +142,7 @@ def test_booking_warehouse_eta_without_atd_uses_default_7_days():
 # 3. Insurance engine ---------------------------------------------------------------------------------------
 
 def test_insurance_icc_a_with_war_hits_minimum_premium():
-    r = calculate_cargo_insurance_engine(InsuranceCalculationInput(invoice_value=5000, freight_cost=500))
+    r = calculate_cargo_insurance_engine(InsuranceCalculationInput(invoice_value=5000, freight_cost=500, exchange_rate=50.0))
     assert (r.cif_value, r.insured_value) == (5500.0, 6050.0)
     assert (r.base_rate, r.base_premium) == (0.0025, 15.12)
     assert (r.war_rate, r.war_strikes_premium) == (0.0005, 3.02)
@@ -153,25 +153,25 @@ def test_insurance_icc_a_with_war_hits_minimum_premium():
 
 def test_insurance_icc_c_without_war_above_minimum():
     r = calculate_cargo_insurance_engine(InsuranceCalculationInput(
-        invoice_value=100000, freight_cost=5000, other_costs=1000, coverage_clause="ICC_C", include_war_and_strikes=False,
+        invoice_value=100000, freight_cost=5000, other_costs=1000, exchange_rate=50.0, coverage_clause="ICC_C", include_war_and_strikes=False,
     ))
-    assert (r.cif_value, r.insured_value) == (106000.0, 116600.0)
-    assert (r.base_rate, r.base_premium) == (0.001, 116.6)
+    assert (r.cif_value, r.insured_value) == (105000.0, 115500.0)
+    assert (r.base_rate, r.base_premium) == (0.001, 115.5)
     assert (r.war_rate, r.war_strikes_premium) == (0.0, 0.0)
-    assert r.net_premium == 116.6
-    assert r.tax_amount == 6.58
-    assert r.total_payable_premium == 138.18
+    assert r.net_premium == 115.5
+    assert r.tax_amount == 6.53
+    assert r.total_payable_premium == 137.03
 
 
 def test_insurance_icc_a_with_war_above_minimum_tax_at_the_cent():
-    r = calculate_cargo_insurance_engine(InsuranceCalculationInput(invoice_value=50000, freight_cost=3000))
+    r = calculate_cargo_insurance_engine(InsuranceCalculationInput(invoice_value=50000, freight_cost=3000, exchange_rate=50.0))
     assert (r.base_premium, r.war_strikes_premium, r.net_premium) == (145.75, 29.15, 174.9)
     assert r.tax_amount == 9.5
     assert r.total_payable_premium == 199.4
 
 
 def test_insurance_odd_cents_rounding():
-    r = calculate_cargo_insurance_engine(InsuranceCalculationInput(invoice_value=12345.67, freight_cost=890.12, coverage_clause="ICC_B"))
+    r = calculate_cargo_insurance_engine(InsuranceCalculationInput(invoice_value=12345.67, freight_cost=890.12, exchange_rate=50.0, coverage_clause="ICC_B"))
     assert (r.cif_value, r.insured_value) == (13235.79, 14559.37)
     assert (r.base_premium, r.war_strikes_premium) == (21.84, 7.28)
     assert r.net_premium == 30.0

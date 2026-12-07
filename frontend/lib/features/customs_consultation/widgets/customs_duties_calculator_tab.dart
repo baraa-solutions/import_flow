@@ -36,6 +36,7 @@ class CustomsDutiesCalculatorTab extends StatelessWidget {
   final String insuranceOption;
   final ValueChanged<String> onInsuranceOptionChanged;
   final TextEditingController insuranceEgpController;
+  final double? deemedInsurancePct;
 
   // Valuation totals
   final double totalFobForeign;
@@ -104,6 +105,7 @@ class CustomsDutiesCalculatorTab extends StatelessWidget {
     required this.insuranceOption,
     required this.onInsuranceOptionChanged,
     required this.insuranceEgpController,
+    this.deemedInsurancePct,
     required this.totalFobForeign,
     required this.totalFobEgp,
     required this.totalCandFEgp,
@@ -192,6 +194,7 @@ class CustomsDutiesCalculatorTab extends StatelessWidget {
                   insuranceOption: insuranceOption,
                   onInsuranceOptionChanged: onInsuranceOptionChanged,
                   insuranceEgpController: insuranceEgpController,
+                  deemedInsurancePct: deemedInsurancePct,
                   totalFobForeign: totalFobForeign,
                   totalFreightEgp: totalFreightEgp,
                   totalCandFEgp: totalCandFEgp,

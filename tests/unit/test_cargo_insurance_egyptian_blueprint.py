@@ -91,7 +91,7 @@ def test_delta_insurance_specimen_calculation():
 def test_uninsured_shipment_customs_deemed_insurance():
     """
     Shipment with is_uninsured=True:
-    Egyptian Customs applies 0.5% statutory deemed insurance on C&F in EGP.
+    Egyptian Customs applies 1.0% default deemed insurance on C&F in EGP.
     No policy is issued and premium payable to insurance company is 0.0.
     """
     payload = InsuranceCalculationInput(
@@ -106,8 +106,8 @@ def test_uninsured_shipment_customs_deemed_insurance():
 
     assert res.is_uninsured is True
     assert res.cif_value_egp == 2600000.00  # (50,000 + 2,000) * 50.0
-    assert res.deemed_insurance_rate == 0.005
-    assert res.deemed_insurance_amount_egp == 13000.00  # 2,600,000 * 0.005
+    assert res.deemed_insurance_rate == 0.01
+    assert res.deemed_insurance_amount_egp == 26000.00  # 2,600,000 * 0.01
     assert res.total_premium_egp == 0.0
 
 
@@ -157,6 +157,8 @@ def test_damage_claim_eligibility_gate_rejection_for_draft_policy(db_session):
         insured_entity_name="Al Sorour Import Co",
         port_of_loading="Shanghai Port",
         port_of_discharge="Alexandria Port",
+        currency="USD",
+        exchange_rate=50.0,
         invoice_value=100000.0,
         freight_cost=5000.0,
         policy_number="POL-DELTA-9988",
@@ -267,3 +269,88 @@ def test_warehouse_receiving_discrepancy_and_inspection_gate(db_session):
         )
     assert exc_info2.value.status_code == 400
     assert "Uninsured Shipment" in exc_info2.value.detail
+
+
+def test_cargo_insurance_other_costs_excluded_from_cif_egp_and_deemed_insurance():
+    """CONF-04: other_costs must be excluded from cif_value, cif_value_egp, and deemed_insurance_amount_egp."""
+    res_no_other = calculate_cargo_insurance_engine(
+        InsuranceCalculationInput(
+            invoice_value=50000.0,
+            freight_cost=2000.0,
+            other_costs=0.0,
+            exchange_rate=50.0,
+            is_uninsured=True,
+        )
+    )
+    res_with_other = calculate_cargo_insurance_engine(
+        InsuranceCalculationInput(
+            invoice_value=50000.0,
+            freight_cost=2000.0,
+            other_costs=5000.0,
+            exchange_rate=50.0,
+            is_uninsured=True,
+        )
+    )
+    assert res_with_other.cif_value == 52000.0
+    assert res_with_other.cif_value == res_no_other.cif_value
+    assert res_with_other.cif_value_egp == 2600000.0
+    assert res_with_other.cif_value_egp == res_no_other.cif_value_egp
+    assert res_with_other.deemed_insurance_amount_egp == 26000.0
+    assert res_with_other.deemed_insurance_amount_egp == res_no_other.deemed_insurance_amount_egp
+
+
+def test_issued_certificate_not_recalculated_and_retains_stored_values(db_session):
+    """CONF-04: Historical ISSUED certificates must not be recalculated and retain their stored CIF/premiums."""
+    from modules.cargo_insurance.schemas import CargoInsuranceCertificateUpdate
+
+    cert = CargoInsuranceCertificate(
+        certificate_code="INS-2026-90001",
+        insured_entity_name="Legacy Issued Co",
+        insurance_company_name="Misr Insurance Co",
+        transport_mode="OCEAN",
+        port_of_loading="Hamburg",
+        port_of_discharge="Alexandria",
+        currency="USD",
+        exchange_rate=50.0,
+        invoice_value=100000.0,
+        freight_cost=5000.0,
+        other_logistics_costs=1000.0,
+        cif_value=106000.0,
+        markup_percentage=0.10,
+        insured_value=116600.0,
+        coverage_clause="ICC_A",
+        include_war_and_strikes=True,
+        base_rate=0.0025,
+        war_rate=0.0005,
+        base_premium=291.50,
+        war_strikes_premium=58.30,
+        net_premium=349.80,
+        minimum_premium=30.0,
+        issuance_fee=15.0,
+        tax_rate=0.05,
+        tax_amount=18.24,
+        total_payable_premium=383.04,
+        status="ISSUED",
+        issued_at=datetime.now(timezone.utc),
+    )
+    db_session.add(cert)
+    db_session.commit()
+    db_session.refresh(cert)
+
+    svc = CargoInsuranceService(db_session)
+    fetched = svc.get_certificate(cert.certificate_id)
+    assert fetched.cif_value == 106000.0
+    assert fetched.total_payable_premium == 383.04
+
+    with pytest.raises(HTTPException) as exc_info:
+        svc.update_certificate(
+            cert.certificate_id,
+            CargoInsuranceCertificateUpdate(freight_cost=6000.0),
+            current_user="tester",
+        )
+    assert exc_info.value.status_code == 409
+
+    db_session.refresh(cert)
+    assert cert.cif_value == 106000.0
+    assert cert.total_payable_premium == 383.04
+

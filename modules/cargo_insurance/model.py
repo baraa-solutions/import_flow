@@ -70,9 +70,9 @@ class CargoInsuranceCertificate(Base):
     issuance_fee_egp = Column(Float, default=50.0, nullable=False) # Fixed 50.00 EGP
     total_premium_egp = Column(Float, default=0.0, nullable=False)
 
-    # Optional Insurance & Egyptian Customs Deemed Insurance (0.5% statutory)
+    # Optional Insurance & Egyptian Customs Deemed Insurance (1.0% default via system_parameters)
     is_uninsured = Column(Boolean, default=False, nullable=False)
-    deemed_insurance_rate = Column(Float, default=0.005, nullable=False)
+    deemed_insurance_rate = Column(Float, default=0.01, nullable=False)
     deemed_insurance_amount_egp = Column(Float, default=0.0, nullable=False)
 
     # Cargo Details & Claims Handling

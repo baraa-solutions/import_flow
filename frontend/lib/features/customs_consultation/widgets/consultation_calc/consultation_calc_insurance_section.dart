@@ -2,18 +2,21 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../system_parameters/providers/system_parameters_provider.dart';
 
 /// Marine insurance valuation section.
 class ConsultationCalcInsuranceSection extends StatelessWidget {
   final String insuranceOption;
   final ValueChanged<String> onInsuranceOptionChanged;
   final TextEditingController insuranceEgpController;
+  final double? deemedInsurancePct;
 
   const ConsultationCalcInsuranceSection({
     super.key,
     required this.insuranceOption,
     required this.onInsuranceOptionChanged,
     required this.insuranceEgpController,
+    this.deemedInsurancePct,
   });
 
   @override
@@ -21,6 +24,15 @@ class ConsultationCalcInsuranceSection extends StatelessWidget {
     final l = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final egpLabel = l.financialSettlementCurrencyEgp;
+    final isCustom = insuranceOption == 'Custom' || insuranceOption == 'actual';
+    final selectedOption = isCustom ? 'Custom' : 'Deemed';
+    final deemedRateText = (deemedInsurancePct != null && deemedInsurancePct! > 0)
+        ? '${formatDeemedRatePct(deemedInsurancePct!)}%'
+        : null;
+    final deemedSegmentLabel = deemedRateText != null
+        ? l.deemedInsuranceWithRate(deemedRateText)
+        : l.deemedInsuranceStandard;
+    final helperOption = deemedRateText ?? l.deemedSystemRateLabel;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -63,16 +75,15 @@ class ConsultationCalcInsuranceSection extends StatelessWidget {
               SegmentedButton<String>(
                 segments: [
                   ButtonSegment(
-                    value: '0.5%',
-                    label: Text(l.standardCustomsInsuranceRate),
+                    value: 'Deemed',
+                    label: Text(deemedSegmentLabel),
                   ),
-                  const ButtonSegment(value: '1.0%', label: Text('1.0%')),
                   ButtonSegment(
                     value: 'Custom',
                     label: Text(l.customInsuranceRate),
                   ),
                 ],
-                selected: {insuranceOption},
+                selected: {selectedOption},
                 onSelectionChanged: (set) => onInsuranceOptionChanged(set.first),
                 style: const ButtonStyle(
                   visualDensity: VisualDensity.compact,
@@ -83,19 +94,20 @@ class ConsultationCalcInsuranceSection extends StatelessWidget {
                 width: 320,
                 child: TextFormField(
                   controller: insuranceEgpController,
-                  readOnly: insuranceOption != 'Custom',
+                  readOnly: !isCustom,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: '${l.insuranceEgpLabel} ($egpLabel)',
+                    hintText: !isCustom ? l.calculatedUponCalculation : null,
                     border: const OutlineInputBorder(),
-                    filled: insuranceOption != 'Custom',
-                    fillColor: insuranceOption != 'Custom'
+                    filled: !isCustom,
+                    fillColor: !isCustom
                         ? (isDark
                             ? AppTheme.darkElevatedSurface
                             : AppTheme.charcoalSurface)
                         : null,
-                    helperText: insuranceOption != 'Custom'
-                        ? l.autoCalculatedCandFInsuranceHelper(insuranceOption)
+                    helperText: !isCustom
+                        ? l.autoCalculatedCandFInsuranceHelper(helperOption)
                         : null,
                     suffixIcon: IconButton(
                       icon: const Icon(Icons.copy, size: 16),

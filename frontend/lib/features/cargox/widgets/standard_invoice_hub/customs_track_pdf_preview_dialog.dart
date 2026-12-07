@@ -45,7 +45,7 @@ class _CustomsTrackPdfPreviewDialogState extends State<CustomsTrackPdfPreviewDia
       child: SelectionArea(
         child: Container(
           width: 900,
-          height: 750,
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

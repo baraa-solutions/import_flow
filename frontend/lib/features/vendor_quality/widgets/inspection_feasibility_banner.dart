@@ -29,12 +29,13 @@ class _InspectionFeasibilityBannerState
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final gateAsync = ref.watch(activeInspectionGateProvider);
     final l10n = context.l10n;
 
     return gateAsync.when(
       loading: () => Container(
-        padding: const EdgeInsetsDirectional.all(16),
+        padding: density.cardPadding,
         decoration: BoxDecoration(
           color: AppTheme.surface,
           borderRadius: BorderRadius.circular(8),
@@ -165,7 +166,9 @@ class _InspectionFeasibilityBannerState
                 const SizedBox(height: 10),
 
                 // Compliance Indicators
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
                     _buildIndicatorPill(
                       context,
@@ -176,7 +179,6 @@ class _InspectionFeasibilityBannerState
                               ? l10n.vendorQualityWhiteListRegistered
                               : l10n.vendorQualityDecree43NotRegistered),
                     ),
-                    const SizedBox(width: 8),
                     _buildIndicatorPill(
                       context,
                       isOk: gate.hasIso,
@@ -184,7 +186,6 @@ class _InspectionFeasibilityBannerState
                           ? 'ISO 9001 ${gate.isoNumber ?? "Certified"}'
                           : 'No ISO',
                     ),
-                    const SizedBox(width: 8),
                     _buildIndicatorPill(
                       context,
                       isOk: gate.precedentFound,
@@ -227,9 +228,11 @@ class _InspectionFeasibilityBannerState
                 const SizedBox(height: 14),
 
                 // Action Buttons
-                Row(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
                   children: [
-                    if (gate.isExemptOrWaived) ...[
+                    if (gate.isExemptOrWaived)
                       AppButton(
                         label: l10n.vendorQualityApproveExemptionBtn,
                         icon: Icons.check_circle_outline,
@@ -237,16 +240,13 @@ class _InspectionFeasibilityBannerState
                         isLoading: _isApplying,
                         onPressed: _isApplying ? null : () => _handleApplyDecision(context, gate),
                       ),
-                      const SizedBox(width: 10),
-                    ],
-                    if (widget.onViewPrecedents != null) ...[
+                    if (widget.onViewPrecedents != null)
                       AppButton(
                         label: l10n.vendorQualityViewPrecedentsBtn,
                         icon: Icons.history_edu_rounded,
                         variant: AppButtonVariant.secondary,
                         onPressed: widget.onViewPrecedents,
                       ),
-                    ],
                   ],
                 ),
               ],

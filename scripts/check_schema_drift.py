@@ -31,6 +31,14 @@ from utils.db_safety import app_base_dir, default_db_path
 ACTIVE_CANONICAL_DB = default_db_path().resolve()
 DEFAULT_IGNORE_FILE = REPO_ROOT / "scripts" / "schema_drift_ignore.txt"
 
+
+def resolve_db_path() -> Path:
+    """Resolve target DB via DATABASE_PATH when set (non-empty), else canonical default_db_path()."""
+    env_db = (os.environ.get("DATABASE_PATH") or "").strip()
+    if env_db:
+        return Path(env_db).resolve()
+    return default_db_path().resolve()
+
 STALE_PATTERNS = [
     r"\buat\b",
     r"\bdev\b",
@@ -212,11 +220,13 @@ def load_ignore_rules(ignore_file_path: Optional[Path]) -> Tuple[Dict[str, Set[s
 
 
 def check_schema_drift(
-    db_path: Path,
+    db_path: Optional[Path] = None,
     strict: bool = False,
     ignore_file_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Execute complete read-only schema comparison between SQLAlchemy models and SQLite DB."""
+    if db_path is None:
+        db_path = resolve_db_path()
     if not db_path.exists():
         raise FileNotFoundError(f"Database file does not exist: {db_path}")
 
@@ -402,10 +412,11 @@ def check_schema_drift(
 
     # Warnings
     warnings = []
-    is_active = (db_path.resolve() == ACTIVE_CANONICAL_DB)
+    active_db = resolve_db_path()
+    is_active = (db_path.resolve() == active_db)
     if not is_active:
         warnings.append(
-            f"NON-ACTIVE DATABASE: The checked database '{db_path.name}' is NOT the application's canonical active database ({ACTIVE_CANONICAL_DB.name})."
+            f"NON-ACTIVE DATABASE: The checked database '{db_path.name}' is NOT the application's canonical active database ({active_db.name})."
         )
 
     path_lower = str(db_path).lower()
@@ -572,8 +583,11 @@ def main() -> int:
     parser.add_argument(
         "--db",
         type=Path,
-        default=ACTIVE_CANONICAL_DB,
-        help=f"Path to SQLite database to check (default: canonical active DB '{ACTIVE_CANONICAL_DB}')"
+        default=None,
+        help=(
+            "Path to SQLite database to check "
+            f"(default: DATABASE_PATH if set, else canonical active DB '{ACTIVE_CANONICAL_DB}')"
+        ),
     )
     parser.add_argument(
         "--format",
@@ -596,7 +610,7 @@ def main() -> int:
     args = parser.parse_args()
 
     # Verify input file before run
-    target_db = args.db.resolve()
+    target_db = (args.db if args.db is not None else resolve_db_path()).resolve()
     if not target_db.exists():
         sys.stderr.write(f"ERROR: Database file does not exist: {target_db}\n")
         return 2

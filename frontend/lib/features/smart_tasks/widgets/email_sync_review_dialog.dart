@@ -160,7 +160,7 @@ class _EmailSyncReviewDialogState extends ConsumerState<EmailSyncReviewDialog> {
         child: SelectionArea(
           child: Container(
             width: 880,
-            height: 750,
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
             padding: const EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

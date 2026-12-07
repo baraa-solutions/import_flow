@@ -23,7 +23,7 @@ from typing import Optional, Dict, Any, Sequence, Union
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 
-from utils.db_safety import app_base_dir
+from utils.db_safety import app_base_dir, default_db_path
 
 logger = logging.getLogger(__name__)
 
@@ -57,20 +57,113 @@ def parse_backup_encryption_key(raw_key: str) -> bytes:
     return hashlib.sha256(key_str.encode("utf-8")).digest()
 
 
-def _read_backup_key_string() -> str:
+def _read_backup_key_string(env_path: Optional[Path] = None) -> str:
     """Read raw BACKUP_ENCRYPTION_KEY from environment or .env without generating."""
     key_str = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
-    if not key_str and ENV_PATH.exists():
+    target_env = ENV_PATH if env_path is None else env_path
+    if not key_str and target_env.exists():
         try:
-            with open(ENV_PATH, "r", encoding="utf-8") as f:
+            with open(target_env, "r", encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if line.startswith("BACKUP_ENCRYPTION_KEY="):
-                        key_str = line.split("=", 1)[1].strip()
+                        val = line.split("=", 1)[1].strip()
+                        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                            val = val[1:-1].strip()
+                        key_str = val
                         break
         except Exception:
             pass
     return key_str
+
+
+def ensure_backup_key_regeneration_allowed(
+    env_path: Path,
+    active_db: Optional[Path] = None,
+    warn_logger: Optional[logging.Logger] = None,
+) -> None:
+    """
+    Fail-closed guard before generating a new BACKUP_ENCRYPTION_KEY.
+    Refuses silent regeneration when an existing non-empty database contains encrypted
+    import_companies.nafeza_token values ('enc:%') or cannot be inspected read-only,
+    unless ALLOW_UNSAFE_BACKUP_KEY_REGENERATION is truthy.
+    """
+    if active_db is None:
+        custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+        active_db = Path(custom_db_env) if custom_db_env else default_db_path()
+
+    allow_unsafe_reset = os.getenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", "").strip().lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    target_logger = warn_logger or logger
+
+    if active_db.exists() and (not active_db.is_file() or active_db.stat().st_size > 0):
+        if allow_unsafe_reset:
+            target_logger.warning(
+                "CRITICAL SECURITY OVERRIDE: ALLOW_UNSAFE_BACKUP_KEY_REGENERATION is enabled. "
+                "A new BACKUP_ENCRYPTION_KEY is being generated over an existing database. "
+                "Any previously encrypted Nafeza tokens or offsite backups will no longer be decryptable! / "
+                "تحذير أمني حرج: تم تفعيل تجاوز الأمان. جاري توليد مفتاح تشفير نسخ احتياطي جديد لقاعدة بيانات موجودة مسبقاً، "
+                "مما يجعل رموز نافذة المشفرة والنسخ الاحتياطية السابقة غير قابلة للفك!"
+            )
+            return
+
+        has_encrypted_tokens = False
+        inspection_error: Optional[str] = None
+        conn = None
+        try:
+            import sqlite3
+
+            conn = sqlite3.connect(active_db.resolve().as_uri() + "?mode=ro", uri=True)
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?",
+                ("import_companies",),
+            )
+            if cursor.fetchone()[0] > 0:
+                cursor.execute("PRAGMA table_info(import_companies)")
+                columns = {row[1] for row in cursor.fetchall()}
+                if "nafeza_token" in columns:
+                    cursor.execute(
+                        "SELECT count(*) FROM import_companies WHERE nafeza_token LIKE 'enc:%'"
+                    )
+                    if cursor.fetchone()[0] > 0:
+                        has_encrypted_tokens = True
+        except Exception as exc:
+            inspection_error = str(exc)
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+        if inspection_error:
+            raise RuntimeError(
+                f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+                f"Existing database found at '{active_db}', but BACKUP_ENCRYPTION_KEY is missing from environment and '{env_path}'.\n"
+                f"Database inspection failed ({inspection_error}); unable to verify whether encrypted Nafeza tokens exist.\n"
+                f"فشل فحص قاعدة البيانات للتأكد من وجود رموز نافذة مشفرة ({inspection_error}). تم رفض التشغيل لمنع أي فقدان للبيانات.\n"
+                f"Startup is blocked for safety. To recover / للاستعادة:\n"
+                f"  1. Restore the original .env containing BACKUP_ENCRYPTION_KEY to: {env_path}\n"
+                f"  2. Or set ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true if intentional."
+            )
+
+        if has_encrypted_tokens:
+            raise RuntimeError(
+                f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+                f"Existing database at '{active_db}' contains encrypted Nafeza tokens (import_companies.nafeza_token), "
+                f"but BACKUP_ENCRYPTION_KEY is missing from environment and '{env_path}'.\n"
+                f"قاعدة البيانات الموجودة في '{active_db}' تحتوي على رموز نافذة مشفرة (import_companies.nafeza_token)، "
+                f"ولكن مفتاح BACKUP_ENCRYPTION_KEY مفقود من ملف الإعدادات '{env_path}'.\n"
+                f"Silent key regeneration is blocked to prevent irreversible loss of encrypted tokens and backups.\n"
+                f"تم إيقاف توليد مفتاح جديد تلقائياً لمنع فقدان الرموز المشفرة والنسخ الاحتياطية بشكل نهائي.\n"
+                f"To recover / خطوات الاستعادة:\n"
+                f"  1. Restore the original .env containing BACKUP_ENCRYPTION_KEY to: {env_path}\n"
+                f"  2. Or set ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true to force generating a new key (requires re-entering Nafeza tokens)."
+            )
 
 
 def get_backup_encryption_key() -> bytes:
@@ -79,12 +172,15 @@ def get_backup_encryption_key() -> bytes:
     Order of precedence:
     1. Environment variable: BACKUP_ENCRYPTION_KEY
     2. .env file in ROOT_DIR (app_base_dir(): the exe folder when frozen)
-    3. Auto-generate a secure random 256-bit key, persist to .env, and return.
-       Raises RuntimeError if the new key cannot be persisted.
+    3. Fail-closed DB check (refuses silent regeneration if encrypted nafeza_token rows exist
+       or DB inspection fails), then auto-generate a secure random 256-bit key, persist to .env,
+       and return. Raises RuntimeError if guarded or if the new key cannot be persisted.
     """
     key_str = _read_backup_key_string()
 
     if not key_str:
+        ensure_backup_key_regeneration_allowed(ENV_PATH)
+
         # Generate new 256-bit (64 hex chars) key and persist to .env
         # A key that cannot be persisted is refused: backups encrypted with it could never be
         # decrypted after a restart.

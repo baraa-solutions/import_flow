@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -101,15 +103,23 @@ class _SystemSettingsDialogState extends ConsumerState<SystemSettingsDialog>
     final cardBg = isDark ? const Color(0xFF253140) : const Color(0xFFF8FAFC);
     final borderColor = isDark ? AppTheme.darkBorder : const Color(0xFFCBD5E1);
 
+    final screenSize = MediaQuery.sizeOf(context);
+    final maxDialogWidth = math.min(680.0, screenSize.width * 0.92);
+    final maxDialogHeight = screenSize.height * 0.88;
+    final tabViewHeight = math.max(220.0, maxDialogHeight - 280.0);
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       elevation: 12,
       backgroundColor: dialogBg,
       child: SelectionArea(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680, maxHeight: 720),
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
+          constraints: BoxConstraints(
+            maxWidth: maxDialogWidth,
+            maxHeight: maxDialogHeight,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsetsDirectional.all(24.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -196,7 +206,8 @@ class _SystemSettingsDialogState extends ConsumerState<SystemSettingsDialog>
                 const SizedBox(height: 16),
 
                 // ── Tab Views ──
-                Expanded(
+                SizedBox(
+                  height: tabViewHeight,
                   child: TabBarView(
                     controller: _tabController,
                     children: [
@@ -247,14 +258,17 @@ class _SystemSettingsDialogState extends ConsumerState<SystemSettingsDialog>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      isArabic ? 'التغييرات تطبق فورياً وتُحفظ تلقائياً' : 'Changes apply live & auto-persist',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontStyle: FontStyle.italic,
-                        color: isDark ? AppTheme.darkTextMuted : Colors.grey.shade600,
+                    Expanded(
+                      child: Text(
+                        isArabic ? 'التغييرات تطبق فورياً وتُحفظ تلقائياً' : 'Changes apply live & auto-persist',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontStyle: FontStyle.italic,
+                          color: isDark ? AppTheme.darkTextMuted : Colors.grey.shade600,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.cobalt,

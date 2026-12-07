@@ -148,6 +148,9 @@ def test_get_parameters_access_control(client, admin_user, operator_user, restri
     # Admin has all permissions -> 200
     res_admin = client.get("/api/v1/system-parameters", headers=_bearer(admin_user))
     assert res_admin.status_code == 200
+    admin_by_key = {p["param_key"]: p for p in res_admin.json()}
+    assert "INSURANCE_FIXED_AMOUNTS_CURRENCY" in admin_by_key
+    assert admin_by_key["INSURANCE_FIXED_AMOUNTS_CURRENCY"]["param_value"] == "USD"
 
 
 def test_put_parameter_requires_admin(client, operator_user):
@@ -251,6 +254,73 @@ def test_invalid_rates_rejected_with_422(client, admin_user):
         headers=headers,
     )
     assert res_short.status_code == 422
+
+
+@pytest.mark.parametrize("bad_value", ["101", "500", "-1"])
+def test_deemed_insurance_pct_rejects_out_of_bounds_values(client, admin_user, bad_value):
+    headers = _bearer(admin_user)
+    res = client.put(
+        "/api/v1/system-parameters/settlement.deemed_insurance_pct",
+        json={"param_value": bad_value, "justification": "Bounds check for deemed insurance pct"},
+        headers=headers,
+    )
+    assert res.status_code == 422, f"Expected 422 for {bad_value}, got {res.status_code}: {res.text}"
+    assert res.json()["detail"]["code"] == "SYSPARAM_INVALID_VALUE"
+
+
+@pytest.mark.parametrize("valid_value", ["0", "1.25", "100"])
+def test_deemed_insurance_pct_accepts_valid_values(client, admin_user, valid_value):
+    headers = _bearer(admin_user)
+    res = client.put(
+        "/api/v1/system-parameters/settlement.deemed_insurance_pct",
+        json={"param_value": valid_value, "justification": "Valid percentage within [0, 100]"},
+        headers=headers,
+    )
+    assert res.status_code == 200, f"Expected 200 for {valid_value}, got {res.status_code}: {res.text}"
+    assert res.json()["param_value"] == valid_value
+
+
+def test_other_numeric_parameters_above_100_remain_accepted(client, admin_user):
+    headers = _bearer(admin_user)
+    for key, val in [
+        ("settlement.default_clearance_egp", "4500"),
+        ("DD_DEFAULT_STORAGE_RATE_EGP", "250"),
+        ("AIR_VOLUMETRIC_KG_PER_CBM", "200"),
+    ]:
+        res = client.put(
+            f"/api/v1/system-parameters/{key}",
+            json={"param_value": val, "justification": "Verify non-percentage numeric parameter > 100"},
+            headers=headers,
+        )
+        assert res.status_code == 200, f"Expected 200 for {key}={val}, got {res.status_code}: {res.text}"
+        assert res.json()["param_value"] == val
+
+
+def test_insurance_fixed_amounts_currency_accepts_egp_and_updates_reader(client, db, admin_user):
+    from modules.cargo_insurance.service import DEFAULT_INSURANCE_RATES
+
+    assert DEFAULT_INSURANCE_RATES.fixed_amounts_currency == "USD"
+    assert load_insurance_rates(db).fixed_amounts_currency == "USD"
+
+    res = client.put(
+        "/api/v1/system-parameters/INSURANCE_FIXED_AMOUNTS_CURRENCY",
+        json={"param_value": "EGP", "justification": "Switch insurance fixed fees to EGP"},
+        headers=_bearer(admin_user),
+    )
+    assert res.status_code == 200, f"Expected 200 for EGP, got {res.status_code}: {res.text}"
+    assert res.json()["param_value"] == "EGP"
+    assert load_insurance_rates(db).fixed_amounts_currency == "EGP"
+
+
+@pytest.mark.parametrize("bad_currency", ["US", "123", "usd", "egp", "Usd", "ABCD", ""])
+def test_insurance_fixed_amounts_currency_rejects_invalid_codes(client, admin_user, bad_currency):
+    res = client.put(
+        "/api/v1/system-parameters/INSURANCE_FIXED_AMOUNTS_CURRENCY",
+        json={"param_value": bad_currency, "justification": "Invalid currency code test"},
+        headers=_bearer(admin_user),
+    )
+    assert res.status_code == 422, f"Expected 422 for {bad_currency!r}, got {res.status_code}: {res.text}"
+    assert res.json()["detail"]["code"] == "SYSPARAM_INVALID_VALUE"
 
 
 # ─── 4. Demurrage / Detention Tiers JSON Validation ──────────────────────────

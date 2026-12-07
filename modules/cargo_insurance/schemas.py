@@ -16,7 +16,7 @@ class InsuranceCalculationInput(BaseModel):
     transport_mode: str = Field("OCEAN", description="Transport mode: OCEAN, AIR, ROAD")
     include_war_and_strikes: bool = Field(True, description="Include War & Strikes Risk clauses")
     currency: str = Field("USD", description="Currency code for commercial invoice")
-    exchange_rate: Optional[float] = Field(None, ge=0.0, description="Exchange rate from invoice currency to EGP (null = 1.0 or system param)")
+    exchange_rate: Optional[float] = Field(None, ge=0.0, description="Exchange rate from invoice currency to EGP (null = 1.0 for EGP or approved rate from exchange_rates)")
 
     # Egyptian Market & Mixed Currency Additions (Delta Insurance Blueprint)
     freight_currency: Optional[str] = Field(None, description="Freight currency if different (e.g. GBP, EUR, USD)")
@@ -27,12 +27,12 @@ class InsuranceCalculationInput(BaseModel):
     supervisory_fee_rate: Optional[float] = Field(None, ge=0.0, description="Unified supervisory/guarantee fee rate (statutory 0.009 = 0.9%)")
     specific_tax_egp: Optional[float] = Field(None, ge=0.0, description="Specific tax in EGP (default 3.00 EGP)")
     issuance_fee_egp: Optional[float] = Field(None, ge=0.0, description="Policy issuance fee in EGP (default 50.00 EGP)")
-    is_uninsured: bool = Field(False, description="Whether shipment is uninsured (deemed customs insurance 0.5% applied)")
+    is_uninsured: bool = Field(False, description="Whether shipment is uninsured (deemed customs insurance applied)")
     is_egyptian_statutory: bool = Field(False, description="Explicit flag to run Egyptian statutory EGP settlement breakdown")
 
     minimum_premium: Optional[float] = Field(None, ge=0.0, description="Minimum policy net premium (null = system parameter INSURANCE_MIN_PREMIUM)")
     issuance_fee: Optional[float] = Field(None, ge=0.0, description="Fixed issuance administrative fee (null = system parameter INSURANCE_ISSUANCE_FEE)")
-    tax_rate: Optional[float] = Field(None, ge=0.0, description="Applicable tax / stamp duty rate (null = system parameter INSURANCE_TAX_RATE)")
+    tax_rate: Optional[float] = Field(None, ge=0.0, le=1.0, description="Applicable tax / stamp duty rate (null = system parameter INSURANCE_TAX_RATE)")
 
 
 class InsuranceCalculationResult(BaseModel):
@@ -52,6 +52,8 @@ class InsuranceCalculationResult(BaseModel):
     tax_amount: float
     total_payable_premium: float
     currency: str
+    exchange_rate: Optional[float] = None
+    fixed_amounts_fx_rate: Optional[float] = None
 
     # Egyptian Statutory & Mixed Currency outputs (Delta Insurance Blueprint)
     invoice_egp: float = 0.0
@@ -65,7 +67,7 @@ class InsuranceCalculationResult(BaseModel):
     issuance_fee_egp: float = 50.0
     total_premium_egp: float = 0.0
     is_uninsured: bool = False
-    deemed_insurance_rate: float = 0.005
+    deemed_insurance_rate: float = 0.01
     deemed_insurance_amount_egp: float = 0.0
     freight_currency: Optional[str] = None
     freight_exchange_rate: Optional[float] = None
@@ -92,7 +94,7 @@ class CargoInsuranceCertificateCreate(BaseModel):
     final_destination: Optional[str] = None
 
     currency: str = "USD"
-    exchange_rate: float = 1.0
+    exchange_rate: Optional[float] = Field(None, gt=0.0)
     invoice_value: float = Field(..., ge=0.0)
     freight_cost: float = Field(0.0, ge=0.0)
     other_logistics_costs: float = Field(0.0, ge=0.0)
@@ -113,7 +115,7 @@ class CargoInsuranceCertificateCreate(BaseModel):
     include_war_and_strikes: bool = True
     minimum_premium: Optional[float] = Field(None, ge=0.0)
     issuance_fee: Optional[float] = Field(None, ge=0.0)
-    tax_rate: Optional[float] = Field(None, ge=0.0)
+    tax_rate: Optional[float] = Field(None, ge=0.0, le=1.0)
 
     goods_description: Optional[str] = None
     package_count: Optional[int] = None
@@ -141,11 +143,11 @@ class CargoInsuranceCertificateUpdate(BaseModel):
     final_destination: Optional[str] = None
 
     currency: Optional[str] = None
-    exchange_rate: Optional[float] = None
+    exchange_rate: Optional[float] = Field(None, gt=0.0)
     invoice_value: Optional[float] = None
     freight_cost: Optional[float] = None
     other_logistics_costs: Optional[float] = None
-    markup_percentage: Optional[float] = None
+    markup_percentage: Optional[float] = Field(None, ge=0.0, le=1.0)
 
     # Egyptian Blueprint Fields
     freight_currency: Optional[str] = None
@@ -162,7 +164,7 @@ class CargoInsuranceCertificateUpdate(BaseModel):
     include_war_and_strikes: Optional[bool] = None
     minimum_premium: Optional[float] = None
     issuance_fee: Optional[float] = None
-    tax_rate: Optional[float] = None
+    tax_rate: Optional[float] = Field(None, ge=0.0, le=1.0)
 
     goods_description: Optional[str] = None
     package_count: Optional[int] = None
@@ -215,7 +217,7 @@ class CargoInsuranceCertificateResponse(LegacyRowTolerantModel):
     issuance_fee_egp: Optional[float] = 50.0
     total_premium_egp: Optional[float] = None
     is_uninsured: bool = False
-    deemed_insurance_rate: Optional[float] = 0.005
+    deemed_insurance_rate: Optional[float] = 0.01
     deemed_insurance_amount_egp: Optional[float] = None
 
     coverage_clause: str = "ICC_A"

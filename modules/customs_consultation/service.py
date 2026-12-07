@@ -719,6 +719,37 @@ class CustomsConsultationService:
         return CustomsConsultationService._commit_and_respond(db, new_sess)
 
     @staticmethod
+    def estimate_duties_service(
+        db: Session,
+        consultation_id: int,
+        request: Any,
+        modified_by: str = "System",
+    ) -> Any:
+        """
+        ACC1-T05: Central engine calculates and writes estimated_duties_egp for the consultation study.
+        """
+        from modules.customs_tariff.service import simulate_import_file_customs_duty_service
+
+        db_session = get_or_404(db, CustomsConsultationSession, consultation_id, "دراسة الاستشارة الجمركية")
+        if not db_session.import_file_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="يجب ربط الاستشارة بملف استيراد لاحتساب الرسوم التقديرية.",
+            )
+
+        sim_req = request.model_copy(update={"save_to_consultation": False}) if hasattr(request, "model_copy") else request
+        sim_res = simulate_import_file_customs_duty_service(
+            db, db_session.import_file_id, sim_req
+        )
+
+        db_session.estimated_duties_egp = float(sim_res.breakdown.grand_total_payable_egp)
+        db_session.updated_by = modified_by
+        db.commit()
+        db.refresh(db_session)
+        _sync_file_side_effects(db, db_session.import_file_id, modified_by)
+        return sim_res
+
+    @staticmethod
     def recalculate_from_reconciliation_service(
         db: Session,
         import_file_id: int,
@@ -793,8 +824,9 @@ class CustomsConsultationService:
             f_source = "manual" if f_manual else "table"
 
         # Two engine runs: freight / insurance are allocated by value share within each side.
-        prelim = _engine_taxes(db, lines, "prelim", prelim_currency, p_rate, freight_val, ins_val, calc_date)
-        final = _engine_taxes(db, lines, "final", final_currency, f_rate, freight_val, ins_val, calc_date)
+        file_incoterm = getattr(imp_file, "incoterm_code", None)
+        prelim = _engine_taxes(db, lines, "prelim", prelim_currency, p_rate, freight_val, ins_val, calc_date, incoterm=file_incoterm)
+        final = _engine_taxes(db, lines, "final", final_currency, f_rate, freight_val, ins_val, calc_date, incoterm=file_incoterm)
 
         total_p, total_f = _Side(), _Side()
         comparison: List[LineVarianceComparison] = []
@@ -1090,6 +1122,7 @@ def _engine_taxes(
     freight_egp: float,
     insurance_egp: float,
     on_date: date,
+    incoterm: Optional[str] = None,
 ) -> Dict[int, Any]:
     """Run the shared customs engine for one side ("prelim" / "final") over the lines that have a tariff
     and a positive value. Returns line index -> MultiItemCustomsLineBreakdown.
@@ -1133,6 +1166,7 @@ def _engine_taxes(
         deemed_freight_rate=Decimal("0"),
         deemed_insurance_rate=Decimal("0"),
         estimate_date=on_date,
+        incoterm=incoterm,
         lines=engine_lines,
     )
     breakdown = estimate_multi_item_customs_duty_service(db, request)

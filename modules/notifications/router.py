@@ -173,18 +173,35 @@ async def websocket_endpoint(websocket: WebSocket):
         return
 
     token = parse_auth_frame(raw)
+    disconnect_epoch_before = websocket_manager.capture_disconnect_epoch()
     user = await run_in_threadpool(authenticate_ws_token, token) if token else None
     if user is None:
         await websocket.close(code=WS_POLICY_VIOLATION_CODE)
         return
 
-    await websocket.send_text(json.dumps({"event": "auth_ok"}))
     websocket_manager.register(
         websocket,
         user_id=user.user_id,
         token_version=user.token_version or 0,
     )
     try:
+        # Close the registration race window: detect both explicit disconnect signals
+        # (including permission-only revocations that do not bump token_version) and
+        # out-of-band DB revocations committed between authenticate_ws_token() and register().
+        if websocket_manager.was_user_disconnected_since(user.user_id, disconnect_epoch_before):
+            await websocket.close(code=WS_POLICY_VIOLATION_CODE)
+            return
+        reverified = await run_in_threadpool(authenticate_ws_token, token)
+        if (
+            reverified is None
+            or reverified.user_id != user.user_id
+            or (reverified.token_version or 0) != (user.token_version or 0)
+        ):
+            await websocket.close(code=WS_POLICY_VIOLATION_CODE)
+            return
+
+        await websocket.send_text(json.dumps({"event": "auth_ok"}))
+
         while True:
             try:
                 data = await asyncio.wait_for(

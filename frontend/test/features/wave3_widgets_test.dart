@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/customs_regimes/customs_regimes_provider.dart';
 import 'package:frontend/features/customs_regimes/widgets/guarantee_bond_tracking_table.dart';
@@ -31,11 +32,13 @@ void main() {
       String selected = 'TEMPORARY_ADMISSION';
       bool addPressed = false;
 
-      await tester.pumpWidget(_wrap(
-        RegimeSelectionStepper(
-          selectedType: selected,
-          onTypeChanged: (v) => selected = v,
-          onAddNew: () => addPressed = true,
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          RegimeSelectionStepper(
+            selectedType: selected,
+            onTypeChanged: (v) => selected = v,
+            onAddNew: () => addPressed = true,
+          ),
         ),
       ));
 
@@ -77,11 +80,13 @@ void main() {
         guaranteeActive: true,
       );
 
-      await tester.pumpWidget(_wrap(
-        GuaranteeBondTrackingTable(
-          items: [sampleItem],
-          onSelect: (_) {},
-          onSettle: (_) {},
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          GuaranteeBondTrackingTable(
+            items: [sampleItem],
+            onSelect: (_) {},
+            onSettle: (_) {},
+          ),
         ),
       ));
 
@@ -112,10 +117,12 @@ void main() {
         guaranteeActive: false,
       );
 
-      await tester.pumpWidget(_wrap(
-        ReExportReconciliationCard(
-          item: sampleItem,
-          onSettlePressed: () {},
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          ReExportReconciliationCard(
+            item: sampleItem,
+            onSettlePressed: () {},
+          ),
         ),
       ));
 
@@ -150,10 +157,12 @@ void main() {
         isEscrowAtRisk: false,
       );
 
-      await tester.pumpWidget(_wrap(
-        CertificateAuthenticityChecklist(
-          item: item,
-          onVerifyOriginal: () {},
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          CertificateAuthenticityChecklist(
+            item: item,
+            onVerifyOriginal: () {},
+          ),
         ),
       ));
 
@@ -189,10 +198,12 @@ void main() {
         daysUntilEscrowDeadline: 10,
       );
 
-      await tester.pumpWidget(_wrap(
-        ProvisionalEscrowCalculatorCard(
-          item: item,
-          onRecordRefund: () {},
+      await tester.pumpWidget(ProviderScope(
+        child: _wrap(
+          ProvisionalEscrowCalculatorCard(
+            item: item,
+            onRecordRefund: () {},
+          ),
         ),
       ));
 

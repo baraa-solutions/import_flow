@@ -139,6 +139,24 @@ def load_or_create_secret_key(env_path: Path) -> str:
     return secret
 
 
+def load_or_create_backup_encryption_key(env_path: Path) -> str:
+    """Return BACKUP_ENCRYPTION_KEY from env/.env, enforcing the fail-closed DB guard before generation."""
+    from utils.crypto_utils import _read_backup_key_string, ensure_backup_key_regeneration_allowed
+
+    key_str = _read_backup_key_string(env_path)
+    if key_str:
+        return key_str
+
+    custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+    active_db = Path(custom_db_env) if custom_db_env else default_db_path()
+    ensure_backup_key_regeneration_allowed(env_path, active_db=active_db, warn_logger=_logger)
+
+    key_str = secrets.token_hex(32)
+    _append_env_lines(env_path, {"BACKUP_ENCRYPTION_KEY": key_str})
+    os.environ["BACKUP_ENCRYPTION_KEY"] = key_str
+    return key_str
+
+
 # Known first-login password of the admin seeded on an empty users table (CTO decision 2026-09-29).
 # The seeded account has must_change_password=True, so it cannot use anything but the auth/me routes
 # until the password is changed. Never written to .env.
@@ -209,6 +227,7 @@ if ENV_PATH.exists():
     load_dotenv(ENV_PATH)
 
 SECRET_KEY: str = load_or_create_secret_key(ENV_PATH)
+BACKUP_ENCRYPTION_KEY: str = load_or_create_backup_encryption_key(ENV_PATH)
 
 # SECURITY: Strictly False in production to enforce JWT Bearer tokens on all endpoints.
 # Forced False in the frozen build whatever .env says.
@@ -225,8 +244,24 @@ ENABLE_STARTUP_DRIFT_CHECK: bool = os.getenv(
 
 ADMIN_INITIAL_PASSWORD = resolve_admin_initial_password(IS_PRODUCTION_BUILD)
 
-# Authentication & Session Lifetime (R-01 & R-02: 30-min access token, 14-day refresh token, 10s reuse grace)
-JWT_ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "1800"))
+def resolve_jwt_access_token_expire_seconds() -> int:
+    """Resolve and validate JWT_ACCESS_TOKEN_EXPIRE_SECONDS within [900, 5400] seconds (R-01)."""
+    raw = os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "5400").strip()
+    try:
+        ttl = int(raw)
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid JWT_ACCESS_TOKEN_EXPIRE_SECONDS={raw!r}: must be an integer within [900, 5400] seconds (R-01)."
+        ) from exc
+    if not (900 <= ttl <= 5400):
+        raise ValueError(
+            f"Invalid JWT_ACCESS_TOKEN_EXPIRE_SECONDS={ttl}: must be within [900, 5400] seconds (R-01)."
+        )
+    return ttl
+
+
+# Authentication & Session Lifetime (R-01 & R-02: 90-min access token, 14-day refresh token, 10s reuse grace)
+JWT_ACCESS_TOKEN_EXPIRE_SECONDS: int = resolve_jwt_access_token_expire_seconds()
 JWT_REFRESH_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRE_SECONDS", str(86400 * 14)))
 REFRESH_REUSE_GRACE_SECONDS = int(os.getenv("REFRESH_REUSE_GRACE_SECONDS", "10"))
 

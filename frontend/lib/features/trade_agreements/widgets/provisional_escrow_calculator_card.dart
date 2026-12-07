@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/buttons/app_button.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
+import '../../../core/widgets/buttons/app_button.dart';
 import '../trade_agreements_provider.dart';
 
-class ProvisionalEscrowCalculatorCard extends StatelessWidget {
+class ProvisionalEscrowCalculatorCard extends ConsumerWidget {
   final TradeAgreementItem item;
   final VoidCallback onRecordRefund;
 
@@ -14,24 +17,35 @@ class ProvisionalEscrowCalculatorCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
+    final l10n = context.l10n;
+
     if (!item.provisionalEscrowRequired) {
       return Card(
         elevation: 0,
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        margin: EdgeInsetsDirectional.symmetric(
+          horizontal: density.byDensity(12.0, 8.0, 6.0),
+          vertical: density.byDensity(6.0, 4.0, 3.0),
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: const BorderSide(color: AppTheme.border),
         ),
-        child: const Padding(
-          padding: EdgeInsets.all(16),
+        child: Padding(
+          padding: density.cardPadding,
           child: Row(
             children: [
-              Icon(Icons.info_outline, color: AppTheme.cobalt, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'لم يتم فرض أمانة جمركية مؤقتة على هذه الشهادة (أصل مستوفٍ فورياً)',
-                style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+              const Icon(Icons.info_outline, color: AppTheme.cobalt, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.tradeAgreementsEscrowNotRequiredNote,
+                  style: TextStyle(
+                    fontSize: DisplayDensityMode.clampFontSize(13),
+                    color: AppTheme.textMuted,
+                  ),
+                ),
               ),
             ],
           ),
@@ -45,30 +59,33 @@ class ProvisionalEscrowCalculatorCard extends StatelessWidget {
 
     if (item.provisionalEscrowRefunded) {
       bannerColor = AppTheme.emerald;
-      bannerTitle = 'تم استرداد مبلغ الأمانة المؤقتة بالكامل بعد تقديم الأصل';
+      bannerTitle = l10n.tradeAgreementsEscrowRefundedBanner;
     } else if (days == null) {
       bannerColor = AppTheme.orange;
-      bannerTitle = 'أمانة جمركية مؤقتة مسددة وبانتظار تقديم الأصل للاسترداد';
+      bannerTitle = l10n.tradeAgreementsEscrowPendingBanner;
     } else if (days < 0) {
       bannerColor = AppTheme.crimson;
-      bannerTitle = 'انقضت المهلة القانونية لاسترداد الأمانة (خطر السقوط والتحويل النهائي)';
+      bannerTitle = l10n.tradeAgreementsEscrowExpiredBanner;
     } else if (days <= 15) {
       bannerColor = AppTheme.orange;
-      bannerTitle = 'تنبيه عاجل: اقتراب انقضاء مهلة استرداد الأمانة الجمركية (متبقي $days يوم)';
+      bannerTitle = l10n.tradeAgreementsEscrowUrgentBanner(days);
     } else {
       bannerColor = AppTheme.cobalt;
-      bannerTitle = 'مهلة تقديم الأصل واسترداد الأمانة سارية (متبقي $days يوم)';
+      bannerTitle = l10n.tradeAgreementsEscrowActiveBanner(days);
     }
 
     return Card(
       elevation: 0,
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      margin: EdgeInsetsDirectional.symmetric(
+        horizontal: density.byDensity(12.0, 8.0, 6.0),
+        vertical: density.byDensity(6.0, 4.0, 3.0),
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(color: bannerColor, width: 1.5),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: density.cardPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -86,13 +103,13 @@ class ProvisionalEscrowCalculatorCard extends StatelessWidget {
                     style: TextStyle(
                       color: bannerColor,
                       fontWeight: FontWeight.bold,
-                      fontSize: 14,
+                      fontSize: DisplayDensityMode.clampFontSize(14),
                     ),
                   ),
                 ),
                 if (!item.provisionalEscrowRefunded && item.hasOriginalReceived)
                   AppButton(
-                    label: 'إثبات استرداد الأمانة',
+                    label: l10n.tradeAgreementsRecordRefundBtn,
                     icon: Icons.payments_outlined,
                     variant: AppButtonVariant.success,
                     size: AppButtonSize.small,
@@ -105,30 +122,31 @@ class ProvisionalEscrowCalculatorCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _buildTile(
-                    'مبلغ الأمانة الجمركية المؤقتة',
-                    '${item.provisionalEscrowAmount.toStringAsFixed(2)} جنيه',
+                    l10n.tradeAgreementsEscrowAmountTile,
+                    '${item.provisionalEscrowAmount.toStringAsFixed(2)} ${l10n.egpCurrency}',
                   ),
                 ),
                 Expanded(
                   child: _buildTile(
-                    'رقم قسيمة سداد الأمانة',
-                    item.provisionalEscrowReceipt ?? 'غير مسجل',
+                    l10n.tradeAgreementsEscrowReceiptTile,
+                    item.provisionalEscrowReceipt ?? l10n.logisticsExceptionsNotRegistered,
                   ),
                 ),
                 Expanded(
                   child: _buildTile(
-                    'المهلة القانونية لتقديم الأصل',
+                    l10n.tradeAgreementsEscrowDeadlineTile,
                     item.provisionalEscrowDeadline != null
                         ? item.provisionalEscrowDeadline!.toIso8601String().substring(0, 10)
-                        : 'غير مسجل',
+                        : l10n.logisticsExceptionsNotRegistered,
                   ),
                 ),
                 Expanded(
                   child: _buildTile(
-                    'حالة الاسترداد النقدي',
+                    l10n.tradeAgreementsEscrowStatusTile,
                     item.provisionalEscrowRefunded
-                        ? 'مسترد في ${item.refundDate?.toIso8601String().substring(0, 10) ?? ""}'
-                        : 'معلق بالخزينة',
+                        ? l10n.tradeAgreementsEscrowRefundedOnDate(
+                            item.refundDate?.toIso8601String().substring(0, 10) ?? '')
+                        : l10n.tradeAgreementsEscrowPendingTreasury,
                   ),
                 ),
               ],
@@ -143,9 +161,22 @@ class ProvisionalEscrowCalculatorCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: DisplayDensityMode.clampFontSize(11),
+            color: AppTheme.textMuted,
+          ),
+        ),
         const SizedBox(height: 2),
-        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.charcoal)),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: DisplayDensityMode.clampFontSize(13),
+            fontWeight: FontWeight.bold,
+            color: AppTheme.charcoal,
+          ),
+        ),
       ],
     );
   }

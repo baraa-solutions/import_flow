@@ -396,7 +396,7 @@ class CustomsConsultationRepository:
         db: Session, db_session: CustomsConsultationSession, update_in: CustomsConsultationUpdate
     ) -> CustomsConsultationSession:
         update_data = update_in.model_dump(
-            exclude_unset=True, exclude={"checklist_items", "broker_quote_items"}
+            exclude_unset=True, exclude={"checklist_items", "broker_quote_items", "estimated_duties_egp"}
         )
 
         for field, value in update_data.items():

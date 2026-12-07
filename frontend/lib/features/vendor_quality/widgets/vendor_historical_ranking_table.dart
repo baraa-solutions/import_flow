@@ -12,7 +12,7 @@ class VendorHistoricalRankingTable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(displayDensityProvider);
+    final density = ref.watch(displayDensityProvider);
     final l10n = context.l10n;
     final rankingsAsync = ref.watch(vendorRankingsProvider);
 
@@ -42,16 +42,16 @@ class VendorHistoricalRankingTable extends ConsumerWidget {
           }
 
           return ListView.builder(
-            padding: const EdgeInsetsDirectional.all(16),
+            padding: density.contentPadding,
             itemCount: rankings.length,
             itemBuilder: (ctx, idx) {
               final r = rankings[idx];
               final passRate = r.inspectionsCount > 0 ? (r.passedCount / r.inspectionsCount) * 100 : 100.0;
 
               return Card(
-                margin: const EdgeInsetsDirectional.only(bottom: 12),
+                margin: EdgeInsetsDirectional.only(bottom: density.byDensity(12.0, 8.0, 6.0)),
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.all(16),
+                  padding: density.cardPadding,
                   child: Row(
                     children: [
                       Container(
@@ -86,15 +86,18 @@ class VendorHistoricalRankingTable extends ConsumerWidget {
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  r.vendorName,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: DisplayDensityMode.clampFontSize(14),
-                                    color: AppTheme.textPrimaryOf(ctx),
+                                Flexible(
+                                  child: Text(
+                                    r.vendorName,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: DisplayDensityMode.clampFontSize(14),
+                                      color: AppTheme.textPrimaryOf(ctx),
+                                    ),
                                   ),
                                 ),
-                                const Spacer(),
+                                const SizedBox(width: 8),
                                 AppStatusBadge(
                                   label: l10n.vendorRankingGradeBadge(r.currentGrade, r.avgOverallRating.toStringAsFixed(1)),
                                   severity: r.currentGrade == 'A'

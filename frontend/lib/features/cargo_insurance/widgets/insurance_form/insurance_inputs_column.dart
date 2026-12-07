@@ -14,6 +14,7 @@ class InsuranceInputsColumn extends StatelessWidget {
   final ValueChanged<ImportFileModel?> onImportFileSelected;
   final VoidCallback onLiveCalc;
   final VoidCallback onStateChanged;
+  final double? deemedRatePct;
 
   const InsuranceInputsColumn({
     super.key,
@@ -23,6 +24,7 @@ class InsuranceInputsColumn extends StatelessWidget {
     required this.onImportFileSelected,
     required this.onLiveCalc,
     required this.onStateChanged,
+    this.deemedRatePct,
   });
 
   @override
@@ -129,6 +131,7 @@ class InsuranceInputsColumn extends StatelessWidget {
           controllers: controllers,
           onLiveCalc: onLiveCalc,
           onStateChanged: onStateChanged,
+          deemedRatePct: deemedRatePct,
         ),
         const SizedBox(height: 12),
 

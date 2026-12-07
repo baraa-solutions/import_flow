@@ -208,7 +208,7 @@ class _AddGuideEntryDialogState extends ConsumerState<AddGuideEntryDialog> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: SelectionArea(
         child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 780),
+        constraints: BoxConstraints(maxWidth: 680, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Form(
@@ -221,28 +221,32 @@ class _AddGuideEntryDialogState extends ConsumerState<AddGuideEntryDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.psychology_outlined, color: AppTheme.flatCobalt, size: 26),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.addGuideEntryBtn,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.flatCharcoal,
-                              ),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.psychology_outlined, color: AppTheme.flatCobalt, size: 26),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l10n.addGuideEntryBtn,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.flatCharcoal,
+                                  ),
+                                ),
+                                const Text(
+                                  'توثيق تجربة تشغيلية أو درس مستفاد في بنك المعرفة المؤسسية',
+                                  style: TextStyle(fontSize: 11, color: Colors.grey),
+                                ),
+                              ],
                             ),
-                            const Text(
-                              'توثيق تجربة تشغيلية أو درس مستفاد في بنك المعرفة المؤسسية',
-                              style: TextStyle(fontSize: 11, color: Colors.grey),
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
                     IconButton(
                       icon: const Icon(Icons.close),
@@ -427,22 +431,24 @@ class _AddGuideEntryDialogState extends ConsumerState<AddGuideEntryDialog> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l10n.guideScopesHeader,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.flatCharcoal,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.guideScopesHeader,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.flatCharcoal,
+                                    ),
                                   ),
-                                ),
-                                const Text(
-                                  'أبعاد وشروط التطابق الذاتي (13 بعداً تشغيلياً)',
-                                  style: TextStyle(fontSize: 11, color: Colors.grey),
-                                ),
-                              ],
+                                  const Text(
+                                    'أبعاد وشروط التطابق الذاتي (13 بعداً تشغيلياً)',
+                                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                                  ),
+                                ],
+                              ),
                             ),
                             TextButton.icon(
                               icon: const Icon(Icons.add_circle_outline, size: 16),

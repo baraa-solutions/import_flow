@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_status_badge.dart';
-import '../../../../core/widgets/buttons/app_button.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
+import '../../../core/widgets/app_status_badge.dart';
+import '../../../core/widgets/buttons/app_button.dart';
 import '../trade_agreements_provider.dart';
 
-class CertificateAuthenticityChecklist extends StatelessWidget {
+class CertificateAuthenticityChecklist extends ConsumerWidget {
   final TradeAgreementItem item;
   final VoidCallback onVerifyOriginal;
 
@@ -14,53 +17,54 @@ class CertificateAuthenticityChecklist extends StatelessWidget {
     required this.onVerifyOriginal,
   });
 
-  String _formatAgreement(String name, bool isArabic) {
+  String _formatAgreement(String name, AppLocalizations l10n) {
     switch (name.toUpperCase()) {
       case 'EUR1':
-        return isArabic ? 'اتفاقية الشراكة المصرية الأوروبية' : 'EU-Egypt Association Agreement';
+        return l10n.tradeAgreementEur1;
       case 'GAFTA':
-        return isArabic ? 'منطقة التجارة الحرة العربية الكبرى' : 'Greater Arab Free Trade Area';
+        return l10n.tradeAgreementGafta;
       case 'AGADIR':
-        return isArabic ? 'اتفاقية أغادير العربية المتوسطية' : 'Agadir Agreement';
+        return l10n.tradeAgreementAgadir;
       case 'COMESA':
-        return isArabic ? 'اتفاقية الكوميسا' : 'COMESA Agreement';
+        return l10n.tradeAgreementComesa;
       case 'EFTA':
-        return isArabic ? 'اتفاقية التجارة الحرة مع دول إفتا' : 'EFTA Free Trade Agreement';
+        return l10n.tradeAgreementEfta;
       case 'TURKEY':
-        return isArabic ? 'اتفاقية التجارة الحرة المصرية التركية' : 'Egypt-Turkey Free Trade Agreement';
+        return l10n.tradeAgreementTurkey;
       case 'MERCOSUR':
-        return isArabic ? 'اتفاقية التجارة الحرة مع الميركوسور' : 'Mercosur Free Trade Agreement';
+        return l10n.tradeAgreementMercosur;
       default:
-        return isArabic ? 'اتفاقية تفضيلية أخرى' : 'Preferential Trade Agreement';
+        return l10n.tradeAgreementOther;
     }
   }
 
-  String _formatCriterion(String? criterion, bool isArabic) {
+  String _formatCriterion(String? criterion, AppLocalizations l10n) {
     switch (criterion) {
       case 'WHOLLY_OBTAINED':
-        return isArabic ? 'منتجات تم الحصول عليها بالكامل' : 'Wholly Obtained Products';
+        return l10n.tradeOriginWhollyObtained;
       case 'VALUE_ADDED':
-        return isArabic ? 'نسبة قيمة مضافة محلية مطابقة' : 'Value-Added Criterion Met';
+        return l10n.tradeOriginValueAdded;
       case 'SUFFICIENT_PROCESSING':
-        return isArabic ? 'عمليات تصنيع وتشغيل كافية ومحددة' : 'Sufficient Working or Processing';
+        return l10n.tradeOriginSufficientWorking;
       default:
-        return isArabic ? 'غير محدد' : 'Not Specified';
+        return l10n.tradeOriginNotSpecified;
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isArabic = Directionality.of(context) == TextDirection.rtl;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
+    final l10n = context.l10n;
 
     return Card(
       elevation: 0,
-      margin: const EdgeInsetsDirectional.all(12),
+      margin: EdgeInsetsDirectional.all(density.byDensity(12.0, 8.0, 6.0)),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(color: AppTheme.borderOf(context)),
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.all(16),
+        padding: density.cardPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -70,35 +74,41 @@ class CertificateAuthenticityChecklist extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    isArabic
-                        ? 'التحقق من صحة واشتراطات شهادة المنشأ: ${item.certificateNumber}'
-                        : 'Verify Certificate Authenticity: ${item.certificateNumber}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppTheme.charcoal),
+                    l10n.tradeAgreementsChecklistTitle(item.certificateNumber),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: DisplayDensityMode.clampFontSize(15),
+                      color: AppTheme.charcoal,
+                    ),
                   ),
                 ),
                 AppStatusBadge.fromStatus(
                   status: item.submissionStatus,
                   label: item.hasOriginalReceived
-                      ? (isArabic ? 'أصل مستلم' : 'Original Received')
-                      : (isArabic ? 'صورة معلقة' : 'Provisional Copy'),
+                      ? l10n.tradeAgreementsOriginalReceived
+                      : l10n.tradeAgreementsProvisionalCopy,
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              _formatAgreement(item.agreementName, isArabic),
-              style: const TextStyle(fontSize: 13, color: AppTheme.cobalt, fontWeight: FontWeight.w600),
+              _formatAgreement(item.agreementName, l10n),
+              style: TextStyle(
+                fontSize: DisplayDensityMode.clampFontSize(13),
+                color: AppTheme.cobalt,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const Divider(height: 24),
             _buildCheckItem(
-              title: isArabic ? 'تقديم أصل الشهادة الجمركية' : 'Customs Original Certificate Submission',
+              title: l10n.tradeAgreementsCheckOriginalTitle,
               subtitle: item.hasOriginalReceived
-                  ? (isArabic ? 'تم استلام وفحص أصل الشهادة وتوثيقه' : 'Original certificate verified and documented')
-                  : (isArabic ? 'مقدم صورة ضوئية فقط لحين إحضار الأصل' : 'Provisional copy submitted pending original'),
+                  ? l10n.tradeAgreementsCheckOriginalVerifiedSub
+                  : l10n.tradeAgreementsCheckOriginalCopySub,
               isChecked: item.hasOriginalReceived,
               trailing: !item.hasOriginalReceived
                   ? AppButton(
-                      label: isArabic ? 'إثبات استلام الأصل' : 'Verify Original',
+                      label: l10n.tradeAgreementsVerifyOriginalBtn,
                       icon: Icons.check,
                       variant: AppButtonVariant.primary,
                       size: AppButtonSize.small,
@@ -108,26 +118,27 @@ class CertificateAuthenticityChecklist extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              title: isArabic ? 'استيفاء شرط الشحن المباشر' : 'Direct Transport Rule Compliance',
+              title: l10n.tradeAgreementsCheckDirectTransportTitle,
               subtitle: item.directTransportCompliant
-                  ? (isArabic ? 'تم الشحن مباشرة من بلد المنشأ دون عبور وسيط مخل' : 'Direct transport compliant')
-                  : (isArabic ? 'مخالف لشرط الشحن المباشر أو يستلزم إثبات عدم التلاعب' : 'Non-compliant or requires non-manipulation certificate'),
+                  ? l10n.tradeAgreementsCheckDirectTransportOkSub
+                  : l10n.tradeAgreementsCheckDirectTransportFailSub,
               isChecked: item.directTransportCompliant,
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              title: isArabic ? 'معيار قواعد المنشأ التفضيلية' : 'Preferential Origin Rule Criterion',
-              subtitle: _formatCriterion(item.rulesOfOriginCriterion, isArabic),
+              title: l10n.tradeAgreementsCheckOriginRuleTitle,
+              subtitle: _formatCriterion(item.rulesOfOriginCriterion, l10n),
               isChecked: item.rulesOfOriginCriterion != null,
             ),
             const SizedBox(height: 8),
             _buildCheckItem(
-              title: isArabic ? 'سريان الصلاحية الزمنية للشهادة' : 'Certificate Temporal Validity',
+              title: l10n.tradeAgreementsCheckValidityTitle,
               subtitle: item.expiryDate != null
-                  ? (isArabic
-                      ? 'تاريخ الانتهاء المحدد: ${item.expiryDate!.toIso8601String().substring(0, 10)} (متبقي ${item.daysUntilExpiry ?? 0} يوم)'
-                      : 'Expiry date: ${item.expiryDate!.toIso8601String().substring(0, 10)} (${item.daysUntilExpiry ?? 0} days remaining)')
-                  : (isArabic ? 'صلاحية الشهادة غير محددة' : 'Validity period unspecified'),
+                  ? l10n.tradeAgreementsCheckValidityExpirySub(
+                      item.expiryDate!.toIso8601String().substring(0, 10),
+                      item.daysUntilExpiry ?? 0,
+                    )
+                  : l10n.tradeAgreementsCheckValidityUnspecifiedSub,
               isChecked: !item.isCertExpired,
             ),
           ],
@@ -163,9 +174,22 @@ class CertificateAuthenticityChecklist extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.charcoal)),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: DisplayDensityMode.clampFontSize(13),
+                    color: AppTheme.charcoal,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: DisplayDensityMode.clampFontSize(11),
+                    color: AppTheme.textMuted,
+                  ),
+                ),
               ],
             ),
           ),

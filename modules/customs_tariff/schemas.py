@@ -486,15 +486,16 @@ class MultiItemCustomsEstimateRequest(BaseModel):
     freight_foreign_amount: Decimal = Field(default=Decimal("0.00"), ge=0, description="مبلغ النولون الفعلي بالعملة الأجنبية")
     freight_exchange_rate: Optional[Decimal] = Field(None, ge=0, description="معامل تحويل عملة النولون الأجنبي بالجنيه EGP")
     packaging_egp: Decimal = Field(default=Decimal("0.00"), ge=0, description="قيمة التعبئة/التغليف بالجنيه")
-    has_insurance_document: bool = Field(default=True, description="وجود وثيقة تأمين فعلية (إلا تحسب حكمياً 2.5%)")
+    has_insurance_document: bool = Field(default=True, description="وجود وثيقة تأمين فعلية (إلا تحسب حكمياً 1.0%)")
     has_freight_document: bool = Field(default=True, description="وجود وثيقة شحن فعلية (إلا تحسب حكمياً 2.0%)")
-    deemed_insurance_rate: Decimal = Field(default=Decimal("0.025"), description="نسبة التأمين الحكمي الافتراضية (2.5%)")
+    deemed_insurance_rate: Optional[Decimal] = Field(None, ge=0, le=1, description="نسبة التأمين الحكمي (اختياري - تُقرأ من إعدادات النظام افتراضياً 1.0%)")
     deemed_freight_rate: Decimal = Field(default=Decimal("0.020"), description="نسبة النولون الحكمي الافتراضية (2.0%)")
     additional_fees_egp: Decimal = Field(default=Decimal("0.00"), ge=0, description="رسوم إضافية/أساسية على مستوى الفاتورة بالجنيه")
     cif_declared_total_egp: Optional[Decimal] = Field(None, ge=0, description="إجمالي القيمة المقرة نهائياً بالجنيه (CIF Final Declared)")
     vat_rate_override: Optional[Decimal] = Field(None, description="تجاوز نسبة ضريبة القيمة المضافة العامة إن وجد")
     exemption_code: Optional[str] = Field(None, description="كود إعفاء عام للشحنة إن وجد")
     estimate_date: Optional[date] = Field(None, description="تاريخ الإقرار الجمركي")
+    incoterm: Optional[str] = Field(None, description="شرط التعاقد التجاري (Incoterm e.g. FOB, CIF, CIP, EXW)")
     lines: List[MultiItemCustomsEstimateLine] = Field(..., min_length=1, description="قائمة أصناف الفاتورة")
 
 
@@ -602,7 +603,7 @@ class MultiItemCustomsBreakdown(BaseModel):
 class ImportFileCustomsSimulationRequest(BaseModel):
     exchange_rate: Optional[Decimal] = Field(None, ge=0, description="سعر الصرف الرسمي للجمارك (اختياري - يتم جلبه آلياً إن لم يحدد)")
     freight_egp: Optional[Decimal] = Field(None, ge=0, description="قيمة النولون بالجنيه (اختياري - يتم جلبه من عروض الشحن المعتمدة أو حسابه حكمياً 2%)")
-    insurance_egp: Optional[Decimal] = Field(None, ge=0, description="قيمة التأمين بالجنيه (اختياري - يحسب حكمياً 2.5% إن لم يحدد)")
+    insurance_egp: Optional[Decimal] = Field(None, ge=0, description="قيمة التأمين بالجنيه (اختياري - يُعتمد من وثيقة التأمين الصادرة أو يُحسب حكمياً 1.0% من البضاعة + النولون)")
     packaging_egp: Optional[Decimal] = Field(Decimal("0.00"), ge=0, description="قيمة التعبئة والتغليف بالجنيه")
     estimate_date: Optional[date] = Field(None, description="تاريخ التقدير - الافتراضي اليوم")
     save_to_consultation: bool = Field(True, description="تحديث أو حفظ التقدير في دراسة الاستشارة الجمركية وميزانية الملف")

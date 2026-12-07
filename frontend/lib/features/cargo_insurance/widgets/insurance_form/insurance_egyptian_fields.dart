@@ -2,24 +2,30 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
+import '../../../system_parameters/providers/system_parameters_provider.dart';
 import 'insurance_form_controllers.dart';
 
 class InsuranceEgyptianFields extends StatelessWidget {
   final InsuranceFormControllers controllers;
   final VoidCallback onLiveCalc;
   final VoidCallback onStateChanged;
+  final double? deemedRatePct;
 
   const InsuranceEgyptianFields({
     super.key,
     required this.controllers,
     required this.onLiveCalc,
     required this.onStateChanged,
+    this.deemedRatePct,
   });
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final isAr = l.isArabic;
+    final rateLabel = (deemedRatePct != null && deemedRatePct! > 0)
+        ? '${formatDeemedRatePct(deemedRatePct!)}%'
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,9 +59,9 @@ class InsuranceEgyptianFields extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isAr
-                          ? 'شحنة بدون وثيقة تأمين فعلية (تأمين حكمي 0.5%)'
-                          : 'Uninsured Shipment (Statutory 0.5% Deemed Customs Insurance)',
+                      rateLabel != null
+                          ? l.insuranceUninsuredDeemedTitleWithRate(rateLabel)
+                          : l.insuranceUninsuredDeemedTitle,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -63,9 +69,9 @@ class InsuranceEgyptianFields extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      isAr
-                          ? 'تطبيق نسبة التأمين الحكمي الجمركي دون إصدار وثيقة تأمين تجارية'
-                          : 'Applies statutory 0.5% deemed customs rate without issuing commercial policy',
+                      rateLabel != null
+                          ? l.insuranceUninsuredDeemedSubtitleWithRate(rateLabel)
+                          : l.insuranceUninsuredDeemedSubtitle,
                       style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryOf(context)),
                     ),
                   ],

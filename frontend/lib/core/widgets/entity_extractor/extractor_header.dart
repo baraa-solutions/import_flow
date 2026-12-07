@@ -23,31 +23,38 @@ class ExtractorDialogHeader extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.auto_awesome_rounded, color: AppTheme.orange, size: 22),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isArabic
-                        ? 'أداة التكويد والاستخراج الذكي: ${getTargetName(context, target)}'
-                        : 'AI Entity Extractor & Registration: ${getTargetName(context, target)}',
-                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+          Expanded(
+            child: Row(
+              children: [
+                const Icon(Icons.auto_awesome_rounded, color: AppTheme.orange, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isArabic
+                            ? 'أداة التكويد والاستخراج الذكي: ${getTargetName(context, target)}'
+                            : 'AI Entity Extractor & Registration: ${getTargetName(context, target)}',
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isArabic
+                            ? 'محرك التحليل الذكي للوثائق والتكويد الفوري لقواعد البيانات'
+                            : 'Intelligent Document Parsing & Master Data Onboarding Engine',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    isArabic
-                        ? 'محرك التحليل الذكي للوثائق والتكويد الفوري لقواعد البيانات'
-                        : 'Intelligent Document Parsing & Master Data Onboarding Engine',
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
           IconButton(
             icon: const Icon(Icons.close_rounded, color: Colors.white70),

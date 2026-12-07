@@ -9,7 +9,11 @@ from modules.common.doc_sequence import is_before, parse_flexible_date, resolve_
 from modules.common.incoterm_freight_rules import (
     EXPORTER_PAYS_FREIGHT,
     IMPORTER_PAYS_FREIGHT,
+    INCOTERM_ALIASES,
+    INSURANCE_INCLUDED_INCOTERMS,
     blank_freight_with_importer_pays,
+    is_insurance_included,
+    normalize_incoterm,
 )
 
 __all__ = [
@@ -23,5 +27,9 @@ __all__ = [
     "is_before",
     "IMPORTER_PAYS_FREIGHT",
     "EXPORTER_PAYS_FREIGHT",
+    "INCOTERM_ALIASES",
+    "INSURANCE_INCLUDED_INCOTERMS",
+    "normalize_incoterm",
+    "is_insurance_included",
     "blank_freight_with_importer_pays",
 ]

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/localization/api_error_text.dart';
-import '../../../core/localization/app_localizations.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/buttons/app_button.dart';
-import '../../../core/widgets/import_file_scope_selector.dart';
-import '../../../core/widgets/vertical_stage_scaffold.dart';
+import '../../core/localization/api_error_text.dart';
+import '../../core/localization/app_localizations.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/density_provider.dart';
+import '../../core/widgets/buttons/app_button.dart';
+import '../../core/widgets/import_file_scope_selector.dart';
+import '../../core/widgets/vertical_stage_scaffold.dart';
 import 'split_shipments_provider.dart';
 import 'widgets/bl_allocation_splitter_card.dart';
 import 'widgets/prorated_cost_pool_dialog.dart';
@@ -48,10 +49,7 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
   void _showError(Object error) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(ApiErrorText.of(context.l10n, error)),
-        backgroundColor: AppTheme.crimson,
-      ),
+      AppTheme.snackBar(context, ApiErrorText.of(context.l10n, error), severity: AppSeverity.danger),
     );
   }
 
@@ -85,7 +83,11 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
     });
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تسجيل تجزئة البوليصة وتخصيص البند بنجاح')),
+        AppTheme.snackBar(
+          context,
+          context.l10n.splitShipmentsAllocationSuccess,
+          severity: AppSeverity.success,
+        ),
       );
     }
   }
@@ -108,40 +110,46 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
     _invalidateFileData();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تمت إعادة احتساب وتحديث مجمع التكاليف التناسبية بنجاح')),
+        AppTheme.snackBar(
+          context,
+          context.l10n.splitShipmentsPoolRecalcSuccess,
+          severity: AppSeverity.success,
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
+    final l10n = context.l10n;
     final fileId = _fileId;
 
-    const tabs = [
+    final tabs = [
       VerticalNavTabItem(
         icon: Icons.list_alt,
-        titleAr: 'بنود أوامر الشراء',
-        titleEn: 'PO Line Items',
+        titleAr: l10n.splitShipmentsTabPoItems,
+        titleEn: l10n.splitShipmentsTabPoItems,
       ),
       VerticalNavTabItem(
         icon: Icons.call_split,
-        titleAr: 'تجزئة البوالص',
-        titleEn: 'Split B/L Form',
+        titleAr: l10n.splitShipmentsTabSplitBl,
+        titleEn: l10n.splitShipmentsTabSplitBl,
       ),
       VerticalNavTabItem(
         icon: Icons.pie_chart,
-        titleAr: 'التكاليف التناسبية',
-        titleEn: 'Prorated Costs',
+        titleAr: l10n.splitShipmentsTabProratedCosts,
+        titleEn: l10n.splitShipmentsTabProratedCosts,
       ),
     ];
 
-    final Widget bodyWidget = fileId == null ? const ImportFileRequiredState() : _buildFileBody(fileId);
+    final Widget bodyWidget = fileId == null ? const ImportFileRequiredState() : _buildFileBody(fileId, density);
 
     return SelectionArea(
       child: VerticalStageScaffold(
         stageCode: 'SPLIT-BL',
-        titleAr: 'تجزئة بوالص الشحن وتوزيع بنود أوامر الشراء',
-        titleEn: 'Split Shipments & Multi-PO Allocations',
+        titleAr: l10n.splitShipmentsTitle,
+        titleEn: l10n.splitShipmentsTitle,
         headerIcon: Icons.alt_route,
         headerColor: AppTheme.cobalt,
         tabs: tabs,
@@ -154,30 +162,31 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
         ),
         headerActions: [
           AppButton(
-            label: 'تحديث',
+            label: l10n.refresh,
             icon: Icons.refresh,
             variant: AppButtonVariant.secondary,
             onPressed: fileId == null ? null : _invalidateFileData,
           ),
         ],
         body: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: density.contentPadding,
           child: bodyWidget,
         ),
       ),
     );
   }
 
-  Widget _buildFileBody(int fileId) {
+  Widget _buildFileBody(int fileId, DisplayDensityMode density) {
+    final errorStyle = TextStyle(
+      color: AppTheme.crimson,
+      fontSize: DisplayDensityMode.clampFontSize(density.inputFontSize),
+    );
     switch (_currentTabIndex) {
       case 0:
         return ref.watch(unallocatedPoItemsProvider(fileId)).when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, _) => Center(
-                child: Text(
-                  ApiErrorText.of(context.l10n, err),
-                  style: const TextStyle(color: AppTheme.crimson),
-                ),
+                child: Text(ApiErrorText.of(context.l10n, err), style: errorStyle),
               ),
               data: (result) => UnallocatedPoItemsTable(
                 items: result.items,
@@ -199,10 +208,7 @@ class _SplitShipmentsScreenState extends ConsumerState<SplitShipmentsScreen> {
         return ref.watch(splitAllocationsListProvider(fileId)).when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, _) => Center(
-                child: Text(
-                  ApiErrorText.of(context.l10n, err),
-                  style: const TextStyle(color: AppTheme.crimson),
-                ),
+                child: Text(ApiErrorText.of(context.l10n, err), style: errorStyle),
               ),
               data: (result) => ProratedCostPreviewCard(
                 allocations: result.items,

@@ -325,9 +325,15 @@ def save_tariff_with_agreements_service(
 
     existing_before = repository.get_tariff_by_hs_code(db, req.tariff.hs_code)
     is_update = existing_before is not None
+    eff_date = req.update_date or date.today()
+    if existing_before and existing_before.effective_from and eff_date < existing_before.effective_from:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="تاريخ السريان الجديد يسبق بداية الإصدار الحالي للبند.",
+        )
 
     tariff, created_agreements = repository.bulk_create_or_update_tariff_with_agreements(
-        db=db, tariff_data=tariff_dict, agreements_data=agreements_dicts, update_date=req.update_date
+        db=db, tariff_data=tariff_dict, agreements_data=agreements_dicts, update_date=eff_date
     )
 
     action_name = "UPDATE" if is_update else "CREATE"

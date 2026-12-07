@@ -1,7 +1,7 @@
 import logging
 import math
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional, Dict, Any, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.orm import Session
@@ -105,7 +105,7 @@ DEFAULT_VARIANCE_FILE_TOLERANCE_EGP: float = 100.0
 
 ESTIMATE_PARAMETER_DEFAULTS: Dict[str, float] = {
     PARAM_DEEMED_FREIGHT_PCT: 2.0,
-    PARAM_DEEMED_INSURANCE_PCT: 2.5,
+    PARAM_DEEMED_INSURANCE_PCT: 1.0,
     PARAM_DEFAULT_CLEARANCE_EGP: 4500.0,
     PARAM_DEFAULT_PORT_HANDLING_EGP: 5000.0,
     PARAM_DEFAULT_INLAND_TRANSPORT_EGP: 7500.0,
@@ -118,7 +118,15 @@ ESTIMATE_PARAMETER_DEFAULTS: Dict[str, float] = {
 from .landed_cost_engine_service import *
 
 def _estimate_parameter(db: Session, key: str) -> float:
+    if key == PARAM_DEEMED_INSURANCE_PCT:
+        return get_float_parameter(
+            db, key, ESTIMATE_PARAMETER_DEFAULTS[key], min_value=0.0, max_value=100.0
+        )
     return get_float_parameter(db, key, ESTIMATE_PARAMETER_DEFAULTS[key])
+
+
+def _round_half_up_egp(value: Any) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def simulate_estimated_landed_cost_service(
@@ -131,7 +139,7 @@ def simulate_estimated_landed_cost_service(
     تجمع بين:
     1. قيمة البضاعة التقديرية (FOB).
     2. النولون التقديري (من العرض الفائز في RFQ أو النولون الحكمي - system parameter، الافتراضي 2%).
-    3. التأمين البحري التقديري (من الوثيقة أو التأمين الحكمي - system parameter، الافتراضي 2.5%).
+    3. التأمين البحري التقديري (من الوثيقة أو التأمين الحكمي - system parameter، الافتراضي 1.0%).
     4. الرسوم الجمركية والضرائب ورسوم الخدمات (من محرك التعريفة الجمركية المصري MD-008).
     5. مصاريف الميناء والعتالة والتخليص الجمركي والنقل الداخلي والمصاريف البنكية.
     6. توزيع المصاريف على الأصناف واحتساب تكلفة الوصول للوحدة ومعامل الزيادة Markup %.
@@ -282,13 +290,34 @@ def simulate_estimated_landed_cost_service(
     total_fob_fc = sum(i["fob_total_fc"] for i in items_raw)
     total_fob_egp = total_fob_fc * fx_rate
 
-    deemed_insurance_pct = _estimate_parameter(db, PARAM_DEEMED_INSURANCE_PCT)
+    deemed_insurance_pct = get_float_parameter(
+        db,
+        PARAM_DEEMED_INSURANCE_PCT,
+        ESTIMATE_PARAMETER_DEFAULTS[PARAM_DEEMED_INSURANCE_PCT],
+        min_value=0.0,
+        max_value=100.0,
+    )
+    deemed_freight_pct = get_float_parameter(
+        db,
+        PARAM_DEEMED_FREIGHT_PCT,
+        ESTIMATE_PARAMETER_DEFAULTS[PARAM_DEEMED_FREIGHT_PCT],
+        min_value=0.0,
+        max_value=100.0,
+    )
+    deemed_freight_rate_dec = Decimal(str(deemed_freight_pct)) / Decimal("100")
 
     # 3. Resolve Freight (WP-1.7: Awarded quote/booking, user override, or explicit MISSING; never fabricated)
-    from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
+    from modules.common.incoterm_freight_rules import (
+        IMPORTER_PAYS_FREIGHT,
+        is_insurance_included,
+        normalize_incoterm,
+    )
     from modules.financial_settlement.exw_freight_accrual import resolve_awarded_freight_estimate
 
-    incoterm_code = str(getattr(imp_file, "incoterm_code", None) or getattr(imp_file, "incoterm", "") or "FOB").strip().upper()
+    incoterm_code = normalize_incoterm(
+        getattr(imp_file, "incoterm_code", None) or getattr(imp_file, "incoterm", None),
+        default="FOB",
+    )
     expenses_breakdown: List[EstimatedLandedCostExpenseItem] = []
     has_freight_doc = False
 
@@ -352,22 +381,53 @@ def simulate_estimated_landed_cost_service(
         allocation_rule=actual_freight_rule,
     ))
 
-    # 4. Resolve Marine Insurance (deemed % or override)
+    # 4. Resolve Marine Insurance (override, active ISSUED certificate, CIF/CIP included, or deemed %)
     has_ins_doc = False
     if req.insurance_amount_egp_override is not None and req.insurance_amount_egp_override >= 0:
         insurance_egp = float(req.insurance_amount_egp_override)
         ins_src = "تعديل يدوي (User Override)"
         has_ins_doc = True
     else:
-        insurance_egp = total_fob_egp * (deemed_insurance_pct / 100.0)
-        ins_src = f"تأمين بحري حكمي جمركي ({deemed_insurance_pct:.1f}% من قيمة FOB)"
+        from modules.cargo_insurance.model import CargoInsuranceCertificate
+        issued_cert = (
+            db.query(CargoInsuranceCertificate)
+            .filter(
+                CargoInsuranceCertificate.import_file_id == import_file_id,
+                CargoInsuranceCertificate.status == "ISSUED",
+                CargoInsuranceCertificate.is_active == True,
+                CargoInsuranceCertificate.is_uninsured == False,
+            )
+            .order_by(CargoInsuranceCertificate.certificate_id.desc())
+            .first()
+        )
+        if issued_cert and (issued_cert.total_premium_egp or 0.0) > 0:
+            insurance_egp = float(_round_half_up_egp(issued_cert.total_premium_egp))
+            ins_src = f"وثيقة تأمين معتمدة ({issued_cert.certificate_code})"
+            has_ins_doc = True
+        elif is_insurance_included(incoterm_code):
+            insurance_egp = 0.0
+            ins_src = f"تأمين الشحن مضمن في قيمة العقد ({incoterm_code})"
+            has_ins_doc = False
+        else:
+            fob_dec = _round_half_up_egp(total_fob_egp)
+            if has_freight_doc:
+                freight_dec = _round_half_up_egp(freight_egp)
+            else:
+                # GO-D4: When freight is MISSING, deemed-insurance base follows customs deemed freight
+                # (read from PARAM_DEEMED_FREIGHT_PCT) while total_freight_egp and total_expenses stay 0.0.
+                freight_dec = _round_half_up_egp(fob_dec * deemed_freight_rate_dec)
+            rate_dec = Decimal(str(deemed_insurance_pct)) / Decimal("100")
+            insurance_egp = float(((fob_dec + freight_dec) * rate_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+            ins_src = f"تأمين بحري حكمي جمركي ({deemed_insurance_pct:.1f}% من قيمة البضاعة + النولون)"
+
+    insurance_egp_rounded = float(_round_half_up_egp(insurance_egp))
 
     expenses_breakdown.append(EstimatedLandedCostExpenseItem(
         category="Marine Insurance",
         description="التأمين البحري / الجوي التقديري",
         amount_fc=round(insurance_egp / fx_rate, 2),
         currency=currency,
-        amount_egp=round(insurance_egp, 2),
+        amount_egp=insurance_egp_rounded,
         is_estimated=True,
         source=ins_src,
         allocation_rule="Value-Based",
@@ -397,19 +457,23 @@ def simulate_estimated_landed_cost_service(
         customs_insurance_egp = insurance_egp
 
     if customs_lines:
+        # D1 + D3: Issued policy on CIF/CIP stays in landed cost but does not enter customs base
         calc_req = MultiItemCustomsEstimateRequest(
             currency=currency,
             exchange_rate=Decimal(str(round(fx_rate, 4))),
-            insurance_egp=Decimal(str(round(customs_insurance_egp, 2))),
-            freight_egp=Decimal(str(round(customs_freight_egp, 2))),
+            insurance_egp=Decimal("0.00") if is_insurance_included(incoterm_code) else _round_half_up_egp(customs_insurance_egp),
+            freight_egp=_round_half_up_egp(customs_freight_egp),
             packaging_egp=Decimal("0.00"),
-            has_insurance_document=has_ins_doc,
+            has_insurance_document=False if is_insurance_included(incoterm_code) else has_ins_doc,
             has_freight_document=has_freight_doc,
+            deemed_insurance_rate=Decimal(str(deemed_insurance_pct)) / Decimal("100"),
+            deemed_freight_rate=deemed_freight_rate_dec,
             estimate_date=calc_date,
+            incoterm=incoterm_code,
             lines=customs_lines,
         )
 
-        customs_breakdown = estimate_multi_item_customs_duty_service(db, calc_req)
+        customs_breakdown = estimate_multi_item_customs_duty_service(db, calc_req, incoterm=incoterm_code)
 
         total_customs_duty_egp = float(customs_breakdown.total_duty_egp)
         total_vat_egp = float(customs_breakdown.total_vat_egp)
@@ -642,7 +706,7 @@ def simulate_estimated_landed_cost_service(
         total_fob_fc=round(total_fob_fc, 2),
         total_fob_egp=round(total_fob_egp, 2),
         total_freight_egp=round(freight_egp, 2),
-        total_insurance_egp=round(insurance_egp, 2),
+        total_insurance_egp=float(_round_half_up_egp(insurance_egp)),
         total_customs_and_taxes_egp=total_customs_and_taxes_rounded,
         total_clearance_and_port_egp=round(total_clearance_and_port, 2),
         total_inland_transport_egp=round(inland_trucking, 2),
