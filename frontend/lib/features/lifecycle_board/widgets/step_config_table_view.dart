@@ -37,6 +37,7 @@ class StepConfigTableView extends StatelessWidget {
               storageKey: 'step_config_management_table',
               data: configs,
               rowHeight: 68,
+              isScrollable: true,
               // StepConfigFilterBar already provides search and the 4 export actions.
               showHeaderToolbar: false,
               columns: [
