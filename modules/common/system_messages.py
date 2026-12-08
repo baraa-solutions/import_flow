@@ -1917,6 +1917,13 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "REGISTRATION_SOURCE_CONFLICT": {
         "note": "Conflict detected between company registration columns and GOEIC registration table records.",
     },
+    # ── Optimistic Concurrency & Lock Contention (C2-T31) ─────────────────────
+    "CONCURRENCY_CONFLICT": {
+        "note": "Record was modified by another user. Please reload the latest version and try again.",
+    },
+    "DATABASE_BUSY": {
+        "note": "The database is temporarily busy. Please retry your request shortly.",
+    },
 }
 
 

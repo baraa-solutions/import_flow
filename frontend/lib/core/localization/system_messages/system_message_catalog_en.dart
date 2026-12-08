@@ -2094,4 +2094,10 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'COO_CERTIFICATE_NUMBER_ALREADY_USED': {
     'note': "Certificate number '{certificate_number}' is already certified on import file {existing_import_file_id}.",
   },
+  'CONCURRENCY_CONFLICT': {
+    'note': 'Record was modified by another user. Please reload the latest version and try again.',
+  },
+  'DATABASE_BUSY': {
+    'note': 'The database is temporarily busy. Please retry your request shortly.',
+  },
 };
