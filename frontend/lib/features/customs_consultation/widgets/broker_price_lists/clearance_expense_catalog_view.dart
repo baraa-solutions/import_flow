@@ -4,21 +4,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/domain_enum_labels.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/buttons/app_button.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
-import '../../../../core/widgets/searchable_dropdown_field.dart';
 import '../../providers/customs_consultation_provider.dart';
 import '../../services/clearance_expense_types_export_service.dart';
+import 'clearance_expense_catalog_toolbar.dart';
 import 'clearance_expense_type_dialogs.dart';
 
 class ClearanceExpenseCatalogView extends ConsumerStatefulWidget {
   const ClearanceExpenseCatalogView({super.key});
 
   @override
-  ConsumerState<ClearanceExpenseCatalogView> createState() => _ClearanceExpenseCatalogViewState();
+  ConsumerState<ClearanceExpenseCatalogView> createState() =>
+      _ClearanceExpenseCatalogViewState();
 }
 
-class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCatalogView> {
+class _ClearanceExpenseCatalogViewState
+    extends ConsumerState<ClearanceExpenseCatalogView> {
   String _mgmtExpenseSearch = '';
   String _mgmtExpenseCategory = 'All';
   final ScrollController _catalogVerticalScrollController = ScrollController();
@@ -42,9 +44,8 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
         return cat.substring(start, end).trim();
       }
       return cat;
-    } else {
-      return cat.split('(').first.trim();
     }
+    return cat.split('(').first.trim();
   }
 
   String _formatUnit(String unit, bool isArabic) {
@@ -58,16 +59,19 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
         return unit.substring(start, end).trim();
       }
       return unit;
-    } else {
-      return unit.split('(').first.trim();
     }
+    return unit.split('(').first.trim();
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final expenseTypesAsync = ref.watch(clearanceExpenseTypesProvider);
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final secondaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
 
     return expenseTypesAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -92,119 +96,14 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Toolbar
-              Card(
-                elevation: 1,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: 250,
-                            child: TextField(
-                              decoration: InputDecoration(
-                                hintText: l.searchExpenseCatalogHint,
-                                prefixIcon: const Icon(Icons.search, size: 18),
-                                suffixIcon: _mgmtExpenseSearch.isNotEmpty
-                                    ? Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            icon: const Icon(Icons.copy_rounded, size: 16),
-                                            tooltip: l.copyExpenseRowSummaryTooltip,
-                                            onPressed: () => CopyHelper.copy(context, _mgmtExpenseSearch),
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(Icons.clear, size: 16),
-                                            onPressed: () => setState(() => _mgmtExpenseSearch = ''),
-                                          ),
-                                        ],
-                                      )
-                                    : null,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                isDense: true,
-                              ),
-                              onChanged: (v) => setState(() => _mgmtExpenseSearch = v),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          SizedBox(
-                            width: 280,
-                            child: SearchableDropdownField<String>(
-                              value: _mgmtExpenseCategory,
-                              labelText: l.filterCategoryLabel,
-                              items: [
-                                SearchableDropdownItem(value: 'All', label: l.allCategoriesItem),
-                                ...ClearanceExpenseTypeDialogs.brokerCategoryItems(l),
-                              ],
-                              onChanged: (v) => setState(() => _mgmtExpenseCategory = v ?? 'All'),
-                            ),
-                          ),
-                          const Spacer(),
-                          AppButton(
-                            label: l.addNewExpenseTypeBtn,
-                            icon: Icons.add,
-                            variant: AppButtonVariant.primary,
-                            onPressed: () => ClearanceExpenseTypeDialogs.showAdd(context, ref),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      // Export Action Buttons Bar
-                      Row(
-                        children: [
-                          AppButton(
-                            label: l.expenseCatalogExportExcelBtn,
-                            icon: Icons.table_view_rounded,
-                            variant: AppButtonVariant.success,
-                            size: AppButtonSize.small,
-                            onPressed: () => ClearanceExpenseTypesExportService.exportExcel(context, filtered),
-                          ),
-                          const SizedBox(width: 8),
-                          AppButton(
-                            label: l.expenseCatalogExportPdfBtn,
-                            icon: Icons.picture_as_pdf_rounded,
-                            variant: AppButtonVariant.danger,
-                            size: AppButtonSize.small,
-                            onPressed: () => ClearanceExpenseTypesExportService.printOrSavePdf(context, filtered),
-                          ),
-                          const SizedBox(width: 8),
-                          AppButton(
-                            label: l.expenseCatalogExportTsvBtn,
-                            icon: Icons.grid_on_rounded,
-                            variant: AppButtonVariant.secondary,
-                            size: AppButtonSize.small,
-                            onPressed: () => ClearanceExpenseTypesExportService.exportTsv(context, filtered),
-                          ),
-                          const SizedBox(width: 8),
-                          AppButton(
-                            label: l.expenseCatalogCopyDossierBtn,
-                            icon: Icons.copy_all_rounded,
-                            variant: AppButtonVariant.secondary,
-                            size: AppButtonSize.small,
-                            onPressed: () => ClearanceExpenseTypesExportService.copyDossier(context, filtered),
-                          ),
-                          const Spacer(),
-                          Text(
-                            l.expenseCatalogTotalCountLabel(filtered.length),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textStrong,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+              ClearanceExpenseCatalogToolbar(
+                searchQuery: _mgmtExpenseSearch,
+                selectedCategory: _mgmtExpenseCategory,
+                filtered: filtered,
+                onSearchChanged: (v) => setState(() => _mgmtExpenseSearch = v),
+                onCategoryChanged: (v) => setState(() => _mgmtExpenseCategory = v),
               ),
               const SizedBox(height: 12),
-
-              // Table of Expenses
               Expanded(
                 child: Card(
                   elevation: 2,
@@ -228,19 +127,19 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(minWidth: constraints.maxWidth),
                                 child: DataTable(
-                                  columnSpacing: 14,
-                                  horizontalMargin: 12,
-                                  headingRowHeight: 42,
-                                  dataRowMinHeight: 48,
-                                  dataRowMaxHeight: 56,
+                                  columnSpacing: density.byDensity(18.0, 14.0, 10.0),
+                                  horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                                  headingRowHeight: density.tableHeadingHeight,
+                                  dataRowMinHeight: density.tableRowHeight,
+                                  dataRowMaxHeight: density.tableRowHeight + 16,
                                   headingRowColor: WidgetStateProperty.all(AppTheme.charcoal),
-                                  headingTextStyle: const TextStyle(
+                                  headingTextStyle: TextStyle(
                                     color: AppTheme.white,
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 12,
+                                    fontSize: headerFontSize,
                                   ),
                                   columns: [
-                                    DataColumn(label: Text(context.l10n.actionsCol)),
+                                    DataColumn(label: Text(l.actionsCol)),
                                     DataColumn(label: Text(l.expenseCodeCol)),
                                     DataColumn(label: Text(l.expenseNameArCol)),
                                     DataColumn(label: Text(l.expenseNameEnCol)),
@@ -250,7 +149,11 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                                   ],
                                   rows: filtered.map((exp) {
                                     final rowSummary =
-                                        ClearanceExpenseTypesExportService.toRowSummary(exp, l, isArabic: isArabic);
+                                        ClearanceExpenseTypesExportService.toRowSummary(
+                                      exp,
+                                      l,
+                                      isArabic: isArabic,
+                                    );
                                     final catText = _formatCategory(exp.category, isArabic);
                                     final unitText = _formatUnit(exp.defaultUnit, isArabic);
                                     return DataRow(
@@ -266,45 +169,58 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 IconButton(
-                                                  icon: const Icon(Icons.edit_rounded, size: 17, color: AppTheme.cobalt),
+                                                  icon: const Icon(Icons.edit_rounded,
+                                                      size: 17, color: AppTheme.cobalt),
                                                   tooltip: l.editExpenseTooltip,
                                                   splashRadius: 16,
-                                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                  constraints: const BoxConstraints(
+                                                      minWidth: 32, minHeight: 32),
                                                   padding: EdgeInsets.zero,
-                                                  onPressed: () =>
-                                                      ClearanceExpenseTypeDialogs.showEdit(context, ref, exp),
+                                                  onPressed: () => ClearanceExpenseTypeDialogs.showEdit(
+                                                      context, ref, exp),
                                                 ),
-                                                Container(width: 1, height: 16, color: AppTheme.cloudWhite),
+                                                Container(
+                                                    width: 1, height: 16, color: AppTheme.cloudWhite),
                                                 IconButton(
                                                   icon: const Icon(Icons.delete_outline_rounded,
                                                       size: 17, color: AppTheme.crimson),
                                                   tooltip: l.deleteExpenseTooltip,
                                                   splashRadius: 16,
-                                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                  constraints: const BoxConstraints(
+                                                      minWidth: 32, minHeight: 32),
                                                   padding: EdgeInsets.zero,
                                                   onPressed: () =>
-                                                      ClearanceExpenseTypeDialogs.showDeleteConfirm(context, ref, exp),
+                                                      ClearanceExpenseTypeDialogs.showDeleteConfirm(
+                                                          context, ref, exp),
                                                 ),
-                                                Container(width: 1, height: 16, color: AppTheme.cloudWhite),
+                                                Container(
+                                                    width: 1, height: 16, color: AppTheme.cloudWhite),
                                                 IconButton(
-                                                  icon: const Icon(Icons.control_point_duplicate_rounded,
-                                                      size: 16, color: AppTheme.cobalt),
+                                                  icon: const Icon(
+                                                      Icons.control_point_duplicate_rounded,
+                                                      size: 16,
+                                                      color: AppTheme.cobalt),
                                                   tooltip: l.cloneRowTooltip,
                                                   splashRadius: 16,
-                                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                  constraints: const BoxConstraints(
+                                                      minWidth: 32, minHeight: 32),
                                                   padding: EdgeInsets.zero,
-                                                  onPressed: () =>
-                                                      ClearanceExpenseTypeDialogs.showAdd(context, ref, template: exp),
+                                                  onPressed: () => ClearanceExpenseTypeDialogs.showAdd(
+                                                      context, ref,
+                                                      template: exp),
                                                 ),
-                                                Container(width: 1, height: 16, color: AppTheme.cloudWhite),
+                                                Container(
+                                                    width: 1, height: 16, color: AppTheme.cloudWhite),
                                                 IconButton(
                                                   icon: const Icon(Icons.copy_rounded,
                                                       size: 16, color: AppTheme.textMuted),
                                                   tooltip: l.copyExpenseRowSummaryTooltip,
                                                   splashRadius: 16,
-                                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                  constraints: const BoxConstraints(
+                                                      minWidth: 32, minHeight: 32),
                                                   padding: EdgeInsets.zero,
-                                                  onPressed: () => CopyHelper.copy(context, rowSummary),
+                                                  onPressed: () =>
+                                                      CopyHelper.copy(context, rowSummary),
                                                 ),
                                               ],
                                             ),
@@ -318,20 +234,22 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                                               onTap: () => CopyHelper.copy(context, exp.expenseCode),
                                               borderRadius: BorderRadius.circular(4),
                                               child: Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                padding: const EdgeInsets.symmetric(
+                                                    horizontal: 6, vertical: 2),
                                                 decoration: BoxDecoration(
                                                   color: AppTheme.cobalt.withValues(alpha: 0.08),
                                                   borderRadius: BorderRadius.circular(4),
-                                                  border: Border.all(color: AppTheme.cobalt.withValues(alpha: 0.3)),
+                                                  border: Border.all(
+                                                      color: AppTheme.cobalt.withValues(alpha: 0.3)),
                                                 ),
                                                 child: Row(
                                                   mainAxisSize: MainAxisSize.min,
                                                   children: [
                                                     Text(exp.expenseCode,
-                                                        style: const TextStyle(
+                                                        style: TextStyle(
                                                             fontWeight: FontWeight.bold,
                                                             color: AppTheme.cobalt,
-                                                            fontSize: 12)),
+                                                            fontSize: secondaryFontSize)),
                                                     const SizedBox(width: 4),
                                                     const Icon(Icons.copy_rounded,
                                                         size: 12, color: AppTheme.cobalt),
@@ -349,8 +267,9 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                                               rowSummary: rowSummary,
                                               child: Text(
                                                 exp.nameAr,
-                                                style: const TextStyle(
-                                                    fontWeight: FontWeight.bold, fontSize: 12),
+                                                style: TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: cellFontSize),
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
@@ -365,7 +284,7 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                                               rowSummary: rowSummary,
                                               child: Text(
                                                 exp.nameEn ?? '-',
-                                                style: const TextStyle(fontSize: 12),
+                                                style: TextStyle(fontSize: cellFontSize),
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
@@ -380,7 +299,7 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                                               rowSummary: rowSummary,
                                               child: Text(
                                                 catText,
-                                                style: const TextStyle(fontSize: 12),
+                                                style: TextStyle(fontSize: secondaryFontSize),
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
@@ -395,7 +314,7 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                                               rowSummary: rowSummary,
                                               child: Text(
                                                 unitText,
-                                                style: const TextStyle(fontSize: 12),
+                                                style: TextStyle(fontSize: secondaryFontSize),
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
@@ -408,8 +327,9 @@ class _ClearanceExpenseCatalogViewState extends ConsumerState<ClearanceExpenseCa
                                             rowSummary: rowSummary,
                                             child: Text(
                                               exp.defaultCurrency ?? '-',
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w600, fontSize: 12),
+                                              style: TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: secondaryFontSize),
                                             ),
                                           ),
                                         ),

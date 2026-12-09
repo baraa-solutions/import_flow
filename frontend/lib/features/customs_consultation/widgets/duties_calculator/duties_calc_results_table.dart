@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../models/customs_consultation_model.dart';
 import '../tariff_missing_widgets.dart';
 import 'duties_calc_row_builder.dart';
@@ -28,10 +30,20 @@ class DutiesCalcResultsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope =
+        context.getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() != null;
+    if (!hasScope) return _buildTable(context, DisplayDensityMode.comfortable);
+    return Consumer(
+      builder: (context, ref, _) => _buildTable(context, ref.watch(displayDensityProvider)),
+    );
+  }
+
+  Widget _buildTable(BuildContext context, DisplayDensityMode density) {
     final l = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final egpLabel = l.financialSettlementCurrencyEgp;
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
 
     return SelectionArea(
       child: Column(
@@ -161,43 +173,52 @@ class DutiesCalcResultsTable extends StatelessWidget {
             TariffMissingBanner(
               count: calcLines.where((line) => line.isTariffMissing).length,
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columnSpacing: 14,
-                headingRowColor: WidgetStateProperty.all(
-                  AppTheme.charcoal.withValues(alpha: 0.06),
+            LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: DataTable(
+                    columnSpacing: density.byDensity(18.0, 14.0, 10.0),
+                    horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                    headingRowHeight: density.tableHeadingHeight,
+                    dataRowMinHeight: density.tableRowHeight,
+                    dataRowMaxHeight: density.tableRowHeight + 16,
+                    headingRowColor: WidgetStateProperty.all(
+                      AppTheme.charcoal.withValues(alpha: 0.06),
+                    ),
+                    headingTextStyle: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.charcoal,
+                      fontSize: headerFontSize,
+                    ),
+                    columns: [
+                      DataColumn(label: Text(l.actionsCol)),
+                      DataColumn(label: Text(l.customsTariffItemCol)),
+                      DataColumn(label: Text(l.itemDescriptionAndOriginCol)),
+                      DataColumn(label: Text(l.quantityAndUnitCol)),
+                      DataColumn(label: Text(l.valueInCurrencyCol(customsCurrency))),
+                      DataColumn(label: Text(l.fobEgpCol)),
+                      DataColumn(label: Text(l.cifEgpCol)),
+                      DataColumn(label: Text(l.customsDutyCol)),
+                      DataColumn(label: Text(l.vatCol)),
+                      DataColumn(label: Text(l.otherTaxesCol)),
+                      DataColumn(label: Text(l.totalTaxesAndDutiesCol)),
+                      DataColumn(label: Text(l.regulatoryRequirementsCol)),
+                    ],
+                    rows: calcLines
+                        .map(
+                          (line) => buildDutiesCalcRow(
+                            context: context,
+                            line: line,
+                            customsCurrency: customsCurrency,
+                            egpLabel: egpLabel,
+                            isArabic: isArabic,
+                          ),
+                        )
+                        .toList(),
+                  ),
                 ),
-                headingTextStyle: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.charcoal,
-                  fontSize: 12,
-                ),
-                columns: [
-                  DataColumn(label: Text(l.actionsCol)),
-                  DataColumn(label: Text(l.customsTariffItemCol)),
-                  DataColumn(label: Text(l.itemDescriptionAndOriginCol)),
-                  DataColumn(label: Text(l.quantityAndUnitCol)),
-                  DataColumn(label: Text(l.valueInCurrencyCol(customsCurrency))),
-                  DataColumn(label: Text(l.fobEgpCol)),
-                  DataColumn(label: Text(l.cifEgpCol)),
-                  DataColumn(label: Text(l.customsDutyCol)),
-                  DataColumn(label: Text(l.vatCol)),
-                  DataColumn(label: Text(l.otherTaxesCol)),
-                  DataColumn(label: Text(l.totalTaxesAndDutiesCol)),
-                  DataColumn(label: Text(l.regulatoryRequirementsCol)),
-                ],
-                rows: calcLines
-                    .map(
-                      (line) => buildDutiesCalcRow(
-                        context: context,
-                        line: line,
-                        customsCurrency: customsCurrency,
-                        egpLabel: egpLabel,
-                        isArabic: isArabic,
-                      ),
-                    )
-                    .toList(),
               ),
             ),
           ],

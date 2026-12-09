@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/domain_enum_labels.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../settlement_ui.dart';
 
@@ -33,10 +35,21 @@ class LandedCostExpenseTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope =
+        context.getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() != null;
+    if (!hasScope) return _buildTable(context, DisplayDensityMode.comfortable);
+    return Consumer(
+      builder: (context, ref, _) => _buildTable(context, ref.watch(displayDensityProvider)),
+    );
+  }
+
+  Widget _buildTable(BuildContext context, DisplayDensityMode density) {
     final l10n = context.l10n;
 
     return EnterpriseDataTable<Map<String, dynamic>>(
       storageKey: 'LandedCostComparisonExpenses',
+      rowHeight: density.tableRowHeight,
+      headerHeight: density.tableHeadingHeight,
       showHeaderToolbar: false,
       showPagination: false,
       initialPageSize: 1000,
@@ -129,10 +142,21 @@ class LandedCostItemTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope =
+        context.getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() != null;
+    if (!hasScope) return _buildTable(context, DisplayDensityMode.comfortable);
+    return Consumer(
+      builder: (context, ref, _) => _buildTable(context, ref.watch(displayDensityProvider)),
+    );
+  }
+
+  Widget _buildTable(BuildContext context, DisplayDensityMode density) {
     final l10n = context.l10n;
 
     return EnterpriseDataTable<Map<String, dynamic>>(
       storageKey: 'LandedCostComparisonItems',
+      rowHeight: density.tableRowHeight,
+      headerHeight: density.tableHeadingHeight,
       showHeaderToolbar: false,
       showPagination: false,
       initialPageSize: 1000,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/services/master_data_export_service.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/currency_model.dart';
@@ -86,12 +87,15 @@ class CurrenciesExchangeRateTable extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final density = ref.watch(displayDensityProvider);
 
     return SelectionArea(
       child: EnterpriseDataTable<CurrencyModel>(
         storageKey: 'currencies_enterprise_table',
         data: currencies,
         minWidth: 1050,
+        rowHeight: density.tableRowHeight,
+        headerHeight: density.tableHeadingHeight,
         isScrollable: true,
         showHeaderToolbar: false,
         showPagination: true,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import 'package:frontend/core/widgets/widgets.dart';
 import '../widgets/financial_ui.dart';
 import '../providers/financial_approval_provider.dart';
@@ -59,6 +60,7 @@ class _SwiftReconciliationScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final density = ref.watch(displayDensityProvider);
     final paymentsState = ref.watch(paymentRequestsProvider);
     final paymentsList = paymentsState.valueOrNull ?? [];
 
@@ -96,7 +98,7 @@ class _SwiftReconciliationScreenState
 
     final content = SelectionArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: density.contentPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import 'package:frontend/core/widgets/widgets.dart';
 import '../financial_ui.dart';
 import '../../models/financial_approval_model.dart';
@@ -40,6 +41,9 @@ class _SwiftManualAuditTableState extends ConsumerState<SwiftManualAuditTable> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final density = ref.watch(displayDensityProvider);
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final secondaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
 
     // Filter payments
     final filtered = widget.payments.where((pay) {
@@ -119,7 +123,7 @@ class _SwiftManualAuditTableState extends ConsumerState<SwiftManualAuditTable> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: density.cardPadding,
                   decoration: const BoxDecoration(
                     color: AppTheme.charcoalSurface,
                     borderRadius:
@@ -127,32 +131,49 @@ class _SwiftManualAuditTableState extends ConsumerState<SwiftManualAuditTable> {
                     border: Border(
                         bottom: BorderSide(color: AppTheme.cloudWhite)),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Icon(Icons.table_chart,
-                              color: AppTheme.charcoal, size: 20),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.swiftTableTitle(filtered.length),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 14),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.table_chart,
+                                  color: AppTheme.charcoal, size: 20),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  l10n.swiftTableTitle(filtered.length),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: headerFontSize + 1),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 16),
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(Icons.bolt,
                                   color: AppTheme.orange, size: 16),
                               const SizedBox(width: 4),
-                              Text(
-                                l10n.swiftAutoSyncNotice,
-                                style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.orange,
-                                    fontWeight: FontWeight.bold),
+                              Flexible(
+                                child: Text(
+                                  l10n.swiftAutoSyncNotice,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: secondaryFontSize,
+                                      color: AppTheme.orange,
+                                      fontWeight: FontWeight.bold),
+                                ),
                               ),
                             ],
                           ),
@@ -209,8 +230,9 @@ class _SwiftManualAuditTableState extends ConsumerState<SwiftManualAuditTable> {
                 EnterpriseDataTable<PaymentRequestModel>(
                   storageKey: 'swift_reconciliation_table',
                   data: filtered,
-                  minWidth: 1400,
-                  rowHeight: 68,
+                  minWidth: 1460,
+                  rowHeight: density.tableRowHeight,
+                  headerHeight: density.tableHeadingHeight,
                   isScrollable: false,
                   showHeaderToolbar: false,
                   showPagination: true,

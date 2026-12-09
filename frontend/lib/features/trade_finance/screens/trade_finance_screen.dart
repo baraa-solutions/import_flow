@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/vertical_stage_scaffold.dart';
 import '../providers/trade_finance_provider.dart';
@@ -16,6 +17,7 @@ class TradeFinanceScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
     final selectedTab = ref.watch(selectedTradeFinanceTabProvider);
     final instrumentsAsync = ref.watch(tradeFinanceInstrumentsProvider);
     final activeInstrument = ref.watch(activeInstrumentProvider);
@@ -57,8 +59,8 @@ class TradeFinanceScreen extends ConsumerWidget {
             titleEn: 'Exchange Rate Variance & Hedging',
           ),
         ],
-        body: Padding(
-          padding: const EdgeInsets.all(16.0),
+        body: SingleChildScrollView(
+          padding: density.contentPadding,
           child: instrumentsAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (err, _) => Center(

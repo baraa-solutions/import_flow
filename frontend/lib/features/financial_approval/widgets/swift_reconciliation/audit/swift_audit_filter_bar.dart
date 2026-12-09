@@ -62,55 +62,71 @@ class SwiftAuditFilterBar extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: ValueListenableBuilder<TextEditingValue>(
-              valueListenable: searchController,
-              builder: (context, val, child) {
-                return TextField(
-                  controller: searchController,
-                  decoration: InputDecoration(
-                    hintText: l10n.swiftSearchPlaceholder,
-                    prefixIcon: const Icon(Icons.search, color: AppTheme.cobalt),
-                    suffixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (val.text.isNotEmpty)
-                          IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              searchController.clear();
-                              onSearchChanged();
-                            },
-                          ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final searchField = ValueListenableBuilder<TextEditingValue>(
+            valueListenable: searchController,
+            builder: (context, val, child) {
+              return TextField(
+                controller: searchController,
+                decoration: InputDecoration(
+                  hintText: l10n.swiftSearchPlaceholder,
+                  prefixIcon: const Icon(Icons.search, color: AppTheme.cobalt),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (val.text.isNotEmpty)
                         IconButton(
-                          icon: const Icon(Icons.copy, size: 16, color: AppTheme.cobalt),
-                          tooltip: l10n.swiftCopyBtn,
-                          onPressed: () => CopyHelper.copy(context, searchController.text),
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            searchController.clear();
+                            onSearchChanged();
+                          },
                         ),
-                      ],
-                    ),
-                    border: const OutlineInputBorder(),
-                    isDense: true,
+                      IconButton(
+                        icon: const Icon(Icons.copy, size: 16, color: AppTheme.cobalt),
+                        tooltip: l10n.swiftCopyBtn,
+                        onPressed: () => CopyHelper.copy(context, searchController.text),
+                      ),
+                    ],
                   ),
-                  onChanged: (v) => onSearchChanged(),
-                );
-              },
-            ),
-          ),
-          const SizedBox(width: 16),
-          Wrap(
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (v) => onSearchChanged(),
+              );
+            },
+          );
+          final chips = Wrap(
             spacing: 8,
+            runSpacing: 6,
             children: [
               _buildFilterChip(l10n.swiftFilterAll(totalRequests), 'ALL'),
               _buildFilterChip(l10n.swiftFilterPending(pendingSwift), 'PENDING'),
               _buildFilterChip(l10n.swiftFilterMatched(matchedSwift), 'MATCHED'),
               _buildFilterChip(l10n.swiftFilterVariances(discrepancySwift), 'DEFICIT'),
             ],
-          ),
-        ],
+          );
+
+          if (constraints.maxWidth < 820) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                searchField,
+                const SizedBox(height: 10),
+                chips,
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(flex: 3, child: searchField),
+              const SizedBox(width: 16),
+              Flexible(flex: 4, child: chips),
+            ],
+          );
+        },
       ),
     );
   }

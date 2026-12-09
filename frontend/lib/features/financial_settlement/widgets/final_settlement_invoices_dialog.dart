@@ -146,10 +146,11 @@ class _FinalSettlementInvoicesDialogState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final screenSize = MediaQuery.of(context).size;
-    final dialogWidth = (screenSize.width * 0.85).clamp(800.0, 1250.0);
-    final dialogHeight = (screenSize.height * 0.88).clamp(600.0, 850.0);
+    final dialogWidth = (screenSize.width - 32).clamp(360.0, 1250.0);
+    final dialogHeight = (screenSize.height - 48).clamp(360.0, 850.0);
 
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       elevation: 16,
       child: SelectionArea(

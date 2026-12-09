@@ -69,7 +69,7 @@ class SwiftAuditTableColumns {
       EnterpriseColumn<PaymentRequestModel>(
         id: 'payment_code',
         title: l10n.swiftColPaymentCode,
-        width: 210,
+        width: 240,
         searchValue: (pay) => '${pay.paymentCode} ${pay.importFileCode ?? ""}',
         exportValue: (pay) => pay.paymentCode,
         cellBuilder: (ctx, pay, _) {
@@ -88,11 +88,14 @@ class SwiftAuditTableColumns {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  LtrText(
-                    pay.paymentCode,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.cobalt,
+                  Flexible(
+                    child: LtrText(
+                      pay.paymentCode,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.cobalt,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -104,16 +107,20 @@ class SwiftAuditTableColumns {
               ),
               if (pay.importFileCode != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.only(top: 1),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        shipName,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.charcoal,
+                      Flexible(
+                        child: Text(
+                          shipName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.charcoal,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -127,7 +134,7 @@ class SwiftAuditTableColumns {
                         child: Text(
                           pay.importFileCode!,
                           style: const TextStyle(
-                            fontSize: 9,
+                            fontSize: 11,
                             color: AppTheme.textStrong,
                             fontWeight: FontWeight.w600,
                           ),
@@ -160,6 +167,8 @@ class SwiftAuditTableColumns {
           children: [
             Text(
               pay.beneficiaryName ?? pay.supplierName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 12,
@@ -167,6 +176,8 @@ class SwiftAuditTableColumns {
             ),
             Text(
               pay.bankName ?? l10n.swiftUnspecifiedBank,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 11,
                 color: AppTheme.textSecondary,
@@ -282,7 +293,7 @@ class SwiftAuditTableColumns {
       EnterpriseColumn<PaymentRequestModel>(
         id: 'variance_status',
         title: l10n.swiftColVarianceStatus,
-        width: 130,
+        width: 155,
         searchValue: (pay) => pay.swiftVarianceStatus ?? '',
         exportValue: (pay) =>
             '${pay.swiftVarianceStatus ?? "-"} ${pay.swiftVarianceAmount != null ? pay.swiftVarianceAmount!.toStringAsFixed(2) : ""}',
