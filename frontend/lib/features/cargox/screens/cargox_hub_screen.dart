@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../freight_booking/providers/freight_booking_provider.dart';
 import '../../import_companies/providers/import_companies_provider.dart';
@@ -99,6 +100,7 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final envelopesState = ref.watch(cargoxEnvelopesProvider);
     final envelopes = envelopesState.valueOrNull ?? [];
     final importFiles = ref.watch(importFilesProvider).valueOrNull ?? [];
@@ -174,7 +176,7 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
           },
         ),
         SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: density.contentPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -184,7 +186,7 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
                 uploadedCount: uploadedCount,
                 verifiedCount: verifiedCount,
               ),
-              const SizedBox(height: 18),
+              SizedBox(height: density.byDensity(18.0, 12.0, 8.0)),
               CargoXHubActionsBar(
                 searchQuery: _searchQuery,
                 onSearchChanged: (val) => setState(() => _searchQuery = val),
@@ -194,7 +196,7 @@ class _CargoXHubScreenState extends ConsumerState<CargoXHubScreen> {
                 importFiles: importFiles,
                 onPrepareNewEnvelope: () => setState(() => _selectedSubTab = 1),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: density.byDensity(14.0, 10.0, 6.0)),
               CargoXEnvelopesTable(
                 envelopes: filtered,
                 importFiles: importFiles,

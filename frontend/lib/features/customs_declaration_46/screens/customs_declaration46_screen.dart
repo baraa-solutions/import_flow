@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../customs_clearance/providers/customs_clearance_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
@@ -111,6 +112,7 @@ class _CustomsDeclaration46ScreenState
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
 
     final commUsd = _customsExchangeRate > 0 ? _commercialCifEgp / _customsExchangeRate : 0.0;
     final assessUsd = _customsExchangeRate > 0 ? _assessedCifEgp / _customsExchangeRate : 0.0;
@@ -146,7 +148,7 @@ class _CustomsDeclaration46ScreenState
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsetsDirectional.all(24),
+                padding: density.contentPadding,
                 child: Form(
                   key: _formKey,
                   child: Column(
@@ -164,12 +166,12 @@ class _CustomsDeclaration46ScreenState
                   valuationUpliftReason: _upliftReasonController.text,
                   onRecompute: _onValuesChanged,
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: density.byDensity(24.0, 16.0, 10.0)),
 
                 // Form Details Card
                 Container(
                   decoration: AppTheme.cardDecorationOf(context),
-                  padding: const EdgeInsets.all(20),
+                  padding: density.contentPadding,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -183,44 +185,58 @@ class _CustomsDeclaration46ScreenState
                       const SizedBox(height: 16),
 
                       // Row 1: Declaration No & Date
-                      Row(
-                        children: [
-                          Expanded(
-                            child: CustomTextField(
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final fields = [
+                            CustomTextField(
                               controller: _declaration46NoController,
                               label: l.declarationNumberLabel,
                               isRequired: true,
                               icon: Icons.numbers,
                               textDirection: TextDirection.ltr,
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: CustomTextField(
+                            CustomTextField(
                               controller: _mtsCertController,
                               label: l.mtsCertificateNumberLabel,
                               icon: Icons.assignment_turned_in_outlined,
                               textDirection: TextDirection.ltr,
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: CustomTextField(
+                            CustomTextField(
                               controller: _customsOfficeController,
                               label: l.customsOfficeLabel,
                               isRequired: true,
                               icon: Icons.location_on_outlined,
                             ),
-                          ),
-                        ],
+                          ];
+                          if (constraints.maxWidth < 760) {
+                            return Column(
+                              children: [
+                                fields[0],
+                                const SizedBox(height: 12),
+                                fields[1],
+                                const SizedBox(height: 12),
+                                fields[2],
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: fields[0]),
+                              const SizedBox(width: 16),
+                              Expanded(child: fields[1]),
+                              const SizedBox(width: 16),
+                              Expanded(child: fields[2]),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 16),
 
                       // Row 2: Valuation CIF Inputs (Commercial vs Assessed) & Exchange Rate
-                      Row(
-                        children: [
-                          Expanded(
-                            child: CustomTextField(
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final fields = [
+                            CustomTextField(
                               controller: _commercialCifController,
                               label: l.commercialInvoiceCifLabel,
                               isRequired: true,
@@ -234,10 +250,7 @@ class _CustomsDeclaration46ScreenState
                                 return null;
                               },
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: CustomTextField(
+                            CustomTextField(
                               controller: _assessedCifController,
                               label: l.customsAssessedCifLabel,
                               isRequired: true,
@@ -251,10 +264,7 @@ class _CustomsDeclaration46ScreenState
                                 return null;
                               },
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: CustomTextField(
+                            CustomTextField(
                               controller: _exchangeRateController,
                               label: l.customsExchangeRate,
                               isRequired: true,
@@ -262,34 +272,49 @@ class _CustomsDeclaration46ScreenState
                               icon: Icons.currency_exchange,
                               textDirection: TextDirection.ltr,
                             ),
-                          ),
-                        ],
+                          ];
+                          if (constraints.maxWidth < 760) {
+                            return Column(
+                              children: [
+                                fields[0],
+                                const SizedBox(height: 12),
+                                fields[1],
+                                const SizedBox(height: 12),
+                                fields[2],
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: fields[0]),
+                              const SizedBox(width: 16),
+                              Expanded(child: fields[1]),
+                              const SizedBox(width: 16),
+                              Expanded(child: fields[2]),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 16),
 
                       // Row 3: Uplift Reason & Toggle
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 2,
-                            child: CustomTextField(
-                              controller: _upliftReasonController,
-                              label: l.valuationReasonLabel,
-                              icon: Icons.edit_note,
-                              maxLines: 2,
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final reasonField = CustomTextField(
+                            controller: _upliftReasonController,
+                            label: l.valuationReasonLabel,
+                            icon: Icons.edit_note,
+                            maxLines: 2,
+                          );
+                          final switchCard = Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.surface,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppTheme.border),
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            flex: 1,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: AppTheme.surface,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: AppTheme.border),
-                              ),
+                            child: Material(
+                              type: MaterialType.transparency,
                               child: SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(
@@ -303,14 +328,29 @@ class _CustomsDeclaration46ScreenState
                                 },
                               ),
                             ),
-                          ),
-                        ],
+                          );
+                          if (constraints.maxWidth < 760) {
+                            return Column(
+                              children: [reasonField, const SizedBox(height: 12), switchCard],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 2, child: reasonField),
+                              const SizedBox(width: 16),
+                              Expanded(flex: 1, child: switchCard),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 24),
 
                       // Action Bar
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 12,
+                        runSpacing: 8,
                         children: [
                           AppButton(
                             label: l.recalculateUpliftBtn,
@@ -318,7 +358,6 @@ class _CustomsDeclaration46ScreenState
                             icon: Icons.refresh,
                             onPressed: _onValuesChanged,
                           ),
-                          const SizedBox(width: 12),
                           AppButton(
                             label: l.saveDeclarationBtn,
                             variant: AppButtonVariant.success,

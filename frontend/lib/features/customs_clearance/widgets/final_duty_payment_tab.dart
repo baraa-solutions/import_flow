@@ -3,15 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../../../core/widgets/ltr_text.dart';
 import '../../../core/widgets/metric_card.dart';
 import '../models/customs_clearance_model.dart';
 import '../services/final_duty_payment_export_service.dart';
-import 'clearance_details_dialog.dart';
 import 'customs_ui.dart';
-import 'pre_form4_nafeza_workflow_dialog.dart';
+import 'final_duty_payment_table.dart';
 
 /// Screen 62: Customs Clearance - Final Duty Payment & Release SubTab.
 class FinalDutyPaymentTab extends ConsumerStatefulWidget {
@@ -101,6 +101,12 @@ class _FinalDutyPaymentTabState extends ConsumerState<FinalDutyPaymentTab> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final hasScope = context
+            .getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() !=
+        null;
+    final density = hasScope
+        ? ref.watch(displayDensityProvider)
+        : DisplayDensityMode.comfortable;
     final records = widget.records;
     final filtered = _filteredRecords;
 
@@ -135,7 +141,7 @@ class _FinalDutyPaymentTabState extends ConsumerState<FinalDutyPaymentTab> {
 
     return SelectionArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsetsDirectional.all(16),
+        padding: density.contentPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -148,9 +154,12 @@ class _FinalDutyPaymentTabState extends ConsumerState<FinalDutyPaymentTab> {
                 children: [
                   Text(
                     l.finalDutyScreenSubtitle,
-                    style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context)),
+                    style: TextStyle(
+                      fontSize: DisplayDensityMode.clampFontSize(density.headerSubtitleFontSize),
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: density.byDensity(10.0, 8.0, 6.0)),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -278,193 +287,20 @@ class _FinalDutyPaymentTabState extends ConsumerState<FinalDutyPaymentTab> {
                       child: CcStateView.empty(message: l.finalDutyEmptyRecords),
                     )
                   else
-                    _buildLedgerTable(filtered, l),
+                    FinalDutyPaymentTable(
+                      records: filtered,
+                      onRefresh: widget.onRefresh,
+                      onView: widget.onView,
+                      onPay: widget.onPay,
+                      onRelease: widget.onRelease,
+                      onCopyRowSummary: _copyRowSummary,
+                    ),
                 ],
               ),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildLedgerTable(List<CustomsClearanceModel> filtered, AppLocalizations l) {
-    DataColumn col(String label, {bool numeric = false}) => DataColumn(
-          numeric: numeric,
-          label: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-        );
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAltOf(context)),
-        columns: [
-          col(l.customsClearanceColActions),
-          col(l.customsClearanceColClearanceCode),
-          col(l.customsClearanceColDecl46),
-          col(l.customsClearanceColCustomsOffice),
-          col(l.customsClearanceChannelLabel),
-          col(l.customsClearanceColActualDuty, numeric: true),
-          col(l.customsClearanceColEstimatedDuty, numeric: true),
-          col(l.customsClearanceColDutyVariance, numeric: true),
-          col(l.customsClearanceColPaymentStatus),
-          col(l.finalDutyColBankReceipt),
-          col(l.finalDutyColReleasePermit),
-        ],
-        rows: filtered.map((r) => _buildRow(r, l)).toList(),
-      ),
-    );
-  }
-
-  /// Copyable code cell (LTR), or a muted dash when empty.
-  DataCell _codeCell(String? value, String rowSummary, {Color? color, double size = 12}) {
-    final has = value != null && value.isNotEmpty;
-    return DataCell(
-      CopyableTableCell(
-        value: has ? value : '-',
-        rowSummary: rowSummary,
-        child: has
-            ? InkWell(
-                onTap: () => CopyHelper.copy(context, value),
-                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    LtrText(
-                      value,
-                      style: TextStyle(fontSize: size, fontWeight: FontWeight.w600, color: color),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(Icons.copy, size: 11, color: color ?? AppTheme.textMutedOf(context)),
-                  ],
-                ),
-              )
-            : Text('-', style: TextStyle(color: AppTheme.textMutedOf(context))),
-      ),
-    );
-  }
-
-  DataRow _buildRow(CustomsClearanceModel r, AppLocalizations l) {
-    final isPaid = CcStatus.isPaid(r);
-    final isReleased = CcStatus.isReleased(r);
-    final canPay = CcStatus.canPay(r);
-    final canRelease = CcStatus.canRelease(r);
-    final actual = r.effectiveDutyTotal;
-    final actualDutyStr = '${CcFormat.money(actual)} ${l.finalDutyCurrencyEgp}';
-    final estDutyStr = '${CcFormat.money(r.estimatedDutyTotal)} ${l.finalDutyCurrencyEgp}';
-    final varianceStr = '${CcFormat.signedMoney(r.dutyVarianceAmount)} (${CcFormat.percent(r.dutyVariancePercentage)})';
-    final paymentStatusStr = isPaid ? l.finalDutyStatusPaidVerified : l.finalDutyStatusPendingPayment;
-    final channelLabel = CcUi.channelStyle(l, r.channelType).label;
-    final statusLabel = CcUi.statusStyle(l, r.status).label;
-    final bankReceiptStr = r.bankReceiptNo ?? '-';
-    final releasePermitStr = r.releasePermitNo ?? '-';
-    final rowSummary =
-        "${r.clearanceCode}\t${r.declaration46No ?? '-'}\t${r.customsOfficeName}\t$channelLabel\t$actualDutyStr\t$estDutyStr\t$varianceStr\t$paymentStatusStr\t$bankReceiptStr\t$releasePermitStr\t$statusLabel";
-
-    DataCell textCell(String value, Widget child) =>
-        DataCell(CopyableTableCell(value: value, rowSummary: rowSummary, child: child));
-
-    return DataRow(
-      cells: [
-        DataCell(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: Icon(Icons.copy_rounded, size: 16, color: AppTheme.textSecondaryOf(context)),
-                tooltip: l.finalDutyCopyRowSummaryBtn,
-                onPressed: () => _copyRowSummary(r, l),
-              ),
-              const SizedBox(width: 4),
-              if (isPaid || isReleased)
-                AppButton(
-                  label: l.view,
-                  icon: Icons.visibility_outlined,
-                  variant: AppButtonVariant.primary,
-                  size: AppButtonSize.small,
-                  onPressed: () {
-                    if (widget.onView != null) {
-                      widget.onView!(r);
-                    } else {
-                      ClearanceDetailsDialog.show(context, record: r);
-                    }
-                  },
-                )
-              else ...[
-                AppButton(
-                  label: l.isArabic ? 'إجراءات نافذة والربط البنكي' : 'Nafeza & Bank Link',
-                  icon: Icons.account_balance,
-                  variant: AppButtonVariant.secondary,
-                  size: AppButtonSize.small,
-                  onPressed: () async {
-                    final res = await PreForm4NafezaWorkflowDialog.show(
-                      context,
-                      clearanceRecord: r,
-                    );
-                    if (res == true && widget.onRefresh != null) {
-                      widget.onRefresh!();
-                    }
-                  },
-                ),
-                const SizedBox(width: 6),
-                AppButton(
-                  label: l.customsClearanceBtnPayReconcile,
-                  icon: Icons.payment,
-                  variant: AppButtonVariant.success,
-                  size: AppButtonSize.small,
-                  onPressed: canPay && widget.onPay != null ? () => widget.onPay!(r) : null,
-                ),
-              ],
-              if (canRelease) ...[
-                const SizedBox(width: 6),
-                AppButton(
-                  label: l.customsClearanceBtnFinalRelease,
-                  icon: Icons.assignment_turned_in,
-                  variant: AppButtonVariant.secondary,
-                  size: AppButtonSize.small,
-                  onPressed: widget.onRelease != null ? () => widget.onRelease!(r) : null,
-                ),
-              ],
-            ],
-          ),
-        ),
-        _codeCell(r.clearanceCode, rowSummary, color: AppTheme.cobalt),
-        _codeCell(r.declaration46No, rowSummary),
-        textCell(r.customsOfficeName, Text(r.customsOfficeName, style: const TextStyle(fontSize: 12))),
-        textCell(channelLabel, Text(channelLabel, style: const TextStyle(fontSize: 12))),
-        textCell(
-          actualDutyStr,
-          LtrText(
-            actualDutyStr,
-            style: const TextStyle(
-                fontWeight: FontWeight.bold, color: AppTheme.successForeground, fontSize: 12),
-          ),
-        ),
-        textCell(estDutyStr, LtrText(estDutyStr, style: const TextStyle(fontSize: 12))),
-        textCell(
-          varianceStr,
-          LtrText(
-            varianceStr,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-              color: (r.dutyVarianceAmount ?? 0).abs() > CcUi.varianceWarnThresholdEgp
-                  ? AppTheme.warningForeground
-                  : AppTheme.textSecondaryOf(context),
-            ),
-          ),
-        ),
-        textCell(
-          paymentStatusStr,
-          CcStatusChip(
-            label: paymentStatusStr,
-            severity: isPaid ? AppSeverity.success : AppSeverity.warning,
-            icon: isPaid ? Icons.check_circle_outline : Icons.warning_amber_rounded,
-          ),
-        ),
-        _codeCell(r.bankReceiptNo, rowSummary, color: AppTheme.infoForeground, size: 11.5),
-        _codeCell(r.releasePermitNo, rowSummary, color: AppTheme.successForeground, size: 11.5),
-      ],
     );
   }
 

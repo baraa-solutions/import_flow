@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/master_data_export_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/customs_tariff_model.dart';
 import '../providers/customs_tariff_provider.dart';
@@ -40,6 +41,7 @@ class HsCodeDetailedExplorer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
 
     return Container(
       decoration: BoxDecoration(
@@ -55,143 +57,153 @@ class HsCodeDetailedExplorer extends ConsumerWidget {
         children: [
           // Header Card
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: density.cardPadding,
             decoration: const BoxDecoration(
               color: AppTheme.charcoal,
               borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                InkWell(
-                  onTap: () => CopyHelper.copy(context, tariff.hsCode, customMessage: l.hsExplorerCopySummarySuccess),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppTheme.cobalt,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      onTap: () => CopyHelper.copy(context, tariff.hsCode, customMessage: l.hsExplorerCopySummarySuccess),
                       borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          tariff.hsCode,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            letterSpacing: 1,
-                          ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppTheme.cobalt,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        const SizedBox(width: 6),
-                        Tooltip(
-                          message: l.hsExplorerCopyHsCodeTooltip,
-                          child: const Icon(Icons.copy_rounded, size: 14, color: Colors.white70),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tariff.hsDescription,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          if (tariff.customsCategory != null) ...[
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                             Text(
-                              l.hsCategoryPrefix(tariff.categoryLabel(l) ?? tariff.customsCategory!),
-                              style: TextStyle(color: Colors.grey.shade300, fontSize: 11),
+                              tariff.hsCode,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                letterSpacing: 1,
+                              ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message: l.hsExplorerCopyHsCodeTooltip,
+                              child: const Icon(Icons.copy_rounded, size: 14, color: Colors.white70),
+                            ),
                           ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            '${l.hsEffectiveFromPrefix(tariff.effectiveFrom.toIso8601String().split('T').first)} ${tariff.effectiveTo != null ? l.hsEffectiveToPrefix(tariff.effectiveTo!.toIso8601String().split('T').first) : l.hsEffectiveActiveRecord}',
-                            style: const TextStyle(color: AppTheme.emerald, fontSize: 11, fontWeight: FontWeight.bold),
+                            tariff.hsDescription,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              if (tariff.customsCategory != null)
+                                Text(
+                                  l.hsCategoryPrefix(tariff.categoryLabel(l) ?? tariff.customsCategory!),
+                                  style: TextStyle(color: Colors.grey.shade300, fontSize: 11),
+                                ),
+                              Text(
+                                '${l.hsEffectiveFromPrefix(tariff.effectiveFrom.toIso8601String().split('T').first)} ${tariff.effectiveTo != null ? l.hsEffectiveToPrefix(tariff.effectiveTo!.toIso8601String().split('T').first) : l.hsEffectiveActiveRecord}',
+                                style: const TextStyle(color: AppTheme.emerald, fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                InkWell(
-                  onTap: () => _copyTariffSummary(context, ref, tariff),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    InkWell(
+                      onTap: () => _copyTariffSummary(context, ref, tariff),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white24),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.copy_all_rounded, color: Colors.white, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          l.hsExplorerCopySummaryBtn,
-                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white24),
                         ),
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.copy_all_rounded, color: Colors.white, size: 16),
+                            const SizedBox(width: 6),
+                            Text(
+                              l.hsExplorerCopySummaryBtn,
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () => _exportPdf(context, ref, tariff),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppTheme.emerald.withValues(alpha: 0.25),
+                    InkWell(
+                      onTap: () => _exportPdf(context, ref, tariff),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.emerald),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.picture_as_pdf_outlined, color: Colors.white, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          l.hsExplorerExportPdfBtn,
-                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppTheme.emerald.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.emerald),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () => tabController.animateTo(3),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.shade400.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.amber.shade400),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.history_edu, color: Colors.amber, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          l.hsDiffHistoryAction,
-                          style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.picture_as_pdf_outlined, color: Colors.white, size: 16),
+                            const SizedBox(width: 6),
+                            Text(
+                              l.hsExplorerExportPdfBtn,
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                    InkWell(
+                      onTap: () => tabController.animateTo(3),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.shade400.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.amber.shade400),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.history_edu, color: Colors.amber, size: 16),
+                            const SizedBox(width: 6),
+                            Text(
+                              l.hsDiffHistoryAction,
+                              style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

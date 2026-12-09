@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../../../core/widgets/ltr_text.dart';
@@ -43,6 +45,18 @@ class RfqCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope = context
+            .getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() !=
+        null;
+    if (!hasScope) {
+      return _buildWithDensity(context, DisplayDensityMode.comfortable);
+    }
+    return _RfqDensityScope(
+      builder: (ctx, density) => _buildWithDensity(ctx, density),
+    );
+  }
+
+  Widget _buildWithDensity(BuildContext context, DisplayDensityMode density) {
     final l10n = context.l10n;
     final status = rfqStatusStyle(l10n, rfq.status);
     final awarded = rfq.status == 'Awarded';
@@ -51,8 +65,8 @@ class RfqCard extends StatelessWidget {
     );
 
     return Container(
-      margin: const EdgeInsetsDirectional.only(bottom: 16),
-      padding: const EdgeInsetsDirectional.all(16),
+      margin: EdgeInsetsDirectional.only(bottom: density.byDensity(16.0, 12.0, 8.0)),
+      padding: density.contentPadding,
       decoration: decoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -121,7 +135,7 @@ class RfqCard extends StatelessWidget {
               ),
             )
           else
-            _quotesTable(context, l10n),
+            _quotesTable(context, density, l10n),
         ],
       ),
     );
@@ -207,28 +221,42 @@ class RfqCard extends StatelessWidget {
     );
   }
 
-  Widget _quotesTable(BuildContext context, AppLocalizations l10n) {
+  Widget _quotesTable(BuildContext context, DisplayDensityMode density, AppLocalizations l10n) {
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
+
     DataColumn col(String label, {bool numeric = false}) => DataColumn(
           numeric: numeric,
-          label: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+          label: Text(label, style: TextStyle(fontWeight: FontWeight.bold, fontSize: headerFontSize)),
         );
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAltOf(context)),
-        columns: [
-          col(l10n.clearanceQuotesColStatusActions),
-          col(l10n.clearanceQuotesColBroker),
-          col(l10n.clearanceQuotesColClearanceFee, numeric: true),
-          col(l10n.clearanceQuotesColInlandTransport, numeric: true),
-          col(l10n.clearanceQuotesColInspectionFee, numeric: true),
-          col(l10n.clearanceQuotesColPortExpenses, numeric: true),
-          col(l10n.clearanceQuotesColMiscellaneous, numeric: true),
-          col(l10n.clearanceQuotesColEstimatedTotal, numeric: true),
-          col(l10n.clearanceQuotesColDuration, numeric: true),
-        ],
-        rows: rfq.quotations.map((q) => _row(context, l10n, q)).toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: DataTable(
+            headingRowHeight: density.tableHeadingHeight,
+            dataRowMinHeight: density.tableRowHeight,
+            dataRowMaxHeight: density.tableRowHeight + 8,
+            columnSpacing: density.byDensity(20.0, 14.0, 10.0),
+            horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+            headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAltOf(context)),
+            dataTextStyle: TextStyle(fontSize: cellFontSize, color: AppTheme.textPrimaryOf(context)),
+            columns: [
+              col(l10n.clearanceQuotesColStatusActions),
+              col(l10n.clearanceQuotesColBroker),
+              col(l10n.clearanceQuotesColClearanceFee, numeric: true),
+              col(l10n.clearanceQuotesColInlandTransport, numeric: true),
+              col(l10n.clearanceQuotesColInspectionFee, numeric: true),
+              col(l10n.clearanceQuotesColPortExpenses, numeric: true),
+              col(l10n.clearanceQuotesColMiscellaneous, numeric: true),
+              col(l10n.clearanceQuotesColEstimatedTotal, numeric: true),
+              col(l10n.clearanceQuotesColDuration, numeric: true),
+            ],
+            rows: rfq.quotations.map((q) => _row(context, l10n, q)).toList(),
+          ),
+        ),
       ),
     );
   }
@@ -333,5 +361,16 @@ class _InfoBadge extends StatelessWidget {
         ltr ? LtrText(value, style: valueStyle) : Text(value, style: valueStyle),
       ],
     );
+  }
+}
+
+class _RfqDensityScope extends ConsumerWidget {
+  const _RfqDensityScope({required this.builder});
+
+  final Widget Function(BuildContext context, DisplayDensityMode density) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return builder(context, ref.watch(displayDensityProvider));
   }
 }

@@ -69,21 +69,37 @@ class HsCodeTaxRatesTab extends StatelessWidget {
           Text(l.hsTaxRatesSectionHeader,
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.charcoal)),
           const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 2.2,
-            children: [
-              _taxCard(context, l.hsTaxImportDutyTitle, '${tariff.customsDutyRate}%', l.hsTaxImportDutySub, Colors.blue),
-              _taxCard(context, l.hsTaxVatTitle, '${tariff.vatRate}%', l.hsTaxVatSub, Colors.green),
-              _taxCard(context, l.hsTaxScheduleTitle, '${tariff.scheduleTaxRate}%', l.hsTaxScheduleSub, Colors.purple),
-              _taxCard(context, l.hsTaxDevFeeTitle, '${tariff.developmentFeeRate}%', l.hsTaxDevFeeSub, Colors.orange),
-              _taxCard(context, l.hsTaxImportFeeTitle, '${tariff.importFeeRate}%', l.hsTaxImportFeeSub, Colors.deepOrange),
-              _taxCard(context, l.hsTaxServiceFeeTitle, '${tariff.customsServiceFeeRate}%', l.hsTaxServiceFeeSub, Colors.teal),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 500 ? 3 : 2;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  mainAxisExtent: 96,
+                ),
+                itemCount: 6,
+                itemBuilder: (context, index) {
+                  switch (index) {
+                    case 0:
+                      return _taxCard(context, l.hsTaxImportDutyTitle, '${tariff.customsDutyRate}%', l.hsTaxImportDutySub, Colors.blue);
+                    case 1:
+                      return _taxCard(context, l.hsTaxVatTitle, '${tariff.vatRate}%', l.hsTaxVatSub, Colors.green);
+                    case 2:
+                      return _taxCard(context, l.hsTaxScheduleTitle, '${tariff.scheduleTaxRate}%', l.hsTaxScheduleSub, Colors.purple);
+                    case 3:
+                      return _taxCard(context, l.hsTaxDevFeeTitle, '${tariff.developmentFeeRate}%', l.hsTaxDevFeeSub, Colors.orange);
+                    case 4:
+                      return _taxCard(context, l.hsTaxImportFeeTitle, '${tariff.importFeeRate}%', l.hsTaxImportFeeSub, Colors.deepOrange);
+                    default:
+                      return _taxCard(context, l.hsTaxServiceFeeTitle, '${tariff.customsServiceFeeRate}%', l.hsTaxServiceFeeSub, Colors.teal);
+                  }
+                },
+              );
+            },
           ),
           const SizedBox(height: 16),
           Container(

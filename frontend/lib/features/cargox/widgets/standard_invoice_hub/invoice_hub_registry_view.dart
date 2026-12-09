@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/display_name_resolver.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/app_status_badge.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
@@ -36,11 +37,14 @@ class InvoiceHubRegistryView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final density = ref.watch(displayDensityProvider);
     final importFiles = ref.watch(importFilesProvider).valueOrNull ?? <ImportFileModel>[];
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: density.contentPadding,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -49,128 +53,143 @@ class InvoiceHubRegistryView extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildToolbar(context, importFiles),
-          const SizedBox(height: 16),
+          SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
           sessionsAsync.when(
             data: (sessions) {
               if (sessions.isEmpty) {
                 return Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(30),
-                    child: Text(l10n.standardInvoiceNoSessionsFound),
+                    padding: EdgeInsets.all(density.byDensity(30.0, 20.0, 14.0)),
+                    child: Text(l10n.standardInvoiceNoSessionsFound, style: TextStyle(fontSize: cellFontSize)),
                   ),
                 );
               }
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  headingRowColor: WidgetStateProperty.all(AppTheme.charcoal),
-                  headingTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                  columns: [
-                    DataColumn(label: Text(l10n.standardInvoiceColSessionCode)),
-                    DataColumn(label: Text(l10n.standardInvoiceColFileCode)),
-                    DataColumn(label: Text(l10n.standardInvoiceColAcid)),
-                    DataColumn(label: Text(l10n.standardInvoiceColInvoiceNum)),
-                    DataColumn(label: Text(l10n.standardInvoiceColSupplier)),
-                    DataColumn(label: Text(l10n.standardInvoiceColTotal)),
-                    DataColumn(label: Text(l10n.standardInvoiceColItemsCount)),
-                    DataColumn(label: Text(l10n.standardInvoiceColStatus)),
-                    DataColumn(label: Text(l10n.standardInvoiceColUpdatedAt)),
-                  ],
-                  rows: sessions.map((s) {
-                    final resolvedTitle = DisplayNameResolver.resolveShipmentTitleByCode(
-                      s.importFileCode,
-                      shipments: importFiles,
-                      isArabic: isAr,
-                    );
-                    final rowSummary =
-                        '${s.sessionCode} | File: $resolvedTitle (${s.importFileCode}) | ACID: ${s.acidNumber ?? "—"} | Inv: ${s.invoiceNumber ?? "—"} | Supp: ${s.exporterName ?? "—"} | Total: ${s.totalAmount.toStringAsFixed(2)} ${s.currencyCode} | Items: ${s.lineItemsCount} | Status: ${s.status} | Updated: ${formatInvoiceHubDateTime(s.updatedAt)}';
-                    return DataRow(
-                      cells: [
-                        DataCell(CopyableTableCell(
-                          value: s.sessionCode,
-                          rowSummary: rowSummary,
-                          child: Text(s.sessionCode, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        )),
-                        DataCell(
-                          CopyableTableCell(
-                            value: resolvedTitle.isNotEmpty ? '$resolvedTitle (${s.importFileCode})' : s.importFileCode,
-                            rowSummary: rowSummary,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (resolvedTitle.isNotEmpty && resolvedTitle != s.importFileCode)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 2),
-                                    child: Text(
-                                      resolvedTitle,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 11.5,
-                                        color: AppTheme.charcoal,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
+              return LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                    child: DataTable(
+                      headingRowHeight: density.tableHeadingHeight,
+                      dataRowMinHeight: density.tableRowHeight,
+                      dataRowMaxHeight: density.tableRowHeight + 10,
+                      columnSpacing: density.byDensity(18.0, 14.0, 10.0),
+                      horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                      headingRowColor: WidgetStateProperty.all(AppTheme.charcoal),
+                      headingTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: headerFontSize),
+                      dataTextStyle: TextStyle(fontSize: cellFontSize, color: AppTheme.textPrimaryOf(context)),
+                      columns: [
+                        DataColumn(label: Text(l10n.standardInvoiceColSessionCode)),
+                        DataColumn(label: Text(l10n.standardInvoiceColFileCode)),
+                        DataColumn(label: Text(l10n.standardInvoiceColAcid)),
+                        DataColumn(label: Text(l10n.standardInvoiceColInvoiceNum)),
+                        DataColumn(label: Text(l10n.standardInvoiceColSupplier)),
+                        DataColumn(label: Text(l10n.standardInvoiceColTotal)),
+                        DataColumn(label: Text(l10n.standardInvoiceColItemsCount)),
+                        DataColumn(label: Text(l10n.standardInvoiceColStatus)),
+                        DataColumn(label: Text(l10n.standardInvoiceColUpdatedAt)),
+                      ],
+                      rows: sessions.map((s) {
+                        final resolvedTitle = DisplayNameResolver.resolveShipmentTitleByCode(
+                          s.importFileCode,
+                          shipments: importFiles,
+                          isArabic: isAr,
+                        );
+                        final rowSummary =
+                            '${s.sessionCode} | File: $resolvedTitle (${s.importFileCode}) | ACID: ${s.acidNumber ?? "—"} | Inv: ${s.invoiceNumber ?? "—"} | Supp: ${s.exporterName ?? "—"} | Total: ${s.totalAmount.toStringAsFixed(2)} ${s.currencyCode} | Items: ${s.lineItemsCount} | Status: ${s.status} | Updated: ${formatInvoiceHubDateTime(s.updatedAt)}';
+                        return DataRow(
+                          cells: [
+                            DataCell(CopyableTableCell(
+                              value: s.sessionCode,
+                              rowSummary: rowSummary,
+                              child: Text(s.sessionCode, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            )),
+                            DataCell(
+                              CopyableTableCell(
+                                value: resolvedTitle.isNotEmpty ? '$resolvedTitle (${s.importFileCode})' : s.importFileCode,
+                                rowSummary: rowSummary,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.cobalt.withValues(alpha: 0.08),
-                                        borderRadius: BorderRadius.circular(4),
+                                    if (resolvedTitle.isNotEmpty && resolvedTitle != s.importFileCode)
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 2),
+                                        child: Text(
+                                          resolvedTitle,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: cellFontSize,
+                                            color: AppTheme.charcoal,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       ),
-                                      child: LtrText(
-                                        s.importFileCode,
-                                        style: const TextStyle(fontSize: 10, color: AppTheme.cobalt, fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    InkWell(
-                                      onTap: () => CopyHelper.copy(
-                                        context,
-                                        s.importFileCode,
-                                        customMessage: '${l10n.standardInvoiceColFileCode}: ${s.importFileCode}',
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                      child: const Padding(
-                                        padding: EdgeInsets.all(2.0),
-                                        child: Icon(Icons.copy_rounded, size: 10, color: AppTheme.cobalt),
-                                      ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.cobalt.withValues(alpha: 0.08),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: LtrText(
+                                            s.importFileCode,
+                                            style: TextStyle(
+                                              fontSize: DisplayDensityMode.clampFontSize(11.0),
+                                              color: AppTheme.cobalt,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        InkWell(
+                                          onTap: () => CopyHelper.copy(
+                                            context,
+                                            s.importFileCode,
+                                            customMessage: '${l10n.standardInvoiceColFileCode}: ${s.importFileCode}',
+                                          ),
+                                          borderRadius: BorderRadius.circular(4),
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(2.0),
+                                            child: Icon(Icons.copy_rounded, size: 10, color: AppTheme.cobalt),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                        DataCell(CopyableTableCell(value: s.acidNumber ?? '—', rowSummary: rowSummary, child: Text(s.acidNumber ?? '—'))),
-                        DataCell(CopyableTableCell(value: s.invoiceNumber ?? '—', rowSummary: rowSummary, child: Text(s.invoiceNumber ?? '—'))),
-                        DataCell(CopyableTableCell(value: s.exporterName ?? '—', rowSummary: rowSummary, child: Text(s.exporterName ?? '—'))),
-                        DataCell(CopyableTableCell(
-                          value: '${s.totalAmount.toStringAsFixed(2)} ${s.currencyCode}',
-                          rowSummary: rowSummary,
-                          child: Text(
-                            '${s.totalAmount.toStringAsFixed(2)} ${s.currencyCode}',
-                            style: const TextStyle(color: AppTheme.emerald, fontWeight: FontWeight.bold),
-                          ),
-                        )),
-                        DataCell(CopyableTableCell(value: '${s.lineItemsCount}', rowSummary: rowSummary, child: Text('${s.lineItemsCount}'))),
-                        DataCell(AppStatusBadge.fromStatus(
-                          status: s.status,
-                          label: resolveInvoiceHubStatusLabel(context, s.status),
-                          size: AppStatusBadgeSize.small,
-                        )),
-                        DataCell(CopyableTableCell(
-                          value: formatInvoiceHubDateTime(s.updatedAt),
-                          rowSummary: rowSummary,
-                          child: Text(formatInvoiceHubDateTime(s.updatedAt)),
-                        )),
-                      ],
-                    );
-                  }).toList(),
+                            DataCell(CopyableTableCell(value: s.acidNumber ?? '—', rowSummary: rowSummary, child: Text(s.acidNumber ?? '—'))),
+                            DataCell(CopyableTableCell(value: s.invoiceNumber ?? '—', rowSummary: rowSummary, child: Text(s.invoiceNumber ?? '—'))),
+                            DataCell(CopyableTableCell(value: s.exporterName ?? '—', rowSummary: rowSummary, child: Text(s.exporterName ?? '—'))),
+                            DataCell(CopyableTableCell(
+                              value: '${s.totalAmount.toStringAsFixed(2)} ${s.currencyCode}',
+                              rowSummary: rowSummary,
+                              child: Text(
+                                '${s.totalAmount.toStringAsFixed(2)} ${s.currencyCode}',
+                                style: const TextStyle(color: AppTheme.emerald, fontWeight: FontWeight.bold),
+                              ),
+                            )),
+                            DataCell(CopyableTableCell(value: '${s.lineItemsCount}', rowSummary: rowSummary, child: Text('${s.lineItemsCount}'))),
+                            DataCell(AppStatusBadge.fromStatus(
+                              status: s.status,
+                              label: resolveInvoiceHubStatusLabel(context, s.status),
+                              size: AppStatusBadgeSize.small,
+                            )),
+                            DataCell(CopyableTableCell(
+                              value: formatInvoiceHubDateTime(s.updatedAt),
+                              rowSummary: rowSummary,
+                              child: Text(formatInvoiceHubDateTime(s.updatedAt)),
+                            )),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ),
                 ),
               );
             },

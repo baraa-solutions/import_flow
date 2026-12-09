@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/theme/density_provider.dart';
 import '../models/customs_tariff_model.dart';
 import '../providers/customs_tariff_provider.dart';
 import '../widgets/hs_code_detailed_explorer.dart';
@@ -39,6 +40,7 @@ class _HsCodeSearchScreenState extends ConsumerState<HsCodeSearchScreen> with Si
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
     final tariffsAsync = ref.watch(customsTariffProvider);
     final allTariffs = tariffsAsync.valueOrNull ?? [];
 
@@ -66,26 +68,55 @@ class _HsCodeSearchScreenState extends ConsumerState<HsCodeSearchScreen> with Si
     }
 
     final bodyContent = SelectionArea(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            HsCodeSearchToolbar(
-              searchController: _searchCtrl,
-              filteredItems: filtered,
-              onQueryChanged: (val) => setState(() {}),
-              onQuickQuerySelected: (q) {
-                _searchCtrl.text = q;
-                setState(() {});
-              },
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: Row(
+      child: LayoutBuilder(
+        builder: (context, viewport) {
+          final explorerSplit = LayoutBuilder(
+            builder: (context, constraints) {
+              final listWidth = constraints.maxWidth < 1100 ? 270.0 : 340.0;
+              final explorer = _selectedTariff == null
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.touch_app_outlined, size: 48, color: Colors.grey.shade400),
+                          const SizedBox(height: 12),
+                          Text(l.hsSelectFromListPrompt),
+                        ],
+                      ),
+                    )
+                  : HsCodeDetailedExplorer(
+                      tariff: _selectedTariff!,
+                      tabController: _tabController,
+                    );
+
+              if (constraints.maxWidth < 760) {
+                return Column(
+                  children: [
+                    SizedBox(
+                      height: 220,
+                      child: HsCodeResultsList(
+                        width: double.infinity,
+                        filtered: filtered,
+                        selectedTariff: _selectedTariff,
+                        searchQuery: _searchCtrl.text,
+                        onSelectTariff: (tariff) {
+                          setState(() {
+                            _selectedTariff = tariff;
+                          });
+                        },
+                      ),
+                    ),
+                    SizedBox(height: density.byDensity(12.0, 8.0, 6.0)),
+                    Expanded(child: explorer),
+                  ],
+                );
+              }
+
+              return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   HsCodeResultsList(
+                    width: listWidth,
                     filtered: filtered,
                     selectedTariff: _selectedTariff,
                     searchQuery: _searchCtrl.text,
@@ -95,29 +126,49 @@ class _HsCodeSearchScreenState extends ConsumerState<HsCodeSearchScreen> with Si
                       });
                     },
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: _selectedTariff == null
-                        ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.touch_app_outlined, size: 48, color: Colors.grey.shade400),
-                                const SizedBox(height: 12),
-                                Text(l.hsSelectFromListPrompt),
-                              ],
-                            ),
-                          )
-                        : HsCodeDetailedExplorer(
-                            tariff: _selectedTariff!,
-                            tabController: _tabController,
-                          ),
-                  ),
+                  SizedBox(width: density.byDensity(16.0, 12.0, 8.0)),
+                  Expanded(child: explorer),
+                ],
+              );
+            },
+          );
+
+          final toolbar = HsCodeSearchToolbar(
+            searchController: _searchCtrl,
+            filteredItems: filtered,
+            onQueryChanged: (val) => setState(() {}),
+            onQuickQuerySelected: (q) {
+              _searchCtrl.text = q;
+              setState(() {});
+            },
+          );
+
+          if (viewport.maxHeight < 650) {
+            return SingleChildScrollView(
+              padding: density.contentPadding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  toolbar,
+                  SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
+                  SizedBox(height: 480, child: explorerSplit),
                 ],
               ),
+            );
+          }
+
+          return Padding(
+            padding: density.contentPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                toolbar,
+                SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
+                Expanded(child: explorerSplit),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
 
