@@ -97,6 +97,7 @@ git switch -c <type>/<short-task>   # e.g. fix/po-numeric-inputs
 - Never commit `.env`, `*.db`, build outputs, scratch files.
 - Push only your branch: `git push -u origin <branch>`.
 - `main` changes only via Pull Request, never direct push.
+- **Post-Merge Archiving (إلزامي بعد أي دمج):** أي برانش يتدمج في `main` يُؤرشف فوراً بوسم `git tag archive/<branch> <branch>`، ثم يُزال الـ worktree الخاص به (`git worktree remove` + `git worktree prune`) ويُحذف البرانش المحلي (`git branch -d <branch>`) في نفس الجلسة لتفادي تراكم البرانشات والـ worktrees.
 
 ## 2.3 Run Locally (Daily)
 

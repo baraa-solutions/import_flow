@@ -1469,9 +1469,6 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'XCHK_TAX_ID_MISMATCH': {
     'note': 'Egyptian importer tax ID mismatch between the invoice and the bill of lading',
   },
-  'ACID_TAX_ID_MISMATCH': {
-    'note': "First 9 digits of ACID do not match the Egyptian importer's tax registration ID.",
-  },
   'XCHK_SHIPPER_MISMATCH': {
     'note': 'Shipper / exporter name differs (similarity {similarity_pct}%)',
   },
