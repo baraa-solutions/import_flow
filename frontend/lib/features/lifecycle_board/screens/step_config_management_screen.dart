@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../auth/models/user_model.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -160,9 +161,10 @@ class _StepConfigManagementScreenState
 
   Widget _buildHeader(StepConfigNotifier notifier) {
     final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+      padding: density.headerPadding,
       decoration: const BoxDecoration(
         color: AppTheme.white,
         border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
@@ -175,10 +177,10 @@ class _StepConfigManagementScreenState
               color: AppTheme.flatCobalt.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.admin_panel_settings_rounded,
               color: AppTheme.flatCobalt,
-              size: 26,
+              size: density.headerIconSize,
             ),
           ),
           const SizedBox(width: 14),
@@ -188,18 +190,18 @@ class _StepConfigManagementScreenState
               children: [
                 Text(
                   l.stepConfigTitle,
-                  style: const TextStyle(
-                    fontSize: 18,
+                  style: TextStyle(
+                    fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize),
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF2C3E50),
+                    color: const Color(0xFF2C3E50),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   l.stepConfigSubtitle,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF7F8C8D),
+                  style: TextStyle(
+                    fontSize: DisplayDensityMode.clampFontSize(density.headerSubtitleFontSize),
+                    color: const Color(0xFF7F8C8D),
                   ),
                 ),
               ],

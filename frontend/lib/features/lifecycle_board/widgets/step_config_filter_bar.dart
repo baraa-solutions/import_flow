@@ -57,7 +57,7 @@ class StepConfigFilterBar extends StatelessWidget {
         color: Colors.white,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isNarrow = constraints.maxWidth < 950;
+            final isNarrow = constraints.maxWidth < 1150;
 
             final searchAndFilters = Row(
               children: [

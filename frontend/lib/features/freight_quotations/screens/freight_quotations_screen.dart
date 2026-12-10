@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/utils/container_requirement_engine.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../external_service_providers/providers/partners_provider.dart';
@@ -251,6 +252,7 @@ class _FreightQuotationsScreenState extends ConsumerState<FreightQuotationsScree
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final portsList = ref.watch(transportLocationsProvider).valueOrNull ?? [];
     final rfqsState = ref.watch(freightQuotationsProvider);
     final importFilesList = ref.watch(importFilesProvider).valueOrNull ?? [];
@@ -280,7 +282,7 @@ class _FreightQuotationsScreenState extends ConsumerState<FreightQuotationsScree
         ),
         body: SelectionArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: density.contentPadding,
             child: Form(
               key: _formKey,
               child: Column(
@@ -293,9 +295,9 @@ class _FreightQuotationsScreenState extends ConsumerState<FreightQuotationsScree
                     isSaving: _isSaving,
                     onSaveRFQ: _saveRFQ,
                   ),
-                  const SizedBox(height: 18),
+                  SizedBox(height: density.byDensity(18.0, 12.0, 8.0)),
                   FreightAiExtractorCard(onAddQuotations: _addExtractedOptionsToQuotations),
-                  const SizedBox(height: 18),
+                  SizedBox(height: density.byDensity(18.0, 12.0, 8.0)),
                   FreightRfqSetupCard(
                     data: FreightRfqSetupData(
                       selectedImportFileId: _selectedImportFileId,

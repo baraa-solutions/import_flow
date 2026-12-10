@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../experience_guide/models/guide_entry_model.dart';
@@ -112,6 +113,7 @@ class _FreightBookingScreenState extends ConsumerState<FreightBookingScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final density = ref.watch(displayDensityProvider);
     final bookingsState = ref.watch(freightBookingProvider);
     final importFiles = ref.watch(importFilesProvider).valueOrNull ?? <ImportFileModel>[];
 
@@ -186,7 +188,7 @@ class _FreightBookingScreenState extends ConsumerState<FreightBookingScreen> {
       ],
       body: SelectionArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: density.contentPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -196,7 +198,7 @@ class _FreightBookingScreenState extends ConsumerState<FreightBookingScreen> {
                 title: 'Freight_Bookings',
                 onRefreshNeeded: () => ref.read(freightBookingProvider.notifier).refresh(),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: density.byDensity(12.0, 8.0, 6.0)),
 
               // Registry metrics (loaded values only)
               if (bookingsState.valueOrNull != null) ...[

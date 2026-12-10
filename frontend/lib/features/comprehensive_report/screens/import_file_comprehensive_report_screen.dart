@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/navigation_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../customs_clearance/models/customs_clearance_model.dart';
 import '../../customs_clearance/providers/customs_clearance_provider.dart';
 import '../../import_files/models/import_file_model.dart';
@@ -124,6 +125,7 @@ class _ImportFileComprehensiveReportScreenState
 
   @override
   Widget build(BuildContext context) {
+    final density = ref.watch(displayDensityProvider);
     final importFilesState = ref.watch(importFilesProvider);
     final navTargetId = ref.watch(selectedComprehensiveReportFileIdProvider);
     final targetId = navTargetId ?? widget.initialFileId;
@@ -205,7 +207,7 @@ class _ImportFileComprehensiveReportScreenState
               child: _selectedFile == null
                   ? const ReportEmptyState()
                   : SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
+                      padding: density.contentPadding,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -222,7 +224,7 @@ class _ImportFileComprehensiveReportScreenState
                               _selectedFile!.importFileId,
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
 
                           // Section 2: Commercial & Financial Intelligence View
                           ComprehensiveReportFinancialsView(
@@ -230,7 +232,7 @@ class _ImportFileComprehensiveReportScreenState
                             dossier: dossier,
                             allPOs: allPOs,
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
 
                           // Section 3: Operational Stages, Pipelines & Audit Timelines
                           ComprehensiveReportStagesView(

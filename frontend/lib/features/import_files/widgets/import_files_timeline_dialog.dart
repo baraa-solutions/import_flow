@@ -1,14 +1,16 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/helpers/table_copy_helper.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/import_file_model.dart';
 
 /// Matrix section displaying the 25-stage lifecycle timeline comparison for an import file.
-class ImportFilesTimelineMatrixSection extends StatelessWidget {
+class ImportFilesTimelineMatrixSection extends ConsumerWidget {
   final List<ImportFileModel> files;
   final ImportFileModel? targetFile;
 
@@ -63,9 +65,12 @@ class ImportFilesTimelineMatrixSection extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final density = ref.watch(displayDensityProvider);
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
     final effectiveTarget = targetFile ??
         files.firstWhere(
           (f) => f.importFileCode == 'IMP-2026-0005',
@@ -93,16 +98,32 @@ class ImportFilesTimelineMatrixSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                isAr ? 'بيانات الجدول الزمني لشحنة: ' : 'Timeline data for: ',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal),
+              Expanded(
+                child: Row(
+                  children: [
+                    Text(
+                      isAr ? 'بيانات الجدول الزمني لشحنة: ' : 'Timeline data for: ',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+                        color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                      ),
+                    ),
+                    Flexible(
+                      child: CopyableText(
+                        '${effectiveTarget.customFileNumber ?? effectiveTarget.importFileCode} (${effectiveTarget.companyName})',
+                        showIcon: false,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+                          color: AppTheme.cobalt,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              CopyableText(
-                '${effectiveTarget.customFileNumber ?? effectiveTarget.importFileCode} (${effectiveTarget.companyName})',
-                showIcon: false,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.cobalt),
-              ),
-              const Spacer(),
+              const SizedBox(width: 8),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.cobalt,
@@ -150,60 +171,69 @@ class ImportFilesTimelineMatrixSection extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           SelectionArea(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                headingRowColor: WidgetStateProperty.all(isDark ? AppTheme.darkCardBackground : AppTheme.charcoal.withValues(alpha: 0.06)),
-                headingTextStyle: TextStyle(color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal, fontWeight: FontWeight.bold, fontSize: 11),
-                dataRowMaxHeight: 48,
-                columns: [
-                  DataColumn(label: Text(isAr ? 'م' : '#')),
-                  DataColumn(label: Text(isAr ? 'كود المرحلة' : 'Code')),
-                  DataColumn(label: Text(isAr ? 'المرحلة الإجرائية' : 'Stage')),
-                  DataColumn(label: Text(isAr ? 'الحزمة' : 'Phase')),
-                  DataColumn(label: Text(isAr ? 'التاريخ المخطط' : 'Planned')),
-                  DataColumn(label: Text(isAr ? 'التاريخ الفعلي' : 'Actual')),
-                  DataColumn(label: Text(isAr ? 'الفارق' : 'Variance')),
-                  DataColumn(label: Text(isAr ? 'الحالة' : 'Status')),
-                  DataColumn(label: Text(isAr ? 'الملاحظات التشغيلية والتوجيهات الحتمية' : 'Operational Notes')),
-                ],
-                rows: stages.map((s) {
-                  final isDone = s['status'] == 'منجز';
-                  final isCurrent = s['status'] == 'قيد التنفيذ';
-                  final statusColor = isDone ? AppTheme.emerald : (isCurrent ? Colors.orange.shade800 : Colors.grey);
-                  return DataRow(
-                    cells: [
-                      DataCell(Text(s['num'].toString(), style: const TextStyle(fontSize: 11))),
-                      DataCell(Text(s['code'].toString(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold))),
-                      DataCell(Text(s['name'].toString(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-                      DataCell(Text(s['phase'].toString(), style: const TextStyle(fontSize: 11))),
-                      DataCell(Text(s['planned'].toString(), style: const TextStyle(fontSize: 11))),
-                      DataCell(Text(s['actual'].toString(), style: TextStyle(fontSize: 11, fontWeight: isDone ? FontWeight.bold : FontWeight.normal))),
-                      DataCell(Text(s['variance'].toString(), style: TextStyle(fontSize: 11, color: s['variance'] == 'في الموعد' ? AppTheme.emerald : Colors.red.shade700))),
-                      DataCell(
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: statusColor.withValues(alpha: 0.5)),
-                          ),
-                          child: Text(s['status'].toString(), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: statusColor)),
-                        ),
-                      ),
-                      DataCell(
-                        SizedBox(
-                          width: 340,
-                          child: Text(
-                            s['note'].toString(),
-                            style: TextStyle(fontSize: 11, color: isDark ? AppTheme.darkTextSecondary : AppTheme.charcoal, fontStyle: FontStyle.italic),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: DataTable(
+                    headingRowColor: WidgetStateProperty.all(isDark ? AppTheme.darkCardBackground : AppTheme.charcoal.withValues(alpha: 0.06)),
+                    headingTextStyle: TextStyle(color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal, fontWeight: FontWeight.bold, fontSize: headerFontSize),
+                    headingRowHeight: density.tableHeadingHeight,
+                    dataRowMinHeight: density.tableRowHeight,
+                    dataRowMaxHeight: density.tableRowHeight + 8,
+                    columnSpacing: density.byDensity(20.0, 14.0, 10.0),
+                    horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                    columns: [
+                      DataColumn(label: Text(isAr ? 'م' : '#')),
+                      DataColumn(label: Text(isAr ? 'كود المرحلة' : 'Code')),
+                      DataColumn(label: Text(isAr ? 'المرحلة الإجرائية' : 'Stage')),
+                      DataColumn(label: Text(isAr ? 'الحزمة' : 'Phase')),
+                      DataColumn(label: Text(isAr ? 'التاريخ المخطط' : 'Planned')),
+                      DataColumn(label: Text(isAr ? 'التاريخ الفعلي' : 'Actual')),
+                      DataColumn(label: Text(isAr ? 'الفارق' : 'Variance')),
+                      DataColumn(label: Text(isAr ? 'الحالة' : 'Status')),
+                      DataColumn(label: Text(isAr ? 'الملاحظات التشغيلية والتوجيهات الحتمية' : 'Operational Notes')),
                     ],
-                  );
-                }).toList(),
+                    rows: stages.map((s) {
+                      final isDone = s['status'] == 'منجز';
+                      final isCurrent = s['status'] == 'قيد التنفيذ';
+                      final statusColor = isDone ? AppTheme.emerald : (isCurrent ? Colors.orange.shade800 : Colors.grey);
+                      return DataRow(
+                        cells: [
+                          DataCell(Text(s['num'].toString(), style: TextStyle(fontSize: cellFontSize))),
+                          DataCell(Text(s['code'].toString(), style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.bold))),
+                          DataCell(Text(s['name'].toString(), style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.w600))),
+                          DataCell(Text(s['phase'].toString(), style: TextStyle(fontSize: cellFontSize))),
+                          DataCell(Text(s['planned'].toString(), style: TextStyle(fontSize: cellFontSize))),
+                          DataCell(Text(s['actual'].toString(), style: TextStyle(fontSize: cellFontSize, fontWeight: isDone ? FontWeight.bold : FontWeight.normal))),
+                          DataCell(Text(s['variance'].toString(), style: TextStyle(fontSize: cellFontSize, color: s['variance'] == 'في الموعد' ? AppTheme.emerald : Colors.red.shade700))),
+                          DataCell(
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: statusColor.withValues(alpha: 0.5)),
+                              ),
+                              child: Text(s['status'].toString(), style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.bold, color: statusColor)),
+                            ),
+                          ),
+                          DataCell(
+                            SizedBox(
+                              width: 340,
+                              child: Text(
+                                s['note'].toString(),
+                                style: TextStyle(fontSize: cellFontSize, color: isDark ? AppTheme.darkTextSecondary : AppTheme.charcoal, fontStyle: FontStyle.italic),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
               ),
             ),
           ),

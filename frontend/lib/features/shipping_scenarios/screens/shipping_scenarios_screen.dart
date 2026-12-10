@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/performance/dispose_tracker.dart';
 import 'package:frontend/core/theme/app_theme.dart';
+import 'package:frontend/core/theme/density_provider.dart';
 import 'package:frontend/core/widgets/widgets.dart';
 
 import '../../currencies/providers/currencies_provider.dart';
@@ -164,6 +165,7 @@ class _ShippingScenariosScreenState extends ConsumerState<ShippingScenariosScree
   Widget build(BuildContext context) {
     final l = context.l10n;
     final state = ref.watch(shippingScenariosProvider);
+    final density = ref.watch(displayDensityProvider);
 
     if (widget.isEmbedded) {
       return SelectionArea(
@@ -194,7 +196,11 @@ class _ShippingScenariosScreenState extends ConsumerState<ShippingScenariosScree
                 ),
                 child: Text(
                   '${state.sessions.length}',
-                  style: const TextStyle(color: AppTheme.cobalt, fontSize: 10, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: AppTheme.cobalt,
+                    fontSize: DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize),
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               )
             : null,

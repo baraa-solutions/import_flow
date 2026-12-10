@@ -5,6 +5,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../widgets/freight_quotations_comparison_table.dart';
@@ -127,6 +128,7 @@ class _FreightQuotationsComparisonScreenState extends ConsumerState<FreightQuota
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final density = ref.watch(displayDensityProvider);
     final importFiles = ref.watch(importFilesProvider).valueOrNull ?? [];
     final selectedFile = importFiles.where((f) => f.importFileId == _selectedImportFileId).firstOrNull;
     final fileCode = selectedFile?.primaryNameWithCode ?? selectedFile?.importFileCode ?? '';
@@ -143,7 +145,7 @@ class _FreightQuotationsComparisonScreenState extends ConsumerState<FreightQuota
       ),
       body: SelectionArea(
         child: Padding(
-          padding: const EdgeInsetsDirectional.all(24.0),
+          padding: density.contentPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -195,7 +197,7 @@ class _FreightQuotationsComparisonScreenState extends ConsumerState<FreightQuota
                   child: Column(
                     children: [
                       _buildMetricsBar(),
-                      const SizedBox(height: 24),
+                      SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
                       Expanded(
                         child: FreightQuotationsComparisonTable(
                           quotations: _quotations,

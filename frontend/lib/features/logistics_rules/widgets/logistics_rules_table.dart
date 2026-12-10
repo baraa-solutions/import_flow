@@ -1,43 +1,73 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../models/logistics_rule.dart';
 import 'logistics_rule_form_dialog.dart';
 import 'logistics_rule_verify_dialog.dart';
 
 /// Data table component for rendering operational logistics rules.
 /// Pure presentation widget supporting parallel UI composition.
-class LogisticsRulesTable extends StatelessWidget {
+class LogisticsRulesTable extends ConsumerWidget {
   final List<LogisticsRule> rules;
 
   const LogisticsRulesTable({super.key, required this.rules});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final primaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final secondaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
+
     return Padding(
-      padding: const EdgeInsets.all(16.0),
+      padding: density.contentPadding,
       child: Card(
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: AppTheme.border),
         ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.vertical,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowColor:
-                  WidgetStateProperty.all(AppTheme.sorourSurfaceTint),
-              columns: const [
-                DataColumn(label: Text('القاعدة التشغيلية')),
-                DataColumn(label: Text('الوحدة')),
-                DataColumn(label: Text('القيمة الاحترازية')),
-                DataColumn(label: Text('القيمة الموثقة')),
-                DataColumn(label: Text('مستوى الإلزام / الحماية')),
-                DataColumn(label: Text('المرجع اللائحي')),
-                DataColumn(label: Text('الإجراءات')),
-              ],
-              rows: rules.map((r) => _buildDataRow(context, r)).toList(),
+        clipBehavior: Clip.antiAlias,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: DataTable(
+                  headingRowColor:
+                      WidgetStateProperty.all(AppTheme.sorourSurfaceTint),
+                  headingRowHeight: density.tableHeadingHeight,
+                  dataRowMinHeight: density.tableRowHeight,
+                  dataRowMaxHeight: density.tableRowHeight + 12,
+                  columnSpacing: density.byDensity(20.0, 14.0, 10.0),
+                  horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                  headingTextStyle: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: headerFontSize,
+                    color: AppTheme.charcoal,
+                  ),
+                  columns: const [
+                    DataColumn(label: Text('القاعدة التشغيلية')),
+                    DataColumn(label: Text('الوحدة')),
+                    DataColumn(label: Text('القيمة الاحترازية')),
+                    DataColumn(label: Text('القيمة الموثقة')),
+                    DataColumn(label: Text('مستوى الإلزام / الحماية')),
+                    DataColumn(label: Text('المرجع اللائحي')),
+                    DataColumn(label: Text('الإجراءات')),
+                  ],
+                  rows: rules
+                      .map((r) => _buildDataRow(
+                            context,
+                            r,
+                            primaryFontSize: primaryFontSize,
+                            secondaryFontSize: secondaryFontSize,
+                          ))
+                      .toList(),
+                ),
+              ),
             ),
           ),
         ),
@@ -45,7 +75,12 @@ class LogisticsRulesTable extends StatelessWidget {
     );
   }
 
-  DataRow _buildDataRow(BuildContext context, LogisticsRule r) {
+  DataRow _buildDataRow(
+    BuildContext context,
+    LogisticsRule r, {
+    required double primaryFontSize,
+    required double secondaryFontSize,
+  }) {
     Color verifiedColor;
     String verifiedText;
 
@@ -69,21 +104,21 @@ class LogisticsRulesTable extends StatelessWidget {
             children: [
               Text(
                 r.ruleNameAr,
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: primaryFontSize),
               ),
               Text(
                 '${r.ruleKey} (v${r.versionId})',
-                style: const TextStyle(
-                    fontSize: 11, color: AppTheme.textSecondary),
+                style: TextStyle(
+                    fontSize: secondaryFontSize, color: AppTheme.textSecondary),
               ),
             ],
           ),
         ),
-        DataCell(Text(r.valueUnit)),
+        DataCell(Text(r.valueUnit, style: TextStyle(fontSize: secondaryFontSize))),
         DataCell(
           Text(
             r.conservativeDefault ?? '—',
-            style: const TextStyle(color: AppTheme.textSecondary),
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: secondaryFontSize),
           ),
         ),
         DataCell(
@@ -92,6 +127,7 @@ class LogisticsRulesTable extends StatelessWidget {
             style: TextStyle(
               color: verifiedColor,
               fontWeight: FontWeight.bold,
+              fontSize: secondaryFontSize,
             ),
           ),
         ),
@@ -107,16 +143,16 @@ class LogisticsRulesTable extends StatelessWidget {
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: AppTheme.warningForeground),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.warning_amber_rounded,
+                        const Icon(Icons.warning_amber_rounded,
                             size: 14, color: AppTheme.warningForeground),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(
                           'تحذير (حارس أمان)',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: secondaryFontSize,
                             fontWeight: FontWeight.bold,
                             color: AppTheme.warningForeground,
                           ),
@@ -128,7 +164,7 @@ class LogisticsRulesTable extends StatelessWidget {
               : Chip(
                   label: Text(
                     r.enforcementLevel,
-                    style: const TextStyle(fontSize: 11),
+                    style: TextStyle(fontSize: secondaryFontSize),
                   ),
                   backgroundColor: r.enforcementLevel == 'BLOCKING'
                       ? AppTheme.dangerBackground
@@ -142,7 +178,7 @@ class LogisticsRulesTable extends StatelessWidget {
               r.sourceRef ?? '—',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: secondaryFontSize),
             ),
           ),
         ),
