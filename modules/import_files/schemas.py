@@ -197,6 +197,7 @@ class ImportFileCreate(ImportFileBase):
 
 
 class ImportFileUpdate(BaseModel):
+    version: Optional[int] = Field(None, description="Expected record version for optimistic locking")
     custom_file_number: Optional[str] = None
     company_id: Optional[int] = None
     company_name: Optional[str] = None
@@ -358,6 +359,7 @@ class ImportFileResponse(ImportFileBase, LegacyRowTolerantModel):
 
     import_file_id: int
     import_file_code: str
+    version: int = Field(1, description="Optimistic locking record version")
     current_module: str
     current_stage: str
     progress_percent: float

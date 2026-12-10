@@ -1924,6 +1924,13 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "DATABASE_BUSY": {
         "note": "The database is temporarily busy. Please retry your request shortly.",
     },
+    # ── Optimistic Locking (C2-T31) ───────────────────────────────────────────
+    "RECORD_VERSION_CONFLICT": {
+        "note": "Record update conflict: record was modified by another user. Please refresh and try again.",
+    },
+    "VERSION_REQUIRED": {
+        "note": "Record version is required when updating a versioned record.",
+    },
 }
 
 

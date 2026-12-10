@@ -18,6 +18,7 @@ class CurrencyCreate(CurrencyBase):
 
 
 class CurrencyUpdate(BaseModel):
+    version: Optional[int] = Field(None, description="Expected record version for optimistic locking")
     currency_name: Optional[str] = Field(None, min_length=2, max_length=100)
     currency_symbol: Optional[str] = Field(None, max_length=10)
     is_base_currency: Optional[bool] = None
@@ -35,11 +36,13 @@ class ExchangeRateBase(BaseModel):
 
 
 class ExchangeRateCreate(ExchangeRateBase):
+    version: Optional[int] = Field(None, description="Expected rate version if replacing an existing rate")
     replace: bool = Field(False, description="Replace existing active rate for same currency and effective date")
 
 
 class ExchangeRateResponse(ExchangeRateBase):
     rate_id: int
+    version: int = Field(1, description="Optimistic locking record version")
     is_active: bool
     created_at: datetime
     created_by: Optional[str] = None
@@ -49,6 +52,7 @@ class ExchangeRateResponse(ExchangeRateBase):
 
 class CurrencyResponse(CurrencyBase):
     currency_id: int
+    version: int = Field(1, description="Optimistic locking record version")
     is_active: bool
     created_at: datetime
     updated_at: datetime

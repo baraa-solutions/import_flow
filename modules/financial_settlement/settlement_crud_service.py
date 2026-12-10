@@ -205,6 +205,8 @@ def recalculate_settlement_service(db: Session, settlement_id: int, actor: str =
         raise HTTPException(status_code=404, detail="سجل التسوية المالية غير موجود.")
     ensure_file_open(record.import_file or db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first())
     ensure_settlement_editable(record)
+    from modules.common.record_version import bump_version_only
+    bump_version_only(record, table_name="financial_settlement_records")
     old_data = _settlement_snapshot_dict(record)
     _recalculate_in_place(record, actor)
     db.commit()
@@ -230,7 +232,11 @@ def update_settlement_service(
     ensure_file_open(existing.import_file or db.query(ImportFile).filter(ImportFile.import_file_id == existing.import_file_id).first())
     ensure_settlement_editable(existing)
 
+    from modules.common.record_version import check_version_precondition, verify_and_bump_version
+    check_version_precondition(existing, schema.version, table_name="financial_settlement_records")
+
     update_data = schema.model_dump(exclude_unset=True)
+    update_data.pop("version", None)
     update_data.pop("accountant_name", None)  # ignored: the acting user is recorded in updated_by
     for key in _NON_NULL_UPDATE_FIELDS:
         if key in update_data and update_data[key] is None:
@@ -242,6 +248,7 @@ def update_settlement_service(
         _validate_client_expenses(update_data["expense_invoices"])
     old_data = {k: getattr(existing, k, None) for k in update_data.keys()}
 
+    verify_and_bump_version(existing, schema.version, table_name="financial_settlement_records", db=db)
     apply_settlement_update(db, existing, update_data, actor)
     _recalculate_in_place(existing, actor)
     db.commit()
@@ -283,6 +290,8 @@ def soft_delete_settlement_service(db: Session, settlement_id: int, actor: str =
     record = get_settlement_service(db, settlement_id)
     ensure_file_open(record.import_file or db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first())
     ensure_settlement_editable(record)
+    from modules.common.record_version import bump_version_only
+    bump_version_only(record, table_name="financial_settlement_records")
     old_data = _settlement_snapshot_dict(record)
     soft_delete_settlement(db, record, actor)
     db.commit()
@@ -300,6 +309,8 @@ def restore_settlement_service(db: Session, settlement_id: int, actor: str = "Sy
     ensure_file_open(record.import_file or db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first())
     if not record.is_active:
         ensure_no_other_active_settlement(get_settlement_by_import_file_id(db, record.import_file_id), settlement_id)
+    from modules.common.record_version import bump_version_only
+    bump_version_only(record, table_name="financial_settlement_records")
     old_data = _settlement_snapshot_dict(record)
     restore_settlement(db, record, actor)
     db.commit()

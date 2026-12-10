@@ -91,6 +91,7 @@ class _CurrencyRateUpdateDialogState
         if (!mounted) return;
         final errCode = ApiErrorText.code(dioErr);
         if (errCode == ApiErrorCode.currencyRateExists) {
+          if (mounted) setState(() => _isSubmitting = false);
           final confirmReplace = await showDialog<bool>(
             context: context,
             builder: (c) => SelectionArea(
@@ -114,11 +115,69 @@ class _CurrencyRateUpdateDialogState
               ),
             ),
           );
-          if (confirmReplace == true) {
-            ok = await ref
-                .read(currenciesProvider.notifier)
-                .addExchangeRate(rateModel, replace: true);
+          if (confirmReplace == true && mounted) {
+            setState(() => _isSubmitting = true);
+            final effectiveDateStr = _selectedDate.toIso8601String().split('T').first;
+            var matchingCurr = nonBaseCurrencies.where((c) => c.currencyId == _selectedCurrencyId).firstOrNull;
+            if (_selectedCurrencyId != null &&
+                (matchingCurr?.exchangeRates == null || matchingCurr!.exchangeRates!.isEmpty)) {
+              final detailed = await ref
+                  .read(currenciesProvider.notifier)
+                  .fetchCurrencyHistory(_selectedCurrencyId!);
+              if (!mounted) return;
+              if (detailed != null) matchingCurr = detailed;
+            }
+            final existingActiveRate = matchingCurr?.exchangeRates
+                ?.where((r) => r.isActive && r.effectiveDate == effectiveDateStr)
+                .firstOrNull;
+            final replaceModel = ExchangeRateModel(
+              rateId: existingActiveRate?.rateId,
+              currencyId: rateModel.currencyId,
+              commercialRate: rateModel.commercialRate,
+              customsRate: rateModel.customsRate,
+              effectiveDate: rateModel.effectiveDate,
+              version: existingActiveRate?.version ?? 1,
+            );
+            try {
+              ok = await ref
+                  .read(currenciesProvider.notifier)
+                  .addExchangeRate(replaceModel, replace: true);
+            } on DioException catch (replaceErr) {
+              if (!mounted) return;
+              if (ConcurrencyConflictDialog.isVersionConflict(replaceErr)) {
+                setState(() => _isSubmitting = false);
+                final res = await ConcurrencyConflictDialog.showFromError(
+                  context,
+                  replaceErr,
+                  fallbackEntityName: 'exchange_rates',
+                  fallbackRecordId: existingActiveRate?.rateId ?? _selectedCurrencyId ?? '',
+                  fallbackSubmittedVersion: existingActiveRate?.version ?? 1,
+                );
+                if (res == ConcurrencyResolution.discardAndReload && mounted) {
+                  await ref.read(currenciesProvider.notifier).fetchCurrencies();
+                  if (mounted) Navigator.pop(context);
+                }
+                return;
+              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                AppTheme.snackBar(context, ApiErrorText.of(l10n, replaceErr),
+                    severity: AppSeverity.danger),
+              );
+            }
           }
+        } else if (ConcurrencyConflictDialog.isVersionConflict(dioErr)) {
+          if (mounted) setState(() => _isSubmitting = false);
+          final res = await ConcurrencyConflictDialog.showFromError(
+            context,
+            dioErr,
+            fallbackEntityName: 'exchange_rates',
+            fallbackRecordId: _selectedCurrencyId ?? '',
+          );
+          if (res == ConcurrencyResolution.discardAndReload && mounted) {
+            await ref.read(currenciesProvider.notifier).fetchCurrencies();
+            if (mounted) Navigator.pop(context);
+          }
+          return;
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             AppTheme.snackBar(context, ApiErrorText.of(l10n, dioErr),

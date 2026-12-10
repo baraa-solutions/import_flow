@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../core/widgets/unsaved_changes_guard.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -119,6 +120,12 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
       _isSubmitting = true;
     });
 
+    final matchingSettlement = ref
+        .read(financialSettlementProvider)
+        .valueOrNull
+        ?.where((s) => s.importFileId == widget.importFileId && s.isActive)
+        .firstOrNull;
+
     try {
       final res = await ref
           .read(financialSettlementProvider.notifier)
@@ -146,6 +153,20 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
         setState(() {
           _isSubmitting = false;
         });
+        if (ConcurrencyConflictDialog.isVersionConflict(e)) {
+          final res = await ConcurrencyConflictDialog.showFromError(
+            context,
+            e,
+            fallbackEntityName: 'financial_settlement_records',
+            fallbackRecordId: matchingSettlement?.settlementId ?? widget.importFileId,
+            fallbackSubmittedVersion: matchingSettlement?.version ?? 1,
+          );
+          if (res == ConcurrencyResolution.discardAndReload && mounted) {
+            await ref.read(financialSettlementProvider.notifier).fetchSettlements();
+            await _loadCalculation();
+          }
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(
             context,

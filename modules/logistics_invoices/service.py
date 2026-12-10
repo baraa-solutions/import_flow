@@ -179,8 +179,20 @@ class LogisticsInvoicesService:
                 detail=f"Cannot edit invoice in {invoice.status} status."
             )
 
+        from modules.common.record_version import check_version_precondition, verify_and_bump_version
+        check_version_precondition(invoice, payload.version, table_name="logistics_service_invoices")
+
         if payload.invoice_number and payload.invoice_number != invoice.invoice_number:
             self.validator.validate_no_duplicate_invoice(invoice.partner_id, payload.invoice_number, exclude_id=invoice_id)
+
+        if payload.containers is not None:
+            self.validator.validate_container_locks(
+                invoice.bl_number, invoice.partner_id, payload.containers, exclude_invoice_id=invoice_id
+            )
+
+        verify_and_bump_version(invoice, payload.version, table_name="logistics_service_invoices", db=self.db)
+
+        if payload.invoice_number and payload.invoice_number != invoice.invoice_number:
             invoice.invoice_number = payload.invoice_number.strip()
 
         if payload.invoice_date:
@@ -238,9 +250,6 @@ class LogisticsInvoicesService:
 
         # Update containers if provided
         if payload.containers is not None:
-            self.validator.validate_container_locks(
-                invoice.bl_number, invoice.partner_id, payload.containers, exclude_invoice_id=invoice_id
-            )
             invoice.containers.clear()
             for cont_data in payload.containers:
                 cont = LogisticsInvoiceContainer(
@@ -259,6 +268,8 @@ class LogisticsInvoicesService:
         invoice = self.get_invoice(invoice_id)
         if invoice.status != "DRAFT":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only DRAFT invoices can be submitted.")
+        from modules.common.record_version import bump_version_only
+        bump_version_only(invoice, table_name="logistics_service_invoices")
         invoice.status = "SUBMITTED"
         invoice.updated_by = user_name
         self.db.commit()
@@ -269,6 +280,8 @@ class LogisticsInvoicesService:
         invoice = self.get_invoice(invoice_id)
         if invoice.status not in ["DRAFT", "SUBMITTED"]:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invoice is already approved or cancelled.")
+        from modules.common.record_version import bump_version_only
+        bump_version_only(invoice, table_name="logistics_service_invoices")
         invoice.status = "APPROVED"
         invoice.approval_status = "APPROVED"
         invoice.updated_by = user_name
@@ -283,6 +296,8 @@ class LogisticsInvoicesService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot cancel an invoice with recorded payments or knock-offs."
             )
+        from modules.common.record_version import bump_version_only
+        bump_version_only(invoice, table_name="logistics_service_invoices")
         invoice.status = "CANCELLED"
         invoice.updated_by = user_name
         self.db.commit()
@@ -803,6 +818,8 @@ class LogisticsInvoicesService:
 
         invoice.paid_amount_egp += settle_amt
         invoice.remaining_amount_egp -= settle_amt
+        from modules.common.record_version import bump_version_only
+        bump_version_only(invoice, table_name="logistics_service_invoices")
         if invoice.remaining_amount_egp <= 0.01:
             invoice.payment_status = "FULLY_PAID"
             invoice.remaining_amount_egp = 0.0
@@ -859,6 +876,8 @@ class LogisticsInvoicesService:
             if invoice:
                 invoice.paid_amount_egp += k.knocked_amount_egp
                 invoice.remaining_amount_egp -= k.knocked_amount_egp
+                from modules.common.record_version import bump_version_only
+                bump_version_only(invoice, table_name="logistics_service_invoices")
                 if invoice.remaining_amount_egp <= 0.01:
                     invoice.payment_status = "FULLY_PAID"
                     invoice.remaining_amount_egp = 0.0

@@ -739,6 +739,8 @@ def revalue_fob_valuation_service(db: Session, import_file_id: int, actor: str) 
     ensure_file_open(imp)
     valuation = resolve_fob_valuation(db, import_file_id)
     snapshot_fob_valuation(imp, valuation, actor)
+    from modules.common.record_version import bump_version_only
+    bump_version_only(imp, table_name="import_files")
     db.commit()
     db.refresh(imp)
     return fob_valuation_response(valuation, imp.fob_valued_at)

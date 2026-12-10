@@ -4481,6 +4481,12 @@
       "note"
     ]
   },
+  "RECORD_VERSION_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "REGISTRATION_EXPIRED": {
     "params": [],
     "parts": [
@@ -4998,6 +5004,12 @@
     "params": [],
     "parts": [
       "title"
+    ]
+  },
+  "VERSION_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
     ]
   },
   "WEIGHT_DIFF": {

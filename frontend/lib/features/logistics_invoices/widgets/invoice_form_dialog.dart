@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../core/localization/api_error_text.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/logistics_invoice_models.dart';
 import '../providers/logistics_invoices_provider.dart';
@@ -244,6 +246,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
     setState(() => _isLoading = true);
     try {
       final payload = {
+        if (widget.initialInvoice != null) 'version': widget.initialInvoice!.version,
         'shipment_id': _shipmentId,
         'bl_number': _blNumberCtrl.text.trim().isEmpty ? null : _blNumberCtrl.text.trim(),
         'partner_id': _partnerId,
@@ -288,10 +291,28 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _isLoading = false);
+        if (ConcurrencyConflictDialog.isVersionConflict(e)) {
+          final res = await ConcurrencyConflictDialog.showFromError(
+            context,
+            e,
+            fallbackEntityName: 'logistics_service_invoices',
+            fallbackRecordId: widget.initialInvoice?.invoiceId ?? '',
+            fallbackSubmittedVersion: widget.initialInvoice?.version ?? 1,
+          );
+          if (res == ConcurrencyResolution.discardAndReload && mounted) {
+            ref.invalidate(logisticsInvoicesListProvider);
+            if (widget.initialInvoice != null) {
+              ref.invalidate(singleLogisticsInvoiceProvider(widget.initialInvoice!.invoiceId));
+            }
+            Navigator.pop(context, false);
+          }
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(
             context,
-            'Failed to save invoice: $e',
+            ApiErrorText.of(context.l10n, e),
             severity: AppSeverity.danger,
           ),
         );

@@ -29,6 +29,7 @@ class ExchangeRateModel {
   final String? createdBy;
   final bool isActive;
   final DateTime? createdAt;
+  final int version;
 
   ExchangeRateModel({
     this.rateId,
@@ -39,6 +40,7 @@ class ExchangeRateModel {
     this.createdBy,
     this.isActive = true,
     this.createdAt,
+    this.version = 1,
   });
 
   factory ExchangeRateModel.fromJson(Map<String, dynamic> json) {
@@ -51,6 +53,7 @@ class ExchangeRateModel {
       createdBy: json['created_by'] as String?,
       isActive: json['is_active'] as bool? ?? true,
       createdAt: json['created_at'] != null ? DateTime.parse(json['created_at']) : null,
+      version: _numToInt(json['version'], 1),
     );
   }
 
@@ -60,6 +63,7 @@ class ExchangeRateModel {
       'commercial_rate': commercialRate,
       'customs_rate': customsRate,
       'effective_date': effectiveDate,
+      if (rateId != null) 'version': version,
       if (createdBy != null) 'created_by': createdBy,
     };
   }
@@ -76,6 +80,7 @@ class CurrencyModel {
   final double? latestCommercialRate;
   final double? latestCustomsRate;
   final List<ExchangeRateModel>? exchangeRates;
+  final int version;
 
   CurrencyModel({
     this.currencyId,
@@ -88,6 +93,7 @@ class CurrencyModel {
     this.latestCommercialRate,
     this.latestCustomsRate,
     this.exchangeRates,
+    this.version = 1,
   });
 
   factory CurrencyModel.fromJson(Map<String, dynamic> json) {
@@ -104,12 +110,14 @@ class CurrencyModel {
       exchangeRates: json['exchange_rates'] != null
           ? (json['exchange_rates'] as List).map((r) => ExchangeRateModel.fromJson(r)).toList()
           : null,
+      version: _numToInt(json['version'], 1),
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       if (currencyId != null) 'currency_id': currencyId,
+      'version': version,
       'currency_code': currencyCode,
       'currency_name': currencyName,
       'currency_symbol': currencySymbol,

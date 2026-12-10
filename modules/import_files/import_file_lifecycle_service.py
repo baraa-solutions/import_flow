@@ -32,6 +32,7 @@ import modules.import_files.repository as repo
 import modules.import_files.validators as validators
 from modules.audit_logs.service import AuditLogService
 from modules.common import cargo_math, enum_codes
+from modules.common.record_version import bump_version_only, check_version_precondition, verify_and_bump_version
 from modules.common.system_parameters import air_volumetric_kg_per_cbm
 from modules.common.system_messages import SysMsg, msg, render_en
 from modules.trade_finance import payment_pathway
@@ -903,6 +904,8 @@ def update_import_file_service(
             detail=f"ملف الاستيراد برقم المعرف {import_file_id} غير موجود.",
         )
 
+    check_version_precondition(existing, payload.version, table_name="import_files")
+
     # Validate custom file number if changed
     if payload.custom_file_number:
         validators.validate_custom_file_number_unique(
@@ -1076,6 +1079,8 @@ def update_import_file_service(
 
     actor_username = getattr(actor, "username", None) or (str(actor) if actor else "System")
     update_dict["updated_by"] = actor_username
+    update_dict.pop("version", None)
+    update_dict["version"] = verify_and_bump_version(existing, payload.version, table_name="import_files", db=db)
 
     updated_file = repo.update_import_file(db, import_file_id, update_dict)
     if updated_file and updated_file.acid_requirement == "EXEMPT_POSTAL" and existing.acid_requirement != "EXEMPT_POSTAL":
@@ -1157,6 +1162,7 @@ def close_shipment_service(
         "closure_reason": payload.closure_reason.strip(),
         "closed_at_phase": payload.closed_at_phase,
         "updated_by": actor_username,
+        "version": bump_version_only(existing, table_name="import_files"),
     }
 
     return repo.update_import_file(db, import_file_id, update_dict)
@@ -1194,6 +1200,7 @@ def reopen_shipment_service(
         "closure_reason": None,
         "closed_at_phase": None,
         "updated_by": actor_username,
+        "version": bump_version_only(existing, table_name="import_files"),
     }
 
     updated = repo.update_import_file(db, import_file_id, update_dict)

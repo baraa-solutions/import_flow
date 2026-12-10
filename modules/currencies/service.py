@@ -59,6 +59,7 @@ class CurrencyService:
             latest_rate = self.repo.get_latest_rate(c.currency_id, target_date=cairo_today())
             c_resp = CurrencyResponse(
                 currency_id=c.currency_id,
+                version=c.version,
                 currency_code=c.currency_code,
                 currency_name=c.currency_name,
                 currency_symbol=c.currency_symbol,
@@ -86,6 +87,7 @@ class CurrencyService:
         rates_resp = [
             ExchangeRateResponse(
                 rate_id=r.rate_id,
+                version=r.version,
                 currency_id=r.currency_id,
                 commercial_rate=float(r.commercial_rate),
                 customs_rate=float(r.customs_rate),
@@ -99,6 +101,7 @@ class CurrencyService:
 
         return CurrencyResponse(
             currency_id=c.currency_id,
+            version=c.version,
             currency_code=c.currency_code,
             currency_name=c.currency_name,
             currency_symbol=c.currency_symbol,
@@ -122,20 +125,27 @@ class CurrencyService:
 
     def update_currency(self, currency_id: int, data: CurrencyUpdate) -> Currency:
         currency = self.validator.validate_currency_exists(currency_id)
+        from modules.common.record_version import check_version_precondition, verify_and_bump_version
+        check_version_precondition(currency, data.version, table_name="currencies")
         if data.is_base_currency is True:
             self.validator.validate_no_second_base_currency(data.is_base_currency, exclude_id=currency_id)
+        verify_and_bump_version(currency, data.version, table_name="currencies", db=self.db)
         updated = self.repo.update_currency(currency, data)
         clear_currency_cache()
         return updated
 
     def soft_delete_currency(self, currency_id: int) -> Currency:
         currency = self.validator.validate_currency_exists(currency_id)
+        from modules.common.record_version import bump_version_only
+        bump_version_only(currency, table_name="currencies")
         deleted = self.repo.soft_delete_currency(currency)
         clear_currency_cache()
         return deleted
 
     def restore_currency(self, currency_id: int) -> Currency:
         currency = self.validator.validate_currency_exists(currency_id)
+        from modules.common.record_version import bump_version_only
+        bump_version_only(currency, table_name="currencies")
         restored = self.repo.restore_currency(currency)
         clear_currency_cache()
         return restored
@@ -143,10 +153,26 @@ class CurrencyService:
     def add_exchange_rate(self, data: ExchangeRateCreate) -> ExchangeRateResponse:
         self.validator.validate_currency_exists(data.currency_id)
         self.validator.validate_no_active_rate(data.currency_id, data.effective_date, replace=data.replace)
-        rate = self.repo.add_exchange_rate(data)
+        replaced_via_cas = False
+        if data.replace:
+            existing_rate = (
+                self.db.query(ExchangeRate)
+                .filter(
+                    ExchangeRate.currency_id == data.currency_id,
+                    ExchangeRate.effective_date == data.effective_date,
+                    ExchangeRate.is_active.is_(True),
+                )
+                .first()
+            )
+            if existing_rate:
+                from modules.common.record_version import verify_and_bump_version
+                verify_and_bump_version(existing_rate, data.version, table_name="exchange_rates", db=self.db)
+                replaced_via_cas = True
+        rate = self.repo.add_exchange_rate(data, bump_replaced_version=not replaced_via_cas)
         clear_currency_cache()
         return ExchangeRateResponse(
             rate_id=rate.rate_id,
+            version=rate.version,
             currency_id=rate.currency_id,
             commercial_rate=float(rate.commercial_rate),
             customs_rate=float(rate.customs_rate),

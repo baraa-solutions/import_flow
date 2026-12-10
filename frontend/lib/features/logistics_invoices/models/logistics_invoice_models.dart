@@ -31,6 +31,7 @@ class LogisticsInvoiceModel {
   final bool isActive;
   final DateTime createdAt;
   final String createdBy;
+  final int version;
   final List<LogisticsInvoiceLineModel> lines;
   final List<LogisticsInvoiceContainerModel> containers;
 
@@ -64,6 +65,7 @@ class LogisticsInvoiceModel {
     required this.isActive,
     required this.createdAt,
     required this.createdBy,
+    this.version = 1,
     this.lines = const [],
     this.containers = const [],
   });
@@ -103,6 +105,7 @@ class LogisticsInvoiceModel {
           ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
           : DateTime.now(),
       createdBy: json['created_by'] as String? ?? '',
+      version: (json['version'] as num?)?.toInt() ?? 1,
       lines: (json['lines'] as List<dynamic>?)
               ?.map((e) => LogisticsInvoiceLineModel.fromJson(e as Map<String, dynamic>))
               .toList() ??
@@ -116,6 +119,7 @@ class LogisticsInvoiceModel {
 
   Map<String, dynamic> toJson() {
     return {
+      'version': version,
       'shipment_id': shipmentId,
       'bl_number': blNumber,
       'partner_id': partnerId,

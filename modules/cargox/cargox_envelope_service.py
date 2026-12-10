@@ -481,10 +481,14 @@ class CargoXEnvelopeService:
                         next_action_msg=msg("NA_SH04_COLLECT_ORIGINALS"),
                         assigned_user=updated_by,
                     )
+                except HTTPException:
+                    raise
                 except Exception as ex_lc:
                     logger.warning(f"Lifecycle advance STEP_10→STEP_11 failed: {ex_lc}")
 
             db.commit()
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Error executing _handle_cargox_seal_transfer_workflow: {e}")
 

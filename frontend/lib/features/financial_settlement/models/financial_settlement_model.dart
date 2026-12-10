@@ -173,6 +173,7 @@ class LandedCostSettlementModel {
   final bool isActive;
   final String createdAt;
   final String updatedAt;
+  final int version;
 
   LandedCostSettlementModel({
     required this.settlementId,
@@ -190,6 +191,7 @@ class LandedCostSettlementModel {
     this.isActive = true,
     required this.createdAt,
     required this.updatedAt,
+    this.version = 1,
   });
 
   factory LandedCostSettlementModel.fromJson(Map<String, dynamic> json) {
@@ -212,6 +214,7 @@ class LandedCostSettlementModel {
       isActive: json['is_active'] ?? true,
       createdAt: json['created_at']?.toString() ?? '',
       updatedAt: json['updated_at']?.toString() ?? '',
+      version: (json['version'] as num?)?.toInt() ?? 1,
     );
   }
 
@@ -219,6 +222,7 @@ class LandedCostSettlementModel {
     return {
       'settlement_id': settlementId,
       'settlement_code': settlementCode,
+      'version': version,
       'import_file_id': importFileId,
       'expense_invoices': expenseInvoices.map((e) => e.toJson()).toList(),
       'total_fob_egp': totalFobEgp,
