@@ -628,6 +628,12 @@
       "body"
     ]
   },
+  "CONCURRENCY_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CONSULTATION_EXISTS": {
     "params": [
       "consultation_code"
@@ -876,6 +882,12 @@
     ],
     "parts": [
       "title"
+    ]
+  },
+  "DATABASE_BUSY": {
+    "params": [],
+    "parts": [
+      "note"
     ]
   },
   "DATE_AMBIGUOUS": {

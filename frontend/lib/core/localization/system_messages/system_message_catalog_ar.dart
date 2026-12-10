@@ -2094,4 +2094,10 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'COO_CERTIFICATE_NUMBER_ALREADY_USED': {
     'note': "رقم الشهادة '{certificate_number}' معتمد بالفعل في ملف الاستيراد رقم {existing_import_file_id}.",
   },
+  'CONCURRENCY_CONFLICT': {
+    'note': 'تم تعديل السجل بواسطة مستخدم آخر. يرجى إعادة تحميل أحدث نسخة والمحاولة مرة أخرى.',
+  },
+  'DATABASE_BUSY': {
+    'note': 'قاعدة البيانات مشغولة مؤقتاً. يرجى إعادة المحاولة بعد لحظات.',
+  },
 };
