@@ -7,6 +7,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/performance/dispose_tracker.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../../projects/providers/projects_provider.dart';
@@ -224,6 +225,7 @@ class _PurchaseOrdersScreenState extends ConsumerState<PurchaseOrdersScreen>
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
     final state = ref.watch(purchaseOrdersProvider);
     final projectsList = ref.watch(projectsProvider).valueOrNull ?? [];
 
@@ -326,8 +328,11 @@ class _PurchaseOrdersScreenState extends ConsumerState<PurchaseOrdersScreen>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     kpiMetrics,
-                    Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: toolbar),
-                    const SizedBox(height: 6),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: density.byDensity(16.0, 10.0, 6.0)),
+                      child: toolbar,
+                    ),
+                    SizedBox(height: density.byDensity(6.0, 4.0, 2.0)),
                     Expanded(child: _buildContent(state, l, isMobileLayout: false)),
                   ],
                 );

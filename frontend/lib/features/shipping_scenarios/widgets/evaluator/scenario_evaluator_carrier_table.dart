@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/theme/app_theme.dart';
+import 'package:frontend/core/theme/density_provider.dart';
 import 'package:frontend/core/widgets/widgets.dart';
 
 import '../../../currencies/models/currency_model.dart';
 import '../../../external_service_providers/models/partner_model.dart';
 import '../../models/shipping_scenario_model.dart';
 import '../carrier_option_evaluation_tile.dart';
+import 'scenario_evaluator_comparison_columns.dart';
 
 /// Carrier options section, evaluation cards, and the side-by-side comparison enterprise data table.
-class ScenarioEvaluatorCarrierTable extends StatelessWidget {
+class ScenarioEvaluatorCarrierTable extends ConsumerWidget {
   final List<ShippingScenarioItemModel> items;
   final List<Map<String, dynamic>> calculatedScenarios;
   final Map<int, bool> expandedQuotes;
@@ -76,10 +79,11 @@ class ScenarioEvaluatorCarrierTable extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isArabic = (Localizations.maybeLocaleOf(context)?.languageCode ?? 'ar') == 'ar';
+    final density = ref.watch(displayDensityProvider);
 
     final freightForwarders = partnersList.where((p) {
       final t = p.partnerType.toLowerCase();
@@ -112,7 +116,7 @@ class ScenarioEvaluatorCarrierTable extends StatelessWidget {
               l.shippingCarrierOptions,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                fontSize: 15,
+                fontSize: DisplayDensityMode.clampFontSize(density.byDensity(15.0, 14.0, 13.0)),
                 color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
               ),
             );
@@ -236,152 +240,12 @@ class ScenarioEvaluatorCarrierTable extends StatelessWidget {
             data: calculatedScenarios,
             title: l.sideBySideComparison,
             storageKey: 'shipping_scenarios_comparison_table',
+            isScrollable: true,
+            headerHeight: density.headerHeight,
+            rowHeight: density.rowHeight,
             enableExport: true,
             exportFileName: 'Shipping_Scenarios_Comparison',
-            columns: [
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'index',
-                title: '#',
-                width: 50,
-                cellBuilder: (ctx, c, i) => Text('${(c['index'] as int) + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                searchValue: (c) => '${(c['index'] as int) + 1}',
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'provider_name',
-                title: l.shippingLineCol,
-                width: 140,
-                cellBuilder: (ctx, c, i) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  return Text(item.providerName, style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt));
-                },
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).providerName,
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'total_quote',
-                title: l.totalQuoteValue,
-                width: 130,
-                isNumeric: true,
-                cellBuilder: (ctx, c, i) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  final totalStr = item.totalQuotationAmount != null
-                      ? '${item.totalQuotationAmount!.toStringAsFixed(0)} ${item.quotationCurrency ?? ""}'
-                      : '—';
-                  return item.totalQuotationAmount != null
-                      ? Text(totalStr, style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.crimson))
-                      : Tooltip(
-                          message: l.rateMissingWarning(item.quotationCurrency ?? '—'),
-                          child: const Text('—', style: TextStyle(color: AppTheme.wcagOrange, fontWeight: FontWeight.bold)),
-                        );
-                },
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).totalQuotationAmount?.toString() ?? '',
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'expected_wh_date',
-                title: l.whDateCol,
-                width: 110,
-                cellBuilder: (ctx, c, i) => Text('${c["expectedWhDate"]}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.emerald)),
-                searchValue: (c) => '${c["expectedWhDate"]}',
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'total_days',
-                title: l.avgTransitMetric,
-                width: 90,
-                isNumeric: true,
-                cellBuilder: (ctx, c, i) => Text('${c["totalDays"]} d', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt)),
-                searchValue: (c) => '${c["totalDays"]}',
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'customs_broker',
-                title: l.customsBrokerLabel,
-                width: 140,
-                cellBuilder: (ctx, c, i) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  return Text(item.customsBrokerName ?? '-', style: const TextStyle(fontWeight: FontWeight.w600));
-                },
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).customsBrokerName ?? '',
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'route',
-                title: '${l.portOfLoadingCol} / ${l.portOfDischargeCol}',
-                width: 150,
-                cellBuilder: (ctx, c, i) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  return Text('${item.polName ?? "-"} ➔ ${item.podName ?? "-"}', style: const TextStyle(fontSize: 11));
-                },
-                searchValue: (c) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  return '${item.polName} ${item.podName}';
-                },
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'vessel',
-                title: l.vesselNameCol,
-                width: 130,
-                cellBuilder: (ctx, c, i) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  return Text('${item.vesselName} (${item.voyageNumber ?? "-"})');
-                },
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).vesselName,
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'sailing_date',
-                title: l.sailingDateCol,
-                width: 105,
-                cellBuilder: (ctx, c, i) => Text((c['item'] as ShippingScenarioItemModel).sailingDate),
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).sailingDate,
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'eta_date',
-                title: l.estimatedArrivalDateCol,
-                width: 105,
-                cellBuilder: (ctx, c, i) => Text((c['item'] as ShippingScenarioItemModel).estimatedArrivalDate),
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).estimatedArrivalDate,
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'free_time',
-                title: l.freeTimeDaysCol,
-                width: 90,
-                isNumeric: true,
-                cellBuilder: (ctx, c, i) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  return Text('${item.freeTimeDays} d', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt));
-                },
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).freeTimeDays.toString(),
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'risk_level',
-                title: l.riskLevelCol,
-                width: 100,
-                cellBuilder: (ctx, c, i) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  return AppStatusBadge(
-                    label: item.riskLevel,
-                    severity: item.riskLevel == 'High'
-                        ? AppSeverity.danger
-                        : item.riskLevel == 'Medium'
-                            ? AppSeverity.warning
-                            : AppSeverity.success,
-                  );
-                },
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).riskLevel,
-              ),
-              EnterpriseColumn<Map<String, dynamic>>(
-                id: 'status',
-                title: l.statusCol,
-                width: 120,
-                cellBuilder: (ctx, c, i) {
-                  final item = c['item'] as ShippingScenarioItemModel;
-                  return Text(
-                    item.isExcludedFromAverage ? l.excludedFromAvg : l.includedInAvg,
-                    style: TextStyle(
-                      color: item.isExcludedFromAverage ? AppTheme.crimson : AppTheme.cobalt,
-                      fontSize: 11,
-                    ),
-                  );
-                },
-                searchValue: (c) => (c['item'] as ShippingScenarioItemModel).isExcludedFromAverage ? 'Excluded' : 'Included',
-              ),
-            ],
+            columns: buildScenarioComparisonColumns(l: l, density: density),
           ),
         ),
       ],

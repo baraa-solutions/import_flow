@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/display_name_resolver.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/utils/import_file_po_linker.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../purchase_orders/models/purchase_order_model.dart' hide PackingListItemModel;
@@ -9,7 +11,7 @@ import '../../models/import_file_model.dart';
 import '../sections/import_files_export_helper.dart';
 
 /// Section 2: Merged Cargo Volumes, Financial Invoices & Linked POs Breakdown.
-class MasterReportFinancialsCard extends StatelessWidget {
+class MasterReportFinancialsCard extends ConsumerWidget {
   final List<ImportFileModel> displayFiles;
   final List<PurchaseOrderModel> allPOs;
   final bool isDark;
@@ -38,9 +40,12 @@ class MasterReportFinancialsCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final density = ref.watch(displayDensityProvider);
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,24 +97,32 @@ class MasterReportFinancialsCard extends StatelessWidget {
                 // File Header & Summary Bar
                 Row(
                   children: [
-                    Text(
-                      '${l.importFileIdLabel}: ',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Text(
+                            '${l.importFileIdLabel}: ',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+                              color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                            ),
+                          ),
+                          Flexible(
+                            child: CopyableText(
+                              '${DisplayNameResolver.resolveShipmentTitle(file, isArabic: isAr)} (${file.companyName})',
+                              showIcon: false,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+                                color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    CopyableText(
-                      '${DisplayNameResolver.resolveShipmentTitle(file, isArabic: isAr)} (${file.companyName})',
-                      showIcon: false,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
-                      ),
-                    ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     AppStatusBadge.fromStatus(
                       status: file.status,
                       label: ImportFilesExportHelper.getStatusLabel(file.status, l),
@@ -181,17 +194,25 @@ class MasterReportFinancialsCard extends StatelessWidget {
                     ),
                   )
                 else
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: DataTable(
-                      headingRowColor: WidgetStateProperty.all(
-                        isDark ? AppTheme.darkCardBackground : AppTheme.charcoal.withValues(alpha: 0.08),
-                      ),
-                      headingTextStyle: TextStyle(
-                        color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
+                  LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                        child: DataTable(
+                          headingRowColor: WidgetStateProperty.all(
+                            isDark ? AppTheme.darkCardBackground : AppTheme.charcoal.withValues(alpha: 0.08),
+                          ),
+                          headingTextStyle: TextStyle(
+                            color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                            fontWeight: FontWeight.bold,
+                            fontSize: headerFontSize,
+                          ),
+                          headingRowHeight: density.tableHeadingHeight,
+                          dataRowMinHeight: density.tableRowHeight,
+                          dataRowMaxHeight: density.tableRowHeight + 10,
+                          columnSpacing: density.byDensity(20.0, 14.0, 10.0),
+                          horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
                       columns: [
                         DataColumn(label: Text(l.purchaseOrder)),
                         DataColumn(label: Text(l.poInvoiceLabel)),
@@ -282,7 +303,7 @@ class MasterReportFinancialsCard extends StatelessWidget {
                                 ),
                                 child: Text(
                                   po.paymentTerms ?? '-',
-                                  style: const TextStyle(fontSize: 11, color: AppTheme.orange, fontWeight: FontWeight.bold),
+                                  style: TextStyle(fontSize: cellFontSize, color: AppTheme.orange, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             )),
@@ -319,30 +340,36 @@ class MasterReportFinancialsCard extends StatelessWidget {
                           ],
                         );
                       }).toList(),
+                        ),
+                      ),
                     ),
                   ),
                 const SizedBox(height: 12),
 
                 // Card Footer Action Buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    AppButton(
-                      label: isAr ? 'المرجع الذكي للشحنة' : 'Smart Reference',
-                      icon: Icons.auto_awesome,
-                      variant: AppButtonVariant.primary,
-                      size: AppButtonSize.small,
-                      onPressed: () => onSmartReference(file, linkedPOs),
-                    ),
-                    const SizedBox(width: 8),
-                    AppButton(
-                      label: l.containerLoadPlanButton,
-                      icon: Icons.view_in_ar,
-                      variant: AppButtonVariant.success,
-                      size: AppButtonSize.small,
-                      onPressed: () => onVisualLoadPlan(file, linkedPOs, fileTotalCbm, fileTotalWeight),
-                    ),
-                  ],
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      AppButton(
+                        label: isAr ? 'المرجع الذكي للشحنة' : 'Smart Reference',
+                        icon: Icons.auto_awesome,
+                        variant: AppButtonVariant.primary,
+                        size: AppButtonSize.small,
+                        onPressed: () => onSmartReference(file, linkedPOs),
+                      ),
+                      AppButton(
+                        label: l.containerLoadPlanButton,
+                        icon: Icons.view_in_ar,
+                        variant: AppButtonVariant.success,
+                        size: AppButtonSize.small,
+                        onPressed: () => onVisualLoadPlan(file, linkedPOs, fileTotalCbm, fileTotalWeight),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

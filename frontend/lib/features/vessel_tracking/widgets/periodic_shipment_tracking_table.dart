@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/app_status_badge.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
@@ -14,7 +16,7 @@ import 'route_type_badge.dart';
 /// Master operational table tracking active ocean shipments every 72 hours,
 /// SLA compliance badges, direct 1-click carrier tracking, and automated port berthing.
 /// Strictly complies with the 400-line ceiling and enterprise UI standards.
-class PeriodicShipmentTrackingTable extends StatelessWidget {
+class PeriodicShipmentTrackingTable extends ConsumerWidget {
   final List<ShipmentTrackingModel> shipments;
   final ShipmentTrackingModel? selectedShipment;
   final ValueChanged<ShipmentTrackingModel>? onSelectShipment;
@@ -67,13 +69,17 @@ class PeriodicShipmentTrackingTable extends StatelessWidget {
       };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final density = ref.watch(displayDensityProvider);
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final primaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final secondaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
 
     if (shipments.isEmpty) {
       return Container(
         decoration: AppTheme.cardDecorationOf(context),
-        padding: const EdgeInsetsDirectional.all(36),
+        padding: density.contentPadding,
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -84,7 +90,7 @@ class PeriodicShipmentTrackingTable extends StatelessWidget {
                 isArabic
                     ? 'لا توجد شحنات بحرية نشطة مسجلة في جدول المتابعة الدورية'
                     : 'No active ocean shipments found in periodic tracking schedule',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.textSecondaryOf(context)),
+                style: TextStyle(fontSize: primaryFontSize, fontWeight: FontWeight.w600, color: AppTheme.textSecondaryOf(context)),
               ),
             ],
           ),
@@ -105,11 +111,12 @@ class PeriodicShipmentTrackingTable extends StatelessWidget {
                 child: DataTable(
                   showCheckboxColumn: false,
                   headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAltOf(context)),
-                  headingTextStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textPrimaryOf(context)),
-                  dataRowMinHeight: 74,
-                  dataRowMaxHeight: 92,
-                  columnSpacing: 18,
-                  horizontalMargin: 16,
+                  headingTextStyle: TextStyle(fontSize: headerFontSize, fontWeight: FontWeight.bold, color: AppTheme.textPrimaryOf(context)),
+                  headingRowHeight: density.tableHeadingHeight,
+                  dataRowMinHeight: density.tableRowHeight,
+                  dataRowMaxHeight: density.byDensity(92.0, 84.0, 76.0),
+                  columnSpacing: density.byDensity(18.0, 14.0, 10.0),
+                  horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
                   columns: [
                     DataColumn(label: Text(isArabic ? 'كود الشحنة والبوليسة' : 'Shipment Code & B/L')),
                     DataColumn(label: Text(isArabic ? 'اسم المشروع / مركز التكلفة' : 'Project / Cost Center')),
@@ -270,7 +277,7 @@ class PeriodicShipmentTrackingTable extends StatelessWidget {
                                 const SizedBox(height: 2),
                                 Text(
                                   isArabic ? 'ترحيل متتالي (+${s.totalDelayDays}ي)' : 'Ripple +${s.totalDelayDays}d',
-                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.crimson),
+                                  style: TextStyle(fontSize: secondaryFontSize, fontWeight: FontWeight.bold, color: AppTheme.crimson),
                                 ),
                               ],
                             ],

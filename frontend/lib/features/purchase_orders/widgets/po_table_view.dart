@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/domain_enum_labels.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../import_files/models/import_file_model.dart' show ImportFileModel;
 import '../../import_files/providers/import_files_provider.dart';
@@ -40,6 +41,7 @@ class PoTableView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final density = ref.watch(displayDensityProvider);
     final importFiles = ref.watch(importFilesProvider).valueOrNull ?? [];
 
     final Map<int, ImportFileModel> filesById = {};
@@ -53,8 +55,10 @@ class PoTableView extends ConsumerWidget {
       storageKey: 'purchase_orders_enterprise_table',
       isScrollable: true,
       minWidth: 1650,
+      headerHeight: density.headerHeight,
+      rowHeight: density.byDensity(62.0, 54.0, 46.0),
       data: orders,
-      columns: _buildPOColumns(context, isDark, l, filesById, filesByCode),
+      columns: _buildPOColumns(context, isDark, l, density, filesById, filesByCode),
       onRowTap: onView,
       enableExport: true,
       exportFileName: 'Purchase_Orders_Registry_${DateTime.now().millisecondsSinceEpoch}.csv',
@@ -65,9 +69,12 @@ class PoTableView extends ConsumerWidget {
     BuildContext context,
     bool isDark,
     AppLocalizations l,
+    DisplayDensityMode density,
     Map<int, ImportFileModel> filesById,
     Map<String, ImportFileModel> filesByCode,
   ) {
+    final primaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final secondaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
     return [
       EnterpriseColumn<PurchaseOrderModel>(
         id: 'actions',
@@ -197,9 +204,9 @@ class PoTableView extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(fileName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                Text(fileName, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: primaryFontSize)),
                 if (fileCode.isNotEmpty)
-                  LtrText(fileCode, style: TextStyle(color: isDark ? AppTheme.darkTextSecondary : AppTheme.textMuted, fontSize: 11)),
+                  LtrText(fileCode, style: TextStyle(color: isDark ? AppTheme.darkTextSecondary : AppTheme.textMuted, fontSize: secondaryFontSize)),
               ],
             ),
           );
@@ -317,7 +324,7 @@ class PoTableView extends ConsumerWidget {
                       Text(
                         '${rate.toStringAsFixed(0)}%',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: secondaryFontSize,
                           fontWeight: FontWeight.bold,
                           color: color,
                         ),
@@ -325,7 +332,7 @@ class PoTableView extends ConsumerWidget {
                       Text(
                         '${shipped.toStringAsFixed(0)} / ${contracted.toStringAsFixed(0)}',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: secondaryFontSize,
                           color: isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary,
                         ),
                       ),

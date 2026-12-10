@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../models/logistics_invoice_models.dart';
 import '../providers/logistics_invoices_provider.dart';
 import '../widgets/advance_payment_dialog.dart';
@@ -110,6 +113,7 @@ class _LogisticsInvoicesScreenState extends ConsumerState<LogisticsInvoicesScree
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
     final isArabic = context.l10n.isArabic;
+    final density = ref.watch(displayDensityProvider);
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF101419) : AppTheme.cloudWhite,
@@ -118,17 +122,32 @@ class _LogisticsInvoicesScreenState extends ConsumerState<LogisticsInvoicesScree
           child: Column(
             children: [
               // Top App Bar / Header
-              InvoicesScreenHeader(initialBlNumber: widget.initialBlNumber),
+              LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: math.max(constraints.maxWidth, 1250.0),
+                    child: InvoicesScreenHeader(initialBlNumber: widget.initialBlNumber),
+                  ),
+                ),
+              ),
 
               // Tab Bar
               Container(
+                width: double.infinity,
                 color: isDark ? const Color(0xFF1E2630) : Colors.white,
                 child: TabBar(
                   controller: _tabController,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
                   labelColor: AppTheme.cobalt,
                   unselectedLabelColor: Colors.grey,
                   indicatorColor: AppTheme.cobalt,
                   indicatorWeight: 3,
+                  labelStyle: TextStyle(
+                    fontSize: DisplayDensityMode.clampFontSize(density.tableHeaderFontSize),
+                    fontWeight: FontWeight.bold,
+                  ),
                   tabs: [
                     Tab(icon: const Icon(Icons.receipt_long), text: isArabic ? 'فواتير الخدمات' : 'Service Invoices'),
                     Tab(icon: const Icon(Icons.payment), text: isArabic ? 'سندات الصرف والإقفال' : 'Payment Vouchers & Knock-off'),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../providers/logistics_rules_provider.dart';
 import '../widgets/logistics_rule_form_dialog.dart';
@@ -8,55 +9,73 @@ import '../widgets/logistics_rules_export_dialog.dart';
 import '../widgets/logistics_rules_table.dart';
 
 /// Screen displaying and managing dynamic operational logistics rules.
-/// Pure Orchestrator adhering to Parallel UI Decomposition standards (≤ 120 lines).
+/// Pure Orchestrator adhering to Parallel UI Decomposition standards (<= 120 lines).
 class LogisticsRulesScreen extends ConsumerWidget {
   const LogisticsRulesScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rulesAsync = ref.watch(logisticsRulesProvider);
+    final density = ref.watch(displayDensityProvider);
 
     return SelectionArea(
       child: Scaffold(
         backgroundColor: AppTheme.surfaceAlt,
         appBar: AppBar(
-          title: const Text(
+          title: Text(
             'سجل القواعد والضوابط التشغيلية والقانونية',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize),
+            ),
           ),
           actions: [
-            AppButton(
-              label: 'تحديث',
-              icon: Icons.refresh,
-              variant: AppButtonVariant.ghost,
-              onPressed: () => ref.invalidate(logisticsRulesProvider),
+            Flexible(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppButton(
+                      label: 'تحديث',
+                      icon: Icons.refresh,
+                      variant: AppButtonVariant.ghost,
+                      size: AppButtonSize.small,
+                      onPressed: () => ref.invalidate(logisticsRulesProvider),
+                    ),
+                    const SizedBox(width: 8),
+                    AppButton(
+                      label: 'قائمة الأسئلة الميدانية',
+                      icon: Icons.assignment_outlined,
+                      variant: AppButtonVariant.secondary,
+                      size: AppButtonSize.small,
+                      onPressed: () {
+                        final rules = rulesAsync.value ?? [];
+                        showDialog(
+                          context: context,
+                          builder: (_) => LogisticsRulesExportDialog(rules: rules),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    AppButton(
+                      label: 'إضافة قاعدة جديدة',
+                      icon: Icons.add,
+                      variant: AppButtonVariant.primary,
+                      size: AppButtonSize.small,
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => const LogisticsRuleFormDialog(),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(width: 8),
-            AppButton(
-              label: 'قائمة الأسئلة الميدانية',
-              icon: Icons.assignment_outlined,
-              variant: AppButtonVariant.secondary,
-              onPressed: () {
-                final rules = rulesAsync.value ?? [];
-                showDialog(
-                  context: context,
-                  builder: (_) => LogisticsRulesExportDialog(rules: rules),
-                );
-              },
-            ),
-            const SizedBox(width: 8),
-            AppButton(
-              label: 'إضافة قاعدة جديدة',
-              icon: Icons.add,
-              variant: AppButtonVariant.primary,
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (_) => const LogisticsRuleFormDialog(),
-                );
-              },
-            ),
-            const SizedBox(width: 16),
           ],
         ),
         body: rulesAsync.when(

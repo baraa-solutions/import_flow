@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/display_name_resolver.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../models/lifecycle_board_model.dart';
@@ -11,7 +13,7 @@ import 'shipment_timeline_dossier_dialog.dart';
 import 'step_action_dialog.dart';
 
 /// Shipments data table component within the Kanban view.
-class KanbanShipmentsTable extends StatelessWidget {
+class KanbanShipmentsTable extends ConsumerWidget {
   final List<ShipmentStageCardModel> shipments;
   final List<PhaseSummaryModel> phases;
   final List<ImportFileModel> allImportFiles;
@@ -26,10 +28,11 @@ class KanbanShipmentsTable extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isAr = Directionality.of(context) == TextDirection.rtl;
+    final density = ref.watch(displayDensityProvider);
 
     return SelectionArea(
       child: LayoutBuilder(
@@ -42,7 +45,9 @@ class KanbanShipmentsTable extends StatelessWidget {
             child: EnterpriseDataTable<ShipmentStageCardModel>(
               storageKey: 'lifecycle_board_shipments_table',
               data: shipments,
-              rowHeight: 64,
+              isScrollable: true,
+              headerHeight: density.headerHeight,
+              rowHeight: density.byDensity(64.0, 56.0, 48.0),
               columns: _buildColumns(context, l10n, isDark, isAr),
             ),
           );

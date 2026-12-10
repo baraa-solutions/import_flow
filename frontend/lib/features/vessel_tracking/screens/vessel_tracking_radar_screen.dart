@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/navigation_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/vessel_tracking_model.dart';
 import '../providers/vessel_tracking_provider.dart';
@@ -168,6 +169,7 @@ class _VesselTrackingRadarScreenState
   @override
   Widget build(BuildContext context) {
     final radarState = ref.watch(vesselTrackingRadarProvider);
+    final density = ref.watch(displayDensityProvider);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     return Scaffold(
@@ -229,13 +231,17 @@ class _VesselTrackingRadarScreenState
               ),
             ),
           ),
-          data: (overview) => _buildContent(overview, isArabic),
+          data: (overview) => _buildContent(overview, isArabic, density),
         ),
       ),
     );
   }
 
-  Widget _buildContent(LiveRadarOverviewModel overview, bool isArabic) {
+  Widget _buildContent(
+    LiveRadarOverviewModel overview,
+    bool isArabic,
+    DisplayDensityMode density,
+  ) {
     final filtered = overview.shipments.where((s) {
       if (_filterQuery.isEmpty) return true;
       final q = _filterQuery;
@@ -256,46 +262,69 @@ class _VesselTrackingRadarScreenState
             orElse: () => _selectedShipment!,
           );
 
-    return SingleChildScrollView(
-      padding: const EdgeInsetsDirectional.all(16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                VesselTrackingSlaHub(shipments: overview.shipments),
-                const SizedBox(height: 16),
-                _buildSearchBar(isArabic),
-                const SizedBox(height: 16),
-                PeriodicShipmentTrackingTable(
-                  shipments: filtered,
-                  selectedShipment: currentSelected,
-                  onSelectShipment: (s) => setState(() => _selectedShipment = s),
-                  onConfirmOnSchedule: (s) => _handleConfirmOnSchedule(s.importFileId),
-                  onRecordFollowUp: (s) async {
-                    setState(() => _selectedShipment = s);
-                  },
-                  onConfirmArrival: _handleConfirmArrival,
+    final mainColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        VesselTrackingSlaHub(shipments: overview.shipments),
+        SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
+        _buildSearchBar(isArabic),
+        SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
+        PeriodicShipmentTrackingTable(
+          shipments: filtered,
+          selectedShipment: currentSelected,
+          onSelectShipment: (s) => setState(() => _selectedShipment = s),
+          onConfirmOnSchedule: (s) => _handleConfirmOnSchedule(s.importFileId),
+          onRecordFollowUp: (s) async {
+            setState(() => _selectedShipment = s);
+          },
+          onConfirmArrival: _handleConfirmArrival,
+        ),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isStackedDrawer = constraints.maxWidth < 1100;
+        final drawerWidth = constraints.maxWidth < 500 ? constraints.maxWidth : 460.0;
+
+        return SingleChildScrollView(
+          padding: density.contentPadding,
+          child: isStackedDrawer
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    mainColumn,
+                    if (currentSelected != null) ...[
+                      SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
+                      SlidingTelemetryDrawer(
+                        shipment: currentSelected,
+                        onClose: () => setState(() => _selectedShipment = null),
+                        onConfirmOnSchedule: _handleConfirmOnSchedule,
+                        onSaveFollowUp: _handleSaveFollowUp,
+                      ),
+                    ],
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: mainColumn),
+                    if (currentSelected != null) ...[
+                      const SizedBox(width: 16),
+                      SizedBox(
+                        width: drawerWidth,
+                        child: SlidingTelemetryDrawer(
+                          shipment: currentSelected,
+                          onClose: () => setState(() => _selectedShipment = null),
+                          onConfirmOnSchedule: _handleConfirmOnSchedule,
+                          onSaveFollowUp: _handleSaveFollowUp,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ),
-          ),
-          if (currentSelected != null) ...[
-            const SizedBox(width: 16),
-            SizedBox(
-              width: 460,
-              child: SlidingTelemetryDrawer(
-                shipment: currentSelected,
-                onClose: () => setState(() => _selectedShipment = null),
-                onConfirmOnSchedule: _handleConfirmOnSchedule,
-                onSaveFollowUp: _handleSaveFollowUp,
-              ),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 

@@ -36,6 +36,8 @@ class MasterReportCarrierTrackingMatrixCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isAr = ref.watch(localeProvider).languageCode == 'ar' ||
         Localizations.localeOf(context).languageCode == 'ar';
+    final density = ref.watch(displayDensityProvider);
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
     final radarAsync = ref.watch(vesselTrackingRadarProvider);
     final radarShipments = radarAsync.valueOrNull?.shipments ?? const <ShipmentTrackingModel>[];
 
@@ -55,21 +57,27 @@ class MasterReportCarrierTrackingMatrixCard extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.directions_boat_outlined, color: AppTheme.cobalt, size: 22),
-                  const SizedBox(width: 8),
-                  Text(
-                    isAr ? '⏱️ 4. الحجز الملاحي وموقف التتبع الدوري' : '⏱️ 4. Carrier Booking & Periodic Tracking SLA Matrix',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: DisplayDensityMode.clampFontSize(15),
-                      color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+              Expanded(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.directions_boat_outlined, color: AppTheme.cobalt, size: 22),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        isAr ? '⏱️ 4. الحجز الملاحي وموقف التتبع الدوري' : '⏱️ 4. Carrier Booking & Periodic Tracking SLA Matrix',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: DisplayDensityMode.clampFontSize(density.byDensity(15.0, 14.0, 13.0)),
+                          color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               AppButton(
                 label: isAr ? 'فتح رادار التتبع الدوري' : 'Open Tracking SLA Hub',
                 icon: Icons.radar_outlined,
@@ -87,32 +95,41 @@ class MasterReportCarrierTrackingMatrixCard extends ConsumerWidget {
               borderRadius: BorderRadius.circular(AppTheme.radiusMd),
               side: BorderSide(color: isDark ? AppTheme.darkBorder : AppTheme.cobalt.withValues(alpha: 0.2)),
             ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                headingRowColor: WidgetStateProperty.all(
-                  isDark ? AppTheme.darkCardBackground : AppTheme.charcoal.withValues(alpha: 0.05),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: DataTable(
+                    headingRowColor: WidgetStateProperty.all(
+                      isDark ? AppTheme.darkCardBackground : AppTheme.charcoal.withValues(alpha: 0.05),
+                    ),
+                    headingTextStyle: TextStyle(
+                      color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                      fontWeight: FontWeight.bold,
+                      fontSize: headerFontSize,
+                    ),
+                    headingRowHeight: density.tableHeadingHeight,
+                    dataRowMinHeight: density.tableRowHeight,
+                    dataRowMaxHeight: density.tableRowHeight + 12,
+                    columnSpacing: density.byDensity(20.0, 14.0, 10.0),
+                    horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                    columns: [
+                      DataColumn(label: Text(isAr ? 'كود الملف' : 'File Code')),
+                      DataColumn(label: Text(isAr ? 'المورد الأجنبي' : 'Foreign Supplier')),
+                      DataColumn(label: Text(isAr ? 'الشركة / المشروع' : 'Company / Project')),
+                      DataColumn(label: Text(isAr ? 'رقم الحجز والخط الملاحي' : 'Booking No & Carrier')),
+                      DataColumn(label: Text(isAr ? 'نوع المسار' : 'Route Type')),
+                      DataColumn(label: Text(isAr ? 'السفينة والموقع الحالي' : 'Vessel & Location')),
+                      DataColumn(label: Text(isAr ? 'الوصول المخطط / الفعلي' : 'Planned / Actual ETA')),
+                      DataColumn(label: Text(isAr ? 'انحراف التأخير' : 'Delay Variance')),
+                      DataColumn(label: Text(isAr ? 'تسليم الموقع (ETA + 13)' : 'Site Delivery (ETA + 13d)')),
+                      DataColumn(label: Text(isAr ? 'مراجعة SLA (72 س)' : '72h SLA Review')),
+                      DataColumn(label: Text(isAr ? 'الإجراء' : 'Action')),
+                    ],
+                    rows: displayFiles.map((f) => _buildRow(f, trackingByFileId[f.importFileId] ?? trackingByCode[f.importFileCode], isAr)).toList(),
+                  ),
                 ),
-                headingTextStyle: TextStyle(
-                  color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
-                  fontWeight: FontWeight.bold,
-                  fontSize: DisplayDensityMode.clampFontSize(11.5),
-                ),
-                dataRowMaxHeight: 54,
-                columns: [
-                  DataColumn(label: Text(isAr ? 'كود الملف' : 'File Code')),
-                  DataColumn(label: Text(isAr ? 'المورد الأجنبي' : 'Foreign Supplier')),
-                  DataColumn(label: Text(isAr ? 'الشركة / المشروع' : 'Company / Project')),
-                  DataColumn(label: Text(isAr ? 'رقم الحجز والخط الملاحي' : 'Booking No & Carrier')),
-                  DataColumn(label: Text(isAr ? 'نوع المسار' : 'Route Type')),
-                  DataColumn(label: Text(isAr ? 'السفينة والموقع الحالي' : 'Vessel & Location')),
-                  DataColumn(label: Text(isAr ? 'الوصول المخطط / الفعلي' : 'Planned / Actual ETA')),
-                  DataColumn(label: Text(isAr ? 'انحراف التأخير' : 'Delay Variance')),
-                  DataColumn(label: Text(isAr ? 'تسليم الموقع (ETA + 13)' : 'Site Delivery (ETA + 13d)')),
-                  DataColumn(label: Text(isAr ? 'مراجعة SLA (72 س)' : '72h SLA Review')),
-                  DataColumn(label: Text(isAr ? 'الإجراء' : 'Action')),
-                ],
-                rows: displayFiles.map((f) => _buildRow(f, trackingByFileId[f.importFileId] ?? trackingByCode[f.importFileCode], isAr)).toList(),
               ),
             ),
           ),
