@@ -14,7 +14,6 @@ pyjwt==2.15.1
 # Database
 sqlalchemy==2.1.6
 alembic==1.20.1
-sqlparse==0.6.0
 
 # Data Validation
 pydantic==2.14.1
@@ -49,7 +48,6 @@ reportlab==5.1.0
 
 # HTTP Client (for AI API calls)
 httpx==0.28.1
-requests==2.34.2
 
 # Crypto (Ed25519 verification of the signed update manifest)
 cryptography==50.0.2
@@ -58,13 +56,7 @@ cryptography==50.0.2
 python-dotenv==1.2.4
 
 # Utilities
-python-dateutil==3.0.0
 # IANA time zones for zoneinfo on Windows (Africa/Cairo with DST); bundled into backend.exe
 tzdata==2026.5
 
-# Testing & Build
-pytest==9.1.1
-pytest-asyncio==1.4.0
-pyyaml==6.0.3  # tests parse .github/workflows YAML
-pyinstaller==6.22.3
 

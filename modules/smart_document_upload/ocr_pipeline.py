@@ -251,21 +251,16 @@ def _tesseract_languages(binary: str) -> str:
 
 def _rapidocr_engine() -> Any:
     try:
-        from modules.import_documentation.arabic_ocr_engine import get_arabic_ocr_engine
-        return get_arabic_ocr_engine()
+        from modules.common.ocr_engine import get_shared_ocr_engine
+        return get_shared_ocr_engine()
     except Exception as exc:  # numpy / onnxruntime missing etc.
         logger.debug("RapidOCR engine unavailable: %s", exc)
         return None
 
 
 def _ocr_with_rapidocr(engine: Any, image: Any) -> str:
-    import numpy as np
-    from modules.import_documentation.arabic_ocr_engine import process_image_boxes_to_lines
-
-    result, _ = engine(np.array(image.convert("RGB")))
-    if not result:
-        return ""
-    return "\n".join(process_image_boxes_to_lines(result, y_threshold=15.0))
+    from modules.common.ocr_engine import ocr_image_with_rapidocr
+    return ocr_image_with_rapidocr(engine, image)
 
 
 def _ocr_with_pytesseract(image: Any, binary: str) -> str:

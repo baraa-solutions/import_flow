@@ -59,8 +59,43 @@ def app_base_dir() -> Path:
     return REPO_ROOT
 
 
+def user_config_dir() -> Path:
+    """Directory for user configuration outside Program Files (%APPDATA%/SorourLogistics or ~/.sorour_logistics)."""
+    app_data = os.getenv("APPDATA") or os.getenv("LOCALAPPDATA")
+    if app_data:
+        return Path(app_data) / "SorourLogistics"
+    return Path.home() / ".sorour_logistics"
+
+
+def user_env_file_path() -> Path:
+    """The .env file in the user's config directory (outside Program Files)."""
+    return user_config_dir() / ".env"
+
+
 def env_file_path() -> Path:
-    return app_base_dir() / ".env"
+    """Effective .env path:
+    1. If user_env (%APPDATA%) exists, use it.
+    2. In frozen build where app_base_dir (.env next to exe) is read-only / Program Files, use user_env.
+    3. Otherwise, use local .env next to app/repo for dev and portable mode.
+    """
+    user_env = user_env_file_path()
+    if user_env.exists():
+        return user_env
+
+    local_env = app_base_dir() / ".env"
+    if local_env.exists():
+        if not is_frozen_build():
+            return local_env
+        try:
+            with open(local_env, "a", encoding="utf-8") as fh:
+                pass
+            return local_env
+        except OSError:
+            return user_env
+
+    if is_frozen_build():
+        return user_env
+    return local_env
 
 
 def version_file_path() -> Path:

@@ -78,6 +78,7 @@ docs/app-review/screenshots/
 
 # Stale database archive
 db_archive/
+dev_data/
 .env.bak*
 
 # Local tools

@@ -1,0 +1,10 @@
+# ============================================================
+# ImportFlow ERP — Python Development & Testing Dependencies
+# ============================================================
+-r requirements.txt
+
+# Testing, Linting & Build Tools
+pytest==9.1.1
+pytest-asyncio==1.4.0
+pyyaml==6.0.3
+pyinstaller==6.22.3
