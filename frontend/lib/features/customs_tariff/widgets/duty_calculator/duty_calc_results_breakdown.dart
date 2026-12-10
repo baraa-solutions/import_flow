@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/app_status_badge.dart';
 import 'duty_calculator_state.dart';
 
 /// Detailed breakdown tables for calculated duties, taxes, per-line CIF allocations,
 /// and official Nafeza statement fee codes.
-class DutyCalcResultsBreakdown extends StatelessWidget {
+class DutyCalcResultsBreakdown extends ConsumerWidget {
   final Map<String, dynamic> multiResult;
   final bool isArabic;
   final bool isDark;
@@ -18,103 +20,116 @@ class DutyCalcResultsBreakdown extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final density = ref.watch(displayDensityProvider);
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
+    final headerStyle = TextStyle(fontWeight: FontWeight.bold, fontSize: headerFontSize);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 16),
+        SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
         const Divider(),
         Text(
           isArabic
               ? 'نتيجة حساب الشحنة (إقرار نافذة):'
               : 'Shipment Calculation Result (Nafeza Statement):',
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.bold,
             color: AppTheme.charcoal,
-            fontSize: 13,
+            fontSize: density.metricTitleFontSize,
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: density.byDensity(8.0, 6.0, 4.0)),
 
         // Multi-Item Line Items Results Table
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columnSpacing: 12,
-            headingRowHeight: 32,
-            dataRowMinHeight: 32,
-            dataRowMaxHeight: 32,
-            headingRowColor: WidgetStateProperty.all(
-              AppTheme.charcoal.withValues(alpha: 0.05),
-            ),
-            columns: [
-              DataColumn(label: Text(isArabic ? 'سطر' : 'Line')),
-              const DataColumn(label: Text('HS Code')),
-              DataColumn(
-                  label: Text(
-                      isArabic ? 'المنشأ / الاتفاقية' : 'Origin / Agreement')),
-              const DataColumn(label: Text('CIF (EGP)')),
-              DataColumn(label: Text(isArabic ? 'جمرك' : 'Duty')),
-              DataColumn(label: Text(isArabic ? 'ض.جدول' : 'Schedule Tax')),
-              DataColumn(
-                  label: Text(isArabic ? 'أ.ن.ص (1%)' : 'Service Fee (1%)')),
-              const DataColumn(label: Text('VAT (14%)')),
-              DataColumn(
-                label: Text(
-                  isArabic
-                      ? 'ملاحظات الإعفاء والاتفاقيات'
-                      : 'Exemption / Agreement Notes',
+        LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: DataTable(
+                columnSpacing: density.byDensity(16.0, 12.0, 10.0),
+                horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                headingRowHeight: density.tableHeadingHeight,
+                dataRowMinHeight: density.tableRowHeight,
+                dataRowMaxHeight: density.tableRowHeight + 8,
+                headingTextStyle: headerStyle.copyWith(color: AppTheme.textPrimaryOf(context)),
+                dataTextStyle: TextStyle(fontSize: cellFontSize, color: AppTheme.textPrimaryOf(context)),
+                headingRowColor: WidgetStateProperty.all(
+                  AppTheme.charcoal.withValues(alpha: 0.05),
                 ),
-              ),
-            ],
-            rows: (multiResult['lines'] as List).map((l) {
-              final isExempt = numToDouble(l['customs_duty_rate']) == 0.0 ||
-                  l['is_exemption_applied'] == true;
-
-              return DataRow(cells: [
-                DataCell(Text('#${l['line_no']}')),
-                DataCell(Text(l['hs_code'].toString())),
-                DataCell(Text(
-                  l['preferential_agreement_applied'] != null
-                      ? '${l['origin_country']} (${isArabic ? "تفضيل 0%" : "Pref. 0%"})'
-                      : '${l['origin_country'] ?? "-"}',
-                )),
-                DataCell(Text('${l['cif_value_egp']} EGP')),
-                DataCell(Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('${l['duty_egp']} EGP (${l['customs_duty_rate']}%)'),
-                    if (isExempt) ...[
-                      const SizedBox(width: 4),
-                      AppStatusBadge(
-                        label: isArabic
-                            ? 'معفى بموجب اتفاقية / استيفاء الشروط'
-                            : 'Exempt per agreement',
-                        severity: AppSeverity.success,
-                        size: AppStatusBadgeSize.small,
-                      ),
-                    ],
-                  ],
-                )),
-                DataCell(Text('${l['schedule_tax_egp']} EGP')),
-                DataCell(Text('${l['customs_service_fee_egp']} EGP (1%)')),
-                DataCell(Text('${l['vat_egp']} EGP')),
-                DataCell(Text(
-                  l['exemption_applied_details'] ??
-                      l['preferential_agreement_applied'] ??
-                      (isArabic ? 'خاضع بالكامل' : 'Fully Taxable'),
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: (l['exemption_applied_details'] != null ||
-                            l['preferential_agreement_applied'] != null)
-                        ? AppTheme.emerald
-                        : (isDark
-                            ? AppTheme.darkTextPrimary
-                            : Colors.black87),
+                columns: [
+                  DataColumn(label: Text(isArabic ? 'سطر' : 'Line')),
+                  const DataColumn(label: Text('HS Code')),
+                  DataColumn(
+                      label: Text(
+                          isArabic ? 'المنشأ / الاتفاقية' : 'Origin / Agreement')),
+                  const DataColumn(label: Text('CIF (EGP)')),
+                  DataColumn(label: Text(isArabic ? 'جمرك' : 'Duty')),
+                  DataColumn(label: Text(isArabic ? 'ض.جدول' : 'Schedule Tax')),
+                  DataColumn(
+                      label: Text(isArabic ? 'أ.ن.ص (1%)' : 'Service Fee (1%)')),
+                  const DataColumn(label: Text('VAT (14%)')),
+                  DataColumn(
+                    label: Text(
+                      isArabic
+                          ? 'ملاحظات الإعفاء والاتفاقيات'
+                          : 'Exemption / Agreement Notes',
+                    ),
                   ),
-                )),
-              ]);
-            }).toList(),
+                ],
+                rows: (multiResult['lines'] as List).map((l) {
+                  final isExempt = numToDouble(l['customs_duty_rate']) == 0.0 ||
+                      l['is_exemption_applied'] == true;
+
+                  return DataRow(cells: [
+                    DataCell(Text('#${l['line_no']}')),
+                    DataCell(Text(l['hs_code'].toString())),
+                    DataCell(Text(
+                      l['preferential_agreement_applied'] != null
+                          ? '${l['origin_country']} (${isArabic ? "تفضيل 0%" : "Pref. 0%"})'
+                          : '${l['origin_country'] ?? "-"}',
+                    )),
+                    DataCell(Text('${l['cif_value_egp']} EGP')),
+                    DataCell(Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${l['duty_egp']} EGP (${l['customs_duty_rate']}%)'),
+                        if (isExempt) ...[
+                          const SizedBox(width: 4),
+                          AppStatusBadge(
+                            label: isArabic
+                                ? 'معفى بموجب اتفاقية / استيفاء الشروط'
+                                : 'Exempt per agreement',
+                            severity: AppSeverity.success,
+                            size: AppStatusBadgeSize.small,
+                          ),
+                        ],
+                      ],
+                    )),
+                    DataCell(Text('${l['schedule_tax_egp']} EGP')),
+                    DataCell(Text('${l['customs_service_fee_egp']} EGP (1%)')),
+                    DataCell(Text('${l['vat_egp']} EGP')),
+                    DataCell(Text(
+                      l['exemption_applied_details'] ??
+                          l['preferential_agreement_applied'] ??
+                          (isArabic ? 'خاضع بالكامل' : 'Fully Taxable'),
+                      style: TextStyle(
+                        fontSize: DisplayDensityMode.clampFontSize(11.0),
+                        color: (l['exemption_applied_details'] != null ||
+                                l['preferential_agreement_applied'] != null)
+                            ? AppTheme.emerald
+                            : (isDark
+                                ? AppTheme.darkTextPrimary
+                                : Colors.black87),
+                      ),
+                    )),
+                  ]);
+                }).toList(),
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 16),
@@ -152,23 +167,30 @@ class DutyCalcResultsBreakdown extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.receipt_long,
-                              color: AppTheme.cobalt, size: 18),
-                          const SizedBox(width: 8),
-                          Text(
-                            isArabic
-                                ? 'تفاصيل بنود التحصيل والإقرارات الرسمية'
-                                : 'Nafeza Statement Fee Breakdown & Official Declarations',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.cobalt,
-                              fontSize: 13,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.receipt_long,
+                                color: AppTheme.cobalt, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isArabic
+                                    ? 'تفاصيل بنود التحصيل والإقرارات الرسمية'
+                                    : 'Nafeza Statement Fee Breakdown & Official Declarations',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.cobalt,
+                                  fontSize: 13,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         isArabic
                             ? 'إجمالي البيان: ${numToDouble(multiResult['fee_codes_breakdown']['grand_total']).toStringAsFixed(2)} ج.م'

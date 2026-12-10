@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
-import '../../../core/widgets/ltr_text.dart';
 import '../../../core/widgets/metric_card.dart';
 import '../models/customs_clearance_model.dart';
 import '../services/discrepancy_and_damage_export_service.dart';
 import 'customs_ui.dart';
+import 'discrepancy_and_damage_table.dart';
 import 'discrepancy_protocol_dialog.dart';
 
 /// Screen 61: Customs Clearance - Discrepancy & Damage Registry SubTab.
@@ -86,6 +87,12 @@ class _DiscrepancyAndDamageTabState extends ConsumerState<DiscrepancyAndDamageTa
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final hasScope = context
+            .getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() !=
+        null;
+    final density = hasScope
+        ? ref.watch(displayDensityProvider)
+        : DisplayDensityMode.comfortable;
     final filtered = _filteredProtocols;
 
     // KPI Metrics calculation
@@ -128,7 +135,7 @@ class _DiscrepancyAndDamageTabState extends ConsumerState<DiscrepancyAndDamageTa
 
     return SelectionArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsetsDirectional.all(16),
+        padding: density.contentPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -141,9 +148,12 @@ class _DiscrepancyAndDamageTabState extends ConsumerState<DiscrepancyAndDamageTa
                 children: [
                   Text(
                     l.discrepancyDamageScreenSubtitle,
-                    style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context)),
+                    style: TextStyle(
+                      fontSize: DisplayDensityMode.clampFontSize(density.headerSubtitleFontSize),
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: density.byDensity(10.0, 8.0, 6.0)),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -286,7 +296,7 @@ class _DiscrepancyAndDamageTabState extends ConsumerState<DiscrepancyAndDamageTa
                       ),
                     )
                   else
-                    _buildTable(filtered, l),
+                    DiscrepancyAndDamageTable(protocols: filtered),
                 ],
               ),
             ),
@@ -294,125 +304,6 @@ class _DiscrepancyAndDamageTabState extends ConsumerState<DiscrepancyAndDamageTa
         ),
       ),
     );
-  }
-
-  Widget _buildTable(List<Map<String, dynamic>> filtered, AppLocalizations l) {
-    DataColumn col(String label, {bool numeric = false}) => DataColumn(
-          numeric: numeric,
-          label: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-        );
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAltOf(context)),
-        columns: [
-          col(l.discrepancyDamageColActions),
-          col(l.discrepancyDamageColProtocolNo),
-          col(l.discrepancyDamageColDeclarationNo),
-          col(l.discrepancyDamageColContainerNo),
-          col(l.discrepancyDamageColDamageType),
-          col(l.discrepancyDamageColDamagedQty, numeric: true),
-          col(l.discrepancyDamageColEstimatedLoss, numeric: true),
-          col(l.discrepancyDamageColResponsibleParty),
-          col(l.discrepancyDamageColClaimStatus),
-          col(l.discrepancyDamageColDate),
-        ],
-        rows: filtered.map((p) => _buildRow(p, l)).toList(),
-      ),
-    );
-  }
-
-  /// Copyable code pill (LTR) for protocol / declaration / container numbers.
-  Widget _codeBadge(String text, AppSeverity severity, {bool mono = false}) {
-    final fg = AppTheme.severityForegroundOf(context, severity);
-    return Container(
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppTheme.severityBackgroundOf(context, severity),
-        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-        border: Border.all(color: fg.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LtrText(
-            text,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: fg,
-              fontFamily: mono ? 'monospace' : null,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Icon(Icons.copy, size: 12, color: fg),
-        ],
-      ),
-    );
-  }
-
-  DataRow _buildRow(Map<String, dynamic> p, AppLocalizations l) {
-    final status = p['insurance_claim_status'] as String?;
-    final isApproved = status == 'APPROVED';
-    final isUnderReview = status == 'UNDER_REVIEW';
-    final claimStr = DiscrepancyAndDamageExportService.getClaimStatusLabel(context, status);
-    final lossValue = (p['estimated_loss_egp'] as num?)?.toDouble() ?? 0.0;
-    final loss = lossValue.toStringAsFixed(2);
-    final lossStr = '${CcFormat.money(lossValue)} ${l.discrepancyDamageCurrencyEgp}';
-    final protoNo = (p['protocol_no'] ?? '').toString();
-    final declNo = (p['declaration_no'] ?? '').toString();
-    final containerNo = (p['container_no'] ?? '').toString();
-    final damageType = (p['damage_type'] ?? '').toString();
-    final damagedQty = (p['damaged_qty'] ?? '').toString();
-    final party = (p['responsible_party'] ?? '').toString();
-    final date = (p['date'] ?? '').toString();
-    final notes = (p['notes'] ?? '-').toString();
-
-    final rowSummary =
-        "$protoNo\t$declNo\t$containerNo\t$damageType\t$damagedQty\t$loss ${l.discrepancyDamageCurrencyEgp}\t$party\t$claimStr\t$date\t$notes";
-
-    DataCell cell(String value, Widget child) =>
-        DataCell(CopyableTableCell(value: value, rowSummary: rowSummary, child: child));
-
-    return DataRow(cells: [
-      DataCell(
-        IconButton(
-          icon: const Icon(Icons.copy_rounded, size: 18, color: AppTheme.cobalt),
-          tooltip: l.discrepancyDamageCopyRowSummaryBtn,
-          onPressed: () => CopyHelper.copy(
-            context,
-            rowSummary,
-            customMessage: l.discrepancyDamageCopyRowSummarySuccess,
-          ),
-        ),
-      ),
-      cell(protoNo, _codeBadge(protoNo, AppSeverity.danger)),
-      cell(declNo, _codeBadge(declNo, AppSeverity.info)),
-      cell(containerNo, _codeBadge(containerNo, AppSeverity.info, mono: true)),
-      cell(damageType, Text(damageType, style: const TextStyle(fontWeight: FontWeight.w600))),
-      cell(damagedQty, LtrText(damagedQty)),
-      cell(
-        lossStr,
-        LtrText(
-          lossStr,
-          style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.crimson),
-        ),
-      ),
-      cell(party, Text(party)),
-      cell(
-        claimStr,
-        CcStatusChip(
-          label: claimStr,
-          severity: isApproved
-              ? AppSeverity.success
-              : (isUnderReview ? AppSeverity.warning : AppSeverity.info),
-          icon: isApproved
-              ? Icons.check_circle_outline
-              : (isUnderReview ? Icons.hourglass_top_outlined : Icons.assignment_outlined),
-        ),
-      ),
-      cell(date, LtrText(date)),
-    ]);
   }
 
   Widget _buildFilterChip({required String label, required String value}) {

@@ -86,7 +86,10 @@ class ValuationUpliftCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             l.valuationUpliftTitle,
@@ -95,7 +98,6 @@ class ValuationUpliftCard extends StatelessWidget {
                                   color: AppTheme.sorourNavy,
                                 ),
                           ),
-                          const SizedBox(width: 12),
                           AppStatusBadge(
                             label: isActuallyUplifted ? l.statusUplifted : l.statusMatched,
                             severity: isActuallyUplifted ? AppSeverity.warning : AppSeverity.success,
@@ -112,6 +114,7 @@ class ValuationUpliftCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 AppButton(
                   label: l.copyValuationSummaryBtn,
                   variant: AppButtonVariant.secondary,

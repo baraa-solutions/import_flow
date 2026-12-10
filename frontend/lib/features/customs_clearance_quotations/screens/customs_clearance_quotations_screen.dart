@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../external_service_providers/providers/partners_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
@@ -57,6 +58,7 @@ class _CustomsClearanceQuotationsScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final density = ref.watch(displayDensityProvider);
 
     final tabBar = Container(
       color: AppTheme.surfaceOf(context),
@@ -66,7 +68,10 @@ class _CustomsClearanceQuotationsScreenState
         indicatorWeight: 3,
         labelColor: AppTheme.cobalt,
         unselectedLabelColor: AppTheme.textSecondaryOf(context),
-        labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+        labelStyle: TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: DisplayDensityMode.clampFontSize(density.tableHeaderFontSize),
+        ),
         tabs: [
           Tab(
             icon: const Icon(Icons.compare_arrows_rounded, size: 18),

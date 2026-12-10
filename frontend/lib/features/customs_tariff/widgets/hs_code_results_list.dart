@@ -13,6 +13,7 @@ class HsCodeResultsList extends ConsumerWidget {
   final CustomsTariffModel? selectedTariff;
   final ValueChanged<CustomsTariffModel> onSelectTariff;
   final String searchQuery;
+  final double width;
 
   const HsCodeResultsList({
     super.key,
@@ -20,6 +21,7 @@ class HsCodeResultsList extends ConsumerWidget {
     required this.selectedTariff,
     required this.onSelectTariff,
     required this.searchQuery,
+    this.width = 340,
   });
 
   void _copyTariffSummary(BuildContext context, WidgetRef ref, CustomsTariffModel item) async {
@@ -36,7 +38,7 @@ class HsCodeResultsList extends ConsumerWidget {
     final l = context.l10n;
 
     return Container(
-      width: 340,
+      width: width,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -100,104 +102,117 @@ class HsCodeResultsList extends ConsumerWidget {
                       ),
                     ),
                   )
-                : ListView.separated(
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (context, idx) {
-                      final item = filtered[idx];
-                      final isSelected = selectedTariff?.tariffId == item.tariffId;
+                : Material(
+                    type: MaterialType.transparency,
+                    child: ListView.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, idx) {
+                        final item = filtered[idx];
+                        final isSelected = selectedTariff?.tariffId == item.tariffId;
 
-                      return ListTile(
-                        selected: isSelected,
-                        selectedTileColor: AppTheme.cobalt.withValues(alpha: 0.08),
-                        title: Row(
-                          children: [
-                            Text(
-                              item.hsCode,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                                color: isSelected ? AppTheme.cobalt : AppTheme.charcoal,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            InkWell(
-                              onTap: () => CopyHelper.copy(context, item.hsCode, customMessage: l.hsExplorerCopySummarySuccess),
-                              borderRadius: BorderRadius.circular(4),
-                              child: Tooltip(
-                                message: l.hsExplorerCopyHsCodeTooltip,
-                                child: const Padding(
-                                  padding: EdgeInsets.all(2.0),
-                                  child: Icon(Icons.copy_rounded, size: 13, color: AppTheme.cobalt),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          item.hsDescription,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (item.hasMultiplePhases) ...[
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Colors.amber.shade50,
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(color: Colors.amber.shade400),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.timeline_rounded, size: 11, color: Colors.amber.shade900),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      '${item.totalVersions} مراحل',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.amber.shade900,
-                                      ),
-                                    ),
-                                  ],
+                        return ListTile(
+                          selected: isSelected,
+                          selectedTileColor: AppTheme.cobalt.withValues(alpha: 0.08),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  item.hsCode,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: isSelected ? AppTheme.cobalt : AppTheme.charcoal,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 4),
-                            ],
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Colors.green.shade50,
+                              InkWell(
+                                onTap: () => CopyHelper.copy(context, item.hsCode, customMessage: l.hsExplorerCopySummarySuccess),
                                 borderRadius: BorderRadius.circular(4),
-                                border: Border.all(color: Colors.green.shade300),
-                              ),
-                              child: Text(
-                                l.hsDutyRateTag(item.customsDutyRate),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.green.shade800,
+                                child: Tooltip(
+                                  message: l.hsExplorerCopyHsCodeTooltip,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(2.0),
+                                    child: Icon(Icons.copy_rounded, size: 13, color: AppTheme.cobalt),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              icon: const Icon(Icons.copy_all_rounded, size: 16, color: Colors.grey),
-                              tooltip: l.hsExplorerCopySummaryBtn,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                              onPressed: () => _copyTariffSummary(context, ref, item),
-                            ),
-                          ],
-                        ),
-                        onTap: () => onSelectTariff(item),
-                      );
-                    },
+                              const SizedBox(width: 4),
+                              IconButton(
+                                icon: const Icon(Icons.copy_all_rounded, size: 15, color: Colors.grey),
+                                tooltip: l.hsExplorerCopySummaryBtn,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+                                onPressed: () => _copyTariffSummary(context, ref, item),
+                              ),
+                            ],
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.hsDescription,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: 4,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (item.hasMultiplePhases)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.amber.shade50,
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(color: Colors.amber.shade400),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.timeline_rounded, size: 11, color: Colors.amber.shade900),
+                                          const SizedBox(width: 2),
+                                          Text(
+                                            '${item.totalVersions} مراحل',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.amber.shade900,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.green.shade50,
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(color: Colors.green.shade300),
+                                    ),
+                                    child: Text(
+                                      l.hsDutyRateTag(item.customsDutyRate),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.green.shade800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          onTap: () => onSelectTariff(item),
+                        );
+                      },
+                    ),
                   ),
           ),
         ],

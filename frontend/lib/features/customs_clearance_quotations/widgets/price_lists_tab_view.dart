@@ -5,6 +5,7 @@ import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/domain_enum_labels.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../customs_clearance/widgets/customs_ui.dart';
 import '../../customs_consultation/widgets/price_list_form_dialog.dart';
@@ -123,15 +124,25 @@ class PriceListsTabView extends ConsumerWidget {
     );
   }
 
-  Widget _priceListTable(BuildContext context, WidgetRef ref, List<ClearancePriceListItemModel> items, AppLocalizations l10n) {
+  Widget _priceListTable(
+    BuildContext context,
+    WidgetRef ref,
+    DisplayDensityMode density,
+    List<ClearancePriceListItemModel> items,
+    AppLocalizations l10n,
+  ) {
     return EnterpriseDataTable<ClearancePriceListItemModel>(
       storageKey: 'clearance_price_list_table',
       data: items,
+      isScrollable: true,
+      minWidth: 800,
+      headerHeight: density.tableHeadingHeight,
+      rowHeight: density.tableRowHeight,
       columns: [
         EnterpriseColumn<ClearancePriceListItemModel>(
           id: 'actions',
           title: l10n.clearanceQuotesColPriceDelete,
-          width: 80,
+          width: 96,
           isSortable: false,
           isSearchable: false,
           isLocked: true,
@@ -146,11 +157,15 @@ class PriceListsTabView extends ConsumerWidget {
                 IconButton(
                   icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
                   tooltip: l10n.copy,
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   onPressed: () => CopyHelper.copy(context, rowSummary),
                 ),
                 IconButton(
                   icon: const Icon(Icons.delete_outline, color: AppTheme.crimson, size: 18),
                   tooltip: l10n.delete,
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   onPressed: () async {
                     final confirmed = await AppConfirmDialog.showDelete(
                       context,
@@ -297,6 +312,7 @@ class PriceListsTabView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final density = ref.watch(displayDensityProvider);
     final priceListState = ref.watch(clearancePriceListProvider);
 
     return priceListState.when(
@@ -308,12 +324,12 @@ class PriceListsTabView extends ConsumerWidget {
       ),
       data: (items) {
         return Padding(
-          padding: const EdgeInsetsDirectional.all(16),
+          padding: density.contentPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _priceListHeader(context, ref, items, l10n),
-              const SizedBox(height: 12),
+              SizedBox(height: density.byDensity(12.0, 8.0, 6.0)),
               Expanded(
                 child: items.isEmpty
                     ? CcStateView.empty(
@@ -322,7 +338,7 @@ class PriceListsTabView extends ConsumerWidget {
                         actionLabel: l10n.clearanceQuotesAddPriceItemBtn,
                         onAction: () => showAddPriceItemDialog(context, ref),
                       )
-                    : _priceListTable(context, ref, items, l10n),
+                    : _priceListTable(context, ref, density, items, l10n),
               ),
             ],
           ),
