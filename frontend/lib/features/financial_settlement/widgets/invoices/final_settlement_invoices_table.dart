@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
 import '../../../../core/widgets/ltr_text.dart';
 import '../../models/invoices_aggregation_model.dart';
@@ -17,7 +19,18 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope =
+        context.getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() != null;
+    if (!hasScope) return _buildTable(context, DisplayDensityMode.comfortable);
+    return Consumer(
+      builder: (context, ref, _) => _buildTable(context, ref.watch(displayDensityProvider)),
+    );
+  }
+
+  Widget _buildTable(BuildContext context, DisplayDensityMode density) {
     final l10n = context.l10n;
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final secondaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
 
     if (invoices.isEmpty) {
       return SettlementPanel(
@@ -40,15 +53,18 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(SettlementTokens.radius),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowColor: WidgetStateProperty.all(SettlementTokens.tableHeadFill),
-            columnSpacing: 16,
-            horizontalMargin: 16,
-            headingRowHeight: 40,
-            dataRowMinHeight: 48,
-            dataRowMaxHeight: 64,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: DataTable(
+                headingRowColor: WidgetStateProperty.all(SettlementTokens.tableHeadFill),
+                columnSpacing: density.byDensity(18.0, 14.0, 10.0),
+                horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                headingRowHeight: density.tableHeadingHeight,
+                dataRowMinHeight: density.tableRowHeight,
+                dataRowMaxHeight: density.tableRowHeight + 16,
             columns: [
               DataColumn(label: settlementHeadCell(l10n.settlementClo01ColInvoice)),
               DataColumn(label: settlementHeadCell(l10n.settlementClo01ColParty)),
@@ -83,7 +99,7 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
                       children: [
                         LtrText(
                           inv.invoiceNo,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: cellFontSize),
                         ),
                         if (inv.paymentReference != null && inv.paymentReference!.isNotEmpty)
                           Padding(
@@ -98,8 +114,8 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
                                   const SizedBox(width: 3),
                                   Text(
                                     inv.paymentReference!,
-                                    style: const TextStyle(
-                                      fontSize: 10,
+                                    style: TextStyle(
+                                      fontSize: secondaryFontSize,
                                       fontFamily: 'monospace',
                                       fontWeight: FontWeight.w600,
                                       color: AppTheme.cobalt,
@@ -116,14 +132,19 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           inv.partyName,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: cellFontSize, fontWeight: FontWeight.w600),
                         ),
                         Text(
                           inv.partyTypeAr,
-                          style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: secondaryFontSize, color: AppTheme.textMuted),
                         ),
                       ],
                     ),
@@ -179,6 +200,8 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
                 ],
               );
             }).toList(),
+          ),
+            ),
           ),
         ),
       ),

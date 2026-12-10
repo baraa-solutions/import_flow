@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/app_status_badge.dart';
 import '../models/trade_finance_model.dart';
 
@@ -10,10 +12,21 @@ class FxVarianceSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope =
+        context.getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() != null;
+    if (!hasScope) return _buildContent(context, DisplayDensityMode.comfortable);
+    return Consumer(
+      builder: (context, ref, _) => _buildContent(context, ref.watch(displayDensityProvider)),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, DisplayDensityMode density) {
     final netVariance = fxRecords.fold<double>(0.0, (sum, item) => sum + item.varianceAmountEgp);
+    final primaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final secondaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
 
     return Container(
-      padding: const EdgeInsets.all(16.0),
+      padding: density.cardPadding,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(8.0),
@@ -22,19 +35,25 @@ class FxVarianceSummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
-              const Row(
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.currency_exchange, color: AppTheme.cobalt, size: 22),
-                  SizedBox(width: 8),
-                  Text(
-                    'تقييم عقود التحوط وفروق أسعار صرف العملة الأجنبية',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.charcoal,
+                  const Icon(Icons.currency_exchange, color: AppTheme.cobalt, size: 22),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'تقييم عقود التحوط وفروق أسعار صرف العملة الأجنبية',
+                      style: TextStyle(
+                        fontSize: DisplayDensityMode.clampFontSize(density.headerTitleFontSize - 3),
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.charcoal,
+                      ),
                     ),
                   ),
                 ],
@@ -59,6 +78,7 @@ class FxVarianceSummaryCard extends StatelessWidget {
                           ? 'صافي وفورات فروق عملة: ${(netVariance.abs()).toStringAsFixed(2)} ج.م'
                           : 'تعادل سعري تام'),
                   style: TextStyle(
+                    fontSize: primaryFontSize,
                     fontWeight: FontWeight.bold,
                     color: netVariance > 0
                         ? AppTheme.crimson
@@ -70,12 +90,12 @@ class FxVarianceSummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           if (fxRecords.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32.0),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32.0),
               child: Center(
                 child: Text(
                   'لم يتم تسجيل قيود تحوط أو تسوية لفروق العملة لهذا الاعتماد حتى الآن',
-                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                  style: TextStyle(color: Colors.grey, fontSize: primaryFontSize),
                 ),
               ),
             )
@@ -90,16 +110,19 @@ class FxVarianceSummaryCard extends StatelessWidget {
                   side: BorderSide(color: Colors.grey.shade200),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(14.0),
+                  padding: density.cardPadding,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
                           Text(
                             'المبلغ: ${rec.originalAmount.toStringAsFixed(2)} ${rec.foreignCurrency}',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: primaryFontSize + 1),
                           ),
                           AppStatusBadge(
                             label: rec.localizedNature,
@@ -110,35 +133,56 @@ class FxVarianceSummaryCard extends StatelessWidget {
                         ],
                       ),
                       const Divider(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildInfoCol(
-                              'سعر الحجز عند الفتح',
-                              '${rec.bookingRate.toStringAsFixed(4)} ج.م (${rec.bookingDate})',
-                              'الإجمالي: ${rec.bookingTotalEgp.toStringAsFixed(2)} ج.م',
-                            ),
-                          ),
-                          Expanded(
-                            child: _buildInfoCol(
-                              'سعر السداد الفعلي للبنك',
-                              rec.settlementRate != null
-                                  ? '${rec.settlementRate!.toStringAsFixed(4)} ج.م (${rec.settlementDate ?? "-"})'
-                                  : 'قيد الانتظار حتى السداد',
-                              rec.settlementTotalEgp != null
-                                  ? 'الإجمالي: ${rec.settlementTotalEgp!.toStringAsFixed(2)} ج.م'
-                                  : '-',
-                            ),
-                          ),
-                          Expanded(
-                            child: _buildInfoCol(
-                              'عقد التحوط وفروق العملة',
-                              rec.hedgingContractRef ?? 'تحوط ذاتي بدون عقد خارجي',
-                              'الفارق: ${rec.varianceAmountEgp.toStringAsFixed(2)} ج.م',
-                              isHighlight: true,
-                            ),
-                          ),
-                        ],
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final col1 = _buildInfoCol(
+                            'سعر الحجز عند الفتح',
+                            '${rec.bookingRate.toStringAsFixed(4)} ج.م (${rec.bookingDate})',
+                            'الإجمالي: ${rec.bookingTotalEgp.toStringAsFixed(2)} ج.م',
+                            primaryFontSize: primaryFontSize,
+                            secondaryFontSize: secondaryFontSize,
+                          );
+                          final col2 = _buildInfoCol(
+                            'سعر السداد الفعلي للبنك',
+                            rec.settlementRate != null
+                                ? '${rec.settlementRate!.toStringAsFixed(4)} ج.م (${rec.settlementDate ?? "-"})'
+                                : 'قيد الانتظار حتى السداد',
+                            rec.settlementTotalEgp != null
+                                ? 'الإجمالي: ${rec.settlementTotalEgp!.toStringAsFixed(2)} ج.م'
+                                : '-',
+                            primaryFontSize: primaryFontSize,
+                            secondaryFontSize: secondaryFontSize,
+                          );
+                          final col3 = _buildInfoCol(
+                            'عقد التحوط وفروق العملة',
+                            rec.hedgingContractRef ?? 'تحوط ذاتي بدون عقد خارجي',
+                            'الفارق: ${rec.varianceAmountEgp.toStringAsFixed(2)} ج.م',
+                            isHighlight: true,
+                            primaryFontSize: primaryFontSize,
+                            secondaryFontSize: secondaryFontSize,
+                          );
+                          if (constraints.maxWidth < 600) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                col1,
+                                const SizedBox(height: 10),
+                                col2,
+                                const SizedBox(height: 10),
+                                col3,
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: col1),
+                              const SizedBox(width: 12),
+                              Expanded(child: col2),
+                              const SizedBox(width: 12),
+                              Expanded(child: col3),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -150,16 +194,23 @@ class FxVarianceSummaryCard extends StatelessWidget {
     );
   }
 
-  Widget _buildInfoCol(String label, String mainVal, String subVal, {bool isHighlight = false}) {
+  Widget _buildInfoCol(
+    String label,
+    String mainVal,
+    String subVal, {
+    required double primaryFontSize,
+    required double secondaryFontSize,
+    bool isHighlight = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+        Text(label, style: TextStyle(fontSize: secondaryFontSize, color: Colors.grey.shade600)),
         const SizedBox(height: 4),
         Text(
           mainVal,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: primaryFontSize,
             fontWeight: FontWeight.w600,
             color: isHighlight ? AppTheme.cobalt : AppTheme.charcoal,
           ),
@@ -167,7 +218,7 @@ class FxVarianceSummaryCard extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           subVal,
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+          style: TextStyle(fontSize: secondaryFontSize, color: Colors.grey.shade700),
         ),
       ],
     );

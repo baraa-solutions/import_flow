@@ -55,12 +55,16 @@ class SwiftVarianceBadge extends StatelessWidget {
           children: [
             const Icon(Icons.check_circle, color: AppTheme.emerald, size: 14),
             const SizedBox(width: 4),
-            Text(
-              l10n.swiftBadgeMatchedFull,
-              style: const TextStyle(
-                color: AppTheme.emerald,
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
+            Flexible(
+              child: Text(
+                l10n.swiftBadgeMatchedFull,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppTheme.emerald,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                ),
               ),
             ),
           ],
@@ -78,15 +82,19 @@ class SwiftVarianceBadge extends StatelessWidget {
           children: [
             const Icon(Icons.arrow_downward, color: AppTheme.crimson, size: 14),
             const SizedBox(width: 4),
-            Text(
-              l10n.swiftBadgeDeficit(
-                variance?.abs().toStringAsFixed(2) ?? '0.00',
-                currency,
-              ),
-              style: const TextStyle(
-                color: AppTheme.crimson,
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
+            Flexible(
+              child: Text(
+                l10n.swiftBadgeDeficit(
+                  variance?.abs().toStringAsFixed(2) ?? '0.00',
+                  currency,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppTheme.crimson,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                ),
               ),
             ),
           ],
@@ -104,15 +112,19 @@ class SwiftVarianceBadge extends StatelessWidget {
           children: [
             const Icon(Icons.arrow_upward, color: AppTheme.orange, size: 14),
             const SizedBox(width: 4),
-            Text(
-              l10n.swiftBadgeSurplus(
-                variance?.toStringAsFixed(2) ?? '0.00',
-                currency,
-              ),
-              style: const TextStyle(
-                color: AppTheme.orange,
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
+            Flexible(
+              child: Text(
+                l10n.swiftBadgeSurplus(
+                  variance?.toStringAsFixed(2) ?? '0.00',
+                  currency,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppTheme.orange,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                ),
               ),
             ),
           ],

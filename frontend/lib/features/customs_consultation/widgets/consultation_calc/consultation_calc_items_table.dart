@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../models/customs_consultation_model.dart';
 import '../tariff_missing_widgets.dart';
@@ -27,10 +29,20 @@ class ConsultationCalcItemsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope =
+        context.getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() != null;
+    if (!hasScope) return _buildTable(context, DisplayDensityMode.comfortable);
+    return Consumer(
+      builder: (context, ref, _) => _buildTable(context, ref.watch(displayDensityProvider)),
+    );
+  }
+
+  Widget _buildTable(BuildContext context, DisplayDensityMode density) {
     final l = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final egpLabel = l.financialSettlementCurrencyEgp;
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
 
     return SelectionArea(
       child: Card(
@@ -171,18 +183,25 @@ class ConsultationCalcItemsTable extends StatelessWidget {
                   count:
                       calcLines.where((line) => line.isTariffMissing).length,
                 ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    columnSpacing: 14,
-                    headingRowColor: WidgetStateProperty.all(
-                      AppTheme.charcoal.withValues(alpha: 0.06),
-                    ),
-                    headingTextStyle: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.charcoal,
-                      fontSize: 12,
-                    ),
+                LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                      child: DataTable(
+                        columnSpacing: density.byDensity(18.0, 14.0, 10.0),
+                        horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+                        headingRowHeight: density.tableHeadingHeight,
+                        dataRowMinHeight: density.tableRowHeight,
+                        dataRowMaxHeight: density.tableRowHeight + 16,
+                        headingRowColor: WidgetStateProperty.all(
+                          AppTheme.charcoal.withValues(alpha: 0.06),
+                        ),
+                        headingTextStyle: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.charcoal,
+                          fontSize: headerFontSize,
+                        ),
                     columns: [
                       DataColumn(label: Text(l.actionsCol)),
                       DataColumn(label: Text(l.customsTariffItemCol)),
@@ -210,6 +229,8 @@ class ConsultationCalcItemsTable extends StatelessWidget {
                           ),
                         )
                         .toList(),
+                      ),
+                    ),
                   ),
                 ),
               ],

@@ -6,6 +6,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../widgets/landed_cost/landed_cost_breakdown_tables.dart';
@@ -158,7 +159,7 @@ class _LandedCostComparisonScreenState extends ConsumerState<LandedCostCompariso
     }
   }
 
-  Widget _buildContent() {
+  Widget _buildContent(DisplayDensityMode density) {
     final l10n = context.l10n;
     if (_selectedImportFileId == null) {
       return SettlementStateView.empty(
@@ -190,7 +191,7 @@ class _LandedCostComparisonScreenState extends ConsumerState<LandedCostCompariso
         .toList();
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24.0),
+      padding: density.contentPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -251,6 +252,7 @@ class _LandedCostComparisonScreenState extends ConsumerState<LandedCostCompariso
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final density = ref.watch(displayDensityProvider);
     final fileDisplayCode = _selectedImportFileCode.isNotEmpty
         ? _selectedImportFileCode
         : (_selectedImportFileId != null ? 'IMP-#$_selectedImportFileId' : '');
@@ -262,7 +264,12 @@ class _LandedCostComparisonScreenState extends ConsumerState<LandedCostCompariso
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(24, 24, 24, 0),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              density.contentPadding.left,
+              density.contentPadding.top,
+              density.contentPadding.right,
+              0,
+            ),
             child: LandedCostFileSelector(
               importFiles: importFiles,
               selectedImportFileId: _selectedImportFileId,
@@ -289,7 +296,7 @@ class _LandedCostComparisonScreenState extends ConsumerState<LandedCostCompariso
                 ? SettlementStateView.loading(message: l10n.settlementRegistryLoading)
                 : _error != null
                     ? SettlementStateView.error(message: _error!)
-                    : _buildContent(),
+                    : _buildContent(density),
           ),
         ],
       ),

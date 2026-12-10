@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../customs_clearance/widgets/customs_ui.dart';
 import '../../../customs_clearance_quotations/models/customs_clearance_quotation_model.dart';
@@ -26,36 +28,56 @@ class BrokerQuoteDataTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope =
+        context.getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() != null;
+    if (!hasScope) return _buildTable(context, DisplayDensityMode.comfortable);
+    return Consumer(
+      builder: (context, ref, _) => _buildTable(context, ref.watch(displayDensityProvider)),
+    );
+  }
+
+  Widget _buildTable(BuildContext context, DisplayDensityMode density) {
     final l10n = context.l10n;
+    final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
+    final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize);
+    final secondaryFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
 
     DataColumn col(String label, {bool numeric = false}) => DataColumn(
           numeric: numeric,
           label: Text(
             label,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: headerFontSize),
           ),
         );
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        columnSpacing: 14,
-        headingRowHeight: 40,
-        dataRowMinHeight: 42,
-        dataRowMaxHeight: 52,
-        headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAltOf(context)),
-        columns: [
-          col(l10n.clearanceQuotesColStatusActions),
-          col(l10n.clearanceQuotesColBroker),
-          col(l10n.clearanceQuotesColClearanceFee, numeric: true),
-          col(l10n.clearanceQuotesColInlandTransport, numeric: true),
-          col(l10n.clearanceQuotesColInspectionFee, numeric: true),
-          col(l10n.clearanceQuotesColPortExpenses, numeric: true),
-          col(l10n.clearanceQuotesColMiscellaneous, numeric: true),
-          col(l10n.clearanceQuotesColEstimatedTotal, numeric: true),
-          col(l10n.clearanceQuotesColDuration, numeric: true),
-        ],
-        rows: quotes.map((q) => _buildRow(context, l10n, q)).toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: DataTable(
+            columnSpacing: density.byDensity(18.0, 14.0, 10.0),
+            horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+            headingRowHeight: density.tableHeadingHeight,
+            dataRowMinHeight: density.tableRowHeight,
+            dataRowMaxHeight: density.tableRowHeight + 16,
+            headingRowColor: WidgetStateProperty.all(AppTheme.surfaceAltOf(context)),
+            columns: [
+              col(l10n.clearanceQuotesColStatusActions),
+              col(l10n.clearanceQuotesColBroker),
+              col(l10n.clearanceQuotesColClearanceFee, numeric: true),
+              col(l10n.clearanceQuotesColInlandTransport, numeric: true),
+              col(l10n.clearanceQuotesColInspectionFee, numeric: true),
+              col(l10n.clearanceQuotesColPortExpenses, numeric: true),
+              col(l10n.clearanceQuotesColMiscellaneous, numeric: true),
+              col(l10n.clearanceQuotesColEstimatedTotal, numeric: true),
+              col(l10n.clearanceQuotesColDuration, numeric: true),
+            ],
+            rows: quotes
+                .map((q) => _buildRow(context, l10n, q, cellFontSize, secondaryFontSize))
+                .toList(),
+          ),
+        ),
       ),
     );
   }
@@ -64,6 +86,8 @@ class BrokerQuoteDataTable extends StatelessWidget {
     BuildContext context,
     AppLocalizations l10n,
     CustomsClearanceQuotationItemModel q,
+    double cellFontSize,
+    double secondaryFontSize,
   ) {
     final isAwarded = q.isAwarded;
     final isLowest = q.quotationId != null && q.quotationId == lowestCostId;
@@ -193,8 +217,8 @@ class BrokerQuoteDataTable extends StatelessWidget {
                         ),
                         child: Text(
                           l10n.clearanceQuotesBadgeLowestCost,
-                          style: const TextStyle(
-                            fontSize: 9.5,
+                          style: TextStyle(
+                            fontSize: secondaryFontSize,
                             fontWeight: FontWeight.bold,
                             color: AppTheme.wcagEmerald,
                           ),
@@ -206,8 +230,8 @@ class BrokerQuoteDataTable extends StatelessWidget {
                 if (q.licenseNumber != null && q.licenseNumber!.isNotEmpty)
                   Text(
                     q.licenseNumber!,
-                    style: const TextStyle(
-                      fontSize: 10,
+                    style: TextStyle(
+                      fontSize: secondaryFontSize,
                       color: AppTheme.textMuted,
                     ),
                   ),

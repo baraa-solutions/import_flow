@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/density_provider.dart';
 import 'package:frontend/core/widgets/widgets.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
@@ -161,6 +162,8 @@ class _FinancialApprovalScreenState
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final density = ref.watch(displayDensityProvider);
+    final badgeFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
     final paymentsState = ref.watch(paymentRequestsProvider);
     final budgetsState = ref.watch(importBudgetsProvider);
 
@@ -188,9 +191,9 @@ class _FinancialApprovalScreenState
                 ),
                 child: Text(
                   '${budgetsState.valueOrNull?.length ?? 0}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.emerald,
-                    fontSize: 10,
+                    fontSize: badgeFontSize,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -210,9 +213,9 @@ class _FinancialApprovalScreenState
                 ),
                 child: Text(
                   '${paymentsState.valueOrNull?.length ?? 0}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.orange,
-                    fontSize: 10,
+                    fontSize: badgeFontSize,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
