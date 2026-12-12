@@ -2123,4 +2123,44 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'IF_PO_REQUIRED': {
     'note': 'لا يمكن نقل ملف الاستيراد {import_file_code} إلى المرحلة {step_code} قبل ربط أمر شراء واحد على الأقل.',
   },
+  'AI_INVALID_SESSION': {
+    'note': 'جلسة المحادثة غير صالحة أو منتهية. يرجى بدء محادثة جديدة.',
+  },
+  'AI_INVALID_TOOL': {
+    'note': 'أداة غير معروفة في استجابة المساعد الذكي.',
+  },
+  'AI_PROVIDER_ERROR': {
+    'note': 'تعذر الحصول على رد من خوادم الذكاء الاصطناعي حالياً. يرجى المحاولة بعد لحظات.',
+  },
+  'AI_PROVIDER_NOT_CONFIGURED': {
+    'note': 'المساعد الذكي غير مهيأ على الخادم حالياً. يرجى التواصل مع مدير النظام.',
+  },
+  'AI_RATE_LIMIT_EXCEEDED': {
+    'note': 'تم تجاوز الحد المسموح من طلبات المساعد الذكي. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.',
+  },
+  'DOC_FINAL_INVOICE_CURRENCY_MISMATCH': {
+    'note': 'عملة الفاتورة النهائية ({invoice_currency}) لا تطابق عملة التحويل البنكي ({swift_currency}) ولا يوجد سعر صرف للمقارنة. يلزم اعتماد استثناء بمختص.',
+  },
+  'DOC_FINAL_INVOICE_SWIFT_EXCEPTION_FORBIDDEN': {
+    'note': "صلاحية 'import_documentation.approve' مطلوبة لاعتماد استثناء فرق الفاتورة النهائية عن السويفت.",
+  },
+  'DOC_FINAL_INVOICE_SWIFT_EXCEPTION_REQUIRED': {
+    'note': 'تعذر اعتماد الفاتورة النهائية: قيمة الفاتورة ({invoice_amount} {currency}) تختلف عن إجمالي السويفت ({swift_amount} {currency}) بفرق {difference_amount} ({difference_percentage}%). يلزم اعتماد استثناء بمختص مع ذكر السبب.',
+  },
+  'FORM4_INVOICE_TRANSFER_MISMATCH': {
+    'note': 'إيقاف نموذج 4: قيمة الفاتورة ({invoice_amount} {currency}) لا تطابق التحويل ({transfer_amount} {currency}) بفارق {difference_amount} ({difference_percentage}%).',
+  },
+  'FORM4_VALUE_MISMATCH': {
+    'note': 'قيمة نموذج 4 ({form4_amount} {form4_currency}) لا تطابق الفاتورة ({invoice_amount} {currency}) والتحويل ({transfer_amount} {currency}).',
+  },
+  'REFUND_STATUS_INVALID': {
+    'note': "لا يمكن تنفيذ الإجراء ({action}) على مرتجع المورد {refund_code} وهو بحالة '{status}'.",
+  },
+  'SETTLEMENT_SUPPLIER_REFUND_OPEN': {
+    'note': 'مرتجع مورد مفتوح ({refund_code}): {amount} {currency} على {bank_name} (سويفت {swift_reference_no}) — الحالة: {status}.',
+  },
+  'FB_ETA_AUTO_CHANGED_ALERT': {
+    'title': 'تنبيه تغيّر موعد الوصول ({delta_days} يوم): {booking_code}',
+    'body': 'تغيّر موعد الوصول المتوقع للحجز {booking_code} ({import_file_code}) من {old_eta} إلى {new_eta} (فارق {delta_days} يوم، الحد المسموح {threshold_days} يوم، المصدر: {eta_source}).',
+  },
 };
