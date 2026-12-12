@@ -227,6 +227,7 @@ class HomeSidebarNavList extends ConsumerWidget {
             _buildMenuItem(ref, Icons.receipt_long_outlined, 'Expense Catalog & Codes', 'كتالوج المصروفات الجمركية القياسي', 72),
             _buildMenuItem(ref, Icons.rule_outlined, 'Regulatory Requirements Matrix', 'مصفوفة المتطلبات الرقابية', 78),
             _buildMenuItem(ref, Icons.policy_outlined, 'Preferential Trade Agreements', 'الاتفاقيات التفضيلية وشهادات المنشأ', 84),
+            _buildMenuItem(ref, Icons.workspace_premium_outlined, 'Unified Certificates Center', 'المركز الموحد للشهادات والصلاحية', 90),
           ],
         ),
         _buildHubTile(

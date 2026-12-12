@@ -527,6 +527,59 @@ class BankingDocumentModel {
   }
 }
 
+class DocumentVersionModel {
+  final int versionId;
+  final int documentId;
+  final int versionNumber;
+  final String fileName;
+  final int fileSizeBytes;
+  final String? contentType;
+  final String? sha256Hash;
+  final String? notes;
+  final bool isCurrent;
+  final int? restoredFromVersionId;
+  final String? uploadedBy;
+  final String uploadedAt;
+  final bool isActive;
+  final String downloadUrl;
+
+  DocumentVersionModel({
+    required this.versionId,
+    required this.documentId,
+    required this.versionNumber,
+    required this.fileName,
+    required this.fileSizeBytes,
+    this.contentType,
+    this.sha256Hash,
+    this.notes,
+    required this.isCurrent,
+    this.restoredFromVersionId,
+    this.uploadedBy,
+    required this.uploadedAt,
+    this.isActive = true,
+    this.downloadUrl = '',
+  });
+
+  factory DocumentVersionModel.fromJson(Map<String, dynamic> json) {
+    return DocumentVersionModel(
+      versionId: json['version_id'] ?? 0,
+      documentId: json['document_id'] ?? 0,
+      versionNumber: json['version_number'] ?? 1,
+      fileName: json['file_name'] ?? '',
+      fileSizeBytes: json['file_size_bytes'] ?? 0,
+      contentType: json['content_type'],
+      sha256Hash: json['sha256_hash'],
+      notes: json['notes'],
+      isCurrent: json['is_current'] ?? false,
+      restoredFromVersionId: json['restored_from_version_id'],
+      uploadedBy: json['uploaded_by'],
+      uploadedAt: json['uploaded_at']?.toString() ?? '',
+      isActive: json['is_active'] ?? true,
+      downloadUrl: json['download_url']?.toString() ?? '',
+    );
+  }
+}
+
 class ShipmentDocumentModel {
   final int documentId;
   final String documentCode;
@@ -541,6 +594,9 @@ class ShipmentDocumentModel {
   final String? cargoxEnvelopeId;
   final bool isBlEndorsed;
   final String? endorsementNumber;
+  final int? currentVersionNumber;
+  final int versionsCount;
+  final String? currentFileName;
   final String? notes;
   final bool isActive;
   final String createdAt;
@@ -561,6 +617,9 @@ class ShipmentDocumentModel {
     this.cargoxEnvelopeId,
     this.isBlEndorsed = false,
     this.endorsementNumber,
+    this.currentVersionNumber,
+    this.versionsCount = 0,
+    this.currentFileName,
     this.notes,
     this.isActive = true,
     required this.createdAt,
@@ -583,6 +642,9 @@ class ShipmentDocumentModel {
       cargoxEnvelopeId: json['cargox_envelope_id'],
       isBlEndorsed: json['is_bl_endorsed'] ?? false,
       endorsementNumber: json['endorsement_number'],
+      currentVersionNumber: json['current_version_number'],
+      versionsCount: json['versions_count'] ?? 0,
+      currentFileName: json['current_file_name'],
       notes: json['notes'],
       isActive: json['is_active'] ?? true,
       createdAt: json['created_at'] ?? '',

@@ -27,6 +27,7 @@ import '../../features/import_requirements/providers/import_requirements_provide
 import '../../features/incoterms/providers/incoterms_provider.dart';
 import '../../features/projects/providers/projects_provider.dart';
 import '../../features/pulse/providers/pulse_provider.dart';
+import '../../features/certifications/providers/certificates_center_provider.dart';
 import '../../features/purchase_orders/providers/purchase_orders_provider.dart';
 import '../../features/shipping_scenarios/providers/shipping_scenarios_provider.dart';
 import '../../features/smart_tasks/providers/smart_tasks_provider.dart';
@@ -109,7 +110,7 @@ import '../../features/comprehensive_report/services/comprehensive_dossier_servi
 
 /// Number of screens in kHomeScreenRegistry (indices 0–87). selectNavigationIndex ignores any
 /// index at or above it, so it must grow with the registry; a unit test keeps the two equal.
-const int kTotalScreens = 90;
+const int kTotalScreens = 91;
 
 
 final navigationIndexProvider = StateProvider<int>((ref) => 0);
@@ -232,6 +233,7 @@ _ScreenTabInfo _getScreenTabInfo(int index) {
     case 87: return const _ScreenTabInfo('فحص ما قبل الشحن وتقييم أداء الموردين', Icons.rate_review_outlined);
     case 88: return const _ScreenTabInfo('عمليات الشحن الجوي وبوليصة AWB', Icons.flight_outlined);
     case 89: return const _ScreenTabInfo('نبضة اليوم', Icons.monitor_heart_outlined);
+    case 90: return const _ScreenTabInfo('المركز الموحد للشهادات', Icons.workspace_premium_outlined);
     default: return _ScreenTabInfo('شاشة $index', Icons.tab_outlined);
   }
 }
@@ -398,6 +400,9 @@ void _liveRefreshScreenData(dynamic ref, int index) {
       break;
     case 89:
       ref.invalidate(pulseTodayProvider);
+      break;
+    case 90:
+      ref.invalidate(certificatesCenterProvider);
       break;
 
     default:

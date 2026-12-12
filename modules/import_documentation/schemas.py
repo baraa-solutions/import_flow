@@ -372,11 +372,34 @@ class ShipmentDocumentResponse(ShipmentDocumentBase):
     cargox_envelope_id: Optional[str] = None
     is_bl_endorsed: bool
     endorsement_number: Optional[str] = None
+    current_version_number: Optional[int] = None
+    versions_count: int = 0
+    current_file_name: Optional[str] = None
     is_active: bool
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+@read_model
+class ShipmentDocumentVersionResponse(BaseModel):
+    version_id: int
+    document_id: int
+    version_number: int
+    file_name: str
+    file_size_bytes: int
+    content_type: Optional[str] = None
+    sha256_hash: Optional[str] = None
+    notes: Optional[str] = None
+    is_current: bool
+    restored_from_version_id: Optional[int] = None
+    uploaded_by: Optional[str] = None
+    uploaded_at: datetime
+    is_active: bool
+    download_url: str = ""
 
     model_config = ConfigDict(from_attributes=True)
 

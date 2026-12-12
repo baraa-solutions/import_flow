@@ -401,7 +401,63 @@ class ShipmentDocumentsNotifier extends StateNotifier<AsyncValue<List<ShipmentDo
       rethrow;
     }
   }
+
+  Future<List<DocumentVersionModel>> fetchDocumentVersions(int docId) async {
+    final response = await _dio.get(
+      '${ApiConstants.baseUrl}/import-documentation/shipment-documents/$docId/versions',
+    );
+    final List<dynamic> data = response.data as List<dynamic>;
+    return data.map((json) => DocumentVersionModel.fromJson(Map<String, dynamic>.from(json))).toList();
+  }
+
+  Future<DocumentVersionModel> uploadDocumentVersion({
+    required int docId,
+    required String filename,
+    required List<int> bytes,
+    String? notes,
+  }) async {
+    final formData = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    });
+    final response = await _dio.post(
+      '${ApiConstants.baseUrl}/import-documentation/shipment-documents/$docId/versions',
+      data: formData,
+    );
+    final created = DocumentVersionModel.fromJson(Map<String, dynamic>.from(response.data));
+    await fetchShipmentDocuments();
+    _ref?.invalidate(documentVersionsProvider(docId));
+    invalidateImportDocDependents(_ref);
+    return created;
+  }
+
+  Future<DocumentVersionModel> rollbackDocumentVersion({
+    required int docId,
+    required int versionId,
+  }) async {
+    final response = await _dio.post(
+      '${ApiConstants.baseUrl}/import-documentation/shipment-documents/$docId/versions/$versionId/rollback',
+    );
+    final restored = DocumentVersionModel.fromJson(Map<String, dynamic>.from(response.data));
+    await fetchShipmentDocuments();
+    _ref?.invalidate(documentVersionsProvider(docId));
+    invalidateImportDocDependents(_ref);
+    return restored;
+  }
+
+  Future<List<int>> downloadDocumentVersionBytes(int docId, int versionId) async {
+    final response = await _dio.get<List<int>>(
+      '${ApiConstants.baseUrl}/import-documentation/shipment-documents/$docId/versions/$versionId/download',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return response.data ?? <int>[];
+  }
 }
+
+final documentVersionsProvider =
+    FutureProvider.family<List<DocumentVersionModel>, int>((ref, docId) async {
+  return ref.read(shipmentDocumentsProvider.notifier).fetchDocumentVersions(docId);
+});
 
 final acidTrackerProvider =
     StateNotifierProvider<AcidTrackerNotifier, AsyncValue<AcidTrackerSummaryModel>>((ref) {

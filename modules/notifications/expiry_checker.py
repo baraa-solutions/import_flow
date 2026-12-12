@@ -115,6 +115,9 @@ class ExpiryCheckerService:
         # 16. Proactive COO Supplier Request Watchdog (WP-2C-2)
         new_notifications.extend(self._check_coo_request_alerts())
 
+        # 17. Unified Certificates Expiry Watchdog (G-39)
+        new_notifications.extend(self._check_certificate_expiries())
+
         return new_notifications
 
     # ─── 1. Company Expiries ──────────────────────────────────────────────────
@@ -887,6 +890,75 @@ class ExpiryCheckerService:
                         new_notifications.append(created)
             except Exception:
                 continue
+
+        return new_notifications
+
+    # ─── 17. Unified Certificates Expiry Watchdog (G-39) ───────────────────────
+
+    def _check_certificate_expiries(self) -> List[NotificationCreate]:
+        """
+        Alerts when any unified certificate (ILAC, COO, EUR.1, ISO, GOEIC/Decree 43,
+        White List, WIPO, EUIPO, Global Brand) is approaching expiry (<= 30 days) or expired.
+        """
+        from modules.certifications.service import get_unified_certificates_center_service
+
+        new_notifications: List[NotificationCreate] = []
+        source_entity_map = {
+            "certificate_records": "CertificateRecord",
+            "company_certifications": "CompanyCertifications",
+            "import_companies": "ImportCompany",
+            "suppliers": "Supplier",
+            "inspection_certificate_review_sessions": "InspectionCertificateReviewSession",
+        }
+
+        center = get_unified_certificates_center_service(self.db)
+        for item in center.items:
+            if item.expiry_date is None or item.days_remaining is None:
+                continue
+            if item.source_table not in source_entity_map:
+                continue
+            if item.days_remaining > 30:
+                continue
+
+            entity_type = source_entity_map[item.source_table]
+            entity_id = item.source_id
+            category = f"CERT_EXPIRY_{item.certificate_type}"
+
+            if self.repo.exists_active_for_entity(entity_type, entity_id, category):
+                continue
+
+            cert_num = item.certificate_number or "-"
+            if item.days_remaining < 0:
+                severity = "CRITICAL"
+                sys_msg = msg(
+                    "NOTIF_CERTIFICATE_EXPIRED",
+                    cert_type=item.certificate_type,
+                    cert_number=cert_num,
+                    holder_name=item.holder_name,
+                    overdue_days=abs(item.days_remaining),
+                    expiry_date=_iso(item.expiry_date),
+                )
+            else:
+                severity = "CRITICAL" if item.days_remaining <= 7 else "WARNING"
+                sys_msg = msg(
+                    "NOTIF_CERTIFICATE_EXPIRING",
+                    cert_type=item.certificate_type,
+                    cert_number=cert_num,
+                    holder_name=item.holder_name,
+                    days_left=item.days_remaining,
+                    expiry_date=_iso(item.expiry_date),
+                )
+
+            schema = _coded_notification(
+                sys_msg,
+                severity=severity,
+                category=category,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                target_role="ALL",
+            )
+            created = self.repo.create(schema)
+            new_notifications.append(created)
 
         return new_notifications
 

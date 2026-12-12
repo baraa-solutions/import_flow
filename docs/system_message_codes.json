@@ -3959,6 +3959,32 @@
       "body"
     ]
   },
+  "NOTIF_CERTIFICATE_EXPIRED": {
+    "params": [
+      "cert_number",
+      "cert_type",
+      "expiry_date",
+      "holder_name",
+      "overdue_days"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "NOTIF_CERTIFICATE_EXPIRING": {
+    "params": [
+      "cert_number",
+      "cert_type",
+      "days_left",
+      "expiry_date",
+      "holder_name"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "NOTIF_CHECKLIST_ETA_APPROACHING": {
     "params": [
       "blocking_count",

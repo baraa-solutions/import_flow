@@ -821,6 +821,14 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
     'title': 'CargoX documents upload delayed: {import_file_code}',
     'body': '{import_file_code} is expected to arrive in {days_left} days (ETA: {eta_date}) and supplier {supplier_name} has not uploaded or approved the CargoX document envelope. Follow up urgently.',
   },
+  'NOTIF_CERTIFICATE_EXPIRED': {
+    'title': 'Certificate expired: {cert_type} ({holder_name})',
+    'body': '{cert_type} certificate {cert_number} for {holder_name} expired {overdue_days} days ago on {expiry_date}. Immediate renewal required.',
+  },
+  'NOTIF_CERTIFICATE_EXPIRING': {
+    'title': 'Certificate expiring soon: {cert_type} ({holder_name})',
+    'body': '{cert_type} certificate {cert_number} for {holder_name} has {days_left} days left and expires on {expiry_date}. Renew before expiry.',
+  },
   'NOTIF_CHECKLIST_ETA_APPROACHING': {
     'title': 'Checklist readiness alert before arrival: {import_file_code}',
     'body': '{import_file_code} vessel arrival expected in {days_left} days (ETA: {eta_date}) with {blocking_count} mandatory checklist item(s) still unverified. Settle requirements to avoid port bottlenecks.',

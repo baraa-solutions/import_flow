@@ -821,6 +821,14 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'تنبيه تأخر رفع مستندات CargoX: {import_file_code}',
     'body': 'الشحنة {import_file_code} متوقع وصولها خلال {days_left} يوماً (ETA: {eta_date}) ولم يقم المورد {supplier_name} برفع أو اعتماد مظروف المستندات على CargoX. يرجى المتابعة العاجلة.',
   },
+  'NOTIF_CERTIFICATE_EXPIRED': {
+    'title': 'شهادة منتهية الصلاحية: {cert_type} ({holder_name})',
+    'body': 'انتهت صلاحية شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} منذ {overdue_days} يوماً بتاريخ {expiry_date}. يرجى التجديد فوراً.',
+  },
+  'NOTIF_CERTIFICATE_EXPIRING': {
+    'title': 'شهادة قاربت على الانتهاء: {cert_type} ({holder_name})',
+    'body': 'شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} متبقي عليها {days_left} يوماً وتنتهي بتاريخ {expiry_date}. يرجى التجديد قبل الانتهاء.',
+  },
   'NOTIF_CHECKLIST_ETA_APPROACHING': {
     'title': 'تنبيه جاهزية قائمة التحقق قبل وصول الباخرة: {import_file_code}',
     'body': 'موعد وصول الباخرة المتوقع للشحنة {import_file_code} خلال {days_left} يوماً (ETA: {eta_date}) مع وجود {blocking_count} بند إلزامي معلق بقائمة التحقق. يرجى استيفاء المتطلبات لتجنب الاختناقات في الميناء.',

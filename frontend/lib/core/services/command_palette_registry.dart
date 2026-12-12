@@ -641,6 +641,17 @@ class CommandPaletteRegistry {
       keywords: ['pulse', 'today', 'alerts', 'نبضة اليوم', 'تنبيهات'],
     );
 
+    addScreen(
+      id: 'screen_certificates_center',
+      titleAr: 'المركز الموحد للشهادات والصلاحية',
+      titleEn: 'Unified Certificates Center',
+      subtitleAr: 'متابعة صلاحية وتجديد شهادات ILAC وCOO وEUR.1 وISO وGOEIC',
+      subtitleEn: 'Consolidates ILAC, COO, EUR.1, ISO, GOEIC Decree 43 & White List expiry tracking',
+      icon: Icons.workspace_premium_outlined,
+      routeIndex: 90,
+      keywords: ['certificates', 'ilac', 'coo', 'eur1', 'iso', 'goeic', 'decree 43', 'white list', 'شهادات'],
+    );
+
     // ── Master Data Screens ──
     addScreen(
       id: 'screen_master_companies',
