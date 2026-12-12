@@ -2106,4 +2106,7 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'VERSION_REQUIRED': {
     'note': 'رقم نسخة السجل مطلوب عند تحديث سجل خاضع للتحكم المتفائل بالإصدار.',
   },
+  'IF_PO_REQUIRED': {
+    'note': 'لا يمكن نقل ملف الاستيراد {import_file_code} إلى المرحلة {step_code} قبل ربط أمر شراء واحد على الأقل.',
+  },
 };

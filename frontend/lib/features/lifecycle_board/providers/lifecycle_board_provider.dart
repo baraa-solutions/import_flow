@@ -11,7 +11,14 @@ String _extractErrorDetail(Object e) {
   if (e is DioException) {
     final data = e.response?.data;
     if (data is Map && data['detail'] != null) {
-      return data['detail'].toString();
+      final detail = data['detail'];
+      if (detail is Map) {
+        final msg = detail['message_ar'] ?? detail['message'] ?? detail['message_en'];
+        if (msg != null && msg.toString().isNotEmpty) {
+          return msg.toString();
+        }
+      }
+      return detail.toString();
     }
     if (e.message != null && e.message!.isNotEmpty) return e.message!;
   }

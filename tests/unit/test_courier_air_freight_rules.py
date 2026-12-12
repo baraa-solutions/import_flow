@@ -331,10 +331,21 @@ class TestLifecycleStageSkipping:
         assert "STEP_12" in updated_file.skipped_stages
 
     def test_skip_step_service_allows_postal_exempt_steps(self, db_session):
+        from modules.purchase_orders.model import PurchaseOrder
+        po = PurchaseOrder(
+            po_id=901, po_number="PO-EXEMPT-901", company_id=1, supplier_id=1,
+            project_id=1, incoterm_id=1, currency_id=1, payment_terms="",
+            fulfillment_status="OPEN", is_active=True,
+        )
+        db_session.add(po)
+        db_session.commit()
         # Create an EXEMPT_POSTAL file
         payload = ImportFileCreate(
+            company_id=1,
             company_name="Modern Logistics Egypt",
+            supplier_id=1,
             supplier_name="Express Parts",
+            po_ids=[901],
             shipment_mode="Courier",
             shipment_sub_mode="Express Courier",
             packing_lists_data=[{"pl_no": "PL-03", "gross_weight_kg": 10.0, "cbm": 0.02}],
@@ -399,10 +410,21 @@ class TestAcidStageGate:
         validate_acid_stage_gate(exempt_file, "STEP_05")
 
     def test_advance_lifecycle_step_enforces_acid_gate_in_db(self, db_session):
+        from modules.purchase_orders.model import PurchaseOrder
+        po = PurchaseOrder(
+            po_id=902, po_number="PO-ACID-902", company_id=1, supplier_id=1,
+            project_id=1, incoterm_id=1, currency_id=1, payment_terms="",
+            fulfillment_status="OPEN", is_active=True,
+        )
+        db_session.add(po)
+        db_session.commit()
         # 1. Create a mandatory ocean shipment starting at STEP_04
         payload = ImportFileCreate(
+            company_id=1,
             company_name="Mandatory Cargo Ltd",
+            supplier_id=1,
             supplier_name="Global Steel Inc",
+            po_ids=[902],
             shipment_mode="Sea FCL",
             initial_starting_step="STEP_04",
             packing_lists_data=[{"pl_no": "PL-M01", "gross_weight_kg": 5000.0, "cbm": 25.0}],

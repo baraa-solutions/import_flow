@@ -800,6 +800,10 @@ def create_import_file_service(
         raw_starting_step = payload.initial_starting_step or "STEP_01"
         starting_step = resolve_unskipped_step(raw_starting_step, skipped)
 
+        if attempt == 0 and validators.is_post_formation_step(starting_step) and not linked_pos:
+            code_label = (payload.custom_file_number or "").strip() or "NEW"
+            validators.raise_po_required_error(code_label, starting_step)
+
         # 5. Compute formulas with resolved skipped stages
         formulas = compute_file_formulas(
             form46_no=payload.form46_no,
@@ -816,6 +820,7 @@ def create_import_file_service(
         data_dict["custom_file_number"] = custom_num
         data_dict["skipped_stages"] = skipped
         data_dict["initial_starting_step"] = starting_step
+        data_dict["po_linkage_enforced"] = True
         if not data_dict.get("created_by"):
             data_dict["created_by"] = current_user
         if not data_dict.get("owner"):
@@ -933,6 +938,32 @@ def update_import_file_service(
         eff_comp_id, eff_supp_id, linked_pos_upd = validators.validate_pos_exporter_importer_consistency(
             db, target_po_ids, target_comp_for_po, target_supp_for_po, current_file_id=import_file_id
         )
+
+    if getattr(existing, "po_linkage_enforced", False) and (
+        payload.po_ids is not None
+        or (
+            payload.initial_starting_step is not None
+            and validators.is_post_formation_step(payload.initial_starting_step)
+        )
+    ):
+        target_starting = (
+            payload.initial_starting_step
+            if payload.initial_starting_step is not None
+            else existing.initial_starting_step
+        )
+        curr_step = existing.current_step_code or target_starting or "STEP_01"
+        is_past_initial = (
+            validators.is_post_formation_step(curr_step)
+            or validators.is_post_formation_step(target_starting)
+            or (existing.current_phase_id is not None and existing.current_phase_id > 1)
+        )
+        if is_past_initial:
+            candidate_step = (
+                target_starting if validators.is_post_formation_step(target_starting) else curr_step
+            )
+            validators.validate_po_required_for_transition(
+                db, existing, target_step_code=candidate_step, override_po_ids=payload.po_ids
+            )
 
     update_dict = payload.model_dump(exclude_unset=True)
 
@@ -1357,6 +1388,7 @@ def clone_import_file_service(
         "owner": original.owner or current_user,
         "notes": payload.notes or f"Cloned from: {original.import_file_code}",
         "is_active": True,
+        "po_linkage_enforced": True,
         "created_by": current_user,
         "updated_by": current_user,
         "cloned_from_id": original.import_file_id,
@@ -1434,6 +1466,10 @@ def create_partial_batch_service(
 
     # 3. Inherit & initialize data
     initial_step = payload.initial_starting_step or "STEP_01"
+    if validators.is_post_formation_step(initial_step):
+        parent_pos = validators.get_linked_purchase_orders(db, parent)
+        if not parent_pos:
+            validators.raise_po_required_error(target_code, initial_step)
     step_config = STEP_INITIAL_CONFIG.get(initial_step, {
         "module": "BP-001 Receive Purchase Order & Planning",
         "stage": "Phase 1: Import Planning & Feasibility",
@@ -1497,6 +1533,7 @@ def create_partial_batch_service(
         "owner": parent.owner or current_user,
         "notes": payload.notes or f"Partial shipment batch of parent file: {parent.import_file_code}",
         "is_active": True,
+        "po_linkage_enforced": True,
         "created_by": current_user,
         "updated_by": current_user,
     }

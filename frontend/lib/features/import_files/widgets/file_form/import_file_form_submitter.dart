@@ -208,17 +208,24 @@ class ImportFileFormSubmitter {
         return false;
       }
       if (context.mounted) {
+        final isArabic = Localizations.localeOf(context).languageCode == 'ar';
         String displayError = e.toString();
         if (e is DioException && e.response?.data != null) {
           final data = e.response!.data;
           if (data is Map && data['detail'] != null) {
             final detail = data['detail'];
             if (detail is Map) {
-              final msg = detail['message_ar'] ?? detail['message'] ?? detail['message_en'];
+              final msg = isArabic
+                  ? (detail['message_ar'] ?? detail['message'] ?? detail['message_en'])
+                  : (detail['message_en'] ?? detail['message'] ?? detail['message_ar']);
               final errors = detail['errors'] as List<dynamic>?;
               if (errors != null && errors.isNotEmpty) {
                 final lines = errors.map((err) {
-                  final text = err is Map ? (err['detail_ar'] ?? err['detail_en'] ?? err['reason']) : err.toString();
+                  final text = err is Map
+                      ? (isArabic
+                          ? (err['detail_ar'] ?? err['detail_en'] ?? err['reason'])
+                          : (err['detail_en'] ?? err['detail_ar'] ?? err['reason']))
+                      : err.toString();
                   return '• $text';
                 }).join('\n');
                 displayError = '$msg:\n$lines';
