@@ -919,6 +919,21 @@ class POReconciliationService {
       rethrow;
     }
   }
+
+  Future<Map<String, dynamic>> fetchSwiftComparison(
+    int importFileId, {
+    double? invoiceAmount,
+    String? currency,
+  }) async {
+    final queryParams = <String, dynamic>{};
+    if (invoiceAmount != null) queryParams['invoice_amount'] = invoiceAmount;
+    if (currency != null && currency.isNotEmpty) queryParams['currency'] = currency;
+    final response = await _dio.get(
+      '${ApiConstants.baseUrl}/import-documentation/po-reconciliation/swift-comparison/$importFileId',
+      queryParameters: queryParams,
+    );
+    return Map<String, dynamic>.from(response.data as Map);
+  }
 }
 
 // 6. PO Reconciliation Saved Sessions Provider (Phase 6 / BP-016)
@@ -1013,6 +1028,20 @@ class POReconciliationSessionsNotifier
       final response = await _dio.put(
         '${ApiConstants.baseUrl}/import-documentation/po-reconciliation/sessions/$sessionId',
         data: updateData,
+      );
+      final updated = POReconciliationSessionModel.fromJson(response.data as Map<String, dynamic>);
+      await _afterMutation();
+      return updated;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<POReconciliationSessionModel> approveSwiftException(int sessionId, String reason) async {
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/import-documentation/po-reconciliation/sessions/$sessionId/swift-exception',
+        data: {'reason': reason.trim()},
       );
       final updated = POReconciliationSessionModel.fromJson(response.data as Map<String, dynamic>);
       await _afterMutation();

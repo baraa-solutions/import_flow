@@ -22,6 +22,7 @@ import 'po_reconciliation/po_reconciliation_po_loader.dart';
 import 'po_reconciliation/po_reconciliation_service.dart';
 import 'po_reconciliation/po_reconciliation_smart_extraction_card.dart';
 import 'po_reconciliation/po_reconciliation_summary_card.dart';
+import 'po_reconciliation/po_reconciliation_swift_banner.dart';
 import 'po_reconciliation/po_reconciliation_table_exporter.dart';
 import 'po_reconciliation/po_reconciliation_toolbar.dart';
 
@@ -53,6 +54,7 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
   int? _activeSessionId;
   String? _activeSessionCode;
   Map<String, dynamic>? _extractedReconciliationData;
+  Map<String, dynamic>? _swiftComparison;
 
   @override
   void initState() {
@@ -70,6 +72,7 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
         } else {
           _loadPOItems(_selectedImportFileId!);
         }
+        _refreshSwiftComparison();
       }
     });
   }
@@ -80,6 +83,7 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
     if (widget.initialImportFileId != oldWidget.initialImportFileId && widget.initialImportFileId != null) {
       _selectedImportFileId = widget.initialImportFileId;
       _loadPOItems(_selectedImportFileId!);
+      _refreshSwiftComparison();
     }
   }
 
@@ -103,7 +107,69 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
       if (applied.invoiceItems != null) _invoiceItems = applied.invoiceItems!;
       if (applied.packingItems != null) _packingItems = applied.packingItems!;
     });
+    _refreshSwiftComparison();
     ScaffoldMessenger.of(context).showSnackBar(AppTheme.snackBar(context, context.l10n.poRecApplyExtractedSuccess, severity: AppSeverity.info));
+  }
+
+  String _currentCurrencyCode() {
+    final importFiles = ref.read(importFilesProvider).valueOrNull ?? [];
+    final selectedFile = importFiles.where((f) => f.importFileId == _selectedImportFileId).firstOrNull;
+    final allPOs = ref.read(purchaseOrdersProvider).purchaseOrders;
+    final linkedPO = allPOs.where((po) => po.importFileId == _selectedImportFileId).firstOrNull;
+    return _extractedReconciliationData?['extracted_invoice_data']?['currency']?.toString() ??
+        linkedPO?.currencyCode ??
+        selectedFile?.estimatedCostCurrency ??
+        'USD';
+  }
+
+  double _currentInvoiceTotal() => _invoiceItems.fold(
+      0.0, (s, i) => s + (i.finalQuantity * (i.finalUnitPrice > 0 ? i.finalUnitPrice : i.unitPrice)));
+
+  Future<void> _refreshSwiftComparison() async {
+    final fileId = _selectedImportFileId;
+    if (fileId == null) return;
+    try {
+      final res = await ref.read(poReconciliationProvider).fetchSwiftComparison(
+            fileId,
+            invoiceAmount: _currentInvoiceTotal(),
+            currency: _currentCurrencyCode(),
+          );
+      if (mounted && _selectedImportFileId == fileId) {
+        setState(() => _swiftComparison = res);
+      }
+    } catch (_) {
+      // Ignore transient comparison fetch errors; server validates on save/certify.
+    }
+  }
+
+  Future<void> _approveSwiftException(String reason) async {
+    if (_activeSessionId == null) return;
+    try {
+      final updated = await ref.read(poReconciliationSessionsProvider.notifier).approveSwiftException(
+            _activeSessionId!,
+            reason,
+          );
+      if (mounted) {
+        setState(() {
+          _swiftComparison = updated.swiftComparison ?? _swiftComparison;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppTheme.snackBar(
+            context,
+            Localizations.localeOf(context).languageCode == 'ar'
+                ? 'تم اعتماد استثناء فرق السويفت بنجاح'
+                : 'SWIFT variance exception approved successfully',
+            severity: AppSeverity.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppTheme.snackBar(context, e.toString(), severity: AppSeverity.danger),
+        );
+      }
+    }
   }
 
   void _loadPOItems(int importFileId) {
@@ -123,6 +189,7 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
     _invoiceItems = [];
     _packingItems = [];
     _extractedReconciliationData = null;
+    _swiftComparison = null;
   }
 
   Future<void> _handleImportFileChanged(int fileId) async {
@@ -137,6 +204,7 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
       _selectedImportFileId = fileId;
     });
     _loadPOItems(fileId);
+    _refreshSwiftComparison();
   }
 
   Future<void> _saveReconciliationSession() async {
@@ -153,15 +221,19 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
       packingItems: _packingItems,
       extractedData: _extractedReconciliationData,
       formatSessionDate: (d) => PoReconciliationLocalizer.formatSessionDate(context, d),
+      swiftComparison: _swiftComparison,
+      currency: _currentCurrencyCode(),
     );
     if (mounted) {
       setState(() {
         if (saved != null) {
           _activeSessionId = saved.sessionId;
           _activeSessionCode = saved.sessionCode;
+          _swiftComparison = saved.swiftComparison ?? _swiftComparison;
         }
         _isSavingSession = false;
       });
+      _refreshSwiftComparison();
     }
   }
 
@@ -176,6 +248,8 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
       finalPackingListNumber: _finalPLNumberCtrl.text,
       invoiceItems: _invoiceItems,
       packingItems: _packingItems,
+      swiftComparison: _swiftComparison,
+      currency: _currentCurrencyCode(),
     );
     if (success) await _saveReconciliationSession();
     if (mounted) setState(() => _isSubmitting = false);
@@ -191,9 +265,11 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
       _invoiceItems = PoReconciliationExtractionHandler.parseSessionItems(session.reconciledInvoiceItems);
       _packingItems = PoReconciliationExtractionHandler.parseSessionItems(session.reconciledPackingItems);
       _extractedReconciliationData = PoReconciliationExtractionHandler.buildExtractedDataFromSession(session);
+      _swiftComparison = session.swiftComparison;
     });
     final totalGw = _packingItems.fold<double>(0.0, (s, i) => s + i.initialGrossWeightKg);
     if (totalGw < 100.0 && _selectedImportFileId != null) _loadPOItems(_selectedImportFileId!);
+    _refreshSwiftComparison();
     if (_mainScrollController.hasClients) _mainScrollController.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
     ScaffoldMessenger.of(context).showSnackBar(AppTheme.snackBar(context, context.l10n.poRecSessionLoadedInEditor(session.sessionCode), severity: AppSeverity.info));
   }
@@ -241,10 +317,12 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
 
   void _updateInvoiceQuantity(int idx, double parsed) {
     setState(() => _invoiceItems[idx] = PoReconciliationCloneHelper.updateItemQty(_invoiceItems[idx], parsed));
+    _refreshSwiftComparison();
   }
 
   void _updateInvoicePrice(int idx, double parsed) {
     setState(() => _invoiceItems[idx] = PoReconciliationCloneHelper.updateItemPrice(_invoiceItems[idx], parsed));
+    _refreshSwiftComparison();
   }
 
   void _updatePackingItem(int idx, POReconciliationItemModel Function(POReconciliationItemModel) update) {
@@ -326,6 +404,14 @@ class POReconciliationTabState extends ConsumerState<POReconciliationTab> {
                     totalCbm: totalCbm,
                     currencyStr: currencyStr,
                     extractedData: _extractedReconciliationData,
+                  ),
+                  const SizedBox(height: 16),
+                  PoReconciliationSwiftBanner(
+                    swiftComparison: _swiftComparison,
+                    liveInvoiceTotal: totalAmount,
+                    currency: rawCurr,
+                    hasActiveSession: _activeSessionId != null,
+                    onApproveException: _approveSwiftException,
                   ),
                   const SizedBox(height: 20),
                   PoReconciliationItemsTable(

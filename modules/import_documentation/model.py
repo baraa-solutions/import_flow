@@ -649,6 +649,14 @@ class POPackingReconciliationSession(Base):
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     certified_by: Mapped[str] = mapped_column(String(100), nullable=True)
 
+    # W1.1 (G-08 / G-11): Final invoice vs SWIFT comparison & exception approval audit
+    swift_exception_approver: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    swift_exception_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    swift_exception_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    swift_total_at_approval: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    swift_difference_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    swift_difference_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False

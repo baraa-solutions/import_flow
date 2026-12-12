@@ -66,6 +66,29 @@ class NafezaTransmissionUpdate(BaseModel):
     notes: Optional[str] = None
 
 
+class Form4ValueMatchSummary(BaseModel):
+    import_file_id: int
+    form4_amount: float = 0.0
+    form4_currency: str = "USD"
+    invoice_amount: float = 0.0
+    invoice_currency: str = "USD"
+    transfer_amount: float = 0.0
+    has_swift_record: bool = False
+    currency_mismatch: bool = False
+    invoice_vs_transfer_diff: float = 0.0
+    invoice_vs_transfer_pct: float = 0.0
+    variance_status: str = "Matched"
+    invoice_matches_transfer: bool = True
+    form4_matches_invoice: bool = True
+    form4_matches_transfer: bool = True
+    exception_approved: bool = False
+    exception_approver: Optional[str] = None
+    exception_reason: Optional[str] = None
+    exception_date: Optional[date] = None
+    status: str = "MATCHED"
+    warnings: List[str] = []
+
+
 @read_model
 class BankForm4Response(LegacyRowTolerantModel):
     form4_id: int
@@ -94,6 +117,7 @@ class BankForm4Response(LegacyRowTolerantModel):
     is_active: bool = True
     timeline: Optional[Dict[str, Any]] = None
     sequence_findings: Optional[List[Dict[str, Any]]] = None
+    value_match_summary: Optional[Form4ValueMatchSummary] = None
 
     model_config = ConfigDict(from_attributes=True)
 

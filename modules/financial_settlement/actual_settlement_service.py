@@ -465,6 +465,25 @@ def aggregate_shipment_invoices_service(
         total_paid_debit_egp = sum(float(r.paid_amount_egp) for r in paid_reqs_with_debit)
         fx_diff_egp = round(total_paid_debit_egp - allocated_goods_egp_at_inv_rate, 2)
 
+    from modules.supplier_refunds.service import summary_for_file as supplier_refund_summary_for_file
+    refund_summary = supplier_refund_summary_for_file(db, import_file_id)
+    for ref_item in refund_summary.get("items", []):
+        if ref_item.get("status") in ("DUE", "REQUESTED"):
+            bank_label = ref_item.get("bank_name") or "بنك السويفت"
+            warnings.append(
+                f"مرتجع مورد مستحق الاسترداد ({ref_item['refund_code']}): {float(ref_item['amount'] or 0.0):,.2f} {ref_item['currency']} "
+                f"على {bank_label} (سويفت {ref_item['swift_reference_no']}) — الحالة: {ref_item['status']}"
+            )
+            messages.append(_message(
+                "SETTLEMENT_SUPPLIER_REFUND_OPEN",
+                refund_code=ref_item["refund_code"],
+                amount=round(float(ref_item["amount"] or 0.0), 2),
+                currency=ref_item["currency"],
+                swift_reference_no=ref_item["swift_reference_no"],
+                bank_name=bank_label,
+                status=ref_item["status"],
+            ))
+
     return InvoicesAggregationResponse(
         import_file_id=imp.import_file_id,
         import_file_code=imp.import_file_code or f"IMP-{imp.import_file_id}",
@@ -485,6 +504,8 @@ def aggregate_shipment_invoices_service(
         unsettled_warnings=warnings,
         freight_status=freight_status,
         messages=messages,
+        supplier_refunds_open_count=int(refund_summary.get("open_count", 0) or 0),
+        supplier_refunds_summary=refund_summary,
     )
 
 

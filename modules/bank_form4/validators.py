@@ -120,3 +120,164 @@ def check_form4_sequence(
         on_board_date=on_board_date,
     )
 
+
+def evaluate_form4_value_match(
+    db: Any,
+    import_file_id: int,
+    form4_amount: Optional[float],
+    form4_currency: Optional[str],
+) -> Dict[str, Any]:
+    """Computes Form 4 invoice_value == transfer_value verification and carries final-invoice SWIFT variance (G-12)."""
+    from decimal import Decimal
+    from modules.common.enum_codes import normalize_currency
+    from modules.financial_approval.validators import _to_money_decimal
+    from modules.import_documentation.banking_document_service import get_file_invoice_swift_comparison
+
+    norm_f4_curr = normalize_currency(form4_currency or "USD") or "USD"
+    f4_dec = _to_money_decimal(form4_amount)
+    data = get_file_invoice_swift_comparison(db, import_file_id)
+
+    if data is None:
+        return {
+            "import_file_id": import_file_id,
+            "form4_amount": float(f4_dec),
+            "form4_currency": norm_f4_curr,
+            "invoice_amount": 0.0,
+            "invoice_currency": norm_f4_curr,
+            "transfer_amount": 0.0,
+            "has_swift_record": False,
+            "currency_mismatch": False,
+            "invoice_vs_transfer_diff": 0.0,
+            "invoice_vs_transfer_pct": 0.0,
+            "variance_status": "Matched",
+            "invoice_matches_transfer": True,
+            "form4_matches_invoice": True,
+            "form4_matches_transfer": True,
+            "exception_approved": False,
+            "exception_approver": None,
+            "exception_reason": None,
+            "exception_date": None,
+            "status": "NO_REFERENCE_DATA",
+            "warnings": [],
+        }
+
+    cmp = data["comparison"]
+    inv_curr = data["currency"]
+    inv_dec = _to_money_decimal(data["invoice_amount"])
+    trf_dec = _to_money_decimal(data["total_swift_transferred_amount"])
+    has_swift = bool(data["has_swift_record"])
+    ccy_mismatch = bool(data["currency_mismatch"])
+    exc_approved = bool(data["exception_approved"])
+
+    invoice_matches_transfer = (not has_swift) or (not ccy_mismatch and not cmp["has_difference"])
+    has_form4_amt = form4_amount is not None and f4_dec > Decimal("0.00")
+    form4_matches_invoice = (not has_form4_amt) or (inv_dec == Decimal("0.00")) or (norm_f4_curr == inv_curr and f4_dec == inv_dec)
+    form4_matches_transfer = (not has_form4_amt) or (not has_swift) or (
+        not ccy_mismatch and norm_f4_curr == inv_curr and f4_dec == trf_dec
+    )
+
+    warnings: List[str] = []
+    if has_swift:
+        if ccy_mismatch:
+            warnings.append(
+                f"عملة الفاتورة النهائية ({inv_curr}) لا تطابق عملة التحويل البنكي ({', '.join(data['swift_currencies'])}) ولا يوجد سعر صرف مسجل."
+            )
+        elif cmp["has_difference"]:
+            direction = "فائض سويفت (مرتجع مورد)" if cmp["difference_amount"] > 0 else "عجز سويفت (الفاتورة تتجاوز التحويل)"
+            msg_line = (
+                f"فرق منقول من اعتماد الفاتورة النهائية [{direction}]: الفاتورة {data['invoice_amount']:.2f} {inv_curr} "
+                f"مقابل التحويل {data['total_swift_transferred_amount']:.2f} {inv_curr} "
+                f"(الفرق: {cmp['difference_amount']:.2f} {inv_curr} / {cmp['difference_percentage']:.2f}%)."
+            )
+            if exc_approved:
+                msg_line += f" — استثناء معتمد بواسطة {data['exception_approver']} ({data['exception_date']})."
+            else:
+                msg_line += " — غير معتمد باستثناء."
+            warnings.append(msg_line)
+
+    if has_form4_amt and not form4_matches_invoice:
+        warnings.append(
+            f"قيمة نموذج 4 ({float(f4_dec):.2f} {norm_f4_curr}) لا تطابق قيمة الفاتورة النهائية ({data['invoice_amount']:.2f} {inv_curr})."
+        )
+    if has_form4_amt and invoice_matches_transfer and has_swift and not form4_matches_transfer:
+        warnings.append(
+            f"قيمة نموذج 4 ({float(f4_dec):.2f} {norm_f4_curr}) لا تطابق قيمة التحويل البنكي ({data['total_swift_transferred_amount']:.2f} {inv_curr})."
+        )
+
+    if not has_swift and inv_dec == Decimal("0.00"):
+        summary_status = "NO_REFERENCE_DATA"
+    elif (not invoice_matches_transfer and not exc_approved) or (not form4_matches_invoice) or (
+        invoice_matches_transfer and has_swift and not form4_matches_transfer
+    ):
+        summary_status = "MISMATCH_BLOCKED"
+    elif not invoice_matches_transfer and exc_approved:
+        summary_status = "VARIANCE_APPROVED"
+    else:
+        summary_status = "MATCHED"
+
+    return {
+        "import_file_id": import_file_id,
+        "form4_amount": float(f4_dec),
+        "form4_currency": norm_f4_curr,
+        "invoice_amount": data["invoice_amount"],
+        "invoice_currency": inv_curr,
+        "transfer_amount": data["total_swift_transferred_amount"],
+        "has_swift_record": has_swift,
+        "currency_mismatch": ccy_mismatch,
+        "invoice_vs_transfer_diff": cmp["difference_amount"],
+        "invoice_vs_transfer_pct": cmp["difference_percentage"],
+        "variance_status": cmp["variance_status"],
+        "invoice_matches_transfer": invoice_matches_transfer,
+        "form4_matches_invoice": form4_matches_invoice,
+        "form4_matches_transfer": form4_matches_transfer,
+        "exception_approved": exc_approved,
+        "exception_approver": data["exception_approver"],
+        "exception_reason": data["exception_reason"],
+        "exception_date": data["exception_date"],
+        "status": summary_status,
+        "warnings": warnings,
+    }
+
+
+def validate_form4_invoice_transfer_match(
+    db: Any,
+    import_file_id: int,
+    form4_amount: float,
+    form4_currency: str,
+    *,
+    target_status: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Enforces invoice_value == transfer_value and Form 4 value alignment (unless exception approved or logging VALUE_MISMATCH)."""
+    from modules.financial_approval.validators import fa_error
+
+    summary = evaluate_form4_value_match(db, import_file_id, form4_amount, form4_currency)
+    if (target_status or "").strip().upper() == "VALUE_MISMATCH":
+        return summary
+
+    if summary["status"] == "MISMATCH_BLOCKED":
+        if not summary["invoice_matches_transfer"] and not summary["exception_approved"]:
+            raise fa_error(
+                status.HTTP_400_BAD_REQUEST,
+                "FORM4_INVOICE_TRANSFER_MISMATCH",
+                " ".join(summary["warnings"]),
+                import_file_id=import_file_id,
+                invoice_amount=summary["invoice_amount"],
+                transfer_amount=summary["transfer_amount"],
+                difference_amount=summary["invoice_vs_transfer_diff"],
+                difference_percentage=summary["invoice_vs_transfer_pct"],
+                currency=summary["invoice_currency"],
+            )
+        raise fa_error(
+            status.HTTP_400_BAD_REQUEST,
+            "FORM4_VALUE_MISMATCH",
+            " ".join(summary["warnings"]),
+            import_file_id=import_file_id,
+            form4_amount=summary["form4_amount"],
+            form4_currency=summary["form4_currency"],
+            invoice_amount=summary["invoice_amount"],
+            transfer_amount=summary["transfer_amount"],
+            currency=summary["invoice_currency"],
+        )
+
+    return summary
+

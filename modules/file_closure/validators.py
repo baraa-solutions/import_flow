@@ -94,6 +94,9 @@ class ClosureFacts:
     cargox_envelope_id: Any = None
     # tasks (warning only)
     open_operational_task_count: int = 0
+    # supplier refunds (warning only)
+    open_supplier_refund_count: int = 0
+    open_supplier_refund_warnings: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -178,6 +181,16 @@ def evaluate_closure_gate(facts: ClosureFacts) -> ClosureGate:
     checklist["tasks_closed"] = facts.open_operational_task_count == 0
     if facts.open_operational_task_count > 0:
         warnings.append(open_tasks_warning_ar(facts.open_operational_task_count))
+
+    # 8. Open supplier refunds (warning only).
+    checklist["supplier_refunds_settled"] = facts.open_supplier_refund_count == 0
+    if facts.open_supplier_refund_count > 0:
+        if facts.open_supplier_refund_warnings:
+            warnings.extend(facts.open_supplier_refund_warnings)
+        else:
+            warnings.append(
+                f"يوجد عدد {facts.open_supplier_refund_count} مرتجع مورد مفتوح (DUE/REQUESTED) لم يتم تحصيله أو إقفاله بعد."
+            )
 
     return ClosureGate(
         checklist=checklist,

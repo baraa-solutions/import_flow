@@ -28,6 +28,7 @@ class POReconciliationPayloadBuilder {
     required String finalPackingListNumber,
     required List<POReconciliationItemModel> invoiceItems,
     required List<POReconciliationItemModel> packingItems,
+    String? swiftExceptionReason,
   }) {
     final combined = buildSubmissionItems(
       invoiceItems: invoiceItems,
@@ -38,6 +39,8 @@ class POReconciliationPayloadBuilder {
       'final_invoice_number': finalInvoiceNumber.trim(),
       'final_packing_list_number': finalPackingListNumber.trim(),
       'items': combined.map((i) => i.toJson()).toList(),
+      if (swiftExceptionReason != null && swiftExceptionReason.trim().isNotEmpty)
+        'swift_exception_reason': swiftExceptionReason.trim(),
     };
   }
 }
