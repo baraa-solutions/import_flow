@@ -18,6 +18,16 @@ import '../../../core/utils/container_requirement_engine.dart';
 /// Central export and dossier generation service for the Comprehensive Import File Report (Screen 47).
 /// Provides TSV, unmerged Excel (CSV with UTF-8 BOM), vector A4 Cairo PDF, and plain text clipboard dossier.
 class ComprehensiveReportExportService {
+  static const String _notAvailable = 'غير متاح';
+
+  static String _orNotAvailable(Object? value) {
+    final text = value?.toString().trim();
+    if (text == null || text.isEmpty || text == 'Unspecified' || text == 'غير محدد') {
+      return _notAvailable;
+    }
+    return text;
+  }
+
   /// Builds a formatted plain text summary of the entire shipment file dossier for quick copying.
   static String buildDossierText({
     required BuildContext context,
@@ -84,8 +94,8 @@ class ComprehensiveReportExportService {
     sb.writeln('================================================================');
 
     // 1. Product & Quantity
-    final primaryHs = prod?['hs_code'] ?? file.hsCode ?? '5602290000';
-    final primaryCat = prod?['product_category'] ?? file.productCategory ?? 'PET Acoustic Panels';
+    final primaryHs = _orNotAvailable(prod?['hs_code'] ?? file.hsCode);
+    final primaryCat = _orNotAvailable(prod?['product_category'] ?? file.productCategory);
     sb.writeln('1. بيانات الصنف والكمية:');
     sb.writeln('   • البند الجمركي: $primaryHs');
     sb.writeln('   • اسم وتصنيف الصنف: $primaryCat');
@@ -95,9 +105,9 @@ class ComprehensiveReportExportService {
     sb.writeln();
 
     // 2. Route & Carrier
-    final pol = route?['origin_port'] ?? file.portOfLoading ?? 'Shanghai Port';
-    final pod = route?['destination_port'] ?? file.portOfDischarge ?? 'ميناء الإسكندرية / الدخيلة';
-    final line = route?['shipping_line'] ?? file.selectedScenario ?? 'خط ملاحي معتمد';
+    final pol = _orNotAvailable(route?['origin_port'] ?? file.portOfLoading);
+    final pod = _orNotAvailable(route?['destination_port'] ?? file.portOfDischarge);
+    final line = _orNotAvailable(route?['shipping_line'] ?? file.selectedScenario ?? file.vesselName);
     sb.writeln('2. مسار الشحن والناقل:');
     sb.writeln('   • ميناء الشحن: $pol');
     sb.writeln('   • ميناء الوصول: $pod');
@@ -108,12 +118,12 @@ class ComprehensiveReportExportService {
 
     // 3. Critical Dates & Free Days
     final freeDays = crit?['target_free_days'] ?? file.targetFreeDays;
-    final freeStatus = crit?['free_time_status'] ?? '$freeDays يوماً فترة سماح للحاويات — نطاق آمن';
-    final etaStr = crit?['required_eta'] ?? file.requiredEta ?? '—';
+    final freeStatus = _orNotAvailable(crit?['free_time_status']);
+    final etaStr = _orNotAvailable(crit?['required_eta'] ?? file.requiredEta);
     sb.writeln('3. التواريخ الحرجة وفترات السماح:');
     sb.writeln('   • تاريخ فتح الملف: ${file.createdAt.split('T').first}');
     sb.writeln('   • موعد الوصول المستهدف: $etaStr');
-    sb.writeln('   • فترة السماح المستهدفة: $freeDays يوماً للحاويات');
+    sb.writeln('   • فترة السماح المستهدفة: ${freeDays != null ? '$freeDays يوماً للحاويات' : _notAvailable}');
     sb.writeln('   • حالة فترة السماح: $freeStatus');
     sb.writeln();
 
@@ -121,11 +131,11 @@ class ComprehensiveReportExportService {
     final attachedDocs = (docs?['attached_documents'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
     final pendingDocs = (docs?['pending_documents'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
     sb.writeln('4. جاهزية المستندات الجمركية:');
-    sb.writeln('   • المستندات المرفقة: ${attachedDocs.isNotEmpty ? attachedDocs.join(" | ") : (file.form4No != null ? "نموذج 4، ACID، الفواتير" : "قيد الاستكمال")}');
+    sb.writeln('   • المستندات المرفقة: ${attachedDocs.isNotEmpty ? attachedDocs.join(" | ") : _notAvailable}');
     if (pendingDocs.isNotEmpty) {
       sb.writeln('   • المستندات المعلقة: ${pendingDocs.join(" | ")}');
     }
-    sb.writeln('   • شهادة المنشأ: ${docs?["has_coo_attached"] == true ? "مرفقة ومطابقة" : "مطلوبة إجبارياً"}');
+    sb.writeln('   • شهادة المنشأ: ${docs == null ? _notAvailable : (docs["has_coo_attached"] == true ? "مرفقة ومطابقة" : "مطلوبة إجبارياً")}');
     sb.writeln();
 
     // 5. Cost Comparison
@@ -139,7 +149,7 @@ class ComprehensiveReportExportService {
     sb.writeln('   • التكلفة التقديرية المعتمدة: ${estCostVal.toStringAsFixed(2)} \$');
     sb.writeln('   • تكلفة الوصول الفعلية: ${actualLandedVal > 0 ? "${actualLandedVal.toStringAsFixed(2)} EGP" : "قيد الاحتساب"}');
     sb.writeln('   • الفارق / الانحراف: ${varEgpVal.toStringAsFixed(2)} EGP (${varPctVal > 0 ? "+" : ""}${varPctVal.toStringAsFixed(2)}%)');
-    sb.writeln('   • حالة التسوية المالية: ${file.financialSettlementStatus ?? "COST_ALLOCATED"}');
+    sb.writeln('   • حالة التسوية المالية: ${file.financialSettlementStatus ?? _notAvailable}');
     sb.writeln();
 
     // Section: Shipping Scenarios & Smart Recommendation
@@ -269,7 +279,7 @@ class ComprehensiveReportExportService {
       sb.writeln('إجمالي تكلفة الوصول الفعلية: ${actualLanded.toStringAsFixed(2)} EGP');
       sb.writeln('معامل زيادة التكلفة (Markup Factor): ${markup != null ? "${markup.toStringAsFixed(3)}x" : "—"}');
       sb.writeln('انحراف التكلفة الفعلية عن التقديرية: ${varianceEgp.toStringAsFixed(2)} EGP (${variancePct > 0 ? "+" : ""}${variancePct.toStringAsFixed(2)}%)');
-      sb.writeln('حالة التسوية المالية: ${file.financialSettlementStatus ?? "COST_ALLOCATED"}');
+      sb.writeln('حالة التسوية المالية: ${file.financialSettlementStatus ?? _notAvailable}');
       sb.writeln();
     }
 
@@ -681,29 +691,31 @@ class ComprehensiveReportExportService {
                   children: [
                     _pdfTableRow(
                       '1. الصنف والكمية',
-                      'بند: ${prodSummary?['primary_hs_code'] ?? "—"} | تصنيف: ${prodSummary?['shipment_category'] ?? file.shipmentCategory}',
+                      'بند: ${_orNotAvailable(prodSummary?['primary_hs_code'] ?? prodSummary?['hs_code'] ?? file.hsCode)} | تصنيف: ${_orNotAvailable(prodSummary?['product_category'] ?? file.productCategory)}',
                       'الأبعاد والطرود',
                       'حجم: ${effCbm.toStringAsFixed(2)} m³ | قائم: ${PoPackingMatcher.formatWeight(effGrossWeight)} KG | صافي: ${effNetWeight != null ? PoPackingMatcher.formatWeight(effNetWeight) : "—"} KG | $effPkgs طرد',
                     ),
                     _pdfTableRow(
                       '2. مسار الشحن والناقل',
-                      '${routeSummary?['pol_code'] ?? "—"} ➔ ${routeSummary?['pod_code'] ?? "—"} | خط: ${routeSummary?['carrier_name'] ?? file.selectedScenario ?? file.vesselName ?? "—"}',
+                      '${_orNotAvailable(routeSummary?['pol_code'] ?? routeSummary?['origin_port'] ?? file.portOfLoading)} ➔ ${_orNotAvailable(routeSummary?['pod_code'] ?? routeSummary?['destination_port'] ?? file.portOfDischarge)} | خط: ${_orNotAvailable(routeSummary?['carrier_name'] ?? routeSummary?['shipping_line'] ?? file.selectedScenario ?? file.vesselName)}',
                       'طريقة الشحن والشرط',
                       '${routeSummary?['shipment_mode'] ?? file.shipmentMode} | ${routeSummary?['incoterm'] ?? file.incotermCode}',
                     ),
                     _pdfTableRow(
                       '3. التواريخ وفترات السماح',
-                      'سماح: ${datesSummary?['demurrage_free_days'] ?? "—"} يوم [${datesSummary?['free_days_status'] ?? "—"}]',
+                      'سماح: ${datesSummary?['demurrage_free_days'] ?? datesSummary?['target_free_days'] ?? file.targetFreeDays ?? _notAvailable} يوم [${_orNotAvailable(datesSummary?['free_days_status'] ?? datesSummary?['free_time_status'])}]',
                       'الوصول المستهدف',
-                      '${datesSummary?['target_eta'] ?? file.requiredEta ?? "—"}',
+                      _orNotAvailable(datesSummary?['target_eta'] ?? datesSummary?['required_eta'] ?? file.requiredEta),
                     ),
                     _pdfTableRow(
                       '4. جاهزية المستندات',
-                      'الحالة: ${docsSummary?['readiness_status'] ?? "—"} | منشأ: ${docsSummary?['coo_status'] ?? "—"}',
+                      'الحالة: ${_orNotAvailable(docsSummary?['readiness_status'])} | منشأ: ${_orNotAvailable(docsSummary?['coo_status'])}',
                       'النواقص',
-                      (docsSummary?['missing_docs_list'] as List<dynamic>?)?.isNotEmpty == true
-                          ? (docsSummary!['missing_docs_list'] as List<dynamic>).join(', ')
-                          : 'مكتملة ومطابقة',
+                      docsSummary == null
+                          ? _notAvailable
+                          : ((docsSummary['missing_docs_list'] as List<dynamic>?)?.isNotEmpty == true
+                              ? (docsSummary['missing_docs_list'] as List<dynamic>).join(', ')
+                              : 'مكتملة ومطابقة'),
                     ),
                     _pdfTableRow(
                       '5. مقارنة التكلفة',
@@ -954,7 +966,7 @@ class ComprehensiveReportExportService {
                             ? '${(dossier != null ? dossier.actualLandedCostMarkupFactor! : file.actualLandedCostMarkupFactor).toStringAsFixed(3)}x'
                             : '—',
                       ),
-                      _pdfTableRow('Variance', '${(dossier?.actualLandedCostVarianceEgp ?? file.actualLandedCostVarianceEgp).toStringAsFixed(2)} EGP (${(dossier?.actualLandedCostVariancePct ?? file.actualLandedCostVariancePct).toStringAsFixed(2)}%)', 'Settlement Status', file.financialSettlementStatus ?? 'COST_ALLOCATED'),
+                      _pdfTableRow('Variance', '${(dossier?.actualLandedCostVarianceEgp ?? file.actualLandedCostVarianceEgp).toStringAsFixed(2)} EGP (${(dossier?.actualLandedCostVariancePct ?? file.actualLandedCostVariancePct).toStringAsFixed(2)}%)', 'Settlement Status', file.financialSettlementStatus ?? _notAvailable),
                     ],
                   ],
                 ),
@@ -1267,10 +1279,10 @@ class ComprehensiveReportExportService {
     final docsSummary = refCard?['customs_readiness'] as Map<String, dynamic>?;
     final costSummary = refCard?['cost_summary'] as Map<String, dynamic>?;
 
-    addRow(sRef, '1. بيانات الصنف والكمية', 'بند جمركي: ${prodSummary?['primary_hs_code'] ?? "—"} | تصنيف: ${prodSummary?['shipment_category'] ?? file.shipmentCategory}', 'حجم: ${effCbm.toStringAsFixed(2)} m³ | قائم: ${PoPackingMatcher.formatWeight(effGrossWeight)} KG | صافي: ${effNetWeight != null ? PoPackingMatcher.formatWeight(effNetWeight) : "—"} KG | طرود: $effPkgs');
-    addRow(sRef, '2. مسار الشحن والناقل', '${routeSummary?['pol_code'] ?? "—"} ➔ ${routeSummary?['pod_code'] ?? "—"}', 'خط: ${routeSummary?['carrier_name'] ?? file.selectedScenario ?? file.vesselName ?? "—"} | طريقة: ${routeSummary?['shipment_mode'] ?? file.shipmentMode} | شرط: ${routeSummary?['incoterm'] ?? file.incotermCode}');
-    addRow(sRef, '3. التواريخ الحرجة وفترات السماح', 'سماح: ${datesSummary?['demurrage_free_days'] ?? "—"} يوم [${datesSummary?['free_days_status'] ?? "—"}]', 'وصول مستهدف: ${datesSummary?['target_eta'] ?? file.requiredEta ?? "—"} | جاهزية: ${datesSummary?['cargo_readiness_date'] ?? "—"}');
-    addRow(sRef, '4. جاهزية المستندات الجمركية', 'الحالة: ${docsSummary?['readiness_status'] ?? "—"} | المنشأ: ${docsSummary?['coo_status'] ?? "—"}', (docsSummary?['missing_docs_list'] as List<dynamic>?)?.isNotEmpty == true ? 'النواقص: ${(docsSummary!['missing_docs_list'] as List<dynamic>).join(", ")}' : 'مكتملة ومطابقة');
+    addRow(sRef, '1. بيانات الصنف والكمية', 'بند جمركي: ${_orNotAvailable(prodSummary?['primary_hs_code'] ?? prodSummary?['hs_code'] ?? file.hsCode)} | تصنيف: ${_orNotAvailable(prodSummary?['product_category'] ?? file.productCategory)}', 'حجم: ${effCbm.toStringAsFixed(2)} m³ | قائم: ${PoPackingMatcher.formatWeight(effGrossWeight)} KG | صافي: ${effNetWeight != null ? PoPackingMatcher.formatWeight(effNetWeight) : "—"} KG | طرود: $effPkgs');
+    addRow(sRef, '2. مسار الشحن والناقل', '${_orNotAvailable(routeSummary?['pol_code'] ?? routeSummary?['origin_port'] ?? file.portOfLoading)} ➔ ${_orNotAvailable(routeSummary?['pod_code'] ?? routeSummary?['destination_port'] ?? file.portOfDischarge)}', 'خط: ${_orNotAvailable(routeSummary?['carrier_name'] ?? routeSummary?['shipping_line'] ?? file.selectedScenario ?? file.vesselName)} | طريقة: ${routeSummary?['shipment_mode'] ?? file.shipmentMode} | شرط: ${routeSummary?['incoterm'] ?? file.incotermCode}');
+    addRow(sRef, '3. التواريخ الحرجة وفترات السماح', 'سماح: ${datesSummary?['demurrage_free_days'] ?? datesSummary?['target_free_days'] ?? file.targetFreeDays ?? _notAvailable} يوم [${_orNotAvailable(datesSummary?['free_days_status'] ?? datesSummary?['free_time_status'])}]', 'وصول مستهدف: ${_orNotAvailable(datesSummary?['target_eta'] ?? datesSummary?['required_eta'] ?? file.requiredEta)} | جاهزية: ${_orNotAvailable(datesSummary?['cargo_readiness_date'])}');
+    addRow(sRef, '4. جاهزية المستندات الجمركية', 'الحالة: ${_orNotAvailable(docsSummary?['readiness_status'])} | المنشأ: ${_orNotAvailable(docsSummary?['coo_status'])}', docsSummary == null ? _notAvailable : ((docsSummary['missing_docs_list'] as List<dynamic>?)?.isNotEmpty == true ? 'النواقص: ${(docsSummary['missing_docs_list'] as List<dynamic>).join(", ")}' : 'مكتملة ومطابقة'));
     addRow(sRef, '5. مقارنة التكلفة التقديرية والفعلية', 'تقديرية: ${(costSummary?['estimated_total_egp'] as num?)?.toStringAsFixed(2) ?? file.estimatedCost.toStringAsFixed(2)} EGP | فعلية: ${(costSummary?['actual_landed_cost_egp'] as num?)?.toStringAsFixed(2) ?? (dossier?.actualLandedCostTotalEgp ?? file.actualLandedCostTotalEgp).toStringAsFixed(2)} EGP', 'انحراف: ${(costSummary?['cost_variance_egp'] as num?)?.toStringAsFixed(2) ?? (dossier?.actualLandedCostVarianceEgp ?? file.actualLandedCostVarianceEgp).toStringAsFixed(2)} EGP (${(costSummary?['cost_variance_pct'] as num?)?.toStringAsFixed(2) ?? (dossier?.actualLandedCostVariancePct ?? file.actualLandedCostVariancePct).toStringAsFixed(2)}%)');
 
     // Shipping Scenarios & Smart Recommendation
@@ -1380,7 +1392,7 @@ class ComprehensiveReportExportService {
       addRow(sSettlement, 'إجمالي تكلفة الوصول الفعلية', '${actualLanded.toStringAsFixed(2)} EGP');
       addRow(sSettlement, 'معامل الزيادة Markup Factor', markup != null ? '${markup.toStringAsFixed(3)}x' : '—');
       addRow(sSettlement, 'انحراف التكلفة Variance', '${varianceEgp.toStringAsFixed(2)} EGP (${variancePct.toStringAsFixed(2)}%)');
-      addRow(sSettlement, 'حالة التسوية', file.financialSettlementStatus ?? 'COST_ALLOCATED');
+      addRow(sSettlement, 'حالة التسوية', file.financialSettlementStatus ?? _notAvailable);
     }
 
     if (file.emptyContainersReturnedAt != null || (dossier != null && dossier.emptyContainersReturnedAt != null)) {

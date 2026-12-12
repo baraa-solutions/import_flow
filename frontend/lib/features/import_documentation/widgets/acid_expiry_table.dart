@@ -74,15 +74,16 @@ class AcidExpiryTable extends StatelessWidget {
             ],
             rows: filtered.map((t) {
               final days = t.daysRemaining;
-              final isExp = t.status == 'Expired' || days <= 0;
-              final isWarning = !isExp && days <= 14;
+              final isReleased = _isReleased(t);
+              final isExp = !isReleased && (t.status == 'Expired' || days <= 0);
+              final isWarning = !isReleased && !isExp && (t.status == 'Expiring Soon' || days <= 14);
               final expDate = t.acidExpiryDate ?? '';
               final matchedFile = importFiles.where((f) => f.importFileId == t.importFileId).firstOrNull;
               final fileLabel = matchedFile?.displayName ?? t.importFileCode ?? '-';
               final poLabel = (matchedFile?.poNumber != null && matchedFile!.poNumber!.isNotEmpty)
                   ? matchedFile.poNumber!
                   : '';
-              final statusLabel = isExp ? l.expiredStatusBadge : isWarning ? l.expiringSoonStatusBadge : l.validStatusBadge;
+              final statusLabel = _statusLabel(l, t);
               final rowSummary = [
                 t.acidNumber,
                 fileLabel,
@@ -157,11 +158,13 @@ class AcidExpiryTable extends StatelessWidget {
                         '$days',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: isExp
-                              ? AppTheme.crimson
-                              : isWarning
-                                  ? (isDark ? AppTheme.wcagOrange : AppTheme.orange)
-                                  : (isDark ? AppTheme.wcagEmerald : AppTheme.emerald),
+                          color: isReleased
+                              ? (isDark ? AppTheme.wcagEmerald : AppTheme.emerald)
+                              : isExp
+                                  ? AppTheme.crimson
+                                  : isWarning
+                                      ? (isDark ? AppTheme.wcagOrange : AppTheme.orange)
+                                      : (isDark ? AppTheme.wcagEmerald : AppTheme.emerald),
                         ),
                       ),
                     ),
@@ -172,7 +175,7 @@ class AcidExpiryTable extends StatelessWidget {
                       rowSummary: rowSummary,
                       child: LivePulseBadge.acid(
                         daysRemaining: days,
-                        isCustomsReleased: t.isCustomsReleased,
+                        isCustomsReleased: isReleased,
                         customLabel: statusLabel,
                         size: PulseBadgeSize.compact,
                       ),
@@ -187,24 +190,40 @@ class AcidExpiryTable extends StatelessWidget {
     );
   }
 
-  static void copyAcidExpiryAsTsv(BuildContext context, List<AcidTrackerItemModel> list, List<dynamic> importFiles) {
-    final l = context.l10n;
-    final headers = [
-      l.acidNumberCol,
-      l.importFile,
-      l.foreignExporterCol,
-      l.expiryDateCol,
-      l.daysRemainingCol,
-      l.validityStatusCol,
-    ];
-    final rows = list.map((t) {
+  static bool _isReleased(AcidTrackerItemModel item) =>
+      item.isCustomsReleased || item.status == 'Customs Released';
+
+  static String _statusLabel(AppLocalizations l, AcidTrackerItemModel item) {
+    if (_isReleased(item)) return l.customsReleasedBadge;
+    if (item.status == 'Expired' || item.daysRemaining <= 0) {
+      return l.expiredStatusBadge;
+    }
+    if (item.status == 'Expiring Soon' || item.daysRemaining <= 14) {
+      return l.expiringSoonStatusBadge;
+    }
+    return l.validStatusBadge;
+  }
+
+  static List<String> _exportHeaders(AppLocalizations l) => [
+        l.acidNumberCol,
+        l.importFile,
+        l.foreignExporterCol,
+        l.expiryDateCol,
+        l.daysRemainingCol,
+        l.validityStatusCol,
+      ];
+
+  static List<List<String>> _buildExportRows(
+    AppLocalizations l,
+    List<AcidTrackerItemModel> list,
+    List<dynamic> importFiles,
+  ) {
+    return list.map((t) {
       final days = t.daysRemaining;
-      final isExp = t.status == 'Expired' || days <= 0;
-      final isWarning = !isExp && days <= 14;
       final matchedFile = importFiles.where((f) => f.importFileId == t.importFileId).firstOrNull;
-      final fileLabel = matchedFile?.displayName ?? t.importFileCode ?? '-';
-      final statusLabel = isExp ? l.expiredStatusBadge : isWarning ? l.expiringSoonStatusBadge : l.validStatusBadge;
-      return [
+      final String fileLabel = (matchedFile?.displayName ?? t.importFileCode ?? '-').toString();
+      final statusLabel = _statusLabel(l, t);
+      return <String>[
         t.acidNumber,
         fileLabel,
         t.supplierName,
@@ -213,39 +232,23 @@ class AcidExpiryTable extends StatelessWidget {
         statusLabel,
       ];
     }).toList();
-    TableCopyHelper.copyTable(context, headers, rows);
+  }
+
+  static void copyAcidExpiryAsTsv(BuildContext context, List<AcidTrackerItemModel> list, List<dynamic> importFiles) {
+    final l = context.l10n;
+    TableCopyHelper.copyTable(
+      context,
+      _exportHeaders(l),
+      _buildExportRows(l, list, importFiles),
+    );
   }
 
   static Future<void> exportAcidExpiryToExcel(BuildContext context, List<AcidTrackerItemModel> list, List<dynamic> importFiles) async {
     final l = context.l10n;
-    final headers = [
-      l.acidNumberCol,
-      l.importFile,
-      l.foreignExporterCol,
-      l.expiryDateCol,
-      l.daysRemainingCol,
-      l.validityStatusCol,
-    ];
-    final rows = list.map((t) {
-      final days = t.daysRemaining;
-      final isExp = t.status == 'Expired' || days <= 0;
-      final isWarning = !isExp && days <= 14;
-      final matchedFile = importFiles.where((f) => f.importFileId == t.importFileId).firstOrNull;
-      final fileLabel = matchedFile?.displayName ?? t.importFileCode ?? '-';
-      final statusLabel = isExp ? l.expiredStatusBadge : isWarning ? l.expiringSoonStatusBadge : l.validStatusBadge;
-      return [
-        t.acidNumber,
-        fileLabel,
-        t.supplierName,
-        t.acidExpiryDate ?? '-',
-        days > 0 ? '$days' : '0',
-        statusLabel,
-      ];
-    }).toList();
     await TableExportService.exportTableToExcel(
       context: context,
-      headers: headers,
-      rows: rows,
+      headers: _exportHeaders(l),
+      rows: _buildExportRows(l, list, importFiles),
       stageName: l.idocBAcidExpiryStage,
       importFileNameOrCode: 'ACID_Expiry_Tracker',
     );
@@ -253,34 +256,10 @@ class AcidExpiryTable extends StatelessWidget {
 
   static Future<void> exportAcidExpiryToPdf(BuildContext context, List<AcidTrackerItemModel> list, List<dynamic> importFiles) async {
     final l = context.l10n;
-    final headers = [
-      l.acidNumberCol,
-      l.importFile,
-      l.foreignExporterCol,
-      l.expiryDateCol,
-      l.daysRemainingCol,
-      l.validityStatusCol,
-    ];
-    final rows = list.map((t) {
-      final days = t.daysRemaining;
-      final isExp = t.status == 'Expired' || days <= 0;
-      final isWarning = !isExp && days <= 14;
-      final matchedFile = importFiles.where((f) => f.importFileId == t.importFileId).firstOrNull;
-      final fileLabel = matchedFile?.displayName ?? t.importFileCode ?? '-';
-      final statusLabel = isExp ? l.expiredStatusBadge : isWarning ? l.expiringSoonStatusBadge : l.validStatusBadge;
-      return [
-        t.acidNumber,
-        fileLabel,
-        t.supplierName,
-        t.acidExpiryDate ?? '-',
-        days > 0 ? '$days' : '0',
-        statusLabel,
-      ];
-    }).toList();
     await TableExportService.exportTableToPdf(
       context: context,
-      headers: headers,
-      rows: rows,
+      headers: _exportHeaders(l),
+      rows: _buildExportRows(l, list, importFiles),
       stageName: l.idocBAcidExpiryStage,
       importFileNameOrCode: 'ACID_Expiry_Tracker',
     );

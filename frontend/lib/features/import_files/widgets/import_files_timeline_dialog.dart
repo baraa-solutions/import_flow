@@ -20,47 +20,195 @@ class ImportFilesTimelineMatrixSection extends ConsumerWidget {
     this.targetFile,
   });
 
+  static const String _notAvailable = 'غير متاح';
+
+  static const List<(String, String, String)> _stageDefinitions = [
+    ('STEP_01', 'دراسات ومفاضلة نولون الشحن', 'Phase 1'),
+    ('STEP_02', 'الدراسات والاستشارات الجمركية', 'Phase 1'),
+    ('STEP_03', 'متطلبات واشتراطات الاستيراد للشحنة', 'Phase 1'),
+    ('STEP_04', 'اعتمادات الميزانية وسداد الموردين', 'Phase 1'),
+    ('STEP_05', 'الرقم التعريفي المبدئي للشحنة ACID', 'Phase 2'),
+    ('STEP_06', 'حجز النولون وتأكيد الخط الملاحي', 'Phase 3'),
+    ('STEP_07', 'تخصيص وتوزيع الحاويات والبضائع', 'Phase 3'),
+    ('STEP_08_PO', 'مطابقة الفاتورة وقائمة التعبئة مع أمر الشراء', 'Phase 3'),
+    ('STEP_08_BL', 'مراجعة واعتماد مسودة بوليصة الشحن', 'Phase 3'),
+    ('STEP_08_MATCH', 'المطابقة الذكية بين الفاتورة والبوليصة', 'Phase 3'),
+    ('STEP_08_COO', 'مسودة شهادة المنشأ و EUR.1', 'Phase 3'),
+    ('STEP_08_COC', 'شهادات الفحص والتفتيش والمطابقة', 'Phase 3'),
+    ('STEP_09', 'الاعتماد النهائي للمستندات الجمركية', 'Phase 4'),
+    ('STEP_10', 'رفع ومتابعة مستندات CargoX', 'Phase 4'),
+    ('STEP_11', 'تحصيل واستلام أصول المستندات', 'Phase 4'),
+    ('STEP_12', 'استخراج واعتماد نموذج 4 البنكي', 'Phase 4'),
+    ('STEP_13', 'قيد ومطابقة إقرار 46 ك.م', 'Phase 5'),
+    ('STEP_14', 'متابعة الكشف والتثمين', 'Phase 5'),
+    ('STEP_15', 'سحب العينات / محاضر العجز', 'Phase 5'),
+    ('STEP_16', 'محاضر المعاينة والأضرار', 'Phase 5'),
+    ('STEP_17', 'الحساب والسداد الجمركي النهائي', 'Phase 5'),
+    ('STEP_18', 'إدارة الغرامات وفترات السماح', 'Phase 5'),
+    ('STEP_19', 'إذن الإضافة والاستلام المخزني GRN', 'Phase 6'),
+    ('STEP_20', 'تسوية التكلفة الاستيرادية الشاملة', 'Phase 6'),
+    ('STEP_21', 'الإغلاق النهائي للملف الاستيرادي', 'Phase 6'),
+  ];
+
+  static String? _dateOnly(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed.split('T').first;
+  }
+
+  static String _varianceFor(String? planned, String? actual) {
+    final p = planned != null ? DateTime.tryParse(planned) : null;
+    final a = actual != null ? DateTime.tryParse(actual) : null;
+    if (p == null || a == null) return _notAvailable;
+    final diff = a.difference(p).inDays;
+    return diff <= 0 ? 'في الموعد' : '+$diff يوم';
+  }
+
   static List<Map<String, dynamic>> getTimelineStagesForFile(ImportFileModel file) {
-    if (file.importFileCode == 'IMP-2026-0005') {
-      return const [
-        {"num": 1, "code": "STEP_01", "name": "دراسات ومفاضلة نولون الشحن", "phase": "Phase 1", "planned": "2026-09-15", "actual": "2026-09-15", "variance": "في الموعد", "status": "منجز", "note": "يجب الشحن إلى ميناء الإسكندرية (الميناء القديم حتمي) ومفاضلة عروض الخطوط المباشرة"},
-        {"num": 2, "code": "STEP_02", "name": "الدراسات والاستشارات الجمركية", "phase": "Phase 1", "planned": "2026-09-16", "actual": "2026-09-16", "variance": "في الموعد", "status": "منجز", "note": "ألواح عزل صوتي PET (بند 3920.62) تتطلب فحص هيئة الرقابة على الصادرات والواردات GOEIC ومواصفة الحريق (مطلوب شهادة إيلاك/فحص المصنع)"},
-        {"num": 3, "code": "STEP_03", "name": "متطلبات واشتراطات الاستيراد للشحنة", "phase": "Phase 1", "planned": "2026-09-17", "actual": "2026-09-17", "variance": "في الموعد", "status": "منجز", "note": "الشحنة شراء جديد (New Purchase) - استيفاء الفحص المسبق واعتماد اشتراطات شركة SCAS"},
-        {"num": 4, "code": "STEP_04", "name": "اعتمادات الميزانية وسداد الموردين", "phase": "Phase 1", "planned": "2026-09-18", "actual": "2026-09-18", "variance": "في الموعد", "status": "منجز", "note": "اعتماد ميزانية 39,820 USD وسداد الدفعة المقدمة 30% للمورد بسعر صرف 48.70 ج.م"},
-        {"num": 5, "code": "STEP_05", "name": "الرقم التعريفي المبدئي للشحنة ACID", "phase": "Phase 2", "planned": "2026-09-20", "actual": "2026-10-19", "variance": "+29 يوم", "status": "منجز", "note": "استخراج ACID رقم 5281534391025810014 (صالح لـ 90 يوماً حتى 2027-01-17)"},
-        {"num": 6, "code": "STEP_06", "name": "حجز النولون وتأكيد الخط الملاحي", "phase": "Phase 3", "planned": "2026-09-22", "actual": "2026-09-22", "variance": "في الموعد", "status": "منجز", "note": "تأكيد حجز THXJ2609015 مع الخط Wan Hai Lines وتثبيت 21 يوماً سماح غرامات باتفاقية الخط"},
-        {"num": 7, "code": "STEP_07", "name": "تخصيص وتوزيع الحاويات والبضائع", "phase": "Phase 3", "planned": "2026-09-23", "actual": "2026-09-24", "variance": "+1 يوم", "status": "منجز", "note": "تخصيص حاوية 40HC رقم WHSU81072658 برقم سيل WHA257097 بحمولة 180 طرد (وزن VGM: 24,500 كجم)"},
-        {"num": 8, "code": "STEP_08_PO", "name": "مطابقة الفاتورة وقائمة التعبئة مع أمر الشراء", "phase": "Phase 3", "planned": "2026-09-24", "actual": "2026-10-19", "variance": "+25 يوم", "status": "منجز", "note": "مطابقة تامة 100% بين PO-2026-005 والفاتورة وقائمة التعبئة لـ 12 صنفاً (1,800 قطعة)"},
-        {"num": 9, "code": "STEP_08_BL", "name": "مراجعة واعتماد مسودة بوليصة الشحن", "phase": "Phase 3", "planned": "2026-09-25", "actual": "2026-10-20", "variance": "+25 يوم", "status": "منجز", "note": "جلسة BL-REV-2026-0002 معتمدة Dual Approved من المستورد والمخلص بدون اختلافات (0 Discrepancies)"},
-        {"num": 10, "code": "STEP_08_MATCH", "name": "المطابقة الذكية بين الفاتورة والبوليصة", "phase": "Phase 3", "planned": "2026-09-26", "actual": "2026-10-20", "variance": "+24 يوم", "status": "منجز", "note": "مطابقة الشاحن والمستورد والوزن القائم (12,840 كجم) ورقم ACID مع البوليصة WHL-SHA-2026-9015"},
-        {"num": 11, "code": "STEP_08_COO", "name": "مسودة شهادة المنشأ و EUR.1", "phase": "Phase 3", "planned": "2026-10-01", "actual": "قيد التنفيذ", "variance": "+19 يوم", "status": "قيد التنفيذ", "note": "[المرحلة الحالية] متابعة إصدار شهادة المنشأ الصينية Form FTA وتجهيزها للرفع عبر منصة كارجو إكس"},
-        {"num": 12, "code": "STEP_08_COC", "name": "شهادات الفحص والتفتيش والمطابقة", "phase": "Phase 3", "planned": "2026-10-05", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "تجهيز شهادات الفحص واختبارات الحريق لألواح الـ PET قبل وصول الباخرة"},
-        {"num": 13, "code": "STEP_09", "name": "الاعتماد النهائي للمستندات الجمركية", "phase": "Phase 4", "planned": "2026-10-08", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "اعتماد المخلص نبيل نصيف لكامل ملف المستندات النهائي تمهيداً لرفعه على كارجو إكس"},
-        {"num": 14, "code": "STEP_10", "name": "رفع ومتابعة مستندات CargoX", "phase": "Phase 4", "planned": "2026-10-12", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "إرسال ظرف CargoX الرقمي للمستندات لربطه مع منصة نافذة قبل وصول السفينة"},
-        {"num": 15, "code": "STEP_11", "name": "تحصيل واستلام أصول المستندات", "phase": "Phase 4", "planned": "2026-10-15", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "متابعة إرسال أصول المستندات عبر البريد السريع DHL ومتابعة رقم البوليصة السريعة"},
-        {"num": 16, "code": "STEP_12", "name": "استخراج واعتماد نموذج 4 البنكي", "phase": "Phase 4", "planned": "2026-10-20", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "تقديم مستندات الشحن للبنك لفتح نموذج 4 والتحويل النهائي للرصيد المتبقي 70%"},
-        {"num": 17, "code": "STEP_13", "name": "قيد ومطابقة إقرار 46 ك.م", "phase": "Phase 5", "planned": "2026-10-23", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "فتح وتثبيت الشهادة الجمركية الموحدة فور رسو الباخرة بميناء الإسكندرية (ETA: 2026-10-23)"},
-        {"num": 18, "code": "STEP_14", "name": "متابعة الكشف والتثمين", "phase": "Phase 5", "planned": "2026-10-25", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "معاينة الحاوية بالساحة المشتركة مع كشاف الجمرك والمثمن لسرعة الإجراءات"},
-        {"num": 19, "code": "STEP_15", "name": "سحب العينات / محاضر العجز", "phase": "Phase 5", "planned": "2026-10-27", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "سحب عينات الفحص النوعي لهيئة الرقابة على الصادرات والواردات GOEIC ومطابقة الحريق"},
-        {"num": 20, "code": "STEP_16", "name": "محاضر المعاينة والأضرار", "phase": "Phase 5", "planned": "2026-10-29", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "استلام تقرير المطابقة الفنية وسلامة الطرود وخلوها من التلف أو العجز"},
-        {"num": 21, "code": "STEP_17", "name": "الحساب والسداد الجمركي النهائي", "phase": "Phase 5", "planned": "2026-10-31", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "احتساب الرسوم الجمركية وسدادها فوراً عبر سداد CBE وإصدار الإفراج الأخضر"},
-        {"num": 22, "code": "STEP_18", "name": "إدارة الغرامات وفترات السماح", "phase": "Phase 5", "planned": "2026-11-02", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "خروج الحاوية من بوابة الميناء ضمن فترة السماح (21 يوماً) وترجيع الحاوية فارغة"},
-        {"num": 23, "code": "STEP_19", "name": "إذن الإضافة والاستلام المخزني GRN", "phase": "Phase 6", "planned": "2026-11-04", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "وصول الشاحنة لمخازن SCAS، التعتيق وفحص الأصناف وإصدار إذن إضافة مخزني"},
-        {"num": 24, "code": "STEP_20", "name": "تسوية التكلفة الاستيرادية الشاملة", "phase": "Phase 6", "planned": "2026-11-06", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "تسوية فواتير النولون والتخليص والنقل واحتساب التكلفة الفعلية Landed Cost بالجنيه"},
-        {"num": 25, "code": "STEP_21", "name": "الإغلاق النهائي للملف الاستيرادي", "phase": "Phase 6", "planned": "2026-11-08", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "أرشفة كامل ملف العملية واسترداد تأمين الحاوية من التوكيل الملاحي وإغلاق الملف"},
-      ];
-    }
+    final values = <String, ({String? planned, String? actual, bool done, String? note})>{
+      'STEP_01': (
+        planned: file.fileOpeningDate,
+        actual: file.fileOpeningDate,
+        done: file.fileOpeningDate != null,
+        note: file.selectedScenario != null ? 'السيناريو المختار: ${file.selectedScenario}' : null,
+      ),
+      'STEP_02': (
+        planned: null,
+        actual: null,
+        done: file.hsCode != null && file.hsCode!.trim().isNotEmpty,
+        note: file.hsCode != null ? 'البند الجمركي: ${file.hsCode}' : null,
+      ),
+      'STEP_03': (planned: null, actual: null, done: false, note: file.shipmentCategory),
+      'STEP_04': (
+        planned: null,
+        actual: null,
+        done: file.invoicesData.isNotEmpty,
+        note: file.invoicesData.isNotEmpty
+            ? 'الفاتورة: ${file.invoicesData.first.invoiceNo}'
+            : (file.piNumber != null ? 'الفاتورة المبدئية: ${file.piNumber}' : null),
+      ),
+      'STEP_05': (
+        planned: file.acidRequestDate ?? file.cargoReadyDate,
+        actual: file.acidIssueDate,
+        done: file.acidNumber != null && file.acidNumber!.trim().isNotEmpty,
+        note: file.acidNumber != null
+            ? 'رقم ACID: ${file.acidNumber}${file.acidExpiryDate != null ? ' | الانتهاء: ${_dateOnly(file.acidExpiryDate)}' : ''}'
+            : null,
+      ),
+      'STEP_06': (
+        planned: file.cargoReadyDate,
+        actual: null,
+        done: file.bookingNo != null && file.bookingNo!.trim().isNotEmpty,
+        note: file.bookingNo != null
+            ? 'حجز الشحن: ${file.bookingNo}${file.vesselName != null ? ' | السفينة: ${file.vesselName}' : ''}'
+            : (file.vesselName != null ? 'السفينة: ${file.vesselName}' : null),
+      ),
+      'STEP_07': (
+        planned: file.cargoReadyDate,
+        actual: null,
+        done: file.packingListsData.isNotEmpty,
+        note: file.packingListsData.isNotEmpty ? 'عدد قوائم التعبئة: ${file.packingListsData.length}' : null,
+      ),
+      'STEP_08_PO': (
+        planned: null,
+        actual: null,
+        done: file.poNumber != null && file.poNumber!.trim().isNotEmpty,
+        note: file.poNumber != null ? 'أمر الشراء: ${file.poNumber}' : null,
+      ),
+      'STEP_08_BL': (
+        planned: null,
+        actual: null,
+        done: file.blNumber != null && file.blNumber!.trim().isNotEmpty,
+        note: file.blNumber != null ? 'بوليصة الشحن: ${file.blNumber}' : null,
+      ),
+      'STEP_08_MATCH': (planned: null, actual: null, done: false, note: null),
+      'STEP_08_COO': (planned: null, actual: null, done: false, note: null),
+      'STEP_08_COC': (planned: null, actual: null, done: false, note: null),
+      'STEP_09': (planned: null, actual: null, done: false, note: null),
+      'STEP_10': (
+        planned: null,
+        actual: file.cargoxTransferredAt,
+        done: file.cargoxEnvelopeId != null || file.cargoxTransferredAt != null,
+        note: file.cargoxEnvelopeCode != null ? 'ظرف CargoX: ${file.cargoxEnvelopeCode}' : null,
+      ),
+      'STEP_11': (
+        planned: null,
+        actual: file.originalDocumentsReceivedAt,
+        done: file.originalDocumentsStatus == 'FULLY_RECEIVED' || file.originalDocumentsStatus == 'FULLY_VERIFIED',
+        note: file.originalDocumentsStatus != null ? 'حالة الأصول: ${file.originalDocumentsStatus}' : null,
+      ),
+      'STEP_12': (
+        planned: null,
+        actual: file.form4ReceivedDate ?? file.form4RequestDate,
+        done: file.form4No != null && file.form4No!.trim().isNotEmpty,
+        note: file.form4No != null ? 'نموذج 4: ${file.form4No}' : null,
+      ),
+      'STEP_13': (
+        planned: file.requiredEta,
+        actual: file.form46Date,
+        done: file.form46No != null && file.form46No!.trim().isNotEmpty,
+        note: file.form46No != null ? 'إقرار 46 ك.م: ${file.form46No}' : null,
+      ),
+      'STEP_14': (planned: null, actual: null, done: false, note: null),
+      'STEP_15': (planned: null, actual: null, done: false, note: null),
+      'STEP_16': (planned: null, actual: null, done: false, note: null),
+      'STEP_17': (
+        planned: null,
+        actual: file.customsReleasedAt ?? file.customsDutyPaymentDate,
+        done: file.customsReleasePermitNo != null || file.isCustomsReleased,
+        note: file.customsReleasePermitNo != null ? 'إذن الإفراج: ${file.customsReleasePermitNo}' : null,
+      ),
+      'STEP_18': (
+        planned: null,
+        actual: file.inlandDepartureDate,
+        done: file.inlandDepartureDate != null,
+        note: file.targetFreeDays != null ? 'فترة السماح المستهدفة: ${file.targetFreeDays} يوم' : null,
+      ),
+      'STEP_19': (
+        planned: null,
+        actual: file.inlandActualArrivalDate,
+        done: file.inlandActualArrivalDate != null,
+        note: null,
+      ),
+      'STEP_20': (
+        planned: null,
+        actual: file.actualLandedCostCalculatedAt ?? file.financialSettlementDate,
+        done: file.actualLandedCostTotalEgp > 0,
+        note: file.financialSettlementStatus != null ? 'حالة التسوية: ${file.financialSettlementStatus}' : null,
+      ),
+      'STEP_21': (
+        planned: null,
+        actual: file.dossierExportedAt,
+        done: file.status == 'Closed',
+        note: file.status == 'Closed' ? 'الملف مغلق' : null,
+      ),
+    };
+
     return [
-      {"num": 1, "code": "STEP_01", "name": "دراسات ومفاضلة نولون الشحن", "phase": "Phase 1", "planned": file.fileOpeningDate ?? "2026-09-15", "actual": file.fileOpeningDate ?? "2026-09-15", "variance": "في الموعد", "status": "منجز", "note": "مفاضلة عروض النولون والخطوط الملاحية المباشرة"},
-      {"num": 2, "code": "STEP_02", "name": "الدراسات والاستشارات الجمركية", "phase": "Phase 1", "planned": "2026-09-16", "actual": "2026-09-16", "variance": "في الموعد", "status": "منجز", "note": "تحديد البند الجمركي والجهات العارضة والاشتراطات"},
-      {"num": 3, "code": "STEP_05", "name": "الرقم التعريفي المبدئي للشحنة ACID", "phase": "Phase 2", "planned": file.cargoReadyDate ?? "2026-09-20", "actual": file.acidNumber != null ? "منجز" : "قيد الانتظار", "variance": "—", "status": file.acidNumber != null ? "منجز" : "قيد الانتظار", "note": file.acidNumber != null ? "رقم ACID: ${file.acidNumber}" : "بانتظار استخراج رقم نافذة"},
-      {"num": 4, "code": "STEP_06", "name": "حجز النولون وتأكيد الخط الملاحي", "phase": "Phase 3", "planned": file.cargoReadyDate ?? "2026-09-22", "actual": file.bookingNo != null ? "منجز" : "قيد الانتظار", "variance": "—", "status": file.bookingNo != null ? "منجز" : "قيد الانتظار", "note": "حجز الشحن: ${file.bookingNo ?? 'قيد التنسيق'} | السفينة: ${file.vesselName ?? 'قيد الحجز'}"},
-      {"num": 5, "code": "STEP_08_BL", "name": "مراجعة واعتماد مسودة بوليصة الشحن", "phase": "Phase 3", "planned": "2026-09-25", "actual": file.blNumber != null ? "منجز" : "قيد الانتظار", "variance": "—", "status": file.blNumber != null ? "منجز" : "قيد الانتظار", "note": "بوليصة الشحن: ${file.blNumber ?? 'قيد المراجعة والاعتماد'}"},
-      {"num": 6, "code": "STEP_13", "name": "قيد ومطابقة إقرار 46 ك.م", "phase": "Phase 5", "planned": file.requiredEta ?? "2026-10-23", "actual": file.form46No ?? "قيد الانتظار", "variance": "—", "status": file.form46No != null ? "منجز" : "قيد الانتظار", "note": "فتح الشهادة الجمركية فور وصول السفينة"},
-      {"num": 7, "code": "STEP_17", "name": "الحساب والسداد الجمركي النهائي", "phase": "Phase 5", "planned": "2026-10-31", "actual": file.customsReleasePermitNo ?? "قيد الانتظار", "variance": "—", "status": file.customsReleasePermitNo != null ? "منجز" : "قيد الانتظار", "note": "سداد الرسوم واستخراج إذن الإفراج الأخضر"},
-      {"num": 8, "code": "STEP_19", "name": "إذن الإضافة والاستلام المخزني GRN", "phase": "Phase 6", "planned": "2026-11-04", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "إتمام التعتيق والفحص وإصدار إذن إضافة مخزني"},
-      {"num": 9, "code": "STEP_20", "name": "تسوية التكلفة الاستيرادية الشاملة", "phase": "Phase 6", "planned": "2026-11-06", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "احتساب تكلفة الوصول النهائية Landed Cost"},
-      {"num": 10, "code": "STEP_21", "name": "الإغلاق النهائي للملف الاستيرادي", "phase": "Phase 6", "planned": "2026-11-08", "actual": "قيد الانتظار", "variance": "—", "status": "قيد الانتظار", "note": "الأرشفة الكاملة واسترداد تأمين الحاويات"},
+      for (var i = 0; i < _stageDefinitions.length; i++)
+        () {
+          final (code, name, phase) = _stageDefinitions[i];
+          final v = values[code]!;
+          final planned = _dateOnly(v.planned);
+          final actual = _dateOnly(v.actual);
+          final isSkipped = file.skippedStages.contains(code);
+          final status = isSkipped
+              ? 'متخطاة'
+              : v.done
+                  ? 'منجز'
+                  : (file.currentStepCode == code ? 'قيد التنفيذ' : 'قيد الانتظار');
+          return <String, dynamic>{
+            'num': i + 1,
+            'code': code,
+            'name': name,
+            'phase': phase,
+            'planned': planned ?? _notAvailable,
+            'actual': actual ?? _notAvailable,
+            'variance': isSkipped ? '—' : _varianceFor(planned, actual),
+            'status': status,
+            'note': v.note ?? _notAvailable,
+          };
+        }(),
     ];
   }
 
@@ -71,11 +219,8 @@ class ImportFilesTimelineMatrixSection extends ConsumerWidget {
     final density = ref.watch(displayDensityProvider);
     final headerFontSize = DisplayDensityMode.clampFontSize(density.tableHeaderFontSize);
     final cellFontSize = DisplayDensityMode.clampFontSize(density.tableCellSecondaryFontSize);
-    final effectiveTarget = targetFile ??
-        files.firstWhere(
-          (f) => f.importFileCode == 'IMP-2026-0005',
-          orElse: () => files.first,
-        );
+    final effectiveTarget = targetFile ?? (files.isNotEmpty ? files.first : null);
+    if (effectiveTarget == null) return const SizedBox.shrink();
     final stages = getTimelineStagesForFile(effectiveTarget);
 
     return Container(
@@ -207,7 +352,15 @@ class ImportFilesTimelineMatrixSection extends ConsumerWidget {
                           DataCell(Text(s['phase'].toString(), style: TextStyle(fontSize: cellFontSize))),
                           DataCell(Text(s['planned'].toString(), style: TextStyle(fontSize: cellFontSize))),
                           DataCell(Text(s['actual'].toString(), style: TextStyle(fontSize: cellFontSize, fontWeight: isDone ? FontWeight.bold : FontWeight.normal))),
-                          DataCell(Text(s['variance'].toString(), style: TextStyle(fontSize: cellFontSize, color: s['variance'] == 'في الموعد' ? AppTheme.emerald : Colors.red.shade700))),
+                          DataCell(Text(
+                            s['variance'].toString(),
+                            style: TextStyle(
+                              fontSize: cellFontSize,
+                              color: s['variance'] == 'في الموعد'
+                                  ? AppTheme.emerald
+                                  : (s['variance'] == _notAvailable ? Colors.grey : Colors.red.shade700),
+                            ),
+                          )),
                           DataCell(
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
