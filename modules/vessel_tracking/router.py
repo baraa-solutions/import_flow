@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from modules.users.model import User
 from modules.vessel_tracking.schemas import (
