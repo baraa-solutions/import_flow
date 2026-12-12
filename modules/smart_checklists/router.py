@@ -4,7 +4,8 @@ FastAPI Router for Smart Import Checklist Engine
 
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
-from modules.auth.router import get_current_user
+from modules.auth.permissions import require_permission
+from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -21,8 +22,11 @@ from modules.smart_checklists.schemas import (
 router = APIRouter(
     prefix="/api/v1/import-files",
     tags=["Smart Checklists"],
-    dependencies=[Depends(get_current_user)],
 )
+
+can_view = require_permission("smart_checklists.view")
+can_manage = require_permission("smart_checklists.manage")
+can_override = require_permission("smart_checklists.override")
 
 
 @router.get("/{file_id}/checklist", response_model=ChecklistSummaryResponse)
@@ -32,6 +36,7 @@ def get_file_checklist(
     role: Optional[str] = Query(None, description="Filter by role: COORDINATOR, SUPPLIER, CUSTOMS_BROKER, SHIPPING_LINE"),
     status_filter: Optional[str] = Query(None, alias="status", description="Filter by status: PASSED, PENDING, WAIVED"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
 ):
     """Retrieve full checklist, questions, and readiness metrics for an import file."""
     return service.get_checklist_summary(
@@ -47,6 +52,7 @@ def get_file_checklist(
 def auto_sync_checklist(
     file_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
 ):
     """Trigger real-time auto-verification against all linked database tables."""
     return service.auto_sync_checklist(db=db, file_id=file_id)
@@ -58,6 +64,7 @@ def toggle_checklist_item(
     item_id: int,
     payload: ChecklistToggleRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
 ):
     """Manually toggle an item's status (PASSED, PENDING, WAIVED)."""
     return service.toggle_item(
@@ -76,6 +83,7 @@ def override_checklist_item(
     item_id: int,
     payload: ChecklistOverrideRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_override),
 ):
     """Grant conditional waiver for a mandatory item with justification & audit logging."""
     return service.override_item(
@@ -92,6 +100,7 @@ def get_gatekeeper_status(
     file_id: int,
     target_phase: str = Query(..., description="Target phase to check transition clear: IN_TRANSIT, PORT_ARRIVAL, CLEARANCE, POST_CLEARANCE"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
 ):
     """Check if file has any blocking mandatory items preventing transition to target_phase."""
     return service.check_gatekeeper(
@@ -106,6 +115,7 @@ def enforce_gatekeeper_gate(
     file_id: int,
     target_phase: str = Query(..., description="Target phase to enforce: IN_TRANSIT, PORT_ARRIVAL, CLEARANCE, POST_CLEARANCE"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
 ):
     """
     Enforces the stage transition gatekeeper.
@@ -125,6 +135,7 @@ def resolve_all_checklist_items(
     verified_by: Optional[str] = Query("Operations Team", description="Name of operator/verifier"),
     notes: Optional[str] = Query("All operational checklist items verified and cleared", description="Operational notes"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
 ):
     """Batch-verifies or waives all checklist items for an import file to clear all pending gates."""
     return service.resolve_all_checklist_items_for_file(

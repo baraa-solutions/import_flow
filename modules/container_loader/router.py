@@ -1,7 +1,8 @@
 import logging
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException
-from modules.auth.router import get_current_user
+from modules.auth.permissions import require_permission
+from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -11,11 +12,17 @@ from .service import evaluate_container_loading_service, list_container_specs_se
 
 logger = logging.getLogger(__name__)
 
-container_loader_router = APIRouter(prefix="/api/v1/container-loader", tags=["Container Loader"], dependencies=[Depends(get_current_user)])
+container_loader_router = APIRouter(prefix="/api/v1/container-loader", tags=["Container Loader"])
+
+can_view = require_permission("container_loader.view")
 
 
 @container_loader_router.post("/evaluate", response_model=ContainerLoaderEvaluationResult)
-def evaluate_container_loading(request: ContainerLoaderRequest, db: Session = Depends(get_db)):
+def evaluate_container_loading(
+    request: ContainerLoaderRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
     """
     Smart 2D/3D Container Loader Recommendation Engine Endpoint.
     Evaluates cargo payload weight, volume CBM, package 3D dimensions, door opening limits,
@@ -31,7 +38,10 @@ def evaluate_container_loading(request: ContainerLoaderRequest, db: Session = De
 
 
 @container_loader_router.get("/specs")
-def list_container_specs(db: Session = Depends(get_db)):
+def list_container_specs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
     """
     Returns standard container specification metadata (20GP, 40GP, 40HC, 45HC).
     """
