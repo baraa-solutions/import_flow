@@ -15,12 +15,13 @@ from sqlalchemy.orm import Session
 from modules.common.registration_validity import evaluate_registration_validity
 
 from modules.customs_clearance.model import CustomsClearanceRecord
+from modules.goeic.model import evaluate_whitelist_item_scope
 from modules.import_files.import_file_lifecycle_service import (
     calculate_progress_percent,
     get_next_unskipped_step,
 )
 from modules.import_files.model import ImportFile
-from modules.purchase_orders.model import POLineItem, PurchaseOrder
+from modules.purchase_orders.model import PackingListItem, POLineItem, PurchaseOrder
 from modules.regulatory_matrix.repository import RegulatoryMatrixRepository
 from modules.suppliers.model import Supplier
 from modules.vendor_quality.model import VendorQualityAndPSI
@@ -29,7 +30,9 @@ from modules.vendor_quality.schemas import (
     ApplyInspectionDecisionResponse,
     CustomsPrecedentItem,
     InspectionGateEvaluateRequest,
+    InspectionGateItemInput,
     InspectionGateResult,
+    InspectionItemDecision,
 )
 
 # Standard HS Code prefixes subject to GOEIC pre-shipment inspection under Egyptian trade decrees
@@ -171,6 +174,209 @@ def get_customs_precedents(
     return precedents
 
 
+def _check_hs_regulated(
+    reg_repo: RegulatoryMatrixRepository,
+    code: str,
+) -> tuple[bool, str, str]:
+    clean = code.replace(".", "").strip()
+    default_notes = "خاضع لرقابة الهيئة العامة للرقابة على الصادرات والواردات (GOEIC)"
+    reqs = reg_repo.get_by_hs_code(code)
+    for r in reqs:
+        if r.is_mandatory and (
+            r.stage_timing in ("PRE_ARRIVAL", "PRE_SHIPMENT", "PORT_ARRIVAL")
+            or r.inspection_type in ("PHYSICAL_INSPECTION", "LAB_SAMPLING", "DOCUMENTARY_CHECK")
+            or r.agency_code in ("GOEIC", "NFSA", "NTRA")
+        ):
+            return (True, r.agency_code, r.regulatory_notes or f"خاضع لرقابة جهة ({r.agency_name_ar})")
+
+    if any(clean.startswith(prefix.replace(".", "")) for prefix in GOEIC_REGULATED_PREFIXES):
+        return (True, "GOEIC", default_notes)
+    return (False, "GOEIC", default_notes)
+
+
+def _collect_shipment_items(
+    db: Session,
+    req: InspectionGateEvaluateRequest,
+    import_file: Optional[ImportFile],
+    purchase_order: Optional[PurchaseOrder],
+) -> List[InspectionGateItemInput]:
+    if req.items is not None:
+        return [i for i in req.items if i.hs_code and i.hs_code.strip()]
+
+    collected: List[InspectionGateItemInput] = []
+    if req.hs_code and req.hs_code.strip():
+        collected.append(InspectionGateItemInput(
+            hs_code=req.hs_code.strip(),
+            factory_name=req.manufacturer_name,
+            country_of_origin=req.country_of_origin,
+        ))
+    if import_file and import_file.hs_code and import_file.hs_code.strip():
+        collected.append(InspectionGateItemInput(
+            hs_code=import_file.hs_code.strip(),
+            factory_name=req.manufacturer_name,
+            country_of_origin=req.country_of_origin,
+        ))
+
+    if purchase_order:
+        po_country = req.country_of_origin or purchase_order.country_of_origin
+        po_lines = db.query(POLineItem).filter(POLineItem.po_id == purchase_order.po_id).all()
+        for line in po_lines:
+            code = line.tariff.hs_code if line.tariff else None
+            if code and code.strip():
+                collected.append(InspectionGateItemInput(
+                    hs_code=code.strip(),
+                    description=line.main_description,
+                    factory_name=req.manufacturer_name,
+                    country_of_origin=line.country_of_origin or po_country,
+                ))
+        packing_lines = db.query(PackingListItem).filter(PackingListItem.po_id == purchase_order.po_id).all()
+        for p_line in packing_lines:
+            if p_line.hs_code and p_line.hs_code.strip():
+                collected.append(InspectionGateItemInput(
+                    hs_code=p_line.hs_code.strip(),
+                    description=p_line.main_description,
+                    factory_name=req.manufacturer_name,
+                    country_of_origin=po_country,
+                ))
+
+    unique: List[InspectionGateItemInput] = []
+    seen: Set[tuple] = set()
+    for item in collected:
+        key = (item.hs_code, item.factory_name, item.country_of_origin)
+        if key not in seen:
+            seen.add(key)
+            unique.append(item)
+    return unique
+
+
+def _evaluate_item_doctrine(
+    item: InspectionGateItemInput,
+    item_regulated: bool,
+    supplier: Optional[Supplier],
+    registered_industries: list,
+    is_decree_43: bool,
+    is_white_list: bool,
+    d43_expired: bool,
+    wl_expired: bool,
+    iso_enabled: bool,
+    is_iso_valid: bool,
+) -> InspectionItemDecision:
+    if not item_regulated:
+        return InspectionItemDecision(
+            hs_code=item.hs_code,
+            description=item.description,
+            factory_name=item.factory_name,
+            country_of_origin=item.country_of_origin,
+            requires_psi_regulatory=False,
+            scope_status="NOT_REGULATED",
+            requires_ilac=False,
+            reason_ar=f"البند {item.hs_code} غير خاضع للفحص المسبق الإلزامي بهيئة الرقابة (GOEIC).",
+            reason_en=f"Item {item.hs_code} is not subject to mandatory GOEIC pre-shipment inspection.",
+        )
+
+    if not is_decree_43:
+        reason_en = (
+            f"Item {item.hs_code}: supplier has no valid Decree 43 registration"
+            f"{' (expired)' if d43_expired else ''}; an accredited ILAC certificate is required."
+        )
+        reason_ar = (
+            f"البند {item.hs_code}: المورد غير مسجل أو قيد القرار 43 منتهٍ"
+            f"{'' if d43_expired else ' (غير مفعل)'}؛ يلزم شهادة فحص ILAC معتمدة."
+        )
+        return InspectionItemDecision(
+            hs_code=item.hs_code,
+            description=item.description,
+            factory_name=item.factory_name,
+            country_of_origin=item.country_of_origin,
+            requires_psi_regulatory=True,
+            scope_status="MISSING_DECREE_43",
+            requires_ilac=True,
+            reason_ar=reason_ar,
+            reason_en=reason_en,
+        )
+
+    if not is_white_list:
+        status = "EXPIRED_WHITE_LIST" if wl_expired else "NOT_WHITELISTED"
+        return InspectionItemDecision(
+            hs_code=item.hs_code,
+            description=item.description,
+            factory_name=item.factory_name,
+            country_of_origin=item.country_of_origin,
+            requires_psi_regulatory=True,
+            scope_status=status,
+            requires_ilac=True,
+            reason_ar=f"البند {item.hs_code}: المورد غير مدرج بقيد ساري في القائمة البيضاء؛ يلزم شهادة فحص ILAC معتمدة.",
+            reason_en=f"Item {item.hs_code}: supplier does not hold a valid White List registration; an accredited ILAC certificate is required.",
+        )
+
+    if iso_enabled and not is_iso_valid:
+        return InspectionItemDecision(
+            hs_code=item.hs_code,
+            description=item.description,
+            factory_name=item.factory_name,
+            country_of_origin=item.country_of_origin,
+            requires_psi_regulatory=True,
+            scope_status="EXPIRED_ISO",
+            requires_ilac=True,
+            reason_ar=f"البند {item.hs_code}: شهادة الآيزو الخاصة بالمورد منتهية الصلاحية؛ لا يُمنح الإعفاء ويلزم شهادة فحص ILAC معتمدة.",
+            reason_en=f"Item {item.hs_code}: supplier ISO certificate has expired; whitelist exemption is denied and an accredited ILAC certificate is required.",
+        )
+
+    in_scope, scope_code = evaluate_whitelist_item_scope(
+        registered_industries,
+        item.hs_code,
+        factory_name=item.factory_name,
+        country_of_origin=item.country_of_origin,
+        industry=item.industry,
+    )
+    if in_scope:
+        status = "LEGACY_UNRESTRICTED" if scope_code == "LEGACY_UNRESTRICTED" else "IN_SCOPE"
+        return InspectionItemDecision(
+            hs_code=item.hs_code,
+            description=item.description,
+            factory_name=item.factory_name,
+            country_of_origin=item.country_of_origin,
+            requires_psi_regulatory=True,
+            scope_status=status,
+            requires_ilac=False,
+            reason_ar=f"البند {item.hs_code} داخل نطاق الصناعات والمصانع المسجلة بقرار القائمة البيضاء - يُكتفى بشهادة مطابقة المصنع.",
+            reason_en=f"Item {item.hs_code} is within the White List decree registered factory/industry scope - Manufacturer Certificate of Conformity is sufficient.",
+        )
+
+    if scope_code == "FACTORY_MISMATCH":
+        reason_en = (
+            f"Item {item.hs_code} matches the HS scope but factory '{item.factory_name or '-'}' "
+            "is outside the White List decree registered factories; an accredited ILAC certificate is required even though the supplier is whitelisted."
+        )
+        reason_ar = (
+            f"البند {item.hs_code} البند الجمركي مطابق لكن المصنع '{item.factory_name or '-'}' "
+            "خارج المصانع المسجلة بقرار القائمة البيضاء؛ يلزم شهادة فحص ILAC معتمدة رغم تسجيل المورد بالقائمة البيضاء."
+        )
+        status = "OUT_OF_SCOPE_FACTORY"
+    else:
+        reason_en = (
+            f"Item {item.hs_code} is outside the HS codes/industries registered under the supplier's White List decree; "
+            "an accredited ILAC certificate is required even though the supplier is whitelisted."
+        )
+        reason_ar = (
+            f"البند الجمركي {item.hs_code} خارج البنود والصناعات المسجلة بقرار القائمة البيضاء للمورد؛ "
+            "يلزم شهادة فحص ILAC معتمدة رغم تسجيل المورد بالقائمة البيضاء."
+        )
+        status = "OUT_OF_SCOPE_HS"
+
+    return InspectionItemDecision(
+        hs_code=item.hs_code,
+        description=item.description,
+        factory_name=item.factory_name,
+        country_of_origin=item.country_of_origin,
+        requires_psi_regulatory=True,
+        scope_status=status,
+        requires_ilac=True,
+        reason_ar=reason_ar,
+        reason_en=reason_en,
+    )
+
+
 def evaluate_inspection_gate(
     db: Session,
     req: InspectionGateEvaluateRequest,
@@ -178,7 +384,7 @@ def evaluate_inspection_gate(
 ) -> InspectionGateResult:
     """
     Evaluates mandatory inspection status against Egyptian GOEIC / Decree 43 rules,
-    supplier registration status, and previous customs precedents.
+    supplier White List factory/industry scope, ISO expiry, and previous customs precedents.
     """
     import_file: Optional[ImportFile] = None
     purchase_order: Optional[PurchaseOrder] = None
@@ -227,56 +433,24 @@ def evaluate_inspection_gate(
             .first()
         )
 
-    # 4. Resolve HS Codes
-    hs_codes_set: Set[str] = set()
-    if req.hs_code:
-        hs_codes_set.add(req.hs_code.strip())
-    if import_file and import_file.hs_code:
-        hs_codes_set.add(import_file.hs_code.strip())
-    if purchase_order:
-        items = (
-            db.query(POLineItem)
-            .filter(POLineItem.po_id == purchase_order.po_id)
-            .all()
-        )
-        for item in items:
-            if item.hs_code:
-                hs_codes_set.add(item.hs_code.strip())
+    # 4. Collect Shipment Items & HS Codes
+    shipment_items = _collect_shipment_items(db, req, import_file, purchase_order)
+    hs_codes_list = sorted({item.hs_code.strip() for item in shipment_items})
 
-    hs_codes_list = sorted(list(hs_codes_set))
-
-    # 5. Check Regulatory Requirements (GOEIC / Matrix)
+    # 5. Check Regulatory Requirements (GOEIC / Matrix) per item
     reg_repo = RegulatoryMatrixRepository(db)
     requires_psi_regulatory = False
     reg_agency = "GOEIC"
     reg_notes = "خاضع لرقابة الهيئة العامة للرقابة على الصادرات والواردات (GOEIC)"
+    item_regulated_map: dict[int, bool] = {}
 
-    for code in hs_codes_list:
-        clean = code.replace(".", "").strip()
-        # Check DB Matrix
-        reqs = reg_repo.get_by_hs_code(code)
-        for r in reqs:
-            if r.is_mandatory and (
-                r.stage_timing in ("PRE_ARRIVAL", "PRE_SHIPMENT", "PORT_ARRIVAL")
-                or r.inspection_type in ("PHYSICAL_INSPECTION", "LAB_SAMPLING", "DOCUMENTARY_CHECK")
-                or r.agency_code in ("GOEIC", "NFSA", "NTRA")
-            ):
-                requires_psi_regulatory = True
-                reg_agency = r.agency_code
-                reg_notes = r.regulatory_notes or f"خاضع لرقابة جهة ({r.agency_name_ar})"
-                break
-
-        if requires_psi_regulatory:
-            break
-
-        # Fallback to standard Egyptian GOEIC prefixes
-        if any(clean.startswith(prefix.replace(".", "")) for prefix in GOEIC_REGULATED_PREFIXES):
+    for idx, item in enumerate(shipment_items):
+        is_reg, agency, notes = _check_hs_regulated(reg_repo, item.hs_code)
+        item_regulated_map[idx] = is_reg
+        if is_reg:
             requires_psi_regulatory = True
-            break
-
-    # If no HS codes provided or none matched, non-regulated
-    if not hs_codes_list:
-        requires_psi_regulatory = False
+            reg_agency = agency
+            reg_notes = notes
 
     # 6. Supplier Compliance Status via shared registration validity evaluator
     d43_val = evaluate_registration_validity(
@@ -293,28 +467,37 @@ def evaluate_inspection_gate(
     )
     is_decree_43 = d43_val.is_valid
     is_white_list = wl_val.is_valid
-    has_iso = bool(supplier and (supplier.has_iso or supplier.has_iso_9001))
+
+    iso_enabled = bool(supplier and (supplier.has_iso or supplier.has_iso_9001))
+    iso_expiry = (
+        (getattr(supplier, "iso_expiry", None) or getattr(supplier, "iso_9001_expiry", None))
+        if supplier else None
+    )
+    iso_val = evaluate_registration_validity(
+        iso_enabled,
+        iso_expiry,
+        reference_date=reference_date,
+        registration_type="ISO",
+    )
+    is_iso_valid = bool(iso_enabled and iso_val.is_valid)
+    has_iso = is_iso_valid
     iso_number = supplier.iso_9001_number if supplier else None
 
     alerts: List[dict] = []
-    if d43_val.alert_code:
-        alerts.append({
-            "level": d43_val.alert_level,
-            "code": d43_val.alert_code,
-            "registration_type": "DECREE_43",
-            "status": d43_val.status,
-            "message": d43_val.message,
-            "message_ar": d43_val.message_ar,
-        })
-    if wl_val.alert_code:
-        alerts.append({
-            "level": wl_val.alert_level,
-            "code": wl_val.alert_code,
-            "registration_type": "WHITE_LIST_770",
-            "status": wl_val.status,
-            "message": wl_val.message,
-            "message_ar": wl_val.message_ar,
-        })
+    for reg_type, val in (("DECREE_43", d43_val), ("WHITE_LIST_770", wl_val), ("ISO", iso_val)):
+        if val.alert_code:
+            alerts.append({
+                "level": val.alert_level,
+                "code": val.alert_code,
+                "registration_type": reg_type,
+                "status": val.status,
+                "message": val.message,
+                "message_ar": val.message_ar,
+            })
+
+    registered_industries = (
+        supplier.parsed_white_list_registered_industries if supplier else []
+    )
 
     # 7. Check Historical Customs Precedents
     precedents = get_customs_precedents(
@@ -327,20 +510,40 @@ def evaluate_inspection_gate(
     precedent_found = precedents_count > 0
     precedent_details = precedents[0] if precedent_found else None
 
-    # 8. Decision Gate Engine
+    # 8. Per-item Shipment Doctrine & Decision Gate Engine
+    item_decisions = [
+        _evaluate_item_doctrine(
+            item=item,
+            item_regulated=item_regulated_map[idx],
+            supplier=supplier,
+            registered_industries=registered_industries,
+            is_decree_43=is_decree_43,
+            is_white_list=is_white_list,
+            d43_expired=d43_val.status == "EXPIRED",
+            wl_expired=wl_val.status == "EXPIRED",
+            iso_enabled=iso_enabled,
+            is_iso_valid=is_iso_valid,
+        )
+        for idx, item in enumerate(shipment_items)
+    ]
+
+    regulated_decisions = [d for d in item_decisions if d.requires_psi_regulatory]
+    requires_ilac = any(d.requires_ilac for d in regulated_decisions)
+    out_of_scope_items = [d for d in regulated_decisions if d.scope_status.startswith("OUT_OF_SCOPE")]
+
     if not requires_psi_regulatory:
         decision = "EXEMPT_NON_REGULATED"
         decision_badge = "EXEMPT"
         action = "AUTO_SKIP"
         reason_ar = "الصنف غير خاضع للفحص المسبق أو الرقابة الإلزامية بهيئة الرقابة على الصادرات والواردات (GOEIC)."
         reason_en = "Goods are not subject to mandatory pre-shipment inspection by regulatory bodies."
-    elif is_decree_43 and is_white_list:
+    elif not requires_ilac and regulated_decisions:
         decision = "EXEMPT_WHITE_LIST"
         decision_badge = "WHITE_LIST"
         action = "ALLOW_MANUFACTURER_CERT"
-        reason_ar = "المورد مسجل رسمياً بالقرار 43 / القائمة البيضاء بهيئة الرقابة - يُكتفى بشهادة جودة المصنع للاعتماد المسبق."
-        reason_en = "Supplier is registered under Decree 43 / White List - Manufacturer Certificate of Conformity is sufficient."
-    elif precedent_found:
+        reason_ar = "جميع الأصناف خاضعة لرقابة GOEIC ومشمولة بقيد المورد الساري في القرار 43 / القائمة البيضاء والصناعات المسجلة - يُكتفى بشهادة جودة المصنع."
+        reason_en = "All regulated items fall within the supplier's valid Decree 43 / White List registered factory/industry scope - Manufacturer Certificate of Conformity is sufficient."
+    elif precedent_found and not out_of_scope_items and not (is_decree_43 and is_white_list):
         decision = "VALID_PRECEDENT_EXISTS"
         decision_badge = "PRECEDENT"
         action = "AUTO_PASS_WITH_REF"
@@ -350,8 +553,16 @@ def evaluate_inspection_gate(
         decision = "MANDATORY_PSI"
         decision_badge = "MANDATORY"
         action = "REQUIRE_PSI_CERTIFICATE"
-        reason_ar = "البند خاضع للرقابة الإلزامية والمورد غير مسجل بالقائمة البيضاء ولا توجد سوابق إفراج - يلزم شهادة فحص ما قبل الشحن (SGS / BV / Cotecna)."
-        reason_en = "Mandatory pre-shipment inspection required by accredited agency (SGS/BV/Cotecna) prior to dispatch."
+        if out_of_scope_items:
+            codes = ", ".join(d.hs_code for d in out_of_scope_items)
+            reason_ar = f"الأصناف ({codes}) خارج نطاق الصناعات/المصانع المسجلة بقرار القائمة البيضاء للمورد - يلزم شهادة فحص ILAC معتمدة حتى قبل الشحن."
+            reason_en = f"Item(s) ({codes}) fall outside the supplier's White List decree registered industries/factories - an accredited ILAC certificate is required prior to dispatch."
+        elif is_decree_43 and is_white_list and iso_enabled and not is_iso_valid:
+            reason_ar = "شهادة الآيزو الخاصة بالمورد منتهية الصلاحية - يلزم شهادة فحص ILAC معتمدة من جهة اعتماد (SGS / BV / Cotecna) قبل الشحن."
+            reason_en = "Supplier ISO certificate has expired - an accredited ILAC pre-shipment inspection certificate (SGS / BV / Cotecna) is required prior to dispatch."
+        else:
+            reason_ar = "البند خاضع للرقابة الإلزامية والمورد غير مستوفٍ لشروط القائمة البيضاء ولا توجد سوابق إفراج - يلزم شهادة فحص ILAC معتمدة (SGS / BV / Cotecna)."
+            reason_en = "Mandatory pre-shipment inspection required by an ILAC-accredited agency (SGS/BV/Cotecna) prior to dispatch."
 
     return InspectionGateResult(
         decision=decision,
@@ -368,7 +579,12 @@ def evaluate_inspection_gate(
         is_decree_43=is_decree_43,
         is_white_list=is_white_list,
         has_iso=has_iso,
+        is_iso_valid=is_iso_valid,
+        iso_expiry=iso_expiry,
+        iso_status=iso_val.status,
         iso_number=iso_number,
+        requires_ilac=requires_ilac,
+        item_decisions=item_decisions,
         hs_codes=hs_codes_list,
         requires_psi_regulatory=requires_psi_regulatory,
         regulatory_agency=reg_agency if requires_psi_regulatory else None,

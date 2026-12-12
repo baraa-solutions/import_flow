@@ -2034,6 +2034,12 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'WHITE_LIST_INACTIVE': {
     'note': 'Tariff item {hs_code} is subject to GOEIC inspection and company is not on White List: requires full laboratory testing or accredited ILAC certificate.',
   },
+  'WHITE_LIST_OUT_OF_SCOPE': {
+    'note': 'Tariff item {hs_code} is outside the White List decree registered factories/industries: an accredited ILAC certificate is required even for whitelisted companies.',
+  },
+  'ISO_EXPIRED': {
+    'note': 'Company ISO certificate has expired: whitelist visual inspection exemption denied and accredited ILAC certificate required.',
+  },
   'DATE_AMBIGUOUS': {
     'note': "Document date '{value}' uses an ambiguous format where day and month can be confused",
   },

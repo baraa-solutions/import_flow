@@ -63,6 +63,7 @@ export 'app_shimmer_skeleton.dart';
 
 // ── Operational Notes & Attachments ─────────────────────────────────────────
 export 'stage_notes_card.dart';
+export 'whitelist_dynamic_fields.dart';
 
 // ── Dialogs & Modals ────────────────────────────────────────────────────────
 export 'app_dialog_layout.dart';

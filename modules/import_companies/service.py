@@ -3,6 +3,15 @@ from fastapi import Response
 from sqlalchemy.orm import Session
 
 from modules.common.pagination import PageParams
+from modules.goeic.model import (
+    CompanyGoeicRegistration,
+    parse_distribution_centers,
+    parse_registered_industries,
+    serialize_json_entries,
+)
+from modules.goeic.repository import get_registration_by_type
+from modules.goeic.schemas import GoeicRegistrationType
+from modules.goeic.validators import validate_whitelist_dynamic_entries
 from .model import ImportCompany
 from .repository import (
     create_company,
@@ -80,13 +89,84 @@ def add_days_to_renew(company: ImportCompany) -> ImportCompany:
 # Create Company Service
 # ==================================================
 
+def _prepare_whitelist_payload(
+    white_list_registered: bool,
+    distribution_centers: Optional[List[Dict[str, Any]]],
+    registered_industries: Optional[List[Dict[str, Any]]],
+) -> tuple[Optional[str], Optional[str]]:
+    if not white_list_registered:
+        return None, None
+    validate_whitelist_dynamic_entries(distribution_centers, registered_industries)
+    return (
+        serialize_json_entries(parse_distribution_centers(distribution_centers)),
+        serialize_json_entries(parse_registered_industries(registered_industries)),
+    )
+
+
+def _sync_white_list_goeic_registration(
+    db: Session,
+    company: ImportCompany,
+    updated_by: Optional[str] = None,
+) -> None:
+    """Links ImportCompany White List dynamic fields with the GOEIC WHITE_LIST_770 register."""
+    reg = get_registration_by_type(db, company.company_id, GoeicRegistrationType.WHITE_LIST_770)
+    if not company.white_list_registered:
+        if reg is not None:
+            reg.approved_distribution_centers = None
+            reg.approved_factories_and_origins = None
+            reg.approved_hs_codes = None
+            if updated_by:
+                reg.updated_by = updated_by
+            db.commit()
+        return
+
+    if reg is None:
+        reg = CompanyGoeicRegistration(
+            company_id=company.company_id,
+            registration_type=GoeicRegistrationType.WHITE_LIST_770,
+            status="ACTIVE" if company.white_list_expiry else "NOT_REQUIRED",
+            created_by=updated_by,
+            updated_by=updated_by,
+        )
+        db.add(reg)
+
+    industries = company.parsed_white_list_registered_industries
+    factories = [
+        {"factory": ind["factory"], "country": ind.get("country")}
+        for ind in industries
+        if ind.get("factory")
+    ]
+    all_hs: List[str] = []
+    for ind in industries:
+        for code in ind.get("hs_codes") or []:
+            if code not in all_hs:
+                all_hs.append(code)
+
+    reg.approved_distribution_centers = company.white_list_distribution_centers
+    reg.approved_factories_and_origins = serialize_json_entries(factories)
+    reg.approved_hs_codes = serialize_json_entries(all_hs)
+    if updated_by:
+        reg.updated_by = updated_by
+    db.commit()
+
+
 def create_import_company(
     db: Session,
     company_data: ImportCompanyCreate
 ) -> ImportCompany:
     """Validates domain business rules and creates a new ImportCompany record."""
     validate_company(db, company_data)
+    centers_json, industries_json = _prepare_whitelist_payload(
+        company_data.white_list_registered,
+        company_data.white_list_distribution_centers,
+        company_data.white_list_registered_industries,
+    )
+    company_data = company_data.model_copy(update={
+        "white_list_distribution_centers": centers_json,
+        "white_list_registered_industries": industries_json,
+    })
     result = create_company(db, company_data)
+    _sync_white_list_goeic_registration(db, result, updated_by=company_data.created_by)
     AuditLogService(db).log_activity(
         entity_type="ImportCompany",
         entity_id=result.company_id,
@@ -191,13 +271,44 @@ def update_import_company(
         exclude_unset=True
     )
 
+    wl_fields = {
+        "white_list_registered", "white_list_distribution_centers", "white_list_registered_industries"
+    }
+    if wl_fields & update_dict.keys():
+        effective_wl = bool(update_dict.get("white_list_registered", company.white_list_registered))
+        if not effective_wl:
+            update_dict["white_list_distribution_centers"] = None
+            update_dict["white_list_registered_industries"] = None
+        else:
+            centers_in_payload = (
+                update_dict["white_list_distribution_centers"]
+                if "white_list_distribution_centers" in update_dict
+                else None
+            )
+            industries_in_payload = (
+                update_dict["white_list_registered_industries"]
+                if "white_list_registered_industries" in update_dict
+                else None
+            )
+            validate_whitelist_dynamic_entries(centers_in_payload, industries_in_payload)
+            if "white_list_distribution_centers" in update_dict:
+                update_dict["white_list_distribution_centers"] = serialize_json_entries(
+                    parse_distribution_centers(update_dict["white_list_distribution_centers"])
+                )
+            if "white_list_registered_industries" in update_dict:
+                update_dict["white_list_registered_industries"] = serialize_json_entries(
+                    parse_registered_industries(update_dict["white_list_registered_industries"])
+                )
+
     old_data = {
         k: getattr(company, k, None)
         for k in update_dict.keys()
     }
 
     updated_company = update_company_data(db, company, update_dict)
-    
+    if wl_fields & update_dict.keys():
+        _sync_white_list_goeic_registration(db, updated_company, updated_by=company_data.updated_by)
+
     # Security: Never log raw secret token into audit logs
     audit_old = {k: v for k, v in old_data.items() if k != "nafeza_token"}
     if "nafeza_token" in old_data:

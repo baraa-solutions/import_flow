@@ -167,6 +167,11 @@ class ImportCompanyDetailsCertsSection extends StatelessWidget {
             initialType: type == 'white_list' ? GoeicTrackerType.whiteList : GoeicTrackerType.decree43,
           ),
         ),
+        if (company.whiteListRegistered)
+          WhiteListDetailsSummary(
+            distributionCenters: company.whiteListDistributionCenters,
+            registeredIndustries: company.whiteListRegisteredIndustries,
+          ),
         const SizedBox(height: 16),
 
         // 2. Effective Decree 43 Expiry Card

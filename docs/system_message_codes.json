@@ -5036,6 +5036,20 @@
       "note"
     ]
   },
+  "WHITE_LIST_OUT_OF_SCOPE": {
+    "params": [
+      "hs_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "ISO_EXPIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "WHT_RATE_MISSING_WARNING": {
     "params": [
       "invoice_no",

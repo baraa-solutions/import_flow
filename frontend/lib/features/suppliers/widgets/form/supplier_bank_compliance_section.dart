@@ -99,9 +99,11 @@ class SupplierBankComplianceSection extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: AppTheme.border),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               Text(
                 l10n.complianceAndCertsHeader,
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.charcoal),
@@ -217,7 +219,12 @@ class SupplierBankComplianceSection extends StatelessWidget {
                 activeColor: AppTheme.emerald,
                 onChanged: (val) {
                   onStateChanged(() {
-                    controllers.whiteListRegistered = val ?? false;
+                    final next = val ?? false;
+                    controllers.whiteListRegistered = next;
+                    if (!next) {
+                      controllers.whiteListExpiry = null;
+                      controllers.whiteListController.clear();
+                    }
                   });
                 },
               ),
@@ -245,9 +252,14 @@ class SupplierBankComplianceSection extends StatelessWidget {
                     ],
                   ),
                 ),
+                WhiteListDynamicFieldsSection(
+                  controller: controllers.whiteListController,
+                  onStateChanged: onStateChanged,
+                ),
               ],
             ],
           ),
+        ),
         ),
       ],
     );

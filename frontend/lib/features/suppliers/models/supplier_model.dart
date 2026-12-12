@@ -1,3 +1,5 @@
+import '../../../../core/models/whitelist_models.dart';
+
 class SupplierModel {
   final int? supplierId;
   final String supplierCode;
@@ -49,6 +51,8 @@ class SupplierModel {
   final DateTime? isoExpiry;
   final DateTime? decree43Expiry;
   final DateTime? whiteListExpiry;
+  final List<WhiteListDistributionCenter> whiteListDistributionCenters;
+  final List<WhiteListRegisteredIndustry> whiteListRegisteredIndustries;
   final int? nafezaTokenDaysToRenew;
   final int? wipoDaysToRenew;
   final int? euipoDaysToRenew;
@@ -125,6 +129,8 @@ class SupplierModel {
     this.isoExpiry,
     this.decree43Expiry,
     this.whiteListExpiry,
+    this.whiteListDistributionCenters = const [],
+    this.whiteListRegisteredIndustries = const [],
     this.isoDaysToRenew,
     this.decree43DaysToRenew,
     this.whiteListDaysToRenew,
@@ -198,6 +204,8 @@ class SupplierModel {
       isoExpiry: json['iso_expiry'] != null ? DateTime.tryParse(json['iso_expiry'].toString()) : null,
       decree43Expiry: json['decree_43_expiry'] != null ? DateTime.tryParse(json['decree_43_expiry'].toString()) : null,
       whiteListExpiry: json['white_list_expiry'] != null ? DateTime.tryParse(json['white_list_expiry'].toString()) : null,
+      whiteListDistributionCenters: WhiteListDistributionCenter.parseList(json['white_list_distribution_centers']),
+      whiteListRegisteredIndustries: WhiteListRegisteredIndustry.parseList(json['white_list_registered_industries']),
       isoDaysToRenew: json['iso_days_to_renew'] as int?,
       decree43DaysToRenew: json['decree_43_days_to_renew'] as int?,
       whiteListDaysToRenew: json['white_list_days_to_renew'] as int?,
@@ -256,6 +264,12 @@ class SupplierModel {
       'iso_expiry': isoExpiry?.toIso8601String().split('T')[0],
       'decree_43_expiry': decree43Expiry?.toIso8601String().split('T')[0],
       'white_list_expiry': whiteListExpiry?.toIso8601String().split('T')[0],
+      'white_list_distribution_centers': whiteListRegistered
+          ? whiteListDistributionCenters.map((c) => c.toJson()).toList()
+          : null,
+      'white_list_registered_industries': whiteListRegistered
+          ? whiteListRegisteredIndustries.map((i) => i.toJson()).toList()
+          : null,
     };
   }
 }

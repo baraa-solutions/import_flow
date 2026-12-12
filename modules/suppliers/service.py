@@ -5,6 +5,12 @@ from sqlalchemy.exc import IntegrityError
 
 from modules.common.pagination import PageParams
 from modules.common.sequence_generator import next_global_code
+from modules.goeic.model import (
+    parse_distribution_centers,
+    parse_registered_industries,
+    serialize_json_entries,
+)
+from modules.goeic.validators import validate_whitelist_dynamic_entries
 
 from .model import Supplier
 from .schemas import CREDIT_GOVERNED_FIELDS, SupplierCreate, SupplierUpdate
@@ -63,6 +69,11 @@ def add_days_to_renew(supplier: Supplier) -> Supplier:
 def create_supplier_service(db: Session, supplier_data: SupplierCreate) -> Supplier:
     from .validators import validate_supplier
     validate_supplier(db, supplier_data)
+    if supplier_data.white_list_registered:
+        validate_whitelist_dynamic_entries(
+            supplier_data.white_list_distribution_centers,
+            supplier_data.white_list_registered_industries,
+        )
 
     explicit_code = bool(getattr(supplier_data, "supplier_code", None))
     exporter_id_supplied = bool((supplier_data.foreign_exporter_id or "").strip())
@@ -78,6 +89,16 @@ def create_supplier_service(db: Session, supplier_data: SupplierCreate) -> Suppl
         supplier_dict["supplier_code"] = code
         for governed in CREDIT_GOVERNED_FIELDS:  # credit limit only via the governed endpoint
             supplier_dict.pop(governed, None)
+        if not supplier_dict.get("white_list_registered"):
+            supplier_dict["white_list_distribution_centers"] = None
+            supplier_dict["white_list_registered_industries"] = None
+        else:
+            supplier_dict["white_list_distribution_centers"] = serialize_json_entries(
+                parse_distribution_centers(supplier_dict.get("white_list_distribution_centers"))
+            )
+            supplier_dict["white_list_registered_industries"] = serialize_json_entries(
+                parse_registered_industries(supplier_dict.get("white_list_registered_industries"))
+            )
 
         try:
             supplier = create_supplier(db, supplier_dict)
@@ -169,12 +190,31 @@ def update_supplier_service(
     if not supplier:
         return None
     update_data = supplier_data.to_update_dict()
+    effective_wl = update_data.get("white_list_registered", supplier.white_list_registered)
+    if "white_list_distribution_centers" in update_data or "white_list_registered_industries" in update_data or "white_list_registered" in update_data:
+        if not effective_wl:
+            update_data["white_list_distribution_centers"] = None
+            update_data["white_list_registered_industries"] = None
+        else:
+            validate_whitelist_dynamic_entries(
+                update_data.get("white_list_distribution_centers"),
+                update_data.get("white_list_registered_industries"),
+            )
+            if "white_list_distribution_centers" in update_data:
+                update_data["white_list_distribution_centers"] = serialize_json_entries(
+                    parse_distribution_centers(update_data["white_list_distribution_centers"])
+                )
+            if "white_list_registered_industries" in update_data:
+                update_data["white_list_registered_industries"] = serialize_json_entries(
+                    parse_registered_industries(update_data["white_list_registered_industries"])
+                )
+
     old_data = {
         k: getattr(supplier, k, None)
         for k in update_data.keys()
     }
-    
-    updated = update_supplier(db, supplier, supplier_data)
+
+    updated = update_supplier(db, supplier, update_data)
     
     AuditLogService(db).log_activity(
         entity_type="Supplier",

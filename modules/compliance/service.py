@@ -17,7 +17,13 @@ from modules.compliance.schemas import (
     PreAcidCheckResponse,
 )
 from modules.customs_tariff.model import CustomsTariff
-from modules.goeic.model import CompanyGoeicRegistration
+from modules.goeic.model import (
+    CompanyGoeicRegistration,
+    canonical_country as _canonical_country,
+    evaluate_whitelist_item_scope,
+    match_hs_code as _match_hs_code,
+    normalize_factory_name as _normalize_factory_name,
+)
 from modules.import_companies.model import ImportCompany
 
 
@@ -45,60 +51,6 @@ def _parse_json_list(value: Any) -> list:
         except Exception:
             return [p.strip() for p in val_str.split(",") if p.strip()]
     return []
-
-
-_CANONICAL_COUNTRIES = {
-    "cn": "china",
-    "china": "china",
-    "de": "germany",
-    "germany": "germany",
-    "eg": "egypt",
-    "egypt": "egypt",
-    "it": "italy",
-    "italy": "italy",
-    "tr": "turkey",
-    "turkey": "turkey",
-    "us": "usa",
-    "usa": "usa",
-    "united states": "usa",
-    "uk": "united kingdom",
-    "gb": "united kingdom",
-    "united kingdom": "united kingdom",
-    "es": "spain",
-    "spain": "spain",
-    "fr": "france",
-    "france": "france",
-    "jp": "japan",
-    "japan": "japan",
-    "kr": "korea",
-    "korea": "korea",
-    "in": "india",
-    "india": "india",
-    "cz": "czech republic",
-    "czech republic": "czech republic",
-}
-
-_LEGAL_SUFFIX_RE = re.compile(
-    r"\b(?:gmbh|s\.?\s*p\.?\s*a\.?|s\.?\s*a\.?\s*s\.?|s\.?\s*a\.?|sas|spa|co|kg|ltd|limited|inc)\b"
-)
-
-
-def _canonical_country(country: Optional[str]) -> str:
-    raw = " ".join((country or "").strip().lower().split())
-    if not raw:
-        return ""
-    return _CANONICAL_COUNTRIES.get(raw, raw)
-
-
-def _normalize_factory_name(name: Optional[str]) -> str:
-    if not name:
-        return ""
-    text = str(name).strip().lower()
-    # Strip dotted/non-dotted legal suffixes first (s.p.a., s.a.s., s.a., gmbh, co, kg, ltd, inc)
-    text = _LEGAL_SUFFIX_RE.sub(" ", text)
-    text = re.sub(r"[^\w\s]", " ", text)
-    text = _LEGAL_SUFFIX_RE.sub(" ", text)
-    return " ".join(text.split())
 
 
 def _evaluate_origin_and_factory(
@@ -170,20 +122,27 @@ def _match_origin_and_factory(
     return matched
 
 
-def _match_hs_code(approved_hs_list: list, target_hs: str) -> bool:
-    """Checks whether the target HS code or its prefix exists within approved HS codes."""
-    if not approved_hs_list:
-        return False
-    clean_target = re.sub(r"[\s.]+", "", str(target_hs or ""))
-    if not clean_target:
-        return False
-    for app in approved_hs_list:
-        clean_app = re.sub(r"[\s.]+", "", str(app or ""))
-        if not clean_app:
-            continue
-        if clean_target == clean_app or clean_target.startswith(clean_app) or clean_app.startswith(clean_target):
-            return True
-    return False
+def _resolve_company_wl_industries(
+    company: Optional[ImportCompany],
+    white_list_reg: Optional[CompanyGoeicRegistration],
+) -> list:
+    """Company master White List scope first, falling back to the GOEIC WHITE_LIST_770 register."""
+    if company is not None and company.parsed_white_list_registered_industries:
+        return company.parsed_white_list_registered_industries
+    if white_list_reg is not None:
+        approved_hs = white_list_reg.parsed_hs_codes
+        factories = white_list_reg.parsed_factories_and_origins
+        return [
+            {
+                "factory": item.get("factory") or item.get("name") or "",
+                "country": item.get("country") or item.get("origin"),
+                "industry": item.get("industry"),
+                "hs_codes": item.get("hs_codes") or approved_hs,
+            }
+            for item in factories
+            if isinstance(item, dict)
+        ]
+    return []
 
 
 def _find_tariff(db: Session, hs_code: str) -> Optional[CustomsTariff]:
@@ -244,6 +203,15 @@ def pre_acid_compliance_check(
         reference_date=reference_date,
         registration_type="WHITE_LIST_770",
     )
+    iso_enabled = bool(company and (company.has_iso or company.has_iso_9001))
+    iso_expiry = (company.iso_expiry or company.iso_9001_expiry) if company else None
+    iso_val = evaluate_registration_validity(
+        iso_enabled,
+        iso_expiry,
+        reference_date=reference_date,
+        registration_type="ISO",
+    )
+    is_iso_valid = bool(iso_enabled and iso_val.is_valid)
 
     # Fetch legacy company registrations (kept alongside columns until Stage C unification)
     decree_43_reg: Optional[CompanyGoeicRegistration] = db.query(CompanyGoeicRegistration).filter(
@@ -257,6 +225,7 @@ def pre_acid_compliance_check(
         CompanyGoeicRegistration.registration_type == "WHITE_LIST_770",
         CompanyGoeicRegistration.is_active == True,
     ).first()
+    wl_industries = _resolve_company_wl_industries(company, white_list_reg) if company else []
 
     # Detect conflicts between ImportCompany columns and CompanyGoeicRegistration
     d43_reg_active = bool(decree_43_reg and decree_43_reg.status in ("ACTIVE", "GRACE_PERIOD"))
@@ -344,6 +313,7 @@ def pre_acid_compliance_check(
     decree_43_needed_by_any = False
     decree_43_failed = False
     goeic_inspection_needed = False
+    wl_scope_satisfied = False
 
     # Check non-commercial exemption notification
     if not is_commercial:
@@ -548,25 +518,65 @@ def pre_acid_compliance_check(
                     )
                 )
             elif wl_effective_valid:
-                alerts.append(
-                    ComplianceAlert(
-                        level="INFO",
-                        code="WHITE_LIST_ACTIVE",
-                        hs_code=hs_code,
-                        message=f"Company is registered on GOEIC White List (Decree 770/2005): eligible for visual inspection release without routine laboratory sampling.",
-                        message_ar=f"الشركة مدرجة بالقائمة البيضاء (قرار 770/2005): إفراج بفحص ظاهري فقط دون سحب عينات معملية روتينية.",
-                    )
-                )
-                if wl_col.alert_code:
+                if iso_enabled and not is_iso_valid:
+                    wl_scope_satisfied = False
                     alerts.append(
                         ComplianceAlert(
-                            level=wl_col.alert_level,
-                            code=wl_col.alert_code,
+                            level="WARNING",
+                            code="ISO_EXPIRED",
                             hs_code=hs_code,
-                            message=wl_col.message,
-                            message_ar=wl_col.message_ar,
+                            message=f"Tariff item {hs_code}: company ISO certificate has expired: whitelist visual inspection exemption denied, accredited ILAC certificate required. {iso_val.message}",
+                            message_ar=f"البند الجمركي {hs_code}: شهادة الآيزو الخاصة بالشركة منتهية الصلاحية: لا يُمنح إعفاء الفحص الظاهري وتلزم شهادة ILAC معتمدة. {iso_val.message_ar}",
                         )
                     )
+                    alerts.append(
+                        ComplianceAlert(
+                            level="INFO",
+                            code="WHITE_LIST_INACTIVE",
+                            hs_code=hs_code,
+                            message=f"Tariff item {hs_code}: expired ISO certificate requires full laboratory testing or accredited ILAC certificate.",
+                            message_ar=f"البند الجمركي {hs_code} انتهاء شهادة الآيزو يستوجب الفحص المعملي الكامل أو شهادة فحص ILAC معتمدة.",
+                        )
+                    )
+                else:
+                    in_scope, scope_code = evaluate_whitelist_item_scope(
+                        wl_industries,
+                        hs_code,
+                        factory_name=request.manufacturer_name,
+                        country_of_origin=request.country_of_origin,
+                    )
+                    if in_scope:
+                        wl_scope_satisfied = True
+                        alerts.append(
+                            ComplianceAlert(
+                                level="INFO",
+                                code="WHITE_LIST_ACTIVE",
+                                hs_code=hs_code,
+                                message=f"Company is registered on GOEIC White List (Decree 770/2005): item is within registered factory/industry scope and eligible for visual inspection release without routine laboratory sampling.",
+                                message_ar=f"الشركة مدرجة بالقائمة البيضاء (قرار 770/2005): البند داخل نطاق المصانع والصناعات المسجلة ويستحق إفراج بفحص ظاهري فقط دون سحب عينات معملية روتينية.",
+                            )
+                        )
+                        if wl_col.alert_code:
+                            alerts.append(
+                                ComplianceAlert(
+                                    level=wl_col.alert_level,
+                                    code=wl_col.alert_code,
+                                    hs_code=hs_code,
+                                    message=wl_col.message,
+                                    message_ar=wl_col.message_ar,
+                                )
+                            )
+                    else:
+                        wl_scope_satisfied = False
+                        alerts.append(
+                            ComplianceAlert(
+                                level="WARNING",
+                                code="WHITE_LIST_OUT_OF_SCOPE",
+                                hs_code=hs_code,
+                                message=f"Tariff item {hs_code} (factory '{request.manufacturer_name or '-'}', origin '{request.country_of_origin}') is outside the company's White List decree registered industries/factories ({scope_code}): an accredited ILAC certificate is required even though the company is whitelisted.",
+                                message_ar=f"البند الجمركي {hs_code} (المصنع '{request.manufacturer_name or '-'}'، بلد المنشأ '{request.country_of_origin}') خارج الصناعات والمصانع المسجلة بقرار القائمة البيضاء للشركة ({scope_code}): يلزم شهادة فحص ILAC معتمدة رغم تسجيل الشركة بالقائمة البيضاء.",
+                            )
+                        )
             else:
                 alerts.append(
                     ComplianceAlert(
@@ -602,6 +612,7 @@ def pre_acid_compliance_check(
     white_list_benefited = bool(
         goeic_inspection_needed
         and wl_effective_valid
+        and wl_scope_satisfied
     )
 
     return PreAcidCheckResponse(

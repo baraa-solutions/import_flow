@@ -139,8 +139,8 @@ def count_suppliers(db: Session) -> int:
 # Update Supplier Data
 # ==================================================
 
-def update_supplier(db: Session, supplier: Supplier, supplier_data: SupplierUpdate) -> Supplier:
-    update_data = supplier_data.to_update_dict()
+def update_supplier(db: Session, supplier: Supplier, supplier_data: SupplierUpdate | dict) -> Supplier:
+    update_data = supplier_data if isinstance(supplier_data, dict) else supplier_data.to_update_dict()
     old_data = {
         k: getattr(supplier, k, None)
         for k in update_data.keys()

@@ -231,6 +231,11 @@ class SupplierDetailsComplianceSection extends StatelessWidget {
                   ),
                 ],
               ),
+              if (supplier.whiteListRegistered)
+                WhiteListDetailsSummary(
+                  distributionCenters: supplier.whiteListDistributionCenters,
+                  registeredIndustries: supplier.whiteListRegisteredIndustries,
+                ),
             ],
           ),
         ),
