@@ -25,6 +25,7 @@ from modules.master_items.schemas import (
     ItemPriceTrendResponse,
 )
 from modules.master_items.service import MasterItemService
+from utils.export_import_helper import MasterDataExportImportHelper
 
 
 router = APIRouter(
@@ -71,6 +72,66 @@ def create_master_item(
     return MasterItemService.create_item(
         db, payload, current_username=current_user.username
     )
+
+
+@router.get(
+    "/export-csv",
+    summary="Export master items catalog to CSV",
+    dependencies=[Depends(require_permission("master_data.view"))],
+)
+def export_master_items_csv(
+    lang: str = Query("ar", pattern="^(ar|en)$"),
+    search: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    include_inactive: bool = Query(True),
+    db: Session = Depends(get_db),
+):
+    title, headers, rows = MasterItemService.build_export_rows(
+        db, lang=lang, is_pdf=False, search=search, category=category, include_inactive=include_inactive
+    )
+    content = MasterDataExportImportHelper.export_to_csv(title, headers, rows, lang=lang)
+    filename = MasterDataExportImportHelper.standard_export_filename("Master_Items_Catalog", "csv")
+    return MasterDataExportImportHelper.as_csv_response(filename, content)
+
+
+@router.get(
+    "/export-excel",
+    summary="Export master items catalog to Excel (XLSX)",
+    dependencies=[Depends(require_permission("master_data.view"))],
+)
+def export_master_items_excel(
+    lang: str = Query("ar", pattern="^(ar|en)$"),
+    search: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    include_inactive: bool = Query(True),
+    db: Session = Depends(get_db),
+):
+    title, headers, rows = MasterItemService.build_export_rows(
+        db, lang=lang, is_pdf=False, search=search, category=category, include_inactive=include_inactive
+    )
+    content = MasterDataExportImportHelper.export_to_excel(title, headers, rows, lang=lang)
+    filename = MasterDataExportImportHelper.standard_export_filename("Master_Items_Catalog", "xlsx")
+    return MasterDataExportImportHelper.as_excel_response(filename, content)
+
+
+@router.get(
+    "/export-pdf",
+    summary="Export master items catalog to PDF",
+    dependencies=[Depends(require_permission("master_data.view"))],
+)
+def export_master_items_pdf(
+    lang: str = Query("ar", pattern="^(ar|en)$"),
+    search: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    include_inactive: bool = Query(True),
+    db: Session = Depends(get_db),
+):
+    title, headers, rows = MasterItemService.build_export_rows(
+        db, lang=lang, is_pdf=True, search=search, category=category, include_inactive=include_inactive
+    )
+    content = MasterDataExportImportHelper.export_to_pdf(title, headers, rows, lang=lang)
+    filename = MasterDataExportImportHelper.standard_export_filename("Master_Items_Catalog", "pdf")
+    return MasterDataExportImportHelper.as_pdf_response(filename, content)
 
 
 @router.get(

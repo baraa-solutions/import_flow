@@ -52,6 +52,8 @@ dependencies:
   # Win32 process lookup for the backend launcher (already resolved transitively).
   win32: ^5.10.1
   ffi: ^2.1.3
+  # ZIP archive support for native XLSX export (already resolved transitively).
+  archive: ^4.0.9
 
 dev_dependencies:
   flutter_test:
