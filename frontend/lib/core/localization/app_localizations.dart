@@ -167,6 +167,7 @@ abstract class AppLocalizations {
   String get confirmDeleteTitle;
   String confirmDeleteMessage(String code);
   String get deletedSuccessfully;
+  String get savedSuccessfully;
   String get copyCode;
   String get moreActionsTooltip;
   String get deactivateRecord;
@@ -4241,6 +4242,55 @@ abstract class AppLocalizations {
   String get supplierScorecardFulfillmentRate;
   String supplierScorecardTotalOrders(int count);
   String get supplierScorecardCopySuccess;
+
+  // G-36: Document Versioning
+  String get docAttachmentsVersionsTitle;
+  String get docAttachmentsAddBtn;
+  String get docAttachmentsNoDocs;
+  String get docUploadNewVersionBtn;
+  String get docVersionHistoryBtn;
+  String get docVersionHistoryTitle;
+  String get docVersionCurrentBadge;
+  String get docVersionNumberPrefix;
+  String get docVersionUploadedBy;
+  String get docVersionUploadedAt;
+  String get docVersionRollbackBtn;
+  String get docVersionRollbackConfirmTitle;
+  String get docVersionRollbackConfirmMsg;
+  String get docVersionRollbackSuccess;
+  String get docVersionUploadSuccess;
+  String get docVersionDownloadBtn;
+  String get docVersionNoVersions;
+  String get docNameLabel;
+  String get docNumberLabel;
+  String get docNotesLabel;
+
+  // G-39: Unified Certificates Center
+  String get certsCenterTitle;
+  String get certsCenterSubtitle;
+  String get certsAddBtn;
+  String get certsRunExpiryCheckBtn;
+  String get certsExpiryCheckDone;
+  String get certsMetricTotal;
+  String get certsMetricValid;
+  String get certsMetricExpiringSoon;
+  String get certsMetricExpired;
+  String get certsFilterAllTypes;
+  String get certsFilterAllStatuses;
+  String get certsColType;
+  String get certsColNumber;
+  String get certsColTitle;
+  String get certsColHolder;
+  String get certsColIssuingBody;
+  String get certsColExpiryStatus;
+  String get certsColActions;
+  String get certsEmptyMessage;
+  String get certsDialogAddTitle;
+  String get certsDialogEditTitle;
+  String get certsIssueDateLabel;
+  String get certsExpiryDateLabel;
+  String get certsHolderTypeLabel;
+  String get certsNoExpiryLabel;
   String get partnersTsvHeaderCode;
   String get partnersTsvHeaderName;
   String get partnersTsvHeaderCategories;

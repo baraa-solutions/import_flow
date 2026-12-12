@@ -2938,6 +2938,12 @@
       "note"
     ]
   },
+  "ISO_EXPIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "ITEM_CODE_ALREADY_EXISTS": {
     "params": [],
     "parts": [
@@ -3977,6 +3983,32 @@
       "eta_date",
       "import_file_code",
       "supplier_name"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "NOTIF_CERTIFICATE_EXPIRED": {
+    "params": [
+      "cert_number",
+      "cert_type",
+      "expiry_date",
+      "holder_name",
+      "overdue_days"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "NOTIF_CERTIFICATE_EXPIRING": {
+    "params": [
+      "cert_number",
+      "cert_type",
+      "days_left",
+      "expiry_date",
+      "holder_name"
     ],
     "parts": [
       "title",
@@ -5064,12 +5096,6 @@
     "params": [
       "hs_code"
     ],
-    "parts": [
-      "note"
-    ]
-  },
-  "ISO_EXPIRED": {
-    "params": [],
     "parts": [
       "note"
     ]

@@ -14,6 +14,7 @@ HTTP only (Phase 3a, DOC-01 / DOC-12 / DOC-14 / DOC-16 / DOC-17):
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -74,6 +75,7 @@ from modules.import_documentation.schemas import (
     POReconciliationSessionUpdate,
     ShipmentDocumentCreate,
     ShipmentDocumentResponse,
+    ShipmentDocumentVersionResponse,
     SwiftCoverageSummary,
     ThreeWayCrossMatchRequest,
     ThreeWayCrossMatchResponse,
@@ -404,6 +406,80 @@ def update_cargox_and_bl_endorsement(
 ):
     return service.update_cargox_and_bl_endorsement_service(
         db, doc_id, cargox_envelope_id, endorsement_number, user=current_user.username
+    )
+
+
+@router.post(
+    "/shipment-documents/{doc_id}/versions",
+    response_model=ShipmentDocumentVersionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload a new binary version of a shipment document",
+)
+def upload_shipment_document_version(
+    doc_id: int,
+    file: UploadFile = File(...),
+    notes: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    filename, content = _read_upload(file)
+    return service.upload_shipment_document_version_service(
+        db,
+        doc_id,
+        filename=filename,
+        content=content,
+        content_type=file.content_type,
+        notes=notes,
+        user=current_user.username,
+    )
+
+
+@router.get(
+    "/shipment-documents/{doc_id}/versions",
+    response_model=List[ShipmentDocumentVersionResponse],
+    summary="List version history of a shipment document",
+)
+def list_shipment_document_versions(
+    doc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return service.list_shipment_document_versions_service(db, doc_id)
+
+
+@router.get(
+    "/shipment-documents/{doc_id}/versions/{version_id}/download",
+    summary="Download a specific version of a shipment document",
+)
+def download_shipment_document_version(
+    doc_id: int,
+    version_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    file_path, file_name, content_type = service.get_shipment_document_version_download_info_service(
+        db, doc_id, version_id
+    )
+    return FileResponse(
+        path=file_path,
+        filename=file_name,
+        media_type=content_type or "application/octet-stream",
+    )
+
+
+@router.post(
+    "/shipment-documents/{doc_id}/versions/{version_id}/rollback",
+    response_model=ShipmentDocumentVersionResponse,
+    summary="Rollback/restore an older version as current without deleting history",
+)
+def rollback_shipment_document_version(
+    doc_id: int,
+    version_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    return service.rollback_shipment_document_version_service(
+        db, doc_id, version_id, user=current_user.username
     )
 
 

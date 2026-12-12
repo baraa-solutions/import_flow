@@ -10,6 +10,7 @@ import '../../../core/widgets/page_header.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../providers/import_documentation_provider.dart';
+import '../widgets/central_docs_archive/archive_attachments_versions_card.dart';
 import '../widgets/central_docs_archive/archive_compliance_card.dart';
 import '../widgets/central_docs_archive/archive_document_card.dart';
 import '../widgets/central_docs_archive/archive_export_toolbar.dart';
@@ -299,6 +300,10 @@ class _CentralDocsArchiveScreenState extends ConsumerState<CentralDocsArchiveScr
           defaultTitle: l10n.docTitleInspectionCertificate,
           isMandatoryCore: false,
         ),
+        if (_selectedImportFileId != null) ...[
+          const SizedBox(height: 16),
+          ArchiveAttachmentsVersionsCard(importFileId: _selectedImportFileId!),
+        ],
         const SizedBox(height: 30),
         Row(
           mainAxisAlignment: MainAxisAlignment.end,

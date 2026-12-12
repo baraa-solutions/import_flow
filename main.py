@@ -33,7 +33,7 @@ from utils.db_safety import (
 # ==================================================
 
 from modules.import_companies.model import ImportCompany
-from modules.certifications.model import CompanyCertifications
+from modules.certifications.model import CertificateRecord, CompanyCertifications
 from modules.goeic.model import CompanyGoeicRegistration, CompanyRegistrationStep
 from modules.suppliers.model import Supplier
 from modules.supplier_refunds.model import SupplierRefund
@@ -65,6 +65,7 @@ from modules.import_documentation.model import (
     AcidRegistrationSession,
     BankingDocumentSession,
     ShipmentDocumentItem,
+    ShipmentDocumentVersion,
     CustomsDeclarationDraft,
     POPackingReconciliationSession,
     InvoiceBLMatchSession,
@@ -220,7 +221,7 @@ from modules.deposits_recovery.router import router as deposits_recovery_router
 from modules.vendor_quality.router import router as vendor_quality_router
 from modules.air_freight.router import router as air_freight_router
 from modules.pulse.router import router as pulse_router
-from modules.certifications.router import router as certifications_router
+from modules.certifications.router import center_router as certifications_center_router, router as certifications_router
 from modules.goeic.router import goeic_router
 from modules.compliance.router import compliance_router
 from modules.supplier_refunds.router import router as supplier_refunds_router
@@ -589,6 +590,7 @@ app.include_router(vendor_quality_router)
 app.include_router(air_freight_router)
 app.include_router(pulse_router)
 app.include_router(certifications_router)
+app.include_router(certifications_center_router)
 app.include_router(goeic_router)
 app.include_router(compliance_router)
 app.include_router(ai_assistant_router)

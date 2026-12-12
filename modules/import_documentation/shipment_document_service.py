@@ -2,16 +2,23 @@
 Shipment Documents, Endorsement, and Central Document Archive Service (Phase 3 - BP-016).
 """
 
+import hashlib
 import logging
+import os
+import uuid
 from datetime import date, datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 logger = logging.getLogger(__name__)
 
+from utils.db_safety import app_base_dir
+from modules.common.safe_paths import resolve_inside, sanitize_filename
+from modules.import_documentation import validators as doc_validators
 from modules.import_documentation.model import (
     ShipmentDocumentItem,
+    ShipmentDocumentVersion,
     CustomsDeclarationDraft,
     DraftBLReviewSession,
     AcidRegistrationSession,
@@ -52,7 +59,34 @@ from modules.import_documentation.doc_common import (
     get_import_files_map,
 )
 
-def enrich_shipment_doc_response(db: Session, item: ShipmentDocumentItem, import_file: Optional[Any] = None):
+STORAGE_DIR = str(app_base_dir() / "uploads" / "import_documents")
+
+
+def _format_doc_version_response(ver: ShipmentDocumentVersion) -> ShipmentDocumentVersionResponse:
+    return ShipmentDocumentVersionResponse(
+        version_id=ver.version_id,
+        document_id=ver.document_id,
+        version_number=ver.version_number,
+        file_name=ver.file_name,
+        file_size_bytes=ver.file_size_bytes,
+        content_type=ver.content_type,
+        sha256_hash=ver.sha256_hash,
+        notes=ver.notes,
+        is_current=ver.is_current,
+        restored_from_version_id=ver.restored_from_version_id,
+        uploaded_by=ver.uploaded_by,
+        uploaded_at=ver.uploaded_at,
+        is_active=ver.is_active,
+        download_url=f"/api/v1/import-documentation/shipment-documents/{ver.document_id}/versions/{ver.version_id}/download",
+    )
+
+
+def enrich_shipment_doc_response(
+    db: Session,
+    item: ShipmentDocumentItem,
+    import_file: Optional[Any] = None,
+    version_summary: Optional[Dict[str, Any]] = None,
+):
     import_file_code = None
     if item.import_file_id:
         if import_file is not None:
@@ -60,9 +94,15 @@ def enrich_shipment_doc_response(db: Session, item: ShipmentDocumentItem, import
         else:
             import_file_code = codes_by_ids(db, [item.import_file_id]).get(item.import_file_id)
 
+    if version_summary is None:
+        version_summary = repo.get_document_versions_summary_map(db, [item.document_id]).get(item.document_id, {})
+
     from modules.import_documentation.schemas import ShipmentDocumentResponse
     res = ShipmentDocumentResponse.model_validate(item)
     res.import_file_code = import_file_code
+    res.current_version_number = version_summary.get("current_version_number")
+    res.versions_count = int(version_summary.get("versions_count", 0))
+    res.current_file_name = version_summary.get("current_file_name")
     return res
 
 
@@ -93,8 +133,135 @@ def list_shipment_documents_service(
         items, total = res, len(res)
 
     import_files_map = get_import_files_map(db, [item.import_file_id for item in items])
-    enriched = [enrich_shipment_doc_response(db, item, import_file=import_files_map.get(item.import_file_id)) for item in items]
+    versions_map = repo.get_document_versions_summary_map(db, [item.document_id for item in items])
+    enriched = [
+        enrich_shipment_doc_response(
+            db,
+            item,
+            import_file=import_files_map.get(item.import_file_id),
+            version_summary=versions_map.get(item.document_id, {}),
+        )
+        for item in items
+    ]
     return (enriched, total) if return_total else enriched
+
+
+def upload_shipment_document_version_service(
+    db: Session,
+    doc_id: int,
+    *,
+    filename: Optional[str],
+    content: bytes,
+    content_type: Optional[str] = None,
+    notes: Optional[str] = None,
+    user: Optional[str] = None,
+) -> ShipmentDocumentVersionResponse:
+    """Upload a new binary version for a ShipmentDocumentItem, preserving all prior versions."""
+    doc = repo.get_shipment_document_active(db, doc_id)
+    if not doc:
+        raise not_found(LABEL_SHIPMENT_DOC, doc_id)
+
+    validated_name = doc_validators.validate_upload(filename, content)
+    safe_name = sanitize_filename(validated_name)
+    next_version = repo.get_next_shipment_document_version_number(db, doc_id)
+    sha256 = hashlib.sha256(content).hexdigest()
+
+    rel_path = os.path.join(str(doc_id), f"v{next_version}_{uuid.uuid4().hex[:8]}_{safe_name}")
+    target_path = str(resolve_inside(STORAGE_DIR, rel_path))
+    os.makedirs(os.path.dirname(target_path), exist_ok=True)
+    with open(target_path, "wb") as f:
+        f.write(content)
+
+    try:
+        ver = repo.create_shipment_document_version(
+            db,
+            document_id=doc_id,
+            version_number=next_version,
+            file_name=safe_name,
+            file_path=rel_path,
+            file_size_bytes=len(content),
+            content_type=content_type,
+            sha256_hash=sha256,
+            notes=notes,
+            uploaded_by=user,
+            commit=False,
+        )
+        doc.updated_at = datetime.now(timezone.utc)
+        if user is not None:
+            doc.updated_by = user
+        db.commit()
+        db.refresh(ver)
+    except Exception:
+        db.rollback()
+        try:
+            if os.path.exists(target_path):
+                os.remove(target_path)
+        except OSError:
+            logger.warning("Could not remove orphaned document version file: %s", target_path)
+        raise
+
+    return _format_doc_version_response(ver)
+
+
+def list_shipment_document_versions_service(
+    db: Session, doc_id: int
+) -> List[ShipmentDocumentVersionResponse]:
+    """Return full active version history for a shipment document (newest first)."""
+    doc = repo.get_shipment_document_active(db, doc_id)
+    if not doc:
+        raise not_found(LABEL_SHIPMENT_DOC, doc_id)
+    versions = repo.get_shipment_document_versions(db, doc_id)
+    return [_format_doc_version_response(v) for v in versions]
+
+
+def rollback_shipment_document_version_service(
+    db: Session, doc_id: int, version_id: int, user: Optional[str] = None
+) -> ShipmentDocumentVersionResponse:
+    """Restore/rollback an older version as the current active version without deleting any existing versions."""
+    doc = repo.get_shipment_document_active(db, doc_id)
+    if not doc:
+        raise not_found(LABEL_SHIPMENT_DOC, doc_id)
+
+    target = repo.get_shipment_document_version_by_id(db, doc_id, version_id)
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document version {version_id} not found for document {doc_id}.",
+        )
+
+    updated = repo.set_current_shipment_document_version(db, doc_id, version_id, commit=False)
+    doc.updated_at = datetime.now(timezone.utc)
+    if user is not None:
+        doc.updated_by = user
+    db.commit()
+    db.refresh(updated)
+    return _format_doc_version_response(updated)
+
+
+def get_shipment_document_version_download_info_service(
+    db: Session, doc_id: int, version_id: int
+) -> Tuple[str, str, Optional[str]]:
+    """Resolve safe disk path, filename, and content_type for downloading a specific document version."""
+    doc = repo.get_shipment_document_active(db, doc_id)
+    if not doc:
+        raise not_found(LABEL_SHIPMENT_DOC, doc_id)
+
+    ver = repo.get_shipment_document_version_by_id(db, doc_id, version_id)
+    if not ver:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document version {version_id} not found for document {doc_id}.",
+        )
+
+    try:
+        resolved = str(resolve_inside(STORAGE_DIR, ver.file_path))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied: invalid file path.")
+
+    if not os.path.isfile(resolved):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document version file missing on disk.")
+
+    return resolved, ver.file_name, ver.content_type
 
 
 def update_cargox_and_bl_endorsement_service(

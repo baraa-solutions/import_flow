@@ -46,6 +46,7 @@ import '../../operational_dashboard/screens/operational_dashboard_screen.dart';
 import '../../production_sync/screens/production_sync_screen.dart';
 import '../../projects/screens/projects_screen.dart';
 import '../../pulse/screens/pulse_screen.dart';
+import '../../certifications/screens/certificates_center_screen.dart';
 import '../../purchase_orders/screens/purchase_orders_screen.dart';
 import '../../shipment_inquiry/screens/shipment_inquiry_screen.dart';
 import '../../shipment_updates/screens/shipment_update_engine_screen.dart';
@@ -267,4 +268,7 @@ const List<Widget> kHomeScreenRegistry = [
 
   // 89: Today's Operational Pulse & Smart Alerts
   PulseScreen(key: ValueKey('pulse_screen')),
+
+  // 90: Unified Certificates Center (G-39)
+  CertificatesCenterScreen(key: ValueKey('certificates_center_screen')),
 ];
