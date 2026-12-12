@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 
 from database.database import Base, get_db
 from main import app
-from modules.auth.router import get_current_user
+from modules.vessel_tracking.router import can_manage as vessel_can_manage
 from modules.users.model import User
 from modules.vessel_tracking.model import Vessel, VesselPositionLog, ShipmentVesselTracking
 from modules.vessel_tracking.service import VesselTrackingService
@@ -237,7 +237,7 @@ def test_confirm_on_schedule_api_router(in_memory_db, sample_file):
         return mock_user
 
     app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[vessel_can_manage] = override_get_current_user
 
     client = TestClient(app, raise_server_exceptions=False)
 
@@ -272,4 +272,4 @@ def test_confirm_on_schedule_api_router(in_memory_db, sample_file):
 
     finally:
         app.dependency_overrides.pop(get_db, None)
-        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(vessel_can_manage, None)

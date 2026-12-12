@@ -167,6 +167,20 @@ PERMISSIONS_CATALOG = [
     # 32. Vendor Quality & PSI (Wave 4)
     {"code": "vendor_quality.view", "module": "vendor_quality", "action": "view", "en": "View Vendor Quality & PSI", "ar": "عرض فحص ما قبل الشحن وتقييم الموردين", "desc": "View pre-shipment inspection certificates and vendor performance ratings"},
     {"code": "vendor_quality.manage", "module": "vendor_quality", "action": "manage", "en": "Manage Vendor Quality & PSI", "ar": "إدارة فحص الجودة وتقييم الموردين", "desc": "Upload PSI inspection reports and calculate vendor scorecards"},
+
+    # 33. W1.5 RBAC Gap Closures (G-28..G-32)
+    {"code": "bank_form4.view", "module": "bank_form4", "action": "view", "en": "View Bank Form 4 Records", "ar": "عرض نماذج 4 البنكية", "desc": "View bank Form 4 records, FX allotments, financing delay costs, and Nafeza transmission status"},
+    {"code": "bank_form4.manage", "module": "bank_form4", "action": "manage", "en": "Manage Bank Form 4 Records", "ar": "إدارة نماذج 4 البنكية", "desc": "Create, update, calculate delay costs, transmit to Nafeza, and soft-delete bank Form 4 records"},
+    {"code": "air_freight.view", "module": "air_freight", "action": "view", "en": "View Air Freight & Draft AWB", "ar": "عرض الشحن الجوي ومسودات بوليصة الطيران", "desc": "View air shipment records and Draft AWB dual-approval sessions"},
+    {"code": "air_freight.manage", "module": "air_freight", "action": "manage", "en": "Manage Air Freight & Draft AWB", "ar": "إدارة الشحن الجوي ومسودات بوليصة الطيران", "desc": "Create, update, and soft-delete air shipment records and Draft AWB review sessions"},
+    {"code": "air_freight.approve", "module": "air_freight", "action": "approve", "en": "Approve Draft AWB", "ar": "اعتماد أو رفض مسودة بوليصة الشحن الجوي", "desc": "Submit broker or importer approval/rejection on Draft AWB sessions to lift clearance blocks"},
+    {"code": "compliance.view", "module": "compliance", "action": "view", "en": "Run Pre-ACID Compliance Check", "ar": "تشغيل فحص الامتثال قبل رقم ACID", "desc": "Evaluate Decree 43/2016 and GOEIC white-list compliance prior to issuing ACID numbers"},
+    {"code": "container_loader.view", "module": "container_loader", "action": "view", "en": "Use Container Loader & View Specs", "ar": "استخدام محاكي تحميل الحاويات وعرض المواصفات", "desc": "View container specifications and run non-persisting 2D/3D container loading evaluations"},
+    {"code": "smart_checklists.view", "module": "smart_checklists", "action": "view", "en": "View Smart Checklists & Gates", "ar": "عرض قوائم التحقق الذكية وبوابات المراحل", "desc": "View file checklist items, readiness metrics, and gatekeeper transition status"},
+    {"code": "smart_checklists.manage", "module": "smart_checklists", "action": "manage", "en": "Manage Smart Checklists", "ar": "إدارة قوائم التحقق الذكية", "desc": "Auto-sync checklist items, manually toggle statuses, and batch-resolve checklist gates"},
+    {"code": "smart_checklists.override", "module": "smart_checklists", "action": "override", "en": "Override Mandatory Checklist Items", "ar": "تجاوز بنود قائمة التحقق الإلزامية", "desc": "Grant conditional waivers for mandatory checklist items with justification and audit logging"},
+    {"code": "vessel_tracking.view", "module": "vessel_tracking", "action": "view", "en": "View Vessel Tracking Radar", "ar": "عرض رادار تتبع البواخر المباشر", "desc": "View live AIS radar overview, shipment tracking sessions, and vessel position history"},
+    {"code": "vessel_tracking.manage", "module": "vessel_tracking", "action": "manage", "en": "Manage Vessel Tracking", "ar": "إدارة تتبع البواخر وتأكيد الوصول", "desc": "Record follow-ups, confirm port arrival, ingest AIS telemetry, simulate voyages, register vessels, and sync demurrage clocks"},
 ]
 
 
@@ -209,6 +223,12 @@ ROLES_CONFIG = [
             "reports.view",
             "reports.export",
             "logistics_rules.view", "logistics_rules.verify",
+            "bank_form4.view", "bank_form4.manage",
+            "air_freight.view", "air_freight.manage", "air_freight.approve",
+            "compliance.view",
+            "container_loader.view",
+            "smart_checklists.view", "smart_checklists.manage", "smart_checklists.override",
+            "vessel_tracking.view", "vessel_tracking.manage",
         ],
     },
     {
@@ -234,6 +254,12 @@ ROLES_CONFIG = [
             "master_data.view",
             "reports.view",
             "logistics_rules.view", "logistics_rules.create",
+            "bank_form4.view", "bank_form4.manage",
+            "air_freight.view", "air_freight.manage", "air_freight.approve",
+            "compliance.view",
+            "container_loader.view",
+            "smart_checklists.view", "smart_checklists.manage", "smart_checklists.override",
+            "vessel_tracking.view", "vessel_tracking.manage",
         ],
     },
     {
@@ -255,6 +281,11 @@ ROLES_CONFIG = [
             "demurrage_detention.view",
             "master_data.view",
             "reports.view",
+            "bank_form4.view",
+            "air_freight.view",
+            "compliance.view",
+            "smart_checklists.view", "smart_checklists.manage",
+            "vessel_tracking.view",
         ],
     },
     {
@@ -272,6 +303,8 @@ ROLES_CONFIG = [
             "quotations.view",
             "master_data.view",
             "reports.view", "reports.export",
+            "bank_form4.view", "bank_form4.manage",
+            "container_loader.view",
         ],
     },
     {
@@ -300,6 +333,12 @@ ROLES_CONFIG = [
             "users.view",
             "audit_logs.view",
             "reports.view",
+            "bank_form4.view",
+            "air_freight.view",
+            "compliance.view",
+            "container_loader.view",
+            "smart_checklists.view",
+            "vessel_tracking.view",
         ],
     },
 ]
@@ -341,6 +380,18 @@ DERIVED_GRANTS: Dict[str, str] = {
     "split_shipments.manage": "import_files.edit",
     "multimodal_freight.view": "import_files.view",
     "multimodal_freight.manage": "import_files.edit",
+    "bank_form4.view": "import_files.view",
+    "bank_form4.manage": "import_files.edit",
+    "air_freight.view": "import_files.view",
+    "air_freight.manage": "import_files.edit",
+    "air_freight.approve": "import_documentation.approve",
+    "compliance.view": "cargox_nafeza.view",
+    "container_loader.view": "purchase_orders.view",
+    "smart_checklists.view": "import_files.view",
+    "smart_checklists.manage": "import_files.edit",
+    "smart_checklists.override": "import_files.close",
+    "vessel_tracking.view": "cargo_shipping.view",
+    "vessel_tracking.manage": "cargo_shipping.update",
 }
 
 

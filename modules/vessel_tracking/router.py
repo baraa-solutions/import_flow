@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from modules.users.model import User
 from modules.vessel_tracking.schemas import (
@@ -29,8 +28,10 @@ from modules.vessel_tracking.service import VesselTrackingService
 router = APIRouter(
     prefix="/api/v1/vessel-tracking",
     tags=["Live Vessel & Carrier Tracking Radar"],
-    dependencies=[Depends(get_current_user)],
 )
+
+can_view = require_permission("vessel_tracking.view")
+can_manage = require_permission("vessel_tracking.manage")
 
 
 @router.get(
@@ -40,7 +41,7 @@ router = APIRouter(
 )
 def get_radar_overview(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = VesselTrackingService(db)
     return service.get_live_radar_overview()
@@ -54,7 +55,7 @@ def get_radar_overview(
 def get_shipment_tracking(
     import_file_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = VesselTrackingService(db)
     tracking = service.get_or_initialize_tracking_for_file(
@@ -76,7 +77,7 @@ def get_shipment_tracking(
 def record_follow_up(
     payload: RecordFollowUpRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = VesselTrackingService(db)
     try:
@@ -96,7 +97,7 @@ def record_follow_up(
 def confirm_on_schedule(
     payload: ConfirmOnScheduleRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = VesselTrackingService(db)
     try:
@@ -113,7 +114,7 @@ def confirm_on_schedule(
 def confirm_arrival(
     payload: VesselArrivalConfirmRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     if not payload.import_file_id:
         raise HTTPException(
@@ -143,7 +144,7 @@ def confirm_port_arrival(
     import_file_id: int,
     payload: Optional[VesselArrivalConfirmRequest] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = VesselTrackingService(db)
     actual_date = payload.actual_arrival_date if payload else None
@@ -169,7 +170,7 @@ def confirm_port_arrival(
 def record_telemetry_position(
     payload: VesselPositionCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = VesselTrackingService(db)
     try:
@@ -190,7 +191,7 @@ def simulate_vessel_step(
     import_file_id: int,
     hours_advance: float = Query(4.0, ge=0.5, le=72.0, description="Hours to advance simulation"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = VesselTrackingService(db)
     try:
@@ -210,7 +211,7 @@ def simulate_vessel_step(
 def sync_demurrage_clock(
     import_file_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("cargo_shipping.update")),
+    current_user: User = Depends(can_manage),
 ):
     service = VesselTrackingService(db)
     try:
@@ -234,7 +235,7 @@ def sync_demurrage_clock(
 def register_vessel(
     payload: VesselCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = VesselTrackingService(db)
     try:
@@ -255,7 +256,7 @@ def get_vessel_history(
     vessel_id: int,
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = VesselTrackingService(db)
     vessel = service.repo.get_vessel_by_id(vessel_id)

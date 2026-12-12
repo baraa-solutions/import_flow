@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.router import get_current_user
+from modules.auth.permissions import require_permission
 from modules.bank_form4.schemas import (
     BankForm4Create,
     BankForm4Update,
@@ -18,8 +18,10 @@ from modules.users.model import User
 router = APIRouter(
     prefix="/api/v1/bank-form4",
     tags=["Bank Form 4 Tracking"],
-    dependencies=[Depends(get_current_user)],
 )
+
+can_view = require_permission("bank_form4.view")
+can_manage = require_permission("bank_form4.manage")
 
 
 @router.post(
@@ -31,7 +33,7 @@ router = APIRouter(
 def create_bank_form4(
     payload: BankForm4Create,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     record = service.create_record(payload, current_user=current_user.username)
@@ -50,7 +52,7 @@ def list_bank_form4_records(
     nafeza_status: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = BankForm4Service(db)
     items, total = service.list_records(
@@ -74,7 +76,7 @@ def list_bank_form4_records(
 def get_bank_form4_by_file(
     import_file_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = BankForm4Service(db)
     items = service.get_records_by_file(import_file_id)
@@ -89,7 +91,7 @@ def get_bank_form4_by_file(
 def get_bank_form4_by_number(
     form4_number: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = BankForm4Service(db)
     record = service.get_record_by_form4_number(form4_number)
@@ -104,7 +106,7 @@ def get_bank_form4_by_number(
 def get_bank_form4(
     form4_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = BankForm4Service(db)
     record = service.get_record(form4_id)
@@ -120,7 +122,7 @@ def update_bank_form4(
     form4_id: int,
     payload: BankForm4Update,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     record = service.update_record(form4_id, payload, current_user=current_user.username)
@@ -136,7 +138,7 @@ def calculate_delay_cost(
     form4_id: int,
     payload: DelayCostCalculation,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     record = service.calculate_delay_costs(form4_id, payload, current_user=current_user.username)
@@ -152,7 +154,7 @@ def update_nafeza_transmission(
     form4_id: int,
     payload: NafezaTransmissionUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     record = service.update_nafeza_transmission(form4_id, payload, current_user=current_user.username)
@@ -167,7 +169,7 @@ def update_nafeza_transmission(
 def delete_bank_form4(
     form4_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     service.delete_record(form4_id, current_user=current_user.username)
