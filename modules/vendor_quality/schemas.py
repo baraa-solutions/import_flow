@@ -113,11 +113,40 @@ class VendorHistoricalRankingOut(BaseModel):
 # Smart Inspection Decision Gate & Customs Precedents Schemas
 # ==============================================================================
 
+class InspectionGateItemInput(BaseModel):
+    hs_code: str = Field(..., min_length=2)
+    description: Optional[str] = None
+    factory_name: Optional[str] = None
+    country_of_origin: Optional[str] = None
+    industry: Optional[str] = None
+
+
+class InspectionItemDecision(BaseModel):
+    hs_code: str
+    description: Optional[str] = None
+    factory_name: Optional[str] = None
+    country_of_origin: Optional[str] = None
+    requires_psi_regulatory: bool = False
+    scope_status: str = Field(
+        ...,
+        description=(
+            "NOT_REGULATED, IN_SCOPE, LEGACY_UNRESTRICTED, OUT_OF_SCOPE_HS, "
+            "OUT_OF_SCOPE_FACTORY, MISSING_DECREE_43, NOT_WHITELISTED, EXPIRED_WHITE_LIST, EXPIRED_ISO"
+        ),
+    )
+    requires_ilac: bool = False
+    reason_ar: str
+    reason_en: str
+
+
 class InspectionGateEvaluateRequest(BaseModel):
     import_file_id: Optional[int] = None
     purchase_order_id: Optional[int] = None
     vendor_id: Optional[int] = None
     hs_code: Optional[str] = None
+    country_of_origin: Optional[str] = None
+    manufacturer_name: Optional[str] = None
+    items: Optional[List[InspectionGateItemInput]] = None
 
 
 class CustomsPrecedentItem(BaseModel):
@@ -160,7 +189,12 @@ class InspectionGateResult(BaseModel):
     is_decree_43: bool = False
     is_white_list: bool = False
     has_iso: bool = False
+    is_iso_valid: bool = False
+    iso_expiry: Optional[date] = None
+    iso_status: Optional[str] = None
     iso_number: Optional[str] = None
+    requires_ilac: bool = False
+    item_decisions: List[InspectionItemDecision] = Field(default_factory=list)
     hs_codes: List[str] = []
     requires_psi_regulatory: bool = False
     regulatory_agency: Optional[str] = None

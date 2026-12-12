@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Any, Dict, List
 
 from sqlalchemy import Boolean
 from sqlalchemy import Column
@@ -6,6 +7,7 @@ from sqlalchemy import Date
 from sqlalchemy import DateTime
 from sqlalchemy import Integer
 from sqlalchemy import String
+from sqlalchemy import Text
 
 from database.database import Base
 
@@ -232,6 +234,26 @@ class ImportCompany(Base):
         Date,
         nullable=True
     )
+
+    white_list_distribution_centers = Column(
+        Text,
+        nullable=True
+    )
+
+    white_list_registered_industries = Column(
+        Text,
+        nullable=True
+    )
+
+    @property
+    def parsed_white_list_distribution_centers(self) -> List[Dict[str, Any]]:
+        from modules.goeic.model import parse_distribution_centers
+        return parse_distribution_centers(self.white_list_distribution_centers)
+
+    @property
+    def parsed_white_list_registered_industries(self) -> List[Dict[str, Any]]:
+        from modules.goeic.model import parse_registered_industries
+        return parse_registered_industries(self.white_list_registered_industries)
 
     # ==================================================
     # System Fields

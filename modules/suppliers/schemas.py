@@ -1,12 +1,24 @@
 from datetime import date, datetime
-from typing import ClassVar, List
+import json
+from typing import Any, ClassVar, Dict, List
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 # Credit limit governance fields (Trello GzFff0Pc): set only through PUT /suppliers/{id}/credit-limit
 # (trade_finance.manage + validate_credit_limit_settings); the generic create / update ignore them.
 CREDIT_GOVERNED_FIELDS: frozenset = frozenset({"credit_limit", "credit_limit_currency", "credit_limit_policy"})
+
+
+def _parse_json_list_field(value: Any) -> Any:
+    if isinstance(value, str):
+        if not value.strip():
+            return None
+        try:
+            return json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return value
+    return value
 
 
 # ==================================================
@@ -89,6 +101,8 @@ class SupplierBase(BaseModel):
 
     white_list_registered: bool = False
     white_list_expiry: date | None = None
+    white_list_distribution_centers: List[Dict[str, Any]] | None = None
+    white_list_registered_industries: List[Dict[str, Any]] | None = None
 
     brands: str | None = None
 
@@ -108,6 +122,10 @@ class SupplierBase(BaseModel):
 class SupplierCreate(SupplierBase):
 
     created_by: str | None = None
+
+    _parse_whitelist_lists = field_validator(
+        "white_list_distribution_centers", "white_list_registered_industries", mode="before"
+    )(_parse_json_list_field)
 
 
 # ==================================================
@@ -184,6 +202,8 @@ class SupplierUpdate(BaseModel):
 
     white_list_registered: bool | None = None
     white_list_expiry: date | None = None
+    white_list_distribution_centers: List[Dict[str, Any]] | None = None
+    white_list_registered_industries: List[Dict[str, Any]] | None = None
 
     iso_expiry: date | None = None
 
@@ -207,7 +227,12 @@ class SupplierUpdate(BaseModel):
     CLEARABLE_FIELDS: ClassVar[frozenset[str]] = frozenset({
         "wipo_expiry", "euipo_expiry", "global_brand_expiry", "iso_9001_expiry",
         "nafeza_token_expiry", "iso_expiry", "decree_43_expiry", "white_list_expiry",
+        "white_list_distribution_centers", "white_list_registered_industries",
     })
+
+    _parse_whitelist_lists = field_validator(
+        "white_list_distribution_centers", "white_list_registered_industries", mode="before"
+    )(_parse_json_list_field)
 
     def to_update_dict(self) -> dict:
         """Fields to apply on update: set values, plus explicit nulls on clearable fields. Credit limit governance
@@ -258,6 +283,10 @@ class SupplierResponse(SupplierBase):
     model_config = ConfigDict(
         from_attributes=True
     )
+
+    _parse_whitelist_lists = field_validator(
+        "white_list_distribution_centers", "white_list_registered_industries", mode="before"
+    )(_parse_json_list_field)
 
 
 class SupplierScorecardResponse(BaseModel):

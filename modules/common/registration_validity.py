@@ -40,6 +40,8 @@ def _reg_label(registration_type: str) -> tuple[str, str]:
     norm = (registration_type or "").strip().upper()
     if norm in ("WHITE_LIST", "WHITE_LIST_770", "770"):
         return ("White List (Decree 770)", "القائمة البيضاء (قرار 770)")
+    if norm in ("ISO", "ISO_9001"):
+        return ("ISO Certificate", "شهادة الآيزو (ISO)")
     return ("Decree 43/2016", "القرار 43 لسنة 2016")
 
 

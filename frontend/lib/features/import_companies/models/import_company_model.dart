@@ -1,3 +1,5 @@
+import '../../../../core/models/whitelist_models.dart';
+
 String? _fmt(DateTime? dt) => dt?.toIso8601String().split('T')[0];
 
 class GoeicTrackerStepModel {
@@ -51,6 +53,8 @@ class CompanyCertificationsModel {
   final int? isoDaysToRenew, wipoDaysToRenew, euipoDaysToRenew, globalBrandDaysToRenew, decree43DaysToRenew, whiteListDaysToRenew;
   final String decree43Status, whiteListStatus;
   final List<GoeicTrackerStepModel> decree43Steps, whiteListSteps;
+  final List<WhiteListDistributionCenter> whiteListDistributionCenters;
+  final List<WhiteListRegisteredIndustry> whiteListRegisteredIndustries;
 
   const CompanyCertificationsModel({
     this.hasIso = false, this.isoNumber, this.isoExpiry, this.isoDaysToRenew, this.isoStandard,
@@ -60,6 +64,8 @@ class CompanyCertificationsModel {
     this.registeredDecree43 = false, this.decree43Number, this.decree43Expiry, this.decree43DaysToRenew, this.decree43Status = 'NOT_REQUIRED',
     this.whiteListRegistered = false, this.whiteListNumber, this.whiteListExpiry, this.whiteListDaysToRenew, this.whiteListStatus = 'NOT_REQUIRED',
     this.decree43Steps = const [], this.whiteListSteps = const [],
+    this.whiteListDistributionCenters = const [],
+    this.whiteListRegisteredIndustries = const [],
   });
 
   int? get daysUntilIsoExpiry => isoDaysToRenew ?? isoExpiry?.difference(DateTime.now()).inDays;
@@ -130,6 +136,8 @@ class CompanyCertificationsModel {
       whiteListStatus: json['white_list_status']?.toString().toUpperCase() ?? (wlReg ? 'VALID' : 'NOT_REQUIRED'),
       decree43Steps: parseSteps(json['decree_43_steps']),
       whiteListSteps: parseSteps(json['white_list_steps']),
+      whiteListDistributionCenters: WhiteListDistributionCenter.parseList(json['white_list_distribution_centers']),
+      whiteListRegisteredIndustries: WhiteListRegisteredIndustry.parseList(json['white_list_registered_industries']),
     );
   }
 
@@ -157,6 +165,12 @@ class CompanyCertificationsModel {
     'white_list_status': whiteListStatus,
     if (decree43Steps.isNotEmpty) 'decree_43_steps': decree43Steps.map((s) => s.toJson()).toList(),
     if (whiteListSteps.isNotEmpty) 'white_list_steps': whiteListSteps.map((s) => s.toJson()).toList(),
+    'white_list_distribution_centers': whiteListRegistered
+        ? whiteListDistributionCenters.map((c) => c.toJson()).toList()
+        : null,
+    'white_list_registered_industries': whiteListRegistered
+        ? whiteListRegisteredIndustries.map((i) => i.toJson()).toList()
+        : null,
   };
 
   Map<String, dynamic> toLegacyJson() => {
@@ -173,6 +187,12 @@ class CompanyCertificationsModel {
     'decree_43_expiry': _fmt(decree43Expiry),
     'white_list_registered': whiteListRegistered,
     'white_list_expiry': _fmt(whiteListExpiry),
+    'white_list_distribution_centers': whiteListRegistered
+        ? whiteListDistributionCenters.map((c) => c.toJson()).toList()
+        : null,
+    'white_list_registered_industries': whiteListRegistered
+        ? whiteListRegisteredIndustries.map((i) => i.toJson()).toList()
+        : null,
   };
 }
 
@@ -238,6 +258,8 @@ class ImportCompanyModel {
   DateTime? get whiteListExpiry => certifications.whiteListExpiry;
   int? get whiteListDaysToRenew => certifications.whiteListDaysToRenew;
   String get whiteListStatus => certifications.whiteListStatus;
+  List<WhiteListDistributionCenter> get whiteListDistributionCenters => certifications.whiteListDistributionCenters;
+  List<WhiteListRegisteredIndustry> get whiteListRegisteredIndustries => certifications.whiteListRegisteredIndustries;
 
   DateTime? get effectiveDecree43Expiry => certifications.effectiveDecree43Expiry;
   String get effectiveDecree43ControllingCertificate => certifications.effectiveDecree43ControllingCertificate;
@@ -279,6 +301,8 @@ class ImportCompanyModel {
     bool hasIso = false, DateTime? isoExpiry, int? isoDaysToRenew,
     bool registeredDecree43 = false, String? decree43Number, DateTime? decree43Expiry, int? decree43DaysToRenew, String decree43Status = 'NOT_REQUIRED',
     bool whiteListRegistered = false, String? whiteListNumber, DateTime? whiteListExpiry, int? whiteListDaysToRenew, String whiteListStatus = 'NOT_REQUIRED',
+    List<WhiteListDistributionCenter> whiteListDistributionCenters = const [],
+    List<WhiteListRegisteredIndustry> whiteListRegisteredIndustries = const [],
     this.isActive = true,
     this.notes,
   }) : mobile = mobile ?? mobileNumber,
@@ -291,6 +315,8 @@ class ImportCompanyModel {
          hasGlobalBrand: hasGlobalBrand, globalBrandNumber: globalBrandNumber, globalBrandExpiry: globalBrandExpiry, globalBrandDaysToRenew: globalBrandDaysToRenew,
          registeredDecree43: registeredDecree43, decree43Number: decree43Number, decree43Expiry: decree43Expiry, decree43DaysToRenew: decree43DaysToRenew, decree43Status: decree43Status,
          whiteListRegistered: whiteListRegistered, whiteListNumber: whiteListNumber, whiteListExpiry: whiteListExpiry, whiteListDaysToRenew: whiteListDaysToRenew, whiteListStatus: whiteListStatus,
+         whiteListDistributionCenters: whiteListDistributionCenters,
+         whiteListRegisteredIndustries: whiteListRegisteredIndustries,
        );
 
   factory ImportCompanyModel.fromJson(Map<String, dynamic> json) {

@@ -401,6 +401,85 @@ class TestImportCompaniesBackend(unittest.TestCase):
         self.assertNotIn("nafeza_token", upd_new)
         self.assertTrue(upd_new.get("has_nafeza_token"))
 
+    def test_whitelist_dynamic_fields_persist_partial_update_and_clear(self):
+        from modules.goeic.model import CompanyGoeicRegistration
+        from modules.import_companies.schemas import ImportCompanyResponse, ImportCompanyUpdate
+        from modules.import_companies.service import update_import_company
+
+        created = create_import_company(
+            self.db,
+            ImportCompanyCreate(
+                importer_name="WL Importer Co",
+                entity_type="LOCAL_IMPORTER",
+                address="Cairo",
+                country="Egypt",
+                importer_id="IMP-WL-01",
+                importer_id_expiry=date.today() + timedelta(days=365),
+                vat_id="VAT-WL-01",
+                vat_id_expiry=date.today() + timedelta(days=365),
+                registration_number="REG-WL-01",
+                registration_expiry=date.today() + timedelta(days=365),
+                white_list_registered=True,
+                white_list_expiry=date.today() + timedelta(days=180),
+                white_list_distribution_centers=[
+                    {"name": "Alex Warehouse", "country": "Egypt", "address": "Borg El Arab"}
+                ],
+                white_list_registered_industries=[
+                    {
+                        "factory": "Partner Plant",
+                        "country": "Germany",
+                        "industry": "Machinery",
+                        "hs_codes": ["8421.39"],
+                    }
+                ],
+            ),
+        )
+        resp = ImportCompanyResponse.model_validate(created)
+        self.assertEqual(len(resp.white_list_distribution_centers), 1)
+        self.assertEqual(len(resp.white_list_registered_industries), 1)
+
+        goeic_wl = (
+            self.db.query(CompanyGoeicRegistration)
+            .filter(
+                CompanyGoeicRegistration.company_id == created.company_id,
+                CompanyGoeicRegistration.registration_type == "WHITE_LIST_770",
+            )
+            .first()
+        )
+        self.assertIsNotNone(goeic_wl)
+        self.assertEqual(len(goeic_wl.parsed_distribution_centers), 1)
+        self.assertEqual(goeic_wl.parsed_hs_codes, ["8421.39"])
+
+        # Partial update of distribution centers only preserves registered industries
+        updated = update_import_company(
+            self.db,
+            created.company_id,
+            ImportCompanyUpdate(
+                white_list_distribution_centers=[
+                    {"name": "Alex Warehouse", "country": "Egypt"},
+                    {"name": "Suez Hub", "country": "Egypt"},
+                ]
+            ),
+        )
+        upd_resp = ImportCompanyResponse.model_validate(updated)
+        self.assertEqual(len(upd_resp.white_list_distribution_centers), 2)
+        self.assertEqual(len(upd_resp.white_list_registered_industries), 1)
+
+        # Unchecking clears both company and GOEIC registration fields
+        cleared = update_import_company(
+            self.db,
+            created.company_id,
+            ImportCompanyUpdate(white_list_registered=False),
+        )
+        cleared_resp = ImportCompanyResponse.model_validate(cleared)
+        self.assertFalse(cleared_resp.white_list_registered)
+        self.assertIsNone(cleared_resp.white_list_distribution_centers)
+        self.assertIsNone(cleared_resp.white_list_registered_industries)
+        self.db.refresh(goeic_wl)
+        self.assertIsNone(goeic_wl.approved_distribution_centers)
+        self.assertIsNone(goeic_wl.approved_factories_and_origins)
+        self.assertIsNone(goeic_wl.approved_hs_codes)
+
 
 if __name__ == "__main__":
     unittest.main()

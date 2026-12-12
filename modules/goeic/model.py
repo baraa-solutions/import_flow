@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 import json
 import logging
-from typing import Any, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 from sqlalchemy import (
@@ -92,6 +93,12 @@ class CompanyGoeicRegistration(Base):
         nullable=True,
     )
 
+    # JSON Array for White List distribution centers: [{"name": "...", "country": "...", "address": "..."}]
+    approved_distribution_centers = Column(
+        Text,
+        nullable=True,
+    )
+
     notes = Column(
         Text,
         nullable=True,
@@ -162,6 +169,210 @@ class CompanyGoeicRegistration(Base):
         except (json.JSONDecodeError, TypeError) as exc:
             logger.exception("Failed deserializing approved_hs_codes for registration_id=%s: %s", getattr(self, "registration_id", None), exc)
             return []
+
+    @property
+    def parsed_distribution_centers(self) -> List[Dict[str, Any]]:
+        """Parse stored JSON distribution centers into normalized dicts."""
+        return parse_distribution_centers(self.approved_distribution_centers)
+
+
+_CANONICAL_COUNTRIES = {
+    "cn": "china",
+    "china": "china",
+    "de": "germany",
+    "germany": "germany",
+    "eg": "egypt",
+    "egypt": "egypt",
+    "it": "italy",
+    "italy": "italy",
+    "tr": "turkey",
+    "turkey": "turkey",
+    "us": "usa",
+    "usa": "usa",
+    "united states": "usa",
+    "uk": "united kingdom",
+    "gb": "united kingdom",
+    "united kingdom": "united kingdom",
+    "es": "spain",
+    "spain": "spain",
+    "fr": "france",
+    "france": "france",
+    "jp": "japan",
+    "japan": "japan",
+    "kr": "korea",
+    "korea": "korea",
+    "in": "india",
+    "india": "india",
+    "cz": "czech republic",
+    "czech republic": "czech republic",
+}
+
+_LEGAL_SUFFIX_RE = re.compile(
+    r"\b(?:gmbh|s\.?\s*p\.?\s*a\.?|s\.?\s*a\.?\s*s\.?|s\.?\s*a\.?|sas|spa|co|kg|ltd|limited|inc)\b"
+)
+
+
+def canonical_country(country: Optional[str]) -> str:
+    raw = " ".join((country or "").strip().lower().split())
+    if not raw:
+        return ""
+    return _CANONICAL_COUNTRIES.get(raw, raw)
+
+
+def normalize_factory_name(name: Optional[str]) -> str:
+    if not name:
+        return ""
+    text = str(name).strip().lower()
+    text = _LEGAL_SUFFIX_RE.sub(" ", text)
+    text = re.sub(r"[^\w\s]", " ", text)
+    text = _LEGAL_SUFFIX_RE.sub(" ", text)
+    return " ".join(text.split())
+
+
+def match_hs_code(approved_hs_list: list, target_hs: str) -> bool:
+    """Checks whether the target HS code or its prefix exists within approved HS codes."""
+    if not approved_hs_list:
+        return False
+    clean_target = re.sub(r"[\s.]+", "", str(target_hs or ""))
+    if not clean_target:
+        return False
+    for app in approved_hs_list:
+        clean_app = re.sub(r"[\s.]+", "", str(app or ""))
+        if not clean_app:
+            continue
+        if clean_target == clean_app or clean_target.startswith(clean_app) or clean_app.startswith(clean_target):
+            return True
+    return False
+
+
+def parse_distribution_centers(value: Any) -> List[Dict[str, Any]]:
+    """Normalize JSON text / list / comma-separated string into distribution center dicts."""
+    raw_items = _load_json_items(value)
+    centers: List[Dict[str, Any]] = []
+    for item in raw_items:
+        if isinstance(item, dict):
+            name = str(item.get("name") or item.get("center_name") or item.get("warehouse") or "").strip()
+            if not name:
+                continue
+            centers.append({
+                "name": name,
+                "country": (str(item["country"]).strip() if item.get("country") else None),
+                "address": (str(item["address"]).strip() if item.get("address") else None),
+            })
+        elif isinstance(item, str) and item.strip():
+            centers.append({"name": item.strip(), "country": None, "address": None})
+    return centers
+
+
+def parse_registered_industries(value: Any) -> List[Dict[str, Any]]:
+    """Normalize JSON text / list into registered factory/industry scope dicts."""
+    raw_items = _load_json_items(value)
+    industries: List[Dict[str, Any]] = []
+    for item in raw_items:
+        if isinstance(item, dict):
+            factory = str(
+                item.get("factory")
+                or item.get("factory_name")
+                or item.get("manufacturer")
+                or item.get("name")
+                or ""
+            ).strip()
+            raw_hs = item.get("hs_codes")
+            if raw_hs is None:
+                raw_hs = item.get("approved_hs_codes")
+            if isinstance(raw_hs, str):
+                hs_codes = [c.strip() for c in re.split(r"[,\n;]+", raw_hs) if c.strip()]
+            elif isinstance(raw_hs, list):
+                hs_codes = [str(c).strip() for c in raw_hs if str(c or "").strip()]
+            else:
+                hs_codes = []
+            if not factory and not hs_codes:
+                continue
+            industries.append({
+                "factory": factory,
+                "country": (str(item["country"]).strip() if item.get("country") else None),
+                "industry": (str(item["industry"]).strip() if item.get("industry") else None),
+                "hs_codes": hs_codes,
+            })
+        elif isinstance(item, str) and item.strip():
+            industries.append({"factory": item.strip(), "country": None, "industry": None, "hs_codes": []})
+    return industries
+
+
+def serialize_json_entries(entries: Optional[List[Dict[str, Any]]]) -> Optional[str]:
+    if not entries:
+        return None
+    return json.dumps(entries, ensure_ascii=False)
+
+
+def evaluate_whitelist_item_scope(
+    registered_industries: List[Dict[str, Any]],
+    hs_code: str,
+    factory_name: Optional[str] = None,
+    country_of_origin: Optional[str] = None,
+    industry: Optional[str] = None,
+) -> Tuple[bool, str]:
+    """
+    Compare a shipment item against registered White List industries/factories.
+    Returns (in_scope, status) where status is:
+      - LEGACY_UNRESTRICTED: whitelist enabled without recorded industry/factory scope
+      - MATCHED: item matches at least one registered factory/industry + HS scope
+      - FACTORY_MISMATCH: HS code matches a registered entry but factory/country does not
+      - HS_MISMATCH: no registered entry covers the item HS code
+    """
+    if not registered_industries:
+        return (True, "LEGACY_UNRESTRICTED")
+
+    req_factory = normalize_factory_name(factory_name)
+    req_country = canonical_country(country_of_origin)
+    req_industry = (industry or "").strip().lower()
+    hs_matched_any = False
+
+    for entry in registered_industries:
+        entry_hs = entry.get("hs_codes") or []
+        if entry_hs and not match_hs_code(entry_hs, hs_code):
+            continue
+        hs_matched_any = True
+
+        entry_country = canonical_country(entry.get("country"))
+        if entry_country and req_country and entry_country != req_country:
+            continue
+
+        entry_factory = normalize_factory_name(entry.get("factory"))
+        if entry_factory:
+            if not req_factory or req_factory != entry_factory:
+                continue
+
+        entry_industry = (entry.get("industry") or "").strip().lower()
+        if entry_industry and req_industry and entry_industry != req_industry:
+            continue
+
+        return (True, "MATCHED")
+
+    return (False, "FACTORY_MISMATCH" if hs_matched_any else "HS_MISMATCH")
+
+
+def _load_json_items(value: Any) -> List[Any]:
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict):
+        return [value]
+    if isinstance(value, str):
+        val_str = value.strip()
+        if not val_str:
+            return []
+        try:
+            parsed = json.loads(val_str)
+            if isinstance(parsed, list):
+                return parsed
+            if isinstance(parsed, dict):
+                return [parsed]
+            return [str(parsed)]
+        except (json.JSONDecodeError, TypeError):
+            return [p.strip() for p in val_str.split(",") if p.strip()]
+    return []
 
 
 class CompanyRegistrationStep(Base):

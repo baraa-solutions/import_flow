@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/whitelist_dynamic_fields.dart';
 import '../../models/supplier_model.dart';
 
 class SupplierFormControllers {
@@ -47,6 +48,7 @@ class SupplierFormControllers {
   DateTime? isoExpiry;
   DateTime? decree43Expiry;
   DateTime? whiteListExpiry;
+  final WhiteListDynamicFieldsController whiteListController;
 
   SupplierFormControllers._({
     required this.nameCtrl,
@@ -88,6 +90,7 @@ class SupplierFormControllers {
     this.isoExpiry,
     this.decree43Expiry,
     this.whiteListExpiry,
+    required this.whiteListController,
   });
 
   factory SupplierFormControllers.fromSupplier(SupplierModel? s) {
@@ -131,6 +134,10 @@ class SupplierFormControllers {
       isoExpiry: s?.isoExpiry,
       decree43Expiry: s?.decree43Expiry,
       whiteListExpiry: s?.whiteListExpiry,
+      whiteListController: WhiteListDynamicFieldsController(
+        initialCenters: s?.whiteListDistributionCenters,
+        initialIndustries: s?.whiteListRegisteredIndustries,
+      ),
     );
   }
 
@@ -157,6 +164,7 @@ class SupplierFormControllers {
     euipoCtrl.dispose();
     globalBrandCtrl.dispose();
     iso9001Ctrl.dispose();
+    whiteListController.dispose();
   }
 
   Widget buildCopySuffix(BuildContext context, TextEditingController ctrl) {
@@ -215,6 +223,8 @@ class SupplierFormControllers {
       isoExpiry: hasIso ? isoExpiry : null,
       decree43Expiry: registeredDecree43 ? decree43Expiry : null,
       whiteListExpiry: whiteListRegistered ? whiteListExpiry : null,
+      whiteListDistributionCenters: whiteListController.buildDistributionCenters(whiteListRegistered),
+      whiteListRegisteredIndustries: whiteListController.buildRegisteredIndustries(whiteListRegistered),
       brands: brandsCtrl.text.trim().isEmpty ? null : brandsCtrl.text.trim(),
       notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
       isActive: supplierToEdit?.isActive ?? true,

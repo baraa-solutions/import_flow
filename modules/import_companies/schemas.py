@@ -1,11 +1,24 @@
 from datetime import date
 from datetime import datetime
-from typing import Literal
+import json
+from typing import Any, Dict, List, Literal
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import EmailStr
+from pydantic import field_validator
 from pydantic import model_validator
+
+
+def _parse_json_list_field(value: Any) -> Any:
+    if isinstance(value, str):
+        if not value.strip():
+            return None
+        try:
+            return json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return value
+    return value
 
 
 # ==========================================================
@@ -57,8 +70,14 @@ class ImportCompanyBase(BaseModel):
     decree_43_expiry: date | None = None
     white_list_registered: bool = False
     white_list_expiry: date | None = None
+    white_list_distribution_centers: List[Dict[str, Any]] | None = None
+    white_list_registered_industries: List[Dict[str, Any]] | None = None
 
     notes: str | None = None
+
+    _parse_whitelist_lists = field_validator(
+        "white_list_distribution_centers", "white_list_registered_industries", mode="before"
+    )(_parse_json_list_field)
 
 
 # ==========================================================
@@ -118,12 +137,18 @@ class ImportCompanyUpdate(BaseModel):
     decree_43_expiry: date | None = None
     white_list_registered: bool | None = None
     white_list_expiry: date | None = None
+    white_list_distribution_centers: List[Dict[str, Any]] | None = None
+    white_list_registered_industries: List[Dict[str, Any]] | None = None
 
     notes: str | None = None
 
     is_active: bool | None = None
 
     updated_by: str | None = None
+
+    _parse_whitelist_lists = field_validator(
+        "white_list_distribution_centers", "white_list_registered_industries", mode="before"
+    )(_parse_json_list_field)
 
 
 # ==========================================================
