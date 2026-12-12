@@ -285,3 +285,26 @@ TRUSTED_PROXY_IPS: list[str] = [ip.strip() for ip in raw_trusted.split(",") if i
 EXPIRY_WARNING_DAYS: int = int(os.getenv("EXPIRY_WARNING_DAYS", "30"))
 DECREE43_GRACE_DAYS: int = int(os.getenv("DECREE43_GRACE_DAYS", "30"))
 
+
+def _resolve_positive_int_env(name: str, default: int, minimum: int, maximum: int) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        _logger.warning("Invalid %s=%r; falling back to %d.", name, raw, default)
+        return default
+    if not (minimum <= value <= maximum):
+        _logger.warning("%s=%d outside [%d, %d]; falling back to %d.", name, value, minimum, maximum, default)
+        return default
+    return value
+
+
+# AI Assistant (Gemini) — server-side only. The API key is read from the environment and never sent to clients.
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+AI_ASSISTANT_MODEL: str = os.getenv("AI_ASSISTANT_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
+AI_ASSISTANT_TIMEOUT_SECONDS: int = _resolve_positive_int_env("AI_ASSISTANT_TIMEOUT_SECONDS", 45, 5, 180)
+AI_ASSISTANT_RATE_LIMIT_MAX_REQUESTS: int = _resolve_positive_int_env("AI_ASSISTANT_RATE_LIMIT_MAX_REQUESTS", 20, 1, 1000)
+AI_ASSISTANT_RATE_LIMIT_WINDOW_SECONDS: int = _resolve_positive_int_env("AI_ASSISTANT_RATE_LIMIT_WINDOW_SECONDS", 60, 5, 3600)
+

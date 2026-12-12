@@ -127,6 +127,9 @@ class ApiConstants {
   static String get routeIntelligence => '$baseUrl/route-intelligence';
   static String get integrations => '$baseUrl/integrations';
   static String get experienceGuide => '$baseUrl/experience-guide';
+  static String get aiAssistant => '$baseUrl/ai-assistant';
+  static String get aiAssistantStatus => '$aiAssistant/status';
+  static String get aiAssistantChat => '$aiAssistant/chat';
 
   static String get lifecycleBoard => '$baseUrl/lifecycle-board';
   static String get smartDocumentUpload => '$baseUrl/smart-upload';

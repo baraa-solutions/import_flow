@@ -1,10 +1,85 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:frontend/core/network/api_client.dart' as api_client;
+import 'package:frontend/core/network/dio_client.dart';
 import 'package:frontend/core/providers/ai_assistant_provider.dart';
 import 'package:frontend/core/providers/workspace_tabs_provider.dart';
 import 'package:frontend/core/widgets/ai_assistant_panel.dart';
+
+class _MockAiAdapter implements HttpClientAdapter {
+  final ResponseBody Function(RequestOptions options) handler;
+
+  _MockAiAdapter(this.handler);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return handler(options);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Dio _mockAiDio({
+  bool configured = true,
+  String reply = 'تمت المراجعة بنجاح.',
+  List<RequestOptions>? recordedRequests,
+}) {
+  final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:28080/api/v1'));
+  dio.httpClientAdapter = _MockAiAdapter((options) {
+    recordedRequests?.add(options);
+    if (options.path.endsWith('/ai-assistant/status')) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'configured': configured,
+          'default_model': 'gemini-flash-latest',
+          'supported_models': AiAssistantNotifier.kSupportedModels,
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (options.path.endsWith('/ai-assistant/chat')) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'session_id': 'sess_12345678',
+          'reply': reply,
+          'tool_calls': <dynamic>[],
+          'model': 'gemini-flash-latest',
+          'did_perform_write': false,
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    return ResponseBody.fromString(
+      '[]',
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  });
+  return dio;
+}
+
+List<Override> _dioOverrides(Dio dio) => [
+      api_client.dioProvider.overrideWithValue(dio),
+      dioProvider.overrideWithValue(dio),
+    ];
 
 void main() {
   setUp(() {
@@ -52,8 +127,10 @@ void main() {
       expect(msg.isError, isFalse);
     });
 
-    test('AiAssistantState initial state and context update', () {
-      final container = ProviderContainer();
+    test('AiAssistantState initial state and context update', () async {
+      final container = ProviderContainer(
+        overrides: _dioOverrides(_mockAiDio()),
+      );
       addTearDown(container.dispose);
 
       final state = container.read(aiAssistantProvider);
@@ -71,27 +148,50 @@ void main() {
 
       notifier.togglePanel();
       expect(container.read(aiAssistantProvider).isPanelOpen, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
     });
 
-    test('AiAssistantNotifier loads default API key and supports clearApiKey', () async {
-      final container = ProviderContainer();
+    test('AiAssistantNotifier checks server availability and chats via backend endpoint', () async {
+      final recorded = <RequestOptions>[];
+      final container = ProviderContainer(
+        overrides: _dioOverrides(
+          _mockAiDio(
+            configured: true,
+            reply: 'تم التحقق من الشحنة بنجاح.',
+            recordedRequests: recorded,
+          ),
+        ),
+      );
       addTearDown(container.dispose);
 
       final notifier = container.read(aiAssistantProvider.notifier);
-      // Wait for initial load
       await Future<void>.delayed(const Duration(milliseconds: 50));
 
       final state = container.read(aiAssistantProvider);
-      expect(state.hasApiKey, isTrue);
-      expect(state.apiKey, AiAssistantNotifier.defaultApiKey);
+      expect(state.isAvailable, isTrue);
+      expect(state.isCheckingAvailability, isFalse);
       expect(state.messages.isNotEmpty, isTrue);
       expect(state.messages.first.id, 'welcome');
 
-      // Test clear
-      await notifier.clearApiKey();
-      final clearedState = container.read(aiAssistantProvider);
-      expect(clearedState.hasApiKey, isFalse);
-      expect(clearedState.apiKey, isNull);
+      await notifier.sendMessage('ما حالة الشحنة؟');
+      final afterSend = container.read(aiAssistantProvider);
+      expect(afterSend.messages.last.text, 'تم التحقق من الشحنة بنجاح.');
+      expect(recorded.any((r) => r.path.endsWith('/ai-assistant/status')), isTrue);
+      expect(recorded.any((r) => r.path.endsWith('/ai-assistant/chat')), isTrue);
+    });
+
+    test('AiAssistantNotifier marks unavailable when server reports configured=false', () async {
+      final container = ProviderContainer(
+        overrides: _dioOverrides(_mockAiDio(configured: false)),
+      );
+      addTearDown(container.dispose);
+
+      container.read(aiAssistantProvider.notifier);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final state = container.read(aiAssistantProvider);
+      expect(state.isAvailable, isFalse);
+      expect(state.isCheckingAvailability, isFalse);
     });
 
     test('AiAssistantNotifier maintains robust fallback models chain against 503 high demand', () {
@@ -104,7 +204,9 @@ void main() {
     });
 
     testWidgets('AiAssistantOverlay renders floating button and greeting bubble', (tester) async {
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: _dioOverrides(_mockAiDio(configured: true)),
+      );
       addTearDown(container.dispose);
 
       await tester.pumpWidget(
@@ -147,6 +249,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(aiAssistantProvider).isEnglish, isTrue);
       expect(find.text('Smart Import Assistant'), findsOneWidget);
+    });
+
+    testWidgets('AiAssistantDockedPanel shows server unavailable message without API key input', (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: _dioOverrides(_mockAiDio(configured: false)),
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Row(
+                children: [
+                  Expanded(child: Center(child: Text('Main Content'))),
+                  AiAssistantDockedPanel(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('المساعد الذكي غير مهيأ على الخادم'), findsOneWidget);
+      expect(find.byIcon(Icons.key_outlined), findsNothing);
+      expect(find.byIcon(Icons.key_rounded), findsNothing);
     });
   });
 }

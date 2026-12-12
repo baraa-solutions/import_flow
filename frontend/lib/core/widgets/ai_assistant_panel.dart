@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -492,12 +491,12 @@ class _AiAssistantChatPanelState extends ConsumerState<AiAssistantChatPanel> {
                 onSendMessage: _sendMessage,
               ),
             Expanded(
-              child: state.hasApiKey
+              child: state.isAvailable
                   ? _buildMessageList(state)
-                  : _buildApiKeySetup(state),
+                  : _buildServerUnavailable(state),
             ),
-            if (state.hasApiKey) _buildActiveContextBadge(state),
-            if (state.hasApiKey) _buildInputBar(state),
+            if (state.isAvailable) _buildActiveContextBadge(state),
+            if (state.isAvailable) _buildInputBar(state),
           ],
         ),
       ),
@@ -588,7 +587,7 @@ class _AiAssistantChatPanelState extends ConsumerState<AiAssistantChatPanel> {
           ),
           const SizedBox(width: 3),
           // Copy full conversation transcript dossier button
-          if (state.hasApiKey && state.messages.isNotEmpty)
+          if (state.isAvailable && state.messages.isNotEmpty)
             _buildHeaderAction(
               icon: const Icon(Icons.copy_all_rounded, color: Colors.white70, size: 16),
               tooltip: isAr ? l.aiAssistantCopyTranscriptTooltip : 'Copy full conversation transcript',
@@ -613,7 +612,7 @@ class _AiAssistantChatPanelState extends ConsumerState<AiAssistantChatPanel> {
               },
             ),
           // Clear chat
-          if (state.hasApiKey && state.messages.isNotEmpty) ...[
+          if (state.isAvailable && state.messages.isNotEmpty) ...[
             const SizedBox(width: 2),
             _buildHeaderAction(
               icon: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 16),
@@ -621,13 +620,14 @@ class _AiAssistantChatPanelState extends ConsumerState<AiAssistantChatPanel> {
               onPressed: () => ref.read(aiAssistantProvider.notifier).clearChat(),
             ),
           ],
-          const SizedBox(width: 2),
-          // API Key settings
-          _buildHeaderAction(
-            icon: const Icon(Icons.key_outlined, color: Colors.white70, size: 16),
-            tooltip: isAr ? l.aiAssistantApiKeySettingsTooltip : 'API Key Settings',
-            onPressed: () => _showApiKeyDialog(state.apiKey),
-          ),
+          if (!state.isAvailable) ...[
+            const SizedBox(width: 2),
+            _buildHeaderAction(
+              icon: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 16),
+              tooltip: isAr ? 'إعادة فحص اتصال الخادم' : 'Retry server check',
+              onPressed: () => ref.read(aiAssistantProvider.notifier).refreshAvailability(),
+            ),
+          ],
           const SizedBox(width: 2),
           // Maximize / Restore
           _buildHeaderAction(
@@ -1618,11 +1618,38 @@ class _AiAssistantChatPanelState extends ConsumerState<AiAssistantChatPanel> {
     );
   }
 
-  // ─── API Key Setup ──────────────────────────────────────────────────────────
+  // ─── Server Unavailable State ───────────────────────────────────────────────
 
-  Widget _buildApiKeySetup(AiAssistantState state) {
+  Widget _buildServerUnavailable(AiAssistantState state) {
     final isAr = state.isArabic;
     final l = context.l10n;
+
+    if (state.isCheckingAvailability) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 2.5, color: AppTheme.cobalt),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                isAr
+                    ? 'جاري التحقق من جاهزية المساعد الذكي على الخادم...'
+                    : 'Checking AI assistant availability on server...',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return SelectionArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1635,191 +1662,34 @@ class _AiAssistantChatPanelState extends ConsumerState<AiAssistantChatPanel> {
                 color: AppTheme.cobalt.withValues(alpha: 0.07),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.key_rounded, color: AppTheme.cobalt, size: 32),
+              child: const Icon(Icons.cloud_off_rounded, color: AppTheme.cobalt, size: 32),
             ),
             const SizedBox(height: 14),
             Text(
-              isAr ? l.aiAssistantActivateTitle : 'Activate AI Assistant',
+              isAr ? 'المساعد الذكي غير مهيأ على الخادم' : 'AI Assistant Unavailable',
+              textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppTheme.charcoal),
             ),
             const SizedBox(height: 8),
             Text(
               isAr
-                  ? l.aiAssistantActivateDesc
-                  : 'Enter your Gemini API Key to start chatting with the smart import assistant.',
+                  ? 'يتم تشغيل المساعد الذكي من خلال الخادم المركزي. يرجى التواصل مع مدير النظام لضبط إعدادات المزود على الخادم ثم إعادة المحاولة.'
+                  : 'The AI assistant runs securely on the server. Please ask your system administrator to configure the server AI key, then retry.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Colors.grey.shade600, height: 1.5),
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
-              onPressed: () => _showApiKeyDialog(AiAssistantNotifier.defaultApiKey),
-              icon: const Icon(Icons.key_outlined, size: 16),
-              label: Text(isAr ? l.aiAssistantEnterApiKey : 'Enter API Key'),
+              onPressed: () => ref.read(aiAssistantProvider.notifier).refreshAvailability(),
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: Text(isAr ? l.aiAssistantRetry : 'Retry'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.cobalt,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               ),
             ),
-            const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: () async {
-                const url = 'https://aistudio.google.com/app/apikey';
-                CopyHelper.copy(
-                  context,
-                  url,
-                  customMessage: isAr
-                      ? l.aiAssistantCopiedUrlSuccess
-                      : 'Opened Google AI Studio in browser and copied URL to clipboard',
-                );
-                try {
-                  if (Platform.isWindows) {
-                    await Process.run('cmd', ['/c', 'start', '', url.replaceAll('&', '^&')], runInShell: true);
-                  } else if (Platform.isMacOS) {
-                    await Process.run('open', [url]);
-                  } else if (Platform.isLinux) {
-                    await Process.run('xdg-open', [url]);
-                  }
-                } catch (_) {}
-              },
-              icon: Icon(Icons.open_in_new, size: 13, color: Colors.grey.shade600),
-              label: Text(
-                isAr
-                    ? l.aiAssistantGetApiKeyLabel
-                    : 'Get API Key from Google AI Studio (Click to open)',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600, decoration: TextDecoration.underline),
-              ),
-            ),
           ],
-        ),
-      ),
-    );
-  }
-
-  // ─── API Key Dialog ─────────────────────────────────────────────────────────
-
-  void _showApiKeyDialog(String? currentKey) {
-    final state = ref.read(aiAssistantProvider);
-    final isAr = state.isArabic;
-    final l = context.l10n;
-    final effectiveKey = (currentKey != null && currentKey.isNotEmpty)
-        ? currentKey
-        : (state.apiKey ?? AiAssistantNotifier.defaultApiKey);
-    final ctrl = TextEditingController(text: effectiveKey);
-    bool obscure = true;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => Directionality(
-          textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-          child: AlertDialog(
-            title: Row(
-              children: [
-                const Icon(Icons.key_rounded, color: AppTheme.cobalt, size: 20),
-                const SizedBox(width: 10),
-                Text(isAr ? l.aiAssistantApiKeyDialogTitle : 'Gemini API Key'),
-              ],
-            ),
-            content: SizedBox(
-              width: 380,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          isAr
-                              ? 'احصل على المفتاح مجاناً من المنصة الرسمية:'
-                              : 'Get free API key from Google AI Studio:',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade700, fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          const url = 'https://aistudio.google.com/app/apikey';
-                          CopyHelper.copy(
-                            context,
-                            url,
-                            customMessage: isAr
-                                ? l.aiAssistantCopiedUrlSuccess
-                                : 'Opened Google AI Studio in browser and copied URL to clipboard',
-                          );
-                          try {
-                            if (Platform.isWindows) {
-                              await Process.run('cmd', ['/c', 'start', '', url.replaceAll('&', '^&')], runInShell: true);
-                            }
-                          } catch (_) {}
-                        },
-                        icon: const Icon(Icons.open_in_new, size: 12),
-                        label: Text(isAr ? l.aiAssistantOpenLink : 'Open Link', style: const TextStyle(fontSize: 11)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: ctrl,
-                    obscureText: obscure,
-                    contextMenuBuilder: (context, editableTextState) {
-                      return AdaptiveTextSelectionToolbar.editableText(
-                        editableTextState: editableTextState,
-                      );
-                    },
-                    decoration: InputDecoration(
-                      labelText: isAr ? l.aiAssistantApiKeyFieldLabel : 'API Key',
-                      hintText: 'AIzaSy...',
-                      prefixIcon: const Icon(Icons.vpn_key_outlined, size: 18),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                          size: 16,
-                        ),
-                        onPressed: () => setLocal(() => obscure = !obscure),
-                      ),
-                    ),
-                  ),
-                  if (currentKey != null || state.hasApiKey) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        const Icon(Icons.check_circle_outline, color: AppTheme.emerald, size: 14),
-                        const SizedBox(width: 6),
-                        Text(
-                          isAr ? l.aiAssistantApiKeyActiveStatus : 'Active and configured API key',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              if (currentKey != null || state.hasApiKey)
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    ref.read(aiAssistantProvider.notifier).clearApiKey();
-                  },
-                  style: TextButton.styleFrom(foregroundColor: AppTheme.crimson),
-                  child: Text(isAr ? l.aiAssistantDisableKey : 'Disable Key'),
-                ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(isAr ? l.aiAssistantCancel : 'Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ref.read(aiAssistantProvider.notifier).saveApiKey(ctrl.text);
-                },
-                child: Text(isAr ? l.aiAssistantSaveAndActivate : 'Save & Activate'),
-              ),
-            ],
-          ),
         ),
       ),
     );
