@@ -150,6 +150,7 @@ from modules.currencies.router import router as currencies_router
 from modules.projects.router import router as projects_router
 from modules.purchase_orders.router import router as purchase_orders_router
 from modules.cbm_calculator.router import router as cbm_calculator_router
+from modules.ai_assistant.router import router as ai_assistant_router
 from modules.shipping_scenarios.router import router as shipping_scenarios_router
 from modules.customs_consultation.router import router as customs_consultation_router
 from modules.freight_quotations.router import router as freight_quotations_router
@@ -567,6 +568,7 @@ app.include_router(pulse_router)
 app.include_router(certifications_router)
 app.include_router(goeic_router)
 app.include_router(compliance_router)
+app.include_router(ai_assistant_router)
 
 
 
