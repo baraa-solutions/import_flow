@@ -9,6 +9,7 @@ import '../export/export_language_resolver.dart';
 import '../export/widgets/export_language_dialog.dart';
 import '../helpers/table_copy_helper.dart';
 import 'file_save_helper.dart';
+import 'xlsx_workbook_builder.dart';
 import '../utils/bidi_text.dart';
 
 /// Optional section for additional summary tables in PDF and Excel exports.
@@ -107,6 +108,34 @@ class TableExportService {
     return buffer.toString();
   }
 
+  /// Builds a native OpenXML `.xlsx` workbook byte array from headers and rows,
+  /// plus optional additional sections, with full UTF-8 Arabic and RTL support.
+  static List<int> buildXlsxBytes(
+    List<String> headers,
+    List<List<dynamic>> rows, {
+    List<TableExportSection>? additionalSections,
+    String sheetName = 'Data',
+    bool rightToLeft = true,
+  }) {
+    final sections = additionalSections
+        ?.map(
+          (s) => XlsxWorkbookSection(
+            title: s.title,
+            headers: s.headers,
+            rows: s.rows,
+          ),
+        )
+        .toList();
+
+    return XlsxWorkbookBuilder.build(
+      headers: headers,
+      rows: rows,
+      additionalSections: sections,
+      sheetName: sheetName,
+      rightToLeft: rightToLeft,
+    );
+  }
+
   /// Exports any generic tabular data to CSV with UTF-8 BOM.
   /// Automatically prompts [ExportLanguageDialog] if [lang] is null.
   static Future<String?> exportTableToCsv({
@@ -137,7 +166,7 @@ class TableExportService {
     );
   }
 
-  /// Exports any generic tabular data to Excel (CSV/TSV with UTF-8 BOM)
+  /// Exports any generic tabular data to native Excel (.xlsx) — or TSV when [asTsv] is true —
   /// using the unified Save As dialog and standard file naming.
   /// Automatically prompts [ExportLanguageDialog] if [lang] is null.
   static Future<String?> exportTableToExcel({
@@ -155,11 +184,22 @@ class TableExportService {
     selectedLang ??= await ExportLanguageDialog.show(context);
     if (selectedLang == null || !context.mounted) return null;
 
-    final content = asTsv
-        ? buildTsvContent(headers, rows, additionalSections: additionalSections)
-        : buildCsvContent(headers, rows, additionalSections: additionalSections);
-    final bytes = utf8.encode(content);
-    final extension = asTsv ? 'tsv' : 'csv';
+    final List<int> bytes;
+    final String extension;
+    if (asTsv) {
+      final content = buildTsvContent(headers, rows, additionalSections: additionalSections);
+      bytes = utf8.encode(content);
+      extension = 'tsv';
+    } else {
+      bytes = buildXlsxBytes(
+        headers,
+        rows,
+        additionalSections: additionalSections,
+        sheetName: stageName,
+        rightToLeft: selectedLang.isArabic,
+      );
+      extension = 'xlsx';
+    }
 
     return FileSaveHelper.exportAndSaveFile(
       context: context,

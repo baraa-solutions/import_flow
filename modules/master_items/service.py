@@ -6,9 +6,11 @@ Business logic for managing master items, supplier price catalogs, and landed co
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+
+from utils.export_import_helper import MasterDataExportImportHelper
 
 from modules.master_items.model import (
     MasterItem,
@@ -99,6 +101,138 @@ class MasterItemService:
             total=total,
             items=[cls._to_item_response(i) for i in items],
         )
+
+    @classmethod
+    def _format_tariff_requirements_summary(cls, tariff: Any, lang: str) -> str:
+        """Build a concise regulatory/import-requirement summary for PDF export."""
+        if not tariff:
+            return "-"
+        flags: List[str] = []
+        if getattr(tariff, "requires_acid", False):
+            flags.append("ACID")
+        if getattr(tariff, "requires_coo", False):
+            flags.append("شهادة منشأ" if lang == "ar" else "COO")
+        if getattr(tariff, "requires_inspection", False):
+            flags.append("فحص نوعي" if lang == "ar" else "Inspection")
+        if getattr(tariff, "requires_decree_43", False):
+            flags.append("قرار 43" if lang == "ar" else "Decree 43")
+        if getattr(tariff, "subject_to_goeic_inspection", False):
+            flags.append("GOEIC")
+        reg_auth = (getattr(tariff, "regulatory_authority", None) or "").strip()
+        if reg_auth:
+            flags.append(reg_auth)
+        return " | ".join(flags) if flags else "-"
+
+    @classmethod
+    def build_export_rows(
+        cls,
+        db: Session,
+        lang: str = "ar",
+        is_pdf: bool = False,
+        search: Optional[str] = None,
+        category: Optional[str] = None,
+        include_inactive: bool = True,
+    ) -> Tuple[str, List[str], List[List[Any]]]:
+        """Prepare localized title, headers, and tabular rows for Master Items export."""
+        items = MasterItemRepository.list_all_for_export(
+            db,
+            search=search,
+            category=category,
+            include_inactive=include_inactive,
+        )
+        title = MasterDataExportImportHelper.get_localized_title("master_items", lang=lang)
+        headers = MasterDataExportImportHelper.get_localized_headers(
+            "master_items", lang=lang, is_pdf=is_pdf
+        )
+
+        rows: List[List[Any]] = []
+        for item in items:
+            tariff = item.tariff
+            hs_code = tariff.hs_code if tariff else ""
+            duty_pct = (
+                item.last_customs_duty_pct
+                if item.last_customs_duty_pct is not None
+                else (float(tariff.customs_duty_rate) if tariff and tariff.customs_duty_rate is not None else "")
+            )
+            vat_pct = (
+                item.last_vat_pct
+                if item.last_vat_pct is not None
+                else (float(tariff.vat_rate) if tariff and tariff.vat_rate is not None else "")
+            )
+            sched_pct = (
+                item.last_schedule_tax_pct
+                if item.last_schedule_tax_pct is not None
+                else (float(tariff.schedule_tax_rate) if tariff and tariff.schedule_tax_rate is not None else "")
+            )
+            status_str = MasterDataExportImportHelper.format_status(bool(item.is_active), lang=lang)
+
+            if is_pdf:
+                uom_pkg = f"{item.default_uom or 'PCS'} / {item.default_pkg_type or 'Carton'}"
+                rows.append([
+                    item.item_code,
+                    item.description_ar,
+                    item.product_category or "",
+                    hs_code or "-",
+                    f"{duty_pct}%" if duty_pct != "" else "-",
+                    f"{vat_pct}%" if vat_pct != "" else "-",
+                    cls._format_tariff_requirements_summary(tariff, lang),
+                    uom_pkg,
+                    status_str,
+                ])
+            else:
+                req_acid = (
+                    MasterDataExportImportHelper.format_bool(bool(tariff.requires_acid), lang=lang)
+                    if tariff
+                    else "-"
+                )
+                req_coo = (
+                    MasterDataExportImportHelper.format_bool(bool(tariff.requires_coo), lang=lang)
+                    if tariff
+                    else "-"
+                )
+                req_insp = (
+                    MasterDataExportImportHelper.format_bool(bool(tariff.requires_inspection), lang=lang)
+                    if tariff
+                    else "-"
+                )
+                req_decree43 = (
+                    MasterDataExportImportHelper.format_bool(bool(tariff.requires_decree_43), lang=lang)
+                    if tariff
+                    else "-"
+                )
+                req_goeic = (
+                    MasterDataExportImportHelper.format_bool(bool(tariff.subject_to_goeic_inspection), lang=lang)
+                    if tariff
+                    else "-"
+                )
+                reg_auth = (tariff.regulatory_authority or "") if tariff else ""
+
+                rows.append([
+                    item.item_code,
+                    item.description_ar,
+                    item.description_en or "",
+                    item.product_category or "",
+                    item.product_subcategory or "",
+                    hs_code,
+                    duty_pct,
+                    vat_pct,
+                    sched_pct,
+                    req_acid,
+                    req_coo,
+                    req_insp,
+                    req_decree43,
+                    req_goeic,
+                    reg_auth,
+                    item.default_uom or "PCS",
+                    item.default_pkg_type or "Carton",
+                    item.cbm_per_unit if item.cbm_per_unit is not None else 0.0,
+                    item.gross_weight_kg if item.gross_weight_kg is not None else 0.0,
+                    item.net_weight_kg if item.net_weight_kg is not None else 0.0,
+                    item.notes or "",
+                    status_str,
+                ])
+
+        return title, headers, rows
 
     @classmethod
     def update_item(

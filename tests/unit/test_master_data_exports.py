@@ -65,6 +65,7 @@ def export_client(db_session):
         ("/api/v1/customs-tariff/export-excel", "Customs_Tariff_Schedule"),
         ("/api/v1/transport-locations/export-excel", "Transport_Locations"),
         ("/api/v1/import-files/export-excel", "Import_Files_Master"),
+        ("/api/v1/master-items/export-excel", "Master_Items_Catalog"),
     ],
 )
 def test_master_data_excel_exports(export_client, excel_path, expected_prefix):
@@ -90,6 +91,7 @@ def test_master_data_excel_exports(export_client, excel_path, expected_prefix):
         ("/api/v1/customs-tariff/export-pdf", "Customs_Tariff_Schedule"),
         ("/api/v1/transport-locations/export-pdf", "Transport_Locations"),
         ("/api/v1/import-files/export-pdf", "Import_Files_Master"),
+        ("/api/v1/master-items/export-pdf", "Master_Items_Catalog"),
     ],
 )
 def test_master_data_pdf_exports(export_client, pdf_path, expected_prefix):

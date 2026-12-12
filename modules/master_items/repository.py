@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 from sqlalchemy import or_, desc
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from modules.master_items.model import (
     MasterItem,
@@ -59,6 +59,32 @@ class MasterItemRepository:
         total = query.count()
         items = query.order_by(MasterItem.item_code.asc()).offset(skip).limit(limit).all()
         return items, total
+
+    @staticmethod
+    def list_all_for_export(
+        db: Session,
+        search: Optional[str] = None,
+        category: Optional[str] = None,
+        include_inactive: bool = True,
+    ) -> List[MasterItem]:
+        query = db.query(MasterItem).options(joinedload(MasterItem.tariff))
+        if not include_inactive:
+            query = query.filter(MasterItem.is_active == True)
+
+        if category:
+            query = query.filter(MasterItem.product_category == category)
+
+        if search:
+            term = f"%{search.strip()}%"
+            query = query.filter(
+                or_(
+                    MasterItem.item_code.ilike(term),
+                    MasterItem.description_ar.ilike(term),
+                    MasterItem.description_en.ilike(term),
+                )
+            )
+
+        return query.order_by(MasterItem.item_code.asc()).all()
 
     @staticmethod
     def create(db: Session, item: MasterItem) -> MasterItem:
