@@ -16,7 +16,7 @@ import sqlalchemy as sa
 
 
 revision: str = "8dc741adca85"
-down_revision: Union[str, Sequence[str], None] = "f9a1b2c3d4e5"
+down_revision: Union[str, Sequence[str], None] = "w11a2b3c4d5e6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -36,10 +36,9 @@ def upgrade() -> None:
         if table_name not in existing_tables:
             continue
         existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
-        with op.batch_alter_table(table_name) as batch_op:
-            for col_name in col_names:
-                if col_name not in existing_cols:
-                    batch_op.add_column(sa.Column(col_name, sa.Text(), nullable=True))
+        for col_name in col_names:
+            if col_name not in existing_cols:
+                op.add_column(table_name, sa.Column(col_name, sa.Text(), nullable=True))
 
 
 def downgrade() -> None:
@@ -51,7 +50,6 @@ def downgrade() -> None:
         if table_name not in existing_tables:
             continue
         existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
-        with op.batch_alter_table(table_name) as batch_op:
-            for col_name in col_names:
-                if col_name in existing_cols:
-                    batch_op.drop_column(col_name)
+        for col_name in col_names:
+            if col_name in existing_cols:
+                op.drop_column(table_name, col_name)

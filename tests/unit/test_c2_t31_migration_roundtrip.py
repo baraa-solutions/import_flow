@@ -31,9 +31,10 @@ def _alembic_cfg(db_path: Path) -> Config:
 
 def test_c2_t31_single_head_above_c1_and_linter():
     head_rev = migration_runner.get_head_revision()
-    assert head_rev == "f9a1b2c3d4e5"
     script = ScriptDirectory.from_config(migration_runner.build_alembic_config())
-    assert script.get_heads() == ["f9a1b2c3d4e5"]
+    assert script.get_heads() == [head_rev]
+    chain = [r.revision for r in script.walk_revisions("base", head_rev)]
+    assert "f9a1b2c3d4e5" in chain
     assert script.get_revision("f9a1b2c3d4e5").down_revision == "f9c1d2e3a4b5"
 
     versions_dir = Path(__file__).resolve().parents[2] / "alembic" / "versions"

@@ -36,6 +36,8 @@ AIR_VOLUMETRIC_KG_PER_CBM = "AIR_VOLUMETRIC_KG_PER_CBM"
 DEFAULT_AIR_VOLUMETRIC_KG_PER_CBM = 167.0
 EXTERNAL_LLM_PARSING_ENABLED = "EXTERNAL_LLM_PARSING_ENABLED"
 DEFAULT_EXTERNAL_LLM_PARSING_ENABLED = False
+ETA_ALERT_THRESHOLD_DAYS = "ETA_ALERT_THRESHOLD_DAYS"
+DEFAULT_ETA_ALERT_THRESHOLD_DAYS = 1.0
 
 # key -> (default value as stored text, description)
 DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
@@ -99,6 +101,10 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     EXTERNAL_LLM_PARSING_ENABLED: (
         "false",
         "Enable external LLM document parsing (Gemini/Anthropic/OpenAI) when API keys are configured (default false)",
+    ),
+    ETA_ALERT_THRESHOLD_DAYS: (
+        f"{DEFAULT_ETA_ALERT_THRESHOLD_DAYS:g}",  # "1"
+        "Minimum ETA shift in days before emitting an automatic ETA delay/change alert",
     ),
 }
 
@@ -170,6 +176,13 @@ def air_volumetric_kg_per_cbm(db: Session) -> float:
         logger.warning("System parameter %s must be positive (got %s); using default", AIR_VOLUMETRIC_KG_PER_CBM, value)
         return DEFAULT_AIR_VOLUMETRIC_KG_PER_CBM
     return value
+
+
+def eta_alert_threshold_days(db: Optional[Session]) -> float:
+    """Configurable ETA delta alert threshold in days (default 1.0 day)."""
+    if db is None:
+        return DEFAULT_ETA_ALERT_THRESHOLD_DAYS
+    return get_float_parameter(db, ETA_ALERT_THRESHOLD_DAYS, DEFAULT_ETA_ALERT_THRESHOLD_DAYS, min_value=0.0)
 
 
 def seed_default_parameters(db: Session, actor: str = "system") -> int:

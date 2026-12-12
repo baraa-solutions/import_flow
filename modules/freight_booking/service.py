@@ -28,6 +28,18 @@ from modules.common.validators import not_found
 
 logger = logging.getLogger(__name__)
 
+ETA_SOURCE_MANUAL = "MANUAL"
+ETA_SOURCE_ESTIMATED = "ESTIMATED"
+ETA_SOURCE_TRACKING = "TRACKING"
+
+
+def _strip_tz(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if hasattr(dt, "tzinfo") and dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
 # Pending system tasks auto-closed by BK-01 confirmation / SH-01 departure: message codes first, title keywords
 # only for tasks created before message codes existed.
 BOOKING_TASK_MSG_CODES = frozenset({"DOC_TASK_FREIGHT_BOOKING"})
@@ -61,6 +73,13 @@ def calculate_transit_time_and_costs(booking: ShipmentBooking, db: Optional[Sess
                 if hasattr(last_eta, "tzinfo") and last_eta.tzinfo:
                     last_eta = last_eta.replace(tzinfo=None)
                 booking.eta = last_eta
+                if not booking.eta_source:
+                    booking.eta_source = ETA_SOURCE_MANUAL
+            elif booking.eta is None and total_days > 0 and (booking.atd or booking.etd):
+                sailing_comp = _strip_tz(booking.atd or booking.etd)
+                if sailing_comp is not None:
+                    booking.eta = sailing_comp + timedelta(days=total_days)
+                    booking.eta_source = ETA_SOURCE_ESTIMATED
 
             first_leg = sorted_legs[0]
             first_etd = first_leg.get("planned_etd") if isinstance(first_leg, dict) else getattr(first_leg, "planned_etd", None)
@@ -84,17 +103,39 @@ def calculate_transit_time_and_costs(booking: ShipmentBooking, db: Optional[Sess
             etd_comp = booking.etd.replace(tzinfo=None) if hasattr(booking.etd, "tzinfo") and booking.etd.tzinfo else booking.etd
             booking.expected_warehouse_arrival_date = etd_comp + timedelta(days=booking.transit_time_days + wh_days)
     else:
-        # Calculate transit time in days
-        if booking.etd and booking.eta:
+        configured_transit = (
+            booking.transit_time_days
+            if (booking.transit_time_days is not None and booking.transit_time_days > 0)
+            else (booking.total_transit_days or 0)
+        )
+        sailing_dt = booking.atd or booking.etd
+
+        # G-06: Derive ETA from sailing date (atd or etd) + transit_time_days when ETA is omitted
+        if booking.eta is None and sailing_dt is not None and configured_transit > 0:
+            sailing_comp = _strip_tz(sailing_dt)
+            if sailing_comp is not None:
+                booking.eta = sailing_comp + timedelta(days=int(configured_transit))
+                booking.transit_time_days = int(configured_transit)
+                booking.total_transit_days = int(configured_transit)
+                if not booking.eta_source or booking.eta_source == ETA_SOURCE_MANUAL:
+                    booking.eta_source = ETA_SOURCE_ESTIMATED
+        elif booking.etd and booking.eta:
             validators.validate_booking_dates(booking.etd, booking.eta)
-            etd_comp = booking.etd.replace(tzinfo=None) if hasattr(booking.etd, "tzinfo") and booking.etd.tzinfo else booking.etd
-            eta_comp = booking.eta.replace(tzinfo=None) if hasattr(booking.eta, "tzinfo") and booking.eta.tzinfo else booking.eta
+            etd_comp = _strip_tz(booking.etd)
+            eta_comp = _strip_tz(booking.eta)
             delta = eta_comp - etd_comp
             booking.transit_time_days = max(0, delta.days)
             booking.total_transit_days = booking.transit_time_days
+            if not booking.eta_source:
+                booking.eta_source = ETA_SOURCE_MANUAL
+        elif booking.eta:
+            booking.transit_time_days = int(configured_transit or 0)
+            booking.total_transit_days = booking.transit_time_days
+            if not booking.eta_source:
+                booking.eta_source = ETA_SOURCE_MANUAL
         else:
-            booking.transit_time_days = 0
-            booking.total_transit_days = 0
+            booking.transit_time_days = int(configured_transit or 0)
+            booking.total_transit_days = booking.transit_time_days
 
         # Calculate departure delay days if actual departure (ATD) is recorded
         if booking.atd and booking.etd:
@@ -716,6 +757,8 @@ def create_booking_service(db: Session, payload: ShipmentBookingCreate, user: st
 
     def build() -> ShipmentBooking:
         new_booking = repo.create_booking(db, payload, owner=owner, user=user)
+        if payload.eta is not None and not payload.eta_source:
+            new_booking.eta_source = ETA_SOURCE_MANUAL
         calculate_transit_time_and_costs(new_booking, db=db)
         _sync_import_file_with_booking(db, new_booking, _tracking_step_for(new_booking))
         return new_booking
@@ -776,8 +819,20 @@ def update_booking_service(db: Session, booking_id: int, payload: ShipmentBookin
 
     update_data = payload.model_dump(mode="json", exclude_unset=True, exclude_none=True)
     old_data = {k: getattr(booking, k, None) for k in update_data.keys()}
+    prev_eta_cmp = _strip_tz(booking.eta)
 
     repo.apply_booking_update(booking, payload, user=user)
+    if "eta" in payload.model_fields_set and payload.eta is not None:
+        if ("eta_source" not in payload.model_fields_set or not payload.eta_source) and _strip_tz(payload.eta) != prev_eta_cmp:
+            booking.eta_source = ETA_SOURCE_MANUAL
+    elif (
+        {"etd", "atd", "transit_time_days", "total_transit_days"} & payload.model_fields_set
+        and (booking.eta is None or booking.eta_source == ETA_SOURCE_ESTIMATED)
+        and (booking.atd or booking.etd) is not None
+        and ((booking.transit_time_days or 0) > 0 or (booking.total_transit_days or 0) > 0)
+    ):
+        booking.eta = None
+        booking.eta_source = ETA_SOURCE_ESTIMATED
     calculate_transit_time_and_costs(booking, db=db)
     _sync_import_file_with_booking(db, booking, _tracking_step_for(booking))
     db.commit()
@@ -803,8 +858,13 @@ def confirm_booking_service(db: Session, booking_id: int, payload: ShipmentBooki
         booking.voyage_number = payload.voyage_number
     if payload.etd:
         booking.etd = payload.etd
+    if payload.transit_time_days is not None:
+        booking.transit_time_days = payload.transit_time_days
     if payload.eta:
         booking.eta = payload.eta
+        booking.eta_source = ETA_SOURCE_MANUAL
+    elif payload.etd and booking.eta_source == ETA_SOURCE_ESTIMATED and (booking.transit_time_days or booking.total_transit_days or 0) > 0:
+        booking.eta = None
     if "free_demurrage_days" in payload.model_fields_set and payload.free_demurrage_days is not None:
         booking.free_demurrage_days = payload.free_demurrage_days
     if payload.notes:
@@ -899,6 +959,7 @@ def confirm_departure_and_bol_service(
 
     if payload.revised_eta:
         booking.eta = payload.revised_eta
+        booking.eta_source = ETA_SOURCE_MANUAL
     if payload.vessel_name:
         booking.vessel_name = payload.vessel_name.strip()
     if payload.voyage_number:
@@ -1057,15 +1118,18 @@ def create_eta_tracking_log_service(
         )
 
     # Calculate delay_days relative to existing booking ETA
+    previous_eta = booking.eta
     delay_days = 0
     if booking.eta:
         booking_eta_date = booking.eta.date() if isinstance(booking.eta, datetime) else booking.eta
         current_eta_date = payload.current_eta.date() if isinstance(payload.current_eta, datetime) else payload.current_eta
         delay_days = max(0, (current_eta_date - booking_eta_date).days)
 
+    resolved_source = (payload.eta_source or ETA_SOURCE_TRACKING).strip().upper()
     # If ATA not yet confirmed, update current ETA on booking
     if not booking.is_ata_confirmed:
         booking.eta = payload.current_eta
+        booking.eta_source = ETA_SOURCE_MANUAL if resolved_source == ETA_SOURCE_MANUAL else ETA_SOURCE_TRACKING
         if delay_days > 0:
             booking.departure_delay_days = (booking.departure_delay_days or 0) + delay_days
 
@@ -1074,7 +1138,9 @@ def create_eta_tracking_log_service(
         import_file_id=payload.import_file_id,
         tracking_date=datetime.now(timezone.utc),
         vessel_location=payload.vessel_location,
+        previous_eta=previous_eta,
         current_eta=payload.current_eta,
+        eta_source=resolved_source,
         delay_days=delay_days,
         remarks=payload.remarks,
         is_ata_confirmed=False,

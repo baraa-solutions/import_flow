@@ -285,7 +285,6 @@ TRUSTED_PROXY_IPS: list[str] = [ip.strip() for ip in raw_trusted.split(",") if i
 EXPIRY_WARNING_DAYS: int = int(os.getenv("EXPIRY_WARNING_DAYS", "30"))
 DECREE43_GRACE_DAYS: int = int(os.getenv("DECREE43_GRACE_DAYS", "30"))
 
-
 def _resolve_positive_int_env(name: str, default: int, minimum: int, maximum: int) -> int:
     raw = os.getenv(name, "").strip()
     if not raw:
@@ -307,4 +306,7 @@ AI_ASSISTANT_MODEL: str = os.getenv("AI_ASSISTANT_MODEL", "gemini-flash-latest")
 AI_ASSISTANT_TIMEOUT_SECONDS: int = _resolve_positive_int_env("AI_ASSISTANT_TIMEOUT_SECONDS", 45, 5, 180)
 AI_ASSISTANT_RATE_LIMIT_MAX_REQUESTS: int = _resolve_positive_int_env("AI_ASSISTANT_RATE_LIMIT_MAX_REQUESTS", 20, 1, 1000)
 AI_ASSISTANT_RATE_LIMIT_WINDOW_SECONDS: int = _resolve_positive_int_env("AI_ASSISTANT_RATE_LIMIT_WINDOW_SECONDS", 60, 5, 3600)
+
+# 3-day (72h) background ETA tracking scheduler (disabled automatically during pytest runs)
+ENABLE_ETA_SCHEDULER: bool = os.getenv("ENABLE_ETA_SCHEDULER", "true").lower() in ("true", "1", "yes")
 

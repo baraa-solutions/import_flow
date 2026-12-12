@@ -556,6 +556,11 @@ CATALOG: Dict[str, Dict[str, str]] = {
         "body": "Booking {booking_no} for {import_file_code} confirmed. Shipping line: {shipping_line_name}, "
         "vessel: {vessel_name}, ETD: {etd_date}, ETA: {eta_date}. Free days: {demurrage_free_days}.",
     },
+    "FB_ETA_AUTO_CHANGED_ALERT": {
+        "title": "ETA Shift Alert ({delta_days}d): {booking_code}",
+        "body": "ETA for booking {booking_code} ({import_file_code}) changed from {old_eta} to {new_eta} "
+        "({delta_days} days delta, threshold {threshold_days} days, source: {eta_source}).",
+    },
     "FB_TASK_FREE_DAYS": {
         "title": "Record and confirm the container free days: {import_file_code} (BK-02)",
         "body": "Booking {booking_no} confirmed with shipping line {shipping_line_name} on vessel {vessel_name}. "

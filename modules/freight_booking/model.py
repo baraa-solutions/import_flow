@@ -77,6 +77,7 @@ class ShipmentBooking(Base):
     factory_loading_date = Column(DateTime, nullable=True)
     etd = Column(DateTime, nullable=True)  # Estimated Time of Departure
     eta = Column(DateTime, nullable=True)  # Estimated Time of Arrival
+    eta_source = Column(String(40), nullable=True)  # MANUAL, ESTIMATED, TRACKING
     atd = Column(DateTime, nullable=True)  # Actual Time of Departure
     ata = Column(DateTime, nullable=True)  # Actual Time of Arrival
     is_ata_confirmed = Column(Boolean, default=False, server_default=text("0"), nullable=False)
@@ -137,7 +138,9 @@ class ShipmentEtaTrackingLog(Base):
 
     tracking_date = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     vessel_location = Column(String(200), nullable=True)
+    previous_eta = Column(DateTime, nullable=True)
     current_eta = Column(DateTime, nullable=False)
+    eta_source = Column(String(40), nullable=True)
     delay_days = Column(Integer, nullable=False, default=0)
     remarks = Column(Text, nullable=True)
 

@@ -22,8 +22,10 @@ from modules.freight_booking.schemas import (
     ConfirmLegScheduleRequest,
     AirWeightCalculationRequest,
     AirWeightCalculationResponse,
+    EtaSchedulerRunResponse,
 )
 import modules.freight_booking.service as service
+from modules.freight_booking.eta_scheduler import run_eta_tracking_sync
 
 router = APIRouter(prefix="/api/v1/freight-booking", tags=["Freight Booking & Container Allocation (Phase 4)"], dependencies=[Depends(get_current_user)])
 
@@ -221,6 +223,19 @@ def confirm_port_arrival(
     current_user: User = Depends(require_permission("freight_booking.confirm")),
 ):
     return service.confirm_ata_service(db, booking_id, payload, user=current_user.username)
+
+
+@router.post(
+    "/eta-scheduler/run",
+    response_model=EtaSchedulerRunResponse,
+    summary="Manually trigger 3-day ETA tracking sync across active non-arrived bookings (G-16)",
+)
+def trigger_eta_scheduler_sync(
+    booking_id: Optional[int] = Query(None, description="Optional single booking ID to sync"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("freight_booking.confirm")),
+):
+    return run_eta_tracking_sync(db, booking_id=booking_id, actor=current_user.username)
 
 
 @router.post(

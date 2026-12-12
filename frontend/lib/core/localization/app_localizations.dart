@@ -3202,6 +3202,14 @@ abstract class AppLocalizations {
   String get copyBookingsTableSuccess;
   String get exportBookingsExcelTooltip;
   String get exportBookingsPdfTooltip;
+  String get freightBookingTransitDaysInput;
+  String get freightBookingEtaAutoCalculatedHint;
+  String get freightBookingEtaSourceEstimated;
+  String get freightBookingEtaSourceManual;
+  String get freightBookingEtaSourceTracking;
+  String get freightBookingEtaSourceLabel;
+  String get freightBookingEtaSyncBtn;
+  String freightBookingEtaSyncSuccess(int updated, int alerts);
   // ── Screen 26 & 52: Cargo Shipping Tracking & Freight Allocations (VGM) ───
   String get searchAndCloneCargoShippingBtn;
   String get cloneCargoShippingDialogTitle;

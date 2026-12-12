@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_date_picker_field.dart';
+import '../../../../core/widgets/widgets.dart';
 import '../../../customs_clearance/widgets/cc_dialog_shell.dart';
 import '../freight_booking_ui.dart';
 
@@ -10,12 +10,15 @@ import '../freight_booking_ui.dart';
 class BookingFormDirectVesselCard extends StatelessWidget {
   final DateTime? etd;
   final DateTime? eta;
+  final String? etaSource;
   final DateTime? atd;
   final ValueChanged<DateTime> onEtdChanged;
   final ValueChanged<DateTime> onEtaChanged;
   final ValueChanged<DateTime> onAtdChanged;
   final VoidCallback onClearAtd;
 
+  final TextEditingController? transitDaysController;
+  final ValueChanged<String>? onTransitDaysChanged;
   final TextEditingController vesselNameController;
   final TextEditingController voyageNoController;
   final TextEditingController releaseOrderNoController;
@@ -25,11 +28,14 @@ class BookingFormDirectVesselCard extends StatelessWidget {
     super.key,
     required this.etd,
     required this.eta,
+    this.etaSource,
     required this.atd,
     required this.onEtdChanged,
     required this.onEtaChanged,
     required this.onAtdChanged,
     required this.onClearAtd,
+    this.transitDaysController,
+    this.onTransitDaysChanged,
     required this.vesselNameController,
     required this.voyageNoController,
     required this.releaseOrderNoController,
@@ -83,6 +89,45 @@ class BookingFormDirectVesselCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (transitDaysController != null) ...[
+                const SizedBox(height: 10),
+                CcFieldRow(
+                  children: [
+                    CcField(
+                      label: l.freightBookingTransitDaysInput,
+                      child: TextFormField(
+                        controller: transitDaysController,
+                        keyboardType: TextInputType.number,
+                        decoration: ccInputDecoration(
+                          prefix: Icons.timelapse_outlined,
+                          hint: l.freightBookingEtaAutoCalculatedHint,
+                        ),
+                        onChanged: onTransitDaysChanged,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final n = int.tryParse(v.trim());
+                          return (n == null || n < 0) ? l.fbkWarehouseExpectedDaysInvalid : null;
+                        },
+                      ),
+                    ),
+                    if (eta != null)
+                      CcField(
+                        label: l.freightBookingEtaSourceLabel,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: FbkEtaSourceBadge(
+                              eta: eta!.toIso8601String(),
+                              etaSource: etaSource,
+                              size: AppStatusBadgeSize.medium,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 10),
               FbkNotice(
                 message: delayDays > 0 ? l.freightBookingDelayBannerDelayed(delayDays) : l.freightBookingDelayBannerOnTime,

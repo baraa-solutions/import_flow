@@ -2545,6 +2545,21 @@
       "body"
     ]
   },
+  "FB_ETA_AUTO_CHANGED_ALERT": {
+    "params": [
+      "booking_code",
+      "delta_days",
+      "eta_source",
+      "import_file_code",
+      "new_eta",
+      "old_eta",
+      "threshold_days"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "FB_SAILING_CONFIRMED": {
     "params": [
       "atd_date",

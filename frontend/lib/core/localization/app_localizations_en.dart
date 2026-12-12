@@ -3082,6 +3082,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get copyBookingsTableSuccess => 'Freight bookings table copied to clipboard as TSV';
   @override String get exportBookingsExcelTooltip => 'Export freight bookings to Excel';
   @override String get exportBookingsPdfTooltip => 'Export freight bookings to PDF';
+  @override String get freightBookingTransitDaysInput => 'Transit Time (Days)';
+  @override String get freightBookingEtaAutoCalculatedHint => 'ETA is auto-derived from ETD + transit days';
+  @override String get freightBookingEtaSourceEstimated => 'Estimated';
+  @override String get freightBookingEtaSourceManual => 'Manual';
+  @override String get freightBookingEtaSourceTracking => 'Live Tracking';
+  @override String get freightBookingEtaSourceLabel => 'ETA Source';
+  @override String get freightBookingEtaSyncBtn => 'Sync ETA';
+  @override String freightBookingEtaSyncSuccess(int updated, int alerts) => 'ETA sync complete: $updated updated, $alerts alert(s)';
 
   // ── Screen 26 & 52: Cargo Shipping Tracking & Freight Allocations (VGM) ───
   @override String get searchAndCloneCargoShippingBtn => 'Search & Clone Shipping';

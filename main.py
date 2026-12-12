@@ -302,8 +302,29 @@ def run_startup_database_upgrade() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import os
     run_startup_database_upgrade()
-    yield
+
+    eta_stop_event = None
+    eta_scheduler_task = None
+    if getattr(_settings, "ENABLE_ETA_SCHEDULER", True) and not os.getenv("PYTEST_CURRENT_TEST"):
+        from modules.freight_booking.eta_scheduler import eta_scheduler_loop
+
+        eta_stop_event = asyncio.Event()
+        eta_scheduler_task = asyncio.create_task(eta_scheduler_loop(eta_stop_event))
+
+    try:
+        yield
+    finally:
+        if eta_stop_event is not None and eta_scheduler_task is not None:
+            eta_stop_event.set()
+            eta_scheduler_task.cancel()
+            try:
+                await eta_scheduler_task
+            except asyncio.CancelledError:
+                pass
+            except Exception as _sched_exc:  # noqa: BLE001
+                _logging.getLogger("main").warning("ETA scheduler shutdown error: %s", _sched_exc)
 
 
 # Interactive API docs expose the full route map: served only when ENABLE_API_DOCS is set.

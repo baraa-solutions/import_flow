@@ -258,7 +258,23 @@ class FbkRegistryRow extends StatelessWidget {
           '${FbkFormat.orDash(b.vesselName)} (${FbkFormat.orDash(b.voyageNumber)})',
         ),
         fact(l.freightBookingColDeparture, departure),
-        fact(l.freightBookingColArrival, arrival),
+        SizedBox(
+          width: 190,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CopyableTableCell(
+                value: arrival,
+                child: CcFact(label: l.freightBookingColArrival, value: arrival),
+              ),
+              if (b.eta != null && b.eta!.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                FbkEtaSourceBadge(eta: b.eta, etaSource: b.etaSource),
+              ],
+            ],
+          ),
+        ),
         fact(l.freightBookingColContainers, FbkFormat.containers(b)),
         if (b.isAirFreight) ...[
           if (b.masterAirWaybill != null && b.masterAirWaybill!.isNotEmpty)
