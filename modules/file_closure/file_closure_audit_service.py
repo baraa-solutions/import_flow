@@ -38,6 +38,23 @@ from .helpers import (
 from modules.import_files.model import ImportFile
 
 
+def _date_str(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    text_val = str(value).strip()
+    return text_val[:10] if text_val else None
+
+
+def _parse_date(value: Any) -> Optional[datetime]:
+    date_part = _date_str(value)
+    if not date_part:
+        return None
+    try:
+        return datetime.strptime(date_part, "%Y-%m-%d")
+    except ValueError:
+        return None
+
+
 # ==============================================================================
 # Gate & Fact evaluation
 # ==============================================================================
@@ -234,136 +251,187 @@ def get_shipment_audit_timeline_service(
             VesselTrackingPulseItem(
                 update_seq=idx,
                 tracking_date=t_date,
-                vessel_location=trk.get("vessel_location") or "En Route",
+                vessel_location=trk.get("vessel_location") or "",
                 current_eta=c_eta,
                 delay_days=int(trk.get("delay_days") or 0),
-                remarks=trk.get("remarks") or "Cruising standard maritime route",
+                remarks=trk.get("remarks"),
                 is_ata_confirmed=bool(trk.get("is_ata_confirmed")),
             )
         )
 
-    # 4. Financial Radar calculations
-    carrier_name = bkg.get("shipping_line_name") or getattr(imp, "carrier", None) or "Wan Hai Lines Ltd."
-    bl_no = bkg.get("booking_confirmation_no") or getattr(imp, "custom_file_number", None) or "THXJ2609015"
-    pol_name = bkg.get("pol_name") or getattr(imp, "port_of_loading", None) or "Ningbo Port"
-    pod_name = bkg.get("pod_name") or getattr(imp, "port_of_discharge", None) or "Alexandria Port"
-    containers_summary = bkg.get("containers_data") or "2 x 40' High Cube"
+    # 4. Financial Radar calculations (real records only; unknown dates stay None)
+    carrier_name = bkg.get("shipping_line_name") or getattr(imp, "carrier", None)
+    bl_no = bkg.get("bill_of_lading_no") or bkg.get("booking_confirmation_no") or getattr(imp, "bl_number", None)
+    pol_name = bkg.get("pol_name") or getattr(imp, "port_of_loading", None)
+    pod_name = bkg.get("pod_name") or getattr(imp, "port_of_discharge", None)
+    raw_containers = bkg.get("containers_data")
+    if isinstance(raw_containers, list) and raw_containers:
+        first_type = (raw_containers[0] or {}).get("container_type") if isinstance(raw_containers[0], dict) else None
+        containers_summary = f"{len(raw_containers)} x {first_type}" if first_type else f"{len(raw_containers)} containers"
+    elif isinstance(raw_containers, str) and raw_containers.strip():
+        containers_summary = raw_containers.strip()
+    else:
+        containers_summary = None
 
     ata_val = bkg.get("ata") or clr.get("port_arrival_date")
     if not ata_val and pulse_items and pulse_items[-1].is_ata_confirmed:
         ata_val = pulse_items[-1].tracking_date[:10]
-    if not ata_val:
-        ata_val = "2026-10-19"
 
-    ata_dt = datetime(2026, 10, 19)
-    try:
-        ata_dt = datetime.strptime(str(ata_val)[:10], "%Y-%m-%d")
-    except Exception:
-        pass
+    ata_dt = _parse_date(ata_val)
+    storage_free_raw = clr.get("free_days_allowed")
+    demurrage_free_raw = bkg.get("free_demurrage_days")
+    port_storage_free = int(storage_free_raw) if storage_free_raw is not None else int(getattr(imp, "target_free_days", None) or 5)
+    demurrage_free = int(demurrage_free_raw) if demurrage_free_raw is not None else int(getattr(imp, "target_free_days", None) or 14)
 
-    port_storage_free = int(clr.get("free_days_allowed") or 5)
-    demurrage_free = int(bkg.get("free_demurrage_days") or 14)
+    storage_start_dt = ata_dt + timedelta(days=port_storage_free) if ata_dt else None
+    demurrage_start_dt = ata_dt + timedelta(days=demurrage_free) if ata_dt else None
+    expected_wh_dt = _parse_date(bkg.get("expected_warehouse_arrival_date")) or (ata_dt + timedelta(days=9) if ata_dt else None)
 
-    storage_start_dt = ata_dt + timedelta(days=port_storage_free)
-    demurrage_start_dt = ata_dt + timedelta(days=demurrage_free)
+    storage_start_str = storage_start_dt.strftime("%Y-%m-%d") if storage_start_dt else None
+    demurrage_start_str = demurrage_start_dt.strftime("%Y-%m-%d") if demurrage_start_dt else None
+    expected_wh_str = expected_wh_dt.strftime("%Y-%m-%d") if expected_wh_dt else None
 
-    storage_start_str = storage_start_dt.strftime("%Y-%m-%d")
-    demurrage_start_str = demurrage_start_dt.strftime("%Y-%m-%d")
-
-    expected_wh_dt = ata_dt + timedelta(days=9)
-    expected_wh_str = expected_wh_dt.strftime("%Y-%m-%d")
-
-    actual_wh_str = None
-    if wh.get("arrival_datetime"):
-        actual_wh_str = str(wh["arrival_datetime"])[:10]
-    elif getattr(imp, "inland_actual_arrival_date", None):
-        actual_wh_str = str(imp.inland_actual_arrival_date)[:10]
-    elif getattr(imp, "status", None) == "Closed":
-        actual_wh_str = "2026-10-29"
+    actual_wh_str = _date_str(wh.get("arrival_datetime")) or _date_str(getattr(imp, "inland_actual_arrival_date", None))
 
     wh_var = 0
-    if actual_wh_str:
-        try:
-            act_wh_dt = datetime.strptime(actual_wh_str, "%Y-%m-%d")
-            wh_var = (act_wh_dt - expected_wh_dt).days
-        except Exception:
-            wh_var = 0
+    act_wh_dt = _parse_date(actual_wh_str)
+    if act_wh_dt and expected_wh_dt:
+        wh_var = (act_wh_dt - expected_wh_dt).days
 
     today_d = date.today()
-    storage_rem = max(0, (storage_start_dt.date() - today_d).days) if today_d <= storage_start_dt.date() else 0
-    demurrage_rem = max(0, (demurrage_start_dt.date() - today_d).days) if today_d <= demurrage_start_dt.date() else 0
+    storage_rem = max(0, (storage_start_dt.date() - today_d).days) if storage_start_dt and today_d <= storage_start_dt.date() else (0 if storage_start_dt else None)
+    demurrage_rem = max(0, (demurrage_start_dt.date() - today_d).days) if demurrage_start_dt and today_d <= demurrage_start_dt.date() else (0 if demurrage_start_dt else None)
 
     radar = FinancialRadarSummary(
         port_storage_start_date=storage_start_str,
         port_storage_free_days=port_storage_free,
         port_storage_days_remaining=storage_rem,
-        port_storage_status="SAFE" if storage_rem > 3 else ("WARNING_72H" if storage_rem > 0 else "OVERDUE"),
+        port_storage_status=("SAFE" if storage_rem > 3 else ("WARNING_72H" if storage_rem > 0 else "OVERDUE")) if storage_start_dt else "PENDING",
         demurrage_start_date=demurrage_start_str,
         demurrage_free_days=demurrage_free,
         demurrage_days_remaining=demurrage_rem,
-        demurrage_status="SAFE" if demurrage_rem > 3 else ("WARNING" if demurrage_rem > 0 else "OVERDUE"),
+        demurrage_status=("SAFE" if demurrage_rem > 3 else ("WARNING" if demurrage_rem > 0 else "OVERDUE")) if demurrage_start_dt else "PENDING",
         expected_warehouse_delivery_date=expected_wh_str,
         actual_warehouse_delivery_date=actual_wh_str,
-        warehouse_variance_days=wh_var,
-        status_overall="SAFE",
+        warehouse_variance_days=wh_var if expected_wh_dt else None,
+        status_overall=("SAFE" if storage_rem is not None and demurrage_rem is not None else "PENDING"),
     )
 
-    # 5. Build Milestones Matrix
+    # 5. Build Milestones Matrix from snapshots first, then real shipment / booking / clearance records.
+    acid_note = None
+    if getattr(imp, "acid_number", None):
+        acid_note = f"ACID: {imp.acid_number}"
+        if getattr(imp, "acid_expiry_date", None):
+            acid_note += f" | Expiry: {_date_str(imp.acid_expiry_date)}"
+
+    eir_parts = []
+    if getattr(imp, "empty_containers_eir_numbers", None):
+        eir_parts.append(f"EIR: {imp.empty_containers_eir_numbers}")
+    if getattr(imp, "empty_containers_depot_name", None):
+        eir_parts.append(f"Depot: {imp.empty_containers_depot_name}")
+
+    real_milestone_values: Dict[str, Tuple[Any, Any, Optional[str]]] = {
+        "MILE_01": (getattr(imp, "file_opening_date", None), getattr(imp, "file_opening_date", None), getattr(imp, "selected_scenario", None)),
+        "MILE_02": (None, None, getattr(imp, "hs_code", None)),
+        "MILE_03": (None, getattr(imp, "customs_broker_delegated_at", None) or clr.get("delegation_date"), getattr(imp, "customs_broker_delegation_no", None) or clr.get("delegation_number")),
+        "MILE_04": (None, None, getattr(imp, "po_number", None)),
+        "MILE_05": (None, None, getattr(imp, "swift_no", None)),
+        "MILE_06": (None, getattr(imp, "acid_request_date", None), None),
+        "MILE_07": (getattr(imp, "required_eta", None), getattr(imp, "acid_issue_date", None), acid_note),
+        "MILE_08": (getattr(imp, "cargo_ready_date", None), bkg.get("booking_request_date"), getattr(imp, "booking_no", None)),
+        "MILE_09": (None, bkg.get("agent_data_received_date"), bkg.get("origin_agent_name")),
+        "MILE_10": (None, bkg.get("agent_data_sent_to_supplier_date"), None),
+        "MILE_11": (getattr(imp, "cargo_ready_date", None), bkg.get("booking_confirmation_date"), bkg.get("booking_confirmation_no") or getattr(imp, "booking_no", None)),
+        "MILE_12": (bkg.get("etd"), None, None),
+        "MILE_13": (getattr(imp, "cargo_ready_date", None), bkg.get("factory_loading_date"), None),
+        "MILE_14": (bkg.get("etd"), bkg.get("atd") or bkg.get("shipped_on_board_date"), bkg.get("vessel_name") or getattr(imp, "vessel_name", None)),
+        "MILE_15": (None, None, getattr(imp, "bl_number", None) or bkg.get("bill_of_lading_no")),
+        "MILE_16": (None, None, None),
+        "MILE_17": (None, None, clr.get("goeic_certificate_no")),
+        "MILE_18": (None, getattr(imp, "cargox_transferred_at", None), getattr(imp, "cargox_envelope_code", None)),
+        "MILE_19": (bkg.get("eta") or getattr(imp, "required_eta", None), ata_val, pod_name),
+        "MILE_20": (
+            storage_start_str,
+            None,
+            f"أرضيات الميناء تبدأ بعد {port_storage_free} أيام سماح من الوصول ({storage_start_str})." if storage_start_str else None,
+        ),
+        "MILE_21": (
+            demurrage_start_str,
+            None,
+            f"غرامات تأخير الحاويات تبدأ من ({demurrage_start_str})." if demurrage_start_str else None,
+        ),
+        "MILE_22": (None, clr.get("tariff_coding_date"), None),
+        "MILE_23": (None, clr.get("bank_link_accepted_date"), None),
+        "MILE_24": (None, getattr(imp, "form4_request_date", None), None),
+        "MILE_25": (getattr(imp, "required_eta", None), getattr(imp, "form4_received_date", None), getattr(imp, "form4_no", None)),
+        "MILE_26": (bkg.get("eta") or getattr(imp, "required_eta", None), getattr(imp, "form46_date", None) or clr.get("declaration_46_date"), getattr(imp, "form46_no", None) or clr.get("declaration_46_no")),
+        "MILE_27": (None, clr.get("inspection_date"), clr.get("inspection_yard")),
+        "MILE_28": (None, clr.get("inspection_date"), clr.get("inspection_notes")),
+        "MILE_29": (None, clr.get("sampling_date"), clr.get("sampling_record_no")),
+        "MILE_30": (None, clr.get("quarantine_lifted_date"), clr.get("lab_certificate_number")),
+        "MILE_31": (None, clr.get("revised_estimate_date"), clr.get("valuation_uplift_reason")),
+        "MILE_32": (None, getattr(imp, "customs_released_at", None) or clr.get("release_date"), getattr(imp, "customs_release_permit_no", None) or clr.get("release_permit_no")),
+        "MILE_33": (None, clr.get("nafeza_claim_date"), clr.get("nafeza_claim_number")),
+        "MILE_34": (None, clr.get("duty_payment_requested_date"), None),
+        "MILE_35": (None, getattr(imp, "customs_duty_payment_date", None) or clr.get("payment_date"), getattr(imp, "customs_duty_receipt_no", None) or clr.get("bank_receipt_no")),
+        "MILE_36": (None, clr.get("port_gate_out_date") or getattr(imp, "inland_departure_date", None), getattr(imp, "inland_truck_plate_no", None)),
+    }
+
     raw_definitions = [
-        (1, "MILE_01", "دراسة الشحن ومفاضلة عروض النولون", "Freight Quotations & Shipping Study", 1, "2026-09-15", "2026-09-15", "5 ساعات", "STEP_01", "تم اختيار أفضل سيناريو نولون بحري مع شرط 14 يوماً سماح غرامات.", False),
-        (2, "MILE_02", "الدراسة والاستشارة الجمركية الاسترشادية", "Customs Clearance Study & HS Tariff", 1, "2026-09-16", "2026-09-16", "7 ساعات", "STEP_02", "البند الجمركي 3907.61 خاضع لفحص الصادرات واشتراط شهادة فحص نوعي ILAC.", False),
-        (3, "MILE_03", "اعتماد وتفويض المخلص الجمركي للشحنة", "Customs Broker Delegation & E-Mandate", 1, "2026-09-17", "2026-09-17", "ساعتان", "STEP_03", "تم إصدار وتفعيل التفويض الإلكتروني لمخلص ميناء الإسكندرية عبر منصة نافذة.", False),
-        (4, "MILE_04", "طلب سداد الدفعة المقدمة للمورد الأجنبي", "Supplier Advance Payment Request", 2, "2026-09-18", "2026-09-18", "5 ساعات", "STEP_04", "تقديم إذن سداد 30% من قيمة التعاقد طبقاً لبنود أمر الشراء المعتمد.", False),
-        (5, "MILE_05", "إصدار السويفت وتأكيد التحويل البنكي", "Bank Swift Issuance & Wire Transfer", 2, "2026-09-20", "2026-09-20", "48 ساعة", "STEP_04", "إصدار سويفت التحويل برقم FT2626300192 عبر البنك التجاري الدولي CIB.", False),
-        (6, "MILE_06", "طلب الرقم التعريفي المبدئي للشحنة ACID", "Nafeza ACID Filing Request", 3, "2026-09-20", "2026-09-20", "ساعة واحدة", "STEP_05", "قيد الفاتورة المبدئية وبيانات المصنع الأجنبي على منظومة نافذة.", False),
-        (7, "MILE_07", "إصدار الرقم التعريفي المعتمد ACID", "Official ACID Number Issuance", 3, "2026-09-22", "2026-10-19", "48 ساعة", "STEP_05", "ACID: 5281534391025810014 صادر ومطابق وصالح لمدة 3 أشهر.", False),
-        (8, "MILE_08", "تاريخ طلب الحجز الملاحي", "Freight Booking Request Date", 4, "2026-09-22", "2026-09-22", "ساعتان", "STEP_06", "طلب حجز حاويتين 40HQ من ميناء المنشأ.", False),
-        (9, "MILE_09", "تاريخ استلام بيانات وكيل الشحن بالمنشأ", "Origin Cargo Agent Details Received", 4, "2026-09-23", "2026-09-23", "24 ساعة", "STEP_06", "استلام بيانات اتصال ومستودع وكيل الشحن Al-Rashed Logistics.", False),
-        (10, "MILE_10", "تاريخ إرسال بيانات الوكيل للمورد الأجنبي", "Agent Details Sent to Foreign Supplier", 4, "2026-09-23", "2026-09-23", "30 دقيقة", "STEP_06", "إرسال الإخطار للمورد عبر البريد الرسمي لسحب الحاويات الفارغة.", False),
-        (11, "MILE_11", "تاريخ استلام الحجز المؤكد من الخط", "Confirmed Booking Received from Carrier", 4, "2026-09-24", "2026-09-24", "24 ساعة", "STEP_06", "تأكيد الحجز رقم THXJ2609015 على سفينة Wan Hai.", False),
-        (12, "MILE_12", "تاريخ السفر المبدئي المجدول (Initial ETD)", "Initial Scheduled Departure (ETD)", 4, "2026-09-25", "2026-09-25", "مرجعي", "STEP_06", "موعد الإبحار المجدول في إشعار الحجز الأصلي.", False),
-        (13, "MILE_13", "التحميل وتعبئة الحاويات بمصنع المورد", "Supplier Factory Stuffing & Dispatch", 4, "2026-09-24", "2026-09-25", "24 ساعة", "STEP_07", "اكتمال تعبئة وتعتيق البضاعة وتركيب الأختام الملاحية.", False),
-        (14, "MILE_14", "الشحن الفعلي من ميناء المنشأ (ATD)", "Actual Vessel Departure (ATD / Shipped)", 4, "2026-09-25", "2026-09-25", "3 أيام", "STEP_06", "Shipped on Board - إبحار السفينة الفعلي من ميناء المنشأ.", False),
-        (15, "MILE_15", "مراجعة واعتماد مسودة بوليصة الشحن", "Draft B/L Review & Approval", 5, "2026-09-28", "2026-10-20", "6 ساعات", "STEP_08_BL", "مطابقة رقم ACID، وصف البضاعة، الأوزان، وشرط 14 يوماً سماح.", False),
-        (16, "MILE_16", "تاريخ عمل وإصدار شهادة المنشأ", "Certificate of Origin Issuance Date", 5, "2026-10-01", "2026-10-20", "24 ساعة", "STEP_08_COO", "شهادة منشأ غرف تجارية رقم SA-991024 معتمدة إلكترونياً.", False),
-        (17, "MILE_17", "تاريخ عمل شهادة الفحص النوعي ILAC/COC", "Inspection Certificate Issuance (ILAC)", 5, "2026-10-05", "2026-10-20", "48 ساعة", "STEP_08_COC", "تقرير الفحص المخبري SGS مطابق للاشتراطات الفنية القياسية.", False),
-        (18, "MILE_18", "رفع المستندات المكتملة على CargoX", "Supplier CargoX Envelope Transfer", 5, "2026-10-12", "2026-10-20", "3 ساعات", "STEP_10", "اكتمال إرسال الظرف الإلكتروني برقم CX-2026-9092.", False),
-        (19, "MILE_19", "الوصول الفعلي لميناء الوصول (ATA)", "Actual Vessel Arrival at Destination (ATA)", 6, "2026-10-23", "2026-10-19", "17 يوماً", "STEP_13", "رسو السفينة بميناء الإسكندرية وبدء تفريغ الحاويات.", False),
-        (20, "MILE_20", "تاريخ بدء تطبيق رسوم أرضيات الميناء (Storage)", "Port Storage Penalty Start Date", 6, storage_start_str, None, "سماح 5 أيام", "STEP_18", f"أرضيات ساحة الميناء تبدأ بعد 5 أيام من التفريغ ({storage_start_str}). مهلة حرجة بالجنيه.", True),
-        (21, "MILE_21", "تاريخ بدء تطبيق غرامات الحاوية (Demurrage)", "Carrier Demurrage Penalty Start Date", 6, demurrage_start_str, None, "سماح 14 يوماً", "STEP_18", f"غرامات تأخير الحاويات للخط تبدأ من ({demurrage_start_str}) بواقع 40$/يوم تصاعدياً.", True),
-        (22, "MILE_22", "ربط الضرائب والتكويد بنظام نافذة", "Nafeza Tariff Coding & Tax Linking", 7, "2026-10-20", "2026-10-20", "24 ساعة", "STEP_14", "إتمام التكويد الإلكتروني لبنود البوليصة على شهادة نافذة.", False),
-        (23, "MILE_23", "قبول التكويد على نافذة ومطابقة البنك", "Nafeza Coding Approval & Bank Link Accepted", 7, "2026-10-20", "2026-10-20", "12 ساعة", "STEP_14", "قبول المنظومة للربط والتأكيد مع البنك المركزي.", False),
-        (24, "MILE_24", "تاريخ تقديم طلب نموذج 4 البنكي", "Bank Form 4 Request Filing Date", 7, "2026-10-20", "2026-10-20", "ساعة واحدة", "STEP_12", "تقديم طلب التغطية والتحويل للبنك التجاري الدولي CIB.", False),
-        (25, "MILE_25", "تاريخ اعتماد واستلام نموذج 4 البنكي", "Bank Form 4 Approval & Receipt Date", 7, "2026-10-22", "2026-10-22", "48 ساعة", "STEP_12", "ورود نموذج 4 إلكترونياً على نافذة برقم استحقاق معتمد.", False),
-        (26, "MILE_26", "تقديم المستندات وقيد إقرار 46 ك.م", "Customs Declaration 46 Submission", 7, "2026-10-23", "2026-10-23", "24 ساعة", "STEP_13", "فتح وقيد الشهادة الجمركية رقم 46 ك.م مجمع جمارك الإسكندرية.", False),
-        (27, "MILE_27", "الفحص والمعاينة الجمركية المشتركة", "Physical Inspection & Joint Committee", 7, "2026-10-24", "2026-10-24", "6 ساعات", "STEP_14", "تشكيل اللجنة الجمركية المشتركة (جمارك + هيئة الرقابة على الصادرات).", False),
-        (28, "MILE_28", "متابعة 1 للإفراج - الكشف الظاهري", "Follow-up 1: Visual Inspection & Seals", 7, "2026-10-24", "2026-10-24", "ساعتان", "STEP_14", "الكشف الظاهري وتأكيد مطابقة الأختام والأوزان مع قائمة التعبئة.", False),
-        (29, "MILE_29", "متابعة 2 للإفراج - سحب العينات المعملية", "Follow-up 2: Laboratory Sampling", 7, "2026-10-25", "2026-10-25", "4 ساعات", "STEP_15", "سحب العينات وإحالتها للمعمل الكيميائي المعتمد لفحص البولي إيثيلين.", False),
-        (30, "MILE_30", "متابعة 3 للإفراج - صدور نتائج المعامل", "Follow-up 3: Lab Analysis Results", 7, "2026-10-26", "2026-10-26", "24 ساعة", "STEP_15", "صدور تقرير المطابقة المعملية إيجابياً مطابقاً للمواصفة القياسية المصرية.", False),
-        (31, "MILE_31", "متابعة 4 للإفراج - المراجعة والتثمين المالي", "Follow-up 4: Customs Valuation Assessment", 7, "2026-10-26", "2026-10-26", "3 ساعات", "STEP_16", "اعتماد القيمة المقبولة جمركياً وحساب الضرائب والرسوم المستحقة.", False),
-        (32, "MILE_32", "متابعة 5 للإفراج - إصدار إذن الإفراج النهائي", "Follow-up 5: Final Release & Gate Order", 7, "2026-10-27", "2026-10-27", "ساعتان", "STEP_17", "استخراج إذن الصرف والإفراج النهائي بعد تسوية كافة الرسوم.", False),
-        (33, "MILE_33", "تاريخ إصدار المطالبة الجمركية نافذة", "Nafeza Duty Assessment Claim Date", 7, "2026-10-26", "2026-10-26", "ساعة واحدة", "STEP_17", "صدور إشعار السداد المالي للرسوم الجمركية وضريبة القيمة المضافة.", False),
-        (34, "MILE_34", "تاريخ طلب وتوجيه سداد المطالبة", "Duty Payment Requested Date", 7, "2026-10-26", "2026-10-26", "ساعة واحدة", "STEP_17", "إرسال إشعار السداد للإدارة المالية مع تفاصيل حساب البنك المركزي.", False),
-        (35, "MILE_35", "تاريخ السداد الفعلي للمطالبة الجمركية", "Actual Customs Duty Payment Date", 7, "2026-10-27", "2026-10-27", "ساعتان", "STEP_17", "تم السداد بنجاح عبر منظومة الدفع الإلكتروني الحكومي وتأكيد الإيصال.", False),
-        (36, "MILE_36", "تاريخ الخروج والصرف الفعلي من الميناء", "Port Gate-Out / Truck Dispatch Date", 8, "2026-10-28", "2026-10-28", "4 ساعات", "STEP_18", "خروج الشاحنات محملة بالحاويات من بوابة ميناء الإسكندرية (Gate-Out).", False),
+        (1, "MILE_01", "دراسة الشحن ومفاضلة عروض النولون", "Freight Quotations & Shipping Study", 1, "5 ساعات", "STEP_01", False),
+        (2, "MILE_02", "الدراسة والاستشارة الجمركية الاسترشادية", "Customs Clearance Study & HS Tariff", 1, "7 ساعات", "STEP_02", False),
+        (3, "MILE_03", "اعتماد وتفويض المخلص الجمركي للشحنة", "Customs Broker Delegation & E-Mandate", 1, "ساعتان", "STEP_03", False),
+        (4, "MILE_04", "طلب سداد الدفعة المقدمة للمورد الأجنبي", "Supplier Advance Payment Request", 2, "5 ساعات", "STEP_04", False),
+        (5, "MILE_05", "إصدار السويفت وتأكيد التحويل البنكي", "Bank Swift Issuance & Wire Transfer", 2, "48 ساعة", "STEP_04", False),
+        (6, "MILE_06", "طلب الرقم التعريفي المبدئي للشحنة ACID", "Nafeza ACID Filing Request", 3, "ساعة واحدة", "STEP_05", False),
+        (7, "MILE_07", "إصدار الرقم التعريفي المعتمد ACID", "Official ACID Number Issuance", 3, "48 ساعة", "STEP_05", False),
+        (8, "MILE_08", "تاريخ طلب الحجز الملاحي", "Freight Booking Request Date", 4, "ساعتان", "STEP_06", False),
+        (9, "MILE_09", "تاريخ استلام بيانات وكيل الشحن بالمنشأ", "Origin Cargo Agent Details Received", 4, "24 ساعة", "STEP_06", False),
+        (10, "MILE_10", "تاريخ إرسال بيانات الوكيل للمورد الأجنبي", "Agent Details Sent to Foreign Supplier", 4, "30 دقيقة", "STEP_06", False),
+        (11, "MILE_11", "تاريخ استلام الحجز المؤكد من الخط", "Confirmed Booking Received from Carrier", 4, "24 ساعة", "STEP_06", False),
+        (12, "MILE_12", "تاريخ السفر المبدئي المجدول (Initial ETD)", "Initial Scheduled Departure (ETD)", 4, "مرجعي", "STEP_06", False),
+        (13, "MILE_13", "التحميل وتعبئة الحاويات بمصنع المورد", "Supplier Factory Stuffing & Dispatch", 4, "24 ساعة", "STEP_07", False),
+        (14, "MILE_14", "الشحن الفعلي من ميناء المنشأ (ATD)", "Actual Vessel Departure (ATD / Shipped)", 4, "3 أيام", "STEP_06", False),
+        (15, "MILE_15", "مراجعة واعتماد مسودة بوليصة الشحن", "Draft B/L Review & Approval", 5, "6 ساعات", "STEP_08_BL", False),
+        (16, "MILE_16", "تاريخ عمل وإصدار شهادة المنشأ", "Certificate of Origin Issuance Date", 5, "24 ساعة", "STEP_08_COO", False),
+        (17, "MILE_17", "تاريخ عمل شهادة الفحص النوعي ILAC/COC", "Inspection Certificate Issuance (ILAC)", 5, "48 ساعة", "STEP_08_COC", False),
+        (18, "MILE_18", "رفع المستندات المكتملة على CargoX", "Supplier CargoX Envelope Transfer", 5, "3 ساعات", "STEP_10", False),
+        (19, "MILE_19", "الوصول الفعلي لميناء الوصول (ATA)", "Actual Vessel Arrival at Destination (ATA)", 6, "17 يوماً", "STEP_13", False),
+        (20, "MILE_20", "تاريخ بدء تطبيق رسوم أرضيات الميناء (Storage)", "Port Storage Penalty Start Date", 6, f"سماح {port_storage_free} أيام", "STEP_18", True),
+        (21, "MILE_21", "تاريخ بدء تطبيق غرامات الحاوية (Demurrage)", "Carrier Demurrage Penalty Start Date", 6, f"سماح {demurrage_free} يوماً", "STEP_18", True),
+        (22, "MILE_22", "ربط الضرائب والتكويد بنظام نافذة", "Nafeza Tariff Coding & Tax Linking", 7, "24 ساعة", "STEP_14", False),
+        (23, "MILE_23", "قبول التكويد على نافذة ومطابقة البنك", "Nafeza Coding Approval & Bank Link Accepted", 7, "12 ساعة", "STEP_14", False),
+        (24, "MILE_24", "تاريخ تقديم طلب نموذج 4 البنكي", "Bank Form 4 Request Filing Date", 7, "ساعة واحدة", "STEP_12", False),
+        (25, "MILE_25", "تاريخ اعتماد واستلام نموذج 4 البنكي", "Bank Form 4 Approval & Receipt Date", 7, "48 ساعة", "STEP_12", False),
+        (26, "MILE_26", "تقديم المستندات وقيد إقرار 46 ك.م", "Customs Declaration 46 Submission", 7, "24 ساعة", "STEP_13", False),
+        (27, "MILE_27", "الفحص والمعاينة الجمركية المشتركة", "Physical Inspection & Joint Committee", 7, "6 ساعات", "STEP_14", False),
+        (28, "MILE_28", "متابعة 1 للإفراج - الكشف الظاهري", "Follow-up 1: Visual Inspection & Seals", 7, "ساعتان", "STEP_14", False),
+        (29, "MILE_29", "متابعة 2 للإفراج - سحب العينات المعملية", "Follow-up 2: Laboratory Sampling", 7, "4 ساعات", "STEP_15", False),
+        (30, "MILE_30", "متابعة 3 للإفراج - صدور نتائج المعامل", "Follow-up 3: Lab Analysis Results", 7, "24 ساعة", "STEP_15", False),
+        (31, "MILE_31", "متابعة 4 للإفراج - المراجعة والتثمين المالي", "Follow-up 4: Customs Valuation Assessment", 7, "3 ساعات", "STEP_16", False),
+        (32, "MILE_32", "متابعة 5 للإفراج - إصدار إذن الإفراج النهائي", "Follow-up 5: Final Release & Gate Order", 7, "ساعتان", "STEP_17", False),
+        (33, "MILE_33", "تاريخ إصدار المطالبة الجمركية نافذة", "Nafeza Duty Assessment Claim Date", 7, "ساعة واحدة", "STEP_17", False),
+        (34, "MILE_34", "تاريخ طلب وتوجيه سداد المطالبة", "Duty Payment Requested Date", 7, "ساعة واحدة", "STEP_17", False),
+        (35, "MILE_35", "تاريخ السداد الفعلي للمطالبة الجمركية", "Actual Customs Duty Payment Date", 7, "ساعتان", "STEP_17", False),
+        (36, "MILE_36", "تاريخ الخروج والصرف الفعلي من الميناء", "Port Gate-Out / Truck Dispatch Date", 8, "4 ساعات", "STEP_18", False),
     ]
 
+    current_step = getattr(imp, "current_step_code", None)
     milestones: List[MilestoneAuditItem] = []
-    for (seq, code, n_ar, n_en, ph, def_p, def_a, tat, st_code, def_note, is_crit) in raw_definitions:
+    for (seq, code, n_ar, n_en, ph, tat, st_code, is_crit) in raw_definitions:
         sn = snaps_by_code.get(st_code)
-        p_str = def_p
-        a_str = def_a
+        def_p, def_a, def_note = real_milestone_values.get(code, (None, None, None))
+        p_str = _date_str(def_p)
+        a_str = _date_str(def_a)
         v_days = 0
-        status_val = "COMPLETED" if def_a else "PENDING"
+        status_val = "COMPLETED" if a_str else ("IN_PROGRESS" if st_code == current_step else "PENDING")
         note_val = def_note
 
         if sn and not is_crit:
-            p_val = sn.get("planned_date")
-            a_val = sn.get("actual_date")
-            if p_val:
-                p_str = str(p_val)[:10]
-            if a_val:
-                a_str = str(a_val)[:10]
+            if sn.get("planned_date"):
+                p_str = str(sn["planned_date"])[:10]
+            if sn.get("actual_date"):
+                a_str = str(sn["actual_date"])[:10]
             v_days = int(sn.get("variance_days") or 0)
             status_val = sn.get("status") or ("COMPLETED" if a_str else "PENDING")
             if sn.get("delay_reason"):
@@ -402,7 +470,10 @@ def get_shipment_audit_timeline_service(
             variance_days=wh_var,
             tat_display="9 أيام",
             status="TARGET",
-            notes=f"الموعد محدث ديناميكياً بناءً على تتبع الباخرة (غرامات الخط تبدأ {radar.demurrage_start_date}) ومتوسط أيام التخليص.",
+            notes=(
+                f"الموعد محدث ديناميكياً بناءً على تتبع الباخرة (غرامات الخط تبدأ {radar.demurrage_start_date})."
+                if radar.demurrage_start_date else None
+            ),
             is_critical_watchpoint=True,
         )
     )
@@ -418,10 +489,11 @@ def get_shipment_audit_timeline_service(
             variance_days=wh_var,
             tat_display="يوم واحد",
             status="COMPLETED" if actual_wh_str else "IN_PROGRESS",
-            notes="تم استلام الحاويات وتفريغها بمستودع الشركة وإصدار إذن الإضافة المخزني وفحص الأختام.",
+            notes=getattr(wh, "grn_code", None) or None,
             is_critical_watchpoint=True,
         )
     )
+    empty_returned_str = _date_str(getattr(imp, "empty_containers_returned_at", None))
     milestones.append(
         MilestoneAuditItem(
             seq=39,
@@ -429,19 +501,17 @@ def get_shipment_audit_timeline_service(
             name_ar="تاريخ إعادة الحاويات فارغة للخط الملاحي",
             name_en="Empty Containers Returned to Carrier Depot",
             phase_number=9,
-            planned_date="2026-10-31",
-            actual_date=str(getattr(imp, "empty_containers_returned_at", None))[:10] if getattr(imp, "empty_containers_returned_at", None) else ("2026-10-31" if getattr(imp, "status", None) == "Closed" else None),
+            planned_date=demurrage_start_str,
+            actual_date=empty_returned_str,
             variance_days=0,
             tat_display="48 ساعة",
-            status="COMPLETED" if getattr(imp, "empty_containers_returned_at", None) or getattr(imp, "status", None) == "Closed" else "PENDING",
-            notes="تم تسليم الحاويات الفارغة لساحة Maersk قبل موعد غرامات التأخير (02/11) بيومين وتفادي أي رسوم.",
+            status="COMPLETED" if empty_returned_str else "PENDING",
+            notes=" | ".join(eir_parts) if eir_parts else None,
             is_critical_watchpoint=True,
         )
     )
 
-    directives = getattr(imp, "notes", None) or (
-        "تمت مراجعة الجدول الزمني الشامل للشحنة: يرجى التنسيق الفوري مع المخلص الجمركي لسحب العينات واعتماد المطابقة قبل يوم 24 أكتوبر لتفادي احتساب أرضيات الميناء (15,000 ج.م)."
-    )
+    directives = getattr(imp, "notes", None)
 
     return ShipmentAuditTimelineResponse(
         import_file_id=imp.import_file_id,
