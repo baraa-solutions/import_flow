@@ -285,3 +285,6 @@ TRUSTED_PROXY_IPS: list[str] = [ip.strip() for ip in raw_trusted.split(",") if i
 EXPIRY_WARNING_DAYS: int = int(os.getenv("EXPIRY_WARNING_DAYS", "30"))
 DECREE43_GRACE_DAYS: int = int(os.getenv("DECREE43_GRACE_DAYS", "30"))
 
+# 3-day (72h) background ETA tracking scheduler (disabled automatically during pytest runs)
+ENABLE_ETA_SCHEDULER: bool = os.getenv("ENABLE_ETA_SCHEDULER", "true").lower() in ("true", "1", "yes")
+

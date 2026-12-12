@@ -19,6 +19,7 @@ class BookingFormController {
   late final TextEditingController releaseOrderNo;
   late final TextEditingController freeDemurrage;
   late final TextEditingController expectedWhDays;
+  late final TextEditingController transitDays;
   late final TextEditingController owner;
   late final TextEditingController notes;
 
@@ -65,6 +66,7 @@ class BookingFormController {
 
   DateTime? etd;
   DateTime? eta;
+  String? etaSource;
   DateTime? atd;
   String? containerMismatchReason;
 
@@ -91,6 +93,7 @@ class BookingFormController {
     releaseOrderNo = TextEditingController(text: isClone ? "" : (b?.containerReleaseOrderNo ?? ""));
     freeDemurrage = TextEditingController(text: b?.freeDemurrageDays != null ? b!.freeDemurrageDays.toString() : '');
     expectedWhDays = TextEditingController(text: (b?.expectedWarehouseDays ?? 7).toString());
+    transitDays = TextEditingController(text: (b != null && b.transitTimeDays > 0) ? b.transitTimeDays.toString() : '');
     owner = TextEditingController(text: isClone ? '' : (b?.owner ?? ''));
     notes = TextEditingController(text: b?.notes ?? '');
 
@@ -147,6 +150,7 @@ class BookingFormController {
 
     if (b?.etd != null) etd = DateTime.tryParse(b!.etd!);
     if (b?.eta != null) eta = DateTime.tryParse(b!.eta!);
+    etaSource = isClone ? null : b?.etaSource;
     if (!isClone && b?.atd != null) atd = DateTime.tryParse(b!.atd!);
 
     if (b?.containersData != null && b!.containersData.isNotEmpty) containers = List.from(b.containersData);
@@ -165,6 +169,7 @@ class BookingFormController {
     releaseOrderNo.dispose();
     freeDemurrage.dispose();
     expectedWhDays.dispose();
+    transitDays.dispose();
     owner.dispose();
     notes.dispose();
 
@@ -202,9 +207,11 @@ class BookingFormController {
     pod.clear();
     etd = null;
     eta = null;
+    etaSource = null;
     atd = null;
     freeDemurrage.text = '14';
     expectedWhDays.text = '7';
+    transitDays.clear();
     status = 'Draft';
     containers = [];
     charges = [];
@@ -246,7 +253,14 @@ class BookingFormController {
     final pEtd = DateTime.tryParse(item.sailingDate);
     if (pEtd != null) etd = pEtd;
     final pEta = DateTime.tryParse(item.estimatedArrivalDate);
-    if (pEta != null) eta = pEta;
+    if (pEta != null) {
+      eta = pEta;
+      etaSource = 'MANUAL';
+    }
+    if (etd != null && eta != null) {
+      final diff = eta!.difference(etd!).inDays;
+      transitDays.text = (diff > 0 ? diff : 0).toString();
+    }
     freeDemurrage.text = item.freeTimeDays.toString();
 
     quoteData.applyScenarioItem(item);
@@ -263,6 +277,36 @@ class BookingFormController {
       shipmentType = 'Ocean FCL';
     } else if (item.lclCbmApplicable && item.lclCbmQty > 0) {
       shipmentType = 'Ocean LCL';
+    }
+  }
+
+  void updateEtd(DateTime d) {
+    etd = d;
+    final parsedDays = int.tryParse(transitDays.text.trim());
+    if (parsedDays != null && parsedDays > 0 && (eta == null || etaSource == 'ESTIMATED')) {
+      eta = d.add(Duration(days: parsedDays));
+      etaSource = 'ESTIMATED';
+    } else if (eta != null) {
+      final diff = eta!.difference(d).inDays;
+      if (diff >= 0) transitDays.text = diff.toString();
+    }
+  }
+
+  void updateEta(DateTime d) {
+    eta = d;
+    etaSource = 'MANUAL';
+    if (etd != null) {
+      final diff = d.difference(etd!).inDays;
+      if (diff >= 0) transitDays.text = diff.toString();
+    }
+  }
+
+  void updateTransitDays(String raw) {
+    final parsedDays = int.tryParse(raw.trim());
+    final baseDate = atd ?? etd;
+    if (parsedDays != null && parsedDays > 0 && baseDate != null) {
+      eta = baseDate.add(Duration(days: parsedDays));
+      etaSource = 'ESTIMATED';
     }
   }
 
@@ -333,9 +377,11 @@ class BookingFormController {
       'pod_name': pod.text.trim(),
       'etd': etd?.toIso8601String(),
       'eta': eta?.toIso8601String(),
+      if (etaSource != null) 'eta_source': etaSource,
       'atd': atd?.toIso8601String(),
       'free_demurrage_days': freeDemurrage.text.trim().isNotEmpty ? int.tryParse(freeDemurrage.text.trim()) : null,
       'expected_warehouse_days': int.parse(expectedWhDays.text.trim()),
+      if (int.tryParse(transitDays.text.trim()) != null) 'transit_time_days': int.parse(transitDays.text.trim()),
       'vessel_name': vesselName.text.trim(),
       'voyage_number': voyageNo.text.trim(),
       'container_release_order_no': releaseOrderNo.text.trim(),

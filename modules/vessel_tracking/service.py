@@ -1121,3 +1121,88 @@ class VesselTrackingService:
             is_direct_route=is_direct,
             routing_legs_data=legs_data,
         )
+
+
+def fetch_latest_tracking_eta_for_booking(
+    db: Session,
+    *,
+    booking_id: Optional[int] = None,
+    import_file_id: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Isolated read-only helper used by the 3-day ETA scheduler to fetch the latest ETA
+    from active vessel tracking / AIS position telemetry for a booking or import file.
+
+    Returns None when no active tracking source or predicted ETA is available.
+    """
+    tracking = None
+    if booking_id is not None:
+        tracking = (
+            db.query(ShipmentVesselTracking)
+            .filter(
+                ShipmentVesselTracking.booking_id == booking_id,
+                ShipmentVesselTracking.is_active == True,
+            )
+            .first()
+        )
+    if tracking is None and import_file_id is not None:
+        tracking = (
+            db.query(ShipmentVesselTracking)
+            .filter(
+                ShipmentVesselTracking.import_file_id == import_file_id,
+                ShipmentVesselTracking.is_active == True,
+            )
+            .first()
+        )
+    if tracking is None:
+        return None
+
+    milestone = (tracking.tracking_milestone or "").lower()
+    if tracking.actual_arrival is not None or "in port" in milestone or "berthed" in milestone:
+        return {
+            "eta": _to_naive_utc(tracking.actual_arrival),
+            "source": "VESSEL_TRACKING",
+            "location": tracking.pod_port_name or tracking.current_location_status,
+            "tracking_id": tracking.tracking_id,
+            "is_arrived": True,
+        }
+
+    latest_pos = (
+        db.query(VesselPositionLog)
+        .filter(VesselPositionLog.vessel_id == tracking.vessel_id)
+        .order_by(VesselPositionLog.position_id.desc())
+        .first()
+    )
+
+    resolved_eta: Optional[datetime] = None
+    resolved_source: Optional[str] = None
+    if latest_pos and latest_pos.eta_predicted is not None:
+        pos_ts = _to_naive_utc(latest_pos.created_at or latest_pos.timestamp)
+        trk_ts = _to_naive_utc(tracking.updated_at or tracking.created_at)
+        pos_eta = _to_naive_utc(latest_pos.eta_predicted)
+        trk_eta = _to_naive_utc(tracking.estimated_arrival)
+        if trk_eta is None or trk_eta == pos_eta or (pos_ts and trk_ts and pos_ts >= trk_ts):
+            resolved_eta = pos_eta
+            resolved_source = latest_pos.source or "AIS_LIVE"
+        else:
+            resolved_eta = trk_eta
+            resolved_source = "VESSEL_TRACKING"
+    elif tracking.estimated_arrival is not None:
+        resolved_eta = _to_naive_utc(tracking.estimated_arrival)
+        resolved_source = "VESSEL_TRACKING"
+
+    if resolved_eta is None:
+        return None
+
+    location = (
+        tracking.current_location_status
+        or (latest_pos.current_zone if latest_pos else None)
+        or tracking.pod_port_name
+    )
+    return {
+        "eta": resolved_eta,
+        "source": resolved_source,
+        "location": location,
+        "tracking_id": tracking.tracking_id,
+        "is_arrived": False,
+    }

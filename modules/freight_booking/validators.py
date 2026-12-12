@@ -20,7 +20,7 @@ DEPARTABLE_STATUSES = frozenset({STATUS_CONFIRMED, STATUS_AMENDED})
 COMMITTED_STATUSES = frozenset({STATUS_CONFIRMED, STATUS_AMENDED, STATUS_SAILED})
 
 LOCKED_AFTER_CONFIRM = frozenset({"bill_of_lading_no", "atd", "import_file_id"})
-SAILED_EDITABLE = frozenset({"notes", "eta", "vessel_name", "voyage_number", "status"})
+SAILED_EDITABLE = frozenset({"notes", "eta", "eta_source", "vessel_name", "voyage_number", "status"})
 
 BOOKING_LABEL_AR = "حجز الشحن"
 

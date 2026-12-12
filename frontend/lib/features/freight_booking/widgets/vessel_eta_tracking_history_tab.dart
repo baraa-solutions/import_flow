@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/freight_booking_model.dart';
 import '../providers/freight_booking_provider.dart';
+import 'freight_booking_ui.dart';
 
 /// Tab for viewing periodic tracking log history and submitting a new 3-day ETA update
 class VesselEtaTrackingHistoryTab extends StatefulWidget {
@@ -157,11 +158,18 @@ class _VesselEtaTrackingHistoryTabState extends State<VesselEtaTrackingHistoryTa
                       ),
                       title: Row(
                         children: [
-                          Text(
-                            log.vesselLocation ?? (l.isArabic ? 'موقع بالبحر' : 'At Sea'),
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          Flexible(
+                            child: Text(
+                              log.vesselLocation ?? (l.isArabic ? 'موقع بالبحر' : 'At Sea'),
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           const SizedBox(width: 8),
+                          if (log.etaSource != null && log.etaSource!.isNotEmpty) ...[
+                            FbkEtaSourceBadge(eta: log.currentEta, etaSource: log.etaSource),
+                            const SizedBox(width: 6),
+                          ],
                           if (log.delayDays > 0)
                             Container(
                               padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 2),
@@ -190,6 +198,7 @@ class _VesselEtaTrackingHistoryTabState extends State<VesselEtaTrackingHistoryTa
                         children: [
                           const SizedBox(height: 2),
                           Text(
+                            '${log.previousEta != null ? "Old ETA: ${log.previousEta!.length >= 10 ? log.previousEta!.substring(0, 10) : log.previousEta} ➔ " : ""}'
                             'ETA: ${log.currentEta.length >= 10 ? log.currentEta.substring(0, 10) : log.currentEta}'
                             '${log.remarks != null ? " | ${log.remarks}" : ""}',
                             style: TextStyle(fontSize: 11.5, color: AppTheme.textPrimaryOf(context)),

@@ -81,8 +81,9 @@ def test_default_parameters_count_and_insurance_fixed_currency_default(db):
     # + 7 (settlement.*)
     # + 2 (VAT_STANDARD_RATE, DEFAULT_TARIFF_VAT_RATE)
     # + 1 (EXTERNAL_LLM_PARSING_ENABLED)
-    # = 31
-    assert len(sp.DEFAULT_PARAMETERS) == 31
+    # + 1 (ETA_ALERT_THRESHOLD_DAYS)
+    # = 32
+    assert len(sp.DEFAULT_PARAMETERS) == 32
     assert "INSURANCE_FIXED_AMOUNTS_CURRENCY" in sp.DEFAULT_PARAMETERS
     val, desc = sp.DEFAULT_PARAMETERS["INSURANCE_FIXED_AMOUNTS_CURRENCY"]
     assert val == "USD"

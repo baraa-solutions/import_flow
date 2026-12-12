@@ -3082,6 +3082,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get copyBookingsTableSuccess => 'تم نسخ جدول حجوزات الشحن كـ TSV بنجاح';
   @override String get exportBookingsExcelTooltip => 'تصدير سجل الحجوزات إلى Excel';
   @override String get exportBookingsPdfTooltip => 'تصدير سجل الحجوزات إلى PDF';
+  @override String get freightBookingTransitDaysInput => 'مدة الإبحار (أيام)';
+  @override String get freightBookingEtaAutoCalculatedHint => 'يُحسب موعد الوصول تلقائياً من تاريخ الإبحار + مدة الإبحار';
+  @override String get freightBookingEtaSourceEstimated => 'تقديري';
+  @override String get freightBookingEtaSourceManual => 'يدوي';
+  @override String get freightBookingEtaSourceTracking => 'تتبع ملاحي';
+  @override String get freightBookingEtaSourceLabel => 'مصدر الموعد';
+  @override String get freightBookingEtaSyncBtn => 'تحديث المواعيد';
+  @override String freightBookingEtaSyncSuccess(int updated, int alerts) => 'تم تحديث مواعيد الوصول: $updated محدث، $alerts تنبيه';
 
   // ── Screen 26 & 52: Cargo Shipping Tracking & Freight Allocations (VGM) ───
   @override String get searchAndCloneCargoShippingBtn => 'بحث واستنساخ شحنة سابقة';
