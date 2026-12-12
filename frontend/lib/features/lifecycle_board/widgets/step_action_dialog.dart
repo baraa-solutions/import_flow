@@ -157,10 +157,12 @@ class _StepActionDialogState extends ConsumerState<StepActionDialog> {
           ),
         );
       } else {
+        final errorMsg = notifier.lastErrorMessage ?? l10n.stepAdvanceErrorSnack;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.crimson,
-            content: Text(l10n.stepAdvanceErrorSnack),
+            duration: const Duration(seconds: 6),
+            content: Text(errorMsg),
           ),
         );
       }

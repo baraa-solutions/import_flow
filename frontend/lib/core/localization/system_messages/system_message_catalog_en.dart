@@ -2112,4 +2112,7 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'VERSION_REQUIRED': {
     'note': 'Record version is required when updating a versioned record.',
   },
+  'IF_PO_REQUIRED': {
+    'note': 'Import file {import_file_code} cannot transition to stage {step_code} without at least one linked purchase order.',
+  },
 };

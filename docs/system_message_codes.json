@@ -2857,6 +2857,15 @@
       "note"
     ]
   },
+  "IF_PO_REQUIRED": {
+    "params": [
+      "import_file_code",
+      "step_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "IF_STATUS_TRANSITION_INVALID": {
     "params": [
       "from",

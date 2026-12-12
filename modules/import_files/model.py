@@ -259,6 +259,9 @@ class ImportFile(Base):
     updated_by = Column(String(100), default="System", nullable=False)
     # Optimistic Locking (C2-T31)
     version = Column(Integer, default=1, server_default=text("1"), nullable=False)
+    # Gap G-05: New files created after rule rollout have po_linkage_enforced=True;
+    # legacy pre-migration rows default to 0 (False) and remain exempted.
+    po_linkage_enforced = Column(Boolean, default=False, server_default=text("0"), nullable=False)
 
     # Traceability & Cloning (UX-CLONE-011)
     cloned_from_id = Column(Integer, ForeignKey("import_files.import_file_id"), nullable=True)

@@ -325,9 +325,22 @@ def test_compute_file_formulas_returns_next_action_codes():
 
 
 def test_create_close_reopen_clone_use_codes(db):
+    from modules.suppliers.model import Supplier
+    from modules.purchase_orders.model import PurchaseOrder
+    db.add(Supplier(
+        supplier_id=1, supplier_code="SUP-01", company_name="ABC",
+        supplier_type="Manufacturer", registration_type="Foreign Exporter",
+        foreign_exporter_id="CN-01", foreign_exporter_country="China",
+        foreign_exporter_country_code="CN", address="Shanghai",
+    ))
+    db.add(PurchaseOrder(
+        po_id=1, po_number="PO-CODE-001", company_id=1, supplier_id=1,
+        project_id=1, incoterm_id=1, currency_id=1, fulfillment_status="OPEN", is_active=True,
+    ))
+    db.commit()
     created = file_service.create_import_file_service(
         db, ImportFileCreate(custom_file_number="FN-77", company_id=1, company_name="Egyptian Import Co",
-                             supplier_name="ABC", initial_starting_step="STEP_13")
+                             supplier_id=1, supplier_name="ABC", po_ids=[1], initial_starting_step="STEP_13")
     )
     assert (created.current_step_code, created.current_phase_id, created.current_stage_code) == ("STEP_13", 5, "PHASE_5")
     assert created.next_action_code == "NA_VALUATION_INSPECTION_SAMPLING"
