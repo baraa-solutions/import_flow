@@ -36,6 +36,7 @@ from modules.import_companies.model import ImportCompany
 from modules.certifications.model import CompanyCertifications
 from modules.goeic.model import CompanyGoeicRegistration, CompanyRegistrationStep
 from modules.suppliers.model import Supplier
+from modules.supplier_refunds.model import SupplierRefund
 from modules.external_service_providers.model import ExternalServiceProvider
 from modules.users.model import User, Role, Permission, RolePermission, UserPermission
 from modules.auth.revoked_token_model import RevokedToken
@@ -222,6 +223,7 @@ from modules.pulse.router import router as pulse_router
 from modules.certifications.router import router as certifications_router
 from modules.goeic.router import goeic_router
 from modules.compliance.router import compliance_router
+from modules.supplier_refunds.router import router as supplier_refunds_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -569,6 +571,7 @@ app.include_router(certifications_router)
 app.include_router(goeic_router)
 app.include_router(compliance_router)
 app.include_router(ai_assistant_router)
+app.include_router(supplier_refunds_router)
 
 
 

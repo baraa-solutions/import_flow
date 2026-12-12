@@ -323,6 +323,7 @@ class ClosurePrecheckResponse(BaseModel):
     certificate_code_preview: str
     requires_pending_override: bool = False
     suggested_status: str = "Closed"
+    open_supplier_refunds: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class OfficialClosureCertificateResponse(BaseModel):

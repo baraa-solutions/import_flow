@@ -110,8 +110,15 @@ _PO_ADJUSTMENT_NUMBER_FIELDS = (
 
 # --- 1. FINAL INVOICE & PACKING LIST PO RECONCILIATION ---
 def reconcile_po_final_adjustments_service(
-    db: Session, request: POFinalAdjustmentRequest, user: Optional[str] = None
+    db: Session, request: POFinalAdjustmentRequest, user: Optional[str] = None,
+    exception_reason: Optional[str] = None, can_approve_exception: bool = False,
 ) -> dict:
+    from modules.import_documentation.banking_document_service import (
+        validate_final_invoice_swift_approval,
+        get_file_invoice_swift_comparison,
+    )
+    from modules.supplier_refunds.service import sync_supplier_refund_for_file
+
     imp_file = _active_import_file(db, request.import_file_id, status_code=status.HTTP_404_NOT_FOUND)
     actor = _actor(user)
 
@@ -255,7 +262,35 @@ def reconcile_po_final_adjustments_service(
     # Update Import File Snapshot (the final amount is not stored on the file: no column yet, deferred)
     imp_file.pi_number = request.final_invoice_number
     imp_file.updated_by = actor
+
+    final_currency = (
+        next(iter(total_final_amount_by_currency.keys()), None)
+        or imp_file.estimated_cost_currency or "USD"
+    )
+    effective_exception_reason = exception_reason if exception_reason is not None else request.swift_exception_reason
+    swift_data = validate_final_invoice_swift_approval(
+        db, request.import_file_id, total_final_amount, final_currency,
+        actor=actor, exception_reason=effective_exception_reason, can_approve_exception=can_approve_exception,
+    )
+    session = repo.get_po_reconciliation_session_by_file_id(db, request.import_file_id)
+    if session is not None and swift_data.get("has_swift_record"):
+        cmp = swift_data["comparison"]
+        session.swift_total_at_approval = cmp["swift_amount"]
+        session.swift_difference_amount = cmp["difference_amount"]
+        session.swift_difference_pct = cmp["difference_percentage"]
+        if (cmp["has_difference"] or swift_data.get("currency_mismatch")) and effective_exception_reason:
+            session.swift_exception_approver = actor
+            session.swift_exception_reason = effective_exception_reason.strip()
+            session.swift_exception_date = date.today()
+        elif not cmp["has_difference"] and not swift_data.get("currency_mismatch"):
+            session.swift_exception_approver = None
+            session.swift_exception_reason = None
+            session.swift_exception_date = None
+
     db.commit()
+    if swift_data.get("has_swift_record"):
+        best_effort(db, sync_supplier_refund_for_file, "Sync supplier refund after final invoice adjustments",
+                    db, request.import_file_id, actor)
 
     return {
         "status": "success",
@@ -527,6 +562,8 @@ def extract_and_compare_po_documents_service(
 def enrich_po_reconciliation_session_response(
     db: Session, session: POPackingReconciliationSession, import_files_map: Optional[Dict[int, ImportFile]] = None
 ) -> POReconciliationSessionResponse:
+    from modules.import_documentation.banking_document_service import get_swift_coverage_for_file
+
     import_file_code = None
     importer_name = None
 
@@ -566,6 +603,13 @@ def enrich_po_reconciliation_session_response(
         "extracted_packing_data": session.extracted_packing_data,
         "notes": session.notes,
         "certified_by": session.certified_by,
+        "swift_exception_approver": session.swift_exception_approver,
+        "swift_exception_reason": session.swift_exception_reason,
+        "swift_exception_date": session.swift_exception_date,
+        "swift_total_at_approval": session.swift_total_at_approval,
+        "swift_difference_amount": session.swift_difference_amount,
+        "swift_difference_pct": session.swift_difference_pct,
+        "swift_comparison": get_swift_coverage_for_file(db, session.import_file_id),
         "is_active": session.is_active,
         "created_by": session.created_by,
         "updated_by": session.updated_by,
@@ -629,8 +673,15 @@ def _po_recon_lifecycle(db: Session, session: POPackingReconciliationSession, ms
 
 
 def create_po_reconciliation_session_service(
-    db: Session, schema: POReconciliationSessionCreate, user: Optional[str] = None
+    db: Session, schema: POReconciliationSessionCreate, user: Optional[str] = None,
+    can_approve_exception: bool = False,
 ) -> POReconciliationSessionResponse:
+    from modules.import_documentation.banking_document_service import (
+        validate_final_invoice_swift_approval,
+        exception_approved_on_session,
+    )
+    from modules.supplier_refunds.service import sync_supplier_refund_for_file
+
     validate_status("reconciliation", schema.overall_status)
     # 1. Validate import file exists and is active
     _active_import_file(db, schema.import_file_id, status_code=status.HTTP_404_NOT_FOUND)
@@ -661,12 +712,44 @@ def create_po_reconciliation_session_service(
             ),
         )
 
+    swift_data = validate_final_invoice_swift_approval(
+        db, schema.import_file_id, schema.total_invoice_amount, schema.currency,
+        actor=actor, exception_reason=schema.swift_exception_reason,
+        can_approve_exception=can_approve_exception,
+    )
+    swift_audit: Dict[str, Any] = {}
+    if swift_data.get("has_swift_record"):
+        cmp = swift_data["comparison"]
+        swift_audit["swift_total_at_approval"] = cmp["swift_amount"]
+        swift_audit["swift_difference_amount"] = cmp["difference_amount"]
+        swift_audit["swift_difference_pct"] = cmp["difference_percentage"]
+        if (cmp["has_difference"] or swift_data.get("currency_mismatch")) and schema.swift_exception_reason:
+            swift_audit["swift_exception_approver"] = actor
+            swift_audit["swift_exception_reason"] = schema.swift_exception_reason.strip()
+            swift_audit["swift_exception_date"] = date.today()
+        elif existing is not None and exception_approved_on_session(
+            db, schema.import_file_id, current_difference=None if swift_data.get("currency_mismatch") else cmp["difference_amount"]
+        ):
+            swift_audit["swift_exception_approver"] = existing.swift_exception_approver
+            swift_audit["swift_exception_reason"] = existing.swift_exception_reason
+            swift_audit["swift_exception_date"] = existing.swift_exception_date
+        else:
+            swift_audit["swift_exception_approver"] = None
+            swift_audit["swift_exception_reason"] = None
+            swift_audit["swift_exception_date"] = None
+    else:
+        swift_audit["swift_exception_approver"] = None
+        swift_audit["swift_exception_reason"] = None
+        swift_audit["swift_exception_date"] = None
+
     if existing:
         # DOC-09 / Q5: import_file_id is unique in the table, so a soft-deleted session is reused: overwritten
         # with the new data, reactivated, and audited as CREATE (no schema change this wave).
         for field, value in schema.model_dump().items():
             if field != "import_file_id":
                 setattr(existing, field, value)
+        for field, value in swift_audit.items():
+            setattr(existing, field, value)
         existing.is_active = True
         existing.updated_at = datetime.now(timezone.utc)
         existing.updated_by = actor
@@ -674,10 +757,17 @@ def create_po_reconciliation_session_service(
         db.refresh(existing)
         session = existing
     else:
-        session = repo.create_po_reconciliation_session(db, schema, user=actor)
+        session = repo.create_po_reconciliation_session(db, schema, commit=False, user=actor)
+        for field, value in swift_audit.items():
+            setattr(session, field, value)
+        db.commit()
+        db.refresh(session)
 
     _audit_po_recon(db, session, "CREATE", actor, new_data=schema.model_dump(mode="json", exclude_unset=True))
     _po_recon_lifecycle(db, session, "DOC_PO_RECONCILIATION_DONE", actor)
+    if swift_data.get("has_swift_record"):
+        best_effort(db, sync_supplier_refund_for_file, "Sync supplier refund after PO reconciliation create",
+                    db, schema.import_file_id, actor)
     return enrich_po_reconciliation_session_response(db, session)
 
 
@@ -719,8 +809,12 @@ def get_po_reconciliation_session_by_id_service(
 
 
 def update_po_reconciliation_session_service(
-    db: Session, session_id: int, schema: POReconciliationSessionUpdate, user: Optional[str] = None
+    db: Session, session_id: int, schema: POReconciliationSessionUpdate, user: Optional[str] = None,
+    can_approve_exception: bool = False,
 ) -> POReconciliationSessionResponse:
+    from modules.import_documentation.banking_document_service import validate_final_invoice_swift_approval
+    from modules.supplier_refunds.service import sync_supplier_refund_for_file
+
     validate_status("reconciliation", schema.overall_status)
     session = repo.get_po_reconciliation_session_by_id(db, session_id)
     if not session:
@@ -758,13 +852,43 @@ def update_po_reconciliation_session_service(
         schema.warning_discrepancies_count = session.warning_discrepancies_count
 
     update_data = schema.model_dump(mode="json", exclude_unset=True, exclude_none=True)
+    target_amount = update_data.get("total_invoice_amount", session.total_invoice_amount)
+    target_currency = update_data.get("currency") or session.currency or "USD"
+    swift_data = validate_final_invoice_swift_approval(
+        db, session.import_file_id, target_amount, target_currency,
+        actor=actor, exception_reason=schema.swift_exception_reason,
+        can_approve_exception=can_approve_exception,
+    )
+    swift_audit: Dict[str, Any] = {}
+    if swift_data.get("has_swift_record"):
+        cmp = swift_data["comparison"]
+        swift_audit["swift_total_at_approval"] = cmp["swift_amount"]
+        swift_audit["swift_difference_amount"] = cmp["difference_amount"]
+        swift_audit["swift_difference_pct"] = cmp["difference_percentage"]
+        if (cmp["has_difference"] or swift_data.get("currency_mismatch")) and schema.swift_exception_reason:
+            swift_audit["swift_exception_approver"] = actor
+            swift_audit["swift_exception_reason"] = schema.swift_exception_reason.strip()
+            swift_audit["swift_exception_date"] = date.today()
+        elif not cmp["has_difference"] and not swift_data.get("currency_mismatch"):
+            swift_audit["swift_exception_approver"] = None
+            swift_audit["swift_exception_reason"] = None
+            swift_audit["swift_exception_date"] = None
     old_data = {k: getattr(session, k, None) for k in update_data.keys()}
     old_data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in old_data.items()}
 
-    updated = repo.update_po_reconciliation_session(db, session_id, schema, user=actor)
+    updated = repo.update_po_reconciliation_session(db, session_id, schema, commit=False, user=actor)
+    if updated is not None and swift_audit:
+        for field, value in swift_audit.items():
+            setattr(updated, field, value)
+    db.commit()
+    if updated is not None:
+        db.refresh(updated)
 
     _audit_po_recon(db, updated, "UPDATE", actor, new_data=update_data, old_data=old_data)
     _po_recon_lifecycle(db, updated, "DOC_PO_RECONCILIATION_UPDATED", actor)
+    if swift_data.get("has_swift_record"):
+        best_effort(db, sync_supplier_refund_for_file, "Sync supplier refund after PO reconciliation update",
+                    db, session.import_file_id, actor)
     return enrich_po_reconciliation_session_response(db, updated)
 
 

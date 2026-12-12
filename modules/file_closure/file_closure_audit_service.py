@@ -61,9 +61,18 @@ def _parse_date(value: Any) -> Optional[datetime]:
 
 def _closure_facts(db: Session, imp: ImportFile) -> Tuple[ClosureFacts, Optional[object]]:
     """Load the gate facts. No exception is swallowed: a failing query fails the precheck / close (FC-01)."""
+    from modules.supplier_refunds.service import summary_for_file as supplier_refund_summary_for_file
+
     grns = repo.active_grns(db, imp.import_file_id)
     settlement = repo.latest_active_settlement(db, imp.import_file_id, SETTLED_SETTLEMENT_STATUSES)
     tasks = repo.open_tasks(db, imp.import_file_id, OPEN_TASK_STATUSES)
+    refund_summary = supplier_refund_summary_for_file(db, imp.import_file_id)
+    open_refunds = [i for i in refund_summary.get("items", []) if i.get("status") in ("DUE", "REQUESTED")]
+    open_refund_warnings = [
+        f"مرتجع مورد مفتوح ({r['refund_code']}): {float(r['amount'] or 0.0):,.2f} {r['currency']} "
+        f"على {r.get('bank_name') or 'بنك السويفت'} (سويفت {r['swift_reference_no']}) — الحالة: {r['status']}."
+        for r in open_refunds
+    ]
     facts = ClosureFacts(
         skipped_stages=list(imp.skipped_stages or []),
         has_final_release_clearance=repo.has_final_release_clearance(db, imp.import_file_id),
@@ -89,6 +98,8 @@ def _closure_facts(db: Session, imp: ImportFile) -> Tuple[ClosureFacts, Optional
         form4_no=imp.form4_no,
         cargox_envelope_id=imp.cargox_envelope_id,
         open_operational_task_count=sum(1 for t in tasks if not _is_closure_task(t)),
+        open_supplier_refund_count=len(open_refunds),
+        open_supplier_refund_warnings=open_refund_warnings,
     )
     return facts, settlement
 
@@ -161,6 +172,10 @@ def get_closure_precheck_service(db: Session, import_file_id: int) -> ClosurePre
         if already_closed_msg not in blocking_reasons:
             blocking_reasons.append(already_closed_msg)
 
+    from modules.supplier_refunds.service import summary_for_file as supplier_refund_summary_for_file
+    refund_summary = supplier_refund_summary_for_file(db, import_file_id)
+    open_refunds = [i for i in refund_summary.get("items", []) if i.get("status") in ("DUE", "REQUESTED")]
+
     has_warnings = bool(gate.warnings)
     return ClosurePrecheckResponse(
         import_file_id=imp.import_file_id,
@@ -184,6 +199,7 @@ def get_closure_precheck_service(db: Session, import_file_id: int) -> ClosurePre
         suggested_status=(
             CLOSURE_STATUS_CLOSED_PENDING if has_warnings else CLOSURE_STATUS_CLOSED
         ),
+        open_supplier_refunds=open_refunds,
     )
 
 

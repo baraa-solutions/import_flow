@@ -180,17 +180,46 @@ class BankForm4DetailsCard extends StatelessWidget {
           )
         : const SizedBox.shrink();
 
-    final bankAmountField = TextFormField(
-      controller: bankAmountController,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      style: TextStyle(color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary),
-      decoration: InputDecoration(
-        labelText: context.l10n.bankAmountLabel,
-        prefixIcon: const Icon(Icons.attach_money),
-        suffixText: form4Currency,
-        border: const OutlineInputBorder(),
-      ),
-      validator: (val) => val == null || val.trim().isEmpty ? context.l10n.requiredField : null,
+    final bankAmountField = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextFormField(
+          controller: bankAmountController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: TextStyle(color: isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary),
+          decoration: InputDecoration(
+            labelText: context.l10n.bankAmountLabel,
+            prefixIcon: const Icon(Icons.attach_money),
+            suffixText: form4Currency,
+            border: const OutlineInputBorder(),
+          ),
+          validator: (val) => val == null || val.trim().isEmpty ? context.l10n.requiredField : null,
+        ),
+        if (activeDoc?.swiftCoverage != null) ...[
+          const SizedBox(height: 4),
+          Builder(builder: (ctx) {
+            final cov = activeDoc!.swiftCoverage!;
+            final invAmt = (cov['invoice_amount'] as num?)?.toDouble() ?? 0.0;
+            final trfAmt = (cov['total_swift_transferred_amount'] as num?)?.toDouble() ?? 0.0;
+            final diffAmt = (cov['difference_amount'] as num?)?.toDouble() ?? 0.0;
+            final diffPct = (cov['difference_percentage'] as num?)?.toDouble() ?? 0.0;
+            final ccy = cov['invoice_currency']?.toString() ?? form4Currency;
+            final entered = double.tryParse(bankAmountController.text.trim()) ?? 0.0;
+            final matchesInv = invAmt <= 0 || ((entered - invAmt).abs() < 0.01 && form4Currency.toUpperCase() == ccy.toUpperCase());
+            final isAr = BankForm4Localizer.isArabic(ctx);
+            return Text(
+              isAr
+                  ? 'الفاتورة: ${invAmt.toStringAsFixed(2)} $ccy | السويفت: ${trfAmt.toStringAsFixed(2)} $ccy${diffAmt.abs() >= 0.01 ? " (فرق ${diffAmt.toStringAsFixed(2)} / ${diffPct.toStringAsFixed(2)}%)" : ""}'
+                  : 'Invoice: ${invAmt.toStringAsFixed(2)} $ccy | SWIFT: ${trfAmt.toStringAsFixed(2)} $ccy${diffAmt.abs() >= 0.01 ? " (Diff ${diffAmt.toStringAsFixed(2)} / ${diffPct.toStringAsFixed(2)}%)" : ""}',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: matchesInv ? AppTheme.wcagEmerald : AppTheme.crimson,
+              ),
+            );
+          }),
+        ],
+      ],
     );
 
     final currencyField = SearchableDropdownField<String>(

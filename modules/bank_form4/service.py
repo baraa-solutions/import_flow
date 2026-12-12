@@ -7,14 +7,18 @@ from modules.bank_form4.model import BankForm4Record
 from modules.bank_form4.repository import BankForm4Repository
 from modules.bank_form4.schemas import (
     BankForm4Create,
+    BankForm4Response,
     BankForm4Update,
     DelayCostCalculation,
+    Form4ValueMatchSummary,
     NafezaTransmissionUpdate,
 )
 from modules.bank_form4.sequence_rules import build_form4_timeline, validate_form4_sequence
 from modules.bank_form4.validators import (
+    evaluate_form4_value_match,
     validate_bank_form4_create,
     validate_bank_form4_update,
+    validate_form4_invoice_transfer_match,
     validate_nafeza_transmission_status,
 )
 from modules.common.validators import not_found
@@ -36,6 +40,14 @@ class BankForm4Service:
             if not imp_file:
                 raise not_found("ملف الشحنة", data.import_file_id)
             file_code = imp_file.import_file_code
+
+        validate_form4_invoice_transfer_match(
+            self.db,
+            data.import_file_id,
+            data.fx_amount,
+            data.currency,
+            target_status=data.nafeza_transmission_status,
+        )
 
         # Check unique form4_number if provided
         if data.form4_number:
@@ -117,6 +129,14 @@ class BankForm4Service:
         record = self.get_record(form4_id)
         updates = validate_bank_form4_update(data)
 
+        validate_form4_invoice_transfer_match(
+            self.db,
+            record.import_file_id,
+            updates.get("fx_amount", record.fx_amount),
+            updates.get("currency", record.currency),
+            target_status=updates.get("nafeza_transmission_status", record.nafeza_transmission_status),
+        )
+
         if "form4_number" in updates and updates["form4_number"]:
             f4_num = updates["form4_number"].strip()
             existing = self.repo.get_by_form4_number(f4_num)
@@ -188,6 +208,13 @@ class BankForm4Service:
         """
         record = self.get_record(form4_id)
         status_val = validate_nafeza_transmission_status(update_data.nafeza_transmission_status)
+        validate_form4_invoice_transfer_match(
+            self.db,
+            record.import_file_id,
+            record.fx_amount,
+            record.currency,
+            target_status=status_val,
+        )
 
         record.nafeza_transmission_status = status_val
 
@@ -244,4 +271,23 @@ class BankForm4Service:
             db=self.db,
             import_file_id=import_file_id,
         )
+
+    def get_file_value_match(
+        self,
+        import_file_id: int,
+        form4_amount: Optional[float] = None,
+        form4_currency: Optional[str] = None,
+    ) -> Form4ValueMatchSummary:
+        return Form4ValueMatchSummary(
+            **evaluate_form4_value_match(self.db, import_file_id, form4_amount, form4_currency)
+        )
+
+    def to_response(self, record: BankForm4Record) -> BankForm4Response:
+        res = BankForm4Response.model_validate(record)
+        res.value_match_summary = self.get_file_value_match(
+            record.import_file_id,
+            form4_amount=record.fx_amount,
+            form4_currency=record.currency,
+        )
+        return res
 

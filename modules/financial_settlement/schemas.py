@@ -274,6 +274,8 @@ class EstimatedLandedCostSimulationResponse(BaseModel):
     total_vat_and_fees_egp: float = 0.0
     freight_status: Optional[str] = Field("MISSING", description="Freight status: ACTUAL, ESTIMATED, MISSING, or NOT_APPLICABLE")
     messages: List[SettlementMessage] = []
+    supplier_refunds_open_count: int = 0
+    supplier_refunds_summary: Optional[Dict[str, Any]] = None
 
 
 # ==============================================================================
@@ -345,6 +347,8 @@ class InvoicesAggregationResponse(BaseModel):
     unsettled_warnings: List[str] = []  # deprecated (Arabic text): render ``messages``
     freight_status: Optional[str] = Field("MISSING", description="Freight status: ACTUAL, ESTIMATED, MISSING, or NOT_APPLICABLE")
     messages: List[SettlementMessage] = []
+    supplier_refunds_open_count: int = 0
+    supplier_refunds_summary: Optional[Dict[str, Any]] = None
 
 
 class ConfirmInvoicesSettlementRequest(BaseModel):
@@ -458,6 +462,8 @@ class ActualLandedCostCalculationResponse(BaseModel):
     reconciliation_difference_egp: float = 0.0
     freight_status: Optional[str] = Field("MISSING", description="Freight status: ACTUAL, ESTIMATED, MISSING, or NOT_APPLICABLE")
     messages: List[SettlementMessage] = []
+    supplier_refunds_open_count: int = 0
+    supplier_refunds_summary: Optional[Dict[str, Any]] = None
 
 
 class ApproveActualLandedCostRequest(BaseModel):

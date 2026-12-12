@@ -302,6 +302,26 @@ class SwiftCoverageSummary(BaseModel):
     executing_bank_id: Optional[int] = None
     executing_bank_name: Optional[str] = None
     swift_references: List[str] = []
+    swift_currencies: List[str] = []
+    has_swift_record: bool = False
+    difference_amount: float = 0.0
+    difference_percentage: float = 0.0
+    variance_status: str = "Matched"
+    has_difference: bool = False
+    exceeds_swift: bool = False
+    currency_mismatch: bool = False
+    requires_exception: bool = False
+    exception_approved: bool = False
+    exception_approver: Optional[str] = None
+    exception_reason: Optional[str] = None
+    exception_date: Optional[date] = None
+    final_invoice_approved: bool = False
+    form4_matches_invoice: Optional[bool] = None
+    form4_matches_swift: Optional[bool] = None
+
+
+class FinalInvoiceSwiftExceptionRequest(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=1000, description="Justification for approving the invoice/SWIFT difference")
 
 
 class BankingDocumentReceive(BaseModel):
@@ -521,6 +541,7 @@ class POFinalAdjustmentRequest(BaseModel):
     is_approved_for_downstream: bool = True
     # C3: accepted for old clients but ignored; the server records the logged-in user.
     approved_by: Optional[str] = None
+    swift_exception_reason: Optional[str] = Field(None, max_length=1000)
 
 
 # --- PHASE 6: DRAFT BILL OF LADING (DRAFT B/L) 5-STAGE SCHEMAS ---
@@ -1192,6 +1213,10 @@ class POReconciliationSessionBase(BaseModel):
     extracted_packing_data: Optional[Dict[str, Any]] = None
     notes: Optional[str] = None
     certified_by: Optional[str] = None
+    swift_exception_reason: Optional[str] = Field(None, max_length=1000)
+    swift_total_at_approval: Optional[float] = None
+    swift_difference_amount: Optional[float] = None
+    swift_difference_pct: Optional[float] = None
 
 
 class POReconciliationSessionCreate(POReconciliationSessionBase):
@@ -1221,6 +1246,7 @@ class POReconciliationSessionUpdate(BaseModel):
     extracted_packing_data: Optional[Dict[str, Any]] = None
     notes: Optional[str] = None
     certified_by: Optional[str] = None
+    swift_exception_reason: Optional[str] = None
 
 
 class POReconciliationSessionResponse(POReconciliationSessionBase):
@@ -1233,6 +1259,10 @@ class POReconciliationSessionResponse(POReconciliationSessionBase):
     updated_at: datetime
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
+    swift_exception_approver: Optional[str] = None
+    swift_exception_reason: Optional[str] = None
+    swift_exception_date: Optional[date] = None
+    swift_comparison: Optional[SwiftCoverageSummary] = None
 
     model_config = ConfigDict(from_attributes=True)
 
