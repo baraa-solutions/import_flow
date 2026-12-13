@@ -258,7 +258,8 @@ def test_05_draft_bl_compare_golden_matrix(db, monkeypatch):
     assert (m["booking_no"]["match_status"], m["booking_no"]["severity"]) == ("MISSING_IN_DRAFT", "BLOCKING")
     assert (m["vessel_name"]["match_status"], m["vessel_name"]["severity"]) == ("MISSING_IN_DRAFT", "WARNING")
     assert (m["acid_number"]["match_status"], m["acid_number"]["severity"]) == ("MATCH", "NONE")
-    assert (m["total_gross_weight_kg"]["match_status"], m["total_gross_weight_kg"]["severity"]) == ("MATCH", "NONE")
+    # W2.3 zeroed weight_tolerance_pct (0.0%), so 1005 vs 1000 (0.5% diff) is now MISMATCH_MINOR / WARNING.
+    assert (m["total_gross_weight_kg"]["match_status"], m["total_gross_weight_kg"]["severity"]) == ("MISMATCH_MINOR", "WARNING")
     assert (m["total_net_weight_kg"]["match_status"], m["total_net_weight_kg"]["severity"]) == ("MISMATCH_MINOR", "WARNING")
     assert m["total_net_weight_kg"]["tolerance_pct"] == 0.6
 
@@ -271,10 +272,10 @@ def test_05_draft_bl_compare_golden_matrix(db, monkeypatch):
     checklist = {c["field_key"]: c for c in res["checklist_data"]}
     assert checklist["consignee"]["status"] == "Incorrect"
     assert checklist["booking_no"]["status"] == "Missing"
-    assert res["open_discrepancies_count"] == 2  # consignee + net weight
+    assert res["open_discrepancies_count"] == 3  # consignee + gross weight + net weight
     assert res["status"] == "REVISION_REQUIRED"
     assert [r["item"] for r in res["revision_report_data"]] == [
-        "Consignee Name, Address & Phone", "Net Weight (KG)",
+        "Consignee Name, Address & Phone", "Gross Weight (KG)", "Net Weight (KG)",
     ]
 
 

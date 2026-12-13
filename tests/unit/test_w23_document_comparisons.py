@@ -31,6 +31,7 @@ from main import app
 from database.database import Base, get_db
 from modules.auth.security import create_access_token
 from modules.auth.seed_rbac import seed_rbac
+from modules.audit_logs.model import AuditLog
 from modules.common.system_parameters import SystemParameter
 from modules.currencies.model import Currency
 from modules.external_service_providers.model import ExternalServiceProvider
@@ -46,6 +47,7 @@ from modules.import_documentation.doc_comparison_engine import (
 )
 from modules.import_documentation.draft_bl_service import compare_draft_bl_service
 from modules.import_documentation.certificate_review_service import compare_coo_service
+from modules.import_documentation.invoice_bl_match_service import extract_and_match_invoice_bl_service
 from modules.import_documentation.model import (
     DraftBLReviewSession,
     ShipmentDocumentItem,
@@ -54,6 +56,7 @@ from modules.import_documentation.model import (
 from modules.import_documentation.schemas import (
     COOComparisonRequest,
     DraftBLComparisonRequest,
+    InvoiceBLExtractAndMatchRequest,
 )
 from modules.import_documentation.shipment_document_service import STORAGE_DIR
 from modules.import_files.model import ImportFile
@@ -264,7 +267,7 @@ def test_normalization_arabic_digits_dates_separators_and_currency_tolerance(db_
 
     specs = [
         FieldComparisonSpec("total_amount", "الإجمالي", "Total Amount", "currency"),
-        FieldComparisonSpec("notes", "ملاحظات", "Notes", "fuzzy", is_material=False),
+        FieldComparisonSpec("notes", "ملاحظات", "Notes", "text", is_material=False),
         FieldComparisonSpec("hs_code", "البند الجمركي", "HS Code", "hs_code"),
     ]
     # Difference of 1.50 EUR passes within configured 2.0 tolerance; notes differ (non-material) -> NOT blocked
@@ -354,7 +357,26 @@ def test_cargox_excel_corrupt_empty_and_material_approval_block(db_session):
     assert blk_exc.value.status_code == 400
     assert "محظر" in blk_exc.value.detail or "حظر" in blk_exc.value.detail
 
-    # Non-material discrepancy only (has_critical_mismatch=False) passes when override reason provided
+    # Approving without supplier_invoice_data MUST fail closed (HTTP 400)
+    with pytest.raises(HTTPException) as missing_exc:
+        CargoXStandardInvoiceService.save_or_upsert_session(
+            db_session,
+            StandardInvoiceSessionCreate(
+                import_file_id=1,
+                import_file_code="IMP-W23-001",
+                acid_number=ACID_19,
+                subtotal_amount=10000.0,
+                total_amount=10000.0,
+                line_items_count=1,
+                has_discrepancies=False,
+                has_critical_mismatch=False,
+                status="APPROVED",
+            ),
+        )
+    assert missing_exc.value.status_code == 400
+
+    # Clean match with real supplier_invoice_data (and differing informational notes) -> APPROVED
+    clean_sup = comp_match.supplier_data.model_copy(deep=True)
     saved_ok = CargoXStandardInvoiceService.save_or_upsert_session(
         db_session,
         StandardInvoiceSessionCreate(
@@ -364,9 +386,8 @@ def test_cargox_excel_corrupt_empty_and_material_approval_block(db_session):
             subtotal_amount=10000.0,
             total_amount=10000.0,
             line_items_count=1,
-            has_discrepancies=True,
-            has_critical_mismatch=False,
-            discrepancy_override_reason="Non-material port label formatting difference accepted",
+            supplier_invoice_data=clean_sup.model_dump(),
+            notes="Different free-text internal note does not block",
             status="APPROVED",
         ),
     )
@@ -461,7 +482,7 @@ def test_w27_current_version_used_for_comparison_ignores_old_version(db_session)
 def test_coo_eur1_ilac_and_bl_invoice_with_w11_swift_integration(db_session):
     _seed_base_shipment(db_session)
 
-    # COO with Arabic/Indic numerals within 0.5% weight tolerance -> passes
+    # W2.3 strict zero-tolerance: Arabic numeral 5,010.00 vs 5,000.00 (0.2%) is flagged as MISMATCH_MINOR
     coo_res = compare_coo_service(
         db_session,
         COOComparisonRequest(
@@ -477,7 +498,28 @@ def test_coo_eur1_ilac_and_bl_invoice_with_w11_swift_integration(db_session):
             },
         ),
     )
-    assert coo_res["has_critical_mismatch"] is False
+    coo_rows = {r["field_key"]: r for r in coo_res["comparison_matrix"]}
+    assert coo_rows["total_gross_weight_kg"]["match_status"] == "MISMATCH_MINOR"
+    assert coo_rows["total_gross_weight_kg"]["details_params"]["match_pct"] == 99.8
+
+    # Exact Arabic/Indic weight matches strictly
+    coo_exact = compare_coo_service(
+        db_session,
+        COOComparisonRequest(
+            import_file_id=1,
+            certificate_type="EUR.1",
+            draft_fields={
+                "exporter_name": "Siemens Mobility GmbH",
+                "importer_name": "Delta Industrial SAE",
+                "country_of_origin": "Germany",
+                "destination_country": "Egypt",
+                "invoice_number": "INV-W23-100",
+                "total_gross_weight_kg": "٥٬٠٠٠٫٠٠",
+            },
+        ),
+    )
+    exact_rows = {r["field_key"]: r for r in coo_exact["comparison_matrix"]}
+    assert exact_rows["total_gross_weight_kg"]["match_status"] == "MATCH"
 
     # ILAC comparison via VendorQualityService using W2.7 CertificateRecord
     ilac_ok = VendorQualityService(db_session).compare_ilac_certificate(
@@ -491,6 +533,7 @@ def test_coo_eur1_ilac_and_bl_invoice_with_w11_swift_integration(db_session):
             "certificate_number": "SGS-ILAC-2026-99",
             "country_of_origin": "Germany",
             "acid_number": ACID_19,
+            "standard_specification": "ES 13501-1",
         },
     )
     assert ilac_ok["approval_blocked"] is False
@@ -600,3 +643,398 @@ def test_w23_new_comparison_endpoints_enforce_rbac(client, db_session):
     )
     assert ilac_res.status_code == 200
     assert ilac_res.json()["doc_type"] == "ILAC_INSPECTION"
+
+
+# ── 6. W2.3 Hardening Behavioral, Config, W1.1 SWIFT, & Security Gate Tests ───
+
+
+def test_w23_zero_tolerance_exact_party_container_set_and_material_fields(db_session):
+    _seed_base_shipment(db_session)
+
+    # 6a. 0.01 difference in total_amount MUST fail and block
+    res_cent = compare_records(
+        [FieldComparisonSpec("total_amount", "الإجمالي النهائي", "Total Amount", "currency")],
+        {"total_amount": 10000.00},
+        {"total_amount": 10000.01},
+        doc_type="CARGOX_INVOICE",
+        db=db_session,
+    )
+    row_cent = res_cent["field_results"][0]
+    assert row_cent["status"] == "DIFFERENT"
+    assert row_cent["is_material"] is True
+    assert res_cent["approval_blocked"] is True
+    assert "10000.0" in row_cent["reason"] and "10000.01" in row_cent["reason"]
+
+    # 6b. Exact party matching: no substring containment ("Al Noor" vs "Al Noor Chemicals") and no fuzzy ("China Steel Corp" vs "China Steels Corp")
+    party_specs = [
+        FieldComparisonSpec("shipper", "الشاحن", "Shipper", "text"),
+        FieldComparisonSpec("consignee", "المستورد", "Consignee", "text"),
+        FieldComparisonSpec("exporter_name", "المصدر", "Exporter", "text"),
+    ]
+    res_party = compare_records(
+        party_specs,
+        {"shipper": "Al Noor", "consignee": "China Steel Corp", "exporter_name": "  Al   Noor Corp  "},
+        {"shipper": "Al Noor Chemicals", "consignee": "China Steels Corp", "exporter_name": "al noor corp"},
+        doc_type="DRAFT_BL",
+        db=db_session,
+    )
+    rows_party = {r["field_key"]: r for r in res_party["field_results"]}
+    assert rows_party["shipper"]["status"] == "DIFFERENT"
+    assert rows_party["shipper"]["is_material"] is True
+    assert rows_party["consignee"]["status"] == "DIFFERENT"
+    assert rows_party["consignee"]["is_material"] is True
+    assert rows_party["exporter_name"]["status"] == "MATCH"  # whitespace + casefold normalization preserved
+    assert res_party["approval_blocked"] is True
+
+    # 6c. Container set match: swapped order matches, 1 changed container -> DIFFERENT + blocked
+    c_spec = [FieldComparisonSpec("container_summary", "بيان الحاويات", "Containers", "container_set")]
+    res_c_ok = compare_records(
+        c_spec,
+        {"container_summary": "MSCU1234567; MSCU7654321"},
+        {"container_summary": "MSCU7654321, mscu1234567"},
+        doc_type="DRAFT_BL",
+        db=db_session,
+    )
+    assert res_c_ok["field_results"][0]["status"] == "MATCH"
+
+    res_c_bad = compare_records(
+        c_spec,
+        {"container_summary": "MSCU1234567; MSCU7654321"},
+        {"container_summary": "MSCU1234567; MSCU0000000"},
+        doc_type="DRAFT_BL",
+        db=db_session,
+    )
+    assert res_c_bad["field_results"][0]["status"] == "DIFFERENT"
+    assert res_c_bad["field_results"][0]["is_material"] is True
+    assert res_c_bad["approval_blocked"] is True
+
+    # 6d. Newly promoted material fields (pol, pod, vessel_name, voyage_number, incoterm, freight_terms, marks_and_numbers, seller_city_code, standard_specification)
+    newly_material = [
+        ("vessel_name", "DRAFT_BL", "MSC OSCAR", "MSC ALTAIR"),
+        ("pod", "DRAFT_BL", "Alexandria", "Sokhna"),
+        ("pol", "COO", "Hamburg", "Bremen"),
+        ("voyage_number", "DRAFT_BL", "V101", "V102"),
+        ("incoterm", "CARGOX_INVOICE", "FOB", "CIF"),
+        ("freight_terms", "DRAFT_BL", "PREPAID", "COLLECT"),
+        ("marks_and_numbers", "COO", "MK-100", "MK-200"),
+        ("seller_city_code", "CARGOX_INVOICE", "DEMUC", "DEBER"),
+        ("standard_specification", "ILAC_INSPECTION", "ES 13501-1", "ES 9999"),
+    ]
+    for fkey, dtype, exp_v, act_v in newly_material:
+        r = compare_records(
+            [FieldComparisonSpec(fkey, fkey, fkey, "text")],
+            {fkey: exp_v},
+            {fkey: act_v},
+            doc_type=dtype,
+            db=db_session,
+        )
+        assert r["field_results"][0]["status"] == "DIFFERENT", fkey
+        assert r["field_results"][0]["is_material"] is True, fkey
+        assert r["approval_blocked"] is True, fkey
+
+    # 6e. Arabic digits == English digits; different `notes` NEVER blocks CargoX invoice
+    res_ar = compare_records(
+        [
+            FieldComparisonSpec("total_amount", "الإجمالي", "Total", "currency"),
+            FieldComparisonSpec("invoice_date", "التاريخ", "Date", "date"),
+        ],
+        {"total_amount": 10000.0, "invoice_date": "2026-11-20"},
+        {"total_amount": "١٠٬٠٠٠٫٠٠ EUR", "invoice_date": "٢٠/١١/٢٠٢٦"},
+        doc_type="CARGOX_INVOICE",
+        db=db_session,
+    )
+    assert res_ar["overall_status"] == "MATCH"
+
+    snap = CargoXStandardInvoiceService.build_system_snapshot(db_session, 1)
+    comp_notes = CargoXStandardInvoiceService.compare_invoices(db_session, 1, snap.model_copy(deep=True))
+    assert comp_notes.approval_blocked is False
+    assert comp_notes.has_discrepancies is False
+    sys_gw = snap.gross_weight or sum(i.gross_weight_kg for i in snap.items)
+    sys_nw = snap.net_weight or sum(i.net_weight_kg for i in snap.items)
+    cfg_notes_report = compare_document_package_service(
+        db_session,
+        import_file_id=1,
+        doc_type="CARGOX_INVOICE",
+        actual_fields={
+            "acid_number": snap.acid_number,
+            "seller_name": snap.seller_name,
+            "buyer_name": snap.buyer_name,
+            "seller_tax_id": snap.seller_tax_id,
+            "buyer_tax_id": snap.buyer_tax_id,
+            "seller_city_code": snap.seller_city_code,
+            "currency_code": snap.currency_code,
+            "incoterm": snap.incoterm,
+            "origin_port": snap.origin_port,
+            "destination_port": snap.destination_port,
+            "subtotal": snap.subtotal,
+            "total_amount": snap.total_amount,
+            "invoice_number": snap.invoice_number,
+            "invoice_date": snap.invoice_date,
+            "gross_weight": sys_gw,
+            "net_weight": sys_nw,
+            "hs_code": snap.items[0].hs_code,
+            "quantity": snap.items[0].quantity,
+            "unit_price": snap.items[0].unit_price,
+            "notes": "Completely different free-text comment ignored by engine",
+        },
+    )
+    assert all(row["field_key"] != "notes" for row in cfg_notes_report["field_results"])
+    assert cfg_notes_report["approval_blocked"] is False
+
+
+def test_w23_config_code_defaults_missing_file_and_optional_override(db_session, tmp_path, monkeypatch):
+    # 1. Missing config file falls back cleanly to complete Python defaults (all 6 doc types + zero tolerances)
+    missing_path = tmp_path / "does_not_exist.json"
+    monkeypatch.setenv("DOC_COMPARISON_CONFIG_PATH", str(missing_path))
+    cfg_missing = load_doc_comparison_config(db_session)
+    assert cfg_missing["currency_tolerance_abs"] == 0.0
+    assert cfg_missing["weight_tolerance_pct"] == 0.0
+    assert cfg_missing["qty_tolerance_abs"] == 0.0
+    assert set(cfg_missing["doc_type_material_overrides"].keys()) == {
+        "DRAFT_BL",
+        "BL_VS_FINAL_INVOICE",
+        "COO",
+        "EUR1",
+        "ILAC_INSPECTION",
+        "CARGOX_INVOICE",
+    }
+
+    res_missing = compare_records(
+        [FieldComparisonSpec("total_amount", "الإجمالي", "Total", "currency")],
+        {"total_amount": 100.00},
+        {"total_amount": 100.01},
+        doc_type="CARGOX_INVOICE",
+        config=cfg_missing,
+    )
+    assert res_missing["approval_blocked"] is True
+
+    # 2. Existing override file overrides default tolerances when present
+    override_file = tmp_path / "override.json"
+    override_file.write_text(json.dumps({"currency_tolerance_abs": 1.25}), encoding="utf-8")
+    monkeypatch.setenv("DOC_COMPARISON_CONFIG_PATH", str(override_file))
+    cfg_override = load_doc_comparison_config(db_session)
+    assert cfg_override["currency_tolerance_abs"] == pytest.approx(1.25)
+    assert "CARGOX_INVOICE" in cfg_override["doc_type_material_overrides"]
+
+
+def test_w23_w11_swift_zero_tolerance_001_blocks_every_path(db_session):
+    _seed_base_shipment(db_session)
+    db_session.add(
+        PaymentRequestSession(
+            payment_code="PAY-W23-001CENT",
+            title="Full Transfer",
+            import_file_id=1,
+            supplier_id=1,
+            supplier_name="Siemens Mobility GmbH",
+            payment_type="Against B/L",
+            requested_amount=10000.00,
+            currency_code="EUR",
+            exchange_rate=52.0,
+            requested_amount_egp=520000.00,
+            due_date=date(2026, 11, 20),
+            status="Paid",
+            swift_transferred_amount=10000.00,
+            swift_transferred_currency="EUR",
+            swift_reference_no="SWF-W23-001",
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    # 1. CARGOX_INVOICE with 0.01 over SWIFT
+    snap = CargoXStandardInvoiceService.build_system_snapshot(db_session, 1)
+    cx_report = compare_document_package_service(
+        db_session,
+        import_file_id=1,
+        doc_type="CARGOX_INVOICE",
+        actual_fields={
+            "acid_number": snap.acid_number,
+            "seller_name": snap.seller_name,
+            "buyer_name": snap.buyer_name,
+            "seller_tax_id": snap.seller_tax_id,
+            "buyer_tax_id": snap.buyer_tax_id,
+            "seller_city_code": snap.seller_city_code,
+            "currency_code": "EUR",
+            "incoterm": snap.incoterm,
+            "origin_port": snap.origin_port,
+            "destination_port": snap.destination_port,
+            "subtotal": 10000.01,
+            "total_amount": 10000.01,
+            "invoice_number": snap.invoice_number,
+            "invoice_date": snap.invoice_date,
+            "gross_weight": snap.gross_weight,
+            "net_weight": snap.net_weight,
+            "hs_code": snap.items[0].hs_code,
+            "quantity": snap.items[0].quantity,
+            "unit_price": snap.items[0].unit_price,
+        },
+    )
+    assert cx_report["approval_blocked"] is True
+    assert any("W1.1" in r for r in cx_report["blocking_reasons"])
+
+    # 2. BL_VS_FINAL_INVOICE with 0.01 over SWIFT
+    bl_report = compare_document_package_service(
+        db_session,
+        import_file_id=1,
+        doc_type="BL_VS_FINAL_INVOICE",
+        actual_fields={"currency_code": "EUR", "total_amount": 10000.01},
+    )
+    assert bl_report["approval_blocked"] is True
+    assert any("W1.1" in r for r in bl_report["blocking_reasons"])
+
+    # 3. invoice_bl_match_service with 0.01 over SWIFT
+    match_res = extract_and_match_invoice_bl_service(
+        db_session,
+        InvoiceBLExtractAndMatchRequest(
+            import_file_id=1,
+            invoice_fields={"currency": "EUR", "total_amount": 10000.01, "invoice_number": "INV-W23-100"},
+            bl_fields={"booking_no": "BKG-W23-01", "acid_number": ACID_19},
+        ),
+    )
+    assert match_res.is_safe_for_certification is False
+    assert match_res.critical_discrepancies_count >= 1
+    assert any(r.item_code == "SWIFT_COVERAGE" and r.severity == "BLOCKING" for r in match_res.comparison_matrix)
+
+
+def test_w23_cargox_server_gate_bypass_blocked_and_manager_exception_audit_flow(client, db_session):
+    _seed_base_shipment(db_session)
+    from modules.users.model import Permission, RolePermission
+
+    # Custom role with cargox_nafeza.manage ONLY (WITHOUT import_documentation.approve)
+    manage_only_role = Role(role_code="CARGOX_OPERATOR_ONLY", name_en="CargoX Operator", name_ar="مشغل كارجو إكس", is_active=True)
+    db_session.add(manage_only_role)
+    db_session.flush()
+    for pcode in ("cargox_nafeza.view", "cargox_nafeza.manage"):
+        perm = db_session.query(Permission).filter(Permission.permission_code == pcode).one()
+        db_session.add(RolePermission(role_id=manage_only_role.role_id, permission_id=perm.permission_id))
+    db_session.commit()
+
+    op_headers = _auth_headers(db_session, "cx_only_user", "CARGOX_OPERATOR_ONLY")
+    gm_headers = _auth_headers(db_session, "gm_w23", "GENERAL_MANAGER")
+
+    snap = CargoXStandardInvoiceService.build_system_snapshot(db_session, 1)
+    mismatched_sup = snap.model_copy(deep=True)
+    mismatched_sup.total_amount = round(snap.total_amount + 0.01, 2)
+
+    # 1. Bypass attempt: POST APPROVED with forged false flags & approval_blocked=False -> 400
+    forged_resp = client.post(
+        "/api/v1/cargox/standard-invoice/session",
+        headers=op_headers,
+        json={
+            "import_file_id": 1,
+            "import_file_code": "IMP-W23-001",
+            "acid_number": ACID_19,
+            "subtotal_amount": snap.subtotal,
+            "total_amount": mismatched_sup.total_amount,
+            "line_items_count": len(mismatched_sup.items),
+            "supplier_invoice_data": mismatched_sup.model_dump(),
+            "comparison_data": {"approval_blocked": False, "blocking_reasons": []},
+            "has_discrepancies": False,
+            "has_critical_mismatch": False,
+            "status": "APPROVED",
+        },
+    )
+    assert forged_resp.status_code == 400
+
+    # 2. DRAFT saved WITHOUT supplier_invoice_data -> PUT status=APPROVED fails closed (400)
+    draft_no_comp = client.post(
+        "/api/v1/cargox/standard-invoice/session",
+        headers=op_headers,
+        json={
+            "import_file_id": 1,
+            "import_file_code": "IMP-W23-001",
+            "acid_number": ACID_19,
+            "subtotal_amount": snap.subtotal,
+            "total_amount": snap.total_amount,
+            "line_items_count": 1,
+            "status": "DRAFT",
+        },
+    )
+    assert draft_no_comp.status_code == 200
+    session_id = draft_no_comp.json()["session_id"]
+
+    put_no_comp = client.put(
+        f"/api/v1/cargox/standard-invoice/session/{session_id}/status",
+        headers=op_headers,
+        json={"status": "APPROVED"},
+    )
+    assert put_no_comp.status_code == 400
+
+    # 3. Save UNDER_REVIEW with mismatched supplier data (server overrides client false booleans!)
+    under_rev = client.post(
+        "/api/v1/cargox/standard-invoice/session",
+        headers=op_headers,
+        json={
+            "import_file_id": 1,
+            "import_file_code": "IMP-W23-001",
+            "acid_number": ACID_19,
+            "subtotal_amount": snap.subtotal,
+            "total_amount": mismatched_sup.total_amount,
+            "line_items_count": len(mismatched_sup.items),
+            "supplier_invoice_data": mismatched_sup.model_dump(),
+            "has_discrepancies": False,
+            "has_critical_mismatch": False,
+            "status": "UNDER_REVIEW",
+        },
+    )
+    assert under_rev.status_code == 200
+    assert under_rev.json()["has_critical_mismatch"] is True
+    assert under_rev.json()["has_discrepancies"] is True
+
+    # 4. User WITHOUT import_documentation.approve requesting material exception -> 403
+    unauth_exc = client.post(
+        f"/api/v1/cargox/standard-invoice/session/{session_id}/material-exception",
+        headers=op_headers,
+        json={"reason": "Trying to self-approve deviation without approve permission"},
+    )
+    assert unauth_exc.status_code == 403
+
+    # 5. Manager WITH import_documentation.approve logs exception -> 200 + AuditLog created
+    mgr_exc = client.post(
+        f"/api/v1/cargox/standard-invoice/session/{session_id}/material-exception",
+        headers=gm_headers,
+        json={"reason": "GM approved 0.01 rounding delta on commercial invoice"},
+    )
+    assert mgr_exc.status_code == 200
+    assert mgr_exc.json()["comparison_data"]["manager_exception"]["approved_by"] == "gm_w23"
+
+    audit_row = (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.entity_type == "CargoXStandardInvoiceReviewSession",
+            AuditLog.entity_id == session_id,
+            AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+        )
+        .first()
+    )
+    assert audit_row is not None
+    assert audit_row.performed_by == "gm_w23"
+    assert "total_amount" in audit_row.new_values
+
+    # 6. Now PUT status=APPROVED passes cleanly!
+    approve_ok = client.put(
+        f"/api/v1/cargox/standard-invoice/session/{session_id}/status",
+        headers=op_headers,
+        json={"status": "APPROVED"},
+    )
+    assert approve_ok.status_code == 200
+    assert approve_ok.json()["status"] == "APPROVED"
+
+    # 7. Tampering supplier invoice after exception invalidates the exception fingerprint -> rejected 400
+    tampered_sup = snap.model_copy(deep=True)
+    tampered_sup.total_amount = round(snap.total_amount + 50.0, 2)
+    tampered_resp = client.post(
+        "/api/v1/cargox/standard-invoice/session",
+        headers=op_headers,
+        json={
+            "import_file_id": 1,
+            "import_file_code": "IMP-W23-001",
+            "acid_number": ACID_19,
+            "subtotal_amount": snap.subtotal,
+            "total_amount": tampered_sup.total_amount,
+            "line_items_count": len(tampered_sup.items),
+            "supplier_invoice_data": tampered_sup.model_dump(),
+            "status": "APPROVED",
+        },
+    )
+    assert tampered_resp.status_code == 400
