@@ -3,6 +3,7 @@ import json
 import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
+import unicodedata
 
 logger = logging.getLogger(__name__)
 from sqlalchemy import (
@@ -210,6 +211,37 @@ _CANONICAL_COUNTRIES = {
 _LEGAL_SUFFIX_RE = re.compile(
     r"\b(?:gmbh|s\.?\s*p\.?\s*a\.?|s\.?\s*a\.?\s*s\.?|s\.?\s*a\.?|sas|spa|co|kg|ltd|limited|inc)\b"
 )
+_ARABIC_NUMERALS_TRANS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_INVISIBLE_FORMAT_RE = re.compile(r"[\u200C-\u200F\u061C\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]")
+_SPACE_LIKE_RE = re.compile(r"[\s\u00A0\u1680\u180E\u2000-\u200B\u202F\u205F\u3000]+")
+_ARABIC_DIACRITICS_TATWEEL_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+_ALEF_VARIANTS_RE = re.compile(r"[أإآٱ]")
+
+
+def normalize_industry_name(value: Optional[str]) -> str:
+    """
+    Normalize industry/factory names for matching only (never for storage or display):
+    - Unicode NFKC normalization
+    - Strip invisible formatting characters and unify whitespace (multiple, NBSP, ZWSP)
+    - Strip Arabic tashkeel (harakat) and tatweel (kashida)
+    - Unify Arabic-Indic digits (٠-٩, ۰-۹) to Western ASCII digits (0-9)
+    - Unify Arabic letter variants (أ/إ/آ/ٱ -> ا, ة -> ه, ى -> ي)
+    - Unicode casefold for English/Latin text
+    """
+    if value is None:
+        return ""
+    text = str(value)
+    if not text:
+        return ""
+    text = unicodedata.normalize("NFKC", text)
+    text = _INVISIBLE_FORMAT_RE.sub("", text)
+    text = _SPACE_LIKE_RE.sub(" ", text)
+    text = _ARABIC_DIACRITICS_TATWEEL_RE.sub("", text)
+    text = text.translate(_ARABIC_NUMERALS_TRANS)
+    text = _ALEF_VARIANTS_RE.sub("ا", text)
+    text = text.replace("ة", "ه").replace("ى", "ي")
+    text = text.casefold()
+    return " ".join(text.split())
 
 
 def canonical_country(country: Optional[str]) -> str:
@@ -222,7 +254,7 @@ def canonical_country(country: Optional[str]) -> str:
 def normalize_factory_name(name: Optional[str]) -> str:
     if not name:
         return ""
-    text = str(name).strip().lower()
+    text = normalize_industry_name(name)
     text = _LEGAL_SUFFIX_RE.sub(" ", text)
     text = re.sub(r"[^\w\s]", " ", text)
     text = _LEGAL_SUFFIX_RE.sub(" ", text)
@@ -325,7 +357,7 @@ def evaluate_whitelist_item_scope(
 
     req_factory = normalize_factory_name(factory_name)
     req_country = canonical_country(country_of_origin)
-    req_industry = (industry or "").strip().lower()
+    req_industry = normalize_industry_name(industry)
     hs_matched_any = False
 
     for entry in registered_industries:
@@ -343,7 +375,7 @@ def evaluate_whitelist_item_scope(
             if not req_factory or req_factory != entry_factory:
                 continue
 
-        entry_industry = (entry.get("industry") or "").strip().lower()
+        entry_industry = normalize_industry_name(entry.get("industry"))
         if entry_industry and req_industry and entry_industry != req_industry:
             continue
 
