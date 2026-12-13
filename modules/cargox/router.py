@@ -298,6 +298,7 @@ def approve_standard_invoice_material_exception(
         session_id,
         payload,
         approved_by=current_user.username,
+        actor=current_user,
     )
 
 

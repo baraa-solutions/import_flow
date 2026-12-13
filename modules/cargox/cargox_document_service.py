@@ -516,6 +516,8 @@ class CargoXStandardInvoiceService:
         comp.swift_check = unified.get("swift_check")
         if unified.get("approval_blocked"):
             comp.approval_blocked = True
+            comp.has_discrepancies = True
+            comp.has_critical_mismatch = True
             for r in unified.get("blocking_reasons") or []:
                 if r not in comp.blocking_reasons:
                     comp.blocking_reasons.append(r)
@@ -676,7 +678,12 @@ class CargoXStandardInvoiceService:
                 continue
             reason = str(meta.get("reason") or "").strip()
             actor = str(meta.get("approved_by") or log_entry.performed_by or "").strip()
-            if len(reason) >= 5 and actor and meta.get("discrepancy_fingerprint") == expected_fingerprint:
+            if (
+                meta.get("manager_override") is True
+                and len(reason) >= 5
+                and actor
+                and meta.get("discrepancy_fingerprint") == expected_fingerprint
+            ):
                 return meta
         return None
 
@@ -730,21 +737,16 @@ class CargoXStandardInvoiceService:
         )
 
         is_materially_blocked = bool(server_comp.has_critical_mismatch or server_comp.approval_blocked)
-        if is_materially_blocked and not logged_exception:
+        if (is_materially_blocked or server_comp.has_discrepancies) and not logged_exception:
             reasons = list(server_comp.blocking_reasons or [])
             suffix = f" ({'; '.join(reasons[:4])})" if reasons else ""
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    f"تم حظر اعتماد الفاتورة المعيارية بسبب وجود فروق جوهرية غير مقبولة "
-                    f"(Critical/Material Discrepancies){suffix}. يرجى تصحيح البيانات أو اعتماد استثناء إداري موثق."
+                    f"تم حظر اعتماد الفاتورة المعيارية بسبب وجود فروق أو نقص في حقول جوهرية "
+                    f"(Material/Blocking Discrepancies){suffix}. "
+                    "كتابة override_reason فقط لا تكفي؛ يرجى تصحيح البيانات أو اعتماد استثناء إداري موثق من مدير مخول بصلاحية smart_checklists.override."
                 ),
-            )
-
-        if server_comp.has_discrepancies and not logged_exception and not (override_reason or "").strip():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="يجب كتابة مبرر وسبب الموافقة على الاختلافات الجمركية (Discrepancy Override Justification) قبل اعتماد الفاتورة.",
             )
 
         return server_comp
@@ -755,7 +757,13 @@ class CargoXStandardInvoiceService:
         session_id: int,
         payload: StandardInvoiceMaterialExceptionRequest,
         approved_by: str,
+        actor: Optional[Any] = None,
     ) -> CargoXStandardInvoiceReviewSession:
+        from modules.import_documentation.material_exception_authority import (
+            log_material_exception_audit,
+            validate_manager_override_authority,
+        )
+
         session = CargoXStandardInvoiceRepository.get_by_id(db, session_id)
         if not session:
             raise HTTPException(
@@ -763,12 +771,14 @@ class CargoXStandardInvoiceService:
                 detail=f"جلسة مراجعة الفاتورة برقم المعرف {session_id} غير موجودة.",
             )
 
-        clean_reason = (payload.reason or "").strip()
-        if len(clean_reason) < 5:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="يجب إدخال مبرر واضح للاستثناء الإداري (5 أحرف على الأقل).",
-            )
+        authority_info = validate_manager_override_authority(
+            db,
+            reason=payload.reason,
+            actor=actor,
+            user=approved_by,
+        )
+        clean_reason = authority_info["reason"]
+        approver_username = authority_info["approved_by"]
 
         supplier_payload = CargoXStandardInvoiceService._parse_supplier_payload_or_fail(
             session.supplier_invoice_data
@@ -778,16 +788,21 @@ class CargoXStandardInvoiceService:
         )
         sig = CargoXStandardInvoiceService._extract_discrepancy_signature(server_comp)
 
-        approved_at_iso = datetime.now(timezone.utc).isoformat()
-        exception_meta = {
-            "approved_by": approved_by,
-            "approved_at": approved_at_iso,
-            "reason": clean_reason,
-            "notes": (payload.notes or "").strip() or None,
-            "affected_fields": sig["affected_fields"],
-            "blocking_reasons": list(server_comp.blocking_reasons or []),
-            "discrepancy_fingerprint": sig["fingerprint"],
-        }
+        old_status = session.status
+        last_edited_by = session.updated_by or session.created_by
+        exception_meta = log_material_exception_audit(
+            db,
+            entity_type="CargoXStandardInvoiceReviewSession",
+            entity_id=session.session_id,
+            entity_code=session.session_code,
+            authority_info=authority_info,
+            affected_fields=sig["affected_fields"],
+            blocking_reasons=list(server_comp.blocking_reasons or []),
+            notes=payload.notes,
+            old_status=old_status,
+            last_edited_by=last_edited_by,
+            extra_new_data={"discrepancy_fingerprint": sig["fingerprint"]},
+        )
 
         comp_dict = server_comp.model_dump()
         comp_dict["manager_exception"] = exception_meta
@@ -800,25 +815,8 @@ class CargoXStandardInvoiceService:
         session.discrepancy_override_reason = clean_reason
         if payload.notes:
             session.notes = payload.notes
-        session.updated_by = approved_by
-        updated = CargoXStandardInvoiceRepository.update(db, session)
-
-        from modules.audit_logs.service import AuditLogService
-
-        AuditLogService(db).log_activity(
-            entity_type="CargoXStandardInvoiceReviewSession",
-            entity_id=updated.session_id,
-            entity_code=updated.session_code,
-            action="MATERIAL_EXCEPTION_APPROVED",
-            performed_by=approved_by,
-            old_data={"status": updated.status, "affected_fields": sig["affected_fields"]},
-            new_data=exception_meta,
-            changes_summary=(
-                f"Material discrepancy exception approved by {approved_by} on {approved_at_iso[:10]}: "
-                f"{clean_reason} | Fields: {', '.join(sig['affected_fields']) or 'N/A'}"
-            ),
-        )
-        return updated
+        session.updated_by = approver_username
+        return CargoXStandardInvoiceRepository.update(db, session)
 
     @staticmethod
     def save_or_upsert_session(
