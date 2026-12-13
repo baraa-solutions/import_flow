@@ -2163,4 +2163,7 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
     'title': 'ETA Shift Alert ({delta_days}d): {booking_code}',
     'body': 'ETA for booking {booking_code} ({import_file_code}) changed from {old_eta} to {new_eta} ({delta_days} days delta, threshold {threshold_days} days, source: {eta_source}).',
   },
+  'AUTH_PERMISSIONS_LOAD_FAILED': {
+    'note': 'Failed to load permissions',
+  },
 };

@@ -2163,4 +2163,7 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'تنبيه تغيّر موعد الوصول ({delta_days} يوم): {booking_code}',
     'body': 'تغيّر موعد الوصول المتوقع للحجز {booking_code} ({import_file_code}) من {old_eta} إلى {new_eta} (فارق {delta_days} يوم، الحد المسموح {threshold_days} يوم، المصدر: {eta_source}).',
   },
+  'AUTH_PERMISSIONS_LOAD_FAILED': {
+    'note': 'تعذّر تحميل الصلاحيات',
+  },
 };

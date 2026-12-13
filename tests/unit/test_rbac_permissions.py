@@ -395,11 +395,13 @@ class TestRBACPermissionsBackend(unittest.TestCase):
         res_roles = self.client.get("/api/v1/auth/roles", headers=admin_headers)
         self.assertEqual(res_roles.status_code, status.HTTP_200_OK)
         roles = res_roles.json()
-        self.assertEqual(len(roles), 6)
+        self.assertEqual(len(roles), 8)
         role_codes = {r["role_code"] for r in roles}
         self.assertIn("ADMIN", role_codes)
         self.assertIn("GENERAL_MANAGER", role_codes)
         self.assertIn("LOGISTICS_OPERATOR", role_codes)
+        self.assertIn("CUSTOMS_BROKER", role_codes)
+        self.assertIn("WAREHOUSE_KEEPER", role_codes)
 
         # 3. Create target operator to assign permissions
         op = User(

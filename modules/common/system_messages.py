@@ -1989,6 +1989,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "SETTLEMENT_SUPPLIER_REFUND_OPEN": {
         "note": "Open supplier refund receivable ({refund_code}): {amount} {currency} on {bank_name} (SWIFT {swift_reference_no}) - status: {status}.",
     },
+    "AUTH_PERMISSIONS_LOAD_FAILED": {
+        "note": "Failed to load permissions",
+    },
 }
 
 
