@@ -1174,60 +1174,35 @@ def _unlock_customs_stage_follow_up(
     source: str,
     external_ref: str,
     user: str,
+    preserve_progressed_tracking: bool = False,
+    existing_stage_code: Optional[str] = None,
+    existing_next_action: Optional[str] = None,
+    allow_gate_override: bool = False,
 ) -> None:
-    """Complete STEP_12 and mark STEP_13 open/In-Progress on Lifecycle Board + ensure Declaration 46 task."""
-    from modules.lifecycle_board.model import ShipmentStageActivity
+    """Complete STEP_12 and transition to STEP_13 via centralized lifecycle_step_service + ensure Declaration 46 task."""
+    from modules.lifecycle_board.lifecycle_step_service import advance_lifecycle_step_service
 
-    now_iso = _now().isoformat()
-    step12 = (
-        db.query(ShipmentStageActivity)
-        .filter(
-            ShipmentStageActivity.import_file_code == file_code,
-            ShipmentStageActivity.step_code == "STEP_12",
-        )
-        .first()
+    advance_lifecycle_step_service(
+        db=db,
+        completed_step_code="STEP_12",
+        import_file_id=import_file_id,
+        import_file_code=file_code,
+        target_step_codes=["STEP_13"],
+        auto_complete_prior=False,
+        assigned_user=user,
+        action_data={
+            "source": source,
+            "external_ref": external_ref,
+            "bank_link_accepted_date": link_dt.isoformat(),
+        },
+        notes=f"Nafeza bank linkage confirmed ({source}, ref={external_ref})",
+        source_module="Nafeza Bank Link",
+        custom_next_action=existing_next_action if preserve_progressed_tracking else None,
+        next_action_msg=None if preserve_progressed_tracking else msg("NA_CS_REGISTER_DECLARATION_46"),
+        stage_code=existing_stage_code if preserve_progressed_tracking else "BANK_LINKED_CUSTOMS_READY",
+        allow_gate_override=allow_gate_override,
+        commit=False,
     )
-    if step12 is None:
-        db.add(
-            ShipmentStageActivity(
-                import_file_code=file_code,
-                step_code="STEP_12",
-                status="Completed",
-                started_at=link_dt.isoformat(),
-                completed_at=link_dt.isoformat(),
-                assigned_user=user,
-                notes=f"Nafeza bank linkage confirmed ({source}, ref={external_ref})",
-                completion_type="auto",
-            )
-        )
-    else:
-        step12.status = "Completed"
-        step12.completed_at = step12.completed_at or link_dt.isoformat()
-        step12.notes = f"Nafeza bank linkage confirmed ({source}, ref={external_ref})"
-
-    step13 = (
-        db.query(ShipmentStageActivity)
-        .filter(
-            ShipmentStageActivity.import_file_code == file_code,
-            ShipmentStageActivity.step_code == "STEP_13",
-        )
-        .first()
-    )
-    if step13 is None:
-        db.add(
-            ShipmentStageActivity(
-                import_file_code=file_code,
-                step_code="STEP_13",
-                status="In-Progress",
-                started_at=now_iso,
-                assigned_user="Customs Broker",
-                notes=f"Customs clearance unlocked by bank link ({source}, ref={external_ref})",
-            )
-        )
-    elif step13.status == "Pending":
-        step13.status = "In-Progress"
-        step13.started_at = step13.started_at or now_iso
-        step13.notes = f"Customs clearance unlocked by bank link ({source}, ref={external_ref})"
 
     _dispatch_task(
         db,
@@ -1327,14 +1302,21 @@ def _apply_bank_link_confirmation(
             pending_evt.note = (pending_evt.note or "") + f" | Processed via {update_code} at {_now().isoformat()}"
             pending_evt.updated_by = user
 
-        # Sync ImportFile readiness (without overwriting progressed Form 46 / release stages)
-        if not imp_file.form46_no and not imp_file.is_customs_released:
-            set_file_tracking(
-                imp_file,
-                stage_code="BANK_LINKED_CUSTOMS_READY",
-                next_action=msg("NA_CS_REGISTER_DECLARATION_46"),
-            )
-            _touch(imp_file, user)
+        # Transition STEP_12 -> STEP_13 through centralized lifecycle_step_service (inside the same transaction)
+        progressed = bool(imp_file.form46_no or imp_file.is_customs_released)
+        _unlock_customs_stage_follow_up(
+            db,
+            imp_file.import_file_id,
+            file_code=file_code,
+            link_dt=link_dt,
+            source=clean_source,
+            external_ref=effective_ref,
+            user=user,
+            preserve_progressed_tracking=progressed,
+            existing_stage_code=imp_file.current_stage_code,
+            existing_next_action=imp_file.next_action,
+            allow_gate_override=False,
+        )
 
         # Cross-module sync with BankingDocumentSession if present
         try:
@@ -1372,15 +1354,8 @@ def _apply_bank_link_confirmation(
             "notes": notes,
         },
     )
-    _follow_up(
-        db, "Unlock customs stage STEP_13", _unlock_customs_stage_follow_up,
-        db, imp_file.import_file_id,
-        file_code=file_label,
-        link_dt=link_dt,
-        source=clean_source,
-        external_ref=effective_ref,
-        user=user,
-    )
+    from modules.smart_checklists.service import auto_sync_checklist
+    _follow_up(db, "Auto-sync checklist after STEP_12", auto_sync_checklist, db, imp_file.import_file_id)
     db.refresh(record)
     return record, False
 
