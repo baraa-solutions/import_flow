@@ -11,6 +11,10 @@ class CustomsClearanceCreate(BaseModel):
     declaration_46_date: Optional[datetime] = None
     tariff_coding_date: Optional[datetime] = None
     bank_link_accepted_date: Optional[datetime] = None
+    bank_link_message_source: Optional[str] = None
+    bank_link_external_ref: Optional[str] = None
+    customs_procedures_unlocked: bool = False
+    customs_procedures_unlocked_at: Optional[datetime] = None
     duty_payment_requested_date: Optional[datetime] = None
     mts_certificate_number: Optional[str] = None
     customs_tariff_items_count: int = 1
@@ -208,7 +212,23 @@ class NafezaBankLinkSubmit(BaseModel):
     linked_bank_id: Optional[int] = Field(None, description="معرف البنك المربوط عليه الشهادة")
     linked_bank_name: Optional[str] = Field(None, description="اسم البنك المربوط عليه الشهادة")
     nafeza_bank_link_ref: Optional[str] = Field(None, description="رقم أو مرجع اعتماد الربط البنكي على نافذة")
+    message_source: Optional[str] = Field("NAFEZA_MTS", description="مصدر رسالة التأكيد (NAFEZA_MTS / NAFEZA_MOCK / MANUAL)")
+    mts_certificate_number: Optional[str] = Field(None, description="رقم شهادة نافذة / MTS")
     notes: Optional[str] = Field(None, description="ملاحظات الربط البنكي على نافذة")
+
+
+class NafezaBankLinkWebhookPayload(BaseModel):
+    import_file_id: Optional[int] = Field(None, description="معرف ملف الاستيراد")
+    import_file_code: Optional[str] = Field(None, description="كود ملف الاستيراد")
+    acid_number: Optional[str] = Field(None, description="رقم ACID")
+    external_message_ref: str = Field(..., min_length=2, description="المرجع الفريد لرسالة النافذة الواحدة")
+    accepted_at: Optional[datetime] = Field(None, description="تاريخ تأكيد الربط البنكي")
+    source: str = Field("NAFEZA_MTS", description="مصدر الرسالة الواردة")
+    linked_bank_id: Optional[int] = None
+    linked_bank_name: Optional[str] = None
+    mts_certificate_number: Optional[str] = None
+    is_mock: bool = Field(False, description="علامة المحاكاة الصريحة في وضع MOCK")
+    notes: Optional[str] = None
 
 class DutyPaymentRequestSubmit(BaseModel):
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
@@ -488,6 +508,10 @@ class CustomsClearanceResponse(LegacyRowTolerantModel):
     declaration_46_date: Optional[datetime] = None
     tariff_coding_date: Optional[datetime] = None
     bank_link_accepted_date: Optional[datetime] = None
+    bank_link_message_source: Optional[str] = None
+    bank_link_external_ref: Optional[str] = None
+    customs_procedures_unlocked: Optional[bool] = False
+    customs_procedures_unlocked_at: Optional[datetime] = None
     duty_payment_requested_date: Optional[datetime] = None
     mts_certificate_number: Optional[str] = None
     customs_tariff_items_count: int = 1
