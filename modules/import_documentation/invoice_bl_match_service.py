@@ -149,9 +149,10 @@ def extract_and_match_invoice_bl_service(
             is_safe = False
             overall_st = "DISCREPANCY_DETECTED"
             matrix.append({
-                "field_key": "swift_coverage",
-                "field_label_ar": "مطابقة قيمة الفاتورة مع تحويل السويفت (W1.1)",
-                "field_label_en": "Final Invoice vs SWIFT Coverage (W1.1)",
+                "item_code": "SWIFT_COVERAGE",
+                "field_name_ar": "مطابقة قيمة الفاتورة مع تحويل السويفت (W1.1)",
+                "field_name_en": "Final Invoice vs SWIFT Coverage (W1.1)",
+                "system_value": cmp_swift.get("swift_amount"),
                 "invoice_value": cmp_swift.get("invoice_amount"),
                 "packing_list_value": None,
                 "bl_value": cmp_swift.get("swift_amount"),
