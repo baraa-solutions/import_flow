@@ -463,3 +463,149 @@ def test_one_time_role_grants_only_grant_view_after_pre_w28_historical_batches()
                 f"{role_map[existing_role] & wave14_financial_perms}"
             )
 
+
+def test_screen_permission_map_contract_with_backend_routes():
+    """Verify docs/screen_permission_map.json covers every _kScreenAccessRules entry and matches backend routers."""
+    import ast
+    import json
+    import re
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[2]
+    map_path = repo_root / "docs" / "screen_permission_map.json"
+    assert map_path.exists(), f"Missing contract file: {map_path}"
+    contract = json.loads(map_path.read_text(encoding="utf-8"))
+    screens = contract["screens"]
+
+    nav_text = (repo_root / "frontend/lib/features/home/widgets/home_sidebar_nav_list.dart").read_text(
+        encoding="utf-8"
+    )
+    rules_block = re.search(
+        r"const Map<int, _ScreenAccessRule> _kScreenAccessRules = \{(.*?)\n\};",
+        nav_text,
+        re.S,
+    )
+    assert rules_block is not None
+    sidebar_indices = {
+        m.group(1)
+        for m in re.finditer(r"^\s*(\d+):\s*_ScreenAccessRule", rules_block.group(1), re.M)
+    }
+    assert set(screens.keys()) == sidebar_indices, (
+        f"Contract/sidebar key diff: {set(screens.keys()) ^ sidebar_indices}"
+    )
+
+    def _resolve_strs(node: ast.AST, str_env: dict[str, str], seq_env: dict[str, list[str]]) -> list[str]:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return [node.value]
+        if isinstance(node, ast.Name):
+            if node.id in str_env:
+                return [str_env[node.id]]
+            if node.id in seq_env:
+                return list(seq_env[node.id])
+        if isinstance(node, ast.Starred):
+            return _resolve_strs(node.value, str_env, seq_env)
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            res: list[str] = []
+            for elt in node.elts:
+                res.extend(_resolve_strs(elt, str_env, seq_env))
+            return res
+        return []
+
+    def _extract_ast_perms(
+        node: ast.AST, dep_env: dict[str, list[str]], str_env: dict[str, str], seq_env: dict[str, list[str]]
+    ) -> list[str]:
+        found: list[str] = []
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Call):
+                fn_name = (
+                    sub.func.id
+                    if isinstance(sub.func, ast.Name)
+                    else sub.func.attr
+                    if isinstance(sub.func, ast.Attribute)
+                    else ""
+                )
+                if fn_name in {"require_permission", "require_any_permission", "require_all_permissions"}:
+                    for arg in sub.args:
+                        found.extend(_resolve_strs(arg, str_env, seq_env))
+                elif fn_name == "Depends" and sub.args and isinstance(sub.args[0], ast.Name):
+                    dep_name = sub.args[0].id
+                    if dep_name in dep_env:
+                        found.extend(dep_env[dep_name])
+            elif isinstance(sub, ast.Name) and sub.id in dep_env:
+                found.extend(dep_env[sub.id])
+        return found
+
+    parsed_cache: dict[str, dict[tuple[str, str], list[str]]] = {}
+    for idx, entry in screens.items():
+        rfile = entry["router_file"]
+        if rfile not in parsed_cache:
+            tree = ast.parse((repo_root / rfile).read_text(encoding="utf-8"))
+            str_env: dict[str, str] = {}
+            seq_env: dict[str, list[str]] = {}
+            dep_env: dict[str, list[str]] = {}
+            prefix_map: dict[str, tuple[str, list[str]]] = {}
+            for node in tree.body:
+                if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                    name = node.targets[0].id
+                    val = node.value
+                    if isinstance(val, ast.Call) and isinstance(val.func, ast.Name) and val.func.id == "APIRouter":
+                        r_prefix = ""
+                        r_deps: list[str] = []
+                        for kw in val.keywords:
+                            if kw.arg == "prefix" and isinstance(kw.value, ast.Constant):
+                                r_prefix = str(kw.value.value)
+                            elif kw.arg == "dependencies":
+                                r_deps = _extract_ast_perms(kw.value, dep_env, str_env, seq_env)
+                        prefix_map[name] = (r_prefix, r_deps)
+                    elif isinstance(val, ast.Constant) and isinstance(val.value, str):
+                        str_env[name] = val.value
+                    elif isinstance(val, (ast.List, ast.Tuple, ast.Set)):
+                        seq_vals = _resolve_strs(val, str_env, seq_env)
+                        if seq_vals:
+                            seq_env[name] = seq_vals
+                    else:
+                        p = _extract_ast_perms(val, dep_env, str_env, seq_env)
+                        if p:
+                            dep_env[name] = p
+                elif isinstance(node, ast.FunctionDef):
+                    p = _extract_ast_perms(node, dep_env, str_env, seq_env)
+                    if p:
+                        dep_env[node.name] = p
+
+            route_map: dict[tuple[str, str], list[str]] = {}
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for dec in node.decorator_list:
+                        if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute):
+                            method = dec.func.attr.upper()
+                            if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
+                                continue
+                            r_var = dec.func.value.id if isinstance(dec.func.value, ast.Name) else "router"
+                            r_prefix, r_deps = prefix_map.get(r_var, ("", []))
+                            subpath = (
+                                str(dec.args[0].value)
+                                if dec.args and isinstance(dec.args[0], ast.Constant)
+                                else ""
+                            )
+                            perms = sorted(
+                                set(
+                                    r_deps
+                                    + _extract_ast_perms(dec, dep_env, str_env, seq_env)
+                                    + _extract_ast_perms(node.args, dep_env, str_env, seq_env)
+                                )
+                            )
+                            route_map[(method, f"{r_prefix}{subpath}")] = perms
+            parsed_cache[rfile] = route_map
+
+        key = (entry["endpoint_method"], entry["endpoint_path"])
+        assert key in parsed_cache[rfile], f"Screen {idx}: route {key} missing in {rfile}"
+        actual_perms = parsed_cache[rfile][key]
+        assert actual_perms == sorted(entry["accepted_permissions"]), (
+            f"Screen {idx} ({entry['screen_class']}): backend perms {actual_perms} != contract {entry['accepted_permissions']}"
+        )
+        if entry["auth_only"]:
+            assert entry["primary_permission"] is None and not actual_perms
+        else:
+            assert entry["primary_permission"] in actual_perms
+
+
