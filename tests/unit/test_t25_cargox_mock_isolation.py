@@ -313,3 +313,70 @@ def test_cargox_client_production_without_live_gateway_fails_closed(monkeypatch)
     with pytest.raises(HTTPException) as exc_transfer:
         client.transfer_envelope_to_customs("CGX-ENV-001", "BL-123456")
     assert exc_transfer.value.status_code == 503
+    assert "UNCONFIGURED" in exc_create.value.detail
+    assert "UNCONFIGURED" in exc_transfer.value.detail
+
+
+def test_cargox_client_mock_mode_works_without_token(monkeypatch):
+    """SEC-DEMO-TOKEN: MOCK mode must have no fallback demo token and succeed without CARGOX_API_TOKEN."""
+    monkeypatch.setenv("CARGOX_MOCK_MODE", "true")
+    monkeypatch.delenv("CARGOX_API_URL", raising=False)
+    monkeypatch.delenv("CARGOX_API_TOKEN", raising=False)
+
+    client = CargoXIntegrationClient(mode="MOCK")
+    assert client.api_token is None
+
+    env = client.create_envelope("7595528271020210010", "IMP-1", "CGX-EXP-1", ["Commercial Invoice"])
+    assert env["status"] == "ENVELOPE_CREATED"
+    assert env["mock"] is True
+    assert env["is_simulated"] is True
+
+    xfer = client.transfer_envelope_to_customs(env["envelope_id"], "BL-998877")
+    assert xfer["status"] == "TRANSFERRED_TO_EGYPTIAN_CUSTOMS"
+    assert xfer["mock"] is True
+
+
+@pytest.mark.parametrize("mode", ["PRODUCTION", "STAGING", None])
+def test_cargox_client_non_mock_without_token_fails_closed_unconfigured(monkeypatch, mode):
+    """SEC-DEMO-TOKEN: Any non-MOCK mode without token fails closed with UNCONFIGURED and no secret leak."""
+    monkeypatch.setenv("CARGOX_MOCK_MODE", "false")
+    monkeypatch.setenv("CARGOX_API_URL", "https://cargox.invalid")
+    monkeypatch.delenv("CARGOX_API_TOKEN", raising=False)
+
+    client = CargoXIntegrationClient(mode=mode)
+    assert client.api_token is None
+
+    with pytest.raises(HTTPException) as exc_info:
+        client.create_envelope("7595528271020210010", "IMP-1", "CGX-EXP-1", ["Commercial Invoice"])
+    assert exc_info.value.status_code == 503
+    assert "UNCONFIGURED" in exc_info.value.detail
+
+
+def test_cargox_client_rejects_demo_token_and_does_not_leak_secrets(monkeypatch):
+    """SEC-DEMO-TOKEN: Demo placeholder token is treated as UNCONFIGURED and secrets are never echoed."""
+    from modules.cargox.mock_mode import is_cargox_live_configured
+
+    monkeypatch.setenv("CARGOX_MOCK_MODE", "false")
+    monkeypatch.setenv("CARGOX_API_URL", "https://cargox.invalid")
+    demo_tok = "CARGOX_DEMO_" + "TOKEN_2026"
+    monkeypatch.setenv("CARGOX_API_TOKEN", demo_tok)
+
+    assert is_cargox_live_configured() is False
+
+    client = CargoXIntegrationClient(mode="PRODUCTION")
+    with pytest.raises(HTTPException) as exc_demo:
+        client.create_envelope("7595528271020210010", "IMP-1", "CGX-EXP-1", ["Commercial Invoice"])
+    assert exc_demo.value.status_code == 503
+    assert "UNCONFIGURED" in exc_demo.value.detail
+    assert demo_tok not in exc_demo.value.detail
+
+    # Explicit token with missing URL must also fail closed without leaking the token value
+    monkeypatch.delenv("CARGOX_API_URL", raising=False)
+    monkeypatch.delenv("CARGOX_API_TOKEN", raising=False)
+    secret_tok = "super_secret_live_token_abc999"
+    client_with_tok = CargoXIntegrationClient(mode="PRODUCTION", api_token=secret_tok)
+    with pytest.raises(HTTPException) as exc_secret:
+        client_with_tok.create_envelope("7595528271020210010", "IMP-1", "CGX-EXP-1", ["Commercial Invoice"])
+    assert exc_secret.value.status_code == 503
+    assert "UNCONFIGURED" in exc_secret.value.detail
+    assert secret_tok not in exc_secret.value.detail
