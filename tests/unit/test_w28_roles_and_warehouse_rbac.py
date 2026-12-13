@@ -609,3 +609,30 @@ def test_screen_permission_map_contract_with_backend_routes():
             assert entry["primary_permission"] in actual_perms
 
 
+def test_validate_dispatch_enforces_receive_denies_view_only_roles(client, db_session):
+    """validate-dispatch mutates DB state (refresh_quarantine_lock -> commit) and requires RECEIVE."""
+    session, import_file_id = db_session
+    keeper = _make_user_headers(session, "keeper_vd", "WAREHOUSE_KEEPER")
+    operator = _make_user_headers(session, "op_vd", "LOGISTICS_OPERATOR")
+    gm = _make_user_headers(session, "gm_vd", "GENERAL_MANAGER")
+    auditor = _make_user_headers(session, "auditor_vd", "AUDITOR_VIEWER")
+
+    created = client.post("/api/v1/warehouse-receiving", headers=keeper, json=_grn_payload(import_file_id))
+    assert created.status_code == 201, created.text
+    record_id = created.json()["receiving_id"]
+
+    # View-only roles for warehouse_receiving lose access (403)
+    for role_name, hdrs in (("GENERAL_MANAGER", gm), ("AUDITOR_VIEWER", auditor)):
+        res = client.post(f"/api/v1/warehouse-receiving/{record_id}/validate-dispatch", headers=hdrs)
+        assert res.status_code == 403, f"Expected 403 for {role_name}, got {res.status_code}"
+
+    # Write-capable roles (WAREHOUSE_KEEPER, LOGISTICS_OPERATOR) succeed (200)
+    assert (
+        client.post(f"/api/v1/warehouse-receiving/{record_id}/validate-dispatch", headers=operator).status_code == 200
+    )
+    assert (
+        client.post(f"/api/v1/warehouse-receiving/{record_id}/validate-dispatch", headers=keeper).status_code == 200
+    )
+
+
+
