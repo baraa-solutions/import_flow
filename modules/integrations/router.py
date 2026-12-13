@@ -208,6 +208,9 @@ def sync_shipment_external_tracking(
     )
 
 
+from modules.customs_clearance.router import require_bank_link_actor
+
+
 @router.post("/nafeza/bank-link-message")
 async def ingest_nafeza_bank_link_webhook(
     request: Request,
@@ -217,7 +220,7 @@ async def ingest_nafeza_bank_link_webhook(
     external_message_ref: Optional[str] = Query(None),
     x_nafeza_signature: Optional[str] = Header(None, alias="X-Nafeza-Signature"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("customs_clearance.update")),
+    current_user: User = Depends(require_bank_link_actor),
 ):
     """Unified Nafeza single-window bank linkage webhook/message endpoint."""
     from modules.customs_clearance.schemas import NafezaBankLinkWebhookPayload

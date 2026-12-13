@@ -2,7 +2,7 @@
 Unit Tests for TASK-BE-10: Tax Coding & Bank Linkage on Nafeza before Form 4
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -13,7 +13,10 @@ from main import app
 from database.database import Base, get_db
 from modules.import_files.model import ImportFile
 from modules.customs_clearance.model import CustomsClearanceRecord
-from modules.import_documentation.model import BankingDocumentSession
+from modules.financial_approval.model import PaymentRequestSession
+from modules.import_documentation.model import BankingDocumentSession, POPackingReconciliationSession
+from modules.lifecycle_board.lifecycle_kanban_service import ORDERED_STEP_CODES
+from modules.lifecycle_board.model import ShipmentStageActivity
 from modules.customs_clearance.schemas import (
     TariffCodingSubmit,
     NafezaBankLinkSubmit,
@@ -106,8 +109,56 @@ def test_bank_link_requires_tariff_coding(db_session):
     assert code == "CC_BANK_LINK_REQUIRES_TARIFF_CODING"
 
 
+def _seed_bank_link_prerequisites(db_session, *, import_file_id: int = 1, import_file_code: str = "IMP-2026-0001"):
+    """FIX-W2.5 prerequisite setup: approved final invoice (W1.1), complete SWIFT details, and pre-STEP_12 stages."""
+    db_session.add(
+        POPackingReconciliationSession(
+            session_code=f"RECON-BE10-{import_file_id}",
+            import_file_id=import_file_id,
+            final_invoice_number="FINV-BE10-001",
+            total_invoice_amount=10000.0,
+            currency="USD",
+            overall_status="FULLY_MATCHED",
+            certified_by="Auditor",
+            is_active=True,
+        )
+    )
+    db_session.add(
+        PaymentRequestSession(
+            payment_code=f"PAY-BE10-{import_file_id}",
+            title="Advance Payment BE10",
+            import_file_id=import_file_id,
+            supplier_name="Global Polymers Inc",
+            requested_amount=10000.0,
+            currency_code="USD",
+            exchange_rate=50.0,
+            requested_amount_egp=500000.0,
+            due_date=date(2026, 10, 10),
+            status="Paid",
+            bank_name="Commercial International Bank (CIB)",
+            swift_reference_no="SWF-BE10-88912",
+            swift_receipt_date=date(2026, 10, 15),
+            swift_transferred_amount=10000.0,
+            swift_transferred_currency="USD",
+            is_active=True,
+        )
+    )
+    for sc in ORDERED_STEP_CODES[: ORDERED_STEP_CODES.index("STEP_12")]:
+        db_session.add(
+            ShipmentStageActivity(
+                import_file_code=import_file_code,
+                step_code=sc,
+                status="Completed",
+                completed_at="2026-10-16T10:00:00",
+            )
+        )
+    db_session.commit()
+
+
 def test_bank_link_accepted_service_success(db_session):
     now = datetime.now(timezone.utc)
+    # FIX-W2.5: seed required lifecycle/SWIFT/approved-invoice prerequisites before confirming bank link
+    _seed_bank_link_prerequisites(db_session, import_file_id=1, import_file_code="IMP-2026-0001")
     # First, record tariff coding
     coding_payload = TariffCodingSubmit(
         import_file_id=1,

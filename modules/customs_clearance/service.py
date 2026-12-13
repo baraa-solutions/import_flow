@@ -1232,7 +1232,7 @@ def _validate_bank_link_manager_override(
     if not manager_override:
         return None
 
-    from modules.auth.models import User
+    from modules.users.model import User
     from modules.auth.permissions import effective_role_code, has_user_permission, is_admin_user
 
     resolved_actor = actor
@@ -1429,6 +1429,15 @@ def _apply_bank_link_confirmation(
     return record, False
 
 
+def _validate_bank_link_file_eligible(record: Optional[CustomsClearanceRecord], imp_file: ImportFile) -> None:
+    """Fail-closed guard: block bank linkage and customs unlock if file is released, closed, or on hold."""
+    from modules.import_files.import_file_hold_service import validate_regulatory_clearance_lock
+
+    validate_not_released(record, imp_file)
+    ensure_file_open(imp_file)
+    validate_regulatory_clearance_lock(imp_file)
+
+
 def record_bank_link_accepted_service(
     db: Session,
     payload: NafezaBankLinkSubmit,
@@ -1440,7 +1449,7 @@ def record_bank_link_accepted_service(
     unless authorized manager_override with mandatory reason, records shipment event, and unlocks customs."""
     imp_file = _require_import_file(db, payload.import_file_id)
     record = repo.get_active_clearance_for_file(db, payload.import_file_id)
-    validate_not_released(record, imp_file)
+    _validate_bank_link_file_eligible(record, imp_file)
     if not record or not record.tariff_coding_date:
         raise coded_error(
             status.HTTP_400_BAD_REQUEST,
@@ -1563,8 +1572,7 @@ def process_nafeza_bank_link_message_service(
         )
 
     existing_record = repo.get_active_clearance_for_file(db, imp_file.import_file_id)
-    validate_not_released(existing_record, imp_file)
-    ensure_file_open(imp_file)
+    _validate_bank_link_file_eligible(existing_record, imp_file)
 
     link_dt = payload.accepted_at or _now()
     clean_ref = (payload.external_message_ref or "").strip() or None
@@ -1679,8 +1687,7 @@ def sync_nafeza_bank_link_from_external_service(
 
     imp_file = _require_import_file(db, import_file_id)
     existing_record = repo.get_active_clearance_for_file(db, imp_file.import_file_id)
-    validate_not_released(existing_record, imp_file)
-    ensure_file_open(imp_file)
+    _validate_bank_link_file_eligible(existing_record, imp_file)
     _validate_bank_link_manager_override(
         db,
         manager_override=bool(manager_override),

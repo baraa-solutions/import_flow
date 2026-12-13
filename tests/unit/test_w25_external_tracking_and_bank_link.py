@@ -32,16 +32,20 @@ from modules.auth.security import create_access_token, hash_password
 from modules.auth.seed_rbac import seed_rbac
 from modules.container_tracking.model import ContainerLifecycleUnit
 from modules.container_tracking.service import ContainerTrackingService
+from modules.currencies.model import Currency
 from modules.customs_clearance.model import CustomsClearanceRecord
 from modules.customs_clearance.schemas import NafezaBankLinkWebhookPayload
 from modules.customs_clearance.service import (
     process_nafeza_bank_link_message_service,
     sync_nafeza_bank_link_from_external_service,
 )
+from modules.financial_approval.model import PaymentRequestSession
 from modules.freight_booking.eta_scheduler import run_eta_tracking_sync
 from modules.freight_booking.model import ShipmentBooking, ShipmentEtaTrackingLog
-from modules.import_documentation.model import BankingDocumentSession
+from modules.import_companies.model import ImportCompany
+from modules.import_documentation.model import BankingDocumentSession, POPackingReconciliationSession
 from modules.import_files.model import ImportFile
+from modules.incoterms.model import Incoterm
 from modules.integrations.nafeza_client import (
     LiveHttpExternalTrackingClient,
     MockExternalTrackingClient,
@@ -49,10 +53,15 @@ from modules.integrations.nafeza_client import (
     get_external_tracking_mode,
     get_tracking_integration_status,
 )
+from modules.lifecycle_board.lifecycle_kanban_service import ORDERED_STEP_CODES
 from modules.lifecycle_board.model import ShipmentStageActivity
 from modules.notifications.model import SystemNotification
+from modules.projects.model import Project
+from modules.purchase_orders.model import PurchaseOrder
 from modules.shipment_updates.model import ShipmentUpdateLog
 from modules.smart_tasks.model import SmartTask
+from modules.suppliers.model import Supplier
+from modules.users.model import Role, User
 from modules.users.model import Role, User
 from modules.vessel_tracking.model import ShipmentVesselTracking, Vessel, VesselPositionLog
 from modules.vessel_tracking.service import VesselTrackingService, fetch_latest_tracking_eta_for_booking
@@ -184,6 +193,173 @@ def _seed_shipment_graph(db):
     db.add(bdoc)
     db.commit()
     return imp, booking, tracking, vessel, bdoc
+
+
+def _seed_bank_link_preconditions(
+    db,
+    imp: ImportFile,
+    *,
+    po_enforced: bool = True,
+    link_po: bool = True,
+    po_supplier_id: int = 1,
+    invoice_approved: bool = True,
+    invoice_amount: float = 10000.0,
+    invoice_currency: str = "USD",
+    swift_exception: bool = False,
+    add_swift_payment: bool = True,
+    swift_ref: str | None = "SWF-W25-001",
+    swift_amount: float | None = 10000.0,
+    swift_date: date | None = date(2026, 11, 15),
+    swift_bank: str | None = "Commercial International Bank (CIB)",
+    complete_prior_steps: bool = True,
+    incomplete_step: str | None = None,
+):
+    """Helper to seed FIX-W2.5 bank-link prerequisites (PO, approved final invoice, SWIFT details, pre-STEP_12 stages)."""
+    if db.query(ImportCompany).filter_by(company_id=1).first() is None:
+        db.add(
+            ImportCompany(
+                company_id=1,
+                importer_name="Sorour Industrial",
+                vat_id="100-200-300",
+                registration_number="REG-W25",
+                address="Cairo",
+                country="Egypt",
+                importer_id="IMP-CO-1",
+                importer_id_expiry=date(2029, 1, 1),
+                vat_id_expiry=date(2029, 1, 1),
+                registration_expiry=date(2029, 1, 1),
+                is_active=True,
+            )
+        )
+    if db.query(Supplier).filter_by(supplier_id=1).first() is None:
+        db.add(
+            Supplier(
+                supplier_id=1,
+                supplier_code="SUP-W25-1",
+                company_name="Bologna Engineering",
+                supplier_type="Manufacturer",
+                registration_type="CargoX",
+                foreign_exporter_id="IT-W25-1",
+                foreign_exporter_country="Italy",
+                foreign_exporter_country_code="IT",
+                address="Bologna",
+                is_active=True,
+            )
+        )
+    if db.query(Supplier).filter_by(supplier_id=2).first() is None:
+        db.add(
+            Supplier(
+                supplier_id=2,
+                supplier_code="SUP-W25-2",
+                company_name="Other Supplier GmbH",
+                supplier_type="Manufacturer",
+                registration_type="CargoX",
+                foreign_exporter_id="DE-W25-2",
+                foreign_exporter_country="Germany",
+                foreign_exporter_country_code="DE",
+                address="Munich",
+                is_active=True,
+            )
+        )
+    if db.query(Incoterm).filter_by(incoterm_id=1).first() is None:
+        db.add(Incoterm(incoterm_id=1, incoterm_code="CIF", incoterm_name="Cost Insurance Freight", is_active=True))
+    if db.query(Currency).filter_by(currency_id=1).first() is None:
+        db.add(Currency(currency_id=1, currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True))
+    if db.query(Project).filter_by(project_id=1).first() is None:
+        db.add(
+            Project(
+                project_id=1,
+                project_code="PRJ-W25-1",
+                project_name="W25 Line",
+                project_owner="Ops",
+                company_id=1,
+                supplier_id=1,
+                incoterm_id=1,
+                is_active=True,
+            )
+        )
+    db.flush()
+
+    imp.company_id = 1
+    imp.supplier_id = 1
+    imp.po_linkage_enforced = po_enforced
+    if link_po:
+        po_num = f"PO-W25-{imp.import_file_id}-{po_supplier_id}"
+        if db.query(PurchaseOrder).filter_by(po_number=po_num).first() is None:
+            db.add(
+                PurchaseOrder(
+                    po_number=po_num,
+                    import_file_id=imp.import_file_id,
+                    company_id=1,
+                    supplier_id=po_supplier_id,
+                    project_id=1,
+                    incoterm_id=1,
+                    currency_id=1,
+                    total_amount_fob=invoice_amount,
+                    fulfillment_status="OPEN",
+                    is_active=True,
+                )
+            )
+
+    if invoice_approved:
+        recon = (
+            db.query(POPackingReconciliationSession)
+            .filter_by(import_file_id=imp.import_file_id)
+            .first()
+        )
+        if recon is None:
+            recon = POPackingReconciliationSession(
+                session_code=f"RECON-W25-{imp.import_file_id}",
+                import_file_id=imp.import_file_id,
+                final_invoice_number="FINV-W25-001",
+                total_invoice_amount=invoice_amount,
+                currency=invoice_currency,
+                overall_status="FULLY_MATCHED",
+                certified_by="Auditor",
+                swift_exception_approver="gm_approver" if swift_exception else None,
+                swift_exception_reason="Approved FX fee variance" if swift_exception else None,
+                swift_exception_date=date(2026, 11, 16) if swift_exception else None,
+                is_active=True,
+            )
+            db.add(recon)
+
+    if add_swift_payment:
+        db.add(
+            PaymentRequestSession(
+                payment_code=f"PAY-W25-{imp.import_file_id}",
+                title="W25 SWIFT Transfer",
+                import_file_id=imp.import_file_id,
+                supplier_id=1,
+                supplier_name="Bologna Engineering",
+                requested_amount=float(swift_amount or invoice_amount),
+                currency_code="USD",
+                exchange_rate=50.0,
+                requested_amount_egp=float(swift_amount or invoice_amount) * 50.0,
+                due_date=date(2026, 11, 10),
+                status="Paid",
+                bank_name=swift_bank,
+                swift_reference_no=swift_ref,
+                swift_receipt_date=swift_date,
+                swift_transferred_amount=swift_amount,
+                swift_transferred_currency="USD",
+                is_active=True,
+            )
+        )
+
+    if complete_prior_steps:
+        prior_steps = ORDERED_STEP_CODES[: ORDERED_STEP_CODES.index("STEP_12")]
+        for sc in prior_steps:
+            st = "In-Progress" if sc == incomplete_step else "Completed"
+            db.add(
+                ShipmentStageActivity(
+                    import_file_code=imp.import_file_code,
+                    step_code=sc,
+                    status=st,
+                    started_at="2026-11-10T10:00:00",
+                    completed_at=None if st != "Completed" else "2026-11-12T10:00:00",
+                )
+            )
+    db.commit()
 
 
 # ── 1. Default MOCK Mode & Integration Status ───────────────────────────────
@@ -483,6 +659,8 @@ def test_container_tracking_sync_live_and_mock(db_session):
 
 def test_nafeza_bank_link_message_unlocks_customs_and_is_idempotent(db_session):
     imp, _, _, _, bdoc = _seed_shipment_graph(db_session)
+    # FIX-W2.5: seed required lifecycle/PO/invoice/SWIFT prerequisites before valid bank-link unlock
+    _seed_bank_link_preconditions(db_session, imp)
     accepted_dt = datetime(2026, 11, 22, 10, 15, 0, tzinfo=timezone.utc)
 
     payload = NafezaBankLinkWebhookPayload(
@@ -533,6 +711,8 @@ def test_nafeza_bank_link_message_unlocks_customs_and_is_idempotent(db_session):
 
 def test_nafeza_bank_link_production_webhook_signature_and_sync(db_session, monkeypatch):
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    # FIX-W2.5: seed required lifecycle/PO/invoice/SWIFT prerequisites for signature acceptance test
+    _seed_bank_link_preconditions(db_session, imp)
     monkeypatch.setenv("CARGOX_MOCK_MODE", "false")
     monkeypatch.setenv("NAFEZA_INTEGRATION_MODE", "PRODUCTION")
     monkeypatch.setenv("NAFEZA_WEBHOOK_SECRET", "prod_hmac_secret_w25")
@@ -581,6 +761,8 @@ def test_nafeza_bank_link_production_webhook_signature_and_sync(db_session, monk
 
 def test_new_integration_and_tracking_endpoints_enforce_rbac_401_403(client, db_session):
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    # FIX-W2.5: seed required lifecycle/PO/invoice/SWIFT prerequisites for RBAC operator 200 verification
+    _seed_bank_link_preconditions(db_session, imp)
     unit = ContainerLifecycleUnit(
         container_number="MSCU7654321",
         iso_type="40HC",
@@ -623,3 +805,398 @@ def test_new_integration_and_tracking_endpoints_enforce_rbac_401_403(client, db_
     )
     assert msg_res.status_code == 200
     assert msg_res.json()["customs_procedures_unlocked"] is True
+
+
+# ---------------------------------------------------------------------------
+# FIX-W2.5: Stage preconditions, pending event logging, lifecycle_step_service,
+# audited manager override, security & closed/hold/released rejection tests
+# ---------------------------------------------------------------------------
+
+
+def test_bank_link_blocks_incomplete_shipment_no_po_and_reprocesses_when_fixed(client, db_session):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    # All prerequisites EXCEPT linked PO (po_linkage_enforced=True)
+    _seed_bank_link_preconditions(db_session, imp, po_enforced=True, link_po=False)
+    customs = _auth_headers(db_session, "cus_nopop_w25", "CUSTOMS_OFFICER")
+
+    res = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-NOPO-01", "is_mock": True},
+    )
+    assert res.status_code == 409
+    detail = res.json()["detail"]
+    assert detail["code"] == "CC_BANK_LINK_PRECONDITIONS_FAILED"
+    assert any(r["condition"] == "PO_REQUIRED" for r in detail["reasons"])
+
+    # MUST NOT create premature CustomsClearanceRecord or set tariff_coding_date
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+    pending_evt = (
+        db_session.query(ShipmentUpdateLog)
+        .filter_by(import_file_id=imp.import_file_id, update_category="Nafeza Bank Link")
+        .one()
+    )
+    assert pending_evt.phase_status == "Received - Pending"
+    assert db_session.query(AuditLog).filter_by(entity_id=imp.import_file_id, action="BANK_LINK_RECEIVED_PENDING").count() == 1
+    assert db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_13").first() is None
+
+    # Now add valid matching PO and replay exact same external_message_ref -> reprocessed & unlocked!
+    db_session.add(
+        PurchaseOrder(
+            po_number="PO-W25-FIXED-1",
+            import_file_id=imp.import_file_id,
+            company_id=1,
+            supplier_id=1,
+            project_id=1,
+            incoterm_id=1,
+            currency_id=1,
+            total_amount_fob=10000.0,
+            fulfillment_status="OPEN",
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    ok = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-NOPO-01", "is_mock": True},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["customs_procedures_unlocked"] is True
+    assert ok.json()["idempotent_replay"] is False
+    step12 = db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_12").one()
+    step13 = db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_13").one()
+    assert step12.status == "Completed"
+    assert step13.status == "In-Progress"
+    db_session.refresh(pending_evt)
+    assert pending_evt.phase_status == "Completed"
+
+
+def test_bank_link_blocks_mismatched_po_via_message_and_sync(client, db_session):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    # PO linked to supplier_id=2 while ImportFile has supplier_id=1
+    _seed_bank_link_preconditions(db_session, imp, po_enforced=True, link_po=True, po_supplier_id=2)
+    customs = _auth_headers(db_session, "cus_mism_w25", "CUSTOMS_OFFICER")
+
+    msg_res = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-MISPO-01", "is_mock": True},
+    )
+    assert msg_res.status_code == 409
+    assert any(r["condition"] == "PO_REQUIRED" for r in msg_res.json()["detail"]["reasons"])
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+
+    sync_res = client.post(f"/api/v1/customs-clearance/bank-link-sync/{imp.import_file_id}", headers=customs)
+    assert sync_res.status_code == 409
+    assert any(r["condition"] == "PO_REQUIRED" for r in sync_res.json()["detail"]["reasons"])
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+
+
+@pytest.mark.parametrize(
+    "swift_kwargs",
+    [
+        {"add_swift_payment": False},
+        {"swift_ref": None},
+        {"swift_amount": 0.0},
+        {"swift_date": None},
+        {"swift_bank": None},
+    ],
+)
+def test_bank_link_blocks_incomplete_swift_details(client, db_session, swift_kwargs):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    bdoc = db_session.query(BankingDocumentSession).filter_by(import_file_id=imp.import_file_id).one()
+    if "swift_bank" in swift_kwargs and swift_kwargs["swift_bank"] is None:
+        bdoc.bank_name = ""
+        db_session.commit()
+    _seed_bank_link_preconditions(db_session, imp, **swift_kwargs)
+    customs = _auth_headers(db_session, "cus_swf_w25", "CUSTOMS_OFFICER")
+
+    res = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-SWF-01", "is_mock": True},
+    )
+    assert res.status_code == 409
+    assert any(r["condition"] == "SWIFT_DETAILS_INCOMPLETE" for r in res.json()["detail"]["reasons"])
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+
+
+def test_bank_link_blocks_unapproved_invoice_and_swift_variance_without_exception(client, db_session):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    _seed_bank_link_preconditions(db_session, imp, invoice_approved=False)
+    customs = _auth_headers(db_session, "cus_inv_w25", "CUSTOMS_OFFICER")
+
+    res_no_inv = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-INV-01", "is_mock": True},
+    )
+    assert res_no_inv.status_code == 409
+    assert any(r["condition"] == "FINAL_INVOICE_NOT_APPROVED" for r in res_no_inv.json()["detail"]["reasons"])
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+
+    # Approve final invoice with $500 SWIFT variance ($10,000 invoice vs $9,500 SWIFT) and NO W1.1 exception
+    db_session.add(
+        POPackingReconciliationSession(
+            session_code="RECON-W25-VAR",
+            import_file_id=imp.import_file_id,
+            final_invoice_number="FINV-W25-VAR",
+            total_invoice_amount=10000.0,
+            currency="USD",
+            overall_status="FULLY_MATCHED",
+            certified_by="Auditor",
+            is_active=True,
+        )
+    )
+    pay = db_session.query(PaymentRequestSession).filter_by(import_file_id=imp.import_file_id).one()
+    pay.swift_transferred_amount = 9500.0
+    db_session.commit()
+
+    res_var = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-INV-01", "is_mock": True},
+    )
+    assert res_var.status_code == 409
+    assert any(r["condition"] == "FINAL_INVOICE_SWIFT_MISMATCH" for r in res_var.json()["detail"]["reasons"])
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+
+    # Approve W1.1 SWIFT exception -> bank link succeeds!
+    recon = db_session.query(POPackingReconciliationSession).filter_by(import_file_id=imp.import_file_id).one()
+    recon.swift_exception_approver = "gm_user"
+    recon.swift_exception_reason = "Approved partial bank wire charge variance"
+    recon.swift_exception_date = date(2026, 11, 16)
+    db_session.commit()
+
+    res_ok = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-INV-01", "is_mock": True},
+    )
+    assert res_ok.status_code == 200
+    assert res_ok.json()["customs_procedures_unlocked"] is True
+
+
+def test_bank_link_blocks_incomplete_preceding_lifecycle_steps(client, db_session):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    _seed_bank_link_preconditions(db_session, imp, incomplete_step="STEP_11")
+    customs = _auth_headers(db_session, "cus_step_w25", "CUSTOMS_OFFICER")
+
+    res = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-STP-01", "is_mock": True},
+    )
+    assert res.status_code == 409
+    pre_reasons = [r for r in res.json()["detail"]["reasons"] if r["condition"] == "PRECEDING_STAGES_INCOMPLETE"]
+    assert len(pre_reasons) == 1
+    assert "STEP_11" in pre_reasons[0]["incomplete_steps"]
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+
+
+def test_bank_link_manager_override_rbac_reason_and_audit_via_message_and_sync(client, db_session):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    # Missing PO + missing invoice + missing SWIFT + incomplete prior stages
+    _seed_bank_link_preconditions(
+        db_session,
+        imp,
+        po_enforced=True,
+        link_po=False,
+        invoice_approved=False,
+        add_swift_payment=False,
+        complete_prior_steps=False,
+    )
+    # Non-managers (even LOGISTICS_OPERATOR who holds smart_checklists.override!) MUST get 403
+    logistics = _auth_headers(db_session, "log_ovr_w25", "LOGISTICS_OPERATOR")
+    customs = _auth_headers(db_session, "cus_ovr_w25", "CUSTOMS_OFFICER")
+    gm = _auth_headers(db_session, "gm_ovr_w25", "GENERAL_MANAGER")
+
+    for hdrs in (logistics, customs):
+        r1 = client.post(
+            "/api/v1/customs-clearance/bank-link-message",
+            headers=hdrs,
+            json={
+                "import_file_id": imp.import_file_id,
+                "external_message_ref": "REF-OVR-01",
+                "is_mock": True,
+                "manager_override": True,
+                "override_reason": "Attempting non-manager override",
+            },
+        )
+        assert r1.status_code == 403
+        r2 = client.post(
+            f"/api/v1/customs-clearance/bank-link-sync/{imp.import_file_id}",
+            headers=hdrs,
+            params={"manager_override": True, "override_reason": "Attempting non-manager sync override"},
+        )
+        assert r2.status_code == 403
+
+    # Empty / too short reason -> 400
+    bad_reason = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=gm,
+        json={
+            "import_file_id": imp.import_file_id,
+            "external_message_ref": "REF-OVR-01",
+            "is_mock": True,
+            "manager_override": True,
+            "override_reason": "  no  ",
+        },
+    )
+    assert bad_reason.status_code == 400
+
+    # Valid GENERAL_MANAGER override with reason -> 200, STEP_12->STEP_13, full audit/update logs
+    ok = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=gm,
+        json={
+            "import_file_id": imp.import_file_id,
+            "external_message_ref": "REF-OVR-01",
+            "is_mock": True,
+            "manager_override": True,
+            "override_reason": "Urgent executive customs release approved pending PO reconciliation",
+        },
+    )
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["customs_procedures_unlocked"] is True
+    assert body["manager_override_applied"] is True
+    assert "PO_REQUIRED" in body["overridden_conditions"]
+
+    step12 = db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_12").one()
+    step13 = db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_13").one()
+    assert step12.status == "Completed"
+    assert step13.status == "In-Progress"
+
+    evt = db_session.query(ShipmentUpdateLog).filter_by(import_file_id=imp.import_file_id, phase_status="Completed").first()
+    assert evt is not None
+    assert "MANAGER OVERRIDE by gm_ovr_w25 (GENERAL_MANAGER)" in evt.note
+    assert "Urgent executive customs release approved" in evt.note
+
+    audit = db_session.query(AuditLog).filter_by(action="BANK_LINK_CONFIRMED").order_by(AuditLog.log_id.desc()).first()
+    assert audit is not None
+    audit_json = json.loads(audit.new_values)
+    assert audit_json["override_by"] == "gm_ovr_w25"
+    assert audit_json["override_role"] == "GENERAL_MANAGER"
+    assert audit_json["override_reason"] == "Urgent executive customs release approved pending PO reconciliation"
+    assert "override_at" in audit_json
+    assert "SWIFT_DETAILS_INCOMPLETE" in audit_json["overridden_conditions"]
+
+    # Second shipment verifies manager override via POST /bank-link-sync/{id}
+    imp2 = ImportFile(
+        import_file_code="IMP-W25-SYNC-OVR",
+        company_name="Sorour Industrial",
+        supplier_name="Bologna Engineering",
+        status="In Transit",
+        po_linkage_enforced=True,
+        is_active=True,
+    )
+    db_session.add(imp2)
+    db_session.commit()
+    db_session.refresh(imp2)
+
+    sync_ok = client.post(
+        f"/api/v1/customs-clearance/bank-link-sync/{imp2.import_file_id}",
+        headers=gm,
+        params={"manager_override": True, "override_reason": "GM override approved for external sync workflow"},
+    )
+    assert sync_ok.status_code == 200
+    assert sync_ok.json()["confirmed"] is True
+    assert sync_ok.json()["customs_procedures_unlocked"] is True
+    assert sync_ok.json()["manager_override_applied"] is True
+
+
+@pytest.mark.parametrize(
+    "file_status,is_released",
+    [
+        ("Closed", False),
+        ("On Hold", False),
+        ("Under Customs Clearance", True),
+    ],
+)
+def test_bank_link_rejects_closed_hold_released_even_with_manager_override(client, db_session, file_status, is_released):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    _seed_bank_link_preconditions(db_session, imp)
+    imp.status = file_status
+    imp.is_customs_released = is_released
+    db_session.commit()
+
+    gm = _auth_headers(db_session, f"gm_{file_status.replace(' ', '_')}_{is_released}", "GENERAL_MANAGER")
+    res_msg = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=gm,
+        json={
+            "import_file_id": imp.import_file_id,
+            "external_message_ref": "REF-LOCKED-01",
+            "is_mock": True,
+            "manager_override": True,
+            "override_reason": "Override must not bypass closed/hold/released guard",
+        },
+    )
+    assert res_msg.status_code == 409
+
+    res_sync = client.post(
+        f"/api/v1/customs-clearance/bank-link-sync/{imp.import_file_id}",
+        headers=gm,
+        params={
+            "manager_override": True,
+            "override_reason": "Override must not bypass closed/hold/released sync guard",
+        },
+    )
+    assert res_sync.status_code == 409
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+
+
+def test_production_missing_signature_returns_401_and_sync_enforces_rbac_and_preconditions(client, db_session, monkeypatch):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    _seed_bank_link_preconditions(db_session, imp, po_enforced=True, link_po=False)
+    customs = _auth_headers(db_session, "cus_sec_w25", "CUSTOMS_OFFICER")
+    finance = _auth_headers(db_session, "fin_sec_w25", "FINANCE_OFFICER")
+
+    # 1. PRODUCTION mode missing X-Nafeza-Signature -> 401
+    monkeypatch.setenv("CARGOX_MOCK_MODE", "false")
+    monkeypatch.setenv("NAFEZA_INTEGRATION_MODE", "PRODUCTION")
+    monkeypatch.setenv("NAFEZA_WEBHOOK_SECRET", "prod_hmac_secret_w25")
+    res_nosig = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={"import_file_id": imp.import_file_id, "external_message_ref": "REF-NOSIG-01", "is_mock": False},
+    )
+    assert res_nosig.status_code == 401
+
+    # Restore MOCK for bank-link-sync test
+    monkeypatch.setenv("CARGOX_MOCK_MODE", "true")
+    monkeypatch.setenv("NAFEZA_INTEGRATION_MODE", "MOCK")
+    assert client.post(f"/api/v1/customs-clearance/bank-link-sync/{imp.import_file_id}", headers=finance).status_code == 403
+
+    sync_blocked = client.post(f"/api/v1/customs-clearance/bank-link-sync/{imp.import_file_id}", headers=customs)
+    assert sync_blocked.status_code == 409
+    assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
+
+    # Complete missing PO and re-run bank-link-sync -> 200 + STEP_12 Completed + STEP_13 In-Progress
+    db_session.add(
+        PurchaseOrder(
+            po_number="PO-W25-SYNC-OK",
+            import_file_id=imp.import_file_id,
+            company_id=1,
+            supplier_id=1,
+            project_id=1,
+            incoterm_id=1,
+            currency_id=1,
+            total_amount_fob=10000.0,
+            fulfillment_status="OPEN",
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    sync_ok = client.post(f"/api/v1/customs-clearance/bank-link-sync/{imp.import_file_id}", headers=customs)
+    assert sync_ok.status_code == 200
+    assert sync_ok.json()["confirmed"] is True
+    assert sync_ok.json()["customs_procedures_unlocked"] is True
+    step12 = db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_12").one()
+    step13 = db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_13").one()
+    assert step12.status == "Completed"
+    assert step13.status == "In-Progress"
