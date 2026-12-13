@@ -30,9 +30,9 @@ const Map<int, _ScreenAccessRule> _kScreenAccessRules = {
   0: _ScreenAccessRule(anyOf: ['import_files.view']),
   1: _ScreenAccessRule(anyOf: ['import_files.view']),
   2: _ScreenAccessRule(anyOf: ['purchase_orders.view']),
-  3: _ScreenAccessRule(anyOf: ['purchase_orders.view', 'cbm.manage']),
-  4: _ScreenAccessRule(anyOf: ['quotations.view', 'shipping_scenarios.manage']),
-  6: _ScreenAccessRule(anyOf: ['customs_clearance.view', 'customs_consultation.manage']),
+  3: _ScreenAccessRule(anyOf: ['purchase_orders.view']),
+  4: _ScreenAccessRule(anyOf: ['quotations.view']),
+  6: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
   8: _ScreenAccessRule(anyOf: ['financial_approval.view']),
   11: _ScreenAccessRule(anyOf: ['cargox_nafeza.view']),
   16: _ScreenAccessRule(anyOf: ['bank_form4.view']),
@@ -49,7 +49,7 @@ const Map<int, _ScreenAccessRule> _kScreenAccessRules = {
   27: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
   28: _ScreenAccessRule(anyOf: ['warehouse_receiving.view']),
   29: _ScreenAccessRule(anyOf: ['financial_settlement.view']),
-  30: _ScreenAccessRule(anyOf: ['import_files.close', 'reports.view']),
+  30: _ScreenAccessRule(anyOf: ['import_files.view']),
   // Master Data & Reference Tables
   31: _ScreenAccessRule(anyOf: ['financial_approval.view', 'reports.view']),
   32: _ScreenAccessRule(anyOf: ['reports.view']),
@@ -66,31 +66,38 @@ const Map<int, _ScreenAccessRule> _kScreenAccessRules = {
   38: _ScreenAccessRule(anyOf: ['financial_approval.view', 'reports.view']),
   39: _ScreenAccessRule(anyOf: ['audit_logs.view']),
   // Smart Engines, Reporting & Operations
-  40: _ScreenAccessRule(anyOf: ['import_files.edit', 'reports.view']),
-  41: _ScreenAccessRule(anyOf: ['reports.view']),
-  42: _ScreenAccessRule(anyOf: ['import_files.edit', 'reports.view']),
-  43: _ScreenAccessRule(anyOf: ['import_requirements.manage', 'compliance.view', 'reports.view']),
+  40: _ScreenAccessRule(anyOf: ['import_files.view']),
+  41: _ScreenAccessRule(anyOf: ['import_files.view']),
+  42: _ScreenAccessRule(anyOf: ['import_files.view']),
+  43: _ScreenAccessRule(anyOf: ['import_files.view']),
   44: _ScreenAccessRule(anyOf: ['demurrage_detention.view']),
-  47: _ScreenAccessRule(anyOf: ['reports.view']),
+  47: _ScreenAccessRule(anyOf: ['import_files.view']),
   48: _ScreenAccessRule(anyOf: ['lifecycle_board.view']),
   49: _ScreenAccessRule(anyOf: ['quotations.view']),
   51: _ScreenAccessRule(anyOf: ['import_documentation.view']),
   53: _ScreenAccessRule(anyOf: ['import_documentation.view']),
-  54: _ScreenAccessRule(anyOf: ['import_documentation.view', 'cargox_nafeza.view']),
+  54: _ScreenAccessRule(anyOf: ['import_documentation.view']),
   59: _ScreenAccessRule(adminOnly: true),
   65: _ScreenAccessRule(anyOf: ['cargo_insurance.view']),
   66: _ScreenAccessRule(managerOrAdmin: true, anyOf: ['users.view']),
   67: _ScreenAccessRule(stepConfigOnly: true),
   68: _ScreenAccessRule(anyOf: ['import_files.view']),
   69: _ScreenAccessRule(managerOrAdmin: true, anyOf: ['reports.view']),
-  70: _ScreenAccessRule(anyOf: ['financial_approval.view', 'cargo_insurance.view']),
+  70: _ScreenAccessRule(anyOf: ['financial_approval.view']),
   71: _ScreenAccessRule(anyOf: ['vessel_tracking.view']),
   72: _ScreenAccessRule(anyOf: ['financial_approval.view', 'reports.view']),
   73: _ScreenAccessRule(anyOf: ['customs_clearance.view', 'import_documentation.view']),
   74: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
-  75: _ScreenAccessRule(anyOf: ['import_documentation.upload', 'import_files.edit', 'import_documentation.view']),
+  75: _ScreenAccessRule(anyOf: [
+    'import_documentation.view',
+    'import_documentation.upload',
+    'quotations.manage',
+    'customs_consultation.manage',
+    'shipping_scenarios.manage',
+    'purchase_orders.edit',
+  ]),
   76: _ScreenAccessRule(anyOf: ['master_data.view']),
-  77: _ScreenAccessRule(anyOf: ['reports.view']),
+  77: _ScreenAccessRule(anyOf: ['master_data.view']),
   // Wave 1-4 Screens & Certificates Center (Screen 90)
   78: _ScreenAccessRule(anyOf: ['regulatory_matrix.view']),
   79: _ScreenAccessRule(anyOf: ['trade_finance.view']),
@@ -233,7 +240,7 @@ class HomeSidebarNavList extends ConsumerWidget {
     final permAsync = ref.watch(currentPermissionsProvider);
     if (permAsync.isLoading) return false;
     final perms = permAsync.valueOrNull ?? const PermissionSet();
-    return perms.canAny(['import_files.edit', 'reports.view']);
+    return perms.canAny(['import_files.view']);
   }
 
   Widget _buildMenuItem(WidgetRef ref, IconData icon, String titleEn, String titleAr, int index) {

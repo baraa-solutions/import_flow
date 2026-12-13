@@ -209,7 +209,7 @@ void main() {
     expect(find.text('4. Digital & Banking'), findsOneWidget);
     expect(find.text('5. Port & Clearance'), findsOneWidget);
 
-    // Out-of-scope items in Inbound & Closure hidden (Broker only sees Deposits Recovery 86 there)
+    // Out-of-scope items in Inbound & Closure hidden (Broker has import_files.view for Closure 30 and Deposits 86, but not Warehouse Hub 28 or Invoices 70)
     expect(find.text('6. Inbound & Closure'), findsOneWidget);
     await tester.ensureVisible(find.text('6. Inbound & Closure'));
     await tester.tap(find.text('6. Inbound & Closure'));
@@ -217,7 +217,7 @@ void main() {
     expect(find.text('Deposits & Guarantees Recovery'), findsOneWidget);
     expect(find.text('Inbound & Warehouse Hub'), findsNothing);
     expect(find.text('Logistics Invoices & Payments'), findsNothing);
-    expect(find.text('Import File Final Closure'), findsNothing);
+    expect(find.text('Import File Final Closure'), findsOneWidget);
 
     // Verify Shipment Initiation only exposes ACID (hides Finance Approvals & Trade Finance)
     await tester.tap(find.text('2. Shipment Initiation'));
@@ -270,7 +270,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Inbound & Warehouse Hub'), findsOneWidget);
     expect(find.text('Logistics Invoices & Payments'), findsNothing);
-    expect(find.text('Import File Final Closure'), findsNothing);
+    expect(find.text('Import File Final Closure'), findsOneWidget);
 
     await tester.ensureVisible(find.text('5. Port & Clearance'));
     await tester.tap(find.text('5. Port & Clearance'));
