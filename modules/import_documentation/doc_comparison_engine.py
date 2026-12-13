@@ -41,18 +41,22 @@ _ARABIC_INDIC_MAP = str.maketrans(
 )
 
 _DEFAULT_CONFIG: Dict[str, Any] = {
-    "currency_tolerance_abs": 0.5,
-    "weight_tolerance_pct": 0.5,
+    "currency_tolerance_abs": 0.0,
+    "weight_tolerance_pct": 0.0,
     "qty_tolerance_abs": 0.0,
-    "fuzzy_text_threshold": 0.85,
     "block_approval_on_material": True,
     "material_fields": [
         "acid_number",
         "importer_tax_id",
         "seller_tax_id",
         "buyer_tax_id",
+        "shipper_reg_id",
+        "exporter_reg_id",
         "shipper",
         "consignee",
+        "notify_party",
+        "seller_name",
+        "buyer_name",
         "exporter_name",
         "importer_name",
         "country_of_origin",
@@ -60,10 +64,14 @@ _DEFAULT_CONFIG: Dict[str, Any] = {
         "currency_code",
         "subtotal",
         "total_amount",
+        "freight_cost",
+        "insurance_cost",
+        "other_costs",
         "fob_total",
         "cif_total",
         "unit_price",
         "invoice_number",
+        "invoice_date",
         "booking_no",
         "bl_number",
         "hs_code",
@@ -73,12 +81,144 @@ _DEFAULT_CONFIG: Dict[str, Any] = {
         "total_net_weight_kg",
         "gross_weight",
         "net_weight",
+        "cbm",
+        "shipped_on_board_date",
         "container_summary",
+        "pol",
+        "pod",
+        "origin_port",
+        "destination_port",
+        "vessel_name",
+        "voyage_number",
+        "incoterm",
+        "freight_terms",
+        "place_of_delivery",
+        "shipping_mode",
+        "marks_and_numbers",
+        "goods_description",
+        "seller_city_code",
         "inspection_agency",
         "regulatory_authority",
         "certificate_number",
+        "certificate_type",
+        "standard_specification",
     ],
-    "doc_type_material_overrides": {},
+    "doc_type_material_overrides": {
+        "DRAFT_BL": [
+            "acid_number",
+            "shipper",
+            "consignee",
+            "notify_party",
+            "booking_no",
+            "importer_tax_id",
+            "shipper_reg_id",
+            "vessel_name",
+            "voyage_number",
+            "pol",
+            "pod",
+            "freight_terms",
+            "incoterm",
+            "place_of_delivery",
+            "shipping_mode",
+            "container_summary",
+            "goods_description",
+            "total_gross_weight_kg",
+            "total_net_weight_kg",
+            "cbm",
+            "qty_pkg",
+            "shipped_on_board_date",
+            "hs_code",
+        ],
+        "BL_VS_FINAL_INVOICE": [
+            "acid_number",
+            "shipper",
+            "consignee",
+            "importer_tax_id",
+            "invoice_number",
+            "currency_code",
+            "incoterm",
+            "pol",
+            "pod",
+            "vessel_name",
+            "voyage_number",
+            "freight_terms",
+            "total_amount",
+            "qty_pkg",
+            "total_gross_weight_kg",
+            "total_net_weight_kg",
+            "hs_code",
+            "container_summary",
+        ],
+        "COO": [
+            "exporter_reg_id",
+            "exporter_name",
+            "importer_name",
+            "country_of_origin",
+            "destination_country",
+            "invoice_number",
+            "certificate_type",
+            "acid_number",
+            "total_gross_weight_kg",
+            "qty_pkg",
+            "hs_code",
+            "pol",
+            "pod",
+            "marks_and_numbers",
+        ],
+        "EUR1": [
+            "exporter_reg_id",
+            "exporter_name",
+            "importer_name",
+            "country_of_origin",
+            "destination_country",
+            "invoice_number",
+            "certificate_type",
+            "acid_number",
+            "total_gross_weight_kg",
+            "qty_pkg",
+            "hs_code",
+            "pol",
+            "pod",
+            "marks_and_numbers",
+        ],
+        "ILAC_INSPECTION": [
+            "inspection_agency",
+            "regulatory_authority",
+            "importer_name",
+            "exporter_name",
+            "invoice_number",
+            "certificate_number",
+            "country_of_origin",
+            "acid_number",
+            "standard_specification",
+        ],
+        "CARGOX_INVOICE": [
+            "acid_number",
+            "seller_name",
+            "buyer_name",
+            "seller_tax_id",
+            "buyer_tax_id",
+            "seller_city_code",
+            "currency_code",
+            "incoterm",
+            "origin_port",
+            "destination_port",
+            "pol",
+            "pod",
+            "subtotal",
+            "freight_cost",
+            "insurance_cost",
+            "other_costs",
+            "total_amount",
+            "hs_code",
+            "quantity",
+            "unit_price",
+            "gross_weight",
+            "net_weight",
+            "invoice_number",
+            "invoice_date",
+        ],
+    },
 }
 
 _STATUS_AR_MAP = {
@@ -104,7 +244,7 @@ def _deep_copy_default_config() -> Dict[str, Any]:
 
 
 def load_doc_comparison_config(db: Optional[Session] = None) -> Dict[str, Any]:
-    """Load comparison tolerances and material field lists from JSON config + optional DB overrides."""
+    """Load strict comparison defaults from Python code with optional JSON file and DB overrides."""
     cfg = _deep_copy_default_config()
     env_path = os.getenv("DOC_COMPARISON_CONFIG_PATH", "").strip()
     config_path = Path(env_path) if env_path else DEFAULT_CONFIG_PATH
@@ -113,22 +253,26 @@ def load_doc_comparison_config(db: Optional[Session] = None) -> Dict[str, Any]:
             with open(config_path, "r", encoding="utf-8") as fh:
                 loaded = json.load(fh)
             if isinstance(loaded, dict):
-                cfg.update(loaded)
+                loaded_overrides = loaded.get("doc_type_material_overrides")
+                for key, val in loaded.items():
+                    if key != "doc_type_material_overrides":
+                        cfg[key] = val
+                if isinstance(loaded_overrides, dict):
+                    merged_overrides = dict(cfg.get("doc_type_material_overrides") or {})
+                    merged_overrides.update(loaded_overrides)
+                    cfg["doc_type_material_overrides"] = merged_overrides
         except Exception as exc:
             logger.warning("Could not parse doc comparison config %s: %s", config_path, exc)
 
     if db is not None:
         cfg["currency_tolerance_abs"] = get_float_parameter(
-            db, "DOC_COMP_CURRENCY_TOLERANCE_ABS", float(cfg.get("currency_tolerance_abs", 0.5)), min_value=0.0
+            db, "DOC_COMP_CURRENCY_TOLERANCE_ABS", float(cfg.get("currency_tolerance_abs", 0.0)), min_value=0.0
         )
         cfg["weight_tolerance_pct"] = get_float_parameter(
-            db, "DOC_COMP_WEIGHT_TOLERANCE_PCT", float(cfg.get("weight_tolerance_pct", 0.5)), min_value=0.0
+            db, "DOC_COMP_WEIGHT_TOLERANCE_PCT", float(cfg.get("weight_tolerance_pct", 0.0)), min_value=0.0
         )
         cfg["qty_tolerance_abs"] = get_float_parameter(
             db, "DOC_COMP_QTY_TOLERANCE_ABS", float(cfg.get("qty_tolerance_abs", 0.0)), min_value=0.0
-        )
-        cfg["fuzzy_text_threshold"] = get_float_parameter(
-            db, "DOC_COMP_FUZZY_THRESHOLD", float(cfg.get("fuzzy_text_threshold", 0.85)), min_value=0.1, max_value=1.0
         )
         raw_block = get_parameter(db, "DOC_COMP_BLOCK_MATERIAL_APPROVAL")
         if raw_block is not None:
