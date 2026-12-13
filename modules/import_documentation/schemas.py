@@ -648,6 +648,14 @@ class DualApprovalRequest(BaseModel):
     # C3: accepted for old clients but ignored; the approver is the logged-in user.
     approved_by: Optional[str] = None
     notes: Optional[str] = None
+    manager_override: bool = False
+    override_reason: Optional[str] = None
+
+
+class DraftBLApproveRequest(BaseModel):
+    manager_override: bool = False
+    override_reason: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class NewDraftVersionRequest(BaseModel):

@@ -40,11 +40,16 @@ from modules.import_documentation.ai_document_parser import (
     _heuristic_multi_carrier_extractor as extract_draft_bl_data,
 )
 from modules.import_documentation.doc_comparison_engine import (
+    _extract_container_set,
     load_doc_comparison_config,
     normalize_date_str,
     normalize_text,
     parse_normalized_number,
     resolve_latest_version_document,
+)
+from modules.import_documentation.material_exception_authority import (
+    ensure_exception_for_material_discrepancies,
+    log_material_exception_audit,
 )
 from modules.import_documentation.document_upload_ocr_service import (
     extract_text_and_boxes_from_uploaded_file,
@@ -67,8 +72,6 @@ from modules.import_documentation.doc_common import (
     _require_active_po,
     _commit_follow_up,
     _lifecycle_follow_up,
-    _fuzzy_match,
-    _numeric_match,
 )
 
 def _party_block(name: Optional[str], address: Optional[str], phone: Optional[str]) -> Optional[str]:
@@ -351,11 +354,11 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
         if c_parts:
             draft_fields["container_summary"] = "; ".join(c_parts)
 
-    # Field Mappings & Rules
+    # Field Mappings & Rules (FIX-W2.3-b: exact normalized text for parties & goods, container_set for containers)
     fields_spec = [
-        ("shipper", "المصدر / الشاحن (Shipper)", "Shipper Name, Address & Phone", "Supplier Master Data", False, "fuzzy", "Supplier"),
-        ("consignee", "المستورد / المرسل إليه (Consignee)", "Consignee Name, Address & Phone", "Importer Company Master Data", True, "fuzzy", "Importer"),
-        ("notify_party", "جهة الإخطار (Notify Party)", "Notify Party Name, Address & Phone", "Importer / Contract", False, "fuzzy", "Importer"),
+        ("shipper", "المصدر / الشاحن (Shipper)", "Shipper Name, Address & Phone", "Supplier Master Data", False, "text", "Supplier"),
+        ("consignee", "المستورد / المرسل إليه (Consignee)", "Consignee Name, Address & Phone", "Importer Company Master Data", True, "text", "Importer"),
+        ("notify_party", "جهة الإخطار (Notify Party)", "Notify Party Name, Address & Phone", "Importer / Contract", False, "text", "Importer"),
         ("vessel_name", "اسم الباخرة (Vessel)", "Vessel Name", "Final Booking", False, "text", "Shipping Provider"),
         ("voyage_number", "رقم الرحلة (Voyage)", "Voyage Number", "Final Booking", False, "text", "Shipping Provider"),
         ("pol", "ميناء الشحن (POL)", "Port of Loading (POL)", "Final Booking", False, "text", "Shipping Provider"),
@@ -367,8 +370,8 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
         ("importer_tax_id", "البطاقة الضريبية للمستورد (Importer Tax ID)", "Egyptian Importer Tax ID", "Importer Company", True, "text", "Importer"),
         ("shipper_reg_id", "رقم تسجيل المصدر (Shipper Reg ID)", "Shipper Registration/ID", "Supplier", False, "text", "Supplier"),
         ("shipping_mode", "نمط الشحن (Shipping Mode)", "Shipping Mode (FCL/LCL/Air)", "Final Booking", False, "text", "Shipping Provider"),
-        ("container_summary", "بيان الحاويات والسيل (Container Summary)", "Container No + Seal No + Size", "Container Allocation", True, "fuzzy", "Shipping Provider"),
-        ("goods_description", "بيان التعبئة والوصف (Packing Summary)", "Packing Summary & Goods Description", "Final Approved Packing List", False, "fuzzy", "Supplier"),
+        ("container_summary", "بيان الحاويات والسيل (Container Summary)", "Container No + Seal No + Size", "Container Allocation", True, "container_set", "Shipping Provider"),
+        ("goods_description", "بيان التعبئة والوصف (Packing Summary)", "Packing Summary & Goods Description", "Final Approved Packing List", False, "text", "Supplier"),
         ("total_gross_weight_kg", "الوزن القائم (Gross Weight)", "Gross Weight (KG)", "Final Approved Packing List", False, "numeric_05", "Shipping Provider"),
         ("total_net_weight_kg", "الوزن الصافي (Net Weight)", "Net Weight (KG)", "Final Approved Packing List", False, "numeric_05", "Supplier"),
         ("cbm", "الحجم الإجمالي (Measurement CBM)", "Measurement (CBM)", "Final Approved Packing List", False, "numeric_05", "Shipping Provider"),
@@ -390,6 +393,7 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
     for key, label_ar, label_en, source, is_critical, match_type, resp_default in fields_spec:
         sys_val = sys_data.get(key)
         draft_val = draft_fields.get(key)
+        tolerance_pct = 0.0
 
         if draft_val is None or str(draft_val).strip() == "":
             match_status = "MISSING_IN_DRAFT"
@@ -398,24 +402,28 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
             details_fields = coded_text("details", "DOC_DRAFT_FIELD_MISSING")
             if is_critical and is_explicitly_empty:
                 _block("DOC_DRAFT_BLOCKING_FIELD_EMPTY", key)
-            tolerance_pct = 0.0
         elif sys_val is None or str(sys_val).strip() == "":
             match_status = "MATCH"
             severity = "NONE"
             details_fields = coded_text("details", "DOC_DRAFT_VALUE_FROM_DRAFT", draft_value=draft_val)
             tolerance_pct = 0.0
-        elif match_type == "fuzzy":
-            matched, ratio = _fuzzy_match(sys_val, draft_val, threshold=0.85)
-            tolerance_pct = round((1.0 - ratio) * 100.0, 1)
+        elif match_type == "container_set":
+            exp_set = _extract_container_set(sys_val)
+            act_set = _extract_container_set(draft_val)
+            if exp_set and act_set:
+                matched = exp_set == act_set
+            else:
+                matched = normalize_text(sys_val) == normalize_text(draft_val)
+            tolerance_pct = 0.0 if matched else 100.0
             if matched:
                 match_status = "MATCH"
                 severity = "NONE"
-                details_fields = coded_text("details", "DOC_DRAFT_FUZZY_MATCH", match_pct=round(ratio * 100, 1))
+                details_fields = coded_text("details", "DOC_DRAFT_TEXT_MATCH")
             else:
                 match_status = "MISMATCH_CRITICAL" if is_critical else "MISMATCH_MINOR"
                 severity = "BLOCKING" if is_critical else "WARNING"
                 details_fields = coded_text(
-                    "details", "DOC_DRAFT_VALUE_MISMATCH", system_value=sys_val, draft_value=draft_val
+                    "details", "DOC_DRAFT_APPROVED_VALUE_MISMATCH", system_value=sys_val, draft_value=draft_val
                 )
                 if is_critical:
                     _block("DOC_DRAFT_BLOCKING_CRITICAL_MISMATCH", key)
@@ -539,7 +547,19 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
         })
 
     has_blocking = len(blocking_reasons) > 0
-    open_discrepancies = [c for c in checklist if c["status"] == "Incorrect"]
+    open_missing_keys = {
+        m["field_key"]
+        for m in matrix
+        if m["match_status"] == "MISSING_IN_DRAFT"
+        and (
+            m["severity"] == "BLOCKING"
+            or (m.get("system_value") is not None and str(m.get("system_value")).strip() != "")
+        )
+    }
+    open_discrepancies = [
+        c for c in checklist
+        if c["status"] == "Incorrect" or (c["status"] == "Missing" and c["field_key"] in open_missing_keys)
+    ]
 
     # Generate Revision Report Items
     revision_report = []
@@ -798,20 +818,41 @@ def _sync_model_extra_fields(saved: DraftBLReviewSession, source: Any) -> None:
             pass
 
 
+def _is_open_checklist_item(item: Any) -> bool:
+    if not isinstance(item, dict):
+        return False
+    st = item.get("status")
+    if st == "Incorrect":
+        return True
+    if st == "Missing":
+        sys_v = item.get("system_value")
+        has_sys = sys_v is not None and str(sys_v).strip() != ""
+        is_crit_empty = item.get("field_key") in _DRAFT_BL_CRITICAL_FIELDS and item.get("draft_value") == ""
+        return has_sys or is_crit_empty
+    return False
+
+
 def _checklist_has_blocking(checklist: List[Any]) -> bool:
     return any(
-        isinstance(c, dict) and c.get("status") in ("Incorrect", "Missing") and c.get("field_key") in _DRAFT_BL_CRITICAL_FIELDS
+        isinstance(c, dict) and c.get("field_key") in _DRAFT_BL_CRITICAL_FIELDS and _is_open_checklist_item(c)
         for c in checklist or []
     )
 
 
-def _require_pending_approval(review: DraftBLReviewSession) -> None:
-    """Approval acts only on a certified review waiting for approval, with no blocking mismatch."""
-    if review.is_draft or review.status != "REVIEWED_PENDING_APPROVAL" or review.has_blocking_mismatch:
+def _require_pending_approval(review: DraftBLReviewSession, *, allow_revision_with_override: bool = False) -> None:
+    """Approval acts only on a certified review waiting for approval (or REVISION_REQUIRED when manager_override)."""
+    if review.is_draft:
         raise _bad_request(
-            f"لا يمكن اعتماد مراجعة مسودة البوليصة ({review.bl_review_code}) إلا وهي معتمدة كمراجعة نهائية "
-            f"وفي انتظار الاعتماد وبدون أخطاء حرجة (الحالة الحالية: {review.status})."
+            f"لا يمكن اعتماد مراجعة مسودة البوليصة ({review.bl_review_code}) وهي في حالة مسودة (DRAFT)."
         )
+    if review.status == "REVIEWED_PENDING_APPROVAL":
+        return
+    if allow_revision_with_override and review.status == "REVISION_REQUIRED":
+        return
+    raise _bad_request(
+        f"لا يمكن اعتماد مراجعة مسودة البوليصة ({review.bl_review_code}) إلا وهي معتمدة كمراجعة نهائية "
+        f"وفي انتظار الاعتماد وبدون أخطاء حرجة (الحالة الحالية: {review.status})."
+    )
 
 
 def _draft_bl_stage_and_status(is_draft: bool, open_count: int, has_blocking: bool) -> Tuple[str, str]:
@@ -849,6 +890,7 @@ def create_draft_bl_review_service(
                         status_code=400,
                         detail=f"الحقول 'Required Correction' و 'Reason' إلزامية للبند غير المطابق: {item_dict.get('field_label_ar') or item_dict.get('field_key')}",
                     )
+            if _is_open_checklist_item(item_dict):
                 open_count += 1
                 revision_report.append({
                     # DOC-19: the stored revision report carries the English label.
@@ -967,7 +1009,7 @@ def update_draft_bl_review_service(
     if (review_inputs & clean.model_fields_set) or (review_inputs & schema.model_fields_set):
         is_draft = bool(clean.is_draft if "is_draft" in clean.model_fields_set else review.is_draft)
         merged_checklist = clean.checklist_data if "checklist_data" in clean.model_fields_set and clean.checklist_data is not None else review.checklist_data
-        open_count = sum(1 for c in (merged_checklist or []) if isinstance(c, dict) and c.get("status") in ("Incorrect", "Missing"))
+        open_count = sum(1 for c in (merged_checklist or []) if _is_open_checklist_item(c))
         has_blocking = _checklist_has_blocking(merged_checklist or [])
         clean.open_discrepancies_count = open_count
         clean.has_blocking_mismatch = has_blocking
@@ -981,7 +1023,7 @@ def update_draft_bl_review_service(
                     "notes": c.get("notes"),
                 }
                 for c in (clean.checklist_data or [])
-                if isinstance(c, dict) and c.get("status") == "Incorrect"
+                if _is_open_checklist_item(c)
             ]
         clean.stage, clean.status = _draft_bl_stage_and_status(is_draft, open_count, has_blocking)
     if clean.model_fields_set:
@@ -1019,12 +1061,13 @@ def update_draft_bl_checklist_service(
                     status_code=400,
                     detail=f"الحقول 'Required Correction' و 'Reason' إلزامية للبند غير المطابق: {item.field_label_ar}"
                 )
+        if _is_open_checklist_item(item_dict):
             open_count += 1
             revision_report.append({
                 "item": item.field_label_en,
-                "required_action": item.required_correction,
+                "required_action": item.required_correction or f"Provide {item.field_label_en}",
                 "responsible": item.responsible_party or "Shipping Provider",
-                "reason": item.reason,
+                "reason": item.reason or "Missing or mismatched value",
                 "notes": item.notes,
             })
         updated_checklist.append(item_dict)
@@ -1054,8 +1097,23 @@ def update_draft_bl_checklist_service(
     return review
 
 
+def _draft_bl_affected_fields(review: DraftBLReviewSession) -> List[str]:
+    fields: List[str] = []
+    for c in (review.checklist_data or []):
+        if _is_open_checklist_item(c) and c.get("field_key"):
+            fields.append(str(c["field_key"]))
+    if not fields:
+        for row in (review.comparison_matrix or []):
+            if isinstance(row, dict) and row.get("match_status") not in (None, "MATCH") and row.get("field_key"):
+                fields.append(str(row["field_key"]))
+    return list(dict.fromkeys(fields)) or ["draft_bl_review"]
+
+
 def process_dual_approval_service(
-    db: Session, request: DualApprovalRequest, user: Optional[str] = None
+    db: Session,
+    request: DualApprovalRequest,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ) -> DraftBLReviewSession:
     if request.role not in DRAFT_BL_APPROVAL_ROLES:
         raise HTTPException(status_code=400, detail="Invalid approval role. Must be 'importer' or 'customs_broker'.")
@@ -1067,18 +1125,40 @@ def process_dual_approval_service(
 
     review = _get_active_draft_bl_review(db, request.bl_review_id)
     _reject_terminal_draft_bl(review)
-    _require_pending_approval(review)
+    approving = request.action == "Approved"
+    _require_pending_approval(review, allow_revision_with_override=approving)
 
-    if review.open_discrepancies_count > 0:
+    approver = _actor(user, request.approved_by)
+    last_editor = review.updated_by or review.reviewed_by or review.created_by
+    old_status = review.status
+    authority_info: Optional[Dict[str, Any]] = None
+
+    has_discrepancies = (
+        (review.open_discrepancies_count or 0) > 0
+        or bool(review.has_blocking_mismatch)
+        or review.status == "REVISION_REQUIRED"
+    )
+    if approving and has_discrepancies:
+        affected_fields = _draft_bl_affected_fields(review)
+        authority_info = ensure_exception_for_material_discrepancies(
+            db,
+            manager_override=bool(getattr(request, "manager_override", False)),
+            override_reason=getattr(request, "override_reason", None),
+            affected_fields=affected_fields,
+            blocking_reasons=list(review.blocking_reasons or [])
+            or ["توجد بنود غير مطابقة أو ناقصة (MISSING_IN_DRAFT / Open Discrepancies) في مراجعة مسودة البوليصة."],
+            actor=actor,
+            user=approver,
+            block_detail=(
+                "لا يمكن اعتماد درافت البوليصة لوجود بنود غير مطابقة أو ناقصة (MISSING_IN_DRAFT / Open Discrepancies): "
+                "يلزم اعتماد استثناء إداري صريح (manager_override=True) من مدير مخول بصلاحية smart_checklists.override."
+            ),
+        )
+    elif not approving and ((review.open_discrepancies_count or 0) > 0 or bool(review.has_blocking_mismatch)):
         raise HTTPException(
             status_code=400,
             detail="لا يمكن اعتماد درافت البوليصة طالما توجد بنود غير مطابقة (Open Discrepancies) لم يتم إغلاقها."
         )
-
-    approver = _actor(user, request.approved_by)
-    review.updated_by = approver
-    now = datetime.now(timezone.utc)
-    approving = request.action == "Approved"
 
     # DOC-04 d: one person cannot hold both approval roles.
     if approving:
@@ -1089,6 +1169,9 @@ def process_dual_approval_service(
         )
         if other_status == "Approved" and (other_by or "").strip().lower() == approver.lower():
             raise _conflict("لا يمكن لنفس المستخدم اعتماد مسودة البوليصة بصفتي المستورد والمخلص الجمركي معاً.")
+
+    review.updated_by = approver
+    now = datetime.now(timezone.utc)
 
     if request.role == "importer":
         if approving:
@@ -1123,6 +1206,20 @@ def process_dual_approval_service(
 
     db.commit()
     db.refresh(review)
+    if authority_info is not None:
+        log_material_exception_audit(
+            db,
+            entity_type="DraftBLReviewSession",
+            entity_id=review.bl_review_id,
+            entity_code=review.bl_review_code,
+            authority_info=authority_info,
+            affected_fields=_draft_bl_affected_fields(review),
+            blocking_reasons=list(review.blocking_reasons or []),
+            notes=request.notes,
+            old_status=old_status,
+            last_edited_by=last_editor,
+            extra_new_data={"approval_role": request.role, "status": review.status},
+        )
     if became_final:
         _complete_draft_bl_review_workflow(db, review, approved_by=review.approved_by)
         db.refresh(review)
@@ -1263,21 +1360,45 @@ def create_new_draft_version_service(
 
 
 def approve_draft_bl_service(
-    db: Session, review_id: int, approved_by: Optional[str] = None, user: Optional[str] = None
+    db: Session,
+    review_id: int,
+    approved_by: Optional[str] = None,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
+    manager_override: bool = False,
+    override_reason: Optional[str] = None,
+    notes: Optional[str] = None,
 ) -> DraftBLReviewSession:
     """Completes a half-approved review for ``import_documentation.approve`` holders: fills the ONE missing role
     (importer or customs broker) with the caller, who must differ from the user who approved the other role.
     Nothing approved yet -> 409 (use dual approval)."""
     review = _get_active_draft_bl_review(db, review_id)
     _reject_terminal_draft_bl(review)
-    _require_pending_approval(review)
-    if review.open_discrepancies_count > 0 or review.has_blocking_mismatch:
-        raise HTTPException(
-            status_code=400,
-            detail=f"لا يمكن اعتماد درافت البوليصة لوجود بنود غير مطابقة أو أخطاء حرجة (Blocking Discrepancies)."
-        )
+    _require_pending_approval(review, allow_revision_with_override=True)
     approver = _actor(user, approved_by)
-    review.updated_by = approver
+    last_editor = review.updated_by or review.reviewed_by or review.created_by
+    old_status = review.status
+    authority_info: Optional[Dict[str, Any]] = None
+    has_discrepancies = (
+        (review.open_discrepancies_count or 0) > 0
+        or bool(review.has_blocking_mismatch)
+        or review.status == "REVISION_REQUIRED"
+    )
+    if has_discrepancies:
+        authority_info = ensure_exception_for_material_discrepancies(
+            db,
+            manager_override=bool(manager_override),
+            override_reason=override_reason,
+            affected_fields=_draft_bl_affected_fields(review),
+            blocking_reasons=list(review.blocking_reasons or [])
+            or ["توجد بنود غير مطابقة أو ناقصة أو أخطاء حرجة في مراجعة مسودة البوليصة."],
+            actor=actor,
+            user=approver,
+            block_detail=(
+                "لا يمكن اعتماد درافت البوليصة لوجود بنود غير مطابقة أو ناقصة أو أخطاء حرجة: "
+                "يلزم اعتماد استثناء إداري صريح (manager_override=True) من مدير مخول بصلاحية smart_checklists.override."
+            ),
+        )
     importer_done = review.importer_approval_status == "Approved"
     broker_done = review.broker_approval_status == "Approved"
     if importer_done == broker_done:
@@ -1289,6 +1410,7 @@ def approve_draft_bl_service(
     if (other_by or "").strip().lower() == approver.lower():
         raise _conflict("لا يمكن لنفس المستخدم اعتماد مسودة البوليصة بصفتي المستورد والمخلص الجمركي معاً.")
 
+    review.updated_by = approver
     now = datetime.now(timezone.utc)
     if importer_done:
         review.broker_approval_status = "Approved"
@@ -1304,6 +1426,20 @@ def approve_draft_bl_service(
     review.approved_at = now
     db.commit()
     db.refresh(review)
+    if authority_info is not None:
+        log_material_exception_audit(
+            db,
+            entity_type="DraftBLReviewSession",
+            entity_id=review.bl_review_id,
+            entity_code=review.bl_review_code,
+            authority_info=authority_info,
+            affected_fields=_draft_bl_affected_fields(review),
+            blocking_reasons=list(review.blocking_reasons or []),
+            notes=notes,
+            old_status=old_status,
+            last_edited_by=last_editor,
+            extra_new_data={"status": review.status},
+        )
     _complete_draft_bl_review_workflow(db, review, approved_by=review.approved_by)
     db.refresh(review)
     return review
