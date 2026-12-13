@@ -253,12 +253,14 @@ def test_05_draft_bl_compare_golden_matrix(db, monkeypatch):
     assert "shipped_on_board_date" in m
     assert (m["shipped_on_board_date"]["match_status"], m["shipped_on_board_date"]["severity"]) == ("MISSING_IN_DRAFT", "WARNING")
     assert m["shipped_on_board_date"]["source_entity"] == "Final Booking"
-    assert (m["shipper"]["match_status"], m["shipper"]["severity"]) == ("MATCH", "NONE")
+    # FIX-W2.3-b: party fields (shipper) use exact normalized equality instead of _fuzzy_match
+    assert (m["shipper"]["match_status"], m["shipper"]["severity"]) == ("MISMATCH_MINOR", "WARNING")
     assert (m["consignee"]["match_status"], m["consignee"]["severity"]) == ("MISMATCH_CRITICAL", "BLOCKING")
     assert (m["booking_no"]["match_status"], m["booking_no"]["severity"]) == ("MISSING_IN_DRAFT", "BLOCKING")
     assert (m["vessel_name"]["match_status"], m["vessel_name"]["severity"]) == ("MISSING_IN_DRAFT", "WARNING")
     assert (m["acid_number"]["match_status"], m["acid_number"]["severity"]) == ("MATCH", "NONE")
-    assert (m["total_gross_weight_kg"]["match_status"], m["total_gross_weight_kg"]["severity"]) == ("MATCH", "NONE")
+    # W2.3 zeroed weight_tolerance_pct (0.0%), so 1005 vs 1000 (0.5% diff) is now MISMATCH_MINOR / WARNING.
+    assert (m["total_gross_weight_kg"]["match_status"], m["total_gross_weight_kg"]["severity"]) == ("MISMATCH_MINOR", "WARNING")
     assert (m["total_net_weight_kg"]["match_status"], m["total_net_weight_kg"]["severity"]) == ("MISMATCH_MINOR", "WARNING")
     assert m["total_net_weight_kg"]["tolerance_pct"] == 0.6
 
@@ -271,10 +273,12 @@ def test_05_draft_bl_compare_golden_matrix(db, monkeypatch):
     checklist = {c["field_key"]: c for c in res["checklist_data"]}
     assert checklist["consignee"]["status"] == "Incorrect"
     assert checklist["booking_no"]["status"] == "Missing"
-    assert res["open_discrepancies_count"] == 2  # consignee + net weight
+    # FIX-W2.3-b: shipper exact match + MISSING_IN_DRAFT booking_no now enter open_discrepancies_count
+    assert res["open_discrepancies_count"] == 5
     assert res["status"] == "REVISION_REQUIRED"
     assert [r["item"] for r in res["revision_report_data"]] == [
-        "Consignee Name, Address & Phone", "Net Weight (KG)",
+        "Shipper Name, Address & Phone", "Consignee Name, Address & Phone", "Booking Number",
+        "Gross Weight (KG)", "Net Weight (KG)",
     ]
 
 
@@ -529,13 +533,20 @@ def test_doc04a_draft_bl_create_never_auto_approves(db):
     assert saved.status == "REVIEWED_PENDING_APPROVAL"
 
 
-# DOC-06 fixed by D2: xfail removed.
+# FIX-W2.3-b: non-approved COO saves (Correction Requested) remain allowed; Approved/Discrepancy_Accepted require manager_override.
 def test_doc06_coo_critical_mismatch_without_override_is_400(db):
+    saved_corr = _call(
+        service.create_coo_review_service,
+        db,
+        _coo_payload(status="Correction Requested", has_critical_mismatch=True),
+    )
+    assert saved_corr.status == "Correction Requested"
+
     with pytest.raises(HTTPException) as exc:
         _call(
             service.create_coo_review_service,
             db,
-            _coo_payload(status="Correction Requested", has_critical_mismatch=True),
+            _coo_payload(status="Approved", has_critical_mismatch=True),
         )
     assert exc.value.status_code == 400
 

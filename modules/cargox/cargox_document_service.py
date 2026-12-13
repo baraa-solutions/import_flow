@@ -6,6 +6,7 @@ multi-path extraction, and customs track lifecycle.
 
 import io
 import base64
+import json
 import uuid
 import hashlib
 import logging
@@ -29,6 +30,7 @@ from .schemas import (
     StandardInvoiceComparisonResponse,
     StandardInvoiceSessionCreate,
     StandardInvoiceStatusUpdateRequest,
+    StandardInvoiceMaterialExceptionRequest,
     ExtractionRequest,
     ExtractionResponse,
     ExtractionResultItem,
@@ -462,30 +464,402 @@ class CargoXStandardInvoiceService:
     def compare_invoices(
         db: Session, import_file_id: int, supplier_data: StandardInvoicePayload
     ) -> StandardInvoiceComparisonResponse:
+        from modules.import_documentation.doc_comparison_engine import (
+            compare_document_package_service,
+            load_doc_comparison_config,
+        )
+
         file = db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
         file_code = file.import_file_code if file else f"IMP-{import_file_id}"
         system_snapshot = CargoXStandardInvoiceService.build_system_snapshot(db, import_file_id)
-        return compare_standard_invoice_data(
+        cfg = load_doc_comparison_config(db)
+        comp = compare_standard_invoice_data(
             import_file_id=import_file_id,
             import_file_code=file_code,
             system_snapshot=system_snapshot,
             supplier_data=supplier_data,
+            config=cfg,
         )
+        sys_gw = round(float(system_snapshot.gross_weight or 0.0), 2) or (
+            round(sum(i.gross_weight_kg for i in system_snapshot.items), 2) if system_snapshot.items else None
+        )
+        sys_nw = round(float(system_snapshot.net_weight or 0.0), 2) or (
+            round(sum(i.net_weight_kg for i in system_snapshot.items), 2) if system_snapshot.items else None
+        )
+        unified = compare_document_package_service(
+            db,
+            import_file_id=import_file_id,
+            doc_type="CARGOX_INVOICE",
+            actual_fields={
+                "acid_number": supplier_data.acid_number,
+                "seller_name": supplier_data.seller_name,
+                "buyer_name": supplier_data.buyer_name,
+                "seller_tax_id": supplier_data.seller_tax_id,
+                "buyer_tax_id": supplier_data.buyer_tax_id,
+                "seller_city_code": supplier_data.seller_city_code,
+                "currency_code": supplier_data.currency_code,
+                "incoterm": supplier_data.incoterm,
+                "origin_port": supplier_data.origin_port,
+                "destination_port": supplier_data.destination_port,
+                "subtotal": supplier_data.subtotal,
+                "total_amount": supplier_data.total_amount,
+                "invoice_number": supplier_data.invoice_number,
+                "invoice_date": supplier_data.invoice_date,
+                "gross_weight": supplier_data.gross_weight or sys_gw,
+                "net_weight": supplier_data.net_weight or sys_nw,
+                "hs_code": supplier_data.items[0].hs_code if supplier_data.items else None,
+                "quantity": sum(i.quantity for i in supplier_data.items) if supplier_data.items else None,
+                "unit_price": supplier_data.items[0].unit_price if supplier_data.items else None,
+            },
+        )
+        comp.unified_field_results = unified.get("field_results", [])
+        comp.swift_check = unified.get("swift_check")
+        if unified.get("approval_blocked"):
+            comp.approval_blocked = True
+            comp.has_discrepancies = True
+            comp.has_critical_mismatch = True
+            for r in unified.get("blocking_reasons") or []:
+                if r not in comp.blocking_reasons:
+                    comp.blocking_reasons.append(r)
+        return comp
+
+    @staticmethod
+    def compare_uploaded_excel_with_system(
+        db: Session, import_file_id: int, file_bytes: bytes
+    ) -> StandardInvoiceComparisonResponse:
+        """
+        Generate baseline system Excel snapshot, parse supplier-uploaded Excel (rejecting empty/corrupt files),
+        and execute the unified field comparison + W1.1 SWIFT check before approval.
+        """
+        # Generate baseline system workbook to guarantee template consistency
+        _ = CargoXStandardInvoiceService.generate_excel_template(db, import_file_id)
+        supplier_data = CargoXStandardInvoiceService.parse_excel_file(file_bytes)
+        return CargoXStandardInvoiceService.compare_invoices(db, import_file_id, supplier_data)
+
+    @staticmethod
+    def _parse_supplier_payload_or_fail(raw_supplier_data: Optional[Dict[str, Any]]) -> StandardInvoicePayload:
+        if not isinstance(raw_supplier_data, dict) or not raw_supplier_data:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="لا يمكن اعتماد الفاتورة المعيارية بدون بيانات الفاتورة المرفوعة وإتمام المقارنة على الخادم (Missing supplier comparison data).",
+            )
+        try:
+            payload_obj = StandardInvoicePayload(**raw_supplier_data)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"تعذر قراءة بيانات فاتورة المورد للتحقق قبل الاعتماد: {exc}",
+            )
+        has_meaningful_data = bool(
+            (payload_obj.acid_number or "").strip()
+            or (payload_obj.invoice_number or "").strip()
+            or (payload_obj.seller_name or "").strip()
+            or (payload_obj.buyer_name or "").strip()
+            or payload_obj.items
+            or (payload_obj.total_amount or 0.0) > 0
+            or (payload_obj.subtotal or 0.0) > 0
+        )
+        if not has_meaningful_data:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="بيانات فاتورة المورد فارغة ولا تكفي لإعادة التحقق على الخادم قبل الاعتماد.",
+            )
+        return payload_obj
+
+    @staticmethod
+    def _extract_discrepancy_signature(comp: StandardInvoiceComparisonResponse) -> Dict[str, Any]:
+        affected_fields: List[str] = []
+        header_diffs = []
+        for r in comp.header_comparisons:
+            if r.status != "MATCH":
+                affected_fields.append(r.field_key)
+                header_diffs.append({
+                    "field_key": r.field_key,
+                    "status": r.status,
+                    "system_value": r.system_value,
+                    "supplier_value": r.supplier_value,
+                })
+        financial_diffs = []
+        for r in comp.financial_comparisons:
+            if r.status != "MATCH":
+                affected_fields.append(r.field_key)
+                financial_diffs.append({
+                    "field_key": r.field_key,
+                    "status": r.status,
+                    "system_value": r.system_value,
+                    "supplier_value": r.supplier_value,
+                })
+        line_diffs = []
+        for r in comp.line_item_comparisons:
+            if r.status != "MATCH":
+                affected_fields.append(f"line_{r.index}_{r.product_code or r.hs_code_system or r.hs_code_supplier or 'item'}")
+                line_diffs.append({
+                    "index": r.index,
+                    "product_code": r.product_code,
+                    "hs_code_system": r.hs_code_system,
+                    "hs_code_supplier": r.hs_code_supplier,
+                    "qty_system": r.qty_system,
+                    "qty_supplier": r.qty_supplier,
+                    "unit_price_system": r.unit_price_system,
+                    "unit_price_supplier": r.unit_price_supplier,
+                    "status": r.status,
+                })
+        unified_diffs = []
+        for r in (comp.unified_field_results or []):
+            if r.get("status") != "MATCH":
+                fk = str(r.get("field_key") or "")
+                if fk:
+                    affected_fields.append(fk)
+                unified_diffs.append({
+                    "field_key": fk,
+                    "status": r.get("status"),
+                    "expected_value": r.get("expected_value"),
+                    "actual_value": r.get("actual_value"),
+                })
+
+        swift_sig: Dict[str, Any] = {}
+        if isinstance(comp.swift_check, dict) and comp.swift_check.get("has_swift_record"):
+            cmp_sw = comp.swift_check.get("comparison") or {}
+            swift_sig = {
+                "currency_mismatch": bool(comp.swift_check.get("currency_mismatch")),
+                "has_difference": bool(cmp_sw.get("has_difference")),
+                "difference_amount": cmp_sw.get("difference_amount"),
+                "exception_approved": bool(comp.swift_check.get("exception_approved")),
+            }
+            if (swift_sig["currency_mismatch"] or swift_sig["has_difference"]) and not swift_sig["exception_approved"]:
+                affected_fields.append("swift_coverage")
+
+        canonical = json.dumps(
+            {
+                "header": header_diffs,
+                "financial": financial_diffs,
+                "lines": line_diffs,
+                "unified": unified_diffs,
+                "swift": swift_sig,
+            },
+            sort_keys=True,
+            default=str,
+        )
+        fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        unique_fields = list(dict.fromkeys(f for f in affected_fields if f))
+        return {
+            "affected_fields": unique_fields,
+            "fingerprint": fingerprint,
+        }
+
+    @staticmethod
+    def _get_valid_logged_material_exception(
+        db: Session,
+        session_id: Optional[int],
+        expected_fingerprint: str,
+    ) -> Optional[Dict[str, Any]]:
+        if not session_id:
+            return None
+        from modules.audit_logs.model import AuditLog
+
+        logs = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.entity_type == "CargoXStandardInvoiceReviewSession",
+                AuditLog.entity_id == session_id,
+                AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+            )
+            .order_by(AuditLog.log_id.desc())
+            .all()
+        )
+        for log_entry in logs:
+            if not log_entry.new_values:
+                continue
+            try:
+                meta = json.loads(log_entry.new_values)
+            except Exception:
+                continue
+            if not isinstance(meta, dict):
+                continue
+            reason = str(meta.get("reason") or "").strip()
+            actor = str(meta.get("approved_by") or log_entry.performed_by or "").strip()
+            if (
+                meta.get("manager_override") is True
+                and len(reason) >= 5
+                and actor
+                and meta.get("discrepancy_fingerprint") == expected_fingerprint
+            ):
+                return meta
+        return None
+
+    @staticmethod
+    def _enforce_material_approval_gate(
+        *,
+        db: Session,
+        import_file_id: int,
+        target_status: str,
+        supplier_invoice_data: Optional[Dict[str, Any]],
+        override_reason: Optional[str],
+        session_id: Optional[int] = None,
+    ) -> Optional[StandardInvoiceComparisonResponse]:
+        # Always recompute comparison server-side whenever supplier invoice data is present
+        server_comp: Optional[StandardInvoiceComparisonResponse] = None
+        if isinstance(supplier_invoice_data, dict) and supplier_invoice_data:
+            try:
+                candidate = StandardInvoicePayload(**supplier_invoice_data)
+                if (
+                    (candidate.acid_number or "").strip()
+                    or (candidate.invoice_number or "").strip()
+                    or (candidate.seller_name or "").strip()
+                    or (candidate.buyer_name or "").strip()
+                    or candidate.items
+                    or (candidate.total_amount or 0.0) > 0
+                    or (candidate.subtotal or 0.0) > 0
+                ):
+                    server_comp = CargoXStandardInvoiceService.compare_invoices(
+                        db, import_file_id, candidate
+                    )
+            except Exception as exc:
+                if target_status == "APPROVED":
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"تعذر التحقق من بيانات فاتورة المورد على الخادم: {exc}",
+                    )
+
+        if target_status != "APPROVED":
+            return server_comp
+
+        # Fail-closed: APPROVED strictly requires valid supplier data and live server re-comparison
+        supplier_payload = CargoXStandardInvoiceService._parse_supplier_payload_or_fail(supplier_invoice_data)
+        if server_comp is None:
+            server_comp = CargoXStandardInvoiceService.compare_invoices(
+                db, import_file_id, supplier_payload
+            )
+
+        sig = CargoXStandardInvoiceService._extract_discrepancy_signature(server_comp)
+        logged_exception = CargoXStandardInvoiceService._get_valid_logged_material_exception(
+            db, session_id, sig["fingerprint"]
+        )
+
+        is_materially_blocked = bool(server_comp.has_critical_mismatch or server_comp.approval_blocked)
+        if (is_materially_blocked or server_comp.has_discrepancies) and not logged_exception:
+            reasons = list(server_comp.blocking_reasons or [])
+            suffix = f" ({'; '.join(reasons[:4])})" if reasons else ""
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"تم حظر اعتماد الفاتورة المعيارية بسبب وجود فروق أو نقص في حقول جوهرية "
+                    f"(Material/Blocking Discrepancies){suffix}. "
+                    "كتابة override_reason فقط لا تكفي؛ يرجى تصحيح البيانات أو اعتماد استثناء إداري موثق من مدير مخول بصلاحية smart_checklists.override."
+                ),
+            )
+
+        return server_comp
+
+    @staticmethod
+    def approve_material_exception(
+        db: Session,
+        session_id: int,
+        payload: StandardInvoiceMaterialExceptionRequest,
+        approved_by: str,
+        actor: Optional[Any] = None,
+    ) -> CargoXStandardInvoiceReviewSession:
+        from modules.import_documentation.material_exception_authority import (
+            log_material_exception_audit,
+            validate_manager_override_authority,
+        )
+
+        session = CargoXStandardInvoiceRepository.get_by_id(db, session_id)
+        if not session:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"جلسة مراجعة الفاتورة برقم المعرف {session_id} غير موجودة.",
+            )
+
+        authority_info = validate_manager_override_authority(
+            db,
+            reason=payload.reason,
+            actor=actor,
+            user=approved_by,
+        )
+        clean_reason = authority_info["reason"]
+        approver_username = authority_info["approved_by"]
+
+        supplier_payload = CargoXStandardInvoiceService._parse_supplier_payload_or_fail(
+            session.supplier_invoice_data
+        )
+        server_comp = CargoXStandardInvoiceService.compare_invoices(
+            db, session.import_file_id, supplier_payload
+        )
+        sig = CargoXStandardInvoiceService._extract_discrepancy_signature(server_comp)
+
+        old_status = session.status
+        last_edited_by = session.updated_by or session.created_by
+        exception_meta = log_material_exception_audit(
+            db,
+            entity_type="CargoXStandardInvoiceReviewSession",
+            entity_id=session.session_id,
+            entity_code=session.session_code,
+            authority_info=authority_info,
+            affected_fields=sig["affected_fields"],
+            blocking_reasons=list(server_comp.blocking_reasons or []),
+            notes=payload.notes,
+            old_status=old_status,
+            last_edited_by=last_edited_by,
+            extra_new_data={"discrepancy_fingerprint": sig["fingerprint"]},
+        )
+
+        comp_dict = server_comp.model_dump()
+        comp_dict["manager_exception"] = exception_meta
+
+        session.system_snapshot_data = server_comp.system_snapshot.model_dump()
+        session.supplier_invoice_data = server_comp.supplier_data.model_dump()
+        session.comparison_data = comp_dict
+        session.has_discrepancies = bool(server_comp.has_discrepancies)
+        session.has_critical_mismatch = bool(server_comp.has_critical_mismatch or server_comp.approval_blocked)
+        session.discrepancy_override_reason = clean_reason
+        if payload.notes:
+            session.notes = payload.notes
+        session.updated_by = approver_username
+        return CargoXStandardInvoiceRepository.update(db, session)
 
     @staticmethod
     def save_or_upsert_session(
         db: Session, payload: StandardInvoiceSessionCreate, created_by: str = "SYSTEM"
     ) -> CargoXStandardInvoiceReviewSession:
-        # Check mandatory override justification
-        if payload.status == "APPROVED" and (payload.has_discrepancies or payload.has_critical_mismatch):
-            reason = (payload.discrepancy_override_reason or "").strip()
-            if not reason:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="يجب كتابة مبرر وسبب الموافقة على الاختلافات الجمركية (Discrepancy Override Justification) قبل اعتماد الفاتورة.",
-                )
-
         existing = CargoXStandardInvoiceRepository.get_by_import_file(db, payload.import_file_id)
+        effective_supplier_data = payload.supplier_invoice_data or (
+            existing.supplier_invoice_data if existing else None
+        )
+
+        # Ignore client-supplied discrepancy/blocking booleans: server recomputes comparison & enforces gate
+        server_comp = CargoXStandardInvoiceService._enforce_material_approval_gate(
+            db=db,
+            import_file_id=payload.import_file_id,
+            target_status=payload.status,
+            supplier_invoice_data=effective_supplier_data,
+            override_reason=payload.discrepancy_override_reason,
+            session_id=existing.session_id if existing else None,
+        )
+
+        if server_comp is not None:
+            comp_dict = server_comp.model_dump()
+            # Preserve logged manager exception metadata if still valid for this exact discrepancy fingerprint
+            sig = CargoXStandardInvoiceService._extract_discrepancy_signature(server_comp)
+            if existing:
+                logged_exc = CargoXStandardInvoiceService._get_valid_logged_material_exception(
+                    db, existing.session_id, sig["fingerprint"]
+                )
+                if logged_exc:
+                    comp_dict["manager_exception"] = logged_exc
+            eff_system_snapshot = server_comp.system_snapshot.model_dump()
+            eff_supplier_invoice = server_comp.supplier_data.model_dump()
+            eff_comparison_data = comp_dict
+            eff_has_discrepancies = bool(server_comp.has_discrepancies)
+            eff_has_critical = bool(server_comp.has_critical_mismatch or server_comp.approval_blocked)
+        else:
+            # Non-APPROVED save without supplier upload yet: keep fail-closed indicators clean
+            eff_system_snapshot = payload.system_snapshot_data or (existing.system_snapshot_data if existing else None)
+            eff_supplier_invoice = effective_supplier_data
+            eff_comparison_data = payload.comparison_data or (existing.comparison_data if existing else None)
+            eff_has_discrepancies = bool(payload.has_discrepancies)
+            eff_has_critical = bool(payload.has_critical_mismatch)
+
         if existing:
             # Update in-place (Anti-duplicate rule)
             existing.invoice_number = payload.invoice_number or existing.invoice_number
@@ -513,11 +887,11 @@ class CargoXStandardInvoiceService:
             existing.other_costs = payload.other_costs
             existing.total_amount = payload.total_amount
             existing.line_items_count = payload.line_items_count
-            existing.system_snapshot_data = payload.system_snapshot_data or existing.system_snapshot_data
-            existing.supplier_invoice_data = payload.supplier_invoice_data or existing.supplier_invoice_data
-            existing.comparison_data = payload.comparison_data or existing.comparison_data
-            existing.has_discrepancies = payload.has_discrepancies
-            existing.has_critical_mismatch = payload.has_critical_mismatch
+            existing.system_snapshot_data = eff_system_snapshot
+            existing.supplier_invoice_data = eff_supplier_invoice
+            existing.comparison_data = eff_comparison_data
+            existing.has_discrepancies = eff_has_discrepancies
+            existing.has_critical_mismatch = eff_has_critical
             existing.discrepancy_override_reason = payload.discrepancy_override_reason or existing.discrepancy_override_reason
             existing.status = payload.status
             existing.notes = payload.notes or existing.notes
@@ -556,11 +930,11 @@ class CargoXStandardInvoiceService:
             other_costs=payload.other_costs,
             total_amount=payload.total_amount,
             line_items_count=payload.line_items_count,
-            system_snapshot_data=payload.system_snapshot_data,
-            supplier_invoice_data=payload.supplier_invoice_data,
-            comparison_data=payload.comparison_data,
-            has_discrepancies=payload.has_discrepancies,
-            has_critical_mismatch=payload.has_critical_mismatch,
+            system_snapshot_data=eff_system_snapshot,
+            supplier_invoice_data=eff_supplier_invoice,
+            comparison_data=eff_comparison_data,
+            has_discrepancies=eff_has_discrepancies,
+            has_critical_mismatch=eff_has_critical,
             discrepancy_override_reason=payload.discrepancy_override_reason,
             status=payload.status,
             notes=payload.notes,
@@ -597,14 +971,34 @@ class CargoXStandardInvoiceService:
                 detail=f"جلسة مراجعة الفاتورة برقم المعرف {session_id} غير موجودة.",
             )
 
-        if payload.status == "APPROVED" and (session.has_discrepancies or session.has_critical_mismatch):
-            reason = (payload.discrepancy_override_reason or session.discrepancy_override_reason or "").strip()
-            if not reason:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="يجب كتابة مبرر وسبب الموافقة على الاختلافات الجمركية (Discrepancy Override Justification) قبل اعتماد الفاتورة.",
-                )
-            session.discrepancy_override_reason = reason
+        server_comp = CargoXStandardInvoiceService._enforce_material_approval_gate(
+            db=db,
+            import_file_id=session.import_file_id,
+            target_status=payload.status,
+            supplier_invoice_data=session.supplier_invoice_data,
+            override_reason=payload.discrepancy_override_reason or session.discrepancy_override_reason,
+            session_id=session.session_id,
+        )
+        if server_comp is not None:
+            comp_dict = server_comp.model_dump()
+            sig = CargoXStandardInvoiceService._extract_discrepancy_signature(server_comp)
+            logged_exc = CargoXStandardInvoiceService._get_valid_logged_material_exception(
+                db, session.session_id, sig["fingerprint"]
+            )
+            if logged_exc:
+                comp_dict["manager_exception"] = logged_exc
+            session.system_snapshot_data = server_comp.system_snapshot.model_dump()
+            session.supplier_invoice_data = server_comp.supplier_data.model_dump()
+            session.comparison_data = comp_dict
+            session.has_discrepancies = bool(server_comp.has_discrepancies)
+            session.has_critical_mismatch = bool(server_comp.has_critical_mismatch or server_comp.approval_blocked)
+            if payload.status == "APPROVED" and server_comp.has_discrepancies:
+                session.discrepancy_override_reason = (
+                    (logged_exc.get("reason") if logged_exc else None)
+                    or payload.discrepancy_override_reason
+                    or session.discrepancy_override_reason
+                    or ""
+                ).strip()
 
         session.status = payload.status
         if payload.notes:

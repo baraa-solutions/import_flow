@@ -5,7 +5,7 @@ Certificate of Origin (COO) and Inspection Certificate review service (Phase 3 -
 import logging
 import re
 from datetime import date, datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -55,6 +55,18 @@ from modules.import_documentation.ai_document_parser import (
     extract_inspection_voc_certificate_text,
     extract_psi_certificate_text,
     extract_coa_certificate_text,
+)
+from modules.import_documentation.doc_comparison_engine import (
+    compare_document_package_service,
+    load_doc_comparison_config,
+    normalize_unicode_digits,
+    parse_normalized_number,
+    resolve_latest_version_document,
+)
+from modules.import_documentation.material_exception_authority import (
+    ensure_exception_for_material_discrepancies,
+    extract_affected_fields_from_matrix,
+    log_material_exception_audit,
 )
 from modules.import_documentation.document_upload_ocr_service import extract_text_from_uploaded_file
 from modules.import_documentation.certificate_template_service import (
@@ -337,6 +349,12 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
     draft_fields = dict(request.draft_fields or {})
     raw_input = getattr(request, "raw_draft_text", None) or getattr(request, "raw_text", None)
+    if not raw_input and getattr(request, "document_id", None) is not None:
+        ver_doc = resolve_latest_version_document(
+            db, request.import_file_id, document_id=request.document_id
+        )
+        if ver_doc and ver_doc.get("raw_text"):
+            raw_input = ver_doc["raw_text"]
     if raw_input:
         doc_type_upper = (request.certificate_type or "").upper()
         if "CHINA" in doc_type_upper or "CCPIT" in doc_type_upper:
@@ -350,6 +368,9 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
         for k, v in extracted.items():
             if k not in draft_fields or not draft_fields[k]:
                 draft_fields[k] = v
+
+    comp_config = load_doc_comparison_config(db)
+    weight_tol_pct = float(comp_config.get("weight_tolerance_pct", 0.0))
 
     matrix = []
     has_critical = False
@@ -439,8 +460,8 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
         # Comparison based on match_type
         if match_type == "acid":
-            s_digits = re.sub(r'\D', '', str(sys_val or ""))
-            d_digits = re.sub(r'\D', '', str(drf_val or ""))
+            s_digits = re.sub(r'\D', '', normalize_unicode_digits(sys_val or ""))
+            d_digits = re.sub(r'\D', '', normalize_unicode_digits(drf_val or ""))
             if s_digits and d_digits and s_digits == d_digits:
                 matched = True
                 ratio = 1.0
@@ -452,15 +473,17 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
         elif match_type == "numeric_05":
             try:
-                s_num = float(str(sys_val).replace(',', ''))
-                d_num = float(str(drf_val).replace(',', ''))
+                s_num = parse_normalized_number(sys_val)
+                d_num = parse_normalized_number(drf_val)
+                if s_num is None or d_num is None:
+                    raise ValueError("Non-numeric weight")
                 diff = abs(s_num - d_num)
                 pct = (diff / s_num * 100.0) if s_num > 0 else 0.0
                 tolerance_pct = round(pct, 2)
-                if pct <= 0.5:
+                if pct <= weight_tol_pct:
                     matched = True
                     ratio = 1.0
-                    details_text = f"الوزن القائم مطابق ضمن نسبة التفاوت ({tolerance_pct}% <= 0.5%)"
+                    details_text = f"الوزن القائم مطابق ضمن نسبة التفاوت ({tolerance_pct}% <= {weight_tol_pct}%)"
                 else:
                     matched = False
                     ratio = max(0.0, 1.0 - (pct / 100.0))
@@ -472,10 +495,12 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
         elif match_type == "numeric_strict":
             try:
-                s_m = re.search(r'\d+', str(sys_val))
-                d_m = re.search(r'\d+', str(drf_val))
-                s_num = int(s_m.group(0)) if s_m else int(sys_val)
-                d_num = int(d_m.group(0)) if d_m else int(drf_val)
+                s_num_f = parse_normalized_number(sys_val)
+                d_num_f = parse_normalized_number(drf_val)
+                if s_num_f is None or d_num_f is None:
+                    raise ValueError("Non-numeric package count")
+                s_num = int(round(s_num_f))
+                d_num = int(round(d_num_f))
                 if s_num == d_num:
                     matched = True
                     ratio = 1.0
@@ -723,6 +748,148 @@ _INSPECTION_JUSTIFICATION_DETAIL = (
     "يجب ذكر سبب ومبررات الموافقة على الاختلافات قبل اعتماد وحفظ دراسة شهادة الفحص، أو العودة للتعديل ومخاطبة المورد."
 )
 _INSPECTION_APPROVED_STATUSES = ("Verified", "Approved", "Discrepancy_Accepted")
+_INSPECTION_NON_APPROVED_STATUSES = frozenset({"Required_Draft_Generated", "Draft Generated", "Correction Requested", "Rejected"})
+_COO_APPROVED_STATUSES = frozenset({"Approved", "Verified", "Discrepancy_Accepted"})
+_COO_NON_APPROVED_STATUSES = frozenset({"Correction Requested", "Correction_Requested", "Rejected"})
+
+
+def _extract_coo_actual_fields(draft_dict: Optional[Dict[str, Any]], source_obj: Any) -> Dict[str, Any]:
+    """Build canonical COO/EUR.1 field map from raw draft_input_data and explicit model inputs
+    BEFORE system snapshot fallback populates columns."""
+    raw = dict(draft_dict or {})
+    if "total_gross_weight_kg" not in raw:
+        gw = raw.get("gross_weight_kg") if raw.get("gross_weight_kg") is not None else raw.get("gross_weight")
+        if gw is None:
+            gw = getattr(source_obj, "gross_weight_kg", None)
+        if gw is not None:
+            raw["total_gross_weight_kg"] = gw
+    if "qty_pkg" not in raw:
+        qp = raw.get("packages_count") if raw.get("packages_count") is not None else raw.get("quantity")
+        if qp is None:
+            qp = getattr(source_obj, "packages_count", None)
+        if qp is not None:
+            raw["qty_pkg"] = qp
+    for col_key in (
+        "exporter_name",
+        "importer_name",
+        "country_of_origin",
+        "destination_country",
+        "invoice_number",
+        "hs_code",
+        "acid_number",
+        "marks_and_numbers",
+    ):
+        if _known(raw.get(col_key)) is None:
+            val = _known(getattr(source_obj, col_key, None))
+            if val is not None:
+                raw[col_key] = val
+    return raw
+
+
+def _extract_inspection_actual_fields(
+    draft_dict: Optional[Dict[str, Any]],
+    source_obj: Any,
+    explicit_fields: Optional[Set[str]] = None,
+) -> Dict[str, Any]:
+    """Build canonical ILAC/Inspection field map without leaking schema placeholder defaults."""
+    raw = dict(draft_dict or {})
+    explicit = set(explicit_fields or set())
+    for col_key in (
+        "inspection_agency",
+        "regulatory_authority",
+        "certificate_number",
+        "standard_specification",
+    ):
+        if _known(raw.get(col_key)) is None and (not explicit or col_key in explicit):
+            val = _known(getattr(source_obj, col_key, None))
+            if col_key == "certificate_number" and val == "DRAFT-INSP":
+                val = None
+            if val is not None:
+                raw[col_key] = val
+    return raw
+
+
+def _merge_strict_certificate_gate(
+    db: Session,
+    *,
+    import_file_id: int,
+    doc_type: str,
+    actual_fields: Dict[str, Any],
+    base_matrix: Optional[List[Any]],
+    base_has_disc: bool = False,
+    base_has_crit: bool = False,
+) -> Tuple[List[Dict[str, Any]], bool, bool, List[str], List[str]]:
+    """
+    Execute unified zero-tolerance comparison engine (`compare_document_package_service`)
+    and merge any strict DIFFERENT/MISSING finding onto the review matrix so legacy
+    fuzzy/substring preview matches never mask a material discrepancy at approval time.
+    """
+    strict_report = compare_document_package_service(
+        db,
+        import_file_id=import_file_id,
+        doc_type=doc_type,
+        actual_fields=actual_fields,
+    )
+    matrix: List[Dict[str, Any]] = [
+        dict(r) for r in (base_matrix or []) if isinstance(r, dict)
+    ]
+    strict_by_key = {
+        str(r.get("field_key")): r
+        for r in (strict_report.get("field_results") or [])
+        if isinstance(r, dict) and r.get("field_key")
+    }
+    updated_matrix: List[Dict[str, Any]] = []
+    seen_keys: Set[str] = set()
+    for row in matrix:
+        fk = str(row.get("field_key") or "")
+        seen_keys.add(fk)
+        s_row = strict_by_key.get(fk)
+        if s_row:
+            if s_row.get("status") == "MATCH":
+                row["match_status"] = "MATCH"
+                row["severity"] = "NONE"
+                row["details"] = s_row.get("reason") or row.get("details")
+            else:
+                st = str(s_row.get("status") or "DIFFERENT").upper()
+                row["match_status"] = "MISSING_IN_DRAFT" if st == "MISSING" else "MISMATCH_CRITICAL"
+                row["severity"] = "BLOCKING" if s_row.get("is_material", True) else "WARNING"
+                row["details"] = s_row.get("reason") or row.get("details")
+        updated_matrix.append(row)
+
+    for fk, s_row in strict_by_key.items():
+        if fk not in seen_keys and s_row.get("status") != "MATCH":
+            st = str(s_row.get("status") or "DIFFERENT").upper()
+            updated_matrix.append({
+                "field_key": fk,
+                "field_label_ar": s_row.get("field_label_ar") or fk,
+                "system_value": s_row.get("expected_value"),
+                "draft_value": s_row.get("actual_value"),
+                "match_status": "MISSING_IN_DRAFT" if st == "MISSING" else "MISMATCH_CRITICAL",
+                "severity": "BLOCKING" if s_row.get("is_material", True) else "WARNING",
+                "details": s_row.get("reason"),
+            })
+
+    m_disc, m_crit = _matrix_flags(updated_matrix)
+    has_disc = bool(
+        m_disc
+        or strict_report.get("has_discrepancies")
+        or strict_report.get("has_material_discrepancies")
+        or strict_report.get("approval_blocked")
+    )
+    has_crit = bool(
+        m_crit
+        or strict_report.get("has_material_discrepancies")
+        or strict_report.get("approval_blocked")
+    )
+
+    affected_fields = list(
+        dict.fromkeys(
+            [str(r.get("field_key")) for r in strict_report.get("field_results") or [] if r.get("status") != "MATCH"]
+            + extract_affected_fields_from_matrix(updated_matrix)
+        )
+    )
+    blocking_reasons = list(strict_report.get("blocking_reasons") or [])
+    return updated_matrix, has_disc, has_crit, affected_fields, blocking_reasons
 
 
 def _matrix_flags(matrix: Optional[List[Any]]) -> Tuple[bool, bool]:
@@ -855,15 +1022,29 @@ def _check_cross_file_duplicate_coo_certificate(
 
 
 def create_coo_review_service(
-    db: Session, schema: CertificateOfOriginReviewCreate, user: Optional[str] = None
+    db: Session,
+    schema: CertificateOfOriginReviewCreate,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ) -> CertificateOfOriginReviewSession:
     validate_status("coo", schema.status)
     _active_import_file(db, schema.import_file_id)
     _require_active_po(db, schema.po_id)
-    actor = _actor(user, schema.reviewed_by)
+    actor_name = _actor(user, schema.reviewed_by)
+    is_draft = bool(getattr(schema, "is_draft", False))
+    explicit_fields = set(getattr(schema, "model_fields_set", set()))
+    requested_status = schema.status if "status" in explicit_fields else None
+    requested_non_approved = (
+        not is_draft
+        and requested_status in _COO_NON_APPROVED_STATUSES
+        and not bool(getattr(schema, "manager_override", False))
+    )
 
-    # Review #13: a certified save always uses the server comparison (a client matrix is kept for drafts only).
-    if not schema.comparison_matrix or not getattr(schema, "is_draft", False):
+    # Capture explicit draft + column values BEFORE system snapshot auto-fills empty columns
+    strict_actual_fields = _extract_coo_actual_fields(schema.draft_input_data, schema)
+
+    # Review #13: a non-draft save always uses the server comparison (a client matrix is kept for drafts only).
+    if not schema.comparison_matrix or not is_draft:
         schema.has_discrepancies = False
         schema.has_critical_mismatch = False
         comp = compare_coo_service(db, COOComparisonRequest(
@@ -878,6 +1059,29 @@ def create_coo_review_service(
     derived_disc, derived_crit = _matrix_flags(schema.comparison_matrix)
     schema.has_discrepancies = bool(schema.has_discrepancies or derived_disc)
     schema.has_critical_mismatch = bool(schema.has_critical_mismatch or derived_crit)
+
+    strict_affected: List[str] = []
+    strict_blocking: List[str] = []
+    if not is_draft:
+        doc_type = "EUR1" if "EUR" in (schema.certificate_type or "").upper() else "COO"
+        (
+            merged_matrix,
+            strict_disc,
+            strict_crit,
+            strict_affected,
+            strict_blocking,
+        ) = _merge_strict_certificate_gate(
+            db,
+            import_file_id=schema.import_file_id,
+            doc_type=doc_type,
+            actual_fields=strict_actual_fields,
+            base_matrix=schema.comparison_matrix,
+            base_has_disc=schema.has_discrepancies,
+            base_has_crit=schema.has_critical_mismatch,
+        )
+        schema.comparison_matrix = merged_matrix
+        schema.has_discrepancies = strict_disc
+        schema.has_critical_mismatch = strict_crit
 
     # Auto-populate exporter, importer, country of origin from the draft or the system snapshot. Unknown values
     # stay empty (DOC-03): the NOT NULL columns get "" instead of an invented name or country.
@@ -899,18 +1103,30 @@ def create_coo_review_service(
     schema.packages_count = schema.packages_count if schema.packages_count is not None else draft_dict.get("packages_count")
     schema.acid_number = schema.acid_number or draft_dict.get("acid_number")
 
-    is_draft = bool(getattr(schema, "is_draft", False))
+    authority_info: Optional[Dict[str, Any]] = None
     if is_draft:
         schema.status = "Draft Generated"
+    elif requested_non_approved:
+        schema.status = requested_status
+        schema.reviewed_by = actor_name
+        schema.reviewed_at = datetime.now(timezone.utc)
     else:
-        # DOC-06: any discrepancy needs a justification, whatever status the client or the compare reported.
-        if (schema.has_discrepancies or schema.has_critical_mismatch) and not _has_text(schema.override_reason):
-            raise HTTPException(status_code=400, detail=_COO_JUSTIFICATION_DETAIL)
+        if schema.has_discrepancies or schema.has_critical_mismatch:
+            authority_info = ensure_exception_for_material_discrepancies(
+                db,
+                manager_override=bool(getattr(schema, "manager_override", False)),
+                override_reason=schema.override_reason,
+                affected_fields=strict_affected,
+                blocking_reasons=strict_blocking,
+                actor=actor,
+                user=actor_name,
+            )
+            schema.override_reason = authority_info["reason"]
         if not schema.country_of_origin:
             raise _bad_request("لا يمكن اعتماد دراسة شهادة المنشأ بدون بلد منشأ معروف. يرجى إدخال بلد المنشأ أولاً.")
         _check_cross_file_duplicate_coo_certificate(db, schema.certificate_number, schema.import_file_id)
         schema.status = "Approved"
-        schema.reviewed_by = actor
+        schema.reviewed_by = actor_name
         schema.reviewed_at = datetime.now(timezone.utc)
 
     existing_certified = repo.get_coo_review_by_file_id(db, schema.import_file_id, include_inactive=False, include_drafts=False)
@@ -925,25 +1141,59 @@ def create_coo_review_service(
             f"الدراسة المعتمدة مقفلة ولا يمكن اعتماد دراسة جديدة فوقها."
         )
     existing = repo.get_coo_review_by_file_id(db, schema.import_file_id, include_inactive=False, include_drafts=True)
+    last_edited_by = (existing.updated_by or existing.created_by) if existing else None
     if existing:
-        update_schema = CertificateOfOriginReviewUpdate(**schema.model_dump(exclude_unset=True))
-        saved_session = repo.update_coo_review(db, existing.coo_review_id, update_schema, user=actor)
+        update_data = schema.model_dump(exclude_unset=True)
+        update_data.pop("manager_override", None)
+        update_data.update({
+            "system_snapshot_data": schema.system_snapshot_data,
+            "comparison_matrix": schema.comparison_matrix,
+            "has_discrepancies": schema.has_discrepancies,
+            "has_critical_mismatch": schema.has_critical_mismatch,
+            "exporter_name": schema.exporter_name,
+            "importer_name": schema.importer_name,
+            "country_of_origin": schema.country_of_origin,
+            "status": schema.status,
+            "override_reason": schema.override_reason,
+            "reviewed_by": schema.reviewed_by,
+            "reviewed_at": schema.reviewed_at,
+        })
+        update_schema = CertificateOfOriginReviewUpdate(**update_data)
+        saved_session = repo.update_coo_review(db, existing.coo_review_id, update_schema, user=actor_name)
     else:
-        saved_session = repo.create_coo_review(db, schema, user=actor)
+        saved_session = repo.create_coo_review(db, schema, user=actor_name)
 
-    # If certified (not draft), sync to Customs Document Approvals and Central Lifecycle (follow-ups, DOC-11)
-    if not is_draft:
+    if authority_info is not None and saved_session is not None:
+        log_material_exception_audit(
+            db,
+            entity_type="CertificateOfOriginReviewSession",
+            entity_id=saved_session.coo_review_id,
+            entity_code=saved_session.coo_review_code,
+            authority_info=authority_info,
+            affected_fields=strict_affected,
+            blocking_reasons=strict_blocking,
+            notes=saved_session.notes,
+            old_status="Draft Generated" if existing else None,
+            last_edited_by=last_edited_by,
+        )
+
+    # If approved/certified (not draft or Correction Requested), sync to Customs Document Approvals and Central Lifecycle (DOC-11)
+    if not is_draft and saved_session is not None and saved_session.status in _COO_APPROVED_STATUSES:
         import sys
         _facade = sys.modules.get("modules.import_documentation.service")
         _fn = getattr(_facade, "_coo_certified_follow_ups", _coo_certified_follow_ups) if _facade else _coo_certified_follow_ups
-        _fn(db, schema.import_file_id, schema.certificate_type, schema.certificate_number, actor)
+        _fn(db, schema.import_file_id, schema.certificate_type, schema.certificate_number, actor_name)
         db.refresh(saved_session)
 
     return saved_session
 
 
 def update_coo_review_service(
-    db: Session, review_id: int, schema: CertificateOfOriginReviewUpdate, user: Optional[str] = None
+    db: Session,
+    review_id: int,
+    schema: CertificateOfOriginReviewUpdate,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ) -> CertificateOfOriginReviewSession:
     validate_status("coo", schema.status)
     review = repo.get_coo_review_by_id(db, review_id)
@@ -951,7 +1201,7 @@ def update_coo_review_service(
         raise not_found(LABEL_COO_REVIEW, review_id)
     fields = schema.model_fields_set
 
-    if not review.is_draft:
+    if not review.is_draft and review.status not in _COO_NON_APPROVED_STATUSES:
         disallowed = set(fields) - {"notes", "override_reason"}
         if disallowed:
             raise _conflict(
@@ -974,7 +1224,13 @@ def update_coo_review_service(
         return getattr(schema, name) if name in fields else getattr(review, name)
 
     is_draft = bool(_merged("is_draft"))
-    if is_draft and not review.is_draft:
+    requested_status = schema.status if "status" in fields else None
+    requested_non_approved = (
+        not is_draft
+        and requested_status in _COO_NON_APPROVED_STATUSES
+        and not bool(getattr(schema, "manager_override", False))
+    )
+    if is_draft and not review.is_draft and review.status not in _COO_NON_APPROVED_STATUSES:
         raise _conflict(f"دراسة شهادة المنشأ ({review.coo_review_code}) معتمدة: لا يمكن إعادتها إلى مسودة.")
 
     data = schema.model_dump(exclude_unset=True)
@@ -998,34 +1254,104 @@ def update_coo_review_service(
     clean.packages_count = clean.packages_count if clean.packages_count is not None else draft_dict.get("packages_count")
     clean.acid_number = clean.acid_number or draft_dict.get("acid_number")
 
+    authority_info: Optional[Dict[str, Any]] = None
+    strict_affected: List[str] = []
+    strict_blocking: List[str] = []
     if not is_draft:
-        # Review #13: a certified save always uses the server comparison.
+        # Review #13 + FIX-W2.3-b: a certified save always uses the unified zero-tolerance comparison.
+        strict_actual_fields = _extract_coo_actual_fields(
+            draft_dict,
+            type(
+                "_MergedCOO",
+                (),
+                {col: _merged(col) for col in (
+                    "exporter_name",
+                    "importer_name",
+                    "country_of_origin",
+                    "destination_country",
+                    "invoice_number",
+                    "hs_code",
+                    "acid_number",
+                    "marks_and_numbers",
+                    "gross_weight_kg",
+                    "packages_count",
+                )},
+            )(),
+        )
         comp = compare_coo_service(db, COOComparisonRequest(
             import_file_id=review.import_file_id,
             certificate_type=_merged("certificate_type"),
-            draft_fields=_merged("draft_input_data"),
+            draft_fields=draft_dict,
         ))
-        clean.comparison_matrix = comp["comparison_matrix"]
-        clean.has_discrepancies = comp["has_discrepancies"]
-        clean.has_critical_mismatch = comp["has_critical_mismatch"]
-        has_disc, has_crit = comp["has_discrepancies"], comp["has_critical_mismatch"]
+        doc_type = "EUR1" if "EUR" in (_merged("certificate_type") or "").upper() else "COO"
+        (
+            merged_matrix,
+            has_disc,
+            has_crit,
+            strict_affected,
+            strict_blocking,
+        ) = _merge_strict_certificate_gate(
+            db,
+            import_file_id=review.import_file_id,
+            doc_type=doc_type,
+            actual_fields=strict_actual_fields,
+            base_matrix=comp["comparison_matrix"],
+            base_has_disc=bool(comp["has_discrepancies"]),
+            base_has_crit=bool(comp["has_critical_mismatch"]),
+        )
+        clean.comparison_matrix = merged_matrix
+        clean.has_discrepancies = has_disc
+        clean.has_critical_mismatch = has_crit
     else:
         derived_disc, derived_crit = _matrix_flags(_merged("comparison_matrix"))
         has_disc = bool(_merged("has_discrepancies") or derived_disc)
         has_crit = bool(_merged("has_critical_mismatch") or derived_crit)
     if is_draft:
         clean.status = "Draft Generated"
+    elif requested_non_approved:
+        clean.status = requested_status
+        clean.reviewed_by = _actor(user)
+        clean.reviewed_at = datetime.now(timezone.utc)
     else:
-        if (has_disc or has_crit) and not _has_text(_merged("override_reason")):
-            raise HTTPException(status_code=400, detail=_COO_JUSTIFICATION_DETAIL)
+        actor_name = _actor(user)
+        if has_disc or has_crit:
+            authority_info = ensure_exception_for_material_discrepancies(
+                db,
+                manager_override=bool(getattr(schema, "manager_override", False)),
+                override_reason=_merged("override_reason"),
+                affected_fields=strict_affected,
+                blocking_reasons=strict_blocking,
+                actor=actor,
+                user=actor_name,
+            )
+            clean.override_reason = authority_info["reason"]
         if not _known(_merged("country_of_origin")):
             raise _bad_request("لا يمكن اعتماد دراسة شهادة المنشأ بدون بلد منشأ معروف. يرجى إدخال بلد المنشأ أولاً.")
         _check_cross_file_duplicate_coo_certificate(db, _merged("certificate_number"), review.import_file_id)
         clean.status = "Approved"
-        clean.reviewed_by = _actor(user)
+        clean.reviewed_by = actor_name
         clean.reviewed_at = datetime.now(timezone.utc)
-    becomes_certified = bool(review.is_draft) and not is_draft
+    becomes_certified = (
+        (bool(review.is_draft) or review.status not in _COO_APPROVED_STATUSES)
+        and not is_draft
+        and clean.status in _COO_APPROVED_STATUSES
+    )
+    last_edited_by = review.updated_by or review.created_by
+    old_status = review.status
     saved = repo.update_coo_review(db, review_id, clean, user=_actor(user))
+    if authority_info is not None and saved is not None:
+        log_material_exception_audit(
+            db,
+            entity_type="CertificateOfOriginReviewSession",
+            entity_id=saved.coo_review_id,
+            entity_code=saved.coo_review_code,
+            authority_info=authority_info,
+            affected_fields=strict_affected,
+            blocking_reasons=strict_blocking,
+            notes=saved.notes,
+            old_status=old_status,
+            last_edited_by=last_edited_by,
+        )
     if becomes_certified:
         import sys
         _facade = sys.modules.get("modules.import_documentation.service")
@@ -1033,6 +1359,29 @@ def update_coo_review_service(
         _fn(db, saved.import_file_id, saved.certificate_type, saved.certificate_number, clean.reviewed_by)
         db.refresh(saved)
     return saved
+
+
+def approve_coo_material_exception_service(
+    db: Session,
+    review_id: int,
+    *,
+    reason: Optional[str],
+    notes: Optional[str] = None,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
+) -> CertificateOfOriginReviewSession:
+    """Dedicated manager endpoint helper (`can_approve` + `smart_checklists.override`) to approve COO/EUR.1 with material discrepancies."""
+    from modules.import_documentation.material_exception_authority import validate_manager_override_authority
+
+    validate_manager_override_authority(db, reason=reason, actor=actor, user=user)
+    payload = CertificateOfOriginReviewUpdate(
+        is_draft=False,
+        status="Approved",
+        manager_override=True,
+        override_reason=reason,
+        notes=notes,
+    )
+    return update_coo_review_service(db, review_id, payload, user=user, actor=actor)
 
 
 # --- 4. INSPECTION CERTIFICATE (COC / COA / VOC) VERIFICATION ENGINE ---
@@ -1048,7 +1397,18 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
     acid_val = (acid_session.acid_number if acid_session else None) or getattr(imp_file, 'acid_number', None) or None
     country_val = getattr(supplier, 'country_name', None) or getattr(imp_file, 'country_of_origin', None) or None
 
-    draft_fields = request.draft_fields or {}
+    draft_fields = dict(request.draft_fields or {})
+    raw_insp_text = getattr(request, "raw_text", None)
+    if not raw_insp_text and getattr(request, "document_id", None) is not None:
+        ver_doc = resolve_latest_version_document(
+            db, request.import_file_id, document_id=request.document_id
+        )
+        if ver_doc and ver_doc.get("raw_text"):
+            raw_insp_text = ver_doc["raw_text"]
+    if raw_insp_text and not draft_fields:
+        extracted_insp = extract_inspection_voc_certificate_text(raw_insp_text)
+        if isinstance(extracted_insp, dict):
+            draft_fields.update({k: v for k, v in extracted_insp.items() if v})
 
     # Originating Inspection Request (Step 7 Linkage)
     from modules.inspection_requests.model import InspectionRequest
@@ -1230,23 +1590,58 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
     }
 
 
-def _inspection_status(has_disc: bool, has_crit: bool, override_reason: Optional[str]) -> str:
-    """Server-computed inspection review status (DOC-06): clean -> Verified; any discrepancy needs a
-    justification (400 without one) and is then Discrepancy_Accepted."""
+def _inspection_status(
+    has_disc: bool,
+    has_crit: bool,
+    override_reason: Optional[str],
+    *,
+    db: Optional[Session] = None,
+    manager_override: bool = False,
+    affected_fields: Sequence[str] = (),
+    blocking_reasons: Sequence[str] = (),
+    actor: Optional[Any] = None,
+    user: Optional[str] = None,
+    requested_non_approved: bool = False,
+    requested_status: Optional[str] = None,
+) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """Server-computed inspection review status (FIX-W2.3-b):
+    - Clean -> 'Verified'.
+    - Explicit non-accepted review save ('Correction Requested' / 'Rejected') without
+      manager_override -> saves non-approved status without advancing lifecycle.
+    - Any discrepancy/missing material field -> requires manager_override + role in
+      (ADMIN, MANAGER, GENERAL_MANAGER) + smart_checklists.override + reason >= 5
+      before granting 'Discrepancy_Accepted'."""
     if not (has_disc or has_crit):
-        return "Verified"
-    if not _has_text(override_reason):
+        return "Verified", None
+    if requested_non_approved and requested_status in _INSPECTION_NON_APPROVED_STATUSES and not manager_override:
+        return requested_status, None
+    if db is None:
         raise HTTPException(status_code=400, detail=_INSPECTION_JUSTIFICATION_DETAIL)
-    return "Discrepancy_Accepted"
+    authority_info = ensure_exception_for_material_discrepancies(
+        db,
+        manager_override=manager_override,
+        override_reason=override_reason,
+        affected_fields=affected_fields,
+        blocking_reasons=blocking_reasons,
+        actor=actor,
+        user=user,
+    )
+    return "Discrepancy_Accepted", authority_info
 
 
 def create_inspection_review_service(
-    db: Session, schema: InspectionCertificateReviewCreate, user: Optional[str] = None
+    db: Session,
+    schema: InspectionCertificateReviewCreate,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ) -> InspectionCertificateReviewSession:
     validate_status("inspection", schema.status)
     _active_import_file(db, schema.import_file_id)
     _require_active_po(db, schema.po_id)
-    actor = _actor(user, schema.reviewed_by)
+    actor_name = _actor(user, schema.reviewed_by)
+    explicit_fields = set(getattr(schema, "model_fields_set", set()))
+    requested_status = schema.status if "status" in explicit_fields else None
+    requested_non_approved = requested_status in _INSPECTION_NON_APPROVED_STATUSES
 
     # Auto-link to Pre-Shipment Inspection Request (Step 7 Linkage)
     if not schema.inspection_request_id:
@@ -1272,32 +1667,92 @@ def create_inspection_review_service(
             if insp_req.certificate_expiry_date:
                 schema.expiry_date = insp_req.certificate_expiry_date
 
-    # Review #13: inspection saves are always certified, so the comparison always runs on the server.
+    strict_actual_fields = _extract_inspection_actual_fields(
+        schema.draft_input_data, schema, explicit_fields
+    )
+
+    # Review #13 + FIX-W2.3-b: unified strict gate + expiry evaluation on server.
     comp = compare_inspection_cert_service(db, InspectionComparisonRequest(
         import_file_id=schema.import_file_id,
         inspection_type=schema.inspection_type,
         inspection_agency=schema.inspection_agency,
         draft_fields=schema.draft_input_data,
     ))
+    base_matrix = list(comp["comparison_matrix"])
+    derived_disc, derived_crit = _matrix_flags(base_matrix)
+    (
+        merged_matrix,
+        has_disc,
+        has_crit,
+        strict_affected,
+        strict_blocking,
+    ) = _merge_strict_certificate_gate(
+        db,
+        import_file_id=schema.import_file_id,
+        doc_type="ILAC_INSPECTION",
+        actual_fields=strict_actual_fields,
+        base_matrix=base_matrix,
+        base_has_disc=bool(comp["has_discrepancies"] or derived_disc),
+        base_has_crit=bool(comp["has_critical_mismatch"] or derived_crit),
+    )
     schema.system_snapshot_data = comp["system_snapshot_data"]
-    schema.comparison_matrix = comp["comparison_matrix"]
-    schema.has_discrepancies = comp["has_discrepancies"]
-    schema.has_critical_mismatch = comp["has_critical_mismatch"]
-    derived_disc, derived_crit = _matrix_flags(schema.comparison_matrix)
-    schema.has_discrepancies = bool(schema.has_discrepancies or derived_disc)
-    schema.has_critical_mismatch = bool(schema.has_critical_mismatch or derived_crit)
+    schema.comparison_matrix = merged_matrix
+    schema.has_discrepancies = has_disc
+    schema.has_critical_mismatch = has_crit
 
-    # Mandatory justification validation on discrepancies; the client status is ignored.
-    schema.status = _inspection_status(schema.has_discrepancies, schema.has_critical_mismatch, schema.override_reason)
-    schema.reviewed_by = actor
+    computed_status, authority_info = _inspection_status(
+        has_disc,
+        has_crit,
+        schema.override_reason,
+        db=db,
+        manager_override=bool(getattr(schema, "manager_override", False)),
+        affected_fields=strict_affected,
+        blocking_reasons=strict_blocking,
+        actor=actor,
+        user=actor_name,
+        requested_non_approved=requested_non_approved,
+        requested_status=requested_status,
+    )
+    schema.status = computed_status
+    if authority_info is not None:
+        schema.override_reason = authority_info["reason"]
+    schema.reviewed_by = actor_name
     schema.reviewed_at = datetime.now(timezone.utc)
 
     existing = repo.get_inspection_review_by_file_id(db, schema.import_file_id, include_inactive=False)
+    last_edited_by = (existing.updated_by or existing.created_by) if existing else None
+    old_status = existing.status if existing else None
     if existing:
-        update_schema = InspectionCertificateReviewUpdate(**schema.model_dump(exclude_unset=True))
-        saved = repo.update_inspection_review(db, existing.inspection_review_id, update_schema, user=actor)
+        update_data = schema.model_dump(exclude_unset=True)
+        update_data.pop("manager_override", None)
+        update_data.update({
+            "system_snapshot_data": schema.system_snapshot_data,
+            "comparison_matrix": schema.comparison_matrix,
+            "has_discrepancies": schema.has_discrepancies,
+            "has_critical_mismatch": schema.has_critical_mismatch,
+            "status": schema.status,
+            "override_reason": schema.override_reason,
+            "reviewed_by": schema.reviewed_by,
+            "reviewed_at": schema.reviewed_at,
+        })
+        update_schema = InspectionCertificateReviewUpdate(**update_data)
+        saved = repo.update_inspection_review(db, existing.inspection_review_id, update_schema, user=actor_name)
     else:
-        saved = repo.create_inspection_review(db, schema, user=actor)
+        saved = repo.create_inspection_review(db, schema, user=actor_name)
+
+    if authority_info is not None and saved is not None:
+        log_material_exception_audit(
+            db,
+            entity_type="InspectionCertificateReviewSession",
+            entity_id=saved.inspection_review_id,
+            entity_code=saved.inspection_review_code,
+            authority_info=authority_info,
+            affected_fields=strict_affected,
+            blocking_reasons=strict_blocking,
+            notes=None,
+            old_status=old_status,
+            last_edited_by=last_edited_by,
+        )
 
     # Two-way sync: update InspectionRequest with certificate details
     if saved.inspection_request_id:
@@ -1308,7 +1763,7 @@ def create_inspection_review_service(
             certificate_number=saved.certificate_number,
             issue_date=saved.issue_date,
             expiry_date=saved.expiry_date,
-            user=actor,
+            user=actor_name,
         )
 
     # Advance Central Lifecycle (STEP_08_COC -> STEP_09)
@@ -1328,35 +1783,98 @@ def create_inspection_review_service(
 
 
 def update_inspection_review_service(
-    db: Session, review_id: int, schema: InspectionCertificateReviewUpdate, user: Optional[str] = None
+    db: Session,
+    review_id: int,
+    schema: InspectionCertificateReviewUpdate,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ) -> InspectionCertificateReviewSession:
     validate_status("inspection", schema.status)
     review = repo.get_inspection_review_by_id(db, review_id)
     if not review:
         raise not_found(LABEL_INSPECTION_REVIEW, review_id)
     fields = schema.model_fields_set
+    actor_name = _actor(user)
+    requested_status = schema.status if "status" in fields else None
+    requested_non_approved = requested_status in _INSPECTION_NON_APPROVED_STATUSES
 
     def _merged(name: str) -> Any:
         return getattr(schema, name) if name in fields else getattr(review, name)
 
     data = schema.model_dump(exclude_unset=True)
-    for name in ("status", "reviewed_by", "reviewed_at"):
+    for name in ("status", "reviewed_by", "reviewed_at", "manager_override"):
         data.pop(name, None)
     clean = InspectionCertificateReviewUpdate(**data)
-    # Review #13: inspection saves are certified, so the comparison always runs on the server.
+
+    merged_draft = _merged("draft_input_data")
+    strict_actual_fields = _extract_inspection_actual_fields(
+        merged_draft,
+        type(
+            "_MergedInsp",
+            (),
+            {col: _merged(col) for col in ("inspection_agency", "regulatory_authority", "certificate_number", "standard_specification")},
+        )(),
+        explicit_fields=fields | {"inspection_agency", "regulatory_authority", "certificate_number", "standard_specification"},
+    )
     comp = compare_inspection_cert_service(db, InspectionComparisonRequest(
         import_file_id=review.import_file_id,
         inspection_type=_merged("inspection_type"),
         inspection_agency=_merged("inspection_agency"),
-        draft_fields=_merged("draft_input_data"),
+        draft_fields=merged_draft,
     ))
-    clean.comparison_matrix = comp["comparison_matrix"]
-    clean.has_discrepancies = comp["has_discrepancies"]
-    clean.has_critical_mismatch = comp["has_critical_mismatch"]
-    clean.status = _inspection_status(comp["has_discrepancies"], comp["has_critical_mismatch"], _merged("override_reason"))
-    clean.reviewed_by = _actor(user)
+    (
+        merged_matrix,
+        has_disc,
+        has_crit,
+        strict_affected,
+        strict_blocking,
+    ) = _merge_strict_certificate_gate(
+        db,
+        import_file_id=review.import_file_id,
+        doc_type="ILAC_INSPECTION",
+        actual_fields=strict_actual_fields,
+        base_matrix=comp["comparison_matrix"],
+        base_has_disc=bool(comp["has_discrepancies"]),
+        base_has_crit=bool(comp["has_critical_mismatch"]),
+    )
+    clean.comparison_matrix = merged_matrix
+    clean.has_discrepancies = has_disc
+    clean.has_critical_mismatch = has_crit
+    computed_status, authority_info = _inspection_status(
+        has_disc,
+        has_crit,
+        _merged("override_reason"),
+        db=db,
+        manager_override=bool(getattr(schema, "manager_override", False)),
+        affected_fields=strict_affected,
+        blocking_reasons=strict_blocking,
+        actor=actor,
+        user=actor_name,
+        requested_non_approved=requested_non_approved,
+        requested_status=requested_status,
+    )
+    clean.status = computed_status
+    if authority_info is not None:
+        clean.override_reason = authority_info["reason"]
+    clean.reviewed_by = actor_name
     clean.reviewed_at = datetime.now(timezone.utc)
-    saved = repo.update_inspection_review(db, review_id, clean, user=_actor(user))
+
+    last_edited_by = review.updated_by or review.created_by
+    old_status = review.status
+    saved = repo.update_inspection_review(db, review_id, clean, user=actor_name)
+    if authority_info is not None and saved is not None:
+        log_material_exception_audit(
+            db,
+            entity_type="InspectionCertificateReviewSession",
+            entity_id=saved.inspection_review_id,
+            entity_code=saved.inspection_review_code,
+            authority_info=authority_info,
+            affected_fields=strict_affected,
+            blocking_reasons=strict_blocking,
+            notes=None,
+            old_status=old_status,
+            last_edited_by=last_edited_by,
+        )
 
     # Two-way sync: update InspectionRequest with certificate details
     if saved.inspection_request_id:
@@ -1367,7 +1885,7 @@ def update_inspection_review_service(
             certificate_number=saved.certificate_number,
             issue_date=saved.issue_date,
             expiry_date=saved.expiry_date,
-            user=_actor(user),
+            user=actor_name,
         )
 
     # Advance Central Lifecycle (STEP_08_COC -> STEP_09)
@@ -1384,6 +1902,27 @@ def update_inspection_review_service(
         db.refresh(saved)
 
     return saved
+
+
+def approve_inspection_material_exception_service(
+    db: Session,
+    review_id: int,
+    *,
+    reason: Optional[str],
+    notes: Optional[str] = None,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
+) -> InspectionCertificateReviewSession:
+    """Dedicated manager endpoint helper (`can_approve` + `smart_checklists.override`) to approve Inspection ILAC/COC with material discrepancies."""
+    from modules.import_documentation.material_exception_authority import validate_manager_override_authority
+
+    validate_manager_override_authority(db, reason=reason, actor=actor, user=user)
+    payload = InspectionCertificateReviewUpdate(
+        status="Discrepancy_Accepted",
+        manager_override=True,
+        override_reason=reason,
+    )
+    return update_inspection_review_service(db, review_id, payload, user=user, actor=actor)
 
 
 # --- SPECIALIZED CERTIFICATE DRAFT GENERATORS, EXTRACTION & CROSS-MATCHING ---
@@ -1504,12 +2043,14 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
         })
 
     # 2. Importer / Consignee Cross-Check
+    from modules.import_documentation.doc_comparison_engine import load_doc_comparison_config, normalize_text
     coo_imp = coo.get("importer_name") or ""
     insp_imp = insp.get("importer_name") or ""
     bl_imp = bl.get("consignee") or bl.get("importer_name") or ""
-    m1, r1 = _fuzzy_match(sys_importer, coo_imp)
-    m2, r2 = _fuzzy_match(sys_importer, insp_imp)
-    m3, r3 = _fuzzy_match(sys_importer, bl_imp)
+    sys_imp_norm = normalize_text(sys_importer)
+    m1 = normalize_text(coo_imp) == sys_imp_norm
+    m2 = normalize_text(insp_imp) == sys_imp_norm
+    m3 = normalize_text(bl_imp) == sys_imp_norm
     imp_matched = (m1 or not coo_imp) and (m2 or not insp_imp) and (m3 or not bl_imp)
 
     matrix.append({
@@ -1527,9 +2068,10 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
     coo_exp = coo.get("exporter_name") or ""
     insp_exp = insp.get("exporter_name") or ""
     bl_exp = bl.get("shipper") or bl.get("exporter_name") or ""
-    e1, _ = _fuzzy_match(sys_supplier, coo_exp)
-    e2, _ = _fuzzy_match(sys_supplier, insp_exp)
-    e3, _ = _fuzzy_match(sys_supplier, bl_exp)
+    sys_exp_norm = normalize_text(sys_supplier)
+    e1 = normalize_text(coo_exp) == sys_exp_norm
+    e2 = normalize_text(insp_exp) == sys_exp_norm
+    e3 = normalize_text(bl_exp) == sys_exp_norm
     exp_matched = (e1 or not coo_exp) and (e2 or not insp_exp) and (e3 or not bl_exp)
 
     matrix.append({
@@ -1544,6 +2086,7 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
         critical_discrepancies.append("اختلاف في بيانات المورد الأجنبي.")
 
     # 4. Gross Weight Cross-Check
+    weight_tol_pct = float(load_doc_comparison_config(db).get("weight_tolerance_pct", 0.0))
     coo_wt = float(coo.get("gross_weight_kg") or 0.0)
     bl_wt = float(bl.get("total_gross_weight") or bl.get("gross_weight_kg") or 0.0)
     pkg_wt = float(pkg.get("total_gross_weight_kg") or 0.0)
@@ -1553,7 +2096,7 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
         max_w = max(wts)
         min_w = min(wts)
         diff_pct = abs(max_w - min_w) / max_w * 100
-        if diff_pct > 0.5:
+        if diff_pct > weight_tol_pct:
             wt_matched = False
             warning_discrepancies.append(f"فرق في الوزن القائم بين المستندات بنسبة ({diff_pct:.2f}%).")
 
@@ -1565,7 +2108,7 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
         "severity": "NONE" if wt_matched else "WARNING",
         "system_value": f"{sys_weight_val} KG",
         "compared_values": {"coo_weight": coo_wt, "bl_weight": bl_wt, "packing_weight": pkg_wt},
-        "details": "الوزن متطابق ضمن نسبة السماح 0.5%" if wt_matched else "يرجى توحيد الوزن القائم في البوليصة وقائمة التعبئة لتفادي غرامات الجمارك.",
+        "details": "الوزن متطابق تماماً" if wt_matched else "يرجى توحيد الوزن القائم في البوليصة وقائمة التعبئة لتفادي غرامات الجمارك.",
     })
 
     # 5. EUR.1 Revised Rules Exemption Check
@@ -1816,7 +2359,7 @@ def delete_coo_review_service(db: Session, review_id: int, user: Optional[str] =
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"جلسة مراجعة شهادة المنشأ رقم {review_id} غير موجودة للحذف.",
         )
-    if not review.is_draft:
+    if not review.is_draft and review.status not in _COO_NON_APPROVED_STATUSES:
         raise _conflict(
             f"دراسة شهادة المنشأ ({review.coo_review_code}) معتمدة ومقفلة: لا يمكن حذف دراسة معتمدة."
         )

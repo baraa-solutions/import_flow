@@ -292,6 +292,27 @@ class StandardInvoiceNotifier extends StateNotifier<AsyncValue<List<StandardInvo
     }
   }
 
+  Future<StandardInvoiceSessionModel> approveMaterialException(
+    int sessionId, {
+    required String reason,
+    String? notes,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/cargox/standard-invoice/session/$sessionId/material-exception',
+        data: {
+          'reason': reason,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      final updated = StandardInvoiceSessionModel.fromJson(response.data as Map<String, dynamic>);
+      await fetchSessions();
+      return updated;
+    } catch (err) {
+      rethrow;
+    }
+  }
+
   // ==========================================================================
   // CGX-003: MULTI-PATH EXTRACTION & CUSTOMS TRACK API CALLS
   // ==========================================================================

@@ -177,6 +177,9 @@ APPROVE_ROUTES = {
     ("POST", "/draft-bl/dual-approval"),
     ("POST", "/draft-bl/{review_id}/approve"),
     ("POST", "/po-reconciliation/sessions/{session_id}/swift-exception"),
+    ("POST", "/coo/{review_id}/material-exception"),
+    ("POST", "/inspection/{review_id}/material-exception"),
+    ("POST", "/invoice-bl/sessions/{session_id}/material-exception"),
 }
 VIEW_POST_ROUTES = {
     "/acid/parse-text", "/acid/compare", "/acid/templates", "/draft-bl/compare", "/coo/compare",

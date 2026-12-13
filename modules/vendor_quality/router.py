@@ -2,8 +2,8 @@
 FastAPI Router for Pre-Shipment Inspection (PSI) and Vendor Quality Rating
 """
 
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -117,6 +117,24 @@ def get_customs_precedents(
         supplier_id=supplier_id,
         hs_code=hs_code,
         import_file_id=import_file_id,
+    )
+
+
+@router.post("/ilac/compare", summary="Compare ILAC/PSI certificate against system baseline via unified engine")
+def compare_ilac_certificate_route(
+    import_file_id: int = Query(..., description="Import file ID"),
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    document_id: Optional[int] = Query(default=None),
+    raw_text: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    service = VendorQualityService(db)
+    return service.compare_ilac_certificate(
+        import_file_id=import_file_id,
+        actual_fields=payload,
+        raw_text=raw_text,
+        document_id=document_id,
     )
 
 

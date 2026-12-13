@@ -203,7 +203,9 @@ def test_standard_invoice_comparison_perfect_and_discrepancy(test_db):
 
 
 def test_standard_invoice_session_upsert_and_override_justification(test_db):
-    """Test Anti-duplicate upsert logic and mandatory discrepancy override justification."""
+    """Test Anti-duplicate upsert logic, fail-closed approval without comparison, and manager exception gate."""
+    from fastapi import HTTPException
+
     snapshot = CargoXStandardInvoiceService.build_system_snapshot(test_db, 1)
 
     # 1. Create Initial Session as DRAFT
@@ -215,8 +217,6 @@ def test_standard_invoice_session_upsert_and_override_justification(test_db):
         subtotal_amount=5000.0,
         total_amount=5350.0,
         line_items_count=2,
-        has_discrepancies=True,
-        has_critical_mismatch=False,
         status="DRAFT",
     )
     session1 = CargoXStandardInvoiceService.save_or_upsert_session(test_db, create_schema)
@@ -224,20 +224,19 @@ def test_standard_invoice_session_upsert_and_override_justification(test_db):
     assert session1.session_code.startswith("CX-INV-")
     assert session1.status == "DRAFT"
 
-    # 2. Try Approving with Discrepancies without Override Reason -> Should Raise 400
+    # 2. Try Approving without supplier_invoice_data -> Fail-closed 400
     create_schema.status = "APPROVED"
-    create_schema.discrepancy_override_reason = ""
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(HTTPException) as exc_info:
         CargoXStandardInvoiceService.save_or_upsert_session(test_db, create_schema)
-    assert "يجب كتابة مبرر" in str(exc_info.value)
+    assert exc_info.value.status_code == 400
 
-    # 3. Approve with Valid Justification -> Should Update Same Record (Anti-Duplicate)
-    create_schema.discrepancy_override_reason = "تم اعتماد الفرق البسيط في السعر بموافقة الإدارة المالية."
+    # 3. Provide matching supplier_invoice_data -> Should Update Same Record (Anti-Duplicate) and Approve
+    create_schema.supplier_invoice_data = snapshot.model_dump()
+    create_schema.status = "APPROVED"
     session2 = CargoXStandardInvoiceService.save_or_upsert_session(test_db, create_schema)
     assert session2.session_id == session1.session_id  # Same session updated!
     assert session2.session_code == session1.session_code
     assert session2.status == "APPROVED"
-    assert session2.discrepancy_override_reason == "تم اعتماد الفرق البسيط في السعر بموافقة الإدارة المالية."
 
 
 def test_standard_invoice_api_endpoints(test_db):
@@ -270,7 +269,7 @@ def test_standard_invoice_api_endpoints(test_db):
     comp_json = res_comp.json()
     assert comp_json["has_discrepancies"] is False
 
-    # Test Save Session
+    # Test Save Session (include parsed supplier_invoice_data for server-side verification)
     session_payload = {
         "import_file_id": 1,
         "import_file_code": "IMP-2026-009",
@@ -280,6 +279,7 @@ def test_standard_invoice_api_endpoints(test_db):
         "subtotal_amount": 5000.0,
         "total_amount": 5350.0,
         "line_items_count": 2,
+        "supplier_invoice_data": parsed_json,
         "status": "APPROVED",
         "has_discrepancies": False,
     }

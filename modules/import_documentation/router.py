@@ -13,7 +13,7 @@ HTTP only (Phase 3a, DOC-01 / DOC-12 / DOC-14 / DOC-16 / DOC-17):
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -48,6 +48,8 @@ from modules.import_documentation.schemas import (
     CustomsDeclarationResponse,
     DocumentExtractRequest,
     DocumentExtractResponse,
+    DraftBLApproveRequest,
+    DocumentMaterialExceptionRequest,
     DraftBLChecklistItem,
     DraftBLComparisonRequest,
     DraftBLReviewCreate,
@@ -79,6 +81,7 @@ from modules.import_documentation.schemas import (
     SwiftCoverageSummary,
     ThreeWayCrossMatchRequest,
     ThreeWayCrossMatchResponse,
+    UnifiedDocumentComparisonRequest,
 )
 from modules.users.model import User
 import modules.import_documentation.service as service
@@ -813,7 +816,9 @@ def update_draft_bl_checklist(
 def process_draft_bl_dual_approval(
     payload: DualApprovalRequest, db: Session = Depends(get_db), current_user: User = Depends(can_approve)
 ):
-    return service.process_dual_approval_service(db, payload, user=current_user.username)
+    return service.process_dual_approval_service(
+        db, payload, user=current_user.username, actor=current_user
+    )
 
 
 @router.post("/draft-bl/new-version", response_model=DraftBLReviewResponse, status_code=status.HTTP_201_CREATED)
@@ -824,10 +829,25 @@ def create_new_draft_version(
 
 
 @router.post("/draft-bl/{review_id}/approve", response_model=DraftBLReviewResponse)
-def approve_draft_bl(review_id: int, db: Session = Depends(get_db), current_user: User = Depends(can_approve)):
+def approve_draft_bl(
+    review_id: int,
+    payload: Optional[DraftBLApproveRequest] = Body(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
     # The former ?approved_by= query param is ignored (C3): the approver is the logged-in user. It only completes
     # the one missing role of a half-approved review (409 when none or both roles are open, or same approver).
-    return service.approve_draft_bl_service(db, review_id, user=current_user.username)
+    if payload is None:
+        return service.approve_draft_bl_service(db, review_id, user=current_user.username)
+    return service.approve_draft_bl_service(
+        db,
+        review_id,
+        user=current_user.username,
+        actor=current_user,
+        manager_override=bool(payload.manager_override),
+        override_reason=payload.override_reason,
+        notes=payload.notes,
+    )
 
 
 # --- 3. CERTIFICATE OF ORIGIN (COO / EUR.1) ENDPOINTS ---
@@ -844,7 +864,7 @@ def compare_coo(payload: COOComparisonRequest, db: Session = Depends(get_db), cu
 def create_coo_review(
     payload: CertificateOfOriginReviewCreate, db: Session = Depends(get_db), current_user: User = Depends(can_upload)
 ):
-    return service.create_coo_review_service(db, payload, user=current_user.username)
+    return service.create_coo_review_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.get("/coo", response_model=List[CertificateOfOriginReviewResponse])
@@ -883,7 +903,24 @@ def update_coo_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_upload),
 ):
-    return service.update_coo_review_service(db, review_id, payload, user=current_user.username)
+    return service.update_coo_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
+
+
+@router.post("/coo/{review_id}/material-exception", response_model=CertificateOfOriginReviewResponse)
+def approve_coo_material_exception(
+    review_id: int,
+    payload: DocumentMaterialExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    return service.approve_coo_material_exception_service(
+        db,
+        review_id,
+        reason=payload.reason,
+        notes=payload.notes,
+        user=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.delete("/coo/{review_id}", status_code=status.HTTP_200_OK)
@@ -927,7 +964,7 @@ def create_inspection_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_upload),
 ):
-    return service.create_inspection_review_service(db, payload, user=current_user.username)
+    return service.create_inspection_review_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.get("/inspection", response_model=List[InspectionCertificateReviewResponse])
@@ -964,7 +1001,24 @@ def update_inspection_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_upload),
 ):
-    return service.update_inspection_review_service(db, review_id, payload, user=current_user.username)
+    return service.update_inspection_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
+
+
+@router.post("/inspection/{review_id}/material-exception", response_model=InspectionCertificateReviewResponse)
+def approve_inspection_material_exception(
+    review_id: int,
+    payload: DocumentMaterialExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    return service.approve_inspection_material_exception_service(
+        db,
+        review_id,
+        reason=payload.reason,
+        notes=payload.notes,
+        user=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.delete("/inspection/{review_id}", status_code=status.HTTP_200_OK)
@@ -1127,7 +1181,29 @@ def certify_and_sync_invoice_bl(
 def create_invoice_bl_session(
     payload: InvoiceBLMatchSessionCreate, db: Session = Depends(get_db), current_user: User = Depends(can_upload)
 ):
-    return service.create_invoice_bl_match_session_service(db, payload, user=current_user.username)
+    return service.create_invoice_bl_match_session_service(
+        db, payload, user=current_user.username, actor=current_user
+    )
+
+
+@router.post(
+    "/invoice-bl/sessions/{session_id}/material-exception",
+    response_model=InvoiceBLMatchSessionResponse,
+)
+def approve_invoice_bl_material_exception(
+    session_id: int,
+    payload: DocumentMaterialExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    return service.approve_invoice_bl_material_exception_service(
+        db,
+        session_id,
+        reason=payload.reason,
+        notes=payload.notes,
+        user=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.get(
@@ -1186,3 +1262,29 @@ def get_central_archive(
     and ready-to-send supplier email/WhatsApp notice.
     """
     return service.get_central_archive_service(db, import_file_id)
+
+
+@router.get("/comparisons/config", status_code=status.HTTP_200_OK)
+def get_document_comparison_config(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    """Returns configurable material-field rules and comparison tolerances (W2.3)."""
+    return service.load_doc_comparison_config(db)
+
+
+@router.post("/comparisons/run", status_code=status.HTTP_200_OK)
+def run_unified_document_comparison(
+    payload: UnifiedDocumentComparisonRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    """Unified field-by-field document comparison engine across Draft BL, Final Invoice, COO/EUR.1, ILAC, and CargoX Excel."""
+    return service.compare_document_package_service(
+        db,
+        import_file_id=payload.import_file_id,
+        doc_type=payload.doc_type,
+        actual_fields=payload.actual_fields,
+        raw_text=payload.raw_text,
+        document_id=payload.document_id,
+    )

@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
+import '../../../../core/widgets/permission_gate.dart';
 
 /// Approval & Governance tab:
 /// Allows switching invoice verification status (Draft, Under Review, Approved, Rejected),
-/// requires mandatory justification for discrepancies override when approving,
+/// enforces material blocking details (field name + expected vs actual),
+/// exposes a permission-gated manager exception path (`import_documentation.approve`),
 /// and saves the session.
 class InvoiceHubGovernanceTab extends StatelessWidget {
   final String selectedStatus;
@@ -14,6 +16,12 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
   final TextEditingController overrideReasonController;
   final TextEditingController notesController;
   final bool hasIssues;
+  final bool approvalBlocked;
+  final List<String> blockingReasons;
+  final int? sessionId;
+  final Map<String, dynamic>? managerException;
+  final bool isApprovingException;
+  final Future<void> Function(String reason)? onApproveMaterialException;
   final bool isSaving;
   final void Function({bool isDraft}) onSaveSession;
 
@@ -24,6 +32,12 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
     required this.overrideReasonController,
     required this.notesController,
     required this.hasIssues,
+    this.approvalBlocked = false,
+    this.blockingReasons = const [],
+    this.sessionId,
+    this.managerException,
+    this.isApprovingException = false,
+    this.onApproveMaterialException,
     required this.isSaving,
     required this.onSaveSession,
   });
@@ -32,6 +46,8 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final hasLoggedException = managerException != null;
+    final effectiveBlocked = approvalBlocked && !hasLoggedException;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -74,7 +90,145 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 20),
-          if (selectedStatus == 'APPROVED' && hasIssues) ...[
+          if (hasLoggedException) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: AppTheme.emerald.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.emerald, width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.verified_user, color: AppTheme.emerald),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isAr
+                              ? 'تم تسجيل استثناء إداري موثق للفروق الجوهرية — يمكن اعتماد الفاتورة الآن'
+                              : 'Logged Manager Material Exception Approved — Ready for Final Approval',
+                          style: const TextStyle(
+                            color: AppTheme.emerald,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isAr
+                        ? 'المعتمد: ${managerException!['approved_by'] ?? '—'} | السبب: ${managerException!['reason'] ?? '—'}'
+                        : 'Approved by: ${managerException!['approved_by'] ?? '—'} | Reason: ${managerException!['reason'] ?? '—'}',
+                    style: const TextStyle(color: AppTheme.charcoal, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (effectiveBlocked) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: AppTheme.crimson.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.crimson, width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.block, color: AppTheme.crimson),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isAr
+                              ? 'محظور الاعتماد النهائي: توجد فروق جوهرية غير مطابقة يجب تصحيحها قبل الاعتماد'
+                              : 'Final Approval Blocked: Material discrepancies must be resolved before approval',
+                          style: const TextStyle(
+                            color: AppTheme.crimson,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (blockingReasons.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    ...blockingReasons.map(
+                      (reason) => Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 32, bottom: 2),
+                        child: Text(
+                          '• $reason',
+                          style: const TextStyle(color: AppTheme.crimson, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  if (sessionId == null)
+                    Text(
+                      isAr
+                          ? 'احفظ الجلسة أولاً كمسودة أو قيد المراجعة لتتمكن من رفع/اعتماد استثناء إداري موثق في سجل التدقيق.'
+                          : 'Save this session as Draft or Under Review first to enable audited manager exception approval.',
+                      style: const TextStyle(color: AppTheme.charcoal, fontSize: 12),
+                    )
+                  else if (onApproveMaterialException != null)
+                    PermissionGate(
+                      code: 'import_documentation.approve',
+                      fallback: Text(
+                        isAr
+                            ? 'يتطلب تجاوز هذا الحظر اعتماد استثناء إداري من مختص يمتلك صلاحية اعتماد مستندات الاستيراد (import_documentation.approve).'
+                            : 'Overriding this material block requires a logged manager exception from an import_documentation.approve holder.',
+                        style: const TextStyle(color: AppTheme.charcoal, fontSize: 12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextFormField(
+                            controller: overrideReasonController,
+                            decoration: InputDecoration(
+                              labelText: isAr
+                                  ? 'مبرر الاستثناء الإداري الموثق (5 أحرف على الأقل)'
+                                  : 'Logged Manager Exception Reason (min 5 chars)',
+                              hintText: isAr
+                                  ? 'اكتب سبب الموافقة الإدارية على الفروق الجوهرية الموضحة أعلاه...'
+                                  : 'Enter clear business justification for overriding material discrepancies...',
+                              border: const OutlineInputBorder(),
+                              fillColor: Colors.white,
+                              filled: true,
+                              prefixIcon: const Icon(Icons.admin_panel_settings, color: AppTheme.crimson),
+                            ),
+                            maxLines: 2,
+                          ),
+                          const SizedBox(height: 10),
+                          AppButton(
+                            label: isAr
+                                ? 'اعتماد استثناء إداري للفروق الجوهرية (Audit Log)'
+                                : 'Approve Manager Material Exception',
+                            icon: Icons.verified_user_outlined,
+                            variant: AppButtonVariant.danger,
+                            isLoading: isApprovingException,
+                            onPressed: isApprovingException
+                                ? null
+                                : () => onApproveMaterialException!(overrideReasonController.text),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (!effectiveBlocked && !hasLoggedException && selectedStatus == 'APPROVED' && hasIssues) ...[
             Container(
               padding: const EdgeInsets.all(12),
               margin: const EdgeInsets.only(bottom: 12),
@@ -122,6 +276,9 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
             controller: notesController,
             decoration: InputDecoration(
               labelText: l10n.standardInvoiceInternalNotesLabel,
+              helperText: isAr
+                  ? 'ملاحظات نصية للعرض فقط — لا تدخل في المقارنة ولا تحظر الاعتماد'
+                  : 'Free-text informational notes — excluded from comparison rules',
               border: const OutlineInputBorder(),
               prefixIcon: const Icon(Icons.note_alt),
             ),
@@ -143,11 +300,15 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
               Expanded(
                 flex: 2,
                 child: AppButton(
-                  label: l10n.standardInvoiceSaveSessionBtn,
-                  icon: Icons.check_circle_outline,
-                  variant: AppButtonVariant.success,
+                  label: (effectiveBlocked && selectedStatus == 'APPROVED')
+                      ? (isAr ? 'الاعتماد محظور لوجود فروق جوهرية' : 'Approval Blocked (Material Diff)')
+                      : l10n.standardInvoiceSaveSessionBtn,
+                  icon: (effectiveBlocked && selectedStatus == 'APPROVED') ? Icons.block : Icons.check_circle_outline,
+                  variant: (effectiveBlocked && selectedStatus == 'APPROVED') ? AppButtonVariant.danger : AppButtonVariant.success,
                   isLoading: isSaving,
-                  onPressed: isSaving ? null : () => onSaveSession(isDraft: false),
+                  onPressed: (isSaving || (effectiveBlocked && selectedStatus == 'APPROVED'))
+                      ? null
+                      : () => onSaveSession(isDraft: false),
                 ),
               ),
             ],

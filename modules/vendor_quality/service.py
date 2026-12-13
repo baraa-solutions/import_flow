@@ -269,3 +269,22 @@ class VendorQualityService:
             hs_code=hs_code,
             import_file_id=import_file_id,
         )
+
+    def compare_ilac_certificate(
+        self,
+        import_file_id: int,
+        actual_fields: Optional[dict] = None,
+        raw_text: Optional[str] = None,
+        document_id: Optional[int] = None,
+    ) -> dict:
+        """Compare ILAC / COC inspection certificate against system baseline & W2.7 versions using the unified engine."""
+        from modules.import_documentation.doc_comparison_engine import compare_document_package_service
+
+        return compare_document_package_service(
+            self.db,
+            import_file_id=import_file_id,
+            doc_type="ILAC_INSPECTION",
+            actual_fields=actual_fields,
+            raw_text=raw_text,
+            document_id=document_id,
+        )
