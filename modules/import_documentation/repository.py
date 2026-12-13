@@ -1186,6 +1186,7 @@ def create_invoice_bl_match_session(
     data = schema.model_dump(exclude_unset=True)
     data.pop("is_active", None)
     data.pop("manager_override", None)
+    data.pop("override_reason", None)
     db_item = InvoiceBLMatchSession(
         session_code=code,
         **data,
@@ -1209,6 +1210,7 @@ def update_invoice_bl_match_session(
         return None
     data = schema.model_dump(exclude_unset=True)
     data.pop("manager_override", None)
+    data.pop("override_reason", None)
     _apply(item, data)
     item.updated_at = _now()
     if user is not None:

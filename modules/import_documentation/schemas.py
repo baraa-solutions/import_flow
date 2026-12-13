@@ -1195,7 +1195,8 @@ class InvoiceBLMatchSessionBase(BaseModel):
 
 
 class InvoiceBLMatchSessionCreate(InvoiceBLMatchSessionBase):
-    pass
+    manager_override: bool = False
+    override_reason: Optional[str] = None
 
 
 class InvoiceBLMatchSessionUpdate(BaseModel):

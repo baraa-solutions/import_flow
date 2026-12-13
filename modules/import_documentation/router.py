@@ -1128,7 +1128,9 @@ def certify_and_sync_invoice_bl(
 def create_invoice_bl_session(
     payload: InvoiceBLMatchSessionCreate, db: Session = Depends(get_db), current_user: User = Depends(can_upload)
 ):
-    return service.create_invoice_bl_match_session_service(db, payload, user=current_user.username)
+    return service.create_invoice_bl_match_session_service(
+        db, payload, user=current_user.username, actor=current_user
+    )
 
 
 @router.get(
