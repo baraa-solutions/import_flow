@@ -42,6 +42,7 @@ backend.spec
 scratch/
 scratch*.txt
 reports/
+reports_archive/
 *.xlsx
 test_*.xlsx
 test_*.xls
