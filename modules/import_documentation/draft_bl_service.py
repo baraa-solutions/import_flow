@@ -39,6 +39,13 @@ from modules.import_documentation.ai_document_parser import (
     extract_draft_bl_with_ai,
     _heuristic_multi_carrier_extractor as extract_draft_bl_data,
 )
+from modules.import_documentation.doc_comparison_engine import (
+    load_doc_comparison_config,
+    normalize_date_str,
+    normalize_text,
+    parse_normalized_number,
+    resolve_latest_version_document,
+)
 from modules.import_documentation.document_upload_ocr_service import (
     extract_text_and_boxes_from_uploaded_file,
     parse_draft_bl_raw_text,
@@ -317,11 +324,22 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
     draft_fields = dict(request.draft_fields or {})
 
     raw_input = getattr(request, "raw_draft_text", None) or getattr(request, "raw_text", None)
+    if not raw_input and getattr(request, "document_id", None) is not None:
+        ver_doc = resolve_latest_version_document(
+            db, request.import_file_id, document_id=request.document_id
+        )
+        if ver_doc and ver_doc.get("raw_text"):
+            raw_input = ver_doc["raw_text"]
+
     if raw_input:
         extracted = parse_draft_bl_raw_text(raw_input)
         for k, v in extracted.items():
             if k not in draft_fields or not draft_fields[k]:
                 draft_fields[k] = v
+
+    comp_config = load_doc_comparison_config(db)
+    weight_tol_pct = float(comp_config.get("weight_tolerance_pct", 0.5))
+    qty_tol_abs = float(comp_config.get("qty_tolerance_abs", 0.0))
 
     if "container_summary" not in draft_fields and "containers" in draft_fields:
         c_parts = []
@@ -403,16 +421,18 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
                     _block("DOC_DRAFT_BLOCKING_CRITICAL_MISMATCH", key)
         elif match_type == "numeric_05":
             try:
-                s_num = float(sys_val)
-                d_num = float(draft_val)
+                s_num = parse_normalized_number(sys_val)
+                d_num = parse_normalized_number(draft_val)
+                if s_num is None or d_num is None:
+                    raise ValueError("Non-numeric value")
                 diff = abs(s_num - d_num)
                 pct = (diff / s_num * 100.0) if s_num > 0 else 0.0
                 tolerance_pct = round(pct, 2)
-                if pct <= 0.5:
+                if pct <= weight_tol_pct:
                     match_status = "MATCH"
                     severity = "NONE"
                     details_fields = coded_text(
-                        "details", "DOC_DRAFT_NUMERIC_MATCH", diff_pct=tolerance_pct, tolerance_pct=0.5
+                        "details", "DOC_DRAFT_NUMERIC_MATCH", diff_pct=tolerance_pct, tolerance_pct=weight_tol_pct
                     )
                 else:
                     match_status = "MISMATCH_MINOR"
@@ -424,9 +444,29 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
                 match_status = "MISMATCH_MINOR"
                 severity = "WARNING"
                 details_fields = coded_text("details", "DOC_DRAFT_NUMERIC_UNVERIFIABLE", draft_value=draft_val)
+        elif match_type == "numeric_strict":
+            s_num = parse_normalized_number(sys_val)
+            d_num = parse_normalized_number(draft_val)
+            if s_num is not None and d_num is not None:
+                diff = abs(s_num - d_num)
+                tolerance_pct = round((diff / s_num * 100.0) if s_num > 0 else (0.0 if diff == 0 else 100.0), 2)
+                if diff <= qty_tol_abs + 1e-9:
+                    match_status = "MATCH"
+                    severity = "NONE"
+                    details_fields = coded_text("details", "DOC_DRAFT_TEXT_MATCH")
+                else:
+                    match_status = "MISMATCH_MINOR"
+                    severity = "WARNING"
+                    details_fields = coded_text(
+                        "details", "DOC_DRAFT_NUMERIC_VARIANCE", diff_pct=tolerance_pct, system_qty=s_num, draft_qty=d_num
+                    )
+            else:
+                match_status = "MISMATCH_MINOR"
+                severity = "WARNING"
+                details_fields = coded_text("details", "DOC_DRAFT_NUMERIC_UNVERIFIABLE", draft_value=draft_val)
         elif match_type == "date":
-            d_sys = parse_flexible_date(sys_val)
-            d_draft = parse_flexible_date(draft_val)
+            d_sys = normalize_date_str(sys_val)
+            d_draft = normalize_date_str(draft_val)
             if d_sys and d_draft and d_sys == d_draft:
                 match_status = "MATCH"
                 severity = "NONE"
@@ -438,8 +478,8 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
                     "details", "DOC_DRAFT_APPROVED_VALUE_MISMATCH", system_value=str(d_sys), draft_value=str(d_draft)
                 )
             else:
-                s_clean = str(sys_val).strip()
-                d_clean = str(draft_val).strip()
+                s_clean = normalize_text(sys_val)
+                d_clean = normalize_text(draft_val)
                 if s_clean == d_clean:
                     match_status = "MATCH"
                     severity = "NONE"
@@ -448,11 +488,11 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
                     match_status = "MISMATCH_MINOR"
                     severity = "WARNING"
                     details_fields = coded_text(
-                        "details", "DOC_DRAFT_APPROVED_VALUE_MISMATCH", system_value=s_clean, draft_value=d_clean
+                        "details", "DOC_DRAFT_APPROVED_VALUE_MISMATCH", system_value=str(sys_val).strip(), draft_value=str(draft_val).strip()
                     )
-        else: # text
-            s_clean = str(sys_val).strip().upper()
-            d_clean = str(draft_val).strip().upper()
+        else:  # text
+            s_clean = normalize_text(sys_val)
+            d_clean = normalize_text(draft_val)
             if s_clean == d_clean:
                 match_status = "MATCH"
                 severity = "NONE"

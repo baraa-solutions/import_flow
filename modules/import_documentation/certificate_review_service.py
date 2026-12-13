@@ -56,6 +56,12 @@ from modules.import_documentation.ai_document_parser import (
     extract_psi_certificate_text,
     extract_coa_certificate_text,
 )
+from modules.import_documentation.doc_comparison_engine import (
+    load_doc_comparison_config,
+    normalize_unicode_digits,
+    parse_normalized_number,
+    resolve_latest_version_document,
+)
 from modules.import_documentation.document_upload_ocr_service import extract_text_from_uploaded_file
 from modules.import_documentation.certificate_template_service import (
     COUNTRY_ISO_MAP,
@@ -337,6 +343,12 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
     draft_fields = dict(request.draft_fields or {})
     raw_input = getattr(request, "raw_draft_text", None) or getattr(request, "raw_text", None)
+    if not raw_input and getattr(request, "document_id", None) is not None:
+        ver_doc = resolve_latest_version_document(
+            db, request.import_file_id, document_id=request.document_id
+        )
+        if ver_doc and ver_doc.get("raw_text"):
+            raw_input = ver_doc["raw_text"]
     if raw_input:
         doc_type_upper = (request.certificate_type or "").upper()
         if "CHINA" in doc_type_upper or "CCPIT" in doc_type_upper:
@@ -350,6 +362,9 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
         for k, v in extracted.items():
             if k not in draft_fields or not draft_fields[k]:
                 draft_fields[k] = v
+
+    comp_config = load_doc_comparison_config(db)
+    weight_tol_pct = float(comp_config.get("weight_tolerance_pct", 0.5))
 
     matrix = []
     has_critical = False
@@ -439,8 +454,8 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
         # Comparison based on match_type
         if match_type == "acid":
-            s_digits = re.sub(r'\D', '', str(sys_val or ""))
-            d_digits = re.sub(r'\D', '', str(drf_val or ""))
+            s_digits = re.sub(r'\D', '', normalize_unicode_digits(sys_val or ""))
+            d_digits = re.sub(r'\D', '', normalize_unicode_digits(drf_val or ""))
             if s_digits and d_digits and s_digits == d_digits:
                 matched = True
                 ratio = 1.0
@@ -452,15 +467,17 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
         elif match_type == "numeric_05":
             try:
-                s_num = float(str(sys_val).replace(',', ''))
-                d_num = float(str(drf_val).replace(',', ''))
+                s_num = parse_normalized_number(sys_val)
+                d_num = parse_normalized_number(drf_val)
+                if s_num is None or d_num is None:
+                    raise ValueError("Non-numeric weight")
                 diff = abs(s_num - d_num)
                 pct = (diff / s_num * 100.0) if s_num > 0 else 0.0
                 tolerance_pct = round(pct, 2)
-                if pct <= 0.5:
+                if pct <= weight_tol_pct:
                     matched = True
                     ratio = 1.0
-                    details_text = f"الوزن القائم مطابق ضمن نسبة التفاوت ({tolerance_pct}% <= 0.5%)"
+                    details_text = f"الوزن القائم مطابق ضمن نسبة التفاوت ({tolerance_pct}% <= {weight_tol_pct}%)"
                 else:
                     matched = False
                     ratio = max(0.0, 1.0 - (pct / 100.0))
@@ -472,10 +489,12 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
 
         elif match_type == "numeric_strict":
             try:
-                s_m = re.search(r'\d+', str(sys_val))
-                d_m = re.search(r'\d+', str(drf_val))
-                s_num = int(s_m.group(0)) if s_m else int(sys_val)
-                d_num = int(d_m.group(0)) if d_m else int(drf_val)
+                s_num_f = parse_normalized_number(sys_val)
+                d_num_f = parse_normalized_number(drf_val)
+                if s_num_f is None or d_num_f is None:
+                    raise ValueError("Non-numeric package count")
+                s_num = int(round(s_num_f))
+                d_num = int(round(d_num_f))
                 if s_num == d_num:
                     matched = True
                     ratio = 1.0
@@ -1048,7 +1067,18 @@ def compare_inspection_cert_service(db: Session, request: InspectionComparisonRe
     acid_val = (acid_session.acid_number if acid_session else None) or getattr(imp_file, 'acid_number', None) or None
     country_val = getattr(supplier, 'country_name', None) or getattr(imp_file, 'country_of_origin', None) or None
 
-    draft_fields = request.draft_fields or {}
+    draft_fields = dict(request.draft_fields or {})
+    raw_insp_text = getattr(request, "raw_text", None)
+    if not raw_insp_text and getattr(request, "document_id", None) is not None:
+        ver_doc = resolve_latest_version_document(
+            db, request.import_file_id, document_id=request.document_id
+        )
+        if ver_doc and ver_doc.get("raw_text"):
+            raw_insp_text = ver_doc["raw_text"]
+    if raw_insp_text and not draft_fields:
+        extracted_insp = extract_inspection_voc_certificate_text(raw_insp_text)
+        if isinstance(extracted_insp, dict):
+            draft_fields.update({k: v for k, v in extracted_insp.items() if v})
 
     # Originating Inspection Request (Step 7 Linkage)
     from modules.inspection_requests.model import InspectionRequest

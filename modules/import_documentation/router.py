@@ -79,6 +79,7 @@ from modules.import_documentation.schemas import (
     SwiftCoverageSummary,
     ThreeWayCrossMatchRequest,
     ThreeWayCrossMatchResponse,
+    UnifiedDocumentComparisonRequest,
 )
 from modules.users.model import User
 import modules.import_documentation.service as service
@@ -1186,3 +1187,29 @@ def get_central_archive(
     and ready-to-send supplier email/WhatsApp notice.
     """
     return service.get_central_archive_service(db, import_file_id)
+
+
+@router.get("/comparisons/config", status_code=status.HTTP_200_OK)
+def get_document_comparison_config(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    """Returns configurable material-field rules and comparison tolerances (W2.3)."""
+    return service.load_doc_comparison_config(db)
+
+
+@router.post("/comparisons/run", status_code=status.HTTP_200_OK)
+def run_unified_document_comparison(
+    payload: UnifiedDocumentComparisonRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    """Unified field-by-field document comparison engine across Draft BL, Final Invoice, COO/EUR.1, ILAC, and CargoX Excel."""
+    return service.compare_document_package_service(
+        db,
+        import_file_id=payload.import_file_id,
+        doc_type=payload.doc_type,
+        actual_fields=payload.actual_fields,
+        raw_text=payload.raw_text,
+        document_id=payload.document_id,
+    )

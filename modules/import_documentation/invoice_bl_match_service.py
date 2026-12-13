@@ -36,6 +36,8 @@ from modules.import_documentation.document_upload_ocr_service import (
     extract_text_from_uploaded_file,
 )
 from modules.import_documentation.draft_bl_service import _build_system_bl_snapshot
+from modules.import_documentation.banking_document_service import get_file_invoice_swift_comparison
+from modules.import_documentation.doc_comparison_engine import parse_normalized_number
 from modules.import_documentation.doc_common import (
     SYSTEM_ACTOR,
     LABEL_IMPORT_FILE,
@@ -123,15 +125,52 @@ def extract_and_match_invoice_bl_service(
     # 5. Execute Smart Cross-Matching
     match_result = match_invoice_with_bl(invoice_data, bl_data, sys_data, pl_data)
 
+    # 6. Reuse W1.1 Final Invoice <= SWIFT validation when SWIFT records exist
+    matrix = list(match_result["comparison_matrix"])
+    crit_count = int(match_result["critical_discrepancies_count"])
+    warn_count = int(match_result["warning_discrepancies_count"])
+    is_safe = bool(match_result["is_safe_for_certification"])
+    overall_st = match_result["overall_status"]
+    if request.import_file_id:
+        inv_amt = parse_normalized_number(invoice_data.get("total_amount"))
+        swift_info = get_file_invoice_swift_comparison(
+            db,
+            request.import_file_id,
+            target_currency=invoice_data.get("currency") or invoice_data.get("currency_code"),
+            target_invoice_amount=inv_amt,
+        )
+        if swift_info and swift_info.get("has_swift_record") and not swift_info.get("exception_approved"):
+            cmp_swift = swift_info.get("comparison") or {}
+            if swift_info.get("currency_mismatch") or (
+                float(cmp_swift.get("invoice_amount") or 0.0) > float(cmp_swift.get("swift_amount") or 0.0) + 0.5
+            ):
+                crit_count += 1
+                is_safe = False
+                overall_st = "DISCREPANCY_DETECTED"
+                matrix.append({
+                    "field_key": "swift_coverage",
+                    "field_label_ar": "مطابقة قيمة الفاتورة مع تحويل السويفت (W1.1)",
+                    "field_label_en": "Final Invoice vs SWIFT Coverage (W1.1)",
+                    "invoice_value": cmp_swift.get("invoice_amount"),
+                    "packing_list_value": None,
+                    "bl_value": cmp_swift.get("swift_amount"),
+                    "match_status": "MISMATCH_CRITICAL",
+                    "severity": "BLOCKING",
+                    "details": (
+                        f"Invoice total ({cmp_swift.get('invoice_amount')}) exceeds recorded SWIFT total "
+                        f"({cmp_swift.get('swift_amount')}) — requires financial exception approval."
+                    ),
+                })
+
     return InvoiceBLExtractAndMatchResponse(
         import_file_id=request.import_file_id,
         import_file_code=imp_file_code,
-        overall_status=match_result["overall_status"],
-        is_safe_for_certification=match_result["is_safe_for_certification"],
+        overall_status=overall_st,
+        is_safe_for_certification=is_safe,
         match_score_percentage=match_result["match_score_percentage"],
-        critical_discrepancies_count=match_result["critical_discrepancies_count"],
-        warning_discrepancies_count=match_result["warning_discrepancies_count"],
-        comparison_matrix=match_result["comparison_matrix"],
+        critical_discrepancies_count=crit_count,
+        warning_discrepancies_count=warn_count,
+        comparison_matrix=matrix,
         correction_letter=match_result["correction_letter"],
         invoice_data=match_result["invoice_data"],
         bl_data=match_result["bl_data"],
