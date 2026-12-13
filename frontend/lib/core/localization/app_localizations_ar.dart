@@ -160,6 +160,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get confirmDeleteTitle => 'تأكيد الحذف';
   @override String confirmDeleteMessage(String code) => code.isNotEmpty ? 'هل أنت متأكد من حذف "$code"؟ لا يمكن التراجع عن هذا الإجراء.' : 'هل أنت متأكد من الحذف؟ لا يمكن التراجع عن هذا الإجراء.';
   @override String get deletedSuccessfully => 'تم الحذف بنجاح';
+  @override String get savedSuccessfully => 'تم الحفظ بنجاح';
   @override String get copyCode => 'نسخ الكود';
   @override String get moreActionsTooltip => 'إجراءات إضافية';
   @override String get deactivateRecord => 'تعطيل السجل';
@@ -3082,6 +3083,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get copyBookingsTableSuccess => 'تم نسخ جدول حجوزات الشحن كـ TSV بنجاح';
   @override String get exportBookingsExcelTooltip => 'تصدير سجل الحجوزات إلى Excel';
   @override String get exportBookingsPdfTooltip => 'تصدير سجل الحجوزات إلى PDF';
+  @override String get freightBookingTransitDaysInput => 'مدة الإبحار (أيام)';
+  @override String get freightBookingEtaAutoCalculatedHint => 'يُحسب موعد الوصول تلقائياً من تاريخ الإبحار + مدة الإبحار';
+  @override String get freightBookingEtaSourceEstimated => 'تقديري';
+  @override String get freightBookingEtaSourceManual => 'يدوي';
+  @override String get freightBookingEtaSourceTracking => 'تتبع ملاحي';
+  @override String get freightBookingEtaSourceLabel => 'مصدر الموعد';
+  @override String get freightBookingEtaSyncBtn => 'تحديث المواعيد';
+  @override String freightBookingEtaSyncSuccess(int updated, int alerts) => 'تم تحديث مواعيد الوصول: $updated محدث، $alerts تنبيه';
 
   // ── Screen 26 & 52: Cargo Shipping Tracking & Freight Allocations (VGM) ───
   @override String get searchAndCloneCargoShippingBtn => 'بحث واستنساخ شحنة سابقة';
@@ -4116,6 +4125,55 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get supplierScorecardFulfillmentRate => 'نسبة إنجاز وتوريد أوامر الشراء';
   @override String supplierScorecardTotalOrders(int count) => 'إجمالي أوامر الشراء المنجزة: $count';
   @override String get supplierScorecardCopySuccess => 'تم نسخ ملخص أداء المورد إلى الحافظة بنجاح';
+
+  // G-36: Document Versioning
+  @override String get docAttachmentsVersionsTitle => 'مرفقات المستندات وسجل الإصدارات';
+  @override String get docAttachmentsAddBtn => 'إضافة مستند مرفق';
+  @override String get docAttachmentsNoDocs => 'لا توجد مستندات مرفقة مسجلة لهذا الملف الاستيرادي بعد.';
+  @override String get docUploadNewVersionBtn => 'رفع إصدار جديد';
+  @override String get docVersionHistoryBtn => 'سجل الإصدارات';
+  @override String get docVersionHistoryTitle => 'سجل إصدارات المستند';
+  @override String get docVersionCurrentBadge => 'الحالي';
+  @override String get docVersionNumberPrefix => 'إصدار';
+  @override String get docVersionUploadedBy => 'بواسطة';
+  @override String get docVersionUploadedAt => 'تاريخ الرفع';
+  @override String get docVersionRollbackBtn => 'استعادة هذا الإصدار';
+  @override String get docVersionRollbackConfirmTitle => 'استعادة إصدار سابق للمستند';
+  @override String get docVersionRollbackConfirmMsg => 'هل تريد استعادة هذا الإصدار ليصبح الإصدار الحالي النشط؟ ستظل جميع الإصدارات السابقة محفوظة في السجل.';
+  @override String get docVersionRollbackSuccess => 'تمت استعادة الإصدار ليصبح الحالي مع الحفاظ على سجل الإصدارات.';
+  @override String get docVersionUploadSuccess => 'تم رفع الإصدار الجديد من المستند بنجاح.';
+  @override String get docVersionDownloadBtn => 'تنزيل';
+  @override String get docVersionNoVersions => 'لم يتم رفع أي إصدارات ملفات لهذا المستند بعد.';
+  @override String get docNameLabel => 'اسم المستند';
+  @override String get docNumberLabel => 'رقم المستند';
+  @override String get docNotesLabel => 'ملاحظات الإصدار';
+
+  // G-39: Unified Certificates Center
+  @override String get certsCenterTitle => 'المركز الموحد للشهادات والصلاحية';
+  @override String get certsCenterSubtitle => 'متابعة صلاحية وتجديد شهادات الفحص المخبري والمنشأ والجودة وقرار 43 والقائمة البيضاء';
+  @override String get certsAddBtn => 'إضافة شهادة';
+  @override String get certsRunExpiryCheckBtn => 'فحص تنبيهات الصلاحية';
+  @override String get certsExpiryCheckDone => 'اكتمل فحص تنبيهات صلاحية الشهادات';
+  @override String get certsMetricTotal => 'الإجمالي';
+  @override String get certsMetricValid => 'سارية';
+  @override String get certsMetricExpiringSoon => 'قاربت الانتهاء';
+  @override String get certsMetricExpired => 'منتهية';
+  @override String get certsFilterAllTypes => 'جميع الأنواع';
+  @override String get certsFilterAllStatuses => 'جميع الحالات';
+  @override String get certsColType => 'نوع الشهادة';
+  @override String get certsColNumber => 'رقم الشهادة';
+  @override String get certsColTitle => 'بيان الشهادة';
+  @override String get certsColHolder => 'الجهة / الشحنة';
+  @override String get certsColIssuingBody => 'الجهة المصدرة';
+  @override String get certsColExpiryStatus => 'الصلاحية والحالة';
+  @override String get certsColActions => 'الإجراءات';
+  @override String get certsEmptyMessage => 'لا توجد شهادات مطابقة لمعايير التصفية الحالية.';
+  @override String get certsDialogAddTitle => 'تسجيل شهادة جديدة';
+  @override String get certsDialogEditTitle => 'تحديث أو تجديد شهادة';
+  @override String get certsIssueDateLabel => 'تاريخ الإصدار';
+  @override String get certsExpiryDateLabel => 'تاريخ الانتهاء';
+  @override String get certsHolderTypeLabel => 'نطاق الشهادة';
+  @override String get certsNoExpiryLabel => 'بدون تاريخ انتهاء';
   @override String get partnersTsvHeaderCode => 'كود الشريك';
   @override String get partnersTsvHeaderName => 'اسم الشريك';
   @override String get partnersTsvHeaderCategories => 'تصنيف الخدمات';

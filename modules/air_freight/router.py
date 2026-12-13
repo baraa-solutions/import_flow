@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, status, HTTPException
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.router import get_current_user
+from modules.auth.permissions import require_permission
 from modules.users.model import User
 from modules.air_freight.schemas import (
     AirShipmentRecordCreate,
@@ -25,8 +25,11 @@ from modules.air_freight.service import AirFreightService
 router = APIRouter(
     prefix="/api/v1/air-freight",
     tags=["Air Freight Operations & Draft AWB Review"],
-    dependencies=[Depends(get_current_user)],
 )
+
+can_view = require_permission("air_freight.view")
+can_manage = require_permission("air_freight.manage")
+can_approve = require_permission("air_freight.approve")
 
 
 # =============================================================================
@@ -42,7 +45,7 @@ router = APIRouter(
 def create_air_record(
     payload: AirShipmentRecordCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = AirFreightService(db)
     return service.create_air_record(payload, actor=current_user.username)
@@ -59,6 +62,7 @@ def list_air_records(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
 ):
     service = AirFreightService(db)
     items, total = service.list_air_records(
@@ -81,6 +85,7 @@ def list_air_records(
 def get_air_record(
     record_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
 ):
     service = AirFreightService(db)
     return service.get_air_record(record_id)
@@ -95,7 +100,7 @@ def update_air_record(
     record_id: int,
     payload: AirShipmentRecordUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = AirFreightService(db)
     return service.update_air_record(record_id, payload, actor=current_user.username)
@@ -109,7 +114,7 @@ def update_air_record(
 def delete_air_record(
     record_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = AirFreightService(db)
     service.soft_delete_air_record(record_id, actor=current_user.username)
@@ -129,6 +134,7 @@ def delete_air_record(
 def create_draft_awb_session(
     payload: DraftAwbReviewSessionCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
 ):
     service = AirFreightService(db)
     return service.create_draft_awb_session(payload)
@@ -145,6 +151,7 @@ def list_draft_awb_sessions(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
 ):
     service = AirFreightService(db)
     items, total = service.list_draft_awb_sessions(
@@ -167,6 +174,7 @@ def list_draft_awb_sessions(
 def get_draft_awb_session(
     session_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
 ):
     service = AirFreightService(db)
     return service.get_draft_awb_session(session_id)
@@ -181,6 +189,7 @@ def update_draft_awb_session(
     session_id: int,
     payload: DraftAwbReviewSessionUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
 ):
     service = AirFreightService(db)
     return service.update_draft_awb_session(session_id, payload)
@@ -195,7 +204,7 @@ def submit_draft_awb_approval(
     session_id: int,
     action: DraftAwbApprovalAction,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_approve),
 ):
     service = AirFreightService(db)
     return service.process_approval(

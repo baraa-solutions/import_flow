@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Any, Dict, List
 
 from sqlalchemy import Boolean
 from sqlalchemy import CheckConstraint
@@ -229,6 +230,8 @@ class Supplier(Base):
         nullable=False
     )
     white_list_expiry = Column(Date, nullable=True)
+    white_list_distribution_centers = Column(Text, nullable=True)
+    white_list_registered_industries = Column(Text, nullable=True)
 
     decree_43_expiry = Column(Date, nullable=True)
     iso_expiry = Column(Date, nullable=True)
@@ -319,6 +322,16 @@ class Supplier(Base):
         nullable=True
     )
 
+
+    @property
+    def parsed_white_list_distribution_centers(self) -> List[Dict[str, Any]]:
+        from modules.goeic.model import parse_distribution_centers
+        return parse_distribution_centers(self.white_list_distribution_centers)
+
+    @property
+    def parsed_white_list_registered_industries(self) -> List[Dict[str, Any]]:
+        from modules.goeic.model import parse_registered_industries
+        return parse_registered_industries(self.white_list_registered_industries)
 
     # ==================================================
     # Representation

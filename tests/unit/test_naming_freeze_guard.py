@@ -5,7 +5,7 @@ This guard verifies that:
 1. Lifecycle phases count is strictly 6 and titles match docs/frozen_reference_2_5_1.json.
 2. Ordered lifecycle step codes count is strictly 25 and match 2.5.1 canonical sequence.
 3. No unauthorized phases (PHASE_7..PHASE_10) exist in enum_codes.py or docs/enum_codes.json.
-4. Screen numbers (51, 65, 70, 71, 73, 74, 79, 80, 81, 82, 83, 85, 86, 87, 88, 89)
+4. Screen numbers (51, 65, 70, 71, 73, 74, 79, 80, 81, 82, 83, 85, 86, 87, 88, 89, 90)
    are never added to ORDERED_STEP_CODES or CANONICAL_STEP_CODES.
 5. System message catalog (_phases) is strictly locked to 6 phases.
 """
@@ -146,7 +146,7 @@ def test_freeze_screens_registry_against_reference(frozen_ref):
         )
 
     # Check allowed additions in B
-    allowed_additions = frozen_ref.get("allowed_b_additional_screens", [88, 89])
+    allowed_additions = frozen_ref.get("allowed_b_additional_screens", [88, 89, 90])
     if len(screens) > 88:
         for extra_idx in range(88, len(screens)):
             assert extra_idx in allowed_additions, (
@@ -155,6 +155,7 @@ def test_freeze_screens_registry_against_reference(frozen_ref):
             )
         assert screens[88] == "AirFreightScreen"
         assert screens[89] == "PulseScreen"
+        assert screens[90] == "CertificatesCenterScreen"
 
 
 def test_freeze_sidebar_screen_placements_and_agreed_deviations(frozen_ref):

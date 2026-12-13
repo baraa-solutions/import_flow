@@ -7,6 +7,7 @@ registered in ``modules/common/system_messages.py``.
 """
 
 import re
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Dict, FrozenSet, Iterable, Optional
 
 from fastapi import HTTPException, status
@@ -373,3 +374,48 @@ def validate_po_ceiling(
     # 3. Advance percentage calculation
     advance_percentage = round((req_amount / po_total) * 100.0, 2) if po_total > 0 else 0.0
     return advance_percentage
+
+
+MONEY_QUANTUM = Decimal("0.01")
+
+
+def _to_money_decimal(value: Any) -> Decimal:
+    try:
+        return Decimal(str(value if value is not None else 0)).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+    except (InvalidOperation, ValueError, TypeError):
+        return Decimal("0.00")
+
+
+def compare_invoice_to_swift(invoice_amount: Any, swift_amount: Any) -> Dict[str, Any]:
+    """Single W1.1 rule (G-08 / G-10): ``final_invoice_total <= swift_total`` with zero percentage tolerance.
+    ``difference_amount`` = swift - invoice (> 0 Surplus: supplier owes refund; < 0 Deficit: invoice exceeds transfer).
+    Any non-zero difference requires an approved exception before final invoice approval.
+    """
+    invoice = _to_money_decimal(invoice_amount)
+    swift = _to_money_decimal(swift_amount)
+    difference = swift - invoice
+    has_difference = difference != Decimal("0.00")
+    if not has_difference:
+        variance_status = "Matched"
+    elif difference > 0:
+        variance_status = "Surplus"
+    else:
+        variance_status = "Deficit"
+
+    if invoice > 0:
+        pct = float((abs(difference) / invoice) * Decimal("100"))
+    elif swift > 0:
+        pct = 100.0
+    else:
+        pct = 0.0
+
+    return {
+        "invoice_amount": float(invoice),
+        "swift_amount": float(swift),
+        "difference_amount": float(difference),
+        "difference_percentage": round(pct, 4),
+        "has_difference": has_difference,
+        "is_covered": invoice <= swift and swift > 0,
+        "exceeds_swift": invoice > swift,
+        "variance_status": variance_status,
+    }

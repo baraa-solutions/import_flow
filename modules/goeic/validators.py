@@ -1,4 +1,5 @@
-from typing import Optional
+import re
+from typing import Any, List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -99,3 +100,33 @@ def validate_step_exists(
             detail=f"خطوة القيد رقم {step_id} غير موجودة في سجل القيد رقم {registration_id}.",
         )
     return step
+
+
+def validate_whitelist_dynamic_entries(
+    distribution_centers: Optional[List[dict[str, Any]]],
+    registered_industries: Optional[List[dict[str, Any]]],
+) -> None:
+    """Validates user-entered White List distribution centers and factory/HS scope."""
+    for idx, center in enumerate(distribution_centers or [], start=1):
+        if not isinstance(center, dict) or not str(center.get("name") or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"اسم مركز التوزيع رقم {idx} في القائمة البيضاء مطلوب.",
+            )
+
+    hs_pattern = re.compile(r"^\d{4}(\.?\d{0,2}){0,3}$")
+    for idx, entry in enumerate(registered_industries or [], start=1):
+        if not isinstance(entry, dict) or not str(entry.get("factory") or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"اسم المصنع/الصناعة رقم {idx} في القائمة البيضاء مطلوب.",
+            )
+        hs_codes = entry.get("hs_codes") or []
+        if isinstance(hs_codes, str):
+            hs_codes = [c.strip() for c in re.split(r"[,\n;]+", hs_codes) if c.strip()]
+        for code in hs_codes:
+            if not hs_pattern.match(str(code).strip()):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"البند الجمركي '{code}' غير صالح في سجل المصنع '{entry.get('factory')}'.",
+                )

@@ -268,6 +268,20 @@ class FreightBookingNotifier extends StateNotifier<AsyncValue<List<ShipmentBooki
       rethrow;
     }
   }
+
+  Future<Map<String, dynamic>> runEtaSchedulerSync({int? bookingId}) async {
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/freight-booking/eta-scheduler/run',
+        queryParameters: bookingId != null ? {'booking_id': bookingId} : null,
+      );
+      _invalidateRelatedProviders();
+      await refresh();
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      rethrow;
+    }
+  }
 }
 
 final etaTrackingLogsProvider = FutureProvider.family<List<ShipmentEtaTrackingLogModel>, int>((ref, bookingId) async {

@@ -167,6 +167,8 @@ class InvoicesAggregationResponseModel {
   final List<AggregatedInvoiceItemModel> invoices;
   final List<String> unsettledWarnings;
   final List<SettlementMessageModel> messages;
+  final int supplierRefundsOpenCount;
+  final Map<String, dynamic>? supplierRefundsSummary;
 
   InvoicesAggregationResponseModel({
     required this.importFileId,
@@ -187,6 +189,8 @@ class InvoicesAggregationResponseModel {
     this.invoices = const [],
     this.unsettledWarnings = const [],
     this.messages = const [],
+    this.supplierRefundsOpenCount = 0,
+    this.supplierRefundsSummary,
   });
 
   factory InvoicesAggregationResponseModel.fromJson(Map<String, dynamic> json) {
@@ -218,6 +222,10 @@ class InvoicesAggregationResponseModel {
               .toList() ??
           [],
       messages: SettlementMessageModel.listFrom(json['messages']),
+      supplierRefundsOpenCount: (json['supplier_refunds_open_count'] as num?)?.toInt() ?? 0,
+      supplierRefundsSummary: json['supplier_refunds_summary'] is Map<String, dynamic>
+          ? json['supplier_refunds_summary'] as Map<String, dynamic>
+          : null,
     );
   }
 

@@ -160,6 +160,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get confirmDeleteTitle => 'Confirm Deletion';
   @override String confirmDeleteMessage(String code) => code.isNotEmpty ? 'Are you sure you want to delete "$code"? This action cannot be undone.' : 'Are you sure you want to delete this record? This action cannot be undone.';
   @override String get deletedSuccessfully => 'Deleted successfully';
+  @override String get savedSuccessfully => 'Saved successfully';
   @override String get copyCode => 'Copy Code';
   @override String get moreActionsTooltip => 'More Actions';
   @override String get deactivateRecord => 'Deactivate Record';
@@ -3082,6 +3083,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get copyBookingsTableSuccess => 'Freight bookings table copied to clipboard as TSV';
   @override String get exportBookingsExcelTooltip => 'Export freight bookings to Excel';
   @override String get exportBookingsPdfTooltip => 'Export freight bookings to PDF';
+  @override String get freightBookingTransitDaysInput => 'Transit Time (Days)';
+  @override String get freightBookingEtaAutoCalculatedHint => 'ETA is auto-derived from ETD + transit days';
+  @override String get freightBookingEtaSourceEstimated => 'Estimated';
+  @override String get freightBookingEtaSourceManual => 'Manual';
+  @override String get freightBookingEtaSourceTracking => 'Live Tracking';
+  @override String get freightBookingEtaSourceLabel => 'ETA Source';
+  @override String get freightBookingEtaSyncBtn => 'Sync ETA';
+  @override String freightBookingEtaSyncSuccess(int updated, int alerts) => 'ETA sync complete: $updated updated, $alerts alert(s)';
 
   // ── Screen 26 & 52: Cargo Shipping Tracking & Freight Allocations (VGM) ───
   @override String get searchAndCloneCargoShippingBtn => 'Search & Clone Shipping';
@@ -4116,6 +4125,55 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get supplierScorecardFulfillmentRate => 'Purchase Order Fulfillment Rate';
   @override String supplierScorecardTotalOrders(int count) => 'Total Completed Purchase Orders: $count';
   @override String get supplierScorecardCopySuccess => 'Supplier scorecard summary copied to clipboard';
+
+  // G-36: Document Versioning
+  @override String get docAttachmentsVersionsTitle => 'Document Attachments & Version History';
+  @override String get docAttachmentsAddBtn => 'Add Document Attachment';
+  @override String get docAttachmentsNoDocs => 'No shipment document attachments registered for this import file yet.';
+  @override String get docUploadNewVersionBtn => 'Upload New Version';
+  @override String get docVersionHistoryBtn => 'Version History';
+  @override String get docVersionHistoryTitle => 'Document Version History';
+  @override String get docVersionCurrentBadge => 'Current';
+  @override String get docVersionNumberPrefix => 'Version';
+  @override String get docVersionUploadedBy => 'Uploaded By';
+  @override String get docVersionUploadedAt => 'Uploaded At';
+  @override String get docVersionRollbackBtn => 'Restore Version';
+  @override String get docVersionRollbackConfirmTitle => 'Restore Older Document Version';
+  @override String get docVersionRollbackConfirmMsg => 'Restore this version as the current active version? Older versions remain preserved in history.';
+  @override String get docVersionRollbackSuccess => 'Document version restored as current without deleting history.';
+  @override String get docVersionUploadSuccess => 'New document version uploaded successfully.';
+  @override String get docVersionDownloadBtn => 'Download';
+  @override String get docVersionNoVersions => 'No file versions uploaded for this document yet.';
+  @override String get docNameLabel => 'Document Name';
+  @override String get docNumberLabel => 'Document Number';
+  @override String get docNotesLabel => 'Version Notes';
+
+  // G-39: Unified Certificates Center
+  @override String get certsCenterTitle => 'Unified Certificates Center';
+  @override String get certsCenterSubtitle => 'ILAC, COO, EUR.1, ISO, GOEIC Decree 43 & White List Expiry Radar';
+  @override String get certsAddBtn => 'Add Certificate';
+  @override String get certsRunExpiryCheckBtn => 'Check Expiry Alerts';
+  @override String get certsExpiryCheckDone => 'Certificate expiry alerts check completed';
+  @override String get certsMetricTotal => 'Total';
+  @override String get certsMetricValid => 'Valid';
+  @override String get certsMetricExpiringSoon => 'Expiring Soon';
+  @override String get certsMetricExpired => 'Expired';
+  @override String get certsFilterAllTypes => 'All Types';
+  @override String get certsFilterAllStatuses => 'All Statuses';
+  @override String get certsColType => 'Certificate Type';
+  @override String get certsColNumber => 'Certificate No.';
+  @override String get certsColTitle => 'Title';
+  @override String get certsColHolder => 'Entity / Shipment';
+  @override String get certsColIssuingBody => 'Issuing Body';
+  @override String get certsColExpiryStatus => 'Expiry & Status';
+  @override String get certsColActions => 'Actions';
+  @override String get certsEmptyMessage => 'No certificates match the current filters.';
+  @override String get certsDialogAddTitle => 'Register New Certificate';
+  @override String get certsDialogEditTitle => 'Update or Renew Certificate';
+  @override String get certsIssueDateLabel => 'Issue Date';
+  @override String get certsExpiryDateLabel => 'Expiry Date';
+  @override String get certsHolderTypeLabel => 'Holder Scope';
+  @override String get certsNoExpiryLabel => 'No Expiry Tracked';
   @override String get partnersTsvHeaderCode => 'Partner Code';
   @override String get partnersTsvHeaderName => 'Partner Name';
   @override String get partnersTsvHeaderCategories => 'Categories';

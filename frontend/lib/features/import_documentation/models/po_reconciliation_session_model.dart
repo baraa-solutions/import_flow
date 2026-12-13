@@ -25,6 +25,13 @@ class POReconciliationSessionModel {
   final Map<String, dynamic>? extractedPackingData;
   final String? notes;
   final String? certifiedBy;
+  final String? swiftExceptionApprover;
+  final String? swiftExceptionReason;
+  final String? swiftExceptionDate;
+  final double? swiftTotalAtApproval;
+  final double? swiftDifferenceAmount;
+  final double? swiftDifferencePct;
+  final Map<String, dynamic>? swiftComparison;
   final bool isActive;
   final String? createdAt;
   final String? updatedAt;
@@ -56,6 +63,13 @@ class POReconciliationSessionModel {
     this.extractedPackingData,
     this.notes,
     this.certifiedBy,
+    this.swiftExceptionApprover,
+    this.swiftExceptionReason,
+    this.swiftExceptionDate,
+    this.swiftTotalAtApproval,
+    this.swiftDifferenceAmount,
+    this.swiftDifferencePct,
+    this.swiftComparison,
     this.isActive = true,
     this.createdAt,
     this.updatedAt,
@@ -89,6 +103,13 @@ class POReconciliationSessionModel {
       extractedPackingData: json['extracted_packing_data'] as Map<String, dynamic>?,
       notes: json['notes'] as String?,
       certifiedBy: json['certified_by'] as String?,
+      swiftExceptionApprover: json['swift_exception_approver'] as String?,
+      swiftExceptionReason: json['swift_exception_reason'] as String?,
+      swiftExceptionDate: json['swift_exception_date']?.toString(),
+      swiftTotalAtApproval: (json['swift_total_at_approval'] as num?)?.toDouble(),
+      swiftDifferenceAmount: (json['swift_difference_amount'] as num?)?.toDouble(),
+      swiftDifferencePct: (json['swift_difference_pct'] as num?)?.toDouble(),
+      swiftComparison: json['swift_comparison'] as Map<String, dynamic>?,
       isActive: json['is_active'] as bool? ?? true,
       createdAt: json['created_at']?.toString(),
       updatedAt: json['updated_at']?.toString(),
@@ -121,6 +142,8 @@ class POReconciliationSessionModel {
       'extracted_packing_data': extractedPackingData,
       'notes': notes,
       'certified_by': certifiedBy,
+      if (swiftExceptionReason != null && swiftExceptionReason!.trim().isNotEmpty)
+        'swift_exception_reason': swiftExceptionReason!.trim(),
     };
   }
 }

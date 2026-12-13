@@ -50,10 +50,18 @@ from modules.import_documentation.doc_common import (
     get_import_files_map,
 )
 
-def get_swift_coverage_for_file(db: Session, import_file_id: Optional[int]) -> Optional[Any]:
+def get_file_invoice_swift_comparison(
+    db: Session,
+    import_file_id: Optional[int],
+    target_currency: Optional[str] = None,
+    target_invoice_amount: Optional[float] = None,
+) -> Optional[Dict[str, Any]]:
+    """Single file-level comparison of final invoice total vs recorded SWIFT total (W1.1 / G-08, G-10, G-11)."""
     if not import_file_id:
         return None
-    from modules.import_documentation.schemas import SwiftCoverageSummary
+    import re
+    from modules.common.enum_codes import normalize_currency
+    from modules.financial_approval.validators import compare_invoice_to_swift
     from modules.import_files.model import ImportFile
     from modules.financial_approval.model import PaymentRequestSession
     from modules.external_service_providers.model import ExternalServiceProvider
@@ -62,20 +70,38 @@ def get_swift_coverage_for_file(db: Session, import_file_id: Optional[int]) -> O
     if not imp:
         return None
 
-    # Calculate total invoice amount
+    recon_session = (
+        db.query(POPackingReconciliationSession)
+        .filter(
+            POPackingReconciliationSession.import_file_id == import_file_id,
+            POPackingReconciliationSession.is_active == True,
+        )
+        .first()
+    )
+
     invoice_amount = 0.0
     invoice_currency = "USD"
-    if imp.invoices_data and isinstance(imp.invoices_data, list):
-        for inv in imp.invoices_data:
-            if isinstance(inv, dict):
-                invoice_amount += float(inv.get("amount", 0.0) or 0.0)
-                if inv.get("currency"):
-                    invoice_currency = inv.get("currency")
-    if invoice_amount == 0.0 and imp.estimated_cost:
-        invoice_amount = float(imp.estimated_cost)
-        invoice_currency = imp.estimated_cost_currency or "USD"
+    if target_invoice_amount is not None:
+        invoice_amount = float(target_invoice_amount or 0.0)
+        invoice_currency = target_currency or (recon_session.currency if recon_session else None) or imp.estimated_cost_currency or "USD"
+    elif recon_session is not None and (recon_session.total_invoice_amount or 0.0) > 0:
+        invoice_amount = float(recon_session.total_invoice_amount)
+        invoice_currency = target_currency or recon_session.currency or "USD"
+    else:
+        if imp.invoices_data and isinstance(imp.invoices_data, list):
+            for inv in imp.invoices_data:
+                if isinstance(inv, dict):
+                    invoice_amount += float(inv.get("amount", 0.0) or 0.0)
+                    if inv.get("currency"):
+                        invoice_currency = inv.get("currency")
+        if invoice_amount == 0.0 and imp.estimated_cost:
+            invoice_amount = float(imp.estimated_cost)
+            invoice_currency = imp.estimated_cost_currency or "USD"
+        if target_currency:
+            invoice_currency = target_currency
 
-    # Query payment requests
+    invoice_currency = normalize_currency(invoice_currency) or "USD"
+
     payments = (
         db.query(PaymentRequestSession)
         .filter(
@@ -89,28 +115,49 @@ def get_swift_coverage_for_file(db: Session, import_file_id: Optional[int]) -> O
     swift_refs: List[str] = []
     exec_bank_id: Optional[int] = None
     exec_bank_name: Optional[str] = None
+    currency_mismatch = False
+    currencies_seen: Set[str] = set()
+    fx_cache: Dict[str, Optional[float]] = {}
 
     for p in payments:
-        if p.swift_transferred_amount:
-            total_transferred += float(p.swift_transferred_amount)
-        elif p.status == "Paid":
-            total_transferred += float(p.requested_amount)
+        raw_amount = p.swift_transferred_amount
+        if raw_amount is None and p.status == "Paid":
+            raw_amount = p.requested_amount
+        if raw_amount is None:
+            continue
+        swift_curr = normalize_currency(p.swift_transferred_currency or p.currency_code or invoice_currency)
+        currencies_seen.add(swift_curr)
+        if swift_curr != invoice_currency:
+            if swift_curr not in fx_cache:
+                rate = None
+                if swift_curr == "EGP":
+                    rate = 1.0 if invoice_currency == "EGP" else None
+                if rate is None:
+                    from modules.financial_approval.payment_request_service import _commercial_rate_to_egp
+                    src_rate = _commercial_rate_to_egp(db, swift_curr)
+                    dst_rate = _commercial_rate_to_egp(db, invoice_currency)
+                    if src_rate and dst_rate:
+                        rate = src_rate / dst_rate
+                fx_cache[swift_curr] = rate
+            rate = fx_cache[swift_curr]
+            if rate is None:
+                currency_mismatch = True
+                continue
+            total_transferred += float(raw_amount) * rate
+        else:
+            total_transferred += float(raw_amount)
 
         if p.swift_reference_no and p.swift_reference_no not in swift_refs:
             swift_refs.append(p.swift_reference_no)
 
-        # Detect executing bank from swift reconciliation notes
         if not exec_bank_name and p.swift_reconciliation_notes:
-            import re
             m = re.search(r"Executing bank in Egypt:\s*([^\(]+)", p.swift_reconciliation_notes, re.IGNORECASE)
-            if m:
+            if m and m.group(1).strip():
                 exec_bank_name = m.group(1).strip()
 
-    # Fallback to imp.swift_no
     if imp.swift_no and imp.swift_no not in swift_refs:
         swift_refs.append(imp.swift_no)
 
-    # If executing bank found by name, resolve its ID from external_service_providers
     if exec_bank_name:
         bank_p = (
             db.query(ExternalServiceProvider)
@@ -125,19 +172,265 @@ def get_swift_coverage_for_file(db: Session, import_file_id: Optional[int]) -> O
             exec_bank_id = bank_p.provider_id
             exec_bank_name = bank_p.partner_name
 
-    coverage_pct = round((total_transferred / invoice_amount) * 100, 2) if invoice_amount > 0 else (100.0 if total_transferred > 0 else 0.0)
-    is_fully_covered = coverage_pct >= 99.0 or (total_transferred > 0 and invoice_amount == 0.0)
+    has_swift_record = bool(swift_refs) or total_transferred > 0 or bool(currencies_seen)
+    comparison = compare_invoice_to_swift(invoice_amount, total_transferred)
+    if currency_mismatch:
+        comparison["is_covered"] = False
+
+    final_invoice_approved = bool(
+        recon_session is not None
+        and (
+            recon_session.is_safe_for_certification
+            or recon_session.overall_status in _FINAL_INVOICE_APPROVED_STATUSES
+            or recon_session.swift_exception_approver
+        )
+    )
+    exception_approved = bool(
+        recon_session is not None
+        and recon_session.swift_exception_approver
+        and recon_session.swift_exception_reason
+        and recon_session.swift_exception_date
+    )
+
+    return {
+        "import_file_id": import_file_id,
+        "invoice_amount": round(invoice_amount, 2),
+        "currency": invoice_currency,
+        "total_swift_transferred_amount": round(total_transferred, 2),
+        "has_swift_record": has_swift_record,
+        "currency_mismatch": currency_mismatch,
+        "swift_currencies": sorted(currencies_seen),
+        "swift_references": swift_refs,
+        "executing_bank_id": exec_bank_id,
+        "executing_bank_name": exec_bank_name,
+        "final_invoice_approved": final_invoice_approved,
+        "exception_approved": exception_approved,
+        "exception_approver": recon_session.swift_exception_approver if recon_session else None,
+        "exception_reason": recon_session.swift_exception_reason if recon_session else None,
+        "exception_date": recon_session.swift_exception_date if recon_session else None,
+        "comparison": comparison,
+    }
+
+
+_FINAL_INVOICE_APPROVED_STATUSES = frozenset({"MATCHED", "APPROVED", "CERTIFIED", "PASS", "CONFORMING", "FULLY_MATCHED"})
+
+
+def get_swift_coverage_for_file(
+    db: Session,
+    import_file_id: Optional[int],
+    target_currency: Optional[str] = None,
+    target_invoice_amount: Optional[float] = None,
+    form4_amount: Optional[float] = None,
+    form4_currency: Optional[str] = None,
+) -> Optional[Any]:
+    data = get_file_invoice_swift_comparison(
+        db,
+        import_file_id,
+        target_currency=target_currency,
+        target_invoice_amount=target_invoice_amount,
+    )
+    if data is None:
+        return None
+    from decimal import Decimal
+    from modules.common.enum_codes import normalize_currency
+    from modules.financial_approval.validators import _to_money_decimal
+    from modules.import_documentation.schemas import SwiftCoverageSummary
+
+    cmp = data["comparison"]
+    form4_matches_invoice: Optional[bool] = None
+    form4_matches_swift: Optional[bool] = None
+    if form4_amount is not None:
+        f4_dec = _to_money_decimal(form4_amount)
+        f4_curr = normalize_currency(form4_currency or data["currency"])
+        inv_dec = _to_money_decimal(data["invoice_amount"])
+        sw_dec = _to_money_decimal(data["total_swift_transferred_amount"])
+        same_ccy = f4_curr == data["currency"]
+        if inv_dec > Decimal("0.00"):
+            form4_matches_invoice = same_ccy and (f4_dec == inv_dec)
+        if data["has_swift_record"] and not data["currency_mismatch"]:
+            form4_matches_swift = same_ccy and (f4_dec == sw_dec)
 
     return SwiftCoverageSummary(
-        invoice_amount=invoice_amount,
-        invoice_currency=invoice_currency,
-        total_swift_transferred_amount=total_transferred,
-        coverage_percent=coverage_pct,
-        is_fully_covered=is_fully_covered,
-        executing_bank_id=exec_bank_id,
-        executing_bank_name=exec_bank_name,
-        swift_references=swift_refs,
+        invoice_amount=data["invoice_amount"],
+        invoice_currency=data["currency"],
+        total_swift_transferred_amount=data["total_swift_transferred_amount"],
+        coverage_percent=round((data["total_swift_transferred_amount"] / data["invoice_amount"]) * 100, 2)
+        if data["invoice_amount"] > 0 else (100.0 if data["total_swift_transferred_amount"] > 0 else 0.0),
+        is_fully_covered=bool(cmp["is_covered"] and not data["currency_mismatch"]),
+        executing_bank_id=data["executing_bank_id"],
+        executing_bank_name=data["executing_bank_name"],
+        swift_references=data["swift_references"],
+        swift_currencies=data["swift_currencies"],
+        has_swift_record=data["has_swift_record"],
+        difference_amount=cmp["difference_amount"],
+        difference_percentage=cmp["difference_percentage"],
+        variance_status=cmp["variance_status"],
+        has_difference=cmp["has_difference"],
+        exceeds_swift=cmp["exceeds_swift"],
+        currency_mismatch=data["currency_mismatch"],
+        requires_exception=bool(data["has_swift_record"] and (cmp["has_difference"] or data["currency_mismatch"])),
+        exception_approved=data["exception_approved"],
+        exception_approver=data["exception_approver"],
+        exception_reason=data["exception_reason"],
+        exception_date=data["exception_date"],
+        final_invoice_approved=data["final_invoice_approved"],
+        form4_matches_invoice=form4_matches_invoice,
+        form4_matches_swift=form4_matches_swift,
     )
+
+
+def validate_final_invoice_swift_approval(
+    db: Session,
+    import_file_id: int,
+    final_invoice_total: float,
+    currency: str,
+    actor: str,
+    exception_reason: Optional[str] = None,
+    can_approve_exception: bool = False,
+) -> Dict[str, Any]:
+    """Enforces final_invoice_total <= swift_total with zero tolerance; any difference needs an approved exception."""
+    from modules.common.enum_codes import normalize_currency
+    from modules.financial_approval.validators import compare_invoice_to_swift, fa_error
+
+    target_currency = normalize_currency(currency) if currency else None
+    data = get_file_invoice_swift_comparison(
+        db,
+        import_file_id,
+        target_currency=target_currency,
+        target_invoice_amount=final_invoice_total,
+    )
+    if data is None:
+        return {"has_swift_record": False, "comparison": compare_invoice_to_swift(final_invoice_total, 0)}
+
+    cmp = data["comparison"]
+    if not data["has_swift_record"]:
+        return data
+
+    effective_currency = data["currency"]
+    already_approved = exception_approved_on_session(
+        db,
+        import_file_id,
+        current_difference=None if data["currency_mismatch"] else cmp["difference_amount"],
+    )
+
+    if data["currency_mismatch"] and not already_approved:
+        if not (exception_reason and exception_reason.strip()):
+            raise fa_error(
+                status.HTTP_400_BAD_REQUEST,
+                "DOC_FINAL_INVOICE_CURRENCY_MISMATCH",
+                f"عملة الفاتورة النهائية ({effective_currency}) لا تطابق عملة التحويل البنكي ({', '.join(data['swift_currencies'])})، ولا يوجد سعر صرف مسجل للمقارنة. يجب اعتماد استثناء بمختص.",
+                invoice_currency=effective_currency,
+                swift_currency=", ".join(data["swift_currencies"]),
+                import_file_id=import_file_id,
+            )
+        if not can_approve_exception:
+            raise fa_error(
+                status.HTTP_403_FORBIDDEN,
+                "DOC_FINAL_INVOICE_SWIFT_EXCEPTION_FORBIDDEN",
+                "صلاحية 'import_documentation.approve' مطلوبة لاعتماد استثناء فرق الفاتورة النهائية عن السويفت.",
+                import_file_id=import_file_id,
+            )
+        return data
+
+    if cmp["has_difference"] and not already_approved:
+        if not (exception_reason and exception_reason.strip()):
+            raise fa_error(
+                status.HTTP_400_BAD_REQUEST,
+                "DOC_FINAL_INVOICE_SWIFT_EXCEPTION_REQUIRED",
+                f"تعذر اعتماد الفاتورة النهائية: قيمة الفاتورة ({cmp['invoice_amount']:.2f} {effective_currency}) تختلف عن إجمالي السويفت ({cmp['swift_amount']:.2f} {effective_currency}) بفرق {cmp['difference_amount']:.2f} ({cmp['difference_percentage']:.2f}%). يجب اعتماد استثناء بمختص مع ذكر السبب.",
+                invoice_amount=cmp["invoice_amount"],
+                swift_amount=cmp["swift_amount"],
+                difference_amount=cmp["difference_amount"],
+                difference_percentage=cmp["difference_percentage"],
+                variance_status=cmp["variance_status"],
+                currency=effective_currency,
+                import_file_id=import_file_id,
+            )
+        if not can_approve_exception:
+            raise fa_error(
+                status.HTTP_403_FORBIDDEN,
+                "DOC_FINAL_INVOICE_SWIFT_EXCEPTION_FORBIDDEN",
+                "صلاحية 'import_documentation.approve' مطلوبة لاعتماد استثناء فرق الفاتورة النهائية عن السويفت.",
+                import_file_id=import_file_id,
+            )
+
+    return data
+
+
+def exception_approved_on_session(
+    db: Session,
+    import_file_id: int,
+    current_difference: Optional[float] = None,
+) -> bool:
+    session = (
+        db.query(POPackingReconciliationSession)
+        .filter(
+            POPackingReconciliationSession.import_file_id == import_file_id,
+            POPackingReconciliationSession.is_active == True,
+        )
+        .first()
+    )
+    if not (
+        session is not None
+        and session.swift_exception_approver
+        and session.swift_exception_reason
+        and session.swift_exception_date
+    ):
+        return False
+    if current_difference is not None and session.swift_difference_amount is not None:
+        if abs(float(session.swift_difference_amount) - float(current_difference)) >= 0.01:
+            return False
+    return True
+
+
+def approve_final_invoice_swift_exception_service(
+    db: Session,
+    session_id: int,
+    reason: str,
+    actor: str,
+):
+    from modules.import_documentation.po_reconciliation_service import enrich_po_reconciliation_session_response
+    from modules.supplier_refunds.service import sync_supplier_refund_for_file
+
+    session = repo.get_po_reconciliation_session_by_id(db, session_id)
+    if not session:
+        raise not_found("جلسة مطابقة أمر الشراء", session_id)
+
+    clean_reason = (reason or "").strip()
+    if len(clean_reason) < 5:
+        raise _bad_request("يجب إدخال سبب واضح لاعتماد استثناء فرق السويفت (5 أحرف على الأقل).")
+
+    data = get_file_invoice_swift_comparison(
+        db,
+        session.import_file_id,
+        target_currency=session.currency,
+        target_invoice_amount=session.total_invoice_amount,
+    )
+    if data and data.get("has_swift_record"):
+        cmp = data["comparison"]
+        session.swift_total_at_approval = cmp["swift_amount"]
+        session.swift_difference_amount = cmp["difference_amount"]
+        session.swift_difference_pct = cmp["difference_percentage"]
+
+    session.swift_exception_approver = actor
+    session.swift_exception_reason = clean_reason
+    session.swift_exception_date = date.today()
+    session.updated_by = actor
+    session.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(session)
+
+    if data and data.get("has_swift_record"):
+        best_effort(
+            db,
+            sync_supplier_refund_for_file,
+            "Sync supplier refund after SWIFT exception approval",
+            db,
+            session.import_file_id,
+            actor,
+        )
+
+    return enrich_po_reconciliation_session_response(db, session)
 
 
 
@@ -155,7 +448,12 @@ def enrich_banking_response(db: Session, item: BankingDocumentSession, import_fi
             supplier_name = imp.supplier_name
             po_number = imp.po_number
 
-    swift_cov = get_swift_coverage_for_file(db, item.import_file_id)
+    swift_cov = get_swift_coverage_for_file(
+        db,
+        item.import_file_id,
+        form4_amount=item.amount,
+        form4_currency=item.currency_code,
+    )
 
     blockers: List[str] = []
     if (item.tax_coding_sheet_status or "NOT_STARTED") != "UPLOADED_BY_ACCOUNTANT":
@@ -166,6 +464,29 @@ def enrich_banking_response(db: Session, item: BankingDocumentSession, import_fi
         blockers.append("لم يتم ربط الشحنة على البنك في منصة نافذة بواسطة المستخلص الجمركي.")
     if not item.is_bank_matching_swift:
         blockers.append("البنك المربوط عليه في نافذة لا يطابق البنك المنفذ لسويفت التحويل.")
+    if swift_cov is not None and swift_cov.has_swift_record:
+        if swift_cov.currency_mismatch and not swift_cov.exception_approved:
+            blockers.append("عملة الفاتورة النهائية لا تطابق عملة السويفت ولا يوجد سعر صرف مسجل للمقارنة.")
+        elif not swift_cov.is_fully_covered and not swift_cov.exception_approved:
+            blockers.append(
+                f"قيمة الفاتورة النهائية ({swift_cov.invoice_amount:.2f} {swift_cov.invoice_currency}) تتجاوز إجمالي السويفت ({swift_cov.total_swift_transferred_amount:.2f} {swift_cov.invoice_currency}) بمقدار {abs(swift_cov.difference_amount):.2f} ({swift_cov.difference_percentage:.2f}%)."
+            )
+        elif swift_cov.has_difference and not swift_cov.exception_approved:
+            blockers.append(
+                f"يوجد فرق غير معتمد بين الفاتورة النهائية وسويفت التحويل بمقدار {swift_cov.difference_amount:.2f} {swift_cov.invoice_currency} ({swift_cov.difference_percentage:.2f}%)؛ يجب اعتماد استثناء بمختص قبل المتابعة."
+            )
+        if swift_cov.form4_matches_invoice is False:
+            blockers.append(
+                f"قيمة استمارة 4 ({float(item.amount or 0.0):.2f} {item.currency_code}) لا تطابق قيمة الفاتورة النهائية ({swift_cov.invoice_amount:.2f} {swift_cov.invoice_currency})."
+            )
+        elif (
+            swift_cov.form4_matches_swift is False
+            and not swift_cov.has_difference
+            and not swift_cov.currency_mismatch
+        ):
+            blockers.append(
+                f"قيمة استمارة 4 ({float(item.amount or 0.0):.2f} {item.currency_code}) لا تطابق قيمة التحويل البنكي ({swift_cov.total_swift_transferred_amount:.2f} {swift_cov.invoice_currency})."
+            )
 
     can_submit = len(blockers) == 0
 
@@ -447,6 +768,16 @@ def update_banking_document_service(
     if getattr(schema, "po_id", None) is not None:
         _require_active_po(db, schema.po_id)
 
+    if schema.status in ["Approved by Bank", "Form Issued", "Received", "Verified", "Endorsed"]:
+        enriched = enrich_banking_response(db, item)
+        if enriched.swift_coverage is not None and enriched.swift_coverage.has_swift_record:
+            blocking_swift = [
+                b for b in enriched.blockers
+                if "السويفت" in b or "الفاتورة النهائية" in b
+            ]
+            if blocking_swift:
+                raise _bad_request(" ".join(blocking_swift))
+
     prev_status = item.status
     prev_ref = item.doc_reference_number
     updated = repo.update_banking_document(db, item, schema, user=user)
@@ -462,6 +793,15 @@ def receive_banking_document_service(
     user: Optional[str] = None,
 ):
     item = _get_banking_document_or_404(db, bank_doc_id)
+
+    enriched = enrich_banking_response(db, item)
+    if enriched.swift_coverage is not None and enriched.swift_coverage.has_swift_record:
+        blocking_swift = [
+            b for b in enriched.blockers
+            if "السويفت" in b or "الفاتورة النهائية" in b
+        ]
+        if blocking_swift:
+            raise _bad_request(" ".join(blocking_swift))
 
     prev_status = item.status
     prev_ref = item.doc_reference_number

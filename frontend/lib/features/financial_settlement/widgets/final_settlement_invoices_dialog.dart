@@ -13,6 +13,7 @@ import 'invoices/final_settlement_kpis.dart';
 import 'invoices/final_settlement_parties_filter.dart';
 import 'invoices/final_settlement_signoff_form.dart';
 import 'settlement_ui.dart';
+import 'supplier_refunds_panel.dart';
 
 class FinalSettlementInvoicesDialog extends ConsumerStatefulWidget {
   final int importFileId;
@@ -219,6 +220,14 @@ class _FinalSettlementInvoicesDialogState
           const SizedBox(height: 16),
           if (warnings.isNotEmpty) ...[
             FinalSettlementWarningsCard(warnings: warnings),
+            const SizedBox(height: 16),
+          ],
+          if (data.supplierRefundsOpenCount > 0 ||
+              ((data.supplierRefundsSummary?['total_count'] as num?)?.toInt() ?? 0) > 0) ...[
+            SupplierRefundsPanel(
+              importFileId: widget.importFileId,
+              onChanged: _loadData,
+            ),
             const SizedBox(height: 16),
           ],
           FinalSettlementPartiesFilter(

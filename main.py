@@ -33,9 +33,10 @@ from utils.db_safety import (
 # ==================================================
 
 from modules.import_companies.model import ImportCompany
-from modules.certifications.model import CompanyCertifications
+from modules.certifications.model import CertificateRecord, CompanyCertifications
 from modules.goeic.model import CompanyGoeicRegistration, CompanyRegistrationStep
 from modules.suppliers.model import Supplier
+from modules.supplier_refunds.model import SupplierRefund
 from modules.external_service_providers.model import ExternalServiceProvider
 from modules.users.model import User, Role, Permission, RolePermission, UserPermission
 from modules.auth.revoked_token_model import RevokedToken
@@ -64,6 +65,7 @@ from modules.import_documentation.model import (
     AcidRegistrationSession,
     BankingDocumentSession,
     ShipmentDocumentItem,
+    ShipmentDocumentVersion,
     CustomsDeclarationDraft,
     POPackingReconciliationSession,
     InvoiceBLMatchSession,
@@ -150,6 +152,7 @@ from modules.currencies.router import router as currencies_router
 from modules.projects.router import router as projects_router
 from modules.purchase_orders.router import router as purchase_orders_router
 from modules.cbm_calculator.router import router as cbm_calculator_router
+from modules.ai_assistant.router import router as ai_assistant_router
 from modules.shipping_scenarios.router import router as shipping_scenarios_router
 from modules.customs_consultation.router import router as customs_consultation_router
 from modules.freight_quotations.router import router as freight_quotations_router
@@ -218,9 +221,10 @@ from modules.deposits_recovery.router import router as deposits_recovery_router
 from modules.vendor_quality.router import router as vendor_quality_router
 from modules.air_freight.router import router as air_freight_router
 from modules.pulse.router import router as pulse_router
-from modules.certifications.router import router as certifications_router
+from modules.certifications.router import center_router as certifications_center_router, router as certifications_router
 from modules.goeic.router import goeic_router
 from modules.compliance.router import compliance_router
+from modules.supplier_refunds.router import router as supplier_refunds_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -299,8 +303,29 @@ def run_startup_database_upgrade() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import os
     run_startup_database_upgrade()
-    yield
+
+    eta_stop_event = None
+    eta_scheduler_task = None
+    if getattr(_settings, "ENABLE_ETA_SCHEDULER", True) and not os.getenv("PYTEST_CURRENT_TEST"):
+        from modules.freight_booking.eta_scheduler import eta_scheduler_loop
+
+        eta_stop_event = asyncio.Event()
+        eta_scheduler_task = asyncio.create_task(eta_scheduler_loop(eta_stop_event))
+
+    try:
+        yield
+    finally:
+        if eta_stop_event is not None and eta_scheduler_task is not None:
+            eta_stop_event.set()
+            eta_scheduler_task.cancel()
+            try:
+                await eta_scheduler_task
+            except asyncio.CancelledError:
+                pass
+            except Exception as _sched_exc:  # noqa: BLE001
+                _logging.getLogger("main").warning("ETA scheduler shutdown error: %s", _sched_exc)
 
 
 # Interactive API docs expose the full route map: served only when ENABLE_API_DOCS is set.
@@ -565,8 +590,11 @@ app.include_router(vendor_quality_router)
 app.include_router(air_freight_router)
 app.include_router(pulse_router)
 app.include_router(certifications_router)
+app.include_router(certifications_center_router)
 app.include_router(goeic_router)
 app.include_router(compliance_router)
+app.include_router(ai_assistant_router)
+app.include_router(supplier_refunds_router)
 
 
 

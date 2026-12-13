@@ -72,6 +72,7 @@ class CompanyGoeicRegistrationBase(BaseModel):
     approved_brands: Optional[str] = None
     approved_factories_and_origins: Optional[Union[List[dict], str]] = None
     approved_hs_codes: Optional[Union[List[str], str]] = None
+    approved_distribution_centers: Optional[Union[List[dict], str]] = None
     notes: Optional[str] = None
 
 
@@ -86,6 +87,7 @@ class CompanyGoeicRegistrationCreate(BaseModel):
     approved_brands: Optional[str] = None
     approved_factories_and_origins: Optional[Union[List[dict], str]] = None
     approved_hs_codes: Optional[Union[List[str], str]] = None
+    approved_distribution_centers: Optional[Union[List[dict], str]] = None
     notes: Optional[str] = None
     generate_steps: bool = True
 
@@ -117,6 +119,7 @@ class CompanyGoeicRegistrationUpdate(BaseModel):
     approved_brands: Optional[str] = None
     approved_factories_and_origins: Optional[Union[List[dict], str]] = None
     approved_hs_codes: Optional[Union[List[str], str]] = None
+    approved_distribution_centers: Optional[Union[List[dict], str]] = None
     notes: Optional[str] = None
 
     @field_validator("status")
@@ -149,6 +152,7 @@ class CompanyGoeicRegistrationResponse(BaseModel):
     approved_brands: Optional[str] = None
     approved_factories_and_origins: Optional[Union[List[dict], str]] = None
     approved_hs_codes: Optional[Union[List[str], str]] = None
+    approved_distribution_centers: Optional[Union[List[dict], str]] = None
     notes: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -177,6 +181,16 @@ class CompanyGoeicRegistrationResponse(BaseModel):
     @field_validator("approved_hs_codes", mode="before")
     @classmethod
     def parse_hs(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            try:
+                return json.loads(v)
+            except Exception:
+                return v
+        return v
+
+    @field_validator("approved_distribution_centers", mode="before")
+    @classmethod
+    def parse_centers(cls, v: Any) -> Any:
         if isinstance(v, str):
             try:
                 return json.loads(v)

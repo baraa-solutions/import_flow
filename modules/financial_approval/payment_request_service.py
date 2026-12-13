@@ -746,6 +746,23 @@ def _create_acid_task(db: Session, event: _PaidEvent) -> None:
     )
 
 
+def _sync_supplier_refund_if_reconciled(db: Session, import_file_id: int, actor: str) -> None:
+    from modules.import_documentation.model import POPackingReconciliationSession
+    from modules.supplier_refunds.service import sync_supplier_refund_for_file
+
+    has_recon = (
+        db.query(POPackingReconciliationSession)
+        .filter(
+            POPackingReconciliationSession.import_file_id == import_file_id,
+            POPackingReconciliationSession.is_active == True,
+        )
+        .first()
+        is not None
+    )
+    if has_recon:
+        sync_supplier_refund_for_file(db, import_file_id, actor)
+
+
 def _after_paid(db: Session, event: _PaidEvent) -> None:
     """Post-commit follow-ups of a Paid request (each step best-effort and committed on its own)."""
     if not event.import_file_id:
@@ -753,6 +770,7 @@ def _after_paid(db: Session, event: _PaidEvent) -> None:
     best_effort(db, _close_payment_tasks, f"Close payment tasks of {event.payment_code}", db, event)
     best_effort(db, _advance_after_paid, f"Lifecycle STEP_05 for import file {event.import_file_id}", db, event)
     best_effort(db, _create_acid_task, f"ACID task for import file {event.import_file_id}", db, event)
+    best_effort(db, _sync_supplier_refund_if_reconciled, f"Sync supplier refund for import file {event.import_file_id}", db, event.import_file_id, "System")
 
 
 def _finish_paid(db: Session, event: _PaidEvent) -> PaymentRequestSession:

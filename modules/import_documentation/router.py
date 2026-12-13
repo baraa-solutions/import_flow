@@ -14,10 +14,11 @@ HTTP only (Phase 3a, DOC-01 / DOC-12 / DOC-14 / DOC-16 / DOC-17):
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.permissions import require_permission
+from modules.auth.permissions import get_user_effective_permissions, require_permission
 from modules.auth.router import get_current_user
 from modules.import_documentation import validators
 from modules.import_documentation.schemas import (
@@ -53,6 +54,7 @@ from modules.import_documentation.schemas import (
     DraftBLReviewResponse,
     DraftBLReviewUpdate,
     DualApprovalRequest,
+    FinalInvoiceSwiftExceptionRequest,
     InspectionCertificateReviewCreate,
     InspectionCertificateReviewResponse,
     InspectionCertificateReviewUpdate,
@@ -73,6 +75,8 @@ from modules.import_documentation.schemas import (
     POReconciliationSessionUpdate,
     ShipmentDocumentCreate,
     ShipmentDocumentResponse,
+    ShipmentDocumentVersionResponse,
+    SwiftCoverageSummary,
     ThreeWayCrossMatchRequest,
     ThreeWayCrossMatchResponse,
 )
@@ -88,6 +92,11 @@ PERM_APPROVE = "import_documentation.approve"
 can_view = require_permission(PERM_VIEW)
 can_upload = require_permission(PERM_UPLOAD)
 can_approve = require_permission(PERM_APPROVE)
+
+
+def _can_approve_exception(db: Session, current_user: User) -> bool:
+    perms = get_user_effective_permissions(db, current_user.user_id)
+    return "*" in perms or PERM_APPROVE in perms
 
 UploadedFile = Tuple[str, bytes]
 
@@ -400,6 +409,80 @@ def update_cargox_and_bl_endorsement(
     )
 
 
+@router.post(
+    "/shipment-documents/{doc_id}/versions",
+    response_model=ShipmentDocumentVersionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload a new binary version of a shipment document",
+)
+def upload_shipment_document_version(
+    doc_id: int,
+    file: UploadFile = File(...),
+    notes: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    filename, content = _read_upload(file)
+    return service.upload_shipment_document_version_service(
+        db,
+        doc_id,
+        filename=filename,
+        content=content,
+        content_type=file.content_type,
+        notes=notes,
+        user=current_user.username,
+    )
+
+
+@router.get(
+    "/shipment-documents/{doc_id}/versions",
+    response_model=List[ShipmentDocumentVersionResponse],
+    summary="List version history of a shipment document",
+)
+def list_shipment_document_versions(
+    doc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return service.list_shipment_document_versions_service(db, doc_id)
+
+
+@router.get(
+    "/shipment-documents/{doc_id}/versions/{version_id}/download",
+    summary="Download a specific version of a shipment document",
+)
+def download_shipment_document_version(
+    doc_id: int,
+    version_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    file_path, file_name, content_type = service.get_shipment_document_version_download_info_service(
+        db, doc_id, version_id
+    )
+    return FileResponse(
+        path=file_path,
+        filename=file_name,
+        media_type=content_type or "application/octet-stream",
+    )
+
+
+@router.post(
+    "/shipment-documents/{doc_id}/versions/{version_id}/rollback",
+    response_model=ShipmentDocumentVersionResponse,
+    summary="Rollback/restore an older version as current without deleting history",
+)
+def rollback_shipment_document_version(
+    doc_id: int,
+    version_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    return service.rollback_shipment_document_version_service(
+        db, doc_id, version_id, user=current_user.username
+    )
+
+
 # --- CUSTOMS DECLARATION 46 ENDPOINTS (BP-019) ---
 @router.post(
     "/customs-declarations",
@@ -421,7 +504,38 @@ def create_customs_declaration(
 def reconcile_po_final_adjustments(
     payload: POFinalAdjustmentRequest, db: Session = Depends(get_db), current_user: User = Depends(can_upload)
 ):
-    return service.reconcile_po_final_adjustments_service(db, payload, user=current_user.username)
+    return service.reconcile_po_final_adjustments_service(
+        db,
+        payload,
+        user=current_user.username,
+        exception_reason=payload.swift_exception_reason,
+        can_approve_exception=_can_approve_exception(db, current_user),
+    )
+
+
+@router.get(
+    "/po-reconciliation/swift-comparison/{import_file_id}",
+    response_model=SwiftCoverageSummary,
+    status_code=status.HTTP_200_OK,
+)
+def get_po_reconciliation_swift_comparison(
+    import_file_id: int,
+    invoice_amount: Optional[float] = Query(None, ge=0.0),
+    currency: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    """Live comparison of final invoice total vs recorded SWIFT transfers for an import file (W1.1)."""
+    res = service.get_swift_coverage_for_file(
+        db,
+        import_file_id,
+        target_currency=currency,
+        target_invoice_amount=invoice_amount,
+    )
+    if res is None:
+        from modules.common.validators import not_found
+        raise not_found("ملف الاستيراد", import_file_id)
+    return res
 
 
 @router.post(
@@ -484,7 +598,12 @@ def create_po_reconciliation_session(
     Creates a new PO & Packing List final reconciliation session.
     Strictly prevents duplicate sessions for the same import file.
     """
-    return service.create_po_reconciliation_session_service(db, payload, user=current_user.username)
+    return service.create_po_reconciliation_session_service(
+        db,
+        payload,
+        user=current_user.username,
+        can_approve_exception=_can_approve_exception(db, current_user),
+    )
 
 
 @router.get(
@@ -549,7 +668,33 @@ def update_po_reconciliation_session(
     """
     Updates an existing PO & Packing List final reconciliation session.
     """
-    return service.update_po_reconciliation_session_service(db, session_id, payload, user=current_user.username)
+    return service.update_po_reconciliation_session_service(
+        db,
+        session_id,
+        payload,
+        user=current_user.username,
+        can_approve_exception=_can_approve_exception(db, current_user),
+    )
+
+
+@router.post(
+    "/po-reconciliation/sessions/{session_id}/swift-exception",
+    response_model=POReconciliationSessionResponse,
+    status_code=status.HTTP_200_OK,
+)
+def approve_po_reconciliation_swift_exception(
+    session_id: int,
+    payload: FinalInvoiceSwiftExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    """Records an authorized exception approval for final invoice vs SWIFT variance (W1.1)."""
+    return service.approve_final_invoice_swift_exception_service(
+        db,
+        session_id,
+        reason=payload.reason,
+        actor=current_user.username,
+    )
 
 
 @router.delete(

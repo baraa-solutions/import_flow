@@ -634,7 +634,11 @@ def get_acid_tracker_service(db: Session):
     for cl in clearances:
         if cl.import_file_id not in clearance_by_file:
             clearance_by_file[cl.import_file_id] = cl
-        elif cl.dispatch_authorized or cl.release_permit_no:
+        elif (
+            cl.dispatch_authorized
+            or cl.release_permit_no
+            or cl.status in ["Final Release Granted", "Cleared", "Completed"]
+        ):
             clearance_by_file[cl.import_file_id] = cl
 
     # Query all acid sessions
@@ -660,13 +664,38 @@ def get_acid_tracker_service(db: Session):
             acid_expiry_date = acid_issue_date + timedelta(days=ACID_DEFAULT_VALIDITY_DAYS)
 
         cl = clearance_by_file.get(imp.import_file_id)
-        is_released = (
+        is_released = bool(
             imp.is_customs_released
-            or (cl is not None and (cl.dispatch_authorized or bool(cl.release_permit_no) or cl.status in ["Final Release Granted", "Cleared", "Completed"]))
-            or imp.current_stage in ["Phase 8 - Warehouse Receiving", "Phase 9 - Financial Settlement", "Phase 10 - Closure", "Warehouse Received", "Closed"]
+            or imp.customs_released_at is not None
+            or (imp.customs_release_permit_no and str(imp.customs_release_permit_no).strip())
+            or (
+                cl is not None
+                and (
+                    cl.dispatch_authorized
+                    or bool(cl.release_permit_no and str(cl.release_permit_no).strip())
+                    or cl.status in ["Final Release Granted", "Cleared", "Completed"]
+                )
+            )
+            or imp.current_stage_code in [
+                "CUSTOMS_RELEASED",
+                "LAB_APPROVED_RELEASED",
+                "PHASE_8",
+                "PHASE_9",
+                "PHASE_10",
+            ]
+            or imp.current_stage in [
+                "Customs Released",
+                "Customs Release Granted",
+                "Phase 8 - Warehouse Receiving",
+                "Phase 9 - Financial Settlement",
+                "Phase 10 - Closure",
+                "Warehouse Received",
+                "Closed",
+            ]
+            or imp.status in ["Closed", "Archived", "Customs Released", "CUSTOMS_RELEASED", "Cleared"]
         )
         customs_released_at = imp.customs_released_at or (cl.release_date if cl else None) or (cl.dispatch_date if cl else None)
-        release_permit_no = cl.release_permit_no if cl else None
+        release_permit_no = (cl.release_permit_no if cl else None) or imp.customs_release_permit_no
 
         days_rem = (acid_expiry_date - today).days if acid_expiry_date else ACID_DEFAULT_VALIDITY_DAYS
         total_days = (acid_expiry_date - acid_issue_date).days if (acid_expiry_date and acid_issue_date) else ACID_DEFAULT_VALIDITY_DAYS

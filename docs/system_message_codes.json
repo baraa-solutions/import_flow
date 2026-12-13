@@ -20,6 +20,36 @@
       "note"
     ]
   },
+  "AI_INVALID_SESSION": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "AI_INVALID_TOOL": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "AI_PROVIDER_ERROR": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "AI_PROVIDER_NOT_CONFIGURED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "AI_RATE_LIMIT_EXCEEDED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "ALERT_ACID_EXPIRY_RADAR": {
     "params": [
       "acid_numbers",
@@ -1411,6 +1441,33 @@
       "note"
     ]
   },
+  "DOC_FINAL_INVOICE_CURRENCY_MISMATCH": {
+    "params": [
+      "invoice_currency",
+      "swift_currency"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_FINAL_INVOICE_SWIFT_EXCEPTION_FORBIDDEN": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_FINAL_INVOICE_SWIFT_EXCEPTION_REQUIRED": {
+    "params": [
+      "currency",
+      "difference_amount",
+      "difference_percentage",
+      "invoice_amount",
+      "swift_amount"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "DOC_IBL_ACID_MATCH": {
     "params": [],
     "parts": [
@@ -2545,6 +2602,21 @@
       "body"
     ]
   },
+  "FB_ETA_AUTO_CHANGED_ALERT": {
+    "params": [
+      "booking_code",
+      "delta_days",
+      "eta_source",
+      "import_file_code",
+      "new_eta",
+      "old_eta",
+      "threshold_days"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "FB_SAILING_CONFIRMED": {
     "params": [
       "atd_date",
@@ -2681,6 +2753,30 @@
     "params": [
       "docs_approval_date",
       "form4_issue_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_INVOICE_TRANSFER_MISMATCH": {
+    "params": [
+      "currency",
+      "difference_amount",
+      "difference_percentage",
+      "invoice_amount",
+      "transfer_amount"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_VALUE_MISMATCH": {
+    "params": [
+      "currency",
+      "form4_amount",
+      "form4_currency",
+      "invoice_amount",
+      "transfer_amount"
     ],
     "parts": [
       "note"
@@ -2857,6 +2953,15 @@
       "note"
     ]
   },
+  "IF_PO_REQUIRED": {
+    "params": [
+      "import_file_code",
+      "step_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "IF_STATUS_TRANSITION_INVALID": {
     "params": [
       "from",
@@ -2910,6 +3015,12 @@
     "params": [
       "assessment_code"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "ISO_EXPIRED": {
+    "params": [],
     "parts": [
       "note"
     ]
@@ -3959,6 +4070,32 @@
       "body"
     ]
   },
+  "NOTIF_CERTIFICATE_EXPIRED": {
+    "params": [
+      "cert_number",
+      "cert_type",
+      "expiry_date",
+      "holder_name",
+      "overdue_days"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "NOTIF_CERTIFICATE_EXPIRING": {
+    "params": [
+      "cert_number",
+      "cert_type",
+      "days_left",
+      "expiry_date",
+      "holder_name"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "NOTIF_CHECKLIST_ETA_APPROACHING": {
     "params": [
       "blocking_count",
@@ -4487,6 +4624,16 @@
       "note"
     ]
   },
+  "REFUND_STATUS_INVALID": {
+    "params": [
+      "action",
+      "refund_code",
+      "status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "REGISTRATION_EXPIRED": {
     "params": [],
     "parts": [
@@ -4824,6 +4971,19 @@
       "note"
     ]
   },
+  "SETTLEMENT_SUPPLIER_REFUND_OPEN": {
+    "params": [
+      "amount",
+      "bank_name",
+      "currency",
+      "refund_code",
+      "status",
+      "swift_reference_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "SETTLEMENT_UNPAID_INVOICE": {
     "params": [
       "amount",
@@ -5029,6 +5189,14 @@
     ]
   },
   "WHITE_LIST_INACTIVE": {
+    "params": [
+      "hs_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "WHITE_LIST_OUT_OF_SCOPE": {
     "params": [
       "hs_code"
     ],

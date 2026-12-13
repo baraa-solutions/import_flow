@@ -69,6 +69,13 @@ def create_registration(
         else:
             hs_json = json.dumps(reg_data.approved_hs_codes, ensure_ascii=False)
 
+    centers_json = None
+    if reg_data.approved_distribution_centers is not None:
+        if isinstance(reg_data.approved_distribution_centers, str):
+            centers_json = reg_data.approved_distribution_centers
+        else:
+            centers_json = json.dumps(reg_data.approved_distribution_centers, ensure_ascii=False)
+
     registration = CompanyGoeicRegistration(
         company_id=company_id,
         registration_type=reg_data.registration_type.upper(),
@@ -80,6 +87,7 @@ def create_registration(
         approved_brands=reg_data.approved_brands,
         approved_factories_and_origins=factories_json,
         approved_hs_codes=hs_json,
+        approved_distribution_centers=centers_json,
         notes=reg_data.notes,
         created_by=created_by,
         updated_by=created_by,
@@ -129,6 +137,14 @@ def update_registration(
         else:
             registration.approved_hs_codes = json.dumps(
                 update_data.approved_hs_codes, ensure_ascii=False
+            )
+
+    if update_data.approved_distribution_centers is not None:
+        if isinstance(update_data.approved_distribution_centers, str):
+            registration.approved_distribution_centers = update_data.approved_distribution_centers
+        else:
+            registration.approved_distribution_centers = json.dumps(
+                update_data.approved_distribution_centers, ensure_ascii=False
             )
 
     if update_data.notes is not None:

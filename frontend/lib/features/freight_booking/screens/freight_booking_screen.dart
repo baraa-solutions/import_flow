@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
@@ -103,6 +104,26 @@ class _FreightBookingScreenState extends ConsumerState<FreightBookingScreen> {
     ref.read(importFilesProvider.notifier).fetchImportFiles();
   }
 
+  Future<void> _syncEtasNow() async {
+    final l = AppLocalizations.of(context);
+    try {
+      final res = await ref.read(freightBookingProvider.notifier).runEtaSchedulerSync();
+      if (!mounted) return;
+      final updated = (res['updated_count'] as num?)?.toInt() ?? 0;
+      final fallback = (res['fallback_count'] as num?)?.toInt() ?? 0;
+      final alerts = (res['alerts_emitted'] as num?)?.toInt() ?? 0;
+      FbkUi.snack(
+        context,
+        l.freightBookingEtaSyncSuccess(updated + fallback, alerts),
+        severity: alerts > 0 ? AppSeverity.warning : AppSeverity.success,
+      );
+    } catch (e) {
+      if (mounted) {
+        FbkUi.snack(context, '${l.error}: ${ApiErrorText.of(l, e)}', severity: AppSeverity.danger);
+      }
+    }
+  }
+
   @override
   void dispose() {
     _searchDebounce?.cancel();
@@ -178,6 +199,14 @@ class _FreightBookingScreenState extends ConsumerState<FreightBookingScreen> {
               ref.read(allPartnersProvider.notifier).fetchPartners();
             },
           ),
+        )),
+        const SizedBox(width: 8),
+        FbkUi.fit(AppButton(
+          label: l.freightBookingEtaSyncBtn,
+          icon: Icons.sync_rounded,
+          variant: AppButtonVariant.secondary,
+          size: AppButtonSize.small,
+          onPressed: _syncEtasNow,
         )),
         const SizedBox(width: 8),
         IconButton(

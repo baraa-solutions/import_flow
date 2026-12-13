@@ -206,6 +206,10 @@ class BankForm4SwiftCard extends StatelessWidget {
                 isDark: isDark,
                 isMobile: isMobile,
               ),
+              if (doc.swiftCoverage != null) ...[
+                const SizedBox(height: 12),
+                _buildSwiftValueVarianceSummary(context, doc),
+              ],
               const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -274,6 +278,77 @@ class BankForm4SwiftCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildSwiftValueVarianceSummary(BuildContext context, BankingDocumentModel doc) {
+    final cov = doc.swiftCoverage!;
+    final isAr = BankForm4Localizer.isArabic(context);
+    final invAmt = (cov['invoice_amount'] as num?)?.toDouble() ?? 0.0;
+    final trfAmt = (cov['total_swift_transferred_amount'] as num?)?.toDouble() ?? 0.0;
+    final diffAmt = (cov['difference_amount'] as num?)?.toDouble() ?? 0.0;
+    final diffPct = (cov['difference_percentage'] as num?)?.toDouble() ?? 0.0;
+    final ccy = cov['invoice_currency']?.toString() ?? doc.currencyCode;
+    final hasSwift = cov['has_swift_record'] == true;
+    final hasDiff = cov['has_difference'] == true;
+    final excApproved = cov['exception_approved'] == true;
+    final excApprover = cov['exception_approver']?.toString();
+    final excReason = cov['exception_reason']?.toString();
+    final excDate = cov['exception_date']?.toString();
+    final f4MatchInv = cov['form4_matches_invoice'];
+    final f4MatchSwift = cov['form4_matches_swift'];
+
+    final isMatch = (!hasDiff && f4MatchInv != false && f4MatchSwift != false);
+    final Color color = isMatch
+        ? AppTheme.wcagEmerald
+        : (excApproved && f4MatchInv != false ? AppTheme.wcagCobalt : AppTheme.crimson);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isMatch ? Icons.price_check_rounded : Icons.compare_arrows_rounded,
+                size: 18,
+                color: color,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isAr
+                      ? 'مطابقة قيمة نموذج 4 مع الفاتورة النهائية والسويفت'
+                      : 'Form 4 Value Verification (Invoice vs Transfer)',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: color),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isAr
+                ? 'الفاتورة: ${invAmt.toStringAsFixed(2)} $ccy | التحويل (SWIFT): ${hasSwift ? "${trfAmt.toStringAsFixed(2)} $ccy" : "-"} | نموذج 4: ${doc.amount.toStringAsFixed(2)} ${doc.currencyCode}'
+                : 'Invoice: ${invAmt.toStringAsFixed(2)} $ccy | SWIFT Transfer: ${hasSwift ? "${trfAmt.toStringAsFixed(2)} $ccy" : "-"} | Form 4: ${doc.amount.toStringAsFixed(2)} ${doc.currencyCode}',
+            style: TextStyle(fontSize: 11.5, color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal),
+          ),
+          if (hasDiff) ...[
+            const SizedBox(height: 4),
+            Text(
+              isAr
+                  ? 'الفرق المنقول من اعتماد الفاتورة النهائية: ${diffAmt.toStringAsFixed(2)} $ccy (${diffPct.toStringAsFixed(2)}%)${excApproved ? " — استثناء معتمد ($excApprover / $excDate): $excReason" : " — غير معتمد"}'
+                  : 'Carried variance from Final Invoice: ${diffAmt.toStringAsFixed(2)} $ccy (${diffPct.toStringAsFixed(2)}%)${excApproved ? " — Approved ($excApprover / $excDate): $excReason" : " — Unapproved"}',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color),
+            ),
+          ],
+        ],
       ),
     );
   }

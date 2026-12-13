@@ -64,6 +64,44 @@ class CustomsPrecedentModel {
   };
 }
 
+class InspectionItemDecisionModel {
+  final String hsCode;
+  final String? description;
+  final String? factoryName;
+  final String? countryOfOrigin;
+  final bool requiresPsiRegulatory;
+  final String scopeStatus;
+  final bool requiresIlac;
+  final String reasonAr;
+  final String reasonEn;
+
+  const InspectionItemDecisionModel({
+    required this.hsCode,
+    this.description,
+    this.factoryName,
+    this.countryOfOrigin,
+    required this.requiresPsiRegulatory,
+    required this.scopeStatus,
+    required this.requiresIlac,
+    required this.reasonAr,
+    required this.reasonEn,
+  });
+
+  factory InspectionItemDecisionModel.fromJson(Map<String, dynamic> json) {
+    return InspectionItemDecisionModel(
+      hsCode: json['hs_code']?.toString() ?? '',
+      description: json['description']?.toString(),
+      factoryName: json['factory_name']?.toString(),
+      countryOfOrigin: json['country_of_origin']?.toString(),
+      requiresPsiRegulatory: json['requires_psi_regulatory'] as bool? ?? false,
+      scopeStatus: json['scope_status']?.toString() ?? '',
+      requiresIlac: json['requires_ilac'] as bool? ?? false,
+      reasonAr: json['reason_ar']?.toString() ?? '',
+      reasonEn: json['reason_en']?.toString() ?? '',
+    );
+  }
+}
+
 class InspectionGateResultModel {
   final String decision;
   final String decisionBadge;
@@ -79,7 +117,11 @@ class InspectionGateResultModel {
   final bool isDecree43;
   final bool isWhiteList;
   final bool hasIso;
+  final bool isIsoValid;
+  final String? isoStatus;
   final String? isoNumber;
+  final bool requiresIlac;
+  final List<InspectionItemDecisionModel> itemDecisions;
   final List<String> hsCodes;
   final bool requiresPsiRegulatory;
   final String? regulatoryAgency;
@@ -103,7 +145,11 @@ class InspectionGateResultModel {
     required this.isDecree43,
     required this.isWhiteList,
     required this.hasIso,
+    this.isIsoValid = false,
+    this.isoStatus,
     this.isoNumber,
+    this.requiresIlac = false,
+    this.itemDecisions = const [],
     required this.hsCodes,
     required this.requiresPsiRegulatory,
     this.regulatoryAgency,
@@ -129,7 +175,15 @@ class InspectionGateResultModel {
       isDecree43: json['is_decree_43'] as bool? ?? false,
       isWhiteList: json['is_white_list'] as bool? ?? false,
       hasIso: json['has_iso'] as bool? ?? false,
+      isIsoValid: json['is_iso_valid'] as bool? ?? (json['has_iso'] as bool? ?? false),
+      isoStatus: json['iso_status'] as String?,
       isoNumber: json['iso_number'] as String?,
+      requiresIlac: json['requires_ilac'] as bool? ?? false,
+      itemDecisions: (json['item_decisions'] as List<dynamic>?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(InspectionItemDecisionModel.fromJson)
+              .toList() ??
+          const [],
       hsCodes: (json['hs_codes'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
       requiresPsiRegulatory: json['requires_psi_regulatory'] as bool? ?? false,
       regulatoryAgency: json['regulatory_agency'] as String?,

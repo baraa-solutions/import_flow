@@ -181,10 +181,12 @@ class _InspectionFeasibilityBannerState
                     ),
                     _buildIndicatorPill(
                       context,
-                      isOk: gate.hasIso,
-                      text: gate.hasIso
-                          ? 'ISO 9001 ${gate.isoNumber ?? "Certified"}'
-                          : 'No ISO',
+                      isOk: gate.isIsoValid,
+                      text: gate.isoStatus == 'EXPIRED'
+                          ? (isArabic ? 'شهادة الآيزو منتهية' : 'ISO Expired')
+                          : (gate.hasIso && gate.isIsoValid
+                              ? 'ISO 9001 ${gate.isoNumber ?? "Certified"}'
+                              : (isArabic ? 'بدون شهادة آيزو' : 'No ISO')),
                     ),
                     _buildIndicatorPill(
                       context,
@@ -225,6 +227,10 @@ class _InspectionFeasibilityBannerState
                     ],
                   ),
                 ),
+                if (gate.itemDecisions.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _buildItemDecisionsSection(context, gate.itemDecisions, isArabic),
+                ],
                 const SizedBox(height: 14),
 
                 // Action Buttons
@@ -252,6 +258,62 @@ class _InspectionFeasibilityBannerState
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItemDecisionsSection(
+    BuildContext context,
+    List<InspectionItemDecisionModel> decisions,
+    bool isArabic,
+  ) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.all(10),
+      decoration: BoxDecoration(
+        color: AppTheme.cloudWhite,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isArabic ? 'حكم البنود (دستور الشحنة):' : 'Per-Item Shipment Ruling:',
+            style: TextStyle(
+              fontSize: DisplayDensityMode.clampFontSize(11.5),
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 6),
+          for (final item in decisions)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    item.requiresIlac
+                        ? Icons.warning_amber_rounded
+                        : Icons.check_circle_outline,
+                    size: 15,
+                    color: item.requiresIlac ? AppTheme.crimson : AppTheme.emerald,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${item.hsCode}${item.factoryName != null ? " (${item.factoryName})" : ""}: ${isArabic ? item.reasonAr : item.reasonEn}',
+                      style: TextStyle(
+                        fontSize: DisplayDensityMode.clampFontSize(11.5),
+                        color: AppTheme.textPrimaryOf(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

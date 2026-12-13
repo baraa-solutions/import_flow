@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.router import get_current_user
+from modules.auth.permissions import require_permission
 from modules.compliance.schemas import (
     PreAcidCheckRequest,
     PreAcidCheckResponse,
@@ -13,8 +13,9 @@ from modules.users.model import User
 compliance_router = APIRouter(
     prefix="/api/v1/compliance",
     tags=["Compliance & Pre-ACID Gates"],
-    dependencies=[Depends(get_current_user)],
 )
+
+can_view = require_permission("compliance.view")
 
 
 @compliance_router.post(
@@ -31,7 +32,7 @@ compliance_router = APIRouter(
 def check_pre_acid_compliance_endpoint(
     request: PreAcidCheckRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ) -> PreAcidCheckResponse:
     """Pre-ACID compliance check endpoint."""
     return pre_acid_compliance_check(db=db, request=request)

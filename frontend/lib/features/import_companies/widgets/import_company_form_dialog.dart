@@ -154,11 +154,20 @@ class _ImportCompanyFormDialogState extends ConsumerState<ImportCompanyFormDialo
                           }),
                           whiteListRegistered: _controllers.whiteListRegistered,
                           whiteListExpiry: _controllers.whiteListExpiry,
-                          onWhiteListChanged: (v) => setState(() => _controllers.whiteListRegistered = v ?? false),
+                          onWhiteListChanged: (v) => setState(() {
+                            final next = v ?? false;
+                            _controllers.whiteListRegistered = next;
+                            if (!next) {
+                              _controllers.whiteListExpiry = null;
+                              _controllers.whiteListController.clear();
+                            }
+                          }),
                           onWhiteListExpiryChanged: (d) => setState(() {
                             _controllers.whiteListRegistered = true;
                             _controllers.whiteListExpiry = d;
                           }),
+                          whiteListController: _controllers.whiteListController,
+                          onStateChanged: (fn) => setState(fn),
                         ),
                         const SizedBox(height: 16),
                         CompanyNafezaTokenFields(

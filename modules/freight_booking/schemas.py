@@ -139,11 +139,13 @@ class ShipmentBookingBase(BaseModel):
     # Schedule & Dates
     etd: Optional[datetime] = None
     eta: Optional[datetime] = None
+    eta_source: Optional[str] = None
     atd: Optional[datetime] = None
     shipped_on_board_date: Optional[date] = None
     departure_delay_days: Optional[int] = 0
     expected_warehouse_days: Optional[int] = 7
     expected_warehouse_arrival_date: Optional[datetime] = None
+    transit_time_days: Optional[int] = Field(None, ge=0)
     free_demurrage_days: Optional[int] = Field(None, ge=0)
     cargo_cutoff_date: Optional[datetime] = None
     si_cutoff_date: Optional[datetime] = None
@@ -228,11 +230,13 @@ class ShipmentBookingUpdate(BaseModel):
     pod_name: Optional[str] = None
     etd: Optional[datetime] = None
     eta: Optional[datetime] = None
+    eta_source: Optional[str] = None
     atd: Optional[datetime] = None
     shipped_on_board_date: Optional[date] = None
     departure_delay_days: Optional[int] = None
     expected_warehouse_days: Optional[int] = None
     expected_warehouse_arrival_date: Optional[datetime] = None
+    transit_time_days: Optional[int] = Field(None, ge=0)
     free_demurrage_days: Optional[int] = Field(None, ge=0)
     cargo_cutoff_date: Optional[datetime] = None
     si_cutoff_date: Optional[datetime] = None
@@ -271,6 +275,7 @@ class ShipmentBookingConfirm(BaseModel):
     voyage_number: Optional[str] = Field(None, description="Voyage Number (e.g. 2608W)")
     etd: Optional[datetime] = None
     eta: Optional[datetime] = None
+    transit_time_days: Optional[int] = Field(None, ge=0)
     free_demurrage_days: Optional[int] = Field(None, ge=0, description="Agreed Free Demurrage Days")
     notes: Optional[str] = None
 
@@ -326,7 +331,8 @@ class ShipmentBookingResponse(LegacyRowTolerantModel, ShipmentBookingBase):
     booking_code: str
     booking_request_date: Optional[datetime] = None
     booking_confirmation_date: Optional[datetime] = None
-    transit_time_days: int = 0
+    transit_time_days: Optional[int] = 0
+    eta_source: Optional[str] = None
     # Amounts: a legacy NULL stays None (never a fabricated 0.0).
     total_freight_cost_usd: Optional[float] = 0.0
     original_freight_cost_usd: Optional[float] = 0.0
@@ -347,6 +353,7 @@ class ShipmentEtaTrackingLogCreate(BaseModel):
     import_file_id: int
     vessel_location: Optional[str] = Field(None, max_length=200, description="موقع الباخرة الحالي أو الميناء الوسيط")
     current_eta: datetime = Field(..., description="موعد الوصول المتوقع المحدث (Current ETA)")
+    eta_source: Optional[str] = Field(None, max_length=40, description="مصدر تحديث موعد الوصول (TRACKING / MANUAL / ESTIMATED)")
     remarks: Optional[str] = Field(None, description="ملاحظات التتبع وحالة الطقس أو مسار الملاحة")
 
 
@@ -361,7 +368,9 @@ class ShipmentEtaTrackingLogResponse(BaseModel):
     import_file_id: int
     tracking_date: datetime
     vessel_location: Optional[str] = None
+    previous_eta: Optional[datetime] = None
     current_eta: datetime
+    eta_source: Optional[str] = None
     delay_days: int = 0
     remarks: Optional[str] = None
     is_ata_confirmed: bool = False
@@ -370,3 +379,27 @@ class ShipmentEtaTrackingLogResponse(BaseModel):
     created_by: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EtaSchedulerBookingResult(BaseModel):
+    booking_id: int
+    booking_code: str
+    action: str  # updated, fallback_estimated, unchanged, skipped
+    old_eta: Optional[datetime] = None
+    new_eta: Optional[datetime] = None
+    eta_source: Optional[str] = None
+    delta_days: Optional[float] = None
+    alert_emitted: bool = False
+    reason: Optional[str] = None
+
+
+class EtaSchedulerRunResponse(BaseModel):
+    checked_count: int = 0
+    updated_count: int = 0
+    fallback_count: int = 0
+    unchanged_count: int = 0
+    skipped_count: int = 0
+    alerts_emitted: int = 0
+    threshold_days: float = 1.0
+    executed_at: datetime
+    results: List[EtaSchedulerBookingResult] = Field(default_factory=list)

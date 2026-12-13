@@ -413,6 +413,11 @@ def skip_step_service(
     if payload.next_step_codes:
         validators.validate_multi_step_codes(payload.next_step_codes)
 
+    check_skip_step = payload.next_step_codes[0] if payload.next_step_codes else payload.current_step_code
+    if check_skip_step != "STEP_01" or payload.current_step_code != "STEP_01":
+        from modules.import_files.validators import validate_po_required_for_transition
+        validate_po_required_for_transition(db, file_rec, target_step_code=check_skip_step)
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     # Mark current step as Skipped
@@ -985,6 +990,12 @@ def advance_lifecycle_step_service(
         target_step_codes = unskipped_targets
         validators.validate_multi_step_codes(target_step_codes)
 
+    # Gap G-05: Post-cutoff files require at least one linked PO before transitioning past STEP_01
+    check_po_step = target_step_codes[0] if target_step_codes else completed_step_code
+    if check_po_step != "STEP_01" or completed_step_code != "STEP_01":
+        from modules.import_files.validators import validate_po_required_for_transition
+        validate_po_required_for_transition(db, file_rec, target_step_code=check_po_step)
+
     # Payment pathway milestone gates (SWIFT advance / LC / CAD / Open Account)
     from modules.import_files.import_file_payment_pathway_service import enforce_payment_pathway_gate
     enforce_payment_pathway_gate(
@@ -1468,6 +1479,10 @@ def set_multi_active_stages_service(
 ) -> Dict[str, Any]:
     file_rec = _resolve_and_validate_file(db, import_file_code=payload.import_file_code)
     validators.validate_multi_step_codes(payload.active_step_codes)
+    non_initial_steps = [s for s in payload.active_step_codes if s != "STEP_01"]
+    if non_initial_steps:
+        from modules.import_files.validators import validate_po_required_for_transition
+        validate_po_required_for_transition(db, file_rec, target_step_code=non_initial_steps[0])
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     existing_activities = repo.get_all_activities(db, import_file_code=file_rec.import_file_code)

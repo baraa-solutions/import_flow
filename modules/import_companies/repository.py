@@ -96,6 +96,14 @@ def create_company(
         global_brand_number=company_data.global_brand_number,
         has_iso_9001=company_data.has_iso_9001,
         iso_9001_number=company_data.iso_9001_number,
+        has_iso=company_data.has_iso,
+        iso_expiry=company_data.iso_expiry,
+        registered_decree_43=company_data.registered_decree_43,
+        decree_43_expiry=company_data.decree_43_expiry,
+        white_list_registered=company_data.white_list_registered,
+        white_list_expiry=company_data.white_list_expiry,
+        white_list_distribution_centers=company_data.white_list_distribution_centers,
+        white_list_registered_industries=company_data.white_list_registered_industries,
         notes=company_data.notes,
         created_by=company_data.created_by
     )

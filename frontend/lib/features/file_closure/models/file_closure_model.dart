@@ -204,6 +204,7 @@ class ClosurePrecheckResponseModel {
   final String certificateCodePreview;
   final bool requiresPendingOverride;
   final String suggestedStatus;
+  final List<Map<String, dynamic>> openSupplierRefunds;
 
   ClosurePrecheckResponseModel({
     required this.importFileId,
@@ -224,6 +225,7 @@ class ClosurePrecheckResponseModel {
     required this.certificateCodePreview,
     this.requiresPendingOverride = false,
     this.suggestedStatus = 'Closed',
+    this.openSupplierRefunds = const [],
   });
 
   /// Blocking reasons for display: coded messages when the server sent them, else the legacy text.
@@ -264,6 +266,11 @@ class ClosurePrecheckResponseModel {
       certificateCodePreview: json['certificate_code_preview'] ?? '',
       requiresPendingOverride: json['requires_pending_override'] == true,
       suggestedStatus: json['suggested_status']?.toString() ?? 'Closed',
+      openSupplierRefunds: (json['open_supplier_refunds'] as List<dynamic>?)
+              ?.whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList() ??
+          const [],
     );
   }
 }

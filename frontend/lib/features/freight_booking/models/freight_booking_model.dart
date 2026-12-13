@@ -62,6 +62,7 @@ class ShipmentBookingModel {
   final String? bookingConfirmationDate;
   final String? etd;
   final String? eta;
+  final String? etaSource;
   final String? atd;
   final String? ata;
   final bool isAtaConfirmed;
@@ -151,6 +152,7 @@ class ShipmentBookingModel {
     this.bookingConfirmationDate,
     this.etd,
     this.eta,
+    this.etaSource,
     this.atd,
     this.ata,
     this.isAtaConfirmed = false,
@@ -240,6 +242,7 @@ class ShipmentBookingModel {
       bookingConfirmationDate: json['booking_confirmation_date'],
       etd: json['etd'],
       eta: json['eta'],
+      etaSource: json['eta_source'],
       atd: json['atd'],
       ata: json['ata'],
       isAtaConfirmed: json['is_ata_confirmed'] ?? false,
@@ -323,6 +326,7 @@ class ShipmentBookingModel {
       'pod_name': podName,
       'etd': etd,
       'eta': eta,
+      'eta_source': etaSource,
       'atd': atd,
       'ata': ata,
       'is_ata_confirmed': isAtaConfirmed,

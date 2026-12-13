@@ -5,12 +5,13 @@ from sqlalchemy.orm import sessionmaker
 
 from database.database import Base
 import modules.audit_logs.model
-from modules.suppliers.schemas import SupplierCreate
+from modules.suppliers.schemas import SupplierCreate, SupplierResponse, SupplierUpdate
 from modules.suppliers.service import (
     create_supplier_service,
     get_all_suppliers_service,
     delete_supplier_service,
     restore_supplier_service,
+    update_supplier_service,
     generate_supplier_code,
 )
 
@@ -88,6 +89,62 @@ class TestSuppliersBackend(unittest.TestCase):
         self.assertTrue(restored.is_active)
         active_after_restore = get_all_suppliers_service(self.db)
         self.assertEqual(len(active_after_restore), 1)
+
+    def test_whitelist_dynamic_fields_persist_and_clear(self):
+        created = create_supplier_service(
+            self.db,
+            SupplierCreate(
+                company_name="WL Dynamic Supplier",
+                supplier_type="Manufacturer",
+                registration_type="Factory",
+                foreign_exporter_id="EXP-WL-DYN-1",
+                foreign_exporter_country="China",
+                foreign_exporter_country_code="CN",
+                address="Shanghai, China",
+                white_list_registered=True,
+                white_list_distribution_centers=[
+                    {"name": "Cairo Hub", "country": "Egypt", "address": "10th of Ramadan"}
+                ],
+                white_list_registered_industries=[
+                    {
+                        "factory": "Shanghai Main Plant",
+                        "country": "China",
+                        "industry": "Appliances",
+                        "hs_codes": ["8418.10", "8415"],
+                    }
+                ],
+            ),
+        )
+        resp = SupplierResponse.model_validate(created)
+        self.assertEqual(len(resp.white_list_distribution_centers), 1)
+        self.assertEqual(resp.white_list_distribution_centers[0]["name"], "Cairo Hub")
+        self.assertEqual(len(resp.white_list_registered_industries), 1)
+        self.assertEqual(resp.white_list_registered_industries[0]["hs_codes"], ["8418.10", "8415"])
+
+        # Invalid HS code rejected while white_list_registered=True
+        with self.assertRaises(HTTPException) as ctx:
+            update_supplier_service(
+                self.db,
+                created.supplier_id,
+                SupplierUpdate(
+                    white_list_registered=True,
+                    white_list_registered_industries=[
+                        {"factory": "Plant", "hs_codes": ["BAD-HS"]}
+                    ],
+                ),
+            )
+        self.assertEqual(ctx.exception.status_code, 422)
+
+        # Unchecking white_list_registered clears dynamic fields
+        cleared = update_supplier_service(
+            self.db,
+            created.supplier_id,
+            SupplierUpdate(white_list_registered=False),
+        )
+        cleared_resp = SupplierResponse.model_validate(cleared)
+        self.assertFalse(cleared_resp.white_list_registered)
+        self.assertIsNone(cleared_resp.white_list_distribution_centers)
+        self.assertIsNone(cleared_resp.white_list_registered_industries)
 
 if __name__ == "__main__":
     unittest.main()

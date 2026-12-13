@@ -147,3 +147,68 @@ def test_acid_tracker_endpoint(db_session):
     assert len(data["items"]) >= 1
 
     app.dependency_overrides.clear()
+
+
+def test_acid_tracker_marks_released_shipments_even_with_remaining_validity_or_stage_flags(db_session):
+    """G-23: Customs-released shipments must resolve to 'Customs Released' rather than 'Valid'/'Expired'."""
+    today = date.today()
+
+    # 1. Flagged is_customs_released=True with >14 days left
+    f_flag = ImportFile(
+        import_file_code="IMP-REL-FLAG",
+        company_name="Delta Co",
+        supplier_name="Supplier A",
+        acid_number="1010101010101010101",
+        acid_issue_date=today - timedelta(days=10),
+        acid_expiry_date=today + timedelta(days=80),
+        is_customs_released=True,
+    )
+    # 2. Released via customs_release_permit_no / stage code without is_customs_released bool set
+    f_permit = ImportFile(
+        import_file_code="IMP-REL-PERMIT",
+        company_name="Delta Co",
+        supplier_name="Supplier B",
+        acid_number="2020202020202020202",
+        acid_issue_date=today - timedelta(days=15),
+        acid_expiry_date=today + timedelta(days=75),
+        is_customs_released=False,
+        customs_release_permit_no="PERMIT-2026-88",
+        current_stage_code="CUSTOMS_RELEASED",
+    )
+    # 3. Released via CustomsClearanceRecord Final Release Granted
+    f_clr = ImportFile(
+        import_file_code="IMP-REL-CLR",
+        company_name="Delta Co",
+        supplier_name="Supplier C",
+        acid_number="3030303030303030303",
+        acid_issue_date=today - timedelta(days=20),
+        acid_expiry_date=today + timedelta(days=70),
+        is_customs_released=False,
+    )
+    db_session.add_all([f_flag, f_permit, f_clr])
+    db_session.flush()
+
+    db_session.add(
+        CustomsClearanceRecord(
+            clearance_code="CLR-REL-01",
+            import_file_id=f_clr.import_file_id,
+            status="Final Release Granted",
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    summary = get_acid_tracker_service(db_session)
+    by_code = {i.import_file_code: i for i in summary.items if i.import_file_code}
+
+    for code in ("IMP-REL-FLAG", "IMP-REL-PERMIT", "IMP-REL-CLR"):
+        item = by_code[code]
+        assert item.is_customs_released is True
+        assert item.status == "Customs Released"
+        assert "صُرفت من الجمرك" in item.status_label_ar
+        assert item.alert_required is False
+
+    assert by_code["IMP-REL-PERMIT"].release_permit_no == "PERMIT-2026-88"
+    assert summary.customs_released_count == 3
+    assert summary.valid_count == 0
+

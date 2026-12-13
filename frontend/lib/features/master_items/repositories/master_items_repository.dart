@@ -240,6 +240,52 @@ class MasterItemsRepository {
     }
   }
 
+  // ── Master Items Export ──────────────────────────────────────
+
+  /// Download Master Items catalog export bytes ('csv', 'excel', or 'pdf').
+  Future<List<int>> exportMasterItems({
+    String format = 'excel',
+    String lang = 'ar',
+    String? search,
+    String? category,
+    bool includeInactive = true,
+    CancelToken? cancelToken,
+  }) async {
+    final action = switch (format) {
+      'csv' => 'export-csv',
+      'pdf' => 'export-pdf',
+      _ => 'export-excel',
+    };
+    try {
+      final queryParams = <String, dynamic>{
+        'lang': lang,
+        'include_inactive': includeInactive,
+      };
+      if (search != null && search.trim().isNotEmpty) {
+        queryParams['search'] = search.trim();
+      }
+      if (category != null && category.trim().isNotEmpty && category != 'All') {
+        queryParams['category'] = category.trim();
+      }
+
+      final response = await _dio.get<List<int>>(
+        '$_endpoint/$action',
+        queryParameters: queryParams,
+        options: Options(responseType: ResponseType.bytes),
+        cancelToken: cancelToken,
+      );
+      return response.data ?? <int>[];
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
+      throw _toNetworkException(e, fallback: 'فشل تصدير كتالوج الأصناف');
+    } catch (e) {
+      throw NetworkException(
+        message: 'حدث خطأ أثناء تصدير كتالوج الأصناف: $e',
+        originalError: e,
+      );
+    }
+  }
+
   // ── Error Parser Helper ───────────────────────────────────────
 
   NetworkException _toNetworkException(

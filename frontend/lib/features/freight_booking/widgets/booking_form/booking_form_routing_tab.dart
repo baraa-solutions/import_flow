@@ -28,12 +28,15 @@ class BookingFormRoutingTab extends StatelessWidget {
 
   final DateTime? etd;
   final DateTime? eta;
+  final String? etaSource;
   final DateTime? atd;
   final ValueChanged<DateTime> onEtdChanged;
   final ValueChanged<DateTime> onEtaChanged;
   final ValueChanged<DateTime> onAtdChanged;
   final VoidCallback onClearAtd;
 
+  final TextEditingController? transitDaysController;
+  final ValueChanged<String>? onTransitDaysChanged;
   final TextEditingController freeDemurrageController;
   final TextEditingController expectedWhDaysController;
   final ValueChanged<String>? onExpectedWhDaysChanged;
@@ -64,11 +67,14 @@ class BookingFormRoutingTab extends StatelessWidget {
     required this.onPodChanged,
     required this.etd,
     required this.eta,
+    this.etaSource,
     required this.atd,
     required this.onEtdChanged,
     required this.onEtaChanged,
     required this.onAtdChanged,
     required this.onClearAtd,
+    this.transitDaysController,
+    this.onTransitDaysChanged,
     required this.freeDemurrageController,
     required this.expectedWhDaysController,
     this.onExpectedWhDaysChanged,
@@ -116,11 +122,14 @@ class BookingFormRoutingTab extends StatelessWidget {
             BookingFormDirectVesselCard(
               etd: etd,
               eta: eta,
+              etaSource: etaSource,
               atd: atd,
               onEtdChanged: onEtdChanged,
               onEtaChanged: onEtaChanged,
               onAtdChanged: onAtdChanged,
               onClearAtd: onClearAtd,
+              transitDaysController: transitDaysController,
+              onTransitDaysChanged: onTransitDaysChanged,
               vesselNameController: vesselNameController,
               voyageNoController: voyageNoController,
               releaseOrderNoController: releaseOrderNoController,

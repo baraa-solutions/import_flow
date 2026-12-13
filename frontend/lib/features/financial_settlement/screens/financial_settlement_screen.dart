@@ -15,6 +15,7 @@ import '../widgets/registry/settlement_file_picker_dialog.dart';
 import '../widgets/registry/settlement_registry_view.dart';
 import '../widgets/search_and_clone_financial_settlement_dialog.dart';
 import '../widgets/settlement_form_dialog.dart';
+import '../widgets/supplier_refunds_panel.dart';
 import 'landed_cost_comparison_screen.dart';
 import 'odoo_journal_entry_dialog.dart';
 
@@ -218,6 +219,15 @@ class _FinancialSettlementScreenState extends ConsumerState<FinancialSettlementS
               ),
             );
           },
+        ),
+        const SizedBox(width: 8),
+        AppButton(
+          key: const Key('globalSupplierRefundsBtn'),
+          label: l10n.isArabic ? 'مرتجعات الموردين' : 'Supplier Refunds',
+          icon: Icons.currency_exchange_rounded,
+          variant: AppButtonVariant.secondary,
+          size: AppButtonSize.small,
+          onPressed: () => SupplierRefundsPanel.showDialogForAll(context),
         ),
         const SizedBox(width: 8),
         IconButton(

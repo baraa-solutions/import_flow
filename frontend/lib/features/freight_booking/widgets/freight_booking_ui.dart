@@ -303,3 +303,60 @@ class FbkButtonWrap extends StatelessWidget {
     );
   }
 }
+
+/// Compact badge showing whether an ETA is from Live Tracking, Estimated (ETD + transit days), or Manual.
+class FbkEtaSourceBadge extends StatelessWidget {
+  const FbkEtaSourceBadge({
+    super.key,
+    required this.eta,
+    this.etaSource,
+    this.size = AppStatusBadgeSize.small,
+  });
+
+  final String? eta;
+  final String? etaSource;
+  final AppStatusBadgeSize size;
+
+  static ({String label, AppSeverity severity, IconData icon}) resolve(
+    AppLocalizations l,
+    String? etaSource,
+  ) {
+    final normalized = (etaSource ?? '').trim().toUpperCase();
+    if (normalized == 'TRACKING' ||
+        normalized.startsWith('AIS') ||
+        normalized.startsWith('VESSEL') ||
+        normalized == 'SIMULATED') {
+      return (
+        label: l.freightBookingEtaSourceTracking,
+        severity: AppSeverity.success,
+        icon: Icons.satellite_alt_rounded,
+      );
+    }
+    if (normalized == 'ESTIMATED') {
+      return (
+        label: l.freightBookingEtaSourceEstimated,
+        severity: AppSeverity.warning,
+        icon: Icons.calculate_outlined,
+      );
+    }
+    return (
+      label: l.freightBookingEtaSourceManual,
+      severity: AppSeverity.info,
+      icon: Icons.edit_calendar_outlined,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (eta == null || eta!.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final meta = resolve(context.l10n, etaSource);
+    return AppStatusBadge(
+      label: meta.label,
+      severity: meta.severity,
+      size: size,
+      icon: meta.icon,
+    );
+  }
+}

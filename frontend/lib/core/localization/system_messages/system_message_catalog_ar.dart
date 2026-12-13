@@ -821,6 +821,14 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'تنبيه تأخر رفع مستندات CargoX: {import_file_code}',
     'body': 'الشحنة {import_file_code} متوقع وصولها خلال {days_left} يوماً (ETA: {eta_date}) ولم يقم المورد {supplier_name} برفع أو اعتماد مظروف المستندات على CargoX. يرجى المتابعة العاجلة.',
   },
+  'NOTIF_CERTIFICATE_EXPIRED': {
+    'title': 'شهادة منتهية الصلاحية: {cert_type} ({holder_name})',
+    'body': 'انتهت صلاحية شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} منذ {overdue_days} يوماً بتاريخ {expiry_date}. يرجى التجديد فوراً.',
+  },
+  'NOTIF_CERTIFICATE_EXPIRING': {
+    'title': 'شهادة قاربت على الانتهاء: {cert_type} ({holder_name})',
+    'body': 'شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} متبقي عليها {days_left} يوماً وتنتهي بتاريخ {expiry_date}. يرجى التجديد قبل الانتهاء.',
+  },
   'NOTIF_CHECKLIST_ETA_APPROACHING': {
     'title': 'تنبيه جاهزية قائمة التحقق قبل وصول الباخرة: {import_file_code}',
     'body': 'موعد وصول الباخرة المتوقع للشحنة {import_file_code} خلال {days_left} يوماً (ETA: {eta_date}) مع وجود {blocking_count} بند إلزامي معلق بقائمة التحقق. يرجى استيفاء المتطلبات لتجنب الاختناقات في الميناء.',
@@ -2034,6 +2042,12 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'WHITE_LIST_INACTIVE': {
     'note': 'البند الجمركي {hs_code} خاضع لرقابة GOEIC والشركة غير مدرجة بالقائمة البيضاء: خاضع للفحص المعملي الكامل أو شهادة فحص ILAC معتمدة.',
   },
+  'WHITE_LIST_OUT_OF_SCOPE': {
+    'note': 'البند الجمركي {hs_code} خارج المصانع والصناعات المسجلة بقرار القائمة البيضاء: يلزم شهادة فحص ILAC معتمدة حتى للشركات المدرجة بالقائمة البيضاء.',
+  },
+  'ISO_EXPIRED': {
+    'note': 'شهادة الآيزو الخاصة بالشركة منتهية الصلاحية: لا يُمنح إعفاء الفحص الظاهري بالقائمة البيضاء وتلزم شهادة ILAC معتمدة.',
+  },
   'DATE_AMBIGUOUS': {
     'note': "تاريخ المستند '{value}' مكتوب بصيغة غير حاسمة قد يلتبس فيها اليوم مع الشهر",
   },
@@ -2105,5 +2119,48 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   },
   'VERSION_REQUIRED': {
     'note': 'رقم نسخة السجل مطلوب عند تحديث سجل خاضع للتحكم المتفائل بالإصدار.',
+  },
+  'IF_PO_REQUIRED': {
+    'note': 'لا يمكن نقل ملف الاستيراد {import_file_code} إلى المرحلة {step_code} قبل ربط أمر شراء واحد على الأقل.',
+  },
+  'AI_INVALID_SESSION': {
+    'note': 'جلسة المحادثة غير صالحة أو منتهية. يرجى بدء محادثة جديدة.',
+  },
+  'AI_INVALID_TOOL': {
+    'note': 'أداة غير معروفة في استجابة المساعد الذكي.',
+  },
+  'AI_PROVIDER_ERROR': {
+    'note': 'تعذر الحصول على رد من خوادم الذكاء الاصطناعي حالياً. يرجى المحاولة بعد لحظات.',
+  },
+  'AI_PROVIDER_NOT_CONFIGURED': {
+    'note': 'المساعد الذكي غير مهيأ على الخادم حالياً. يرجى التواصل مع مدير النظام.',
+  },
+  'AI_RATE_LIMIT_EXCEEDED': {
+    'note': 'تم تجاوز الحد المسموح من طلبات المساعد الذكي. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.',
+  },
+  'DOC_FINAL_INVOICE_CURRENCY_MISMATCH': {
+    'note': 'عملة الفاتورة النهائية ({invoice_currency}) لا تطابق عملة التحويل البنكي ({swift_currency}) ولا يوجد سعر صرف للمقارنة. يلزم اعتماد استثناء بمختص.',
+  },
+  'DOC_FINAL_INVOICE_SWIFT_EXCEPTION_FORBIDDEN': {
+    'note': "صلاحية 'import_documentation.approve' مطلوبة لاعتماد استثناء فرق الفاتورة النهائية عن السويفت.",
+  },
+  'DOC_FINAL_INVOICE_SWIFT_EXCEPTION_REQUIRED': {
+    'note': 'تعذر اعتماد الفاتورة النهائية: قيمة الفاتورة ({invoice_amount} {currency}) تختلف عن إجمالي السويفت ({swift_amount} {currency}) بفرق {difference_amount} ({difference_percentage}%). يلزم اعتماد استثناء بمختص مع ذكر السبب.',
+  },
+  'FORM4_INVOICE_TRANSFER_MISMATCH': {
+    'note': 'إيقاف نموذج 4: قيمة الفاتورة ({invoice_amount} {currency}) لا تطابق التحويل ({transfer_amount} {currency}) بفارق {difference_amount} ({difference_percentage}%).',
+  },
+  'FORM4_VALUE_MISMATCH': {
+    'note': 'قيمة نموذج 4 ({form4_amount} {form4_currency}) لا تطابق الفاتورة ({invoice_amount} {currency}) والتحويل ({transfer_amount} {currency}).',
+  },
+  'REFUND_STATUS_INVALID': {
+    'note': "لا يمكن تنفيذ الإجراء ({action}) على مرتجع المورد {refund_code} وهو بحالة '{status}'.",
+  },
+  'SETTLEMENT_SUPPLIER_REFUND_OPEN': {
+    'note': 'مرتجع مورد مفتوح ({refund_code}): {amount} {currency} على {bank_name} (سويفت {swift_reference_no}) — الحالة: {status}.',
+  },
+  'FB_ETA_AUTO_CHANGED_ALERT': {
+    'title': 'تنبيه تغيّر موعد الوصول ({delta_days} يوم): {booking_code}',
+    'body': 'تغيّر موعد الوصول المتوقع للحجز {booking_code} ({import_file_code}) من {old_eta} إلى {new_eta} (فارق {delta_days} يوم، الحد المسموح {threshold_days} يوم، المصدر: {eta_source}).',
   },
 };

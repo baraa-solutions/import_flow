@@ -41,7 +41,20 @@ def db_session():
 
     proj1 = Project(project_id=1, project_code="PRJ-01", project_name="Textile Expansion", project_owner="Kamal", company_id=1, supplier_id=1, incoterm_id=1, import_type="Direct Commercial")
     proj2 = Project(project_id=2, project_code="PRJ-02", project_name="Delta Factory", project_owner="Kamal", company_id=2, supplier_id=1, incoterm_id=1, import_type="Direct Commercial")
-    db.add_all([comp1, comp2, sup1, inco1, proj1, proj2])
+    curr1 = Currency(currency_id=1, currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True)
+    po1 = PurchaseOrder(
+        po_id=1,
+        po_number="PO-2026-001",
+        proforma_invoice_number="PI-001",
+        company_id=1,
+        supplier_id=1,
+        project_id=1,
+        incoterm_id=1,
+        currency_id=1,
+        fulfillment_status="OPEN",
+        is_active=True,
+    )
+    db.add_all([comp1, comp2, sup1, inco1, proj1, proj2, curr1, po1])
     db.commit()
 
     try:
@@ -226,7 +239,9 @@ class TestImportFilesBackend:
             custom_file_number="6701068177",
             company_id=1,
             company_name="Egyptian Import Co",
+            supplier_id=1,
             supplier_name="ABC China",
+            po_ids=[1],
             initial_starting_step="STEP_13",
             initial_starting_stage="Phase 5 - Port Operations & Clearance",
         )
@@ -241,7 +256,9 @@ class TestImportFilesBackend:
             custom_file_number="6701068188",
             company_id=1,
             company_name="Egyptian Import Co",
+            supplier_id=1,
             supplier_name="ABC China",
+            po_ids=[1],
             initial_starting_step="STEP_06",
         )
         created = service.create_import_file_service(db_session, payload)

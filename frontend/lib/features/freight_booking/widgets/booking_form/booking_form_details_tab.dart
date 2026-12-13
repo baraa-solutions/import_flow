@@ -29,6 +29,7 @@ class BookingFormDetailsTab extends StatelessWidget {
   final ValueChanged<DateTime> onEtaChanged;
   final ValueChanged<DateTime> onAtdChanged;
   final VoidCallback onClearAtd;
+  final ValueChanged<String>? onTransitDaysChanged;
   final ValueChanged<String> onStatusChanged;
   final ValueChanged<String>? onExpectedWhDaysChanged;
   final ValueChanged<String> onContainerTypeChanged;
@@ -63,6 +64,7 @@ class BookingFormDetailsTab extends StatelessWidget {
     required this.onEtaChanged,
     required this.onAtdChanged,
     required this.onClearAtd,
+    this.onTransitDaysChanged,
     required this.onStatusChanged,
     required this.onExpectedWhDaysChanged,
     required this.onContainerTypeChanged,
@@ -108,11 +110,14 @@ class BookingFormDetailsTab extends StatelessWidget {
           onPodChanged: onPodChanged,
           etd: ctrl.etd,
           eta: ctrl.eta,
+          etaSource: ctrl.etaSource,
           atd: ctrl.atd,
           onEtdChanged: onEtdChanged,
           onEtaChanged: onEtaChanged,
           onAtdChanged: onAtdChanged,
           onClearAtd: onClearAtd,
+          transitDaysController: ctrl.transitDays,
+          onTransitDaysChanged: onTransitDaysChanged,
           freeDemurrageController: ctrl.freeDemurrage,
           expectedWhDaysController: ctrl.expectedWhDays,
           onExpectedWhDaysChanged: onExpectedWhDaysChanged,

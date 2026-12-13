@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/freight_booking_model.dart';
+import 'freight_booking_ui.dart';
 import 'vessel_ata_confirmation_tab.dart';
 import 'vessel_eta_tracking_history_tab.dart';
 
@@ -163,12 +164,20 @@ class _VesselEtaTrackingDialogState extends ConsumerState<VesselEtaTrackingDialo
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(
-                                    'POL: ${b.polName ?? "-"} ➔ POD: ${b.podName ?? "-"} | ETD: ${b.etd != null ? b.etd!.substring(0, 10) : "-"} | Current ETA: ${b.eta != null ? b.eta!.substring(0, 10) : "-"}',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppTheme.textSecondaryOf(context),
-                                    ),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        'POL: ${b.polName ?? "-"} ➔ POD: ${b.podName ?? "-"} | ETD: ${b.etd != null ? b.etd!.substring(0, 10) : "-"} | Current ETA: ${b.eta != null ? b.eta!.substring(0, 10) : "-"}',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppTheme.textSecondaryOf(context),
+                                        ),
+                                      ),
+                                      FbkEtaSourceBadge(eta: b.eta, etaSource: b.etaSource),
+                                    ],
                                   ),
                                 ],
                               ),

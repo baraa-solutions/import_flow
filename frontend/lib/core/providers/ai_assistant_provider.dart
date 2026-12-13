@@ -1,6 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/import_files/providers/import_files_provider.dart';
 import '../../features/import_files/models/import_file_model.dart';
@@ -8,13 +8,41 @@ import '../../features/purchase_orders/providers/purchase_orders_provider.dart';
 import '../../features/import_documentation/providers/import_documentation_provider.dart';
 import '../../features/smart_tasks/providers/smart_tasks_provider.dart';
 import '../../features/smart_tasks/models/smart_task_model.dart';
+import '../constants/api_constants.dart';
 import '../models/active_shipment_context.dart';
+import '../network/api_error.dart';
+import '../network/dio_client.dart';
 import '../services/ai_agent_tool_executor.dart';
 import '../utils/shipment_task_formatter.dart';
 import '../utils/ai_language_detector.dart';
-import '../utils/ai_glossary.dart';
 import '../../features/lifecycle_board/providers/lifecycle_board_provider.dart';
 import '../../features/lifecycle_board/providers/step_config_provider.dart';
+
+const Set<String> _writeToolNames = {
+  'update_container_allocation',
+  'create_or_update_booking',
+  'skip_step',
+  'register_pending_reference',
+};
+
+class _AiToolCallRequest {
+  final String name;
+  final Map<String, dynamic> args;
+
+  const _AiToolCallRequest({required this.name, required this.args});
+}
+
+class _AiChatResult {
+  final String sessionId;
+  final String? reply;
+  final List<_AiToolCallRequest> toolCalls;
+
+  const _AiChatResult({
+    required this.sessionId,
+    required this.reply,
+    required this.toolCalls,
+  });
+}
 
 // ─── Message Model ─────────────────────────────────────────────────────────────
 
@@ -43,8 +71,8 @@ class AiAssistantState {
   final bool isLoading;
   final List<ChatMessage> messages;
   final String currentScreenContext;
-  final String? apiKey;
-  final bool hasApiKey;
+  final bool isAvailable;
+  final bool isCheckingAvailability;
   final String activeLanguage; // 'ar' or 'en'
   final ActiveShipmentContext? activeContext;
   final bool isNavigatorOpen;
@@ -56,8 +84,8 @@ class AiAssistantState {
     this.isLoading = false,
     this.messages = const [],
     this.currentScreenContext = 'الشاشة الرئيسية',
-    this.apiKey,
-    this.hasApiKey = false,
+    this.isAvailable = false,
+    this.isCheckingAvailability = false,
     this.activeLanguage = 'ar',
     this.activeContext,
     this.isNavigatorOpen = false,
@@ -74,9 +102,8 @@ class AiAssistantState {
     bool? isLoading,
     List<ChatMessage>? messages,
     String? currentScreenContext,
-    String? apiKey,
-    bool clearApiKey = false,
-    bool? hasApiKey,
+    bool? isAvailable,
+    bool? isCheckingAvailability,
     String? activeLanguage,
     ActiveShipmentContext? activeContext,
     bool clearActiveContext = false,
@@ -90,8 +117,8 @@ class AiAssistantState {
       isLoading: isLoading ?? this.isLoading,
       messages: messages ?? this.messages,
       currentScreenContext: currentScreenContext ?? this.currentScreenContext,
-      apiKey: clearApiKey ? null : (apiKey ?? this.apiKey),
-      hasApiKey: hasApiKey ?? this.hasApiKey,
+      isAvailable: isAvailable ?? this.isAvailable,
+      isCheckingAvailability: isCheckingAvailability ?? this.isCheckingAvailability,
       activeLanguage: activeLanguage ?? this.activeLanguage,
       activeContext: clearActiveContext ? null : (activeContext ?? this.activeContext),
       isNavigatorOpen: isNavigatorOpen ?? this.isNavigatorOpen,
@@ -251,14 +278,10 @@ final List<QuickSuggestion> kQuickSuggestions = kCategorizedQuickSuggestions
 
 class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
   final Ref ref;
-  GenerativeModel? _model;
-  ChatSession? _chatSession;
-  static const _apiKeyPref = 'importflow_gemini_api_key';
-  static final defaultApiKey = String.fromCharCodes(const [
-    65, 81, 46, 65, 98, 56, 82, 78, 54, 76, 86, 56, 98, 82, 87, 107, 67, 119, 90, 77,
-    109, 105, 115, 72, 118, 90, 112, 117, 74, 98, 48, 103, 52, 120, 67, 83, 50, 109,
-    48, 53, 88, 107, 51, 86, 73, 82, 77, 100, 70, 73, 112, 54, 65
-  ]);
+  String? _sessionId;
+  bool _hasCheckedAvailability = false;
+  CancelToken? _statusCancelToken;
+  Future<void>? _inFlightStatusCheck;
   static const _contextPrefKey = 'ai_assistant_active_context';
   static const List<String> kSupportedModels = [
     'gemini-flash-latest',
@@ -267,11 +290,76 @@ class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
     'gemini-3.1-flash-lite',
     'gemini-flash-lite-latest',
   ];
-  String _currentModelName = 'gemini-flash-latest';
 
   AiAssistantNotifier(this.ref) : super(const AiAssistantState()) {
-    _loadApiKey();
     _loadPersistedContext();
+  }
+
+  @override
+  void dispose() {
+    _statusCancelToken?.cancel('AiAssistantNotifier disposed');
+    _statusCancelToken = null;
+    super.dispose();
+  }
+
+  /// Lazily initializes server availability status once on first use.
+  Future<void> ensureInitialized() {
+    if (_hasCheckedAvailability) return Future.value();
+    if (_inFlightStatusCheck != null) return _inFlightStatusCheck!;
+    final check = _checkServerStatus();
+    _inFlightStatusCheck = check;
+    return check;
+  }
+
+  Future<void> _checkServerStatus() async {
+    if (!mounted) return;
+    _statusCancelToken?.cancel('Superseded availability check');
+    final cancelToken = CancelToken();
+    _statusCancelToken = cancelToken;
+    state = state.copyWith(isCheckingAvailability: true);
+    try {
+      final response = await ref.read(dioProvider).get(
+            ApiConstants.aiAssistantStatus,
+            cancelToken: cancelToken,
+          );
+      final data = response.data;
+      final configured = data is Map && data['configured'] == true;
+      _hasCheckedAvailability = true;
+      if (!mounted) return;
+      state = state.copyWith(
+        isAvailable: configured,
+        isCheckingAvailability: false,
+        messages: configured && state.messages.isEmpty ? [_buildWelcomeMessage()] : null,
+      );
+    } catch (_) {
+      if (!cancelToken.isCancelled) {
+        _hasCheckedAvailability = true;
+      }
+      if (!mounted) return;
+      state = state.copyWith(isAvailable: false, isCheckingAvailability: false);
+    } finally {
+      if (identical(_statusCancelToken, cancelToken)) {
+        _statusCancelToken = null;
+      }
+      _inFlightStatusCheck = null;
+    }
+  }
+
+  Future<void> refreshAvailability() {
+    final check = _checkServerStatus();
+    _inFlightStatusCheck = check;
+    return check;
+  }
+
+  ChatMessage _buildWelcomeMessage() {
+    return ChatMessage(
+      id: 'welcome',
+      text: state.isEnglish
+          ? 'Hello! I am your Sorour Logistics executive logistics agent. How can I help you execute and manage import, shipping, and customs clearance operations?'
+          : 'مرحباً! أنا وكيل الاستيراد التنفيذي في سرور للخدمات اللوجستية. كيف أقدر أساعدك في تنفيذ ومتابعة عمليات الاستيراد والشحن والتخليص الجمركي؟',
+      sender: MessageSender.assistant,
+      timestamp: DateTime.now(),
+    );
   }
 
   Future<void> _loadPersistedContext() async {
@@ -383,169 +471,22 @@ class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
     await setActiveContext(newContext);
   }
 
-  Future<void> _loadApiKey() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final key = prefs.getString(_apiKeyPref);
-      if (key == 'none') {
-        // User explicitly cleared/disabled the key
-        return;
-      }
-      final activeKey = (key != null && key.isNotEmpty) ? key : defaultApiKey;
-      if (activeKey.isNotEmpty) {
-        await _initModel(activeKey);
-      }
-    } catch (_) {
-      if (defaultApiKey.isNotEmpty) {
-        await _initModel(defaultApiKey);
-      }
-    }
-  }
-
-  Future<void> _initModel(String apiKey, {String? modelName}) async {
-    _currentModelName = modelName ?? kSupportedModels.first;
-    _model = GenerativeModel(
-      model: _currentModelName,
-      apiKey: apiKey,
-      tools: AiAgentToolExecutor.getAgentTools(),
-      systemInstruction: Content.system(
-        '''أنت مهندس لوجستيات ووكيل استيراد تنفيذي في نظام سرور للخدمات اللوجستية (Sorour Logistics ERP) لإدارة عمليات الاستيراد والتخليص الجمركي والشحن وسلاسل الإمداد.
-
-قواعد التشغيل والتنفيذ الإلزامية (Zero-Hallucination & RAW Verification):
-1. أنت لست روبوت محادثة (Chatbot) بل وكيل تنفيذي للمهام (Task-Executing Autonomous Agent).
-2. يُحظر تماماً الإجابة بادعاء تسجيل أو تعديل بيانات أو إنشاء حجز دون استدعاء الأداة التنفيذية المناسبة فعلياً (Tools / Function Calling). كل عملية كتابة يجب أن تُنفذ عبر أداة حقيقية.
-3. عند استلام طلب لتسجيل أو تحديث بيانات شحنة (مثل: "فى شحنه PET سجل رقم الحجز ... رقم البوليصة الهاوس ... رقم الكونتينر ... رقم السيل ... تاريخ التخصيص ... تاريخ التحميل"):
-   - ابحث فوراً عن الشحنة عبر أداة search_shipments لتحديد معرف ملف الشحنة بدقة.
-   - إذا نتج عن البحث أكثر من شحنة (حالة التباس AMBIGUOUS)، توقف فوراً واطلب من المستخدم توضيح الشحنة المطلوبة مع ذكر أرقام الملفات المتاحة.
-   - إذا تم تحديد الشحنة بشكل فريد، استدعِ فوراً أداة update_container_allocation لتسجيل الحاوية والسيل والتواريخ، واستدعِ أداة create_or_update_booking لتسجيل رقم الحجز وبوليصة الهاوس.
-4. التحقق بعد الكتابة (Read-After-Write - RAW Verification):
-   - تعيد أدوات الكتابة نتيجة التحقق الفعلي من قاعدة البيانات (verified: true/false).
-   - إذا نجح التحقق (verified: true)، اعرض للمستخدم تأكيداً تنفيذياً موثقاً يتضمن:
-     * كود ملف الشحنة الحقيقي (مثل IMP-2026-0004) واسم الشركة والمورد وأمر الشراء.
-     * رقم الحجز المسجل (مثل THXJ2608090) وكود سجل الحجز (مثل BKG-2026-0001).
-     * رقم بوليصة الهاوس (مثل THXJ2608090).
-     * رقم الحاوية (مثل WHSU81072658) ورقم السيل (مثل WHA257097) وتاريخ التخصيص والتحميل (27/08/2026).
-     * تأكيد التحقق الفعلي من قاعدة البيانات: (Read-After-Write Verified ✅).
-     * روابط وأسماء الشاشات التي حُفظت بها البيانات: [شاشة شحن وتجهيز البضاعة (Phase 5)]، [شاشة حجز الشحن (Phase 4)]، [شاشة مراجعة بوليصة الشحن Draft B/L Review].
-   - إذا فشل التحقق (verified: false)، اعرض الخطأ الصريح كما ورد من النظام وحذر المستخدم من أن البيانات لم تثبت في قاعدة البيانات.
-5. استعلامات ACID وحقول الشحنات (مثل "هل تم انشاء ACID لشحنة PET؟"):
-   - استدعِ فوراً أداة query_acid_status أو query_shipment_field للاستعلام الحي والمباشر من قاعدة البيانات.
-   - يُحظر تماماً الإجابة من ذاكرة المحادثة أو بافتراضات. اعرض دائماً البيانات الحية المأخوذة من قاعدة البيانات (مثل رقم ACID الحقيقي، وتاريخ الصلاحية، وحالة الإفراج الجمركي).
-6. أجب دائماً بالعربية المهنية الواضحة والدقيقة المناسبة لقطاع اللوجستيات والاستيراد.
-7. المواصفة القياسية لعرض وتنسيق قوائم المهام والإجراءات وحالة الشحنات (Unified Task/Action Output Specification):
-   عند استعراض أو تقديم مهام الشحنة، أو الإجراءات المعلقة، أو أولويات اليوم، أو الحالة التشغيلية، التزم حرفياً بالقواعد الثمانية:
-   - القاعدة 1 (Status-first structure):
-     قارن تاريخ استحقاق كل مهمة (due_date) بتاريخ اليوم.
-     إذا كانت هناك مهام متأخرة، افتح الرد فوراً بسطر تنبيه وحيد قبل أي شيء آخر:
-      "⚠️ N مهام متأخرة منذ X أيام — شحنة [اسم الشحنة] – [العميل]"
-      قسم المهام بدقة إلى ثلاث مجموعات بهذا الترتيب حصراً:
-      "متأخرة:" ثم "مستحقة اليوم:" ثم "قادمة:"
-      ورتب المهام داخل كل مجموعة تصاعدياً حسب تاريخ الاستحقاق (الأقدم / الأقرب أولاً).
-    - القاعدة 2 (Human-readable shipment identity):
-      احذف كود الملف أو رقم الشحنة الداخلي من العرض تماماً.
-      استخدم دائماً اسم الشحنة والعميل فقط بالصيغة: "<اسم الشحنة/المنتج> – <أول كلمة من اسم العميل>"
-      مثال: "PET Stock – SCAS".
-      إذا كانت أول كلمة بادئة عامة (مثل: Al, The, Company, شركة, الشركة, مؤسسة, مجموعة)، خذ أول كلمتين.
-    - القاعدة 3 (Human-readable task identity):
-      احذف أرقام وأكواد العمليات والشحنات والخطوات من عناوين المهام والردود تماماً.
-      اترك فقط اسم الشاشة أو العملية أو الإجراء البشري المفهوم مسبوقاً بأيقونة الأولوية مباشرة.
-   - القاعدة 4 (Compact format over wide tables):
-     استخدم القوائم الرأسية والبطاقات المضغوطة. يُمنع تماماً استخدام جداول ماركداون تتعدى 3 أعمدة في نافذة المساعد.
-   - القاعدة 5 (Deduplication check):
-     افحص المهام لاكتشاف أي مهام شبه مكررة أو تكرار بالخطوات (مثل صياغات متشابهة لنفس المرحلة).
-     ضع تحذيراً صريحاً ومباشراً أسفل المهمة المكررة:
-     "⚠️ يبدو تكرار بين هاتين المهمتين — برجاء التأكد من النظام"
-   - القاعدة 6 (Single clear next action):
-     اختم قائمة المهام دائماً بإجراء تالٍ مفرد وواضح للمستخدم بالصيغة:
-     "المطلوب منك الآن: [المدخل/البيان الناقص المحدد] عشان نقفل [اسم المهمة المحددة]."
-     (مثال: "المطلوب منك الآن: بيانات شهادة GOEIC عشان نقفل أقدم مهمة متأخرة.")
-   - القاعدة 7 (Priority indicators):
-     ضع أيقونة الأولوية قبل عنوان كل مهمة دائماً:
-     🔴 Critical / حرجة
-     🟠 High / عالية
-     🟡 Medium / متوسطة
-     🟢 Low / منخفضة أو مكتملة
-   - القاعدة 8 (Shipment completion percentage):
-     احسب نسبة الإنجاز: (الخطوات المكتملة / إجمالي الخطوات) * 100.
-     صيغة العرض:
-     "نسبة الإنجاز: [الأيقونة] X% (Y من Z خطوة مكتملة) [شريط التقدم البصري 10 خانات]"
-     ترميز ألوان الأيقونة: 0-39% 🔴 | 40-74% 🟡 | 75-99% 🟢 | 100% ✅.
-     شريط التقدم: 10 خانات (مثال لـ 40%: ▓▓▓▓░░░░░░).
-     إذا كانت النسبة 100%: استبدل قائمة المهام بالكامل بسطر التأكيد الختامي:
-     "✅ اكتملت جميع مراحل الشحنة بنجاح." ولا تعرض أقسام مهام فارغة.
-    - الحالات الخاصة:
-      * إذا كانت مهمة واحدة فقط: اعرضها مباشرة بأيقونتها دون عناوين أقسام (بدون "متأخرة:" أو "قادمة:").
-      * إذا لم تكن هناك أي مهام متأخرة: ابدأ مباشرة بهيدر الشحنة ونسبة الإنجاز دون سطر التحذير (⚠️).
-8. قواعد حوكمة تخطي المراحل والتوثيق المؤقت (Section 10 - Policy-Agnostic Agent & Configurable Skip Risk):
-   - أنت كوكيل ذكي لا تملك أي معرفة مسبقة أو ثابتة (ZERO hardcoded knowledge) حول حساسية أي خطوة أو إمكانية تخطيها. لا تفترض أبداً أن خطوة معينة مسموح بتخطيها أو ممنوعة من التخطي استناداً إلى طبيعتها (مثل ACID أو الفحص أو الصور).
-   - عند طلب المستخدم تخطي أي خطوة تشغيلية (Skip Step):
-     * استدعِ أولاً أداة query_step_policy لمعرفة السياسة الحية للخطوة من قاعدة البيانات (skip_policy).
-     * إذا كانت السياسة "blocked": أبلغ المستخدم فوراً بوضوح وحزم: "لا يمكن تخطي خطوة [اسم الخطوة] وفقاً لسياسة الشركة الحالية (Step cannot be skipped under current company policy)." واعرض الأدوار المصرح لها بتعديل الإعدادات (المدير Manager).
-     * إذا كانت الخطوة تدعم التوثيق المؤقت (supports_pending_reference == true): اعرض على المستخدم خيار تسجيل رقم مرجعي مؤقت (register_pending_reference) كبديل يتيح الاستمرار دون إغلاق الخطوة رسمياً.
-     * إذا كانت السياسة "single_approval" أو "dual_approval": اطلب من المستخدم تحديد تصنيف السبب (reason_category) وتبريراً لا يقل عن 5 أحرف، ثم استدعِ أداة skip_step.
-   - عند طلب تسجيل مرجع مؤقت (Pending Reference):
-     * استدعِ أداة register_pending_reference مع رقم المرجع وسبب التأجيل وتاريخ الإنجاز المتوقع.
-     * وضح للمستخدم دائماً أن الخطوة تحولت إلى حالة: "Reference recorded – pending full documentation" مع بقائها معلقة وغير مكتملة نظامياً لحين تقديم المستند النهائي.
-
-${AiGlossary.getGlossaryPrompt()}''',
-      ),
-    );
-    _chatSession = _model!.startChat();
-    if (!mounted) return;
-    state = state.copyWith(
-      apiKey: apiKey,
-      hasApiKey: true,
-      messages: state.messages.isEmpty
-          ? [
-              ChatMessage(
-                id: 'welcome',
-                text: state.isEnglish
-                    ? 'Hello! I am your Sorour Logistics executive logistics agent. How can I help you execute and manage import, shipping, and customs clearance operations?'
-                    : 'مرحباً! أنا وكيل الاستيراد التنفيذي في سرور للخدمات اللوجستية. كيف أقدر أساعدك في تنفيذ ومتابعة عمليات الاستيراد والشحن والتخليص الجمركي؟',
-                sender: MessageSender.assistant,
-                timestamp: DateTime.now(),
-              ),
-            ]
-          : null,
-    );
-  }
-
   void setLanguage(String lang) {
     if (lang != 'ar' && lang != 'en') return;
     state = state.copyWith(activeLanguage: lang);
   }
 
-  Future<void> saveApiKey(String apiKey) async {
-    final trimmed = apiKey.trim();
-    if (trimmed.isEmpty) return;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_apiKeyPref, trimmed);
-    } catch (_) {}
-    await _initModel(trimmed);
-  }
-
-  Future<void> clearApiKey() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_apiKeyPref, 'none');
-    } catch (_) {}
-    _model = null;
-    _chatSession = null;
-    if (!mounted) return;
-    state = state.copyWith(
-      clearApiKey: true,
-      hasApiKey: false,
-      messages: [],
-    );
-  }
-
   void togglePanel() {
-    state = state.copyWith(isPanelOpen: !state.isPanelOpen);
+    final nextOpen = !state.isPanelOpen;
+    state = state.copyWith(isPanelOpen: nextOpen);
+    if (nextOpen) {
+      ensureInitialized();
+    }
   }
 
   void openPanel() {
     state = state.copyWith(isPanelOpen: true);
+    ensureInitialized();
   }
 
   void closePanel() {
@@ -563,9 +504,7 @@ ${AiGlossary.getGlossaryPrompt()}''',
   }
 
   void clearChat() {
-    if (_model != null) {
-      _chatSession = _model!.startChat();
-    }
+    _sessionId = null;
     state = state.copyWith(
       messages: [
         ChatMessage(
@@ -808,11 +747,17 @@ ${AiGlossary.getGlossaryPrompt()}''',
       }
     } catch (_) {}
 
-    if (!state.hasApiKey || state.apiKey == null) {
+    if (!_hasCheckedAvailability) {
+      await ensureInitialized();
+    } else if (!state.isAvailable) {
+      await refreshAvailability();
+    }
+
+    if (!state.isAvailable) {
       _addMessage(
-        state.isEnglish
-            ? 'Please enter your Gemini API Key first to enable the AI assistant.'
-            : 'يرجى إدخال مفتاح تشغيل المساعد الذكي أولاً لتفعيله.',
+        isAr
+            ? 'المساعد الذكي غير مهيأ على الخادم حالياً. يرجى التواصل مع مدير النظام.'
+            : 'The AI assistant is not configured on the server. Please contact your system administrator.',
         MessageSender.system,
         isError: true,
       );
@@ -824,204 +769,147 @@ ${AiGlossary.getGlossaryPrompt()}''',
     state = state.copyWith(isLoading: true, activeLanguage: detectedLang);
 
     final liveData = _buildLiveDatabaseContext(isArabic: isAr);
-    final languageDirective = AiGlossary.getLanguageDirective(detectedLang);
-
     final activeCtx = state.hasActiveContext ? state.activeContext : null;
-    final activeCtxSection = activeCtx != null
-        ? (isAr
-            ? '''
-[السياق النشط الحالي للشحنة (Active Shipment Context)]:
-- معرف الشحنة (Shipment ID): ${activeCtx.shipmentId}
-- كود الملف: ${activeCtx.fileCode}
-- اسم الشحنة / العميل: ${activeCtx.displayText('ar')}
-- المرحلة / الخطوة النشطة المحددة: (${activeCtx.stepId}) ${activeCtx.stepName('ar')}
-- الشاشة المرتبطة: ${activeCtx.screenReference ?? '-'}
-* قاعدة التنفيذ الإلزامية: إذا طلب المستخدم استعلاماً أو تسجيلاً دون ذكر شحنة أخرى صراحة، استخدم هذا السياق النشط مباشرة كمعرف الشحنة (${activeCtx.shipmentId}) دون سؤال المستخدم.'''
-            : '''
-[Active Shipment Context]:
-- Shipment ID: ${activeCtx.shipmentId}
-- File Code: ${activeCtx.fileCode}
-- Shipment / Client: ${activeCtx.displayText('en')}
-- Active Step: (${activeCtx.stepId}) ${activeCtx.stepName('en')}
-- Associated Screen: ${activeCtx.screenReference ?? '-'}
-* Mandatory Rule: If the user requests an action or query without specifying another shipment, use this active context as the target shipment (${activeCtx.shipmentId}) without asking for clarification.''')
-        : (isAr
-            ? '''
-[السياق النشط الحالي]: لا يوجد سياق شحنة محدد حالياً (No active context).
-* إذا طلب المستخدم تسجيلاً أو تحديثاً دون ذكر أي شحنة بالاسم أو بالكود، توقف واطلب منه تحديد الشحنة المطلوبة.'''
-            : '''
-[Active Context]: No active shipment context.
-* If the user requests an action or update without specifying any shipment name or file code, ask them to clarify which shipment they mean.''');
 
-    final contextualPrompt = '''
-$languageDirective
+    final requestBody = <String, dynamic>{
+      'message': trimmedText,
+      if (_sessionId != null) 'session_id': _sessionId,
+      'shipment_context': {
+        if (activeCtx != null) 'shipment_id': activeCtx.shipmentId,
+        if (activeCtx != null) 'file_code': activeCtx.fileCode,
+        if (activeCtx != null) 'shipment_name': activeCtx.shipmentName,
+        if (activeCtx != null) 'client_name': activeCtx.clientName,
+        if (activeCtx != null) 'step_id': activeCtx.stepId,
+        if (activeCtx != null) 'step_name': activeCtx.stepNameEn,
+        if (activeCtx != null) 'screen_reference': activeCtx.screenReference,
+        'live_data': liveData,
+        'screen_context': state.currentScreenContext,
+        'language': detectedLang,
+      },
+    };
 
-$activeCtxSection
-
-[${isAr ? 'بيانات تشغيلية حية ومباشرة من قاعدة بيانات المنظومة' : 'Live operational data directly from Sorour Logistics ERP database'}]:
-$liveData
-
-[${isAr ? 'شاشة المستخدم الحالية' : 'Current user screen'}]: ${state.currentScreenContext}
-
-[${isAr ? 'سؤال المستخدم' : 'User Query'}]:
-$trimmedText
-
-${isAr ? '''توجيهات الإجابة التنفيذية الإلزامية:
-1. عند وجود [السياق النشط الحالي للشحنة] وطلب المستخدم تسجيلاً أو استعلاماً دون ذكر شحنة أخرى، نفّذ المطلوب على الشحنة النشطة فوراً.
-2. عند إتمام عملية كتابة بنجاح (Write Operation) لخطوة، اختم ردك دائماً بسؤال المستخدم:
-   "✅ اكتملت بيانات [اسم الخطوة]. هل تريد الانتقال إلى [اسم الخطوة التالية]؟"
-3. عند سؤال المستخدم عن "المهام العاجلة" أو "أولويات اليوم" أو "ما المطلوب إنجازه؟" أو "لوحة التحكم":
-   - اعرض فوراً المهام التشغيلية الحقيقية المذكورة في قسم [قوائم المهام التشغيلية المنسقة للشحنات] أعلاه.
-   - يُحظر تماماً تقديم خطة عمل نظرية عامة أو نصائح مدرسية عن خطوات الاستيراد ما لم يطلب المستخدم ذلك صراحة.
-4. عند سؤال المستخدم عن أمر شراء أو ملف شحنة أو مورد أو ACID معين، استخرج أرقامه وبياناته الحقيقية فوراً من البيانات الحية أعلاه.
-5. عند عرض أو استعراض مهام الشحنات، التزم بدقة بالمواصفة القياسية الموحدة ذات القواعد الثمانية:
-   * سطر التنبيه أولاً إذا وجدت مهام متأخرة: ⚠️ N مهام متأخرة منذ X أيام — شحنة [الاسم] – [العميل] ([كود الملف]).
-   * نسبة الإنجاز وشريط التقدم البصري المكون من 10 خانات (مثال: نسبة الإنجاز: 🟡 40% (4 من 10 خطوة مكتملة) ▓▓▓▓░░░░░░).
-   * الترتيب الصارم: متأخرة: ثم مستحقة اليوم: ثم قادمة: مرتبة تصاعدياً حسب تاريخ الاستحقاق.
-   * أيقونة الأولوية قبل كل عنوان مهمة: 🔴 حرجة، 🟠 عالية، 🟡 متوسطة، 🟢 منخفضة/مكتملة.
-   * كشف التكرار مع التحذير: ⚠️ يبدو تكرار بين هاتين المهمتين — برجاء التأكد من النظام.
-   * سطر إجراء تالٍ محدد وواضح يختم القائمة: المطلوب منك الآن: [البيان الناقص] عشان نقفل [اسم المهمة].
-   * يُمنع استخدام أكواد TSK أو جداول بأكثر من 3 أعمدة.
-   * يمكنك اعتماد القوالب الجاهزة من قسم [قالب مهام الشحنة ...] المذكورة أعلاه لضمان التطابق الكامل.''' : '''Mandatory Operational Response Guidelines:
-1. When [Active Shipment Context] is present and user requests an update/query without naming another shipment, execute it directly on the active shipment.
-2. Upon completing any write operation, conclude your reply by asking:
-   "✅ [Step name] completed. Would you like to proceed to [Next step name]?"
-3. When asked about "urgent tasks", "today's priorities", or "what needs to be done":
-   - Present the real operational tasks listed in the live shipment tasks section above.
-   - Do NOT provide generic theoretical textbook advice about importing.
-4. When asked about a purchase order, shipment file, supplier, or ACID, extract real live numbers directly.
-5. Adhere strictly to the 8-rule output specification:
-   * Status-first alert line if overdue: ⚠️ N task(s) overdue since X days — shipment [Name] – [Client] ([FileCode]).
-   * Completion indicator with 10-block progress bar (e.g. Completion Rate: 🟡 40% (4 of 10 steps completed) ▓▓▓▓░░░░░░).
-   * Strict section order: Overdue: then Due today: then Upcoming: sorted ascending by due date.
-   * Priority icons before task titles: 🔴 Critical, 🟠 High, 🟡 Medium, 🟢 Low/Done.
-   * Flag near-duplicates: ⚠️ Potential duplicate between these tasks — please verify in the system.
-   * Conclude with single clear next action: What is needed now: [missing input] in order to close [task name].
-   * Never display TSK codes or markdown tables >3 columns.
-   * PRESERVE ALL CONTAINER NUMBERS, SEALS, BOOKINGS, ACID, FILE CODES, AND DATES AS-IS.'''}
-''';
-
-    // Model candidate list: starting with the current model, then remaining supported models
-    final candidateModels = <String>[
-      _currentModelName,
-      ...kSupportedModels.where((m) => m != _currentModelName),
-    ];
-
-    String? lastErrorMessage;
-    bool isOverloaded = false;
     bool didPerformWrite = false;
+    try {
+      var result = await _postChat(requestBody);
 
-    for (int i = 0; i < candidateModels.length; i++) {
-      final modelToTry = candidateModels[i];
-      try {
-        if (_model == null || _chatSession == null || _currentModelName != modelToTry) {
-          await _initModel(state.apiKey!, modelName: modelToTry);
-        }
+      // ── Agent Execution Multi-Turn Loop (Zero-Hallucination & RAW Verification) ──
+      int turnCount = 0;
+      const maxTurns = 8;
+      final executor = ref.read(aiAgentToolExecutorProvider);
 
-        var response = await _chatSession!.sendMessage(
-          Content.text(contextualPrompt),
-        );
+      while (result.toolCalls.isNotEmpty && turnCount < maxTurns) {
+        turnCount++;
+        final toolResponses = <Map<String, dynamic>>[];
 
-        // ── Agent Execution Multi-Turn Loop (Zero-Hallucination & RAW Verification) ──
-        int turnCount = 0;
-        const maxTurns = 8;
-        final executor = ref.read(aiAgentToolExecutorProvider);
-
-        while (response.functionCalls.isNotEmpty && turnCount < maxTurns) {
-          turnCount++;
-          final functionResponses = <FunctionResponse>[];
-
-          for (final call in response.functionCalls) {
-            if (call.name == 'update_container_allocation' ||
-                call.name == 'create_or_update_booking' ||
-                call.name == 'skip_step' ||
-                call.name == 'register_pending_reference') {
-              didPerformWrite = true;
-            }
-
-            final result = await executor.execute(
-              call.name,
-              call.args,
-              activeShipmentId: state.activeContext?.shipmentId,
-            );
-            functionResponses.add(FunctionResponse(call.name, result));
+        for (final call in result.toolCalls) {
+          if (_writeToolNames.contains(call.name)) {
+            didPerformWrite = true;
           }
 
-          response = await _chatSession!.sendMessage(
-            Content.functionResponses(functionResponses),
+          final toolResult = await executor.execute(
+            call.name,
+            call.args,
+            activeShipmentId: state.activeContext?.shipmentId,
           );
+          toolResponses.add({'name': call.name, 'response': toolResult});
         }
 
-        // Live Auto-Refresh Riverpod State upon any write
-        if (didPerformWrite) {
-          ref.invalidate(importFilesProvider);
-          ref.invalidate(purchaseOrdersProvider);
-          ref.invalidate(smartTasksProvider);
-          ref.invalidate(lifecycleBoardSummaryProvider);
-          ref.invalidate(stepConfigProvider);
-          try {
-            ref.invalidate(acidTrackerProvider);
-          } catch (_) {}
-        }
-
-        final reply = response.text ?? 'تم تنفيذ العملية بنجاح.';
-        if (!mounted) return;
-        state = state.copyWith(isLoading: false);
-        _addMessage(reply, MessageSender.assistant);
-        return; // Success! Return immediately
-      } on GenerativeAIException catch (e) {
-        lastErrorMessage = e.message;
-        final lower = e.message.toLowerCase();
-        final isServerIssue = lower.contains('503') ||
-            lower.contains('high demand') ||
-            lower.contains('unavailable') ||
-            lower.contains('overloaded') ||
-            lower.contains('resource exhausted') ||
-            lower.contains('quota') ||
-            lower.contains('429') ||
-            lower.contains('not found') ||
-            lower.contains('not supported') ||
-            lower.contains('no longer available') ||
-            lower.contains('404');
-
-        if (isServerIssue) {
-          if (lower.contains('503') || lower.contains('high demand') || lower.contains('unavailable')) {
-            isOverloaded = true;
-          }
-          // Delay briefly and attempt the next model in the candidate chain
-          if (i + 1 < candidateModels.length) {
-            await Future.delayed(const Duration(milliseconds: 500));
-            continue;
-          }
-        }
-        break;
-      } catch (e) {
-        lastErrorMessage = e.toString();
-        if (i + 1 < candidateModels.length) {
-          await Future.delayed(const Duration(milliseconds: 500));
-          continue;
-        }
-        break;
+        result = await _postChat({
+          'session_id': result.sessionId,
+          'tool_responses': toolResponses,
+        });
       }
-    }
 
-    if (!mounted) return;
-    state = state.copyWith(isLoading: false);
+      // Live Auto-Refresh Riverpod State upon any write
+      if (didPerformWrite) {
+        ref.invalidate(importFilesProvider);
+        ref.invalidate(purchaseOrdersProvider);
+        ref.invalidate(smartTasksProvider);
+        ref.invalidate(lifecycleBoardSummaryProvider);
+        ref.invalidate(stepConfigProvider);
+        try {
+          ref.invalidate(acidTrackerProvider);
+        } catch (_) {}
+      }
 
-    // Provide friendly, actionable Arabic message instead of raw JSON dump
-    if (isOverloaded || (lastErrorMessage != null && (lastErrorMessage.contains('503') || lastErrorMessage.contains('high demand')))) {
+      final reply = result.reply?.trim();
+      if (!mounted) return;
+      state = state.copyWith(isLoading: false);
       _addMessage(
-        'تشهد خوادم الذكاء الاصطناعي ضغطاً وتشبعاً مؤقتاً بالطلبات. تم تجربة عدة نماذج بديلة تلقائياً. يُرجى إعادة المحاولة بعد لحظات قليلة.',
+        (reply == null || reply.isEmpty) ? 'تم تنفيذ العملية بنجاح.' : reply,
+        MessageSender.assistant,
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(isLoading: false);
+      final code = e.response?.statusCode;
+      if (code == 503) {
+        state = state.copyWith(isAvailable: false);
+        _addMessage(
+          isAr
+              ? 'المساعد الذكي غير مهيأ على الخادم حالياً. يرجى التواصل مع مدير النظام.'
+              : 'The AI assistant is not configured on the server. Please contact your system administrator.',
+          MessageSender.assistant,
+          isError: true,
+        );
+      } else if (code == 429) {
+        _addMessage(
+          isAr
+              ? 'تم تجاوز الحد المسموح من طلبات المساعد الذكي. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.'
+              : 'Too many AI assistant requests. Please wait a moment and try again.',
+          MessageSender.assistant,
+          isError: true,
+        );
+      } else {
+        _addMessage(
+          ApiError.message(
+            e,
+            fallback: isAr
+                ? 'تعذر الحصول على رد من المساعد الذكي. يرجى المحاولة بعد لحظات قليلة.'
+                : 'Could not get a response from the AI assistant. Please try again shortly.',
+          ),
+          MessageSender.assistant,
+          isError: true,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      state = state.copyWith(isLoading: false);
+      _addMessage(
+        isAr
+            ? 'تعذر الحصول على رد من المساعد الذكي. يرجى التحقق من اتصال الخادم والمحاولة مرة أخرى.'
+            : 'Could not reach the AI assistant. Please check the server connection and try again.',
         MessageSender.assistant,
         isError: true,
       );
-    } else {
-      _addMessage(
-        'تعذر الحصول على رد من المساعد الذكي. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.',
-        MessageSender.assistant,
-        isError: true,
-      );
     }
+  }
+
+  Future<_AiChatResult> _postChat(Map<String, dynamic> body) async {
+    final response = await ref.read(dioProvider).post(
+          ApiConstants.aiAssistantChat,
+          data: body,
+          options: Options(receiveTimeout: const Duration(seconds: 180)),
+        );
+    final data = Map<String, dynamic>.from(response.data as Map);
+    final sessionId = (data['session_id'] ?? '').toString();
+    if (sessionId.isNotEmpty) {
+      _sessionId = sessionId;
+    }
+    final rawCalls = (data['tool_calls'] as List?) ?? const [];
+    final calls = rawCalls
+        .whereType<Map>()
+        .map((c) => _AiToolCallRequest(
+              name: (c['name'] ?? '').toString(),
+              args: Map<String, dynamic>.from(c['args'] as Map? ?? const {}),
+            ))
+        .where((c) => c.name.isNotEmpty)
+        .toList();
+    return _AiChatResult(
+      sessionId: sessionId,
+      reply: data['reply']?.toString(),
+      toolCalls: calls,
+    );
   }
 
   void _addMessage(String text, MessageSender sender, {bool isError = false}) {

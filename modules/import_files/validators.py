@@ -407,8 +407,10 @@ def validate_pos_exporter_importer_consistency(
             })
 
     if errors:
-        primary_msg_ar = "فشل التحقق من توافق أوامر الشراء المحددة مع ملف الشحنة."
-        primary_msg_en = "Purchase order consistency validation failed for the import file."
+        details_ar = "؛ ".join(e["detail_ar"] for e in errors if e.get("detail_ar"))
+        details_en = "; ".join(e["detail_en"] for e in errors if e.get("detail_en"))
+        primary_msg_ar = f"فشل التحقق من توافق أوامر الشراء المحددة مع ملف الشحنة: {details_ar}"
+        primary_msg_en = f"Purchase order consistency validation failed for the import file: {details_en}"
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
@@ -416,11 +418,150 @@ def validate_pos_exporter_importer_consistency(
                 "message": primary_msg_ar,
                 "message_ar": primary_msg_ar,
                 "message_en": primary_msg_en,
+                "offending_pos": [
+                    {
+                        "po_id": e.get("po_id"),
+                        "po_number": e.get("po_number"),
+                        "reason": e.get("reason"),
+                    }
+                    for e in errors
+                ],
                 "errors": errors,
             },
         )
 
     return effective_company_id, effective_supplier_id, ordered_pos
+
+
+INITIAL_FORMATION_STEP = "STEP_01"
+
+
+def is_post_formation_step(step_code: Optional[str]) -> bool:
+    """Returns True when ``step_code`` is any operational stage after initial creation/formation (STEP_01)."""
+    if not step_code:
+        return False
+    norm = str(step_code).strip().upper()
+    return norm != INITIAL_FORMATION_STEP
+
+
+def get_linked_purchase_orders(
+    db: Session,
+    import_file: Any,
+    override_po_ids: Optional[List[int]] = None,
+) -> List[Any]:
+    """
+    Returns active, non-cancelled PurchaseOrder records linked to ``import_file`` via:
+    - ``import_file.po_ids`` (or ``override_po_ids`` when provided),
+    - ``PurchaseOrder.import_file_id == import_file.import_file_id``, or
+    - ``POShipmentAllocation.import_file_id == import_file.import_file_id``.
+    """
+    import json as _json
+    from sqlalchemy import or_
+    from modules.purchase_orders.model import PurchaseOrder, POShipmentAllocation
+
+    raw_po_ids = override_po_ids if override_po_ids is not None else getattr(import_file, "po_ids", None)
+    if isinstance(raw_po_ids, str):
+        try:
+            raw_po_ids = _json.loads(raw_po_ids) if raw_po_ids.strip() else []
+        except ValueError:
+            raw_po_ids = []
+    po_id_list = [int(pid) for pid in (raw_po_ids or []) if pid is not None]
+
+    file_id = getattr(import_file, "import_file_id", None)
+    conditions = []
+    if po_id_list:
+        conditions.append(PurchaseOrder.po_id.in_(po_id_list))
+    if file_id is not None and override_po_ids is None:
+        conditions.append(PurchaseOrder.import_file_id == file_id)
+        alloc_po_ids = [
+            row[0]
+            for row in db.query(POShipmentAllocation.po_id)
+            .filter(POShipmentAllocation.import_file_id == file_id)
+            .distinct()
+            .all()
+            if row[0] is not None
+        ]
+        if alloc_po_ids:
+            conditions.append(PurchaseOrder.po_id.in_(alloc_po_ids))
+
+    if not conditions:
+        return []
+
+    rows = (
+        db.query(PurchaseOrder)
+        .filter(
+            or_(*conditions),
+            PurchaseOrder.is_active == True,
+            PurchaseOrder.status != "CANCELLED",
+        )
+        .all()
+    )
+    deduped: Dict[int, Any] = {p.po_id: p for p in rows}
+    ordered: List[Any] = []
+    for pid in po_id_list:
+        if pid in deduped:
+            ordered.append(deduped.pop(pid))
+    ordered.extend(deduped.values())
+    return ordered
+
+
+def raise_po_required_error(import_file_code: str, step_code: Optional[str] = None) -> None:
+    """Raises HTTP 400 ``IF_PO_REQUIRED`` with bilingual actionable guidance."""
+    step_label = step_code or "NEXT_STAGE"
+    msg_ar = (
+        f"لا يمكن نقل ملف الاستيراد '{import_file_code}' إلى المرحلة '{step_label}' "
+        f"قبل ربط أمر شراء واحد على الأقل (Purchase Order) يطابق الشركة المستوردة والمورد."
+    )
+    msg_en = (
+        f"Import file '{import_file_code}' cannot transition to stage '{step_label}' "
+        f"until at least one Purchase Order matching the importer and supplier is linked."
+    )
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail={
+            "code": "IF_PO_REQUIRED",
+            "message": msg_ar,
+            "message_ar": msg_ar,
+            "message_en": msg_en,
+            "import_file_code": import_file_code,
+            "step_code": step_label,
+        },
+    )
+
+
+def validate_po_required_for_transition(
+    db: Session,
+    file_rec: Any,
+    target_step_code: Optional[str] = None,
+    *,
+    override_po_ids: Optional[List[int]] = None,
+) -> List[Any]:
+    """
+    Gap G-05 Stage Gate:
+    - Legacy files created prior to rule rollout (``po_linkage_enforced == False``) are exempted.
+    - Initial creation/formation stage (``STEP_01``) is allowed without POs.
+    - Any transition to a post-formation stage (``STEP_02`` .. ``STEP_21``) requires at least one
+      active linked PO, and all linked POs must match the same importer (company_id) and supplier (supplier_id).
+    """
+    if file_rec is None or not getattr(file_rec, "po_linkage_enforced", False):
+        return []
+
+    if not is_post_formation_step(target_step_code):
+        return []
+
+    linked_pos = get_linked_purchase_orders(db, file_rec, override_po_ids=override_po_ids)
+    if not linked_pos:
+        code_label = getattr(file_rec, "import_file_code", None) or f"#{getattr(file_rec, 'import_file_id', '')}"
+        raise_po_required_error(code_label, target_step_code)
+
+    validate_pos_exporter_importer_consistency(
+        db,
+        [p.po_id for p in linked_pos],
+        company_id=getattr(file_rec, "company_id", None),
+        supplier_id=getattr(file_rec, "supplier_id", None),
+        current_file_id=getattr(file_rec, "import_file_id", None),
+    )
+    return linked_pos
 
 
 def validate_acid_tax_id_for_import_file(

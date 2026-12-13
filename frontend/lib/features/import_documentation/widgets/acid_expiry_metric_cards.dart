@@ -24,13 +24,19 @@ class AcidExpiryMetricCards extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
 
+    bool isReleased(AcidTrackerItemModel t) =>
+        t.isCustomsReleased || t.status == 'Customs Released';
     final totalCount = trackerSummary?.totalAcidsCount ?? trackerItems.length;
     final validCount = trackerSummary?.validCount ??
-        trackerItems.where((t) => t.status != 'Expired' && t.daysRemaining > 14).length;
+        trackerItems
+            .where((t) => !isReleased(t) && t.status != 'Expired' && t.daysRemaining > 14)
+            .length;
     final expiringCount = trackerSummary?.expiringSoonCount ??
-        trackerItems.where((t) => t.status != 'Expired' && t.daysRemaining <= 14 && t.daysRemaining > 0).length;
+        trackerItems
+            .where((t) => !isReleased(t) && t.status != 'Expired' && t.daysRemaining <= 14 && t.daysRemaining > 0)
+            .length;
     final expiredCount = trackerSummary?.expiredCount ??
-        trackerItems.where((t) => t.status == 'Expired' || t.daysRemaining <= 0).length;
+        trackerItems.where((t) => !isReleased(t) && (t.status == 'Expired' || t.daysRemaining <= 0)).length;
 
     if (isMobile) {
       return Column(

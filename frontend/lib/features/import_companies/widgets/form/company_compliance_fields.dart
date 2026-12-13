@@ -20,6 +20,8 @@ class CompanyComplianceFields extends StatelessWidget {
   final DateTime? whiteListExpiry;
   final ValueChanged<bool?> onWhiteListChanged;
   final ValueChanged<DateTime?> onWhiteListExpiryChanged;
+  final WhiteListDynamicFieldsController? whiteListController;
+  final ValueChanged<VoidCallback>? onStateChanged;
 
   const CompanyComplianceFields({
     super.key,
@@ -35,6 +37,8 @@ class CompanyComplianceFields extends StatelessWidget {
     this.whiteListExpiry,
     required this.onWhiteListChanged,
     required this.onWhiteListExpiryChanged,
+    this.whiteListController,
+    this.onStateChanged,
   });
 
   @override
@@ -49,9 +53,11 @@ class CompanyComplianceFields extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppTheme.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Row(
             children: [
               const Icon(Icons.verified_outlined, size: 16, color: AppTheme.charcoal),
@@ -180,8 +186,14 @@ class CompanyComplianceFields extends StatelessWidget {
                 ],
               ),
             ),
+            if (whiteListController != null && onStateChanged != null)
+              WhiteListDynamicFieldsSection(
+                controller: whiteListController!,
+                onStateChanged: onStateChanged!,
+              ),
           ],
         ],
+      ),
       ),
     );
   }

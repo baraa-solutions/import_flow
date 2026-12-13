@@ -50,6 +50,27 @@ class SupplierFormSubmitHelper {
       if (FieldChangeItem.isDifferent(supplierToEdit.phone, supplier.phone)) {
         changes.add(FieldChangeItem(fieldName: l10n.diffSupplierPhone, oldValue: supplierToEdit.phone, newValue: supplier.phone));
       }
+      if (FieldChangeItem.isDifferent(supplierToEdit.whiteListRegistered, supplier.whiteListRegistered)) {
+        changes.add(FieldChangeItem(
+          fieldName: l10n.whiteListCheck,
+          oldValue: supplierToEdit.whiteListRegistered ? 'نعم' : 'لا',
+          newValue: supplier.whiteListRegistered ? 'نعم' : 'لا',
+        ));
+      }
+      if (supplierToEdit.whiteListDistributionCenters.length != supplier.whiteListDistributionCenters.length) {
+        changes.add(FieldChangeItem(
+          fieldName: l10n.isArabic ? 'مراكز توزيع القائمة البيضاء' : 'White List Distribution Centers',
+          oldValue: '${supplierToEdit.whiteListDistributionCenters.length}',
+          newValue: '${supplier.whiteListDistributionCenters.length}',
+        ));
+      }
+      if (supplierToEdit.whiteListRegisteredIndustries.length != supplier.whiteListRegisteredIndustries.length) {
+        changes.add(FieldChangeItem(
+          fieldName: l10n.isArabic ? 'الصناعات والمصانع المسجلة' : 'White List Registered Industries',
+          oldValue: '${supplierToEdit.whiteListRegisteredIndustries.length}',
+          newValue: '${supplier.whiteListRegisteredIndustries.length}',
+        ));
+      }
 
       if (changes.isNotEmpty) {
         final confirmed = await showChangeDiffConfirmationDialog(

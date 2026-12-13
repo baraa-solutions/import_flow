@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
+import '../../../../core/widgets/whitelist_dynamic_fields.dart';
 import '../../models/import_company_model.dart';
 
 /// Controllers and mutable form state for ImportCompanyFormDialog
@@ -36,6 +37,7 @@ class CompanyFormControllers {
   DateTime? decree43Expiry;
   bool whiteListRegistered;
   DateTime? whiteListExpiry;
+  final WhiteListDynamicFieldsController whiteListController;
 
   // Trademark & Quality Flags & Expiry
   bool hasWipo;
@@ -79,6 +81,7 @@ class CompanyFormControllers {
     required this.decree43Expiry,
     required this.whiteListRegistered,
     required this.whiteListExpiry,
+    required this.whiteListController,
     required this.hasWipo,
     required this.wipoCtrl,
     required this.wipoExpiry,
@@ -120,6 +123,10 @@ class CompanyFormControllers {
       decree43Expiry: company?.decree43Expiry,
       whiteListRegistered: (company?.whiteListRegistered ?? false) || company?.whiteListExpiry != null,
       whiteListExpiry: company?.whiteListExpiry,
+      whiteListController: WhiteListDynamicFieldsController(
+        initialCenters: company?.whiteListDistributionCenters,
+        initialIndustries: company?.whiteListRegisteredIndustries,
+      ),
       hasWipo: (company?.hasWipo ?? false) || company?.wipoExpiry != null || (company?.wipoNumber?.isNotEmpty ?? false),
       wipoCtrl: TextEditingController(text: company?.wipoNumber ?? ''),
       wipoExpiry: company?.wipoExpiry,
@@ -153,6 +160,7 @@ class CompanyFormControllers {
     euipoCtrl.dispose();
     globalBrandCtrl.dispose();
     iso9001Ctrl.dispose();
+    whiteListController.dispose();
   }
 
   Widget? buildCopySuffix(BuildContext context, TextEditingController controller) {
@@ -191,6 +199,8 @@ class CompanyFormControllers {
       decree43Expiry: registeredDecree43 ? decree43Expiry : null,
       whiteListRegistered: whiteListRegistered,
       whiteListExpiry: whiteListRegistered ? whiteListExpiry : null,
+      whiteListDistributionCenters: whiteListController.buildDistributionCenters(whiteListRegistered),
+      whiteListRegisteredIndustries: whiteListController.buildRegisteredIndustries(whiteListRegistered),
       hasWipo: hasWipo,
       wipoNumber: hasWipo ? wipoCtrl.text.trim() : null,
       wipoExpiry: hasWipo ? wipoExpiry : null,

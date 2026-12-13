@@ -139,7 +139,17 @@ class FreightBookingViewDialog extends StatelessWidget {
         _fact(l.freightBookingViewPod, FbkFormat.orDash(b.podName)),
         _fact(l.freightBookingColVesselVoyage, '${FbkFormat.orDash(b.vesselName)} / ${FbkFormat.orDash(b.voyageNumber)}'),
         _fact(l.freightBookingEtdLabel, FbkFormat.isoDate(b.etd), mono: true),
-        _fact(l.freightBookingEtaLabel, FbkFormat.isoDate(b.eta), mono: true),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _fact(l.freightBookingEtaLabel, FbkFormat.isoDate(b.eta), mono: true),
+            if (b.eta != null && b.eta!.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              FbkEtaSourceBadge(eta: b.eta, etaSource: b.etaSource),
+            ],
+          ],
+        ),
         _note(l.freightBookingViewTransitTime(b.transitTimeDays), AppTheme.textPrimaryOf(context)),
         if (b.atd != null)
           _note(

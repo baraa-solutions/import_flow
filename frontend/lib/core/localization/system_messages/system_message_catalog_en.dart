@@ -821,6 +821,14 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
     'title': 'CargoX documents upload delayed: {import_file_code}',
     'body': '{import_file_code} is expected to arrive in {days_left} days (ETA: {eta_date}) and supplier {supplier_name} has not uploaded or approved the CargoX document envelope. Follow up urgently.',
   },
+  'NOTIF_CERTIFICATE_EXPIRED': {
+    'title': 'Certificate expired: {cert_type} ({holder_name})',
+    'body': '{cert_type} certificate {cert_number} for {holder_name} expired {overdue_days} days ago on {expiry_date}. Immediate renewal required.',
+  },
+  'NOTIF_CERTIFICATE_EXPIRING': {
+    'title': 'Certificate expiring soon: {cert_type} ({holder_name})',
+    'body': '{cert_type} certificate {cert_number} for {holder_name} has {days_left} days left and expires on {expiry_date}. Renew before expiry.',
+  },
   'NOTIF_CHECKLIST_ETA_APPROACHING': {
     'title': 'Checklist readiness alert before arrival: {import_file_code}',
     'body': '{import_file_code} vessel arrival expected in {days_left} days (ETA: {eta_date}) with {blocking_count} mandatory checklist item(s) still unverified. Settle requirements to avoid port bottlenecks.',
@@ -2034,6 +2042,12 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'WHITE_LIST_INACTIVE': {
     'note': 'Tariff item {hs_code} is subject to GOEIC inspection and company is not on White List: requires full laboratory testing or accredited ILAC certificate.',
   },
+  'WHITE_LIST_OUT_OF_SCOPE': {
+    'note': 'Tariff item {hs_code} is outside the White List decree registered factories/industries: an accredited ILAC certificate is required even for whitelisted companies.',
+  },
+  'ISO_EXPIRED': {
+    'note': 'Company ISO certificate has expired: whitelist visual inspection exemption denied and accredited ILAC certificate required.',
+  },
   'DATE_AMBIGUOUS': {
     'note': "Document date '{value}' uses an ambiguous format where day and month can be confused",
   },
@@ -2105,5 +2119,48 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   },
   'VERSION_REQUIRED': {
     'note': 'Record version is required when updating a versioned record.',
+  },
+  'IF_PO_REQUIRED': {
+    'note': 'Import file {import_file_code} cannot transition to stage {step_code} without at least one linked purchase order.',
+  },
+  'AI_INVALID_SESSION': {
+    'note': 'Conversation session is invalid or expired. Please start a new chat.',
+  },
+  'AI_INVALID_TOOL': {
+    'note': 'Unknown tool in AI assistant response.',
+  },
+  'AI_PROVIDER_ERROR': {
+    'note': 'Unable to get a response from the AI service right now. Please try again shortly.',
+  },
+  'AI_PROVIDER_NOT_CONFIGURED': {
+    'note': 'AI assistant is not configured on the server. Please contact the system administrator.',
+  },
+  'AI_RATE_LIMIT_EXCEEDED': {
+    'note': 'AI assistant request rate limit exceeded. Please wait briefly and try again.',
+  },
+  'DOC_FINAL_INVOICE_CURRENCY_MISMATCH': {
+    'note': 'Final invoice currency ({invoice_currency}) does not match SWIFT currency ({swift_currency}) with no exchange rate recorded. Specialist exception approval is required.',
+  },
+  'DOC_FINAL_INVOICE_SWIFT_EXCEPTION_FORBIDDEN': {
+    'note': "Permission 'import_documentation.approve' is required to approve a final invoice vs. SWIFT variance exception.",
+  },
+  'DOC_FINAL_INVOICE_SWIFT_EXCEPTION_REQUIRED': {
+    'note': 'Cannot approve final invoice: invoice amount ({invoice_amount} {currency}) differs from SWIFT total ({swift_amount} {currency}) by {difference_amount} ({difference_percentage}%). Specialist exception approval with reason is required.',
+  },
+  'FORM4_INVOICE_TRANSFER_MISMATCH': {
+    'note': 'Form 4 blocked: final invoice amount ({invoice_amount} {currency}) does not match bank transfer ({transfer_amount} {currency}), difference {difference_amount} ({difference_percentage}%).',
+  },
+  'FORM4_VALUE_MISMATCH': {
+    'note': 'Form 4 value ({form4_amount} {form4_currency}) does not match invoice ({invoice_amount} {currency}) and transfer ({transfer_amount} {currency}).',
+  },
+  'REFUND_STATUS_INVALID': {
+    'note': "Action ({action}) is not allowed on supplier refund {refund_code} in status '{status}'.",
+  },
+  'SETTLEMENT_SUPPLIER_REFUND_OPEN': {
+    'note': 'Open supplier refund receivable ({refund_code}): {amount} {currency} on {bank_name} (SWIFT {swift_reference_no}) - status: {status}.',
+  },
+  'FB_ETA_AUTO_CHANGED_ALERT': {
+    'title': 'ETA Shift Alert ({delta_days}d): {booking_code}',
+    'body': 'ETA for booking {booking_code} ({import_file_code}) changed from {old_eta} to {new_eta} ({delta_days} days delta, threshold {threshold_days} days, source: {eta_source}).',
   },
 };

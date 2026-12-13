@@ -72,7 +72,9 @@ def create_booking(db: Session, payload: ShipmentBookingCreate, owner: str, user
 
         etd=payload.etd,
         eta=payload.eta,
+        eta_source=payload.eta_source,
         atd=payload.atd,
+        transit_time_days=payload.transit_time_days or 0,
         departure_delay_days=payload.departure_delay_days or 0,
         expected_warehouse_days=payload.expected_warehouse_days or 7,
         expected_warehouse_arrival_date=payload.expected_warehouse_arrival_date,

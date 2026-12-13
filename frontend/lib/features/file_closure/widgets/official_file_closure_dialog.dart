@@ -306,6 +306,18 @@ class _OfficialFileClosureDialogState extends ConsumerState<OfficialFileClosureD
               ClosureAlertBox(title: l10n.closureBlockingTitle, items: blocking, isError: true),
               const SizedBox(height: 12),
             ],
+            if (precheck.openSupplierRefunds.isNotEmpty) ...[
+              ClosureAlertBox(
+                title: Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'مرتجعات موردين مفتوحة (${precheck.openSupplierRefunds.length})'
+                    : 'Open Supplier Refunds (${precheck.openSupplierRefunds.length})',
+                items: precheck.openSupplierRefunds
+                    .map((r) => '${r['refund_code']}: ${r['amount']} ${r['currency']} — ${r['bank_name'] ?? '-'} (${r['swift_reference_no']}) [${r['status']}]')
+                    .toList(),
+                isError: false,
+              ),
+              const SizedBox(height: 10),
+            ],
             if (warnings.isNotEmpty) ...[
               ClosureAlertBox(title: l10n.closureWarningsTitle, items: warnings, isError: false),
               const SizedBox(height: 10),

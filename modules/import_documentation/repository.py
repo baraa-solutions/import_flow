@@ -24,6 +24,7 @@ from modules.import_documentation.model import (
     AcidRegistrationSession,
     BankingDocumentSession,
     ShipmentDocumentItem,
+    ShipmentDocumentVersion,
     CustomsDeclarationDraft,
     DraftBLReviewSession,
     CertificateOfOriginReviewSession,
@@ -482,6 +483,119 @@ def update_shipment_document(
     if user is not None:
         item.updated_by = user
     return _save(db, item, commit)
+
+
+# --- SHIPMENT DOCUMENT VERSIONING REPOSITORY (G-36) ---
+def get_shipment_document_versions(
+    db: Session, doc_id: int, include_inactive: bool = False
+) -> List[ShipmentDocumentVersion]:
+    query = db.query(ShipmentDocumentVersion).filter(ShipmentDocumentVersion.document_id == doc_id)
+    if not include_inactive:
+        query = query.filter(ShipmentDocumentVersion.is_active == True)
+    return query.order_by(ShipmentDocumentVersion.version_number.desc(), ShipmentDocumentVersion.version_id.desc()).all()
+
+
+def get_shipment_document_version_by_id(
+    db: Session, doc_id: int, version_id: int, include_inactive: bool = False
+) -> Optional[ShipmentDocumentVersion]:
+    query = db.query(ShipmentDocumentVersion).filter(
+        ShipmentDocumentVersion.document_id == doc_id,
+        ShipmentDocumentVersion.version_id == version_id,
+    )
+    if not include_inactive:
+        query = query.filter(ShipmentDocumentVersion.is_active == True)
+    return query.first()
+
+
+def get_next_shipment_document_version_number(db: Session, doc_id: int) -> int:
+    latest = (
+        db.query(ShipmentDocumentVersion.version_number)
+        .filter(ShipmentDocumentVersion.document_id == doc_id)
+        .order_by(ShipmentDocumentVersion.version_number.desc())
+        .first()
+    )
+    return (int(latest[0]) + 1) if latest and latest[0] is not None else 1
+
+
+def create_shipment_document_version(
+    db: Session,
+    *,
+    document_id: int,
+    version_number: int,
+    file_name: str,
+    file_path: str,
+    file_size_bytes: int,
+    content_type: Optional[str],
+    sha256_hash: Optional[str],
+    notes: Optional[str],
+    uploaded_by: Optional[str],
+    restored_from_version_id: Optional[int] = None,
+    commit: bool = True,
+) -> ShipmentDocumentVersion:
+    db.query(ShipmentDocumentVersion).filter(
+        ShipmentDocumentVersion.document_id == document_id,
+        ShipmentDocumentVersion.is_current == True,
+    ).update({ShipmentDocumentVersion.is_current: False}, synchronize_session=False)
+
+    ver = ShipmentDocumentVersion(
+        document_id=document_id,
+        version_number=version_number,
+        file_name=file_name,
+        file_path=file_path,
+        file_size_bytes=file_size_bytes,
+        content_type=content_type,
+        sha256_hash=sha256_hash,
+        notes=notes,
+        is_current=True,
+        restored_from_version_id=restored_from_version_id,
+        uploaded_by=uploaded_by,
+        uploaded_at=_now(),
+        is_active=True,
+    )
+    db.add(ver)
+    return _save(db, ver, commit)
+
+
+def set_current_shipment_document_version(
+    db: Session, doc_id: int, target_version_id: int, commit: bool = True
+) -> Optional[ShipmentDocumentVersion]:
+    target = get_shipment_document_version_by_id(db, doc_id, target_version_id)
+    if not target:
+        return None
+    db.query(ShipmentDocumentVersion).filter(
+        ShipmentDocumentVersion.document_id == doc_id,
+        ShipmentDocumentVersion.is_current == True,
+    ).update({ShipmentDocumentVersion.is_current: False}, synchronize_session=False)
+    target.is_current = True
+    return _save(db, target, commit)
+
+
+def get_document_versions_summary_map(
+    db: Session, doc_ids: List[int]
+) -> Dict[int, Dict[str, Any]]:
+    """Batch-fetch {document_id: {count, current_version_number, current_file_name}} for active versions."""
+    if not doc_ids:
+        return {}
+    rows = (
+        db.query(ShipmentDocumentVersion)
+        .filter(
+            ShipmentDocumentVersion.document_id.in_(doc_ids),
+            ShipmentDocumentVersion.is_active == True,
+        )
+        .order_by(ShipmentDocumentVersion.version_number.desc())
+        .all()
+    )
+    summary: Dict[int, Dict[str, Any]] = {}
+    for v in rows:
+        entry = summary.setdefault(
+            v.document_id,
+            {"versions_count": 0, "current_version_number": None, "current_file_name": None},
+        )
+        entry["versions_count"] += 1
+        if v.is_current and entry["current_version_number"] is None:
+            entry["current_version_number"] = v.version_number
+            entry["current_file_name"] = v.file_name
+    return summary
 
 
 # --- CUSTOMS DECLARATION 46 REPOSITORY (BP-019) ---

@@ -2,7 +2,8 @@
 Unit Tests for Smart Inspection Decision Gate & Customs Precedents
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+import json
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -17,6 +18,7 @@ from modules.vendor_quality.model import VendorQualityAndPSI
 from modules.vendor_quality.schemas import (
     ApplyInspectionDecisionRequest,
     InspectionGateEvaluateRequest,
+    InspectionGateItemInput,
 )
 from modules.vendor_quality.service import VendorQualityService
 
@@ -241,3 +243,235 @@ def test_apply_inspection_decision_lifecycle_sync(db_session):
     assert record.psi_result == "WAIVED"
     assert record.inspection_agency == "GOEIC_EXEMPTION"
     assert record.overall_vendor_rating == 100.0
+
+
+def test_gate_whitelist_item_inside_scope(db_session):
+    service = VendorQualityService(db_session)
+    today = date(2026, 6, 1)
+
+    supplier = Supplier(
+        company_name="Haier White List Group",
+        supplier_code="SUP-WL-IN-01",
+        supplier_type="Manufacturer",
+        registration_type="Direct",
+        foreign_exporter_id="EXP-WL-IN-01",
+        foreign_exporter_country="China",
+        foreign_exporter_country_code="CN",
+        address="Qingdao, China",
+        registered_decree_43=True,
+        decree_43_expiry=today + timedelta(days=180),
+        white_list_registered=True,
+        white_list_expiry=today + timedelta(days=180),
+        has_iso=True,
+        iso_expiry=today + timedelta(days=180),
+        white_list_registered_industries=json.dumps([
+            {
+                "factory": "Qingdao Cooling Plant",
+                "country": "China",
+                "industry": "Home Appliances",
+                "hs_codes": ["8418.10"],
+            }
+        ]),
+    )
+    db_session.add(supplier)
+    db_session.commit()
+
+    req = InspectionGateEvaluateRequest(
+        vendor_id=supplier.supplier_id,
+        items=[
+            InspectionGateItemInput(
+                hs_code="8418.10.00",
+                factory_name="Qingdao Cooling Plant",
+                country_of_origin="China",
+                industry="Home Appliances",
+            )
+        ],
+    )
+    result = service.evaluate_inspection_gate(req, reference_date=today)
+
+    assert result.decision == "EXEMPT_WHITE_LIST"
+    assert result.action == "ALLOW_MANUFACTURER_CERT"
+    assert result.requires_ilac is False
+    assert len(result.item_decisions) == 1
+    assert result.item_decisions[0].scope_status == "IN_SCOPE"
+    assert result.item_decisions[0].requires_ilac is False
+
+
+def test_gate_whitelist_item_outside_scope_requires_ilac_per_item(db_session):
+    service = VendorQualityService(db_session)
+    today = date(2026, 6, 1)
+
+    supplier = Supplier(
+        company_name="Multi-Line Exporter",
+        supplier_code="SUP-WL-OUT-01",
+        supplier_type="Manufacturer",
+        registration_type="Direct",
+        foreign_exporter_id="EXP-WL-OUT-01",
+        foreign_exporter_country="China",
+        foreign_exporter_country_code="CN",
+        address="Shenzhen, China",
+        registered_decree_43=True,
+        decree_43_expiry=today + timedelta(days=180),
+        white_list_registered=True,
+        white_list_expiry=today + timedelta(days=180),
+        has_iso=True,
+        iso_expiry=today + timedelta(days=180),
+        white_list_registered_industries=json.dumps([
+            {
+                "factory": "Approved Fridge Factory",
+                "country": "China",
+                "industry": "Appliances",
+                "hs_codes": ["8418"],
+            }
+        ]),
+    )
+    db_session.add(supplier)
+    db_session.commit()
+
+    req = InspectionGateEvaluateRequest(
+        vendor_id=supplier.supplier_id,
+        items=[
+            InspectionGateItemInput(
+                hs_code="8418.10.00",
+                factory_name="Approved Fridge Factory",
+                country_of_origin="China",
+            ),
+            InspectionGateItemInput(
+                hs_code="9503.00.00",
+                factory_name="Approved Fridge Factory",
+                country_of_origin="China",
+            ),
+            InspectionGateItemInput(
+                hs_code="8418.21.00",
+                factory_name="Unregistered Sub-Factory",
+                country_of_origin="China",
+            ),
+        ],
+    )
+    result = service.evaluate_inspection_gate(req, reference_date=today)
+
+    assert result.decision == "MANDATORY_PSI"
+    assert result.action == "REQUIRE_PSI_CERTIFICATE"
+    assert result.requires_ilac is True
+    assert len(result.item_decisions) == 3
+
+    in_scope, bad_hs, bad_factory = result.item_decisions
+    assert in_scope.scope_status == "IN_SCOPE"
+    assert in_scope.requires_ilac is False
+    assert bad_hs.scope_status == "OUT_OF_SCOPE_HS"
+    assert bad_hs.requires_ilac is True
+    assert "9503.00.00" in bad_hs.reason_en
+    assert bad_factory.scope_status == "OUT_OF_SCOPE_FACTORY"
+    assert bad_factory.requires_ilac is True
+    assert "Unregistered Sub-Factory" in bad_factory.reason_en
+
+
+def test_gate_supplier_not_on_whitelist(db_session):
+    service = VendorQualityService(db_session)
+    today = date(2026, 6, 1)
+
+    supplier = Supplier(
+        company_name="Decree 43 Only Supplier",
+        supplier_code="SUP-NO-WL-01",
+        supplier_type="Manufacturer",
+        registration_type="Direct",
+        foreign_exporter_id="EXP-NO-WL-01",
+        foreign_exporter_country="Turkey",
+        foreign_exporter_country_code="TR",
+        address="Istanbul, Turkey",
+        registered_decree_43=True,
+        decree_43_expiry=today + timedelta(days=120),
+        white_list_registered=False,
+    )
+    db_session.add(supplier)
+    db_session.commit()
+
+    req = InspectionGateEvaluateRequest(
+        vendor_id=supplier.supplier_id,
+        items=[InspectionGateItemInput(hs_code="8418.10.00")],
+    )
+    result = service.evaluate_inspection_gate(req, reference_date=today)
+
+    assert result.decision == "MANDATORY_PSI"
+    assert result.requires_ilac is True
+    assert result.item_decisions[0].scope_status == "NOT_WHITELISTED"
+    assert result.item_decisions[0].requires_ilac is True
+
+
+def test_gate_missing_decree_43_blocks_whitelist_exemption(db_session):
+    service = VendorQualityService(db_session)
+    today = date(2026, 6, 1)
+
+    supplier = Supplier(
+        company_name="Missing Decree 43 Supplier",
+        supplier_code="SUP-NO-D43-01",
+        supplier_type="Manufacturer",
+        registration_type="Direct",
+        foreign_exporter_id="EXP-NO-D43-01",
+        foreign_exporter_country="Italy",
+        foreign_exporter_country_code="IT",
+        address="Milan, Italy",
+        registered_decree_43=False,
+        white_list_registered=True,
+        white_list_expiry=today + timedelta(days=120),
+    )
+    db_session.add(supplier)
+    db_session.commit()
+
+    req = InspectionGateEvaluateRequest(
+        vendor_id=supplier.supplier_id,
+        items=[InspectionGateItemInput(hs_code="8418.10.00")],
+    )
+    result = service.evaluate_inspection_gate(req, reference_date=today)
+
+    assert result.decision == "MANDATORY_PSI"
+    assert result.is_decree_43 is False
+    assert result.requires_ilac is True
+    assert result.item_decisions[0].scope_status == "MISSING_DECREE_43"
+    assert result.item_decisions[0].requires_ilac is True
+
+
+def test_gate_expired_iso_denies_whitelist_exemption(db_session):
+    service = VendorQualityService(db_session)
+    today = date(2026, 6, 1)
+
+    supplier = Supplier(
+        company_name="Expired ISO Supplier",
+        supplier_code="SUP-EXP-ISO-01",
+        supplier_type="Manufacturer",
+        registration_type="Direct",
+        foreign_exporter_id="EXP-EXP-ISO-01",
+        foreign_exporter_country="Germany",
+        foreign_exporter_country_code="DE",
+        address="Munich, Germany",
+        registered_decree_43=True,
+        decree_43_expiry=today + timedelta(days=120),
+        white_list_registered=True,
+        white_list_expiry=today + timedelta(days=120),
+        has_iso=True,
+        iso_expiry=today - timedelta(days=5),
+        white_list_registered_industries=json.dumps([
+            {"factory": "Munich Plant", "country": "Germany", "hs_codes": ["8418"]}
+        ]),
+    )
+    db_session.add(supplier)
+    db_session.commit()
+
+    req = InspectionGateEvaluateRequest(
+        vendor_id=supplier.supplier_id,
+        items=[
+            InspectionGateItemInput(
+                hs_code="8418.10.00",
+                factory_name="Munich Plant",
+                country_of_origin="Germany",
+            )
+        ],
+    )
+    result = service.evaluate_inspection_gate(req, reference_date=today)
+
+    assert result.decision == "MANDATORY_PSI"
+    assert result.is_iso_valid is False
+    assert result.iso_status == "EXPIRED"
+    assert result.requires_ilac is True
+    assert result.item_decisions[0].scope_status == "EXPIRED_ISO"
+    assert result.item_decisions[0].requires_ilac is True

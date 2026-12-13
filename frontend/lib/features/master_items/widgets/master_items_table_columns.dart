@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/helpers/table_copy_helper.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/table_export_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -29,22 +30,9 @@ class MasterItemsTableHelper {
     return '$cleanUom / $cleanPkg';
   }
 
-  static Future<void> exportToExcel(
-    BuildContext context,
-    List<MasterItemModel> items,
-  ) async {
-    if (items.isEmpty) {
-      AppTheme.snackBar(
-        context,
-        context.l10n.masterItemsExportNoItems,
-        severity: AppSeverity.warning,
-      );
-      return;
-    }
-
-    final isArabic = Directionality.of(context) == TextDirection.rtl;
-
-    final headers = isArabic
+  /// Builds localized export headers for Master Items tabular export.
+  static List<String> buildExportHeaders({required bool isArabic}) {
+    return isArabic
         ? [
             'كود الصنف',
             'الوصف العربي',
@@ -75,8 +63,14 @@ class MasterItemsTableHelper {
             'Net Weight (KG)',
             'Status',
           ];
+  }
 
-    final rows = items.map((i) {
+  /// Maps MasterItemModel list into export-safe tabular rows.
+  static List<List<dynamic>> buildExportRows(
+    List<MasterItemModel> items, {
+    required bool isArabic,
+  }) {
+    return items.map((i) {
       return [
         i.itemCode,
         i.descriptionAr,
@@ -93,9 +87,52 @@ class MasterItemsTableHelper {
         i.isActive ? (isArabic ? 'نشط' : 'Active') : (isArabic ? 'معطل' : 'Inactive'),
       ];
     }).toList();
+  }
+
+  static Future<void> copyToClipboard(
+    BuildContext context,
+    List<MasterItemModel> items,
+  ) async {
+    if (items.isEmpty) {
+      AppTheme.snackBar(
+        context,
+        context.l10n.masterItemsExportNoItems,
+        severity: AppSeverity.warning,
+      );
+      return;
+    }
+    final isArabic = Directionality.of(context) == TextDirection.rtl;
+    final headers = buildExportHeaders(isArabic: isArabic);
+    final rows = buildExportRows(items, isArabic: isArabic);
+    await TableCopyHelper.copyTable(
+      context,
+      headers,
+      rows,
+      customMessage: isArabic
+          ? 'تم نسخ بيانات كتالوج الأصناف بنجاح'
+          : 'Master items table copied to clipboard',
+    );
+  }
+
+  static Future<void> exportToExcel(
+    BuildContext context,
+    List<MasterItemModel> items,
+  ) async {
+    if (items.isEmpty) {
+      AppTheme.snackBar(
+        context,
+        context.l10n.masterItemsExportNoItems,
+        severity: AppSeverity.warning,
+      );
+      return;
+    }
+
+    final isArabic = Directionality.of(context) == TextDirection.rtl;
+    final headers = buildExportHeaders(isArabic: isArabic);
+    final rows = buildExportRows(items, isArabic: isArabic);
 
     try {
-      await TableExportService.exportTableToCsv(
+      await TableExportService.exportTableToExcel(
         context: context,
         headers: headers,
         rows: rows,

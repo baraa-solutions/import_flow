@@ -421,3 +421,72 @@ def test_scenario_8_api_endpoint(test_client, sample_company, sample_tariffs):
     assert data["overall_status"] == "COMPLIANT"
     assert data["white_list_benefited"] is False
     assert isinstance(data["alerts"], list)
+
+
+def test_whitelist_scope_and_iso_expiry_pre_acid(db_session, sample_company, sample_tariffs):
+    """White List scope checks registered industries/factories and denies exemption on expired ISO."""
+    today = date(2026, 6, 1)
+    sample_company.registered_decree_43 = True
+    sample_company.decree_43_expiry = today + timedelta(days=180)
+    sample_company.white_list_registered = True
+    sample_company.white_list_expiry = today + timedelta(days=180)
+    sample_company.has_iso = True
+    sample_company.iso_expiry = today + timedelta(days=180)
+    sample_company.white_list_registered_industries = json.dumps([
+        {
+            "factory": "Global Electrical Manufacturing Ltd",
+            "country": "China",
+            "industry": "Metals",
+            "hs_codes": ["7214"],
+        }
+    ])
+    db_session.commit()
+
+    # 1. Item inside scope -> WHITE_LIST_ACTIVE
+    res_in = pre_acid_compliance_check(
+        db_session,
+        PreAcidCheckRequest(
+            company_id=sample_company.company_id,
+            hs_codes=["7214.20.00"],
+            country_of_origin="China",
+            manufacturer_name="Global Electrical Manufacturing Ltd",
+            import_purpose="COMMERCIAL",
+        ),
+        reference_date=today,
+    )
+    assert res_in.white_list_benefited is True
+    assert any(a.code == "WHITE_LIST_ACTIVE" for a in res_in.alerts)
+
+    # 2. Factory outside scope -> WHITE_LIST_OUT_OF_SCOPE
+    res_out = pre_acid_compliance_check(
+        db_session,
+        PreAcidCheckRequest(
+            company_id=sample_company.company_id,
+            hs_codes=["7214.20.00"],
+            country_of_origin="China",
+            manufacturer_name="Other Unregistered Mill",
+            import_purpose="COMMERCIAL",
+        ),
+        reference_date=today,
+    )
+    assert res_out.white_list_benefited is False
+    assert res_out.overall_status == "WARNING"
+    assert any(a.code == "WHITE_LIST_OUT_OF_SCOPE" for a in res_out.alerts)
+
+    # 3. Expired ISO -> ISO_EXPIRED
+    sample_company.iso_expiry = today - timedelta(days=2)
+    db_session.commit()
+    res_iso = pre_acid_compliance_check(
+        db_session,
+        PreAcidCheckRequest(
+            company_id=sample_company.company_id,
+            hs_codes=["7214.20.00"],
+            country_of_origin="China",
+            manufacturer_name="Global Electrical Manufacturing Ltd",
+            import_purpose="COMMERCIAL",
+        ),
+        reference_date=today,
+    )
+    assert res_iso.white_list_benefited is False
+    assert res_iso.overall_status == "WARNING"
+    assert any(a.code == "ISO_EXPIRED" for a in res_iso.alerts)

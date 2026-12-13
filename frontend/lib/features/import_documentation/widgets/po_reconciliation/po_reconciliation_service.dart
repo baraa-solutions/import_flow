@@ -16,6 +16,7 @@ import '../../utils/po_reconciliation_payload_builder.dart';
 import 'po_reconciliation_client_extractor.dart';
 import 'po_reconciliation_dialogs.dart';
 import 'po_reconciliation_localizer.dart';
+import 'po_reconciliation_swift_banner.dart';
 
 /// Service managing API interactions, background saves, and smart extractions
 /// for PO & Packing Reconciliation.
@@ -125,6 +126,7 @@ class PoReconciliationService {
     required List<POReconciliationItemModel> packingItems,
     required Map<String, dynamic>? extractedData,
     required String Function(String?) formatSessionDate,
+    String? swiftExceptionReason,
   }) async {
     final l = context.l10n;
     final totalAmount = invoiceItems.fold(0.0, (s, i) => s + (i.finalQuantity * (i.finalUnitPrice > 0 ? i.finalUnitPrice : i.unitPrice)));
@@ -163,6 +165,7 @@ class PoReconciliationService {
         extractedData: extractedData,
         invoiceItems: invoiceItems,
         packingItems: packingItems,
+        swiftExceptionReason: swiftExceptionReason,
       );
     }
 
@@ -181,6 +184,7 @@ class PoReconciliationService {
         extractedData: extractedData,
         invoiceItems: invoiceItems,
         packingItems: packingItems,
+        swiftExceptionReason: swiftExceptionReason,
       );
     }
 
@@ -198,6 +202,7 @@ class PoReconciliationService {
       extractedData: extractedData,
       invoiceItems: invoiceItems,
       packingItems: packingItems,
+      swiftExceptionReason: swiftExceptionReason,
     );
   }
 
@@ -215,6 +220,7 @@ class PoReconciliationService {
     required Map<String, dynamic>? extractedData,
     required List<POReconciliationItemModel> invoiceItems,
     required List<POReconciliationItemModel> packingItems,
+    String? swiftExceptionReason,
   }) async {
     final l = context.l10n;
     try {
@@ -253,6 +259,7 @@ class PoReconciliationService {
         reconciledPackingItems: packingItems.map((i) => i.toJson()).toList(),
         extractedInvoiceData: extractedData?['extracted_invoice_data'] as Map<String, dynamic>?,
         extractedPackingData: extractedData?['extracted_packing_data'] as Map<String, dynamic>?,
+        swiftExceptionReason: swiftExceptionReason,
       );
 
       return await ref.read(poReconciliationSessionsProvider.notifier).createSession(model);
@@ -278,6 +285,7 @@ class PoReconciliationService {
     required Map<String, dynamic>? extractedData,
     required List<POReconciliationItemModel> invoiceItems,
     required List<POReconciliationItemModel> packingItems,
+    String? swiftExceptionReason,
   }) async {
     final l = context.l10n;
     try {
@@ -298,6 +306,8 @@ class PoReconciliationService {
         'reconciled_packing_items': packingItems.map((i) => i.toJson()).toList(),
         'extracted_invoice_data': extractedData?['extracted_invoice_data'] as Map<String, dynamic>?,
         'extracted_packing_data': extractedData?['extracted_packing_data'] as Map<String, dynamic>?,
+        if (swiftExceptionReason != null && swiftExceptionReason.trim().isNotEmpty)
+          'swift_exception_reason': swiftExceptionReason.trim(),
       };
 
       return await ref.read(poReconciliationSessionsProvider.notifier).updateSession(sessionId, updateData);
@@ -317,6 +327,7 @@ class PoReconciliationService {
     required String finalPackingListNumber,
     required List<POReconciliationItemModel> invoiceItems,
     required List<POReconciliationItemModel> packingItems,
+    String? swiftExceptionReason,
   }) async {
     final l = context.l10n;
     try {
@@ -326,6 +337,7 @@ class PoReconciliationService {
         finalPackingListNumber: finalPackingListNumber,
         invoiceItems: invoiceItems,
         packingItems: packingItems,
+        swiftExceptionReason: swiftExceptionReason,
       );
 
       final result = await ref.read(poReconciliationProvider).submitPOFinalReconciliation(payload);
@@ -350,6 +362,37 @@ class PoReconciliationService {
     }
   }
 
+  static Future<String?> _resolveSwiftExceptionIfNeeded({
+    required BuildContext context,
+    required Map<String, dynamic>? swiftComparison,
+    required double totalAmount,
+    required String currency,
+  }) async {
+    if (swiftComparison == null || swiftComparison['has_swift_record'] != true) {
+      return null;
+    }
+    final hasDiff = swiftComparison['has_difference'] == true;
+    final ccyMismatch = swiftComparison['currency_mismatch'] == true;
+    final excApproved = swiftComparison['exception_approved'] == true;
+    if ((!hasDiff && !ccyMismatch) || excApproved) {
+      return null;
+    }
+    final invAmt = (swiftComparison['invoice_amount'] as num?)?.toDouble() ?? totalAmount;
+    final swiftAmt = (swiftComparison['total_swift_transferred_amount'] as num?)?.toDouble() ?? 0.0;
+    final diffAmt = (swiftComparison['difference_amount'] as num?)?.toDouble() ?? (swiftAmt - invAmt);
+    final diffPct = (swiftComparison['difference_percentage'] as num?)?.toDouble() ?? 0.0;
+    final ccy = swiftComparison['invoice_currency']?.toString() ?? currency;
+
+    return PoReconciliationSwiftBanner.promptExceptionReasonDialog(
+      context,
+      invoiceAmount: invAmt,
+      swiftAmount: swiftAmt,
+      diffAmount: diffAmt,
+      diffPct: diffPct,
+      currency: ccy,
+    );
+  }
+
   static Future<POReconciliationSessionModel?> handleSave({
     required BuildContext context,
     required WidgetRef ref,
@@ -362,12 +405,28 @@ class PoReconciliationService {
     required List<POReconciliationItemModel> packingItems,
     required Map<String, dynamic>? extractedData,
     required String Function(String?) formatSessionDate,
+    Map<String, dynamic>? swiftComparison,
+    String currency = 'USD',
   }) async {
     final l = context.l10n;
     if (!formKey.currentState!.validate()) return null;
     if (selectedImportFileId == null) {
       ScaffoldMessenger.of(context).showSnackBar(AppTheme.snackBar(context, l.poRecSaveSessionSelectFileWarning, severity: AppSeverity.info));
       return null;
+    }
+    final totalAmount = invoiceItems.fold(0.0, (s, i) => s + (i.finalQuantity * (i.finalUnitPrice > 0 ? i.finalUnitPrice : i.unitPrice)));
+    String? exceptionReason;
+    if (swiftComparison != null &&
+        swiftComparison['has_swift_record'] == true &&
+        ((swiftComparison['has_difference'] == true || swiftComparison['currency_mismatch'] == true) &&
+            swiftComparison['exception_approved'] != true)) {
+      exceptionReason = await _resolveSwiftExceptionIfNeeded(
+        context: context,
+        swiftComparison: swiftComparison,
+        totalAmount: totalAmount,
+        currency: currency,
+      );
+      if (exceptionReason == null || !context.mounted) return null;
     }
     final saved = await saveSession(
       context: context,
@@ -380,6 +439,7 @@ class PoReconciliationService {
       packingItems: packingItems,
       extractedData: extractedData,
       formatSessionDate: formatSessionDate,
+      swiftExceptionReason: exceptionReason,
     );
     if (saved != null && context.mounted) {
       final importFiles = ref.read(importFilesProvider).valueOrNull ?? [];
@@ -407,12 +467,28 @@ class PoReconciliationService {
     required String finalPackingListNumber,
     required List<POReconciliationItemModel> invoiceItems,
     required List<POReconciliationItemModel> packingItems,
+    Map<String, dynamic>? swiftComparison,
+    String currency = 'USD',
   }) async {
     final l = context.l10n;
     if (!formKey.currentState!.validate()) return false;
     if (selectedImportFileId == null) {
       ScaffoldMessenger.of(context).showSnackBar(AppTheme.snackBar(context, l.poRecSelectFileRequired, severity: AppSeverity.info));
       return false;
+    }
+    final totalAmount = invoiceItems.fold(0.0, (s, i) => s + (i.finalQuantity * (i.finalUnitPrice > 0 ? i.finalUnitPrice : i.unitPrice)));
+    String? exceptionReason;
+    if (swiftComparison != null &&
+        swiftComparison['has_swift_record'] == true &&
+        ((swiftComparison['has_difference'] == true || swiftComparison['currency_mismatch'] == true) &&
+            swiftComparison['exception_approved'] != true)) {
+      exceptionReason = await _resolveSwiftExceptionIfNeeded(
+        context: context,
+        swiftComparison: swiftComparison,
+        totalAmount: totalAmount,
+        currency: currency,
+      );
+      if (exceptionReason == null || !context.mounted) return false;
     }
     final hasInvoiceVar = invoiceItems.any((i) => (i.finalQuantity - i.initialQuantity).abs() > 0.001 || (i.finalUnitPrice - i.initialUnitPrice).abs() > 0.001);
     final hasPackingVar = packingItems.any((p) => (p.finalQuantity - p.initialQuantity).abs() > 0.001 || (p.finalGrossWeightKg - p.initialGrossWeightKg).abs() > 0.001);
@@ -430,6 +506,7 @@ class PoReconciliationService {
       finalPackingListNumber: finalPackingListNumber,
       invoiceItems: invoiceItems,
       packingItems: packingItems,
+      swiftExceptionReason: exceptionReason,
     );
   }
 }

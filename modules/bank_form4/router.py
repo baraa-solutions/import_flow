@@ -3,13 +3,14 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.router import get_current_user
+from modules.auth.permissions import require_permission
 from modules.bank_form4.schemas import (
     BankForm4Create,
     BankForm4Update,
     BankForm4Response,
     BankForm4ListResponse,
     DelayCostCalculation,
+    Form4ValueMatchSummary,
     NafezaTransmissionUpdate,
 )
 from modules.bank_form4.service import BankForm4Service
@@ -18,8 +19,10 @@ from modules.users.model import User
 router = APIRouter(
     prefix="/api/v1/bank-form4",
     tags=["Bank Form 4 Tracking"],
-    dependencies=[Depends(get_current_user)],
 )
+
+can_view = require_permission("bank_form4.view")
+can_manage = require_permission("bank_form4.manage")
 
 
 @router.post(
@@ -31,11 +34,11 @@ router = APIRouter(
 def create_bank_form4(
     payload: BankForm4Create,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     record = service.create_record(payload, current_user=current_user.username)
-    return BankForm4Response.model_validate(record)
+    return service.to_response(record)
 
 
 @router.get(
@@ -50,7 +53,7 @@ def list_bank_form4_records(
     nafeza_status: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = BankForm4Service(db)
     items, total = service.list_records(
@@ -62,8 +65,24 @@ def list_bank_form4_records(
     )
     return BankForm4ListResponse(
         total=total,
-        items=[BankForm4Response.model_validate(item) for item in items],
+        items=[service.to_response(item) for item in items],
     )
+
+
+@router.get(
+    "/value-match/{import_file_id}",
+    response_model=Form4ValueMatchSummary,
+    summary="Verify invoice_value == transfer_value and get carried final-invoice variance for Form 4",
+)
+def get_bank_form4_value_match(
+    import_file_id: int,
+    fx_amount: Optional[float] = Query(None, gt=0.0),
+    currency: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    service = BankForm4Service(db)
+    return service.get_file_value_match(import_file_id, form4_amount=fx_amount, form4_currency=currency)
 
 
 @router.get(
@@ -74,11 +93,11 @@ def list_bank_form4_records(
 def get_bank_form4_by_file(
     import_file_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = BankForm4Service(db)
     items = service.get_records_by_file(import_file_id)
-    return [BankForm4Response.model_validate(item) for item in items]
+    return [service.to_response(item) for item in items]
 
 
 @router.get(
@@ -89,11 +108,11 @@ def get_bank_form4_by_file(
 def get_bank_form4_by_number(
     form4_number: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = BankForm4Service(db)
     record = service.get_record_by_form4_number(form4_number)
-    return BankForm4Response.model_validate(record)
+    return service.to_response(record)
 
 
 @router.get(
@@ -104,11 +123,11 @@ def get_bank_form4_by_number(
 def get_bank_form4(
     form4_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_view),
 ):
     service = BankForm4Service(db)
     record = service.get_record(form4_id)
-    return BankForm4Response.model_validate(record)
+    return service.to_response(record)
 
 
 @router.put(
@@ -120,11 +139,11 @@ def update_bank_form4(
     form4_id: int,
     payload: BankForm4Update,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     record = service.update_record(form4_id, payload, current_user=current_user.username)
-    return BankForm4Response.model_validate(record)
+    return service.to_response(record)
 
 
 @router.post(
@@ -136,11 +155,11 @@ def calculate_delay_cost(
     form4_id: int,
     payload: DelayCostCalculation,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     record = service.calculate_delay_costs(form4_id, payload, current_user=current_user.username)
-    return BankForm4Response.model_validate(record)
+    return service.to_response(record)
 
 
 @router.post(
@@ -152,11 +171,11 @@ def update_nafeza_transmission(
     form4_id: int,
     payload: NafezaTransmissionUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     record = service.update_nafeza_transmission(form4_id, payload, current_user=current_user.username)
-    return BankForm4Response.model_validate(record)
+    return service.to_response(record)
 
 
 @router.delete(
@@ -167,7 +186,7 @@ def update_nafeza_transmission(
 def delete_bank_form4(
     form4_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
     service.delete_record(form4_id, current_user=current_user.username)

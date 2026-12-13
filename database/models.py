@@ -8,6 +8,7 @@ from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.cargo_shipping.model import CargoShippingRecord
 from modules.cargox.model import CargoXCustomsInvoiceTrack, CargoXEnvelope, CargoXEnvelopeDocument, CargoXStandardInvoiceReviewSession
 from modules.cbm_calculator.model import CBMCalculation, CBMCalculationItem
+from modules.certifications.model import CertificateRecord, CompanyCertifications
 from modules.container_deposit.model import ContainerDepositLedger
 from modules.container_loader.model import ContainerLoaderSessionModel, ContainerSpecModel
 from modules.containers.model import ShipmentContainer
@@ -31,7 +32,7 @@ from modules.freight_booking.model import ShipmentBooking, ShipmentEtaTrackingLo
 from modules.freight_data_connector.model import DemurrageRule, ExternalApiQuotaLog, FreightIndexSnapshot, PortDemurrageTariff
 from modules.freight_quotations.model import FreightQuotationItem, FreightRFQRequest
 from modules.import_companies.model import ImportCompany
-from modules.import_documentation.model import AcidRegistrationSession, BankingDocumentSession, CertificateOfOriginReviewSession, CustomsDeclarationDraft, DraftBLReviewSession, InspectionCertificateReviewSession, InvoiceBLMatchSession, POPackingReconciliationSession, ShipmentDocumentItem
+from modules.import_documentation.model import AcidRegistrationSession, BankingDocumentSession, CertificateOfOriginReviewSession, CustomsDeclarationDraft, DraftBLReviewSession, InspectionCertificateReviewSession, InvoiceBLMatchSession, POPackingReconciliationSession, ShipmentDocumentItem, ShipmentDocumentVersion
 from modules.import_documentation.packing_list_item_variants_model import PackingListItemVariant
 from modules.import_files.model import ImportFile
 from modules.import_requirements.model import ImportRequirementAssessment
@@ -60,6 +61,7 @@ from modules.smart_email_listener.model import EmailSettings, InboundEmailLog
 from modules.smart_tasks.model import SmartTask
 from modules.stage_notes.model import StageNote, StageNoteAttachment
 from modules.suppliers.model import Supplier, SupplierCreditOverride, SupplierLedgerEntry
+from modules.supplier_refunds.model import SupplierRefund
 from modules.transport_locations.model import City, Country, TransportLocation
 from modules.users.model import Permission, Role, RolePermission, User, UserPermission
 from modules.vessel_tracking.model import ShipmentVesselTracking, Vessel, VesselPositionLog

@@ -4,7 +4,7 @@ Import Documentation & Regulatory Compliance Models (Phase 3 - BP-014 to BP-019)
 
 from datetime import datetime, date, timezone
 from typing import Optional
-from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text, JSON
+from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text, JSON, UniqueConstraint, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -256,6 +256,43 @@ class ShipmentDocumentItem(Base):
     )
     created_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     updated_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+
+class ShipmentDocumentVersion(Base):
+    """
+    General binary/attachment version history for ShipmentDocumentItem (G-36).
+    Every upload increments version_number, marks the new version as is_current=True,
+    and preserves all prior versions (never deleted on upload or rollback).
+    """
+
+    __tablename__ = "shipment_document_versions"
+
+    version_id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, index=True, autoincrement=True
+    )
+    document_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("shipment_document_items.document_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    content_type: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    sha256_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    restored_from_version_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    uploaded_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+
+    __table_args__ = (
+        UniqueConstraint("document_id", "version_number", name="uq_shipment_doc_version_num"),
+        Index("ix_shipment_doc_versions_doc_current", "document_id", "is_current"),
+    )
 
 
 class CustomsDeclarationDraft(Base):
@@ -648,6 +685,14 @@ class POPackingReconciliationSession(Base):
 
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     certified_by: Mapped[str] = mapped_column(String(100), nullable=True)
+
+    # W1.1 (G-08 / G-11): Final invoice vs SWIFT comparison & exception approval audit
+    swift_exception_approver: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    swift_exception_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    swift_exception_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    swift_total_at_approval: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    swift_difference_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    swift_difference_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(

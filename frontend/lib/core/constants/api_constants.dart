@@ -112,6 +112,7 @@ class ApiConstants {
 
   // ── Documentation ─────────────────────────────────────────
   static String get importDocumentation => '$baseUrl/import-documentation';
+  static String get certifications => '$baseUrl/certifications';
   static String get formalLetters => '$baseUrl/formal-letters';
   static String get inspectionRequests => '$baseUrl/inspection-requests';
   static String get warehouseReceiving => '$baseUrl/warehouse-receiving';
@@ -127,6 +128,9 @@ class ApiConstants {
   static String get routeIntelligence => '$baseUrl/route-intelligence';
   static String get integrations => '$baseUrl/integrations';
   static String get experienceGuide => '$baseUrl/experience-guide';
+  static String get aiAssistant => '$baseUrl/ai-assistant';
+  static String get aiAssistantStatus => '$aiAssistant/status';
+  static String get aiAssistantChat => '$aiAssistant/chat';
 
   static String get lifecycleBoard => '$baseUrl/lifecycle-board';
   static String get smartDocumentUpload => '$baseUrl/smart-upload';
