@@ -824,7 +824,7 @@ class CertificateOfOriginReviewBase(BaseModel):
 
 
 class CertificateOfOriginReviewCreate(CertificateOfOriginReviewBase):
-    pass
+    manager_override: bool = False
 
 
 class CertificateOfOriginReviewUpdate(BaseModel):
@@ -854,6 +854,7 @@ class CertificateOfOriginReviewUpdate(BaseModel):
     has_discrepancies: Optional[bool] = None
     has_critical_mismatch: Optional[bool] = None
     override_reason: Optional[str] = None
+    manager_override: Optional[bool] = False
     notes: Optional[str] = None
     status: Optional[str] = None
     is_draft: Optional[bool] = None
@@ -924,7 +925,7 @@ class InspectionCertificateReviewBase(BaseModel):
 
 
 class InspectionCertificateReviewCreate(InspectionCertificateReviewBase):
-    pass
+    manager_override: bool = False
 
 
 class InspectionCertificateReviewUpdate(BaseModel):
@@ -942,6 +943,7 @@ class InspectionCertificateReviewUpdate(BaseModel):
     has_discrepancies: Optional[bool] = None
     has_critical_mismatch: Optional[bool] = None
     override_reason: Optional[str] = None
+    manager_override: Optional[bool] = False
     status: Optional[str] = None
     reviewed_by: Optional[str] = None
     reviewed_at: Optional[datetime] = None

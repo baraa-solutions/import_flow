@@ -845,7 +845,7 @@ def compare_coo(payload: COOComparisonRequest, db: Session = Depends(get_db), cu
 def create_coo_review(
     payload: CertificateOfOriginReviewCreate, db: Session = Depends(get_db), current_user: User = Depends(can_upload)
 ):
-    return service.create_coo_review_service(db, payload, user=current_user.username)
+    return service.create_coo_review_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.get("/coo", response_model=List[CertificateOfOriginReviewResponse])
@@ -884,7 +884,7 @@ def update_coo_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_upload),
 ):
-    return service.update_coo_review_service(db, review_id, payload, user=current_user.username)
+    return service.update_coo_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
 
 
 @router.delete("/coo/{review_id}", status_code=status.HTTP_200_OK)
@@ -928,7 +928,7 @@ def create_inspection_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_upload),
 ):
-    return service.create_inspection_review_service(db, payload, user=current_user.username)
+    return service.create_inspection_review_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.get("/inspection", response_model=List[InspectionCertificateReviewResponse])
@@ -965,7 +965,7 @@ def update_inspection_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_upload),
 ):
-    return service.update_inspection_review_service(db, review_id, payload, user=current_user.username)
+    return service.update_inspection_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
 
 
 @router.delete("/inspection/{review_id}", status_code=status.HTTP_200_OK)
