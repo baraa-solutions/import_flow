@@ -1520,6 +1520,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "CC_BANK_LINK_REQUIRES_TARIFF_CODING": {
         "note": "Nafeza bank linkage cannot be accepted before completing item tariff coding (tariff_coding_date).",
     },
+    "CC_BANK_LINK_PRECONDITIONS_FAILED": {
+        "note": "Bank linkage accepted message received, but customs clearance unlock is blocked awaiting missing lifecycle preconditions (saved as Received - Pending).",
+    },
     "CCQ_RFQ_STATUS_INVALID": {
         "note": "RFQ status '{status}' is not allowed; awarding is done through the award action only.",
     },
