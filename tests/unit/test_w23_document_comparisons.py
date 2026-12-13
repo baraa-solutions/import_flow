@@ -347,6 +347,7 @@ def test_cargox_excel_corrupt_empty_and_material_approval_block(db_session):
                 subtotal_amount=25000.0,
                 total_amount=25000.0,
                 line_items_count=1,
+                supplier_invoice_data=modified.model_dump(),
                 has_discrepancies=True,
                 has_critical_mismatch=True,
                 comparison_data={"approval_blocked": True, "blocking_reasons": comp_diff.blocking_reasons},
