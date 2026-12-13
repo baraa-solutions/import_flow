@@ -37,7 +37,10 @@ from modules.import_documentation.document_upload_ocr_service import (
 )
 from modules.import_documentation.draft_bl_service import _build_system_bl_snapshot
 from modules.import_documentation.banking_document_service import get_file_invoice_swift_comparison
-from modules.import_documentation.doc_comparison_engine import parse_normalized_number
+from modules.import_documentation.doc_comparison_engine import (
+    evaluate_w11_swift_violation,
+    parse_normalized_number,
+)
 from modules.import_documentation.doc_common import (
     SYSTEM_ACTOR,
     LABEL_IMPORT_FILE,
@@ -139,28 +142,23 @@ def extract_and_match_invoice_bl_service(
             target_currency=invoice_data.get("currency") or invoice_data.get("currency_code"),
             target_invoice_amount=inv_amt,
         )
-        if swift_info and swift_info.get("has_swift_record") and not swift_info.get("exception_approved"):
-            cmp_swift = swift_info.get("comparison") or {}
-            if swift_info.get("currency_mismatch") or (
-                float(cmp_swift.get("invoice_amount") or 0.0) > float(cmp_swift.get("swift_amount") or 0.0) + 0.5
-            ):
-                crit_count += 1
-                is_safe = False
-                overall_st = "DISCREPANCY_DETECTED"
-                matrix.append({
-                    "field_key": "swift_coverage",
-                    "field_label_ar": "مطابقة قيمة الفاتورة مع تحويل السويفت (W1.1)",
-                    "field_label_en": "Final Invoice vs SWIFT Coverage (W1.1)",
-                    "invoice_value": cmp_swift.get("invoice_amount"),
-                    "packing_list_value": None,
-                    "bl_value": cmp_swift.get("swift_amount"),
-                    "match_status": "MISMATCH_CRITICAL",
-                    "severity": "BLOCKING",
-                    "details": (
-                        f"Invoice total ({cmp_swift.get('invoice_amount')}) exceeds recorded SWIFT total "
-                        f"({cmp_swift.get('swift_amount')}) — requires financial exception approval."
-                    ),
-                })
+        swift_violated, swift_reason = evaluate_w11_swift_violation(db, request.import_file_id, swift_info)
+        if swift_violated:
+            cmp_swift = (swift_info or {}).get("comparison") or {}
+            crit_count += 1
+            is_safe = False
+            overall_st = "DISCREPANCY_DETECTED"
+            matrix.append({
+                "field_key": "swift_coverage",
+                "field_label_ar": "مطابقة قيمة الفاتورة مع تحويل السويفت (W1.1)",
+                "field_label_en": "Final Invoice vs SWIFT Coverage (W1.1)",
+                "invoice_value": cmp_swift.get("invoice_amount"),
+                "packing_list_value": None,
+                "bl_value": cmp_swift.get("swift_amount"),
+                "match_status": "MISMATCH_CRITICAL",
+                "severity": "BLOCKING",
+                "details": swift_reason,
+            })
 
     return InvoiceBLExtractAndMatchResponse(
         import_file_id=request.import_file_id,

@@ -904,6 +904,55 @@ def resolve_active_certificate_record(
     return None
 
 
+def evaluate_w11_swift_violation(
+    db: Session,
+    import_file_id: Optional[int],
+    swift_check: Optional[Dict[str, Any]],
+) -> Tuple[bool, str]:
+    """
+    Evaluate W1.1 invoice-vs-SWIFT compliance directly from `compare_invoice_to_swift`
+    outputs in `swift_check` with zero tolerance (never duplicates +0.5 thresholds).
+    """
+    if not swift_check or not swift_check.get("has_swift_record"):
+        return False, ""
+
+    from modules.import_documentation.banking_document_service import exception_approved_on_session
+
+    cmp_swift = swift_check.get("comparison") or {}
+    currency_mismatch = bool(swift_check.get("currency_mismatch"))
+    curr = swift_check.get("currency") or ""
+    already_approved = bool(swift_check.get("exception_approved")) or (
+        bool(import_file_id)
+        and exception_approved_on_session(
+            db,
+            int(import_file_id),
+            current_difference=None if currency_mismatch else cmp_swift.get("difference_amount"),
+        )
+    )
+    if already_approved:
+        return False, ""
+
+    inv_amt = float(cmp_swift.get("invoice_amount") or 0.0)
+    sw_amt = float(cmp_swift.get("swift_amount") or 0.0)
+    diff_amt = float(cmp_swift.get("difference_amount") or (sw_amt - inv_amt))
+
+    if currency_mismatch:
+        sw_ccy = ", ".join(swift_check.get("swift_currencies") or []) or "N/A"
+        return (
+            True,
+            f"مطابقة السويفت (W1.1): اختلاف عملة الفاتورة ({curr}) عن عملة السويفت المسجلة ({sw_ccy}) بدون استثناء معتمد.",
+        )
+
+    if cmp_swift.get("has_difference") or cmp_swift.get("exceeds_swift"):
+        return (
+            True,
+            f"مطابقة السويفت (W1.1): قيمة الفاتورة ({inv_amt:.2f} {curr}) لا تطابق إجمالي السويفت المسجل "
+            f"({sw_amt:.2f} {curr}) بفارق {diff_amt:+.2f} بدون استثناء W1.1 معتمد.",
+        )
+
+    return False, ""
+
+
 def compare_document_package_service(
     db: Session,
     *,
@@ -1055,17 +1104,13 @@ def compare_document_package_service(
             target_currency=resolved_actual.get("currency_code") or sys_snap.currency_code,
             target_invoice_amount=parse_normalized_number(resolved_actual.get("total_amount")),
         )
-        if swift_check and swift_check.get("has_swift_record") and not swift_check.get("exception_approved"):
-            cmp_swift = swift_check.get("comparison") or {}
-            inv_amt = float(cmp_swift.get("invoice_amount") or 0.0)
-            sw_amt = float(cmp_swift.get("swift_amount") or 0.0)
-            if swift_check.get("currency_mismatch") or (inv_amt > sw_amt + float(config.get("currency_tolerance_abs", 0.5))):
-                report["approval_blocked"] = True
-                report["has_material_discrepancies"] = True
-                report["overall_status"] = "MATERIAL_BLOCKED"
-                report["blocking_reasons"].append(
-                    f"قيمة الفاتورة ({inv_amt:.2f}) تتجاوز إجمالي تحويلات السويفت المسجلة ({sw_amt:.2f}) حسب قاعدة W1.1"
-                )
+        swift_violated, swift_reason = evaluate_w11_swift_violation(db, import_file_id, swift_check)
+        if swift_violated:
+            report["approval_blocked"] = True
+            report["has_material_discrepancies"] = True
+            report["has_discrepancies"] = True
+            report["overall_status"] = "MATERIAL_BLOCKED"
+            report["blocking_reasons"].append(swift_reason)
         report["swift_check"] = swift_check
         report["version_used"] = {k: v for k, v in version_meta.items() if k != "file_bytes"} if version_meta else None
         return report
@@ -1153,17 +1198,13 @@ def compare_document_package_service(
             FieldComparisonSpec("container_summary", "بيان الحاويات", "Containers", "container_set"),
         ]
         report = compare_records(specs, expected, resolved_actual, doc_type="BL_VS_FINAL_INVOICE", db=db, config=config)
-        if swift_check and swift_check.get("has_swift_record") and not swift_check.get("exception_approved"):
-            cmp_swift = swift_check.get("comparison") or {}
-            inv_amt = float(cmp_swift.get("invoice_amount") or 0.0)
-            sw_amt = float(cmp_swift.get("swift_amount") or 0.0)
-            if swift_check.get("currency_mismatch") or (inv_amt > sw_amt + float(config.get("currency_tolerance_abs", 0.5))):
-                report["approval_blocked"] = True
-                report["has_material_discrepancies"] = True
-                report["overall_status"] = "MATERIAL_BLOCKED"
-                report["blocking_reasons"].append(
-                    f"إجمالي الفاتورة النهائية ({inv_amt:.2f}) يتجاوز السويفت المسجل ({sw_amt:.2f}) حسب قاعدة W1.1"
-                )
+        swift_violated, swift_reason = evaluate_w11_swift_violation(db, import_file_id, swift_check)
+        if swift_violated:
+            report["approval_blocked"] = True
+            report["has_material_discrepancies"] = True
+            report["has_discrepancies"] = True
+            report["overall_status"] = "MATERIAL_BLOCKED"
+            report["blocking_reasons"].append(swift_reason)
         report["swift_check"] = swift_check
         report["version_used"] = {k: v for k, v in version_meta.items() if k != "file_bytes"} if version_meta else None
         return report
