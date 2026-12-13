@@ -48,6 +48,7 @@ class _StandardInvoiceHubTabState extends ConsumerState<StandardInvoiceHubTab> w
   final bool _isDownloading = false;
   bool _isParsing = false;
   bool _isSaving = false;
+  bool _isApprovingException = false;
 
   String _selectedStatus = 'UNDER_REVIEW';
   final TextEditingController _overrideReasonController = TextEditingController();
@@ -207,7 +208,10 @@ class _StandardInvoiceHubTabState extends ConsumerState<StandardInvoiceHubTab> w
 
     final saveStatus = isDraft ? 'DRAFT' : _selectedStatus;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
-    final isBlocked = (_comparisonResult?.approvalBlocked ?? false) || (_comparisonResult?.hasCriticalMismatch ?? false);
+    final hasLoggedException = _existingSession?.managerException != null;
+    final isBlocked =
+        ((_comparisonResult?.approvalBlocked ?? false) || (_comparisonResult?.hasCriticalMismatch ?? false)) &&
+            !hasLoggedException;
     if (!isDraft && saveStatus == 'APPROVED' && isBlocked) {
       final reasonsText = (_comparisonResult?.blockingReasons.isNotEmpty ?? false)
           ? _comparisonResult!.blockingReasons.join(' | ')
@@ -269,6 +273,58 @@ class _StandardInvoiceHubTabState extends ConsumerState<StandardInvoiceHubTab> w
       setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${context.l10n.errorPrefix}: ${extractInvoiceHubErrorMessage(e)}'), backgroundColor: AppTheme.crimson),
+      );
+    }
+  }
+
+  Future<void> _handleApproveMaterialException(String reason) async {
+    final sessionId = _existingSession?.sessionId;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    if (sessionId == null) return;
+    if (reason.trim().length < 5) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isAr
+                ? 'يرجى إدخال سبب واضح للاستثناء الإداري (5 أحرف على الأقل).'
+                : 'Please provide a clear exception reason (at least 5 characters).',
+          ),
+          backgroundColor: AppTheme.crimson,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isApprovingException = true);
+    try {
+      final updated = await ref.read(standardInvoiceSessionsProvider.notifier).approveMaterialException(
+            sessionId,
+            reason: reason.trim(),
+            notes: _notesController.text,
+          );
+      if (!mounted) return;
+      setState(() {
+        _existingSession = updated;
+        _isApprovingException = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isAr
+                ? 'تم تسجيل اعتماد الاستثناء الإداري في سجل التدقيق (${updated.sessionCode}).'
+                : 'Logged manager exception approved (${updated.sessionCode}).',
+          ),
+          backgroundColor: AppTheme.emerald,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isApprovingException = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${context.l10n.errorPrefix}: ${extractInvoiceHubErrorMessage(e)}'),
+          backgroundColor: AppTheme.crimson,
+        ),
       );
     }
   }
@@ -356,6 +412,10 @@ class _StandardInvoiceHubTabState extends ConsumerState<StandardInvoiceHubTab> w
           hasIssues: (_comparisonResult?.hasDiscrepancies ?? false) || (_comparisonResult?.hasCriticalMismatch ?? false),
           approvalBlocked: (_comparisonResult?.approvalBlocked ?? false) || (_comparisonResult?.hasCriticalMismatch ?? false),
           blockingReasons: _comparisonResult?.blockingReasons ?? const [],
+          sessionId: _existingSession?.sessionId,
+          managerException: _existingSession?.managerException,
+          isApprovingException: _isApprovingException,
+          onApproveMaterialException: _handleApproveMaterialException,
           isSaving: _isSaving,
           onSaveSession: _handleSaveSession,
         ),

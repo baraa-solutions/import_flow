@@ -104,9 +104,13 @@ class InvoiceHubReconciliationSection extends ConsumerWidget {
       bg = AppTheme.crimson.withValues(alpha: 0.1);
       border = AppTheme.crimson;
       icon = Icons.block;
-      title = isAr
-          ? 'تم إيقاف الاعتماد لوجود ${c.criticalMismatchesCount} فروق جوهرية (${l10n.standardInvoiceCriticalMismatchBanner(c.criticalMismatchesCount)})'
-          : 'Approval Blocked: ${l10n.standardInvoiceCriticalMismatchBanner(c.criticalMismatchesCount)}';
+      title = c.criticalMismatchesCount > 0
+          ? (isAr
+              ? 'تم إيقاف الاعتماد لوجود ${c.criticalMismatchesCount} فروق جوهرية (${l10n.standardInvoiceCriticalMismatchBanner(c.criticalMismatchesCount)})'
+              : 'Approval Blocked: ${l10n.standardInvoiceCriticalMismatchBanner(c.criticalMismatchesCount)}')
+          : (isAr
+              ? 'تم إيقاف الاعتماد لوجود مخالفة جوهرية (فروق مقارنة / قاعدة W1.1)'
+              : 'Approval Blocked: Material / W1.1 Discrepancy Detected');
     } else if (c.hasDiscrepancies) {
       bg = AppTheme.orange.withValues(alpha: 0.1);
       border = AppTheme.orange;

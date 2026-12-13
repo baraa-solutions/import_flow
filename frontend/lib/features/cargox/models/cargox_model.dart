@@ -767,6 +767,7 @@ class StandardInvoiceSessionModel {
   final double otherCosts;
   final double totalAmount;
   final int lineItemsCount;
+  final Map<String, dynamic>? comparisonData;
   final bool hasDiscrepancies;
   final bool hasCriticalMismatch;
   final String? discrepancyOverrideReason;
@@ -809,6 +810,7 @@ class StandardInvoiceSessionModel {
     this.otherCosts = 0.0,
     this.totalAmount = 0.0,
     this.lineItemsCount = 0,
+    this.comparisonData,
     this.hasDiscrepancies = false,
     this.hasCriticalMismatch = false,
     this.discrepancyOverrideReason,
@@ -853,6 +855,7 @@ class StandardInvoiceSessionModel {
       otherCosts: (json['other_costs'] as num?)?.toDouble() ?? 0.0,
       totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
       lineItemsCount: json['line_items_count'] as int? ?? 0,
+      comparisonData: json['comparison_data'] as Map<String, dynamic>?,
       hasDiscrepancies: json['has_discrepancies'] as bool? ?? false,
       hasCriticalMismatch: json['has_critical_mismatch'] as bool? ?? false,
       discrepancyOverrideReason: json['discrepancy_override_reason'] as String?,
@@ -864,6 +867,11 @@ class StandardInvoiceSessionModel {
       createdBy: json['created_by'] as String? ?? 'SYSTEM',
       updatedBy: json['updated_by'] as String? ?? 'SYSTEM',
     );
+  }
+
+  Map<String, dynamic>? get managerException {
+    final raw = comparisonData?['manager_exception'];
+    return raw is Map<String, dynamic> ? raw : null;
   }
 }
 
