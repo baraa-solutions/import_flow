@@ -151,7 +151,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     });
 
-    test('AiAssistantNotifier checks server availability and chats via backend endpoint', () async {
+    test('AiAssistantNotifier defers status check until first use and chats via backend endpoint', () async {
       final recorded = <RequestOptions>[];
       final container = ProviderContainer(
         overrides: _dioOverrides(
@@ -165,7 +165,11 @@ void main() {
       addTearDown(container.dispose);
 
       final notifier = container.read(aiAssistantProvider.notifier);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      // Reading the notifier alone must not fire an eager network check (avoids stray header timers).
+      expect(recorded, isEmpty);
+      expect(container.read(aiAssistantProvider).isCheckingAvailability, isFalse);
+
+      await notifier.ensureInitialized();
 
       final state = container.read(aiAssistantProvider);
       expect(state.isAvailable, isTrue);
@@ -186,8 +190,8 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      container.read(aiAssistantProvider.notifier);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final notifier = container.read(aiAssistantProvider.notifier);
+      await notifier.ensureInitialized();
 
       final state = container.read(aiAssistantProvider);
       expect(state.isAvailable, isFalse);

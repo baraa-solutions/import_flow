@@ -85,7 +85,7 @@ class AiAssistantState {
     this.messages = const [],
     this.currentScreenContext = 'الشاشة الرئيسية',
     this.isAvailable = false,
-    this.isCheckingAvailability = true,
+    this.isCheckingAvailability = false,
     this.activeLanguage = 'ar',
     this.activeContext,
     this.isNavigatorOpen = false,
@@ -279,6 +279,9 @@ final List<QuickSuggestion> kQuickSuggestions = kCategorizedQuickSuggestions
 class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
   final Ref ref;
   String? _sessionId;
+  bool _hasCheckedAvailability = false;
+  CancelToken? _statusCancelToken;
+  Future<void>? _inFlightStatusCheck;
   static const _contextPrefKey = 'ai_assistant_active_context';
   static const List<String> kSupportedModels = [
     'gemini-flash-latest',
@@ -289,16 +292,39 @@ class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
   ];
 
   AiAssistantNotifier(this.ref) : super(const AiAssistantState()) {
-    _checkServerStatus();
     _loadPersistedContext();
   }
 
+  @override
+  void dispose() {
+    _statusCancelToken?.cancel('AiAssistantNotifier disposed');
+    _statusCancelToken = null;
+    super.dispose();
+  }
+
+  /// Lazily initializes server availability status once on first use.
+  Future<void> ensureInitialized() {
+    if (_hasCheckedAvailability) return Future.value();
+    if (_inFlightStatusCheck != null) return _inFlightStatusCheck!;
+    final check = _checkServerStatus();
+    _inFlightStatusCheck = check;
+    return check;
+  }
+
   Future<void> _checkServerStatus() async {
+    if (!mounted) return;
+    _statusCancelToken?.cancel('Superseded availability check');
+    final cancelToken = CancelToken();
+    _statusCancelToken = cancelToken;
     state = state.copyWith(isCheckingAvailability: true);
     try {
-      final response = await ref.read(dioProvider).get(ApiConstants.aiAssistantStatus);
+      final response = await ref.read(dioProvider).get(
+            ApiConstants.aiAssistantStatus,
+            cancelToken: cancelToken,
+          );
       final data = response.data;
       final configured = data is Map && data['configured'] == true;
+      _hasCheckedAvailability = true;
       if (!mounted) return;
       state = state.copyWith(
         isAvailable: configured,
@@ -306,12 +332,24 @@ class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
         messages: configured && state.messages.isEmpty ? [_buildWelcomeMessage()] : null,
       );
     } catch (_) {
+      if (!cancelToken.isCancelled) {
+        _hasCheckedAvailability = true;
+      }
       if (!mounted) return;
       state = state.copyWith(isAvailable: false, isCheckingAvailability: false);
+    } finally {
+      if (identical(_statusCancelToken, cancelToken)) {
+        _statusCancelToken = null;
+      }
+      _inFlightStatusCheck = null;
     }
   }
 
-  Future<void> refreshAvailability() => _checkServerStatus();
+  Future<void> refreshAvailability() {
+    final check = _checkServerStatus();
+    _inFlightStatusCheck = check;
+    return check;
+  }
 
   ChatMessage _buildWelcomeMessage() {
     return ChatMessage(
@@ -439,11 +477,16 @@ class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
   }
 
   void togglePanel() {
-    state = state.copyWith(isPanelOpen: !state.isPanelOpen);
+    final nextOpen = !state.isPanelOpen;
+    state = state.copyWith(isPanelOpen: nextOpen);
+    if (nextOpen) {
+      ensureInitialized();
+    }
   }
 
   void openPanel() {
     state = state.copyWith(isPanelOpen: true);
+    ensureInitialized();
   }
 
   void closePanel() {
@@ -704,8 +747,13 @@ class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
       }
     } catch (_) {}
 
+    if (!_hasCheckedAvailability) {
+      await ensureInitialized();
+    } else if (!state.isAvailable) {
+      await refreshAvailability();
+    }
+
     if (!state.isAvailable) {
-      _checkServerStatus();
       _addMessage(
         isAr
             ? 'المساعد الذكي غير مهيأ على الخادم حالياً. يرجى التواصل مع مدير النظام.'
@@ -732,7 +780,7 @@ class AiAssistantNotifier extends StateNotifier<AiAssistantState> {
         if (activeCtx != null) 'shipment_name': activeCtx.shipmentName,
         if (activeCtx != null) 'client_name': activeCtx.clientName,
         if (activeCtx != null) 'step_id': activeCtx.stepId,
-        if (activeCtx != null) 'step_name': activeCtx.stepName(isAr ? 'ar' : 'en'),
+        if (activeCtx != null) 'step_name': activeCtx.stepNameEn,
         if (activeCtx != null) 'screen_reference': activeCtx.screenReference,
         'live_data': liveData,
         'screen_context': state.currentScreenContext,

@@ -449,6 +449,16 @@ class _AiAssistantChatPanelState extends ConsumerState<AiAssistantChatPanel> {
   bool _isMaximized = false;
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(aiAssistantProvider.notifier).ensureInitialized();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
