@@ -490,3 +490,72 @@ def test_whitelist_scope_and_iso_expiry_pre_acid(db_session, sample_company, sam
     assert res_iso.white_list_benefited is False
     assert res_iso.overall_status == "WARNING"
     assert any(a.code == "ISO_EXPIRED" for a in res_iso.alerts)
+
+
+def test_pre_acid_arabic_factory_normalization_decree43_and_whitelist(db_session, sample_company, sample_tariffs):
+    """Arabic variants match in both Decree 43 origin/factory check and White List scope; misleading ones do not."""
+    today = date(2026, 6, 1)
+    sample_company.registered_decree_43 = True
+    sample_company.decree_43_expiry = today + timedelta(days=180)
+    sample_company.white_list_registered = True
+    sample_company.white_list_expiry = today + timedelta(days=180)
+    sample_company.has_iso = True
+    sample_company.iso_expiry = today + timedelta(days=180)
+    sample_company.white_list_registered_industries = json.dumps([
+        {
+            "factory": "مصنع الأمل الذهبي ١",
+            "country": "China",
+            "industry": "صناعة الأجهزة الكهربائية",
+            "hs_codes": ["8418"],
+        }
+    ], ensure_ascii=False)
+    db_session.add(
+        CompanyGoeicRegistration(
+            company_id=sample_company.company_id,
+            registration_type="DECREE_43",
+            status="ACTIVE",
+            approved_factories_and_origins=json.dumps([
+                {"factory": "مصنع الأمل الذهبي ١", "country": "China"}
+            ], ensure_ascii=False),
+            approved_hs_codes=json.dumps(["8418"]),
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    # 1. Variant Arabic factory spelling -> COMPLIANT + WHITE_LIST_ACTIVE
+    ok_res = pre_acid_compliance_check(
+        db_session,
+        PreAcidCheckRequest(
+            company_id=sample_company.company_id,
+            hs_codes=["8418.10.00"],
+            country_of_origin="China",
+            manufacturer_name="مَصْنَعُ\u00A0الاملِ\u200Bالذهبـي 1",
+            import_purpose="COMMERCIAL",
+        ),
+        reference_date=today,
+    )
+    assert ok_res.can_issue_acid is True
+    assert ok_res.overall_status == "COMPLIANT"
+    assert ok_res.decree_43_covered is True
+    assert ok_res.white_list_benefited is True
+    assert any(a.code == "WHITE_LIST_ACTIVE" for a in ok_res.alerts)
+
+    # 2. Misleadingly similar Arabic factory -> BLOCKED (ORIGIN_MISMATCH) + WHITE_LIST_OUT_OF_SCOPE
+    bad_res = pre_acid_compliance_check(
+        db_session,
+        PreAcidCheckRequest(
+            company_id=sample_company.company_id,
+            hs_codes=["8418.10.00"],
+            country_of_origin="China",
+            manufacturer_name="مصنع الأمل الذهبي ٢",
+            import_purpose="COMMERCIAL",
+        ),
+        reference_date=today,
+    )
+    assert bad_res.can_issue_acid is False
+    assert bad_res.overall_status == "BLOCKED"
+    assert bad_res.decree_43_covered is False
+    assert bad_res.white_list_benefited is False
+    assert any(a.code == "ORIGIN_MISMATCH" for a in bad_res.alerts)
+    assert any(a.code == "WHITE_LIST_OUT_OF_SCOPE" for a in bad_res.alerts)

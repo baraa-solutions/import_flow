@@ -490,3 +490,148 @@ def test_validation_errors(test_client):
         "registration_type": "DECREE_43",
     })
     assert res_dup.status_code == status.HTTP_409_CONFLICT
+
+
+# ==================================================
+# Industry & Factory Name Normalization Tests (W1.2-NORM)
+# ==================================================
+
+@pytest.mark.parametrize(
+    "raw_a,raw_b",
+    [
+        # Alef variants (أ/إ/آ -> ا)
+        ("أجهزة كهربائية وإلكترونية آلية", "اجهزه كهربائيه والكترونيه اليه"),
+        ("إنتاج ألبان آلي", "انتاج البان الي"),
+        # Taa Marbuta (ة -> ه) & Alef Maqsura (ى -> ي)
+        ("صناعة كبرى", "صناعه كبري"),
+        ("مستلزمات مستشفى", "مستلزمات مستشفي"),
+        # Tashkeel (harakat) & Tatweel (kashida)
+        ("أَجْهِزَةٌ كَهْرَبَائِيَّةٌ", "اجهزه كهربائيه"),
+        ("صِـنَاعَـةُ الـأَغْـذِيَـةِ", "صناعه الاغذيه"),
+        # Multiple, NBSP, ZWSP, tabs/newlines, invisible format marks
+        ("الأجهزة\u00A0\u00A0الكهربائية", "الاجهزه الكهربائيه"),
+        ("الأجهزة\u200Bالكهربائية", "الاجهزه الكهربائيه"),
+        ("\uFEFF  الأجهزة\t\u200Fالكهربائية\n ", "الاجهزه الكهربائيه"),
+        ("الأجه\u200Cزة\u202Fالكهربائية", "الاجهزه الكهربائيه"),
+        # Arabic-Indic & Extended Arabic-Indic digits -> Western digits
+        ("خط إنتاج ١٢٣", "خط انتاج 123"),
+        ("خط إنتاج ۱۲۳", "خط انتاج 123"),
+        # English/Unicode casefold
+        ("Home Appliances", "HOME   APPLIANCES"),
+        ("Weißware Division", "WEISSWARE division"),
+    ],
+)
+def test_normalize_industry_name_variants(raw_a, raw_b):
+    from modules.goeic.model import normalize_industry_name
+
+    assert normalize_industry_name(raw_a) == normalize_industry_name(raw_b)
+
+
+def test_normalize_industry_name_empty_and_none():
+    from modules.goeic.model import normalize_industry_name
+
+    assert normalize_industry_name(None) == ""
+    assert normalize_industry_name("") == ""
+    assert normalize_industry_name("   \u00A0\u200B\u200F  ") == ""
+
+
+@pytest.mark.parametrize(
+    "raw_a,raw_b",
+    [
+        ("أجهزة كهربائية", "أجهزة إلكترونية"),
+        ("أجهزة", "أجهزة منزلية"),
+        ("صناعة الحديد", "صناعة النحاس"),
+        ("مواد غذائية", "مواد كيميائية"),
+        ("خط إنتاج ١", "خط إنتاج ٢"),
+        ("Home Appliances", "Home Electronics"),
+    ],
+)
+def test_normalize_industry_name_rejects_misleading_similarity(raw_a, raw_b):
+    from modules.goeic.model import normalize_industry_name
+
+    assert normalize_industry_name(raw_a) != normalize_industry_name(raw_b)
+
+
+def test_parse_registered_industries_preserves_display_and_storage_text():
+    from modules.goeic.model import parse_registered_industries
+
+    raw_entry = [{
+        "factory": "مصنع الأمل الذهبي ١",
+        "country": "Egypt",
+        "industry": "أَجْهِزَةٌ كَهْرَبَائِيَّةٌ كُبْرَى",
+        "hs_codes": ["8418.10"],
+    }]
+    parsed = parse_registered_industries(raw_entry)
+    assert len(parsed) == 1
+    assert parsed[0]["factory"] == "مصنع الأمل الذهبي ١"
+    assert parsed[0]["industry"] == "أَجْهِزَةٌ كَهْرَبَائِيَّةٌ كُبْرَى"
+
+
+def test_evaluate_whitelist_item_scope_arabic_normalization_and_legacy():
+    from modules.goeic.model import evaluate_whitelist_item_scope
+
+    # 1. LEGACY_UNRESTRICTED stays intact when no industries are recorded
+    assert evaluate_whitelist_item_scope([], "8418.10.00", industry="أجهزة كهربائية") == (
+        True,
+        "LEGACY_UNRESTRICTED",
+    )
+
+    registered = [
+        {
+            "factory": "مصنع الأمل الذهبي ١",
+            "country": "China",
+            "industry": "أجهزة كهربائية منزلية كبرى",
+            "hs_codes": ["8418"],
+        }
+    ]
+
+    # 2. Matching Arabic variants across industry & factory
+    assert evaluate_whitelist_item_scope(
+        registered,
+        "8418.10.00",
+        factory_name="مَصْنَعُ\u00A0الاملِ\u200Bالذهبـي 1",
+        country_of_origin="CN",
+        industry="اجهزه\u00A0كهربائيه\u200Bمنزليه كبري",
+    ) == (True, "MATCHED")
+
+    # 3. Misleadingly similar industry/factory must NOT match
+    assert evaluate_whitelist_item_scope(
+        registered,
+        "8418.10.00",
+        factory_name="مصنع الأمل الذهبي ١",
+        country_of_origin="China",
+        industry="أجهزة إلكترونية منزلية كبرى",
+    ) == (False, "FACTORY_MISMATCH")
+
+    assert evaluate_whitelist_item_scope(
+        registered,
+        "8418.10.00",
+        factory_name="مصنع الأمل الذهبي ١",
+        country_of_origin="China",
+        industry="أجهزة كهربائية",
+    ) == (False, "FACTORY_MISMATCH")
+
+    assert evaluate_whitelist_item_scope(
+        registered,
+        "8418.10.00",
+        factory_name="مصنع الأمل الذهبي ٢",
+        country_of_origin="China",
+        industry="أجهزة كهربائية منزلية كبرى",
+    ) == (False, "FACTORY_MISMATCH")
+
+    # 4. Existing English matching keeps working
+    english_reg = [
+        {
+            "factory": "Qingdao Cooling Plant",
+            "country": "China",
+            "industry": "Home Appliances",
+            "hs_codes": ["8418.10"],
+        }
+    ]
+    assert evaluate_whitelist_item_scope(
+        english_reg,
+        "8418.10.00",
+        factory_name="Qingdao Cooling Plant",
+        country_of_origin="China",
+        industry="home appliances",
+    ) == (True, "MATCHED")

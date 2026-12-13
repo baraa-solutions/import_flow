@@ -475,3 +475,117 @@ def test_gate_expired_iso_denies_whitelist_exemption(db_session):
     assert result.requires_ilac is True
     assert result.item_decisions[0].scope_status == "EXPIRED_ISO"
     assert result.item_decisions[0].requires_ilac is True
+
+
+def test_gate_whitelist_arabic_industry_normalization_and_storage_preserved(db_session):
+    service = VendorQualityService(db_session)
+    today = date(2026, 6, 1)
+
+    stored_factory = "مصنع الأمل الذهبي ١"
+    stored_industry = "أجهزة كهربائية منزلية كبرى"
+    supplier = Supplier(
+        company_name="Arabic White List Supplier",
+        supplier_code="SUP-WL-AR-01",
+        supplier_type="Manufacturer",
+        registration_type="Direct",
+        foreign_exporter_id="EXP-WL-AR-01",
+        foreign_exporter_country="China",
+        foreign_exporter_country_code="CN",
+        address="Guangzhou, China",
+        registered_decree_43=True,
+        decree_43_expiry=today + timedelta(days=180),
+        white_list_registered=True,
+        white_list_expiry=today + timedelta(days=180),
+        has_iso=True,
+        iso_expiry=today + timedelta(days=180),
+        white_list_registered_industries=json.dumps([
+            {
+                "factory": stored_factory,
+                "country": "China",
+                "industry": stored_industry,
+                "hs_codes": ["8418.10"],
+            }
+        ], ensure_ascii=False),
+    )
+    db_session.add(supplier)
+    db_session.commit()
+    db_session.refresh(supplier)
+
+    # Stored text must stay as entered by the user (matching-only normalization)
+    assert supplier.parsed_white_list_registered_industries[0]["factory"] == stored_factory
+    assert supplier.parsed_white_list_registered_industries[0]["industry"] == stored_industry
+
+    # 1. Variant Arabic letters, tashkeel, tatweel, NBSP/ZWSP, Arabic/Western digits -> IN_SCOPE
+    ok_req = InspectionGateEvaluateRequest(
+        vendor_id=supplier.supplier_id,
+        items=[
+            InspectionGateItemInput(
+                hs_code="8418.10.00",
+                factory_name="مَصْنَعُ\u00A0الاملِ\u200Bالذهبـي 1",
+                country_of_origin="China",
+                industry="اجهزه\u00A0كهربائيه\u200Bمنزليه كبري",
+            )
+        ],
+    )
+    ok_res = service.evaluate_inspection_gate(ok_req, reference_date=today)
+    assert ok_res.decision == "EXEMPT_WHITE_LIST"
+    assert ok_res.requires_ilac is False
+    assert ok_res.item_decisions[0].scope_status == "IN_SCOPE"
+
+    # 2. Misleadingly similar industry must NOT match -> MANDATORY_PSI / requires_ilac=True
+    bad_req = InspectionGateEvaluateRequest(
+        vendor_id=supplier.supplier_id,
+        items=[
+            InspectionGateItemInput(
+                hs_code="8418.10.00",
+                factory_name="مصنع الأمل الذهبي ١",
+                country_of_origin="China",
+                industry="أجهزة إلكترونية منزلية كبرى",
+            )
+        ],
+    )
+    bad_res = service.evaluate_inspection_gate(bad_req, reference_date=today)
+    assert bad_res.decision == "MANDATORY_PSI"
+    assert bad_res.requires_ilac is True
+    assert bad_res.item_decisions[0].scope_status == "OUT_OF_SCOPE_FACTORY"
+
+
+def test_gate_whitelist_legacy_unrestricted_preserved(db_session):
+    service = VendorQualityService(db_session)
+    today = date(2026, 6, 1)
+
+    supplier = Supplier(
+        company_name="Legacy Unrestricted Supplier",
+        supplier_code="SUP-WL-LEG-01",
+        supplier_type="Manufacturer",
+        registration_type="Direct",
+        foreign_exporter_id="EXP-WL-LEG-01",
+        foreign_exporter_country="China",
+        foreign_exporter_country_code="CN",
+        address="Ningbo, China",
+        registered_decree_43=True,
+        decree_43_expiry=today + timedelta(days=180),
+        white_list_registered=True,
+        white_list_expiry=today + timedelta(days=180),
+        has_iso=True,
+        iso_expiry=today + timedelta(days=180),
+        white_list_registered_industries=None,
+    )
+    db_session.add(supplier)
+    db_session.commit()
+
+    req = InspectionGateEvaluateRequest(
+        vendor_id=supplier.supplier_id,
+        items=[
+            InspectionGateItemInput(
+                hs_code="8418.10.00",
+                factory_name="أي مصنع",
+                country_of_origin="China",
+                industry="أجهزة كهربائية",
+            )
+        ],
+    )
+    result = service.evaluate_inspection_gate(req, reference_date=today)
+    assert result.decision == "EXEMPT_WHITE_LIST"
+    assert result.requires_ilac is False
+    assert result.item_decisions[0].scope_status == "LEGACY_UNRESTRICTED"
