@@ -206,6 +206,25 @@ class _StandardInvoiceHubTabState extends ConsumerState<StandardInvoiceHubTab> w
     }
 
     final saveStatus = isDraft ? 'DRAFT' : _selectedStatus;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final isBlocked = (_comparisonResult?.approvalBlocked ?? false) || (_comparisonResult?.hasCriticalMismatch ?? false);
+    if (!isDraft && saveStatus == 'APPROVED' && isBlocked) {
+      final reasonsText = (_comparisonResult?.blockingReasons.isNotEmpty ?? false)
+          ? _comparisonResult!.blockingReasons.join(' | ')
+          : (isAr ? 'فروق جوهرية غير مقبولة تمنع الاعتماد.' : 'Material discrepancies block approval.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isAr
+                ? 'تم منع الاعتماد لوجود فروق جوهرية: $reasonsText'
+                : 'Approval blocked due to material discrepancies: $reasonsText',
+          ),
+          backgroundColor: AppTheme.crimson,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+      return;
+    }
     final hasIssues = (_comparisonResult?.hasDiscrepancies ?? false) || (_comparisonResult?.hasCriticalMismatch ?? false);
     if (!isDraft && saveStatus == 'APPROVED' && hasIssues && _overrideReasonController.text.trim().isEmpty) {
       _formKey.currentState?.validate();
@@ -239,7 +258,6 @@ class _StandardInvoiceHubTabState extends ConsumerState<StandardInvoiceHubTab> w
         _isSaving = false;
       });
 
-      final isAr = Localizations.localeOf(context).languageCode == 'ar';
       final msg = isDraft
           ? (isAr ? 'تم حفظ مسودة جلسة مراجعة الفاتورة بنجاح (${saved.sessionCode})' : 'Invoice draft session saved successfully (${saved.sessionCode})')
           : context.l10n.standardInvoiceSessionSavedSuccess(saved.sessionCode);
@@ -336,6 +354,8 @@ class _StandardInvoiceHubTabState extends ConsumerState<StandardInvoiceHubTab> w
           overrideReasonController: _overrideReasonController,
           notesController: _notesController,
           hasIssues: (_comparisonResult?.hasDiscrepancies ?? false) || (_comparisonResult?.hasCriticalMismatch ?? false),
+          approvalBlocked: (_comparisonResult?.approvalBlocked ?? false) || (_comparisonResult?.hasCriticalMismatch ?? false),
+          blockingReasons: _comparisonResult?.blockingReasons ?? const [],
           isSaving: _isSaving,
           onSaveSession: _handleSaveSession,
         ),

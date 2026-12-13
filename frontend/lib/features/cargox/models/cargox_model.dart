@@ -674,6 +674,8 @@ class StandardInvoiceComparisonResponseModel {
   final StandardInvoicePayloadModel? supplierData;
   final String? rectificationNoticeEn;
   final String? rectificationNoticeAr;
+  final bool approvalBlocked;
+  final List<String> blockingReasons;
 
   StandardInvoiceComparisonResponseModel({
     required this.importFileId,
@@ -691,6 +693,8 @@ class StandardInvoiceComparisonResponseModel {
     this.supplierData,
     this.rectificationNoticeEn,
     this.rectificationNoticeAr,
+    this.approvalBlocked = false,
+    this.blockingReasons = const [],
   });
 
   factory StandardInvoiceComparisonResponseModel.fromJson(Map<String, dynamic> json) {
@@ -723,6 +727,11 @@ class StandardInvoiceComparisonResponseModel {
           : null,
       rectificationNoticeEn: json['rectification_notice_en'] as String?,
       rectificationNoticeAr: json['rectification_notice_ar'] as String?,
+      approvalBlocked: json['approval_blocked'] as bool? ?? false,
+      blockingReasons: (json['blocking_reasons'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
     );
   }
 }

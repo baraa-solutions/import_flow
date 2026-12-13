@@ -14,6 +14,8 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
   final TextEditingController overrideReasonController;
   final TextEditingController notesController;
   final bool hasIssues;
+  final bool approvalBlocked;
+  final List<String> blockingReasons;
   final bool isSaving;
   final void Function({bool isDraft}) onSaveSession;
 
@@ -24,6 +26,8 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
     required this.overrideReasonController,
     required this.notesController,
     required this.hasIssues,
+    this.approvalBlocked = false,
+    this.blockingReasons = const [],
     required this.isSaving,
     required this.onSaveSession,
   });
@@ -74,7 +78,53 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 20),
-          if (selectedStatus == 'APPROVED' && hasIssues) ...[
+          if (approvalBlocked) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: AppTheme.crimson.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.crimson, width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.block, color: AppTheme.crimson),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isAr
+                              ? 'محظور الاعتماد النهائي: توجد فروق جوهرية غير مطابقة يجب تصحيحها قبل الاعتماد'
+                              : 'Final Approval Blocked: Material discrepancies must be resolved before approval',
+                          style: const TextStyle(
+                            color: AppTheme.crimson,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (blockingReasons.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    ...blockingReasons.map(
+                      (reason) => Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 32, bottom: 2),
+                        child: Text(
+                          '• $reason',
+                          style: const TextStyle(color: AppTheme.crimson, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (!approvalBlocked && selectedStatus == 'APPROVED' && hasIssues) ...[
             Container(
               padding: const EdgeInsets.all(12),
               margin: const EdgeInsets.only(bottom: 12),
@@ -143,11 +193,15 @@ class InvoiceHubGovernanceTab extends StatelessWidget {
               Expanded(
                 flex: 2,
                 child: AppButton(
-                  label: l10n.standardInvoiceSaveSessionBtn,
-                  icon: Icons.check_circle_outline,
-                  variant: AppButtonVariant.success,
+                  label: (approvalBlocked && selectedStatus == 'APPROVED')
+                      ? (isAr ? 'الاعتماد محظور لوجود فروق جوهرية' : 'Approval Blocked (Material Diff)')
+                      : l10n.standardInvoiceSaveSessionBtn,
+                  icon: (approvalBlocked && selectedStatus == 'APPROVED') ? Icons.block : Icons.check_circle_outline,
+                  variant: (approvalBlocked && selectedStatus == 'APPROVED') ? AppButtonVariant.danger : AppButtonVariant.success,
                   isLoading: isSaving,
-                  onPressed: isSaving ? null : () => onSaveSession(isDraft: false),
+                  onPressed: (isSaving || (approvalBlocked && selectedStatus == 'APPROVED'))
+                      ? null
+                      : () => onSaveSession(isDraft: false),
                 ),
               ),
             ],

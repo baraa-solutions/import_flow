@@ -94,16 +94,19 @@ class InvoiceHubReconciliationSection extends ConsumerWidget {
     StandardInvoiceComparisonResponseModel c,
   ) {
     final l10n = context.l10n;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     Color bg = AppTheme.emerald.withValues(alpha: 0.1);
     Color border = AppTheme.emerald;
     IconData icon = Icons.check_circle;
     String title = l10n.standardInvoiceMatch100Banner;
 
-    if (c.hasCriticalMismatch) {
+    if (c.approvalBlocked || c.hasCriticalMismatch) {
       bg = AppTheme.crimson.withValues(alpha: 0.1);
       border = AppTheme.crimson;
-      icon = Icons.cancel;
-      title = l10n.standardInvoiceCriticalMismatchBanner(c.criticalMismatchesCount);
+      icon = Icons.block;
+      title = isAr
+          ? 'تم إيقاف الاعتماد لوجود ${c.criticalMismatchesCount} فروق جوهرية (${l10n.standardInvoiceCriticalMismatchBanner(c.criticalMismatchesCount)})'
+          : 'Approval Blocked: ${l10n.standardInvoiceCriticalMismatchBanner(c.criticalMismatchesCount)}';
     } else if (c.hasDiscrepancies) {
       bg = AppTheme.orange.withValues(alpha: 0.1);
       border = AppTheme.orange;
@@ -118,16 +121,33 @@ class InvoiceHubReconciliationSection extends ConsumerWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: border, size: 30),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.metricTitleFontSize, color: border),
-            ),
+          Row(
+            children: [
+              Icon(icon, color: border, size: 30),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.metricTitleFontSize, color: border),
+                ),
+              ),
+            ],
           ),
+          if ((c.approvalBlocked || c.hasCriticalMismatch) && c.blockingReasons.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ...c.blockingReasons.map(
+              (reason) => Padding(
+                padding: const EdgeInsetsDirectional.only(start: 44, bottom: 2),
+                child: Text(
+                  '• $reason',
+                  style: TextStyle(fontSize: 12, color: border, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -177,10 +197,25 @@ class InvoiceHubReconciliationSection extends ConsumerWidget {
                     child: Text(r.systemValue ?? '—', style: const TextStyle(fontWeight: FontWeight.bold)),
                   )),
                   DataCell(CopyableTableCell(value: r.supplierValue ?? '—', rowSummary: rowSummary, child: Text(r.supplierValue ?? '—'))),
-                  DataCell(AppStatusBadge.fromStatus(
-                    status: r.status,
-                    label: resolveInvoiceHubStatusLabel(context, r.status),
-                    size: AppStatusBadgeSize.small,
+                  DataCell(Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        r.status == 'MATCH'
+                            ? Icons.check_circle_outline
+                            : (r.status == 'CRITICAL_MISMATCH' ? Icons.block : Icons.warning_amber_rounded),
+                        size: 15,
+                        color: r.status == 'MATCH'
+                            ? AppTheme.emerald
+                            : (r.status == 'CRITICAL_MISMATCH' ? AppTheme.crimson : AppTheme.orange),
+                      ),
+                      const SizedBox(width: 6),
+                      AppStatusBadge.fromStatus(
+                        status: r.status,
+                        label: resolveInvoiceHubStatusLabel(context, r.status),
+                        size: AppStatusBadgeSize.small,
+                      ),
+                    ],
                   )),
                   DataCell(CopyableTableCell(
                     value: r.difference ?? r.notes ?? '—',
@@ -255,10 +290,25 @@ class InvoiceHubReconciliationSection extends ConsumerWidget {
                     rowSummary: rowSummary,
                     child: Text(r.unitPriceSupplier.toStringAsFixed(2)),
                   )),
-                  DataCell(AppStatusBadge.fromStatus(
-                    status: r.status,
-                    label: resolveInvoiceHubStatusLabel(context, r.status),
-                    size: AppStatusBadgeSize.small,
+                  DataCell(Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        r.status == 'MATCH'
+                            ? Icons.check_circle_outline
+                            : (r.status == 'CRITICAL_MISMATCH' ? Icons.block : Icons.warning_amber_rounded),
+                        size: 15,
+                        color: r.status == 'MATCH'
+                            ? AppTheme.emerald
+                            : (r.status == 'CRITICAL_MISMATCH' ? AppTheme.crimson : AppTheme.orange),
+                      ),
+                      const SizedBox(width: 6),
+                      AppStatusBadge.fromStatus(
+                        status: r.status,
+                        label: resolveInvoiceHubStatusLabel(context, r.status),
+                        size: AppStatusBadgeSize.small,
+                      ),
+                    ],
                   )),
                   DataCell(CopyableTableCell(value: r.notes ?? '—', rowSummary: rowSummary, child: Text(r.notes ?? '—'))),
                 ],
