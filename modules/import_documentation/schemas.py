@@ -782,6 +782,7 @@ class DraftBLComparisonRequest(BaseModel):
     raw_draft_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     raw_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_fields: Optional[Dict[str, Any]] = None
+    document_id: Optional[int] = None
 
 
 # --- PHASE 6: CERTIFICATE OF ORIGIN (COO / EUR.1) SCHEMAS ---
@@ -880,6 +881,7 @@ class COOComparisonRequest(BaseModel):
     certificate_type: str = "EUR.1"
     raw_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_fields: Optional[Dict[str, Any]] = None
+    document_id: Optional[int] = None
 
 
 class COODraftTemplateResponse(BaseModel):
@@ -972,6 +974,22 @@ class InspectionComparisonRequest(BaseModel):
     inspection_agency: str = "SGS"
     raw_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_fields: Optional[Dict[str, Any]] = None
+    document_id: Optional[int] = None
+
+
+class UnifiedDocumentComparisonRequest(BaseModel):
+    import_file_id: int
+    doc_type: Literal[
+        "DRAFT_BL",
+        "BL_VS_FINAL_INVOICE",
+        "COO",
+        "EUR1",
+        "ILAC_INSPECTION",
+        "CARGOX_INVOICE",
+    ]
+    raw_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
+    actual_fields: Optional[Dict[str, Any]] = None
+    document_id: Optional[int] = None
 
 
 class InspectionDraftTemplateResponse(BaseModel):
