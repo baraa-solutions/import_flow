@@ -1,10 +1,16 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.permissions import has_user_permission, require_permission
+from modules.auth.permissions import (
+    effective_role_code,
+    has_user_permission,
+    is_admin_user,
+    require_permission,
+)
+from modules.auth.router import get_current_user
 from modules.users.model import User
 from .schemas import (
     CustomsClearanceCreate,
@@ -23,6 +29,7 @@ from .schemas import (
     UnderBondReleaseSubmit,
     LabTestResultSubmit,
     NafezaBankLinkSubmit,
+    NafezaBankLinkWebhookPayload,
     TariffCodingSubmit,
     ClearanceExpenseInvoiceCreate,
     ClearanceExpenseInvoiceResponse,
@@ -42,6 +49,8 @@ from .service import (
     record_customs_duty_payment_service,
     record_duty_payment_request_service,
     record_bank_link_accepted_service,
+    process_nafeza_bank_link_message_service,
+    sync_nafeza_bank_link_from_external_service,
     record_tariff_coding_service,
     issue_final_customs_release_service,
     get_customs_clearance_service,
@@ -69,6 +78,30 @@ router = APIRouter(prefix="/api/v1/customs-clearance", tags=["Phase 7 - Customs 
 can_view = require_permission("customs_clearance.view")
 can_update = require_permission("customs_clearance.update")
 can_release = require_permission("customs_clearance.release")
+
+_BANK_LINK_MANAGER_ROLES = frozenset({"ADMIN", "MANAGER", "GENERAL_MANAGER"})
+
+
+def require_bank_link_actor(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Allow customs_clearance.update operators OR manager roles holding smart_checklists.override."""
+    if has_user_permission(db, current_user, "customs_clearance.update"):
+        return current_user
+    role_code = (effective_role_code(current_user) or "").strip().upper()
+    if (
+        is_admin_user(current_user)
+        or (
+            role_code in _BANK_LINK_MANAGER_ROLES
+            and has_user_permission(db, current_user, "smart_checklists.override")
+        )
+    ):
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Access denied. Permission 'customs_clearance.update' or manager override required.",
+    )
 
 
 @router.get("", response_model=List[CustomsClearanceResponse])
@@ -136,9 +169,49 @@ def record_tariff_coding(
 def record_bank_link_accepted(
     payload: NafezaBankLinkSubmit,
     db: Session = Depends(get_db),
-    current_user: User = Depends(can_update),
+    current_user: User = Depends(require_bank_link_actor),
 ):
-    return record_bank_link_accepted_service(db, payload, user=current_user.username)
+    return record_bank_link_accepted_service(db, payload, user=current_user.username, actor=current_user)
+
+
+@router.post("/bank-link-message", summary="استقبال رسالة تأكيد الربط البنكي من النافذة الواحدة (G-19)")
+async def receive_nafeza_bank_link_message(
+    payload: NafezaBankLinkWebhookPayload,
+    request: Request,
+    x_nafeza_signature: Optional[str] = Header(None, alias="X-Nafeza-Signature"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_bank_link_actor),
+):
+    raw_bytes = await request.body()
+    raw_text = raw_bytes.decode("utf-8", errors="replace") if raw_bytes else None
+    return process_nafeza_bank_link_message_service(
+        db,
+        payload,
+        signature_header=x_nafeza_signature,
+        raw_body=raw_text,
+        user=current_user.username,
+        actor=current_user,
+    )
+
+
+@router.post("/bank-link-sync/{import_file_id}", summary="مزامنة حالة تأكيد الربط البنكي من عميل نافذة الموحد (G-19)")
+def sync_nafeza_bank_link(
+    import_file_id: int,
+    acid_number: Optional[str] = Query(None),
+    manager_override: bool = Query(False),
+    override_reason: Optional[str] = Query(None, max_length=1000),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_bank_link_actor),
+):
+    return sync_nafeza_bank_link_from_external_service(
+        db,
+        import_file_id,
+        acid_number=acid_number,
+        user=current_user.username,
+        manager_override=manager_override,
+        override_reason=override_reason,
+        actor=current_user,
+    )
 
 
 @router.post("/request-duty-payment", response_model=CustomsClearanceResponse, summary="طلب سداد المطالبة الجمركية (TASK-BE-10)")

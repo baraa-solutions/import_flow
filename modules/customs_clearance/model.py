@@ -33,6 +33,10 @@ class CustomsClearanceRecord(Base):
     declaration_46_date = Column(DateTime, nullable=True)
     tariff_coding_date = Column(DateTime, nullable=True)  # تاريخ ربط الضرائب والتكويد
     bank_link_accepted_date = Column(DateTime, nullable=True)  # تاريخ قبول التكويد على نافذة وربط البنك
+    bank_link_message_source = Column(String(100), nullable=True)  # مصدر رسالة التأكيد (NAFEZA_MTS / NAFEZA_MOCK)
+    bank_link_external_ref = Column(String(150), nullable=True, index=True)  # المرجع الخارجي للرسالة (Idempotency)
+    customs_procedures_unlocked = Column(Boolean, default=False, server_default="0", nullable=False)
+    customs_procedures_unlocked_at = Column(DateTime, nullable=True)
     mts_certificate_number = Column(String(100), nullable=True)
     customs_tariff_items_count = Column(Integer, default=1)
     customs_office_name = Column(String(200), nullable=True)

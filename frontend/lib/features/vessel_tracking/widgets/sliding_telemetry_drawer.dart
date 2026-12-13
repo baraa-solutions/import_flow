@@ -325,6 +325,47 @@ class _SlidingTelemetryDrawerState extends State<SlidingTelemetryDrawer> {
                 ],
               ),
               const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: (s.isLiveTracking ? AppTheme.emerald : AppTheme.orange).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      s.isLiveTracking
+                          ? (isArabic ? 'مصدر حي (LIVE)' : 'LIVE Source')
+                          : (isArabic ? 'مصدر تجريبي (MOCK)' : 'MOCK Source'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: s.isLiveTracking ? AppTheme.emerald : AppTheme.orange,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${isArabic ? "المزامنة" : "Sync"}: ${s.lastSyncStatus}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: (s.syncError != null && s.syncError!.isNotEmpty)
+                          ? AppTheme.crimson
+                          : AppTheme.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+              if (s.syncError != null && s.syncError!.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  s.syncError!,
+                  style: const TextStyle(fontSize: 11, color: AppTheme.crimson),
+                ),
+              ],
+              const SizedBox(height: 8),
               AppButton(
                 label: isArabic ? 'تتبع الخط الملاحي' : 'Carrier Portal',
                 icon: Icons.open_in_new,

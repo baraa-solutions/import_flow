@@ -1840,6 +1840,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'ALLOCATION_BASIS_INCOMPLETE': {
     'note': 'Allocation basis \'{rule}\' for {bucket} is incomplete (missing values on {item_codes}); fell back to Value-Based.',
   },
+  'CC_BANK_LINK_PRECONDITIONS_FAILED': {
+    'note': 'Bank linkage accepted message received, but customs clearance unlock is blocked awaiting missing lifecycle preconditions (saved as Received - Pending).',
+  },
   'CC_BANK_LINK_REQUIRES_TARIFF_CODING': {
     'note': 'Nafeza bank linkage cannot be accepted before completing item tariff coding (tariff_coding_date).',
   },

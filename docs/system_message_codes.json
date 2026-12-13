@@ -242,6 +242,12 @@
       "note"
     ]
   },
+  "CC_BANK_LINK_PRECONDITIONS_FAILED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_BANK_LINK_REQUIRES_TARIFF_CODING": {
     "params": [],
     "parts": [

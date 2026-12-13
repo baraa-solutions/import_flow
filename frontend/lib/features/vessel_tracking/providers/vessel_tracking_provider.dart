@@ -84,6 +84,11 @@ class VesselTrackingRadarNotifier
           inPortCount: current.inPortCount,
           delayedCount: current.delayedCount,
           onTimeCount: current.onTimeCount,
+          trackingSourceMode: current.trackingSourceMode,
+          isLiveTracking: current.isLiveTracking,
+          lastSyncAt: current.lastSyncAt,
+          lastSyncStatus: current.lastSyncStatus,
+          syncError: current.syncError,
           shipments: updatedList,
         ));
       }
@@ -152,6 +157,11 @@ class VesselTrackingRadarNotifier
           inPortCount: current.inPortCount,
           delayedCount: current.delayedCount,
           onTimeCount: current.onTimeCount,
+          trackingSourceMode: current.trackingSourceMode,
+          isLiveTracking: current.isLiveTracking,
+          lastSyncAt: current.lastSyncAt,
+          lastSyncStatus: current.lastSyncStatus,
+          syncError: current.syncError,
           shipments: updatedList,
         ));
       }
@@ -226,3 +236,21 @@ class VesselTrackingRadarNotifier
     return null;
   }
 }
+
+/// Helper provider to trigger on-demand external tracking sync (MOCK by default, LIVE when configured).
+final externalTrackingSyncActionProvider =
+    Provider<Future<ShipmentTrackingModel?> Function(int)>((ref) {
+  final dio = ref.read(dioProvider);
+  return (int importFileId) async {
+    final response = await dio.post(
+      '/api/v1/integrations/tracking/sync/$importFileId',
+    );
+    if (response.statusCode == 200 && response.data != null) {
+      final updated =
+          ShipmentTrackingModel.fromJson(response.data as Map<String, dynamic>);
+      await ref.read(vesselTrackingRadarProvider.notifier).fetchRadarOverview();
+      return updated;
+    }
+    return null;
+  };
+});
