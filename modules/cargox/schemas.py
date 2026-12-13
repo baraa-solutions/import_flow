@@ -338,6 +338,11 @@ class StandardInvoiceStatusUpdateRequest(BaseModel):
     notes: Optional[str] = None
 
 
+class StandardInvoiceMaterialExceptionRequest(BaseModel):
+    reason: str = Field(..., min_length=5, description="مبرر الاستثناء الإداري المعتمد للفروق الجوهرية (5 أحرف على الأقل)")
+    notes: Optional[str] = None
+
+
 class StandardInvoiceSessionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

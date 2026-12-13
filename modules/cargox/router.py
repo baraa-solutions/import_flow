@@ -160,6 +160,7 @@ from .schemas import (
     StandardInvoiceSessionCreate,
     StandardInvoiceSessionResponse,
     StandardInvoiceStatusUpdateRequest,
+    StandardInvoiceMaterialExceptionRequest,
 )
 from .service import CargoXStandardInvoiceService
 
@@ -279,6 +280,25 @@ def update_standard_invoice_session_status(
     Update session status (Approve, Reject, Under Review) with mandatory justification validation.
     """
     return CargoXStandardInvoiceService.update_session_status(db, session_id, payload, updated_by=current_user.username)
+
+
+@router.post("/standard-invoice/session/{session_id}/material-exception", response_model=StandardInvoiceSessionResponse)
+def approve_standard_invoice_material_exception(
+    session_id: int,
+    payload: StandardInvoiceMaterialExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("import_documentation.approve")),
+):
+    """
+    Approve a manager exception for server-verified material discrepancies on a CargoX Standard Invoice session.
+    Requires `import_documentation.approve` (matching W1.1 SWIFT exception governance) and writes an AuditLog entry.
+    """
+    return CargoXStandardInvoiceService.approve_material_exception(
+        db,
+        session_id,
+        payload,
+        approved_by=current_user.username,
+    )
 
 
 # ============================================================================
