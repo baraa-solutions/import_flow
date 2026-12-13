@@ -9,6 +9,7 @@ import '../models/vessel_tracking_model.dart';
 import '../providers/vessel_tracking_provider.dart';
 import '../widgets/periodic_shipment_tracking_table.dart';
 import '../widgets/sliding_telemetry_drawer.dart';
+import '../widgets/tracking_source_status_banner.dart';
 import '../widgets/vessel_tracking_sla_hub.dart';
 
 /// 🚢 Periodic Shipment Tracking & Carrier SLA Hub Screen
@@ -265,6 +266,11 @@ class _VesselTrackingRadarScreenState
     final mainColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        TrackingSourceStatusBanner(
+          overview: overview,
+          onRetrySync: () => ref.read(vesselTrackingRadarProvider.notifier).fetchRadarOverview(),
+        ),
+        SizedBox(height: density.byDensity(12.0, 10.0, 6.0)),
         VesselTrackingSlaHub(shipments: overview.shipments),
         SizedBox(height: density.byDensity(16.0, 12.0, 8.0)),
         _buildSearchBar(isArabic),

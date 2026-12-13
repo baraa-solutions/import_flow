@@ -61,6 +61,13 @@ class ShipmentTrackingModel {
   final List<TransshipmentLegModel> legs;
   final DateTime? baselinePodEta;
 
+  // External Tracking Source & Sync Metadata (W2.5)
+  final String trackingSourceMode;
+  final bool isLiveTracking;
+  final DateTime? lastSyncAt;
+  final String lastSyncStatus;
+  final String? syncError;
+
   ShipmentTrackingModel({
     required this.trackingId,
     required this.trackingCode,
@@ -110,6 +117,11 @@ class ShipmentTrackingModel {
     this.notes,
     this.legs = const [],
     this.baselinePodEta,
+    this.trackingSourceMode = 'MOCK',
+    this.isLiveTracking = false,
+    this.lastSyncAt,
+    this.lastSyncStatus = 'MOCK',
+    this.syncError,
   });
 
   String get effectiveShipmentCode =>
@@ -249,6 +261,11 @@ class ShipmentTrackingModel {
       notes: notes ?? this.notes,
       legs: updatedLegs ?? legs,
       baselinePodEta: baselinePodEta,
+      trackingSourceMode: trackingSourceMode,
+      isLiveTracking: isLiveTracking,
+      lastSyncAt: lastSyncAt,
+      lastSyncStatus: lastSyncStatus,
+      syncError: syncError,
     );
   }
 
@@ -336,6 +353,13 @@ class ShipmentTrackingModel {
       notes: json['notes'] as String?,
       legs: legs,
       baselinePodEta: baselineEta,
+      trackingSourceMode: (json['tracking_source_mode'] as String? ?? 'MOCK').toUpperCase(),
+      isLiveTracking: json['is_live_tracking'] as bool? ??
+          ((json['tracking_source_mode'] as String? ?? 'MOCK').toUpperCase() == 'LIVE'),
+      lastSyncAt: _parseDate(json['last_sync_at']),
+      lastSyncStatus: json['last_sync_status'] as String? ??
+          (json['tracking_source_mode'] as String? ?? 'MOCK').toUpperCase(),
+      syncError: json['sync_error'] as String?,
     );
   }
 
