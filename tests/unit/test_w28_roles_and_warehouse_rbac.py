@@ -404,3 +404,62 @@ def test_legacy_users_retain_all_permissions_after_w28_seed(monkeypatch):
         db.close()
         Base.metadata.drop_all(bind=engine)
         invalidate_permission_cache()
+
+
+def test_one_time_role_grants_only_grant_view_after_pre_w28_historical_batches():
+    """Guard against privilege creep in ONE_TIME_ROLE_GRANTS and Wave 1-4 role defaults."""
+    from modules.auth.seed_rbac import ONE_TIME_ROLE_GRANTS
+
+    pre_w28_historical_batches = {
+        "2026-10-05-phase67-customs-quotation-grants",
+        "2026-10-05-gm-purchase-order-grants",
+    }
+    wave14_financial_perms = {"trade_finance.view", "broker_custody.view", "legal_claims.view"}
+    wave14_non_view_perms = {
+        "regulatory_matrix.manage",
+        "trade_finance.manage",
+        "container_tracking.manage",
+        "split_shipments.manage",
+        "multimodal_freight.manage",
+        "customs_regimes.manage",
+        "customs_regimes.settle",
+        "trade_agreements.manage",
+        "trade_agreements.verify",
+        "broker_custody.manage",
+        "legal_claims.settle",
+    }
+
+    for batch_id, role_grants in ONE_TIME_ROLE_GRANTS.items():
+        if batch_id in pre_w28_historical_batches:
+            continue
+        for role_code, perms in role_grants.items():
+            non_view = [p for p in perms if not p.endswith(".view")]
+            assert not non_view, (
+                f"ONE_TIME_ROLE_GRANTS[{batch_id!r}][{role_code!r}] must grant .view only, found: {non_view}"
+            )
+
+    wave14_batch = ONE_TIME_ROLE_GRANTS["2026-12-13-wave14-view-grants"]
+    for restricted_role in ("LOGISTICS_OPERATOR", "CUSTOMS_OFFICER"):
+        granted = set(wave14_batch.get(restricted_role, ()))
+        assert not (granted & wave14_financial_perms), (
+            f"{restricted_role} must not receive financial views in {wave14_batch}: {granted & wave14_financial_perms}"
+        )
+
+    role_map = {r["code"]: set(r["permissions"]) for r in ROLES_CONFIG}
+    for existing_role in (
+        "GENERAL_MANAGER",
+        "LOGISTICS_OPERATOR",
+        "CUSTOMS_OFFICER",
+        "FINANCE_OFFICER",
+        "AUDITOR_VIEWER",
+    ):
+        assert not (role_map[existing_role] & wave14_non_view_perms), (
+            f"ROLES_CONFIG[{existing_role}] must not grant Wave 1-4 write permissions: "
+            f"{role_map[existing_role] & wave14_non_view_perms}"
+        )
+        if existing_role in ("LOGISTICS_OPERATOR", "CUSTOMS_OFFICER"):
+            assert not (role_map[existing_role] & wave14_financial_perms), (
+                f"ROLES_CONFIG[{existing_role}] must not hold financial views: "
+                f"{role_map[existing_role] & wave14_financial_perms}"
+            )
+
