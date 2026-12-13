@@ -1007,6 +1007,7 @@ def _evaluate_bank_link_preconditions(
 
     complete_swift_found = False
     best_missing: List[str] = ["رقم السويفت", "القيمة المحولة", "تاريخ السويفت", "البنك"]
+    best_missing_en: List[str] = ["SWIFT reference", "transferred amount", "receipt date", "bank"]
     for p in payments:
         has_ref = bool((p.swift_reference_no or "").strip() or (getattr(imp_file, "swift_no", None) or "").strip())
         has_amt = p.swift_transferred_amount is not None and float(p.swift_transferred_amount) > 0.0
@@ -1018,26 +1019,32 @@ def _evaluate_bank_link_preconditions(
             or fallback_bank
         )
         missing_fields: List[str] = []
+        missing_fields_en: List[str] = []
         if not has_ref:
             missing_fields.append("رقم السويفت")
+            missing_fields_en.append("SWIFT reference")
         if not has_amt:
             missing_fields.append("القيمة المحولة")
+            missing_fields_en.append("transferred amount")
         if not has_date:
             missing_fields.append("تاريخ السويفت")
+            missing_fields_en.append("receipt date")
         if not has_bank:
             missing_fields.append("البنك")
+            missing_fields_en.append("bank")
         if not missing_fields:
             complete_swift_found = True
             break
         if len(missing_fields) < len(best_missing):
             best_missing = missing_fields
+            best_missing_en = missing_fields_en
 
     if not complete_swift_found:
         reasons.append(
             {
                 "condition": "SWIFT_DETAILS_INCOMPLETE",
                 "message_ar": f"بيانات السويفت غير مكتملة على طلب الصرف ({'، '.join(best_missing)}).",
-                "message_en": f"Complete SWIFT details (reference, amount, receipt date, bank) are missing: {', '.join(best_missing)}.",
+                "message_en": f"Complete SWIFT details (reference, amount, receipt date, bank) are missing: {', '.join(best_missing_en)}.",
                 "missing_fields": best_missing,
             }
         )
@@ -1105,9 +1112,9 @@ def _record_pending_bank_link_event(
     file_code = _file_label(imp_file)
     effective_ref = (external_ref or "").strip() or f"BNK-{file_code}-{link_dt.strftime('%Y%m%d%H%M%S')}"
     pending_code = _bank_link_pending_update_code(imp_file.import_file_id, effective_ref)
-    reason_summary = " | ".join(r["message_ar"] for r in reasons)
+    reason_summary = " | ".join(r.get("message_en") or r.get("condition", "PRECONDITION_FAILED") for r in reasons)
     note_text = (
-        f"Received - Pending (مستلمة ومعلّقة): Bank link message from {clean_source} "
+        f"Received - Pending: Bank link message from {clean_source} "
         f"(ref: {effective_ref}) at {link_dt.isoformat()} blocked awaiting prerequisites: {reason_summary}"
     )
 

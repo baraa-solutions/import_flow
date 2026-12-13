@@ -1587,3 +1587,61 @@ def test_fix_w25b_service_layer_enforces_rbac_directly_without_router(db_session
         actor=broker_user,
     )
     assert rec.customs_procedures_unlocked is True
+
+
+def test_bank_link_pending_note_and_incomplete_swift_message_en_are_english_only(client, db_session):
+    import re
+
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    # Seed incomplete SWIFT payment (missing swift_reference_no and bank_name) + missing PO/stages
+    db_session.add(
+        PaymentRequestSession(
+            payment_code="PAY-W25-INCOMPLETE-SWIFT",
+            title="Incomplete SWIFT payment",
+            import_file_id=imp.import_file_id,
+            supplier_id=1,
+            supplier_name="Bologna Engineering",
+            payment_type="Advance",
+            requested_amount=5000.0,
+            currency_code="USD",
+            exchange_rate=50.0,
+            requested_amount_egp=250000.0,
+            due_date=date(2026, 11, 1),
+            status="Approved",
+            swift_reference_no=None,
+            swift_transferred_amount=5000.0,
+            swift_receipt_date=date(2026, 11, 2),
+            bank_name=None,
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    customs = _auth_headers(db_session, "cus_en_note_w25", "CUSTOMS_OFFICER")
+    res = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        headers=customs,
+        json={
+            "import_file_id": imp.import_file_id,
+            "external_message_ref": "REF-EN-NOTE-01",
+            "is_mock": True,
+        },
+    )
+    assert res.status_code == 409
+    reasons = res.json()["detail"]["reasons"]
+    swift_reason = next(r for r in reasons if r["condition"] == "SWIFT_DETAILS_INCOMPLETE")
+    assert "بيانات السويفت غير مكتملة" in swift_reason["message_ar"]
+    assert "SWIFT reference" in swift_reason["message_en"]
+    assert "bank" in swift_reason["message_en"]
+    assert not re.search(r"[\u0600-\u06FF]", swift_reason["message_en"])
+
+    pending_evt = (
+        db_session.query(ShipmentUpdateLog)
+        .filter_by(import_file_id=imp.import_file_id, update_category="Nafeza Bank Link")
+        .one()
+    )
+    assert pending_evt.phase_status == "Received - Pending"
+    assert pending_evt.note.startswith("Received - Pending: Bank link message from ")
+    assert "Complete SWIFT details" in pending_evt.note
+    assert "SWIFT reference" in pending_evt.note
+    assert not re.search(r"[\u0600-\u06FF]", pending_evt.note)
