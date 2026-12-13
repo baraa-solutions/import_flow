@@ -97,6 +97,8 @@ def test_invoice_bl_match_session_lifecycle(db_session):
         db_session.commit()
 
     # 5. Save Certified Session (is_draft = False) -> Should reflect in CustomsDocumentApproval!
+    # FIX-W2.3-b: certifying with is_draft=False enforces strict field-by-field comparison against
+    # the system snapshot and B/L, so complete matching invoice_data and bl_data are required.
     certified_payload = InvoiceBLMatchSessionCreate(
         import_file_id=file.import_file_id,
         invoice_number="INV-2026-999",
@@ -105,16 +107,38 @@ def test_invoice_bl_match_session_lifecycle(db_session):
         overall_status="FULLY_MATCHED",
         is_safe_for_certification=True,
         is_draft=False,
-        invoice_data={"invoice_number": "INV-2026-999", "total_amount": 50000.0, "currency": "USD"},
-        bl_data={"draft_bl_number": "MEDU1234567", "vessel_name": "MSC GISELLE"},
+        invoice_data={
+            "invoice_number": "INV-2026-999",
+            "total_amount": 50000.0,
+            "currency": "USD",
+            "shipper": "Global Supplier Inc.",
+            "consignee": "Test Importer LLC",
+            "vessel_name": "MSC GISELLE",
+            "total_gross_weight_kg": 12000.0,
+            "qty_pkg": 20,
+            "hs_code": "85044000",
+        },
+        bl_data={
+            "draft_bl_number": "MEDU1234567",
+            "invoice_number": "INV-2026-999",
+            "total_amount": 50000.0,
+            "currency": "USD",
+            "shipper": "Global Supplier Inc.",
+            "consignee": "Test Importer LLC",
+            "vessel_name": "MSC GISELLE",
+            "total_gross_weight_kg": 12000.0,
+            "qty_pkg": 20,
+            "hs_code": "85044000",
+        },
         notes="Final certified matching session",
         certified_by="Eng. Ahmed Sorour",
     )
     # Phase 3a DOC-12: the certifier is the logged-in user (``user``); the payload's certified_by is ignored.
     cert_session = create_invoice_bl_match_session_service(db_session, certified_payload, user="Eng. Ahmed Sorour")
     assert cert_session.is_draft is False
-    # BE03-T05: overall_status is server-owned (computed from invoice_data vs bl_data); the payload value is ignored.
-    assert cert_session.overall_status == "ACCEPTED_WITH_WARNINGS"
+    # BE03-T05 + FIX-W2.3-b: overall_status is server-owned and strict engine yields FULLY_MATCHED on complete match.
+    assert cert_session.overall_status == "FULLY_MATCHED"
+    assert cert_session.is_safe_for_certification is True
 
     # 6. Verify reflection in CustomsDocumentApproval
     db_session.refresh(inv_approval)
@@ -129,6 +153,50 @@ def test_invoice_bl_match_session_lifecycle(db_session):
     db_session.refresh(file)
     assert file.pi_number == "INV-2026-999"
     assert file.bl_number == "MEDU1234567"
+
+
+def test_invoice_bl_match_session_certify_incomplete_data_rejected_400(db_session):
+    from fastapi import HTTPException
+
+    file = ImportFile(
+        custom_file_number="IMP-2026-TEST-400",
+        import_file_code="IMP-MATCH-400",
+        company_name="Test Importer LLC",
+        supplier_name="Global Supplier Inc.",
+        progress_percent=50.0,
+        is_active=True,
+    )
+    db_session.add(file)
+    db_session.commit()
+    db_session.refresh(file)
+
+    # Case 1: Incomplete invoice_data/bl_data (missing shipper, consignee, vessel_name vs system/B-L) -> 400
+    incomplete_payload = InvoiceBLMatchSessionCreate(
+        import_file_id=file.import_file_id,
+        invoice_number="INV-2026-400",
+        bl_number="MEDU400400",
+        is_draft=False,
+        invoice_data={"invoice_number": "INV-2026-400", "total_amount": 50000.0, "currency": "USD"},
+        bl_data={"draft_bl_number": "MEDU400400", "vessel_name": "MSC GISELLE"},
+        notes="Incomplete data certification attempt",
+    )
+    with pytest.raises(HTTPException) as exc_partial:
+        create_invoice_bl_match_session_service(db_session, incomplete_payload, user="Eng. Ahmed Sorour")
+    assert exc_partial.value.status_code == 400
+
+    # Case 2: Missing invoice_data and bl_data entirely on certified save -> 400
+    missing_payload = InvoiceBLMatchSessionCreate(
+        import_file_id=file.import_file_id,
+        invoice_number="INV-2026-400",
+        bl_number="MEDU400400",
+        is_draft=False,
+        notes="No data certification attempt",
+    )
+    with pytest.raises(HTTPException) as exc_missing:
+        create_invoice_bl_match_session_service(db_session, missing_payload, user="Eng. Ahmed Sorour")
+    assert exc_missing.value.status_code == 400
+
+    assert list_invoice_bl_match_sessions_service(db_session, import_file_id=file.import_file_id) == []
 
 
 def test_docs_customs_approval_session_lifecycle(db_session):
