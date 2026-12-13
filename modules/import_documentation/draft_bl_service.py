@@ -338,7 +338,7 @@ def compare_draft_bl_service(db: Session, request: DraftBLComparisonRequest) -> 
                 draft_fields[k] = v
 
     comp_config = load_doc_comparison_config(db)
-    weight_tol_pct = float(comp_config.get("weight_tolerance_pct", 0.5))
+    weight_tol_pct = float(comp_config.get("weight_tolerance_pct", 0.0))
     qty_tol_abs = float(comp_config.get("qty_tolerance_abs", 0.0))
 
     if "container_summary" not in draft_fields and "containers" in draft_fields:

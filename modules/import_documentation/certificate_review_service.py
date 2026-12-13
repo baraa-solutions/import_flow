@@ -364,7 +364,7 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
                 draft_fields[k] = v
 
     comp_config = load_doc_comparison_config(db)
-    weight_tol_pct = float(comp_config.get("weight_tolerance_pct", 0.5))
+    weight_tol_pct = float(comp_config.get("weight_tolerance_pct", 0.0))
 
     matrix = []
     has_critical = False

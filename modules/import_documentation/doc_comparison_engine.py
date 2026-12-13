@@ -21,9 +21,8 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -414,6 +413,47 @@ def _is_empty_value(val: Any) -> bool:
     return False
 
 
+def _extract_container_set(value: Any) -> Set[str]:
+    """
+    Parse container numbers into a canonical uppercase set for order-insensitive exact matching.
+    Extracts standard ISO 6346 codes (e.g. MSCU1234567) when present, otherwise normalized tokens.
+    """
+    if value is None:
+        return set()
+    items: List[str] = []
+    if isinstance(value, (list, tuple, set)):
+        for elem in value:
+            if isinstance(elem, dict):
+                c_no = elem.get("container_no") or elem.get("container_number") or ""
+                if str(c_no).strip():
+                    items.append(str(c_no))
+            elif elem is not None and str(elem).strip():
+                items.append(str(elem))
+        raw = ";".join(items)
+    else:
+        raw = str(value)
+
+    raw_norm = normalize_unicode_digits(raw).upper()
+    iso_matches = re.findall(r"\b[A-Z]{4}[-\s]?\d{7}\b", raw_norm)
+    if iso_matches:
+        return {re.sub(r"[-\s]+", "", m) for m in iso_matches}
+
+    tokens: Set[str] = set()
+    for part in re.split(r"[;,\n|]+", raw_norm):
+        cleaned = part.strip()
+        if not cleaned:
+            continue
+        # Strip trailing seal/size metadata if formatted as "CODE / Seal: XXX"
+        if "/" in cleaned:
+            left, right = cleaned.split("/", 1)
+            if "SEAL" in right or re.search(r"\b(20|40|45)['\"]?\s*(FT|GP|HC|HQ|DC)?\b", right):
+                cleaned = left.strip()
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if cleaned:
+            tokens.add(cleaned)
+    return tokens
+
+
 def compare_field_values(
     spec: FieldComparisonSpec,
     expected_value: Any,
@@ -491,37 +531,48 @@ def compare_field_values(
     reason = ""
 
     if ctype == "currency":
-        tol = float(config.get("currency_tolerance_abs", 0.5))
+        tol = float(config.get("currency_tolerance_abs", 0.0))
         s_num = parse_normalized_number(expected_value)
         a_num = parse_normalized_number(actual_value)
         if s_num is None or a_num is None:
             matched = False
-            reason = f"تعذر تحليل القيمة المالية ({expected_value} مقابل {actual_value})"
+            reason = f"تعذر تحليل القيمة المالية (المتوقع: {expected_value}, الفعلي: {actual_value})"
         else:
             diff = round(abs(s_num - a_num), 4)
             if diff <= tol + 1e-9:
                 matched = True
-                reason = f"مطابق ضمن تسامح العملة ({diff:.2f} <= {tol:.2f})"
+                reason = (
+                    "مطابق تماماً"
+                    if tol == 0.0
+                    else f"مطابق ضمن تسامح العملة ({diff:.2f} <= {tol:.2f})"
+                )
             else:
                 matched = False
-                reason = f"اختلاف مالي بمقدار {a_num - s_num:+.2f} يتجاوز التسامح المسموح ({tol:.2f})"
+                reason = (
+                    f"اختلاف مالي بمقدار {a_num - s_num:+.2f} يتجاوز التسامح ({tol:.2f}) "
+                    f"(المتوقع: {expected_value}, الفعلي: {actual_value})"
+                )
 
     elif ctype == "weight":
-        tol_pct = float(config.get("weight_tolerance_pct", 0.5))
+        tol_pct = float(config.get("weight_tolerance_pct", 0.0))
         s_num = parse_normalized_number(expected_value)
         a_num = parse_normalized_number(actual_value)
         if s_num is None or a_num is None:
             matched = False
-            reason = f"تعذر تحليل الوزن ({expected_value} مقابل {actual_value})"
+            reason = f"تعذر تحليل الوزن (المتوقع: {expected_value}, الفعلي: {actual_value})"
         else:
             diff = abs(s_num - a_num)
             pct = (diff / s_num * 100.0) if s_num > 0 else (0.0 if diff == 0 else 100.0)
             if pct <= tol_pct + 1e-9:
                 matched = True
-                reason = f"مطابق ضمن نسبة التسامح ({pct:.2f}% <= {tol_pct:.2f}%)"
+                reason = (
+                    "الوزن مطابق تماماً"
+                    if tol_pct == 0.0
+                    else f"مطابق ضمن نسبة التسامح ({pct:.2f}% <= {tol_pct:.2f}%)"
+                )
             else:
                 matched = False
-                reason = f"فرق وزن بنسبة {pct:.2f}% (المتوقع: {s_num}, الفعلي: {a_num})"
+                reason = f"فرق وزن بنسبة {pct:.2f}% (المتوقع: {expected_value}, الفعلي: {actual_value})"
 
     elif ctype in ("quantity", "integer"):
         tol_qty = float(config.get("qty_tolerance_abs", 0.0))
@@ -529,7 +580,7 @@ def compare_field_values(
         a_num = parse_normalized_number(actual_value)
         if s_num is None or a_num is None:
             matched = False
-            reason = f"تعذر تحليل الكمية ({expected_value} مقابل {actual_value})"
+            reason = f"تعذر تحليل الكمية (المتوقع: {expected_value}, الفعلي: {actual_value})"
         else:
             diff = abs(s_num - a_num)
             if diff <= tol_qty + 1e-9:
@@ -537,7 +588,7 @@ def compare_field_values(
                 reason = "الكمية مطابقة تماماً"
             else:
                 matched = False
-                reason = f"اختلاف الكمية (المتوقع: {s_num:g}, الفعلي: {a_num:g})"
+                reason = f"اختلاف الكمية (المتوقع: {expected_value}, الفعلي: {actual_value})"
 
     elif ctype == "date":
         d_exp = normalize_date_str(expected_value)
@@ -553,13 +604,13 @@ def compare_field_values(
             s_norm = normalize_text(expected_value)
             a_norm = normalize_text(actual_value)
             matched = s_norm == a_norm
-            reason = "التاريخ مطابق" if matched else f"اختلاف التاريخ ({expected_value} != {actual_value})"
+            reason = "التاريخ مطابق" if matched else f"اختلاف التاريخ (المتوقع: {expected_value}, الفعلي: {actual_value})"
 
     elif ctype in ("acid", "tax_id"):
         s_digits = re.sub(r"\D", "", normalize_unicode_digits(expected_value))
         a_digits = re.sub(r"\D", "", normalize_unicode_digits(actual_value))
         matched = bool(s_digits and a_digits and s_digits == a_digits)
-        reason = "الرقم مطابق تماماً" if matched else f"اختلاف الرقم ({expected_value} مقابل {actual_value})"
+        reason = "الرقم مطابق تماماً" if matched else f"اختلاف الرقم (المتوقع: {expected_value}, الفعلي: {actual_value})"
 
     elif ctype == "hs_code":
         s_digits = re.sub(r"\D", "", normalize_unicode_digits(expected_value))
@@ -571,15 +622,25 @@ def compare_field_values(
         reason = (
             f"البند الجمركي مطابق ({s_cmp})"
             if matched
-            else f"اختلاف البند الجمركي ({expected_value} مقابل {actual_value})"
+            else f"اختلاف البند الجمركي (المتوقع: {expected_value}, الفعلي: {actual_value})"
         )
 
     elif ctype == "origin":
-        from modules.import_documentation.certificate_review_service import _compare_origins
+        from modules.import_documentation.certificate_review_service import EU_27_COUNTRIES, resolve_country_iso
 
-        matched, ratio = _compare_origins(str(expected_value or ""), str(actual_value or ""))
+        s_norm = normalize_text(expected_value)
+        a_norm = normalize_text(actual_value)
+        iso_s = resolve_country_iso(str(expected_value or ""))
+        iso_a = resolve_country_iso(str(actual_value or ""))
+        if s_norm == a_norm or (iso_s and iso_a and iso_s == iso_a):
+            matched = True
+        else:
+            a_low = str(actual_value or "").strip().lower()
+            s_low = str(expected_value or "").strip().lower()
+            is_eu_declaration = a_low in ("eu", "e.u.", "european union", "الاتحاد الأوروبي", "الاتحاد الاوروبي")
+            matched = bool(is_eu_declaration and s_low in EU_27_COUNTRIES)
         reason = (
-            f"بلد المنشأ مطابق ({round(ratio * 100, 1)}%)"
+            "بلد المنشأ مطابق"
             if matched
             else f"اختلاف بلد المنشأ (المتوقع: {expected_value}, الفعلي: {actual_value})"
         )
@@ -593,26 +654,26 @@ def compare_field_values(
         else:
             s_norm = normalize_text(expected_value)
             a_norm = normalize_text(actual_value)
-            matched = s_norm == a_norm or SequenceMatcher(None, s_norm, a_norm).ratio() >= 0.75
-            reason = "الجهة الرقابية مطابقة" if matched else f"اختلاف الجهة الرقابية ({expected_value} != {actual_value})"
+            matched = s_norm == a_norm
+            reason = (
+                "الجهة الرقابية مطابقة"
+                if matched
+                else f"اختلاف الجهة الرقابية (المتوقع: {expected_value}, الفعلي: {actual_value})"
+            )
 
-    elif ctype == "fuzzy":
-        thresh = float(config.get("fuzzy_text_threshold", 0.85))
-        s_norm = normalize_text(expected_value)
-        a_norm = normalize_text(actual_value)
-        if s_norm == a_norm or (s_norm and a_norm and (s_norm in a_norm or a_norm in s_norm)):
-            ratio = 1.0
-            matched = True
+    elif ctype == "container_set":
+        exp_set = _extract_container_set(expected_value)
+        act_set = _extract_container_set(actual_value)
+        matched = bool(exp_set and act_set and exp_set == act_set)
+        if matched:
+            reason = f"أرقام الحاويات مطابقة تماماً ({len(exp_set)})"
         else:
-            ratio = SequenceMatcher(None, s_norm, a_norm).ratio()
-            matched = ratio >= thresh
-        reason = (
-            f"مطابق ({round(ratio * 100, 1)}%)"
-            if matched
-            else f"اختلاف في النص بنسبة تطابق {round(ratio * 100, 1)}% (المتوقع: {expected_value}, الفعلي: {actual_value})"
-        )
+            reason = (
+                f"اختلاف أرقام الحاويات (المتوقع: {sorted(exp_set) if exp_set else expected_value}, "
+                f"الفعلي: {sorted(act_set) if act_set else actual_value})"
+            )
 
-    else:  # text
+    else:  # text (exact match after light normalization: digits, whitespace collapse, trim, casefold)
         s_norm = normalize_text(expected_value)
         a_norm = normalize_text(actual_value)
         matched = s_norm == a_norm
@@ -708,10 +769,9 @@ def compare_records(
         "non_material_discrepancies_count": non_material_count,
         "field_results": results,
         "applied_config": {
-            "currency_tolerance_abs": float(resolved_cfg.get("currency_tolerance_abs", 0.5)),
-            "weight_tolerance_pct": float(resolved_cfg.get("weight_tolerance_pct", 0.5)),
+            "currency_tolerance_abs": float(resolved_cfg.get("currency_tolerance_abs", 0.0)),
+            "weight_tolerance_pct": float(resolved_cfg.get("weight_tolerance_pct", 0.0)),
             "qty_tolerance_abs": float(resolved_cfg.get("qty_tolerance_abs", 0.0)),
-            "fuzzy_text_threshold": float(resolved_cfg.get("fuzzy_text_threshold", 0.85)),
             "block_approval_on_material": block_on_mat,
         },
     }
@@ -901,13 +961,21 @@ def compare_document_package_service(
     config = load_doc_comparison_config(db)
 
     if norm_doc_type == "CARGOX_INVOICE":
+        from modules.cargox.city_port_resolver import resolve_port_code
+
         if supplier_excel_bytes is not None:
             parsed = parse_standard_invoice_excel_bytes(supplier_excel_bytes)
             resolved_actual = {
                 "acid_number": parsed.acid_number,
+                "seller_name": parsed.seller_name,
+                "buyer_name": parsed.buyer_name,
                 "seller_tax_id": parsed.seller_tax_id,
                 "buyer_tax_id": parsed.buyer_tax_id,
+                "seller_city_code": parsed.seller_city_code,
                 "currency_code": parsed.currency_code,
+                "incoterm": parsed.incoterm,
+                "origin_port": parsed.origin_port,
+                "destination_port": parsed.destination_port,
                 "subtotal": parsed.subtotal,
                 "total_amount": parsed.total_amount,
                 "invoice_number": parsed.invoice_number,
@@ -918,6 +986,17 @@ def compare_document_package_service(
                 "quantity": sum(i.quantity for i in parsed.items) if parsed.items else None,
                 "unit_price": parsed.items[0].unit_price if parsed.items else None,
             }
+        else:
+            if not resolved_actual.get("origin_port") and resolved_actual.get("pol"):
+                resolved_actual["origin_port"] = resolved_actual.get("pol")
+            if not resolved_actual.get("destination_port") and resolved_actual.get("pod"):
+                resolved_actual["destination_port"] = resolved_actual.get("pod")
+
+        if resolved_actual.get("origin_port"):
+            resolved_actual["origin_port"] = resolve_port_code(str(resolved_actual["origin_port"]), default_code=str(resolved_actual["origin_port"]))
+        if resolved_actual.get("destination_port"):
+            resolved_actual["destination_port"] = resolve_port_code(str(resolved_actual["destination_port"]), default_code=str(resolved_actual["destination_port"]))
+
         sys_snap = CargoXStandardInvoiceService.build_system_snapshot(db, import_file_id)
         sys_gw = round(float(sys_snap.gross_weight or 0.0), 2) or (
             round(sum(i.gross_weight_kg for i in sys_snap.items), 2) if sys_snap.items else None
@@ -927,9 +1006,15 @@ def compare_document_package_service(
         )
         expected = {
             "acid_number": sys_snap.acid_number,
+            "seller_name": sys_snap.seller_name,
+            "buyer_name": sys_snap.buyer_name,
             "seller_tax_id": sys_snap.seller_tax_id,
             "buyer_tax_id": sys_snap.buyer_tax_id,
+            "seller_city_code": sys_snap.seller_city_code,
             "currency_code": sys_snap.currency_code,
+            "incoterm": sys_snap.incoterm,
+            "origin_port": sys_snap.origin_port,
+            "destination_port": sys_snap.destination_port,
             "subtotal": sys_snap.subtotal,
             "total_amount": sys_snap.total_amount,
             "invoice_number": sys_snap.invoice_number,
@@ -940,11 +1025,18 @@ def compare_document_package_service(
             "quantity": sum(i.quantity for i in sys_snap.items) if sys_snap.items else None,
             "unit_price": sys_snap.items[0].unit_price if sys_snap.items else None,
         }
+        # Free-text `notes` field is intentionally excluded from comparison specs (informational only).
         specs = [
             FieldComparisonSpec("acid_number", "رقم ACID", "ACID Number", "acid"),
+            FieldComparisonSpec("seller_name", "اسم المصدر / البائع", "Seller Name", "text"),
+            FieldComparisonSpec("buyer_name", "اسم المستورد / المشتري", "Buyer Name", "text"),
             FieldComparisonSpec("seller_tax_id", "الرقم الضريبي للمصدر", "Seller Tax ID", "tax_id"),
             FieldComparisonSpec("buyer_tax_id", "الرقم الضريبي للمستورد", "Buyer Tax ID", "tax_id"),
+            FieldComparisonSpec("seller_city_code", "كود مدينة المصدر", "Seller City Code", "text"),
             FieldComparisonSpec("currency_code", "العملة", "Currency", "text"),
+            FieldComparisonSpec("incoterm", "شرط التسليم (Incoterm)", "Incoterm", "text"),
+            FieldComparisonSpec("origin_port", "ميناء الشحن (POL)", "Origin Port (POL)", "text"),
+            FieldComparisonSpec("destination_port", "ميناء الوصول (POD)", "Destination Port (POD)", "text"),
             FieldComparisonSpec("subtotal", "مجموع البنود", "Subtotal", "currency"),
             FieldComparisonSpec("total_amount", "الإجمالي النهائي", "Total Amount", "currency"),
             FieldComparisonSpec("gross_weight", "الوزن القائم", "Gross Weight", "weight"),
@@ -986,15 +1078,19 @@ def compare_document_package_service(
         expected = _build_system_bl_snapshot(db, import_file_id)
         specs = [
             FieldComparisonSpec("acid_number", "رقم القيد الجمركي المبدئي (ACID)", "ACID Number", "acid"),
-            FieldComparisonSpec("shipper", "المصدر / الشاحن", "Shipper", "fuzzy"),
-            FieldComparisonSpec("consignee", "المستورد / المرسل إليه", "Consignee", "fuzzy"),
+            FieldComparisonSpec("shipper", "المصدر / الشاحن", "Shipper", "text"),
+            FieldComparisonSpec("consignee", "المستورد / المرسل إليه", "Consignee", "text"),
+            FieldComparisonSpec("notify_party", "جهة الإخطار (Notify Party)", "Notify Party", "text"),
             FieldComparisonSpec("booking_no", "رقم الحجز", "Booking Number", "text"),
             FieldComparisonSpec("importer_tax_id", "الرقم الضريبي للمستورد", "Importer Tax ID", "tax_id"),
             FieldComparisonSpec("vessel_name", "اسم الباخرة", "Vessel Name", "text"),
             FieldComparisonSpec("voyage_number", "رقم الرحلة", "Voyage Number", "text"),
             FieldComparisonSpec("pol", "ميناء الشحن", "Port of Loading", "text"),
             FieldComparisonSpec("pod", "ميناء التفريغ", "Port of Discharge", "text"),
-            FieldComparisonSpec("container_summary", "بيان الحاويات والسيل", "Container Summary", "fuzzy"),
+            FieldComparisonSpec("freight_terms", "شروط النولون", "Freight Terms", "text"),
+            FieldComparisonSpec("incoterm", "شرط التسليم (Incoterm)", "Incoterm", "text"),
+            FieldComparisonSpec("place_of_delivery", "مكان التسليم", "Place of Delivery", "text"),
+            FieldComparisonSpec("container_summary", "بيان الحاويات والسيل", "Container Summary", "container_set"),
             FieldComparisonSpec("total_gross_weight_kg", "الوزن القائم (كجم)", "Gross Weight (KG)", "weight"),
             FieldComparisonSpec("total_net_weight_kg", "الوزن الصافي (كجم)", "Net Weight (KG)", "weight"),
             FieldComparisonSpec("qty_pkg", "عدد الطرود", "Packages Count", "quantity"),
@@ -1038,17 +1134,23 @@ def compare_document_package_service(
 
         specs = [
             FieldComparisonSpec("acid_number", "رقم ACID", "ACID Number", "acid"),
-            FieldComparisonSpec("shipper", "المصدر / الشاحن", "Shipper", "fuzzy"),
-            FieldComparisonSpec("consignee", "المستورد / المرسل إليه", "Consignee", "fuzzy"),
+            FieldComparisonSpec("shipper", "المصدر / الشاحن", "Shipper", "text"),
+            FieldComparisonSpec("consignee", "المستورد / المرسل إليه", "Consignee", "text"),
             FieldComparisonSpec("importer_tax_id", "الرقم الضريبي للمستورد", "Importer Tax ID", "tax_id"),
             FieldComparisonSpec("invoice_number", "رقم الفاتورة", "Invoice Number", "text"),
             FieldComparisonSpec("currency_code", "العملة", "Currency", "text"),
+            FieldComparisonSpec("incoterm", "شرط التسليم (Incoterm)", "Incoterm", "text"),
+            FieldComparisonSpec("pol", "ميناء الشحن (POL)", "Port of Loading", "text"),
+            FieldComparisonSpec("pod", "ميناء التفريغ (POD)", "Port of Discharge", "text"),
+            FieldComparisonSpec("vessel_name", "اسم الباخرة", "Vessel Name", "text"),
+            FieldComparisonSpec("voyage_number", "رقم الرحلة", "Voyage Number", "text"),
+            FieldComparisonSpec("freight_terms", "شروط النولون", "Freight Terms", "text"),
             FieldComparisonSpec("total_amount", "قيمة الفاتورة الإجمالية", "Invoice Total", "currency"),
             FieldComparisonSpec("qty_pkg", "عدد الطرود", "Packages Count", "quantity"),
             FieldComparisonSpec("total_gross_weight_kg", "الوزن القائم (كجم)", "Gross Weight (KG)", "weight"),
             FieldComparisonSpec("total_net_weight_kg", "الوزن الصافي (كجم)", "Net Weight (KG)", "weight"),
             FieldComparisonSpec("hs_code", "البند الجمركي", "HS Code", "hs_code"),
-            FieldComparisonSpec("container_summary", "بيان الحاويات", "Containers", "fuzzy"),
+            FieldComparisonSpec("container_summary", "بيان الحاويات", "Containers", "container_set"),
         ]
         report = compare_records(specs, expected, resolved_actual, doc_type="BL_VS_FINAL_INVOICE", db=db, config=config)
         if swift_check and swift_check.get("has_swift_record") and not swift_check.get("exception_approved"):
@@ -1090,6 +1192,7 @@ def compare_document_package_service(
 
         bl_snap = _build_system_bl_snapshot(db, import_file_id) if imp_file else {}
         expected = {
+            "exporter_reg_id": getattr(supplier, "foreign_exporter_id", None) if supplier else None,
             "exporter_name": (supplier.company_name if supplier else None) or (imp_file.supplier_name if imp_file else None),
             "importer_name": (company.importer_name if company else None) or (imp_file.company_name if imp_file else None),
             "country_of_origin": getattr(supplier, "foreign_exporter_country", None) or getattr(imp_file, "origin_country", None),
@@ -1100,6 +1203,9 @@ def compare_document_package_service(
             "qty_pkg": bl_snap.get("qty_pkg"),
             "hs_code": getattr(imp_file, "hs_code", None) or (bl_snap.get("hs_codes")[0] if bl_snap.get("hs_codes") else None),
             "certificate_number": cert_rec["certificate_number"] if cert_rec else None,
+            "pol": bl_snap.get("pol") or (getattr(imp_file, "port_of_loading", None) if imp_file else None),
+            "pod": bl_snap.get("pod") or (getattr(imp_file, "port_of_discharge", None) if imp_file else None),
+            "marks_and_numbers": bl_snap.get("marks_and_numbers"),
         }
 
         if norm_doc_type == "ILAC_INSPECTION":
@@ -1130,30 +1236,38 @@ def compare_document_package_service(
                 or (cert_rec.get("issuing_body") if cert_rec else None)
             )
             expected["regulatory_authority"] = "General Organization for Export and Import Control (GOEIC)"
+            expected["standard_specification"] = (
+                (insp_req.standard_specification if insp_req and insp_req.standard_specification else None)
+            )
             if not expected["certificate_number"] and psi_rec:
                 expected["certificate_number"] = psi_rec.psi_certificate_number
 
             specs = [
-                FieldComparisonSpec("inspection_agency", "جهة الفحص المعتمدة (ILAC)", "Inspection Agency", "fuzzy"),
-                FieldComparisonSpec("regulatory_authority", "الجهة الرقابية (GOEIC)", "Regulatory Authority", "fuzzy"),
-                FieldComparisonSpec("importer_name", "اسم المستورد", "Importer Name", "fuzzy"),
-                FieldComparisonSpec("exporter_name", "اسم المصدر", "Exporter Name", "fuzzy"),
+                FieldComparisonSpec("inspection_agency", "جهة الفحص المعتمدة (ILAC)", "Inspection Agency", "text"),
+                FieldComparisonSpec("regulatory_authority", "الجهة الرقابية (GOEIC)", "Regulatory Authority", "regulatory_authority"),
+                FieldComparisonSpec("importer_name", "اسم المستورد", "Importer Name", "text"),
+                FieldComparisonSpec("exporter_name", "اسم المصدر", "Exporter Name", "text"),
                 FieldComparisonSpec("invoice_number", "رقم الفاتورة", "Invoice Number", "text"),
                 FieldComparisonSpec("certificate_number", "رقم شهادة الفحص / ILAC", "Certificate Number", "text"),
-                FieldComparisonSpec("country_of_origin", "بلد المنشأ", "Country of Origin", "fuzzy"),
+                FieldComparisonSpec("country_of_origin", "بلد المنشأ", "Country of Origin", "origin"),
                 FieldComparisonSpec("acid_number", "رقم ACID", "ACID Number", "acid"),
+                FieldComparisonSpec("standard_specification", "المواصفة القياسية المعتمدة", "Standard Specification", "text"),
             ]
         else:
             specs = [
-                FieldComparisonSpec("exporter_name", "اسم المصدر", "Exporter Name", "fuzzy"),
-                FieldComparisonSpec("importer_name", "اسم المستورد", "Importer Name", "fuzzy"),
-                FieldComparisonSpec("country_of_origin", "بلد المنشأ", "Country of Origin", "fuzzy"),
-                FieldComparisonSpec("destination_country", "بلد المقصد", "Destination Country", "fuzzy"),
+                FieldComparisonSpec("exporter_reg_id", "رقم تسجيل المصدر", "Exporter Registration ID", "tax_id"),
+                FieldComparisonSpec("exporter_name", "اسم المصدر", "Exporter Name", "text"),
+                FieldComparisonSpec("importer_name", "اسم المستورد", "Importer Name", "text"),
+                FieldComparisonSpec("country_of_origin", "بلد المنشأ", "Country of Origin", "origin"),
+                FieldComparisonSpec("destination_country", "بلد المقصد", "Destination Country", "origin"),
                 FieldComparisonSpec("invoice_number", "رقم الفاتورة", "Invoice Number", "text"),
                 FieldComparisonSpec("total_gross_weight_kg", "الوزن القائم (كجم)", "Gross Weight (KG)", "weight"),
                 FieldComparisonSpec("qty_pkg", "عدد الطرود", "Packages Count", "quantity"),
                 FieldComparisonSpec("hs_code", "البند الجمركي", "HS Code", "hs_code"),
                 FieldComparisonSpec("acid_number", "رقم ACID", "ACID Number", "acid"),
+                FieldComparisonSpec("pol", "ميناء الشحن (POL)", "Port of Loading", "text"),
+                FieldComparisonSpec("pod", "ميناء التفريغ (POD)", "Port of Discharge", "text"),
+                FieldComparisonSpec("marks_and_numbers", "علامات الشحن والأرقام", "Marks & Numbers", "text"),
             ]
 
         report = compare_records(specs, expected, resolved_actual, doc_type=norm_doc_type, db=db, config=config)

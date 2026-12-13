@@ -1261,8 +1261,8 @@ def compare_standard_invoice_data(
     config: Optional[Dict[str, Any]] = None,
 ) -> StandardInvoiceComparisonResponse:
     comp_cfg = config or load_doc_comparison_config()
-    currency_tol_abs = float(comp_cfg.get("currency_tolerance_abs", 0.5))
-    weight_tol_pct = float(comp_cfg.get("weight_tolerance_pct", 0.5))
+    currency_tol_abs = float(comp_cfg.get("currency_tolerance_abs", 0.0))
+    weight_tol_pct = float(comp_cfg.get("weight_tolerance_pct", 0.0))
     qty_tol_abs = float(comp_cfg.get("qty_tolerance_abs", 0.0))
 
     header_comparisons: List[StandardInvoiceComparisonRow] = []
@@ -1272,6 +1272,58 @@ def compare_standard_invoice_data(
     critical_count = 0
     warning_count = 0
     blocking_reasons: List[str] = []
+
+    def _compare_exact_text_header(
+        *,
+        field_key: str,
+        label_ar: str,
+        label_en: str,
+        sys_raw: Any,
+        sup_raw: Any,
+    ) -> None:
+        nonlocal critical_count, warning_count
+        sys_str = _sanitize_str(sys_raw)
+        sup_str = _sanitize_str(sup_raw)
+        if not sys_str and not sup_str:
+            status = "MATCH"
+            diff = None
+        elif normalize_text(sys_str) == normalize_text(sup_str):
+            status = "MATCH"
+            diff = None
+        elif is_material_field(field_key, "CARGOX_INVOICE", comp_cfg):
+            status = "CRITICAL_MISMATCH"
+            critical_count += 1
+            diff = f"المتوقع: '{sys_str}' مقابل الفعلي: '{sup_str}'"
+        else:
+            status = "WARNING"
+            warning_count += 1
+            diff = f"{sys_str} vs {sup_str}"
+        header_comparisons.append(
+            StandardInvoiceComparisonRow(
+                field_key=field_key,
+                field_label_ar=label_ar,
+                field_label_en=label_en,
+                system_value=sys_str,
+                supplier_value=sup_str,
+                status=status,
+                difference=diff,
+            )
+        )
+
+    _compare_exact_text_header(
+        field_key="seller_name",
+        label_ar="اسم المصدر / البائع (Seller Name)",
+        label_en="Seller / Exporter Name",
+        sys_raw=system_snapshot.seller_name,
+        sup_raw=supplier_data.seller_name,
+    )
+    _compare_exact_text_header(
+        field_key="buyer_name",
+        label_ar="اسم المستورد / المشتري (Buyer Name)",
+        label_en="Buyer / Importer Name",
+        sys_raw=system_snapshot.buyer_name,
+        sup_raw=supplier_data.buyer_name,
+    )
 
     sys_acid = _sanitize_str(system_snapshot.acid_number)
     sup_acid = _sanitize_str(supplier_data.acid_number)
@@ -1369,9 +1421,14 @@ def compare_standard_invoice_data(
     sys_inco = (system_snapshot.incoterm or "").upper().strip()
     sup_inco = (supplier_data.incoterm or "").upper().strip()
     if sys_inco and sup_inco and sys_inco != sup_inco:
-        status = "WARNING"
-        warning_count += 1
-        diff = f"{sys_inco} vs {sup_inco}"
+        if is_material_field("incoterm", "CARGOX_INVOICE", comp_cfg):
+            status = "CRITICAL_MISMATCH"
+            critical_count += 1
+            diff = f"المتوقع: '{sys_inco}' مقابل الفعلي: '{sup_inco}'"
+        else:
+            status = "WARNING"
+            warning_count += 1
+            diff = f"{sys_inco} vs {sup_inco}"
     else:
         status = "MATCH"
         diff = None
@@ -1390,9 +1447,14 @@ def compare_standard_invoice_data(
     sys_city_code = _sanitize_str(system_snapshot.seller_city_code).upper()
     sup_city_code = _sanitize_str(supplier_data.seller_city_code).upper()
     if sys_city_code and sup_city_code and sys_city_code != sup_city_code:
-        status = "WARNING"
-        warning_count += 1
-        diff = f"{sys_city_code} vs {sup_city_code}"
+        if is_material_field("seller_city_code", "CARGOX_INVOICE", comp_cfg):
+            status = "CRITICAL_MISMATCH"
+            critical_count += 1
+            diff = f"المتوقع: '{sys_city_code}' مقابل الفعلي: '{sup_city_code}'"
+        else:
+            status = "WARNING"
+            warning_count += 1
+            diff = f"{sys_city_code} vs {sup_city_code}"
     else:
         status = "MATCH"
         diff = None
@@ -1418,9 +1480,14 @@ def compare_standard_invoice_data(
     sup_pol_full = f"{sup_pol_code} — {sup_pol_disp}" if sup_pol_disp and sup_pol_disp != sup_pol_code else sup_pol_code
 
     if sys_pol_code and sup_pol_code and sys_pol_code != sup_pol_code:
-        status = "WARNING"
-        warning_count += 1
-        diff = f"{sys_pol_code} vs {sup_pol_code}"
+        if is_material_field("origin_port", "CARGOX_INVOICE", comp_cfg) or is_material_field("pol", "CARGOX_INVOICE", comp_cfg):
+            status = "CRITICAL_MISMATCH"
+            critical_count += 1
+            diff = f"المتوقع: '{sys_pol_full}' مقابل الفعلي: '{sup_pol_full}'"
+        else:
+            status = "WARNING"
+            warning_count += 1
+            diff = f"{sys_pol_code} vs {sup_pol_code}"
     else:
         status = "MATCH"
         diff = None
@@ -1446,9 +1513,14 @@ def compare_standard_invoice_data(
     sup_pod_full = f"{sup_pod_code} — {sup_pod_disp}" if sup_pod_disp and sup_pod_disp != sup_pod_code else sup_pod_code
 
     if sys_pod_code and sup_pod_code and sys_pod_code != sup_pod_code:
-        status = "WARNING"
-        warning_count += 1
-        diff = f"{sys_pod_code} vs {sup_pod_code}"
+        if is_material_field("destination_port", "CARGOX_INVOICE", comp_cfg) or is_material_field("pod", "CARGOX_INVOICE", comp_cfg):
+            status = "CRITICAL_MISMATCH"
+            critical_count += 1
+            diff = f"المتوقع: '{sys_pod_full}' مقابل الفعلي: '{sup_pod_full}'"
+        else:
+            status = "WARNING"
+            warning_count += 1
+            diff = f"{sys_pod_code} vs {sup_pod_code}"
     else:
         status = "MATCH"
         diff = None
@@ -1466,16 +1538,18 @@ def compare_standard_invoice_data(
 
     sys_sub = round(system_snapshot.subtotal, 2)
     sup_sub = round(supplier_data.subtotal, 2)
-    diff_val = round(abs(sys_sub - sup_sub), 2)
+    diff_val = round(abs(sys_sub - sup_sub), 4)
     sub_material = is_material_field("subtotal", "CARGOX_INVOICE", comp_cfg)
     if diff_val <= currency_tol_abs + 1e-9:
         status = "MATCH"
         diff_str = None
-    elif sub_material or diff_val > max(5.0, currency_tol_abs * 10.0):
+    elif sub_material:
         status = "CRITICAL_MISMATCH"
         critical_count += 1
         diff_str = f"Diff: {sup_sub - sys_sub:+.2f} {sys_curr}"
-        blocking_reasons.append(f"فرق جوهري في مجموع البنود ({diff_str})")
+        blocking_reasons.append(
+            f"مجموع البنود (Subtotal): المتوقع '{sys_sub:,.2f} {sys_curr}' مقابل الفعلي '{sup_sub:,.2f} {sup_curr}' ({diff_str})"
+        )
     else:
         status = "WARNING"
         warning_count += 1
@@ -1494,16 +1568,18 @@ def compare_standard_invoice_data(
 
     sys_tot = round(system_snapshot.total_amount, 2)
     sup_tot = round(supplier_data.total_amount, 2)
-    diff_tot = round(abs(sys_tot - sup_tot), 2)
+    diff_tot = round(abs(sys_tot - sup_tot), 4)
     tot_material = is_material_field("total_amount", "CARGOX_INVOICE", comp_cfg)
     if diff_tot <= currency_tol_abs + 1e-9:
         status = "MATCH"
         diff_str = None
-    elif tot_material or diff_tot > max(5.0, currency_tol_abs * 10.0):
+    elif tot_material:
         status = "CRITICAL_MISMATCH"
         critical_count += 1
         diff_str = f"Diff: {sup_tot - sys_tot:+.2f} {sys_curr}"
-        blocking_reasons.append(f"فرق جوهري في الإجمالي النهائي ({diff_str})")
+        blocking_reasons.append(
+            f"الإجمالي النهائي (Total Amount): المتوقع '{sys_tot:,.2f} {sys_curr}' مقابل الفعلي '{sup_tot:,.2f} {sup_curr}' ({diff_str})"
+        )
     else:
         status = "WARNING"
         warning_count += 1
@@ -1533,7 +1609,9 @@ def compare_standard_invoice_data(
             gw_status = "CRITICAL_MISMATCH"
             critical_count += 1
             gw_diff_str = f"Weight Diff: {sup_gw - sys_gw:+.2f} kg ({gw_pct:.2f}%)"
-            blocking_reasons.append(f"فرق جوهري في الوزن القائم ({gw_diff_str})")
+            blocking_reasons.append(
+                f"الوزن القائم الإجمالي (Gross Weight): المتوقع '{sys_gw:,.2f} KGM' مقابل الفعلي '{sup_gw:,.2f} KGM' ({gw_diff_str})"
+            )
         else:
             gw_status = "WARNING"
             warning_count += 1
@@ -1614,7 +1692,7 @@ def compare_standard_invoice_data(
                 note_parts.append(f"HS Code Mismatch: {s_item.hs_code} vs {u_item.hs_code}")
                 blocking_reasons.append(f"بند #{idx+1}: اختلاف البند الجمركي ({s_item.hs_code} != {u_item.hs_code})")
 
-            if abs(s_item.quantity - u_item.quantity) > max(0.01, qty_tol_abs):
+            if round(abs(s_item.quantity - u_item.quantity), 4) > qty_tol_abs + 1e-9:
                 if is_material_field("quantity", "CARGOX_INVOICE", comp_cfg):
                     line_status = "CRITICAL_MISMATCH"
                     critical_count += 1
@@ -1625,8 +1703,8 @@ def compare_standard_invoice_data(
                     warning_count += 1
                 note_parts.append(f"Qty Diff: {u_item.quantity - s_item.quantity:+.2f}")
 
-            if abs(s_item.unit_price - u_item.unit_price) > currency_tol_abs:
-                if is_material_field("unit_price", "CARGOX_INVOICE", comp_cfg) and abs(s_item.unit_price - u_item.unit_price) > currency_tol_abs:
+            if round(abs(s_item.unit_price - u_item.unit_price), 4) > currency_tol_abs + 1e-9:
+                if is_material_field("unit_price", "CARGOX_INVOICE", comp_cfg):
                     line_status = "CRITICAL_MISMATCH"
                     critical_count += 1
                     blocking_reasons.append(f"بند #{idx+1}: اختلاف سعر الوحدة ({s_item.unit_price} != {u_item.unit_price})")
@@ -1700,6 +1778,9 @@ def compare_standard_invoice_data(
                 )
             )
             critical_count += 1
+            blocking_reasons.append(
+                f"بند #{idx+1} ({s_item.product_code or s_item.hs_code}): المتوقع كمية {s_item.quantity} والفعلي مفقود بالفاتورة"
+            )
 
     has_discrepancies = (critical_count > 0 or warning_count > 0)
     has_critical = critical_count > 0
@@ -1729,8 +1810,11 @@ def compare_standard_invoice_data(
         notice_ar += "\nشاكرين حسن تعاونكم الدائم.\nإدارة التوثيق والاستيراد"
 
     for row in header_comparisons:
-        if row.status == "CRITICAL_MISMATCH" and row.difference:
-            msg_reason = f"{row.field_label_ar}: {row.difference}"
+        if row.status == "CRITICAL_MISMATCH":
+            detail_part = row.difference or f"المتوقع '{row.system_value}' مقابل الفعلي '{row.supplier_value}'"
+            if "المتوقع" not in detail_part and (row.system_value or row.supplier_value):
+                detail_part = f"المتوقع '{row.system_value}' مقابل الفعلي '{row.supplier_value}' ({detail_part})"
+            msg_reason = f"{row.field_label_ar}: {detail_part}"
             if msg_reason not in blocking_reasons:
                 blocking_reasons.append(msg_reason)
 
