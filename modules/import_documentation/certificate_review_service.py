@@ -1969,12 +1969,14 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
         })
 
     # 2. Importer / Consignee Cross-Check
+    from modules.import_documentation.doc_comparison_engine import load_doc_comparison_config, normalize_text
     coo_imp = coo.get("importer_name") or ""
     insp_imp = insp.get("importer_name") or ""
     bl_imp = bl.get("consignee") or bl.get("importer_name") or ""
-    m1, r1 = _fuzzy_match(sys_importer, coo_imp)
-    m2, r2 = _fuzzy_match(sys_importer, insp_imp)
-    m3, r3 = _fuzzy_match(sys_importer, bl_imp)
+    sys_imp_norm = normalize_text(sys_importer)
+    m1 = normalize_text(coo_imp) == sys_imp_norm
+    m2 = normalize_text(insp_imp) == sys_imp_norm
+    m3 = normalize_text(bl_imp) == sys_imp_norm
     imp_matched = (m1 or not coo_imp) and (m2 or not insp_imp) and (m3 or not bl_imp)
 
     matrix.append({
@@ -1992,9 +1994,10 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
     coo_exp = coo.get("exporter_name") or ""
     insp_exp = insp.get("exporter_name") or ""
     bl_exp = bl.get("shipper") or bl.get("exporter_name") or ""
-    e1, _ = _fuzzy_match(sys_supplier, coo_exp)
-    e2, _ = _fuzzy_match(sys_supplier, insp_exp)
-    e3, _ = _fuzzy_match(sys_supplier, bl_exp)
+    sys_exp_norm = normalize_text(sys_supplier)
+    e1 = normalize_text(coo_exp) == sys_exp_norm
+    e2 = normalize_text(insp_exp) == sys_exp_norm
+    e3 = normalize_text(bl_exp) == sys_exp_norm
     exp_matched = (e1 or not coo_exp) and (e2 or not insp_exp) and (e3 or not bl_exp)
 
     matrix.append({
@@ -2009,6 +2012,7 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
         critical_discrepancies.append("اختلاف في بيانات المورد الأجنبي.")
 
     # 4. Gross Weight Cross-Check
+    weight_tol_pct = float(load_doc_comparison_config(db).get("weight_tolerance_pct", 0.0))
     coo_wt = float(coo.get("gross_weight_kg") or 0.0)
     bl_wt = float(bl.get("total_gross_weight") or bl.get("gross_weight_kg") or 0.0)
     pkg_wt = float(pkg.get("total_gross_weight_kg") or 0.0)
@@ -2018,7 +2022,7 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
         max_w = max(wts)
         min_w = min(wts)
         diff_pct = abs(max_w - min_w) / max_w * 100
-        if diff_pct > 0.5:
+        if diff_pct > weight_tol_pct:
             wt_matched = False
             warning_discrepancies.append(f"فرق في الوزن القائم بين المستندات بنسبة ({diff_pct:.2f}%).")
 
@@ -2030,7 +2034,7 @@ def cross_match_certificates_service(db: Session, request: ThreeWayCrossMatchReq
         "severity": "NONE" if wt_matched else "WARNING",
         "system_value": f"{sys_weight_val} KG",
         "compared_values": {"coo_weight": coo_wt, "bl_weight": bl_wt, "packing_weight": pkg_wt},
-        "details": "الوزن متطابق ضمن نسبة السماح 0.5%" if wt_matched else "يرجى توحيد الوزن القائم في البوليصة وقائمة التعبئة لتفادي غرامات الجمارك.",
+        "details": "الوزن متطابق تماماً" if wt_matched else "يرجى توحيد الوزن القائم في البوليصة وقائمة التعبئة لتفادي غرامات الجمارك.",
     })
 
     # 5. EUR.1 Revised Rules Exemption Check

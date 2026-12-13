@@ -3,7 +3,7 @@ FastAPI Router for CargoX & ACI Dispatch Hub (CGX-001)
 """
 
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from database.models import User
@@ -185,6 +185,21 @@ def generate_standard_invoice_excel(
     )
 
 
+_MAX_EXCEL_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB, aligned with smart_document_upload
+
+
+def _read_limited_excel_upload(file: UploadFile) -> bytes:
+    """Read an uploaded Excel stream up to _MAX_EXCEL_UPLOAD_BYTES + 1; raise 413 if exceeded."""
+    content = file.file.read(_MAX_EXCEL_UPLOAD_BYTES + 1)
+    if len(content) > _MAX_EXCEL_UPLOAD_BYTES:
+        name = (file.filename or "invoice.xlsx").strip() or "invoice.xlsx"
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"حجم الملف '{name}' يتجاوز الحد الأقصى المسموح به ({_MAX_EXCEL_UPLOAD_BYTES // (1024 * 1024)} ميجابايت).",
+        )
+    return content
+
+
 @router.post("/standard-invoice/parse", response_model=StandardInvoicePayload)
 def parse_supplier_invoice_excel(
     file: UploadFile = File(...),
@@ -194,7 +209,7 @@ def parse_supplier_invoice_excel(
     Upload and parse supplier's completed Excel Commercial Invoice template
     using openpyxl Defined Names and the InvoiceItems table.
     """
-    file_bytes = file.file.read()
+    file_bytes = _read_limited_excel_upload(file)
     return CargoXStandardInvoiceService.parse_excel_file(file_bytes)
 
 
@@ -222,7 +237,7 @@ def compare_standard_invoice_excel_file(
     Upload a supplier Commercial Invoice Excel (.xlsx), validate it is non-empty and uncorrupted,
     and compare against the system-generated CargoX Excel baseline + W1.1 SWIFT rule before approval.
     """
-    file_bytes = file.file.read()
+    file_bytes = _read_limited_excel_upload(file)
     return CargoXStandardInvoiceService.compare_uploaded_excel_with_system(db, import_file_id, file_bytes)
 
 
