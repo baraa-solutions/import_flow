@@ -34,9 +34,10 @@ from modules.container_tracking.model import ContainerLifecycleUnit
 from modules.container_tracking.service import ContainerTrackingService
 from modules.currencies.model import Currency
 from modules.customs_clearance.model import CustomsClearanceRecord
-from modules.customs_clearance.schemas import NafezaBankLinkWebhookPayload
+from modules.customs_clearance.schemas import NafezaBankLinkSubmit, NafezaBankLinkWebhookPayload
 from modules.customs_clearance.service import (
     process_nafeza_bank_link_message_service,
+    record_bank_link_accepted_service,
     sync_nafeza_bank_link_from_external_service,
 )
 from modules.financial_approval.model import PaymentRequestSession
@@ -61,8 +62,7 @@ from modules.purchase_orders.model import PurchaseOrder
 from modules.shipment_updates.model import ShipmentUpdateLog
 from modules.smart_tasks.model import SmartTask
 from modules.suppliers.model import Supplier
-from modules.users.model import Role, User
-from modules.users.model import Role, User
+from modules.users.model import Permission, Role, RolePermission, User
 from modules.vessel_tracking.model import ShipmentVesselTracking, Vessel, VesselPositionLog
 from modules.vessel_tracking.service import VesselTrackingService, fetch_latest_tracking_eta_for_booking
 
@@ -111,8 +111,32 @@ def client(db_session, monkeypatch):
     main.app.dependency_overrides.clear()
 
 
-def _auth_headers(db, username: str, role_code: str) -> dict[str, str]:
-    role = db.query(Role).filter(Role.role_code == role_code).one()
+def _ensure_role(db, role_code: str) -> Role:
+    role = db.query(Role).filter(Role.role_code == role_code).first()
+    if role is not None:
+        return role
+    role = Role(
+        role_code=role_code,
+        name_en=role_code,
+        name_ar=role_code,
+        description=f"Test role {role_code}",
+        is_system_role=False,
+        is_active=True,
+    )
+    db.add(role)
+    db.flush()
+    if role_code == "CUSTOMS_BROKER":
+        for pcode in ("customs_clearance.view", "customs_clearance.update"):
+            perm = db.query(Permission).filter(Permission.permission_code == pcode).one()
+            db.add(RolePermission(role_id=role.role_id, permission_id=perm.permission_id))
+    db.commit()
+    db.refresh(role)
+    invalidate_permission_cache()
+    return role
+
+
+def _create_user_with_role(db, username: str, role_code: str) -> User:
+    role = _ensure_role(db, role_code)
     user = User(
         username=username,
         email=f"{username}@sorour.test",
@@ -125,6 +149,11 @@ def _auth_headers(db, username: str, role_code: str) -> dict[str, str]:
     db.add(user)
     db.commit()
     db.refresh(user)
+    return user
+
+
+def _auth_headers(db, username: str, role_code: str) -> dict[str, str]:
+    user = _create_user_with_role(db, username, role_code)
     token = create_access_token({"sub": str(user.user_id), "role": user.role})
     return {"Authorization": f"Bearer {token}"}
 
@@ -1200,3 +1229,361 @@ def test_production_missing_signature_returns_401_and_sync_enforces_rbac_and_pre
     step13 = db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_13").one()
     assert step12.status == "Completed"
     assert step13.status == "In-Progress"
+
+
+# ---------------------------------------------------------------------------
+# FIX-W2.5-b: Service-layer & 4-route RBAC matrix (customs_clearance.update vs
+# manager_override, non-manager override rejection, and unnecessary override)
+# ---------------------------------------------------------------------------
+
+
+def _seed_tariff_coding_for_accepted(db, imp: ImportFile) -> None:
+    rec = db.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id, is_active=True).first()
+    if rec is None:
+        rec = CustomsClearanceRecord(
+            clearance_code=f"CLR-W25B-{imp.import_file_id}",
+            import_file_id=imp.import_file_id,
+            tariff_coding_date=datetime(2026, 11, 18, 9, 0, 0),
+            status="Pending",
+            is_active=True,
+        )
+        db.add(rec)
+    elif rec.tariff_coding_date is None:
+        rec.tariff_coding_date = datetime(2026, 11, 18, 9, 0, 0)
+    db.commit()
+
+
+def _call_bank_link_route(
+    client,
+    route_kind: str,
+    import_file_id: int,
+    headers: dict[str, str],
+    *,
+    ref: str,
+    manager_override: bool = False,
+    override_reason: str | None = None,
+):
+    if route_kind == "bank-link-message":
+        body = {
+            "import_file_id": import_file_id,
+            "external_message_ref": ref,
+            "is_mock": True,
+            "manager_override": manager_override,
+        }
+        if override_reason is not None:
+            body["override_reason"] = override_reason
+        return client.post("/api/v1/customs-clearance/bank-link-message", headers=headers, json=body)
+
+    if route_kind == "integrations-bank-link-message":
+        body = {
+            "import_file_id": import_file_id,
+            "external_message_ref": ref,
+            "is_mock": True,
+            "manager_override": manager_override,
+        }
+        if override_reason is not None:
+            body["override_reason"] = override_reason
+        return client.post("/api/v1/integrations/nafeza/bank-link-message", headers=headers, json=body)
+
+    if route_kind == "bank-link-accepted":
+        body = {
+            "import_file_id": import_file_id,
+            "nafeza_bank_link_ref": ref,
+            "linked_bank_name": "Commercial International Bank (CIB)",
+            "manager_override": manager_override,
+        }
+        if override_reason is not None:
+            body["override_reason"] = override_reason
+        return client.post("/api/v1/customs-clearance/bank-link-accepted", headers=headers, json=body)
+
+    if route_kind == "bank-link-sync":
+        params: dict[str, object] = {"manager_override": manager_override}
+        if override_reason is not None:
+            params["override_reason"] = override_reason
+        return client.post(
+            f"/api/v1/customs-clearance/bank-link-sync/{import_file_id}",
+            headers=headers,
+            params=params,
+        )
+
+    raise AssertionError(f"Unknown route_kind: {route_kind}")
+
+
+@pytest.mark.parametrize(
+    "route_kind",
+    [
+        "bank-link-message",
+        "bank-link-sync",
+        "bank-link-accepted",
+        "integrations-bank-link-message",
+    ],
+)
+def test_fix_w25b_bank_link_rbac_matrix_across_all_four_routes(client, db_session, route_kind):
+    imp_ok_1, _, _, _, _ = _seed_shipment_graph(db_session)
+    _seed_bank_link_preconditions(db_session, imp_ok_1)
+    if route_kind == "bank-link-accepted":
+        _seed_tariff_coding_for_accepted(db_session, imp_ok_1)
+
+    gm = _auth_headers(db_session, f"gm_b_{route_kind}", "GENERAL_MANAGER")
+    customs_officer = _auth_headers(db_session, f"cus_off_{route_kind}", "CUSTOMS_OFFICER")
+    customs_broker = _auth_headers(db_session, f"cus_brk_{route_kind}", "CUSTOMS_BROKER")
+    logistics = _auth_headers(db_session, f"log_b_{route_kind}", "LOGISTICS_OPERATOR")
+    no_perms = _auth_headers(db_session, f"noperms_{route_kind}", "NO_PERMS")
+
+    # 1. GENERAL_MANAGER without override (manager_override=False) -> 403 even when preconditions met
+    res_gm_no_ovr = _call_bank_link_route(
+        client, route_kind, imp_ok_1.import_file_id, gm,
+        ref=f"REF-GM-NOOVR-{route_kind}", manager_override=False,
+    )
+    assert res_gm_no_ovr.status_code == 403
+
+    # 2. User with no permissions -> 403 (with and without override)
+    assert _call_bank_link_route(
+        client, route_kind, imp_ok_1.import_file_id, no_perms,
+        ref=f"REF-NOPERM-1-{route_kind}", manager_override=False,
+    ).status_code == 403
+    assert _call_bank_link_route(
+        client, route_kind, imp_ok_1.import_file_id, no_perms,
+        ref=f"REF-NOPERM-2-{route_kind}", manager_override=True, override_reason="Unauthorized override attempt",
+    ).status_code == 403
+
+    # 3. Non-manager roles with manager_override=True -> 403 (LOGISTICS_OPERATOR, CUSTOMS_OFFICER, CUSTOMS_BROKER)
+    for non_mgr_hdrs in (logistics, customs_officer, customs_broker):
+        res_non_mgr_ovr = _call_bank_link_route(
+            client, route_kind, imp_ok_1.import_file_id, non_mgr_hdrs,
+            ref=f"REF-NONMGR-OVR-{route_kind}",
+            manager_override=True,
+            override_reason="Non-manager attempting override",
+        )
+        assert res_non_mgr_ovr.status_code == 403
+
+    # 4. GENERAL_MANAGER with override=True and missing or short (<5 chars) reason -> 400
+    assert _call_bank_link_route(
+        client, route_kind, imp_ok_1.import_file_id, gm,
+        ref=f"REF-GM-NOREASON-{route_kind}", manager_override=True, override_reason=None,
+    ).status_code == 400
+    assert _call_bank_link_route(
+        client, route_kind, imp_ok_1.import_file_id, gm,
+        ref=f"REF-GM-SHORT-{route_kind}", manager_override=True, override_reason=" ab ",
+    ).status_code == 400
+
+    # 5. CUSTOMS_OFFICER without override & preconditions satisfied -> 200
+    res_officer_ok = _call_bank_link_route(
+        client, route_kind, imp_ok_1.import_file_id, customs_officer,
+        ref=f"REF-OFF-OK-{route_kind}", manager_override=False,
+    )
+    assert res_officer_ok.status_code == 200
+    assert res_officer_ok.json()["customs_procedures_unlocked"] is True
+
+    # 6. CUSTOMS_BROKER without override & preconditions satisfied -> 200 (fresh shipment)
+    imp_ok_2 = ImportFile(
+        import_file_code=f"IMP-BRK-{route_kind}",
+        company_name="Sorour Industrial",
+        supplier_name="Bologna Engineering",
+        status="In Transit",
+        is_active=True,
+    )
+    db_session.add(imp_ok_2)
+    db_session.commit()
+    db_session.refresh(imp_ok_2)
+    _seed_bank_link_preconditions(db_session, imp_ok_2)
+    if route_kind == "bank-link-accepted":
+        _seed_tariff_coding_for_accepted(db_session, imp_ok_2)
+
+    res_broker_ok = _call_bank_link_route(
+        client, route_kind, imp_ok_2.import_file_id, customs_broker,
+        ref=f"REF-BRK-OK-{route_kind}", manager_override=False,
+    )
+    assert res_broker_ok.status_code == 200
+    assert res_broker_ok.json()["customs_procedures_unlocked"] is True
+
+    # 7. GENERAL_MANAGER with override=True + valid reason + missing preconditions -> 200 & logged
+    imp_missing = ImportFile(
+        import_file_code=f"IMP-MISS-{route_kind}",
+        company_name="Sorour Industrial",
+        supplier_name="Bologna Engineering",
+        status="In Transit",
+        po_linkage_enforced=True,
+        is_active=True,
+    )
+    db_session.add(imp_missing)
+    db_session.commit()
+    db_session.refresh(imp_missing)
+    _seed_bank_link_preconditions(
+        db_session,
+        imp_missing,
+        po_enforced=True,
+        link_po=False,
+        invoice_approved=False,
+        add_swift_payment=False,
+        complete_prior_steps=False,
+    )
+    if route_kind == "bank-link-accepted":
+        _seed_tariff_coding_for_accepted(db_session, imp_missing)
+
+    res_gm_ovr_ok = _call_bank_link_route(
+        client, route_kind, imp_missing.import_file_id, gm,
+        ref=f"REF-GM-OVR-{route_kind}",
+        manager_override=True,
+        override_reason="Approved executive exception for incomplete shipment",
+    )
+    assert res_gm_ovr_ok.status_code == 200
+    assert res_gm_ovr_ok.json()["customs_procedures_unlocked"] is True
+    if route_kind != "bank-link-accepted":
+        assert res_gm_ovr_ok.json()["manager_override_applied"] is True
+        assert "PO_REQUIRED" in res_gm_ovr_ok.json()["overridden_conditions"]
+
+    upd = (
+        db_session.query(ShipmentUpdateLog)
+        .filter_by(import_file_id=imp_missing.import_file_id, phase_status="Completed")
+        .first()
+    )
+    assert upd is not None
+    assert f"MANAGER OVERRIDE by gm_b_{route_kind} (GENERAL_MANAGER)" in upd.note
+
+    rec_missing = db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp_missing.import_file_id).one()
+    audit = (
+        db_session.query(AuditLog)
+        .filter_by(entity_id=rec_missing.customs_clearance_id, action="BANK_LINK_CONFIRMED")
+        .order_by(AuditLog.log_id.desc())
+        .first()
+    )
+    assert audit is not None
+    audit_data = json.loads(audit.new_values)
+    assert audit_data["override_by"] == f"gm_b_{route_kind}"
+    assert audit_data["override_reason"] == "Approved executive exception for incomplete shipment"
+    assert "PO_REQUIRED" in audit_data["overridden_conditions"]
+
+
+@pytest.mark.parametrize(
+    "route_kind",
+    [
+        "bank-link-message",
+        "bank-link-sync",
+        "bank-link-accepted",
+        "integrations-bank-link-message",
+    ],
+)
+def test_fix_w25b_override_when_all_preconditions_met_logs_unnecessary(client, db_session, route_kind):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    _seed_bank_link_preconditions(db_session, imp)
+    if route_kind == "bank-link-accepted":
+        _seed_tariff_coding_for_accepted(db_session, imp)
+
+    gm = _auth_headers(db_session, f"gm_unnec_{route_kind}", "GENERAL_MANAGER")
+
+    res = _call_bank_link_route(
+        client, route_kind, imp.import_file_id, gm,
+        ref=f"REF-UNNEC-{route_kind}",
+        manager_override=True,
+        override_reason="Manager confirming already-complete shipment",
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["customs_procedures_unlocked"] is True
+    if route_kind != "bank-link-accepted":
+        assert body["manager_override_applied"] is False
+        assert body["override_not_needed"] is True
+        assert body["overridden_conditions"] == []
+
+    upd = (
+        db_session.query(ShipmentUpdateLog)
+        .filter_by(import_file_id=imp.import_file_id, phase_status="Completed")
+        .first()
+    )
+    assert upd is not None
+    assert upd.alert_priority == "Normal"
+    assert "MANAGER OVERRIDE NOT NEEDED" in upd.note
+
+    rec = db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).one()
+    audit = (
+        db_session.query(AuditLog)
+        .filter_by(entity_id=rec.customs_clearance_id, action="BANK_LINK_CONFIRMED")
+        .order_by(AuditLog.log_id.desc())
+        .first()
+    )
+    assert audit is not None
+    audit_data = json.loads(audit.new_values)
+    assert audit_data["manager_override"] is True
+    assert audit_data["override_applied"] is False
+    assert audit_data["override_not_needed"] is True
+    assert audit_data["overridden_conditions"] == []
+    assert audit_data["override_by"] == f"gm_unnec_{route_kind}"
+
+
+def test_fix_w25b_service_layer_enforces_rbac_directly_without_router(db_session):
+    imp, _, _, _, _ = _seed_shipment_graph(db_session)
+    _seed_bank_link_preconditions(db_session, imp)
+    _seed_tariff_coding_for_accepted(db_session, imp)
+
+    gm_user = _create_user_with_role(db_session, "svc_gm", "GENERAL_MANAGER")
+    officer_user = _create_user_with_role(db_session, "svc_officer", "CUSTOMS_OFFICER")
+    broker_user = _create_user_with_role(db_session, "svc_broker", "CUSTOMS_BROKER")
+    logistics_user = _create_user_with_role(db_session, "svc_logistics", "LOGISTICS_OPERATOR")
+    no_perm_user = _create_user_with_role(db_session, "svc_noperms", "NO_PERMS")
+
+    # 1. Direct service calls with GENERAL_MANAGER & manager_override=False -> 403
+    for fn_call in (
+        lambda: record_bank_link_accepted_service(
+            db_session,
+            NafezaBankLinkSubmit(import_file_id=imp.import_file_id, nafeza_bank_link_ref="SVC-1", manager_override=False),
+            user=gm_user.username,
+            actor=gm_user,
+        ),
+        lambda: process_nafeza_bank_link_message_service(
+            db_session,
+            NafezaBankLinkWebhookPayload(
+                import_file_id=imp.import_file_id,
+                external_message_ref="SVC-2",
+                is_mock=True,
+                manager_override=False,
+            ),
+            user=gm_user.username,
+            actor=gm_user,
+        ),
+        lambda: sync_nafeza_bank_link_from_external_service(
+            db_session,
+            imp.import_file_id,
+            user=gm_user.username,
+            manager_override=False,
+            actor=gm_user,
+        ),
+    ):
+        with pytest.raises(Exception) as exc:
+            fn_call()
+        assert getattr(exc.value, "status_code", None) == 403
+
+    # 2. Direct service calls with non-manager roles + manager_override=True -> 403
+    for non_mgr in (logistics_user, officer_user, broker_user, no_perm_user):
+        with pytest.raises(Exception) as exc:
+            record_bank_link_accepted_service(
+                db_session,
+                NafezaBankLinkSubmit(
+                    import_file_id=imp.import_file_id,
+                    nafeza_bank_link_ref="SVC-NONMGR",
+                    manager_override=True,
+                    override_reason="Attempting direct service override",
+                ),
+                user=non_mgr.username,
+                actor=non_mgr,
+            )
+        assert getattr(exc.value, "status_code", None) == 403
+
+    # 3. Direct service call with no_perm_user & manager_override=False -> 403
+    with pytest.raises(Exception) as exc_noperm:
+        process_nafeza_bank_link_message_service(
+            db_session,
+            NafezaBankLinkWebhookPayload(import_file_id=imp.import_file_id, external_message_ref="SVC-NP", is_mock=True),
+            user=no_perm_user.username,
+            actor=no_perm_user,
+        )
+    assert getattr(exc_noperm.value, "status_code", None) == 403
+
+    # 4. Direct service call with CUSTOMS_BROKER & manager_override=False -> succeeds
+    rec = record_bank_link_accepted_service(
+        db_session,
+        NafezaBankLinkSubmit(import_file_id=imp.import_file_id, nafeza_bank_link_ref="SVC-BRK-OK", manager_override=False),
+        user=broker_user.username,
+        actor=broker_user,
+    )
+    assert rec.customs_procedures_unlocked is True

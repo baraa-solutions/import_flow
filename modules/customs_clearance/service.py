@@ -1220,7 +1220,7 @@ def _unlock_customs_stage_follow_up(
 _MANAGER_OVERRIDE_ROLE_CODES = frozenset({"ADMIN", "MANAGER", "GENERAL_MANAGER"})
 
 
-def _validate_bank_link_manager_override(
+def _authorize_bank_link_actor(
     db: Session,
     *,
     manager_override: bool,
@@ -1228,20 +1228,32 @@ def _validate_bank_link_manager_override(
     actor: Optional[Any],
     user: str,
 ) -> Optional[Dict[str, Any]]:
-    """Enforce manager role + `smart_checklists.override` permission and non-empty reason when manager_override=True."""
-    if not manager_override:
-        return None
-
+    """
+    FIX-W2.5-b service-layer RBAC guard for all bank-link confirmation paths:
+    - Normal confirmation (manager_override=False): requires `customs_clearance.update` for any user actor,
+      even if the actor is a manager holding `smart_checklists.override`.
+    - Manager override (manager_override=True): requires ADMIN/MANAGER/GENERAL_MANAGER role +
+      `smart_checklists.override` permission + non-empty `override_reason` (>= 5 chars).
+    """
     from modules.users.model import User
     from modules.auth.permissions import effective_role_code, has_user_permission, is_admin_user
 
     resolved_actor = actor
     if resolved_actor is None and user and user != SYSTEM_USER:
-        resolved_actor = db.query(User).filter(User.username == user, User.is_active == True).first()  # noqa: E712
+        resolved_actor = db.query(User).filter(User.username == user).first()
+
+    if not manager_override:
+        if resolved_actor is not None and not has_user_permission(db, resolved_actor, "customs_clearance.update"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="غير مصرح بتأكيد الربط البنكي العادي: يتطلب صلاحية التحديث الجمركي (customs_clearance.update).",
+            )
+        return None
 
     role_code = (effective_role_code(resolved_actor) or "").strip().upper() if resolved_actor is not None else ""
     authorized = bool(
         resolved_actor is not None
+        and getattr(resolved_actor, "is_active", True)
         and (
             is_admin_user(resolved_actor)
             or (
@@ -1271,6 +1283,24 @@ def _validate_bank_link_manager_override(
         "override_at": _now().isoformat(),
         "override_reason": cleaned_reason,
     }
+
+
+def _finalize_bank_link_override_info(
+    override_info: Optional[Dict[str, Any]],
+    reasons: List[Dict[str, Any]],
+) -> None:
+    """Annotate override metadata with whether any precondition actually required overriding."""
+    if override_info is None:
+        return
+    if reasons:
+        override_info["override_applied"] = True
+        override_info["override_not_needed"] = False
+        override_info["overridden_conditions"] = [r["condition"] for r in reasons]
+        override_info["overridden_reasons"] = reasons
+    else:
+        override_info["override_applied"] = False
+        override_info["override_not_needed"] = True
+        override_info["overridden_conditions"] = []
 
 
 def _apply_bank_link_confirmation(
@@ -1329,13 +1359,21 @@ def _apply_bank_link_confirmation(
             record.notes = (record.notes or "") + extra
         _touch(record, user)
 
+        override_requested = bool(override_info and override_info.get("manager_override"))
         override_applied = bool(override_info and override_info.get("overridden_conditions"))
+        override_not_needed = bool(override_requested and not override_applied)
         override_tag = ""
         if override_applied and override_info is not None:
             conds = ", ".join(override_info["overridden_conditions"])
             override_tag = (
                 f" | MANAGER OVERRIDE by {override_info['override_by']} ({override_info['override_role']}) "
                 f"at {override_info['override_at']} | reason: {override_info['override_reason']} | bypassed: [{conds}]"
+            )
+        elif override_not_needed and override_info is not None:
+            override_tag = (
+                f" | MANAGER OVERRIDE NOT NEEDED (all preconditions satisfied; normal confirmation) "
+                f"requested by {override_info['override_by']} ({override_info['override_role']}) "
+                f"at {override_info['override_at']} | reason: {override_info['override_reason']}"
             )
 
         # Record explicit shipment event (date, source, reference) in ShipmentUpdateLog (idempotent on update_code)
@@ -1416,7 +1454,7 @@ def _apply_bank_link_confirmation(
         "customs_procedures_unlocked": True,
         "notes": notes,
     }
-    if override_info and override_info.get("overridden_conditions"):
+    if override_info is not None:
         audit_payload.update(override_info)
     _follow_up(
         db, "Bank link accepted audit log", _audit, db, record.customs_clearance_id,
@@ -1447,6 +1485,14 @@ def record_bank_link_accepted_service(
     """TASK-BE-10 / W2.5 / FIX-W2.5: Confirms acceptance of Nafeza bank linkage (bank_link_accepted_date),
     enforces release/open guards, tax coding (tariff_coding_date), and stage preconditions (a..e)
     unless authorized manager_override with mandatory reason, records shipment event, and unlocks customs."""
+    override_info = _authorize_bank_link_actor(
+        db,
+        manager_override=bool(payload.manager_override),
+        override_reason=payload.override_reason,
+        actor=actor,
+        user=user,
+    )
+
     imp_file = _require_import_file(db, payload.import_file_id)
     record = repo.get_active_clearance_for_file(db, payload.import_file_id)
     _validate_bank_link_file_eligible(record, imp_file)
@@ -1457,14 +1503,6 @@ def record_bank_link_accepted_service(
             "لا يمكن قبول الربط البنكي على نافذة قبل إتمام التكويد الضريبي للأصناف (tariff_coding_date).",
             import_file_id=payload.import_file_id,
         )
-
-    override_info = _validate_bank_link_manager_override(
-        db,
-        manager_override=bool(payload.manager_override),
-        override_reason=payload.override_reason,
-        actor=actor,
-        user=user,
-    )
 
     link_dt = payload.bank_link_accepted_date or _now()
     reasons = _evaluate_bank_link_preconditions(db, imp_file)
@@ -1492,9 +1530,7 @@ def record_bank_link_accepted_service(
             },
         )
 
-    if reasons and override_info is not None:
-        override_info["overridden_conditions"] = [r["condition"] for r in reasons]
-        override_info["overridden_reasons"] = reasons
+    _finalize_bank_link_override_info(override_info, reasons)
 
     updated_record, _ = _apply_bank_link_confirmation(
         db,
@@ -1531,6 +1567,14 @@ def process_nafeza_bank_link_message_service(
     """
     from modules.integrations.nafeza_client import NafezaIntegrationClient
     from modules.shipment_updates.model import ShipmentUpdateLog
+
+    override_info = _authorize_bank_link_actor(
+        db,
+        manager_override=bool(payload.manager_override),
+        override_reason=payload.override_reason,
+        actor=actor,
+        user=user,
+    )
 
     verifier_client = NafezaIntegrationClient()
     if verify_signature and (signature_header is not None or verifier_client.mode == "PRODUCTION"):
@@ -1598,14 +1642,6 @@ def process_nafeza_bank_link_message_service(
                 "status": existing_record.status,
             }
 
-    override_info = _validate_bank_link_manager_override(
-        db,
-        manager_override=bool(payload.manager_override),
-        override_reason=payload.override_reason,
-        actor=actor,
-        user=user,
-    )
-
     reasons = _evaluate_bank_link_preconditions(db, imp_file)
     if reasons and override_info is None:
         # Must NOT create CustomsClearanceRecord or set tariff_coding_date on failing shipment
@@ -1632,9 +1668,7 @@ def process_nafeza_bank_link_message_service(
             },
         )
 
-    if reasons and override_info is not None:
-        override_info["overridden_conditions"] = [r["condition"] for r in reasons]
-        override_info["overridden_reasons"] = reasons
+    _finalize_bank_link_override_info(override_info, reasons)
 
     record = _find_or_new_record(db, imp_file, user, tariff_coding_date=link_dt)
     if not record.tariff_coding_date:
@@ -1667,6 +1701,7 @@ def process_nafeza_bank_link_message_service(
         "idempotent_replay": idempotent_replay,
         "status": updated_record.status,
         "manager_override_applied": bool(override_info and override_info.get("overridden_conditions")),
+        "override_not_needed": bool(override_info and override_info.get("override_not_needed")),
         "overridden_conditions": (override_info or {}).get("overridden_conditions", []),
     }
 
@@ -1685,16 +1720,16 @@ def sync_nafeza_bank_link_from_external_service(
     """Poll ExternalTrackingInterface (MOCK by default, LIVE when configured) for Nafeza bank link acceptance."""
     from modules.integrations.nafeza_client import get_external_tracking_client
 
-    imp_file = _require_import_file(db, import_file_id)
-    existing_record = repo.get_active_clearance_for_file(db, imp_file.import_file_id)
-    _validate_bank_link_file_eligible(existing_record, imp_file)
-    _validate_bank_link_manager_override(
+    _authorize_bank_link_actor(
         db,
         manager_override=bool(manager_override),
         override_reason=override_reason,
         actor=actor,
         user=user,
     )
+    imp_file = _require_import_file(db, import_file_id)
+    existing_record = repo.get_active_clearance_for_file(db, imp_file.import_file_id)
+    _validate_bank_link_file_eligible(existing_record, imp_file)
     resolved_client = client or get_external_tracking_client(db=db)
     message = resolved_client.fetch_nafeza_bank_link_confirmation(
         import_file_code=_file_label(imp_file),
