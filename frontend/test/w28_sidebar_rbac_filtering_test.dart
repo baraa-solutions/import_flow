@@ -387,4 +387,99 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('المركز الموحد للشهادات والصلاحية'), findsOneWidget);
   });
+
+  testWidgets('Authenticated user shows fail-closed error and retry when permissions fail to load (EN & AR)',
+      (WidgetTester tester) async {
+    var attempts = 0;
+    await tester.binding.setSurfaceSize(const Size(1280, 2200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    Future<PermissionSet> loadWithFirstFailure(Ref ref) async {
+      attempts++;
+      if (attempts == 1) {
+        throw Exception('network_timeout');
+      }
+      return _customsBrokerPerms;
+    }
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(
+            (ref) => _FakeAuthNotifier(
+              AuthState(isAuthenticated: true, token: 'tok', user: _user('CUSTOMS_BROKER')),
+            ),
+          ),
+          currentPermissionsProvider.overrideWith(loadWithFirstFailure),
+          localeProvider.overrideWith((ref) => _FakeLocaleNotifier(const Locale('ar'))),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ar'),
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 1800,
+              child: HomeSidebarNavList(
+                searchQuery: '',
+                selectedIndex: 0,
+                user: _user('CUSTOMS_BROKER'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Fail-closed: zero screens or hubs shown while error state is active
+    expect(find.byKey(const Key('sidebar_permissions_error_state')), findsOneWidget);
+    expect(find.text('تعذّر تحميل الصلاحيات'), findsOneWidget);
+    expect(find.text('البيانات والجداول الأساسية'), findsNothing);
+    expect(find.text('المركز الموحد للشهادات والصلاحية'), findsNothing);
+    expect(attempts, 1);
+
+    // Retry re-triggers currentPermissionsProvider and renders permitted hubs on success
+    await tester.tap(find.byKey(const Key('sidebar_permissions_retry_btn')));
+    await tester.pumpAndSettle();
+
+    expect(attempts, 2);
+    expect(find.byKey(const Key('sidebar_permissions_error_state')), findsNothing);
+    expect(find.text('البيانات والجداول الأساسية'), findsOneWidget);
+
+    // English locale check on fresh error state
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('perm_error_en'),
+        overrides: [
+          authProvider.overrideWith(
+            (ref) => _FakeAuthNotifier(
+              AuthState(isAuthenticated: true, token: 'tok', user: _user('LOGISTICS_OPERATOR')),
+            ),
+          ),
+          currentPermissionsProvider.overrideWith((ref) => Future<PermissionSet>.error(Exception('500'))),
+          localeProvider.overrideWith((ref) => _FakeLocaleNotifier(const Locale('en'))),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 1800,
+              child: HomeSidebarNavList(
+                searchQuery: '',
+                selectedIndex: 0,
+                user: _user('LOGISTICS_OPERATOR'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Failed to load permissions'), findsOneWidget);
+    expect(find.byKey(const Key('sidebar_permissions_retry_btn')), findsOneWidget);
+    expect(find.text('Master Data & Tables'), findsNothing);
+    expect(find.text('Operational Dashboard'), findsNothing);
+  });
 }

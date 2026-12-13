@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/locale_provider.dart';
+import '../../../core/localization/system_messages/system_message_renderer.dart';
 import '../../../core/providers/navigation_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
@@ -218,14 +219,14 @@ class HomeSidebarNavList extends ConsumerWidget {
         if (!user.isManager) return false;
       } else {
         final permAsync = ref.watch(currentPermissionsProvider);
-        if (permAsync.isLoading) return false;
+        if (permAsync.isLoading || permAsync.hasError) return false;
         final perms = permAsync.valueOrNull ?? const PermissionSet();
         return rule.anyOf.isNotEmpty && perms.canAny(rule.anyOf);
       }
     }
 
     final permAsync = ref.watch(currentPermissionsProvider);
-    if (permAsync.isLoading) return false;
+    if (permAsync.isLoading || permAsync.hasError) return false;
     final perms = permAsync.valueOrNull ?? const PermissionSet();
     return rule.anyOf.isNotEmpty && perms.canAny(rule.anyOf);
   }
@@ -238,7 +239,7 @@ class HomeSidebarNavList extends ConsumerWidget {
     if (!isRbacFilteringActive(ref, user)) return true;
     if (user?.isAdmin == true) return true;
     final permAsync = ref.watch(currentPermissionsProvider);
-    if (permAsync.isLoading) return false;
+    if (permAsync.isLoading || permAsync.hasError) return false;
     final perms = permAsync.valueOrNull ?? const PermissionSet();
     return perms.canAny(['import_files.view']);
   }
@@ -367,6 +368,55 @@ class HomeSidebarNavList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final permAsync = ref.watch(currentPermissionsProvider);
+    if (isRbacFilteringActive(ref, user) &&
+        user?.isAdmin != true &&
+        permAsync.hasError) {
+      final isArabic = ref.watch(localeProvider).languageCode == 'ar';
+      final isDark = AppTheme.isDark(context);
+      final message = SystemMessageRenderer.templateOf(
+            'AUTH_PERMISSIONS_LOAD_FAILED',
+            SystemMessagePart.note,
+            isArabic: isArabic,
+          ) ??
+          (isArabic ? 'تعذّر تحميل الصلاحيات' : 'Failed to load permissions');
+      final retryLabel = isArabic ? 'إعادة المحاولة' : 'Retry';
+
+      return Center(
+        key: const Key('sidebar_permissions_error_state'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.gpp_bad_outlined,
+                size: 32,
+                color: isDark ? Colors.redAccent.shade200 : Colors.red.shade700,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('sidebar_permissions_retry_btn'),
+                onPressed: () => ref.invalidate(currentPermissionsProvider),
+                icon: const Icon(Icons.refresh, size: 16),
+                label: Text(retryLabel),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 2),
       children: [

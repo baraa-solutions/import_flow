@@ -157,6 +157,12 @@
       "note"
     ]
   },
+  "AUTH_PERMISSIONS_LOAD_FAILED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CCQ_AWARDED_QUOTE_DELETE": {
     "params": [],
     "parts": [
