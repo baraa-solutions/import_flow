@@ -215,6 +215,8 @@ class NafezaBankLinkSubmit(BaseModel):
     message_source: Optional[str] = Field("NAFEZA_MTS", description="مصدر رسالة التأكيد (NAFEZA_MTS / NAFEZA_MOCK / MANUAL)")
     mts_certificate_number: Optional[str] = Field(None, description="رقم شهادة نافذة / MTS")
     notes: Optional[str] = Field(None, description="ملاحظات الربط البنكي على نافذة")
+    manager_override: bool = Field(False, description="تجاوز إداري استثنائي لشروط المرحلة السابقة")
+    override_reason: Optional[str] = Field(None, max_length=1000, description="سبب التجاوز الإداري (إلزامي عند التفعيل)")
 
 
 class NafezaBankLinkWebhookPayload(BaseModel):
@@ -229,6 +231,8 @@ class NafezaBankLinkWebhookPayload(BaseModel):
     mts_certificate_number: Optional[str] = None
     is_mock: bool = Field(False, description="علامة المحاكاة الصريحة في وضع MOCK")
     notes: Optional[str] = None
+    manager_override: bool = Field(False, description="تجاوز إداري استثنائي لشروط المرحلة السابقة")
+    override_reason: Optional[str] = Field(None, max_length=1000, description="سبب التجاوز الإداري (إلزامي عند التفعيل)")
 
 class DutyPaymentRequestSubmit(BaseModel):
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")

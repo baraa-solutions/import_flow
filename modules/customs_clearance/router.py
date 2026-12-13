@@ -141,7 +141,7 @@ def record_bank_link_accepted(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
-    return record_bank_link_accepted_service(db, payload, user=current_user.username)
+    return record_bank_link_accepted_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.post("/bank-link-message", summary="استقبال رسالة تأكيد الربط البنكي من النافذة الواحدة (G-19)")
@@ -160,6 +160,7 @@ async def receive_nafeza_bank_link_message(
         signature_header=x_nafeza_signature,
         raw_body=raw_text,
         user=current_user.username,
+        actor=current_user,
     )
 
 
@@ -167,6 +168,8 @@ async def receive_nafeza_bank_link_message(
 def sync_nafeza_bank_link(
     import_file_id: int,
     acid_number: Optional[str] = Query(None),
+    manager_override: bool = Query(False),
+    override_reason: Optional[str] = Query(None, max_length=1000),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
@@ -175,6 +178,9 @@ def sync_nafeza_bank_link(
         import_file_id,
         acid_number=acid_number,
         user=current_user.username,
+        manager_override=manager_override,
+        override_reason=override_reason,
+        actor=current_user,
     )
 
 

@@ -242,5 +242,6 @@ async def ingest_nafeza_bank_link_webhook(
         signature_header=x_nafeza_signature,
         raw_body=raw_text,
         user=current_user.username,
+        actor=current_user,
     )
 
