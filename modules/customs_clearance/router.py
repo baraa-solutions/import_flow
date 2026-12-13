@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -23,6 +23,7 @@ from .schemas import (
     UnderBondReleaseSubmit,
     LabTestResultSubmit,
     NafezaBankLinkSubmit,
+    NafezaBankLinkWebhookPayload,
     TariffCodingSubmit,
     ClearanceExpenseInvoiceCreate,
     ClearanceExpenseInvoiceResponse,
@@ -42,6 +43,8 @@ from .service import (
     record_customs_duty_payment_service,
     record_duty_payment_request_service,
     record_bank_link_accepted_service,
+    process_nafeza_bank_link_message_service,
+    sync_nafeza_bank_link_from_external_service,
     record_tariff_coding_service,
     issue_final_customs_release_service,
     get_customs_clearance_service,
@@ -139,6 +142,40 @@ def record_bank_link_accepted(
     current_user: User = Depends(can_update),
 ):
     return record_bank_link_accepted_service(db, payload, user=current_user.username)
+
+
+@router.post("/bank-link-message", summary="استقبال رسالة تأكيد الربط البنكي من النافذة الواحدة (G-19)")
+async def receive_nafeza_bank_link_message(
+    payload: NafezaBankLinkWebhookPayload,
+    request: Request,
+    x_nafeza_signature: Optional[str] = Header(None, alias="X-Nafeza-Signature"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_update),
+):
+    raw_bytes = await request.body()
+    raw_text = raw_bytes.decode("utf-8", errors="replace") if raw_bytes else None
+    return process_nafeza_bank_link_message_service(
+        db,
+        payload,
+        signature_header=x_nafeza_signature,
+        raw_body=raw_text,
+        user=current_user.username,
+    )
+
+
+@router.post("/bank-link-sync/{import_file_id}", summary="مزامنة حالة تأكيد الربط البنكي من عميل نافذة الموحد (G-19)")
+def sync_nafeza_bank_link(
+    import_file_id: int,
+    acid_number: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_update),
+):
+    return sync_nafeza_bank_link_from_external_service(
+        db,
+        import_file_id,
+        acid_number=acid_number,
+        user=current_user.username,
+    )
 
 
 @router.post("/request-duty-payment", response_model=CustomsClearanceResponse, summary="طلب سداد المطالبة الجمركية (TASK-BE-10)")

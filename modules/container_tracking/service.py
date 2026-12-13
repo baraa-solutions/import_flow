@@ -3,9 +3,15 @@ Service for Container Tracking & Demurrage Charges
 """
 
 from datetime import date, datetime, timedelta, timezone
-from typing import List, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+
+from modules.common.secrets_config import sanitize_log_message
+from modules.integrations.nafeza_client import (
+    ExternalTrackingInterface,
+    get_external_tracking_client,
+)
 
 from modules.container_tracking.model import (
     ContainerLifecycleUnit,
@@ -307,3 +313,93 @@ class ContainerTrackingService:
         demurrage.total_demurrage_amount = round(
             demurrage.days_overdue * demurrage.daily_demurrage_rate, 2
         )
+
+    def sync_container_from_external_source(
+        self,
+        container_id: int,
+        *,
+        carrier_name: Optional[str] = None,
+        bl_number: Optional[str] = None,
+        client: Optional[ExternalTrackingInterface] = None,
+        user_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """
+        Sync container lifecycle milestones using the unified ExternalTrackingInterface (MOCK by default).
+        Degrades gracefully on external failures without breaking existing container data or screens.
+        """
+        unit = self.repo.get_by_id(container_id)
+        if not unit:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Container unit #{container_id} not found.",
+            )
+
+        resolved_client = client or get_external_tracking_client(db=self.db)
+        result = resolved_client.fetch_container_tracking(
+            unit.container_number,
+            carrier_name=carrier_name,
+            bl_number=bl_number,
+        )
+
+        if not result.ok:
+            safe_err = sanitize_log_message(result.error_message or "")
+            return {
+                "container_id": unit.id,
+                "container_number": unit.container_number,
+                "ok": False,
+                "source_mode": result.source_mode,
+                "sync_status": result.status,
+                "error_code": result.error_code,
+                "error_message": safe_err,
+                "synced_at": result.synced_at.isoformat(),
+                "updated": False,
+            }
+
+        updated = False
+        if result.source_mode == "LIVE":
+            if result.discharge_date and unit.discharge_date is None:
+                unit.discharge_date = result.discharge_date
+                updated = True
+            if result.gate_out_date and unit.gate_out_held_date is None:
+                unit.gate_out_held_date = result.gate_out_date
+                updated = True
+            if result.empty_returned_date and unit.empty_returned_date is None:
+                unit.empty_returned_date = result.empty_returned_date
+                updated = True
+
+            new_status = unit.status
+            if unit.empty_returned_date:
+                new_status = ContainerStatus.RETURNED_EMPTY.value
+            elif unit.gate_out_held_date:
+                new_status = ContainerStatus.GATE_OUT_HELD.value
+            elif unit.discharge_date:
+                new_status = ContainerStatus.DISCHARGED.value
+            if new_status != unit.status:
+                unit.status = new_status
+                updated = True
+
+            if updated:
+                note_marker = f"[{result.source_name}] {result.synced_at.strftime('%Y-%m-%d %H:%M')}"
+                if note_marker not in (unit.notes or ""):
+                    unit.notes = f"{unit.notes}\n{note_marker}".strip() if unit.notes else note_marker
+                unit.updated_by_user_id = user_id
+                unit.updated_at = datetime.now(timezone.utc)
+                demurrage = self.repo.get_demurrage_by_container_id(container_id)
+                if demurrage:
+                    if unit.empty_returned_date and not demurrage.actual_return_date:
+                        demurrage.actual_return_date = unit.empty_returned_date
+                    self._recalculate_demurrage_charge(demurrage, unit)
+                self.db.commit()
+
+        return {
+            "container_id": unit.id,
+            "container_number": unit.container_number,
+            "ok": True,
+            "source_mode": result.source_mode,
+            "sync_status": result.status,
+            "status": unit.status,
+            "current_location": result.current_location,
+            "latest_move": result.latest_move,
+            "synced_at": result.synced_at.isoformat(),
+            "updated": updated,
+        }

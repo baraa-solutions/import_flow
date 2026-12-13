@@ -34,8 +34,15 @@ from modules.smart_tasks.model import SmartTask
 from modules.notifications.model import SystemNotification
 from modules.shipment_updates.model import ShipmentUpdateLog
 from modules.common.file_tracking import set_file_tracking
+from modules.common.secrets_config import sanitize_log_message
 from modules.common.system_messages import msg
 from modules.common.errors import best_effort
+from modules.integrations.nafeza_client import (
+    ExternalTrackingInterface,
+    get_external_tracking_client,
+    get_external_tracking_mode,
+    get_tracking_integration_status,
+)
 
 
 # Reference port coordinates (Lat, Lon)
@@ -974,6 +981,130 @@ class VesselTrackingService:
             user=user,
         )
 
+    def sync_external_tracking(
+        self,
+        import_file_id: int,
+        *,
+        client: Optional[ExternalTrackingInterface] = None,
+        user: str = "System",
+        commit: bool = True,
+    ) -> ShipmentTrackingResponse:
+        """
+        Pull latest tracking snapshot from ExternalTrackingInterface (MOCK by default, LIVE when configured).
+        Never raises on source timeouts/malformed responses so dashboard & scheduler stay resilient;
+        de-duplicates timeline events & AIS position rows so repeated syncs never duplicate alerts.
+        """
+        tracking = self.repo.get_tracking_by_file_id(import_file_id)
+        if not tracking:
+            self.get_or_initialize_tracking_for_file(import_file_id, user=user)
+            tracking = self.repo.get_tracking_by_file_id(import_file_id)
+            if not tracking:
+                raise ValueError(f"No tracking session found for import file #{import_file_id}")
+
+        resolved_client = client or get_external_tracking_client(db=self.db)
+        vessel = self.repo.get_vessel_by_id(tracking.vessel_id)
+        booking = (
+            self.db.query(ShipmentBooking)
+            .filter(
+                ShipmentBooking.import_file_id == import_file_id,
+                ShipmentBooking.is_active == True,
+            )
+            .first()
+        )
+        tracking_ref = (
+            (booking.bill_of_lading_no if booking and booking.bill_of_lading_no else None)
+            or (booking.booking_code if booking and booking.booking_code else None)
+            or tracking.tracking_code
+        )
+        carrier_name = (
+            (booking.shipping_line_name if booking and booking.shipping_line_name else None)
+            or (vessel.shipping_line_name if vessel and vessel.shipping_line_name else None)
+        )
+
+        result = resolved_client.fetch_vessel_tracking(
+            tracking_ref,
+            carrier_name=carrier_name,
+            imo_number=vessel.imo_number if vessel else None,
+            pod_port_code=tracking.pod_port_code,
+        )
+
+        synced_at = _to_naive_utc(result.synced_at) or _to_naive_utc(datetime.now(timezone.utc))
+        tracking.last_sync_source = result.source_mode
+        tracking.last_sync_status = result.status
+        tracking.last_sync_at = synced_at
+        tracking.last_sync_error = (
+            sanitize_log_message(result.error_message)[:300]
+            if not result.ok and result.error_message
+            else None
+        )
+
+        if result.ok and result.source_mode == "LIVE":
+            tracking.last_polled_at = synced_at
+            if result.eta is not None:
+                tracking.estimated_arrival = _to_naive_utc(result.eta)
+                tracking.estimated_site_arrival, _ = calculate_site_delivery_arrival(tracking.estimated_arrival)
+            if result.current_location:
+                tracking.current_location_status = result.current_location
+            if result.latest_move:
+                tracking.latest_move = result.latest_move
+            if result.milestone:
+                tracking.tracking_milestone = result.milestone
+            if result.is_arrived and tracking.actual_arrival is None:
+                tracking.actual_arrival = _to_naive_utc(result.eta) or synced_at
+
+            # De-duplicate timeline event for live external sync
+            eta_sig = _to_naive_utc(result.eta).strftime("%Y-%m-%d %H:%M") if result.eta else ""
+            sync_sig = f"{result.source_name}|{eta_sig}|{result.milestone or ''}|{result.current_location or ''}"
+            events = list(tracking.timeline_events or [])
+            already_logged = any(
+                isinstance(ev, dict) and ev.get("sync_signature") == sync_sig
+                for ev in events
+            )
+            if not already_logged:
+                events.append({
+                    "date": synced_at.strftime("%Y-%m-%d %H:%M:%S"),
+                    "milestone": result.milestone or "EXTERNAL_LIVE_SYNC",
+                    "location": result.current_location or tracking.pod_port_name,
+                    "source": result.source_name,
+                    "note": f"Synced from {result.source_name} (ETA: {eta_sig or 'N/A'})",
+                    "sync_signature": sync_sig,
+                })
+                tracking.timeline_events = events
+
+            # De-duplicate AIS/Telemetry position row if coordinates returned
+            if result.latitude is not None and result.longitude is not None:
+                latest_pos = self.repo.get_latest_position(tracking.vessel_id)
+                same_pos = (
+                    latest_pos is not None
+                    and latest_pos.source == result.source_name
+                    and _to_naive_utc(latest_pos.eta_predicted) == _to_naive_utc(result.eta)
+                    and round(float(latest_pos.latitude), 4) == round(float(result.latitude), 4)
+                    and round(float(latest_pos.longitude), 4) == round(float(result.longitude), 4)
+                )
+                if not same_pos:
+                    self.repo.record_position(
+                        VesselPositionCreate(
+                            vessel_id=tracking.vessel_id,
+                            latitude=result.latitude,
+                            longitude=result.longitude,
+                            speed_knots=result.speed_knots if result.speed_knots is not None else 14.0,
+                            nav_status=result.milestone or "Underway",
+                            current_zone=result.current_location or "External Carrier API",
+                            destination_port_code=tracking.pod_port_code,
+                            eta_predicted=_to_naive_utc(result.eta),
+                            source=result.source_name,
+                        )
+                    )
+
+        tracking.updated_at = synced_at
+        tracking.updated_by = user
+        if commit:
+            self.db.commit()
+            self.db.refresh(tracking)
+        else:
+            self.db.flush()
+        return self._build_tracking_response(tracking)
+
     def get_live_radar_overview(self) -> LiveRadarOverviewResponse:
         trackings = self.repo.get_all_active_trackings()
         responses = [self._build_tracking_response(t) for t in trackings]
@@ -984,6 +1115,23 @@ class VesselTrackingService:
         delayed = sum(1 for r in responses if r.delay_severity in ("MINOR_DELAY", "CRITICAL_DELAY"))
         on_time = len(responses) - delayed
 
+        status_info = get_tracking_integration_status(db=self.db)
+        mode = status_info["mode"]
+        synced_rows = [r for r in responses if r.last_sync_at is not None]
+        latest_synced = max(synced_rows, key=lambda r: r.last_sync_at) if synced_rows else None
+        if latest_synced is not None:
+            overview_sync_at = latest_synced.last_sync_at
+            overview_sync_status = latest_synced.last_sync_status
+            overview_sync_error = latest_synced.sync_error
+        elif mode == "LIVE" and not status_info["is_live_configured"]:
+            overview_sync_at = None
+            overview_sync_status = "UNCONFIGURED"
+            overview_sync_error = "Live external tracking credentials are not configured; awaiting environment setup."
+        else:
+            overview_sync_at = None
+            overview_sync_status = mode
+            overview_sync_error = None
+
         return LiveRadarOverviewResponse(
             total_active_shipments=len(responses),
             underway_count=underway,
@@ -991,6 +1139,11 @@ class VesselTrackingService:
             in_port_count=in_port,
             delayed_count=delayed,
             on_time_count=on_time,
+            tracking_source_mode=mode,
+            is_live_tracking=(mode == "LIVE"),
+            last_sync_at=overview_sync_at,
+            last_sync_status=overview_sync_status,
+            sync_error=overview_sync_error,
             shipments=responses,
         )
 
@@ -1063,6 +1216,11 @@ class VesselTrackingService:
             is_direct = booking.is_direct_route if booking.is_direct_route is not None else True
             legs_data = booking.routing_legs_data or []
 
+        active_mode = get_external_tracking_mode(db=self.db)
+        resolved_sync_source = tracking.last_sync_source or active_mode
+        resolved_sync_status = tracking.last_sync_status or active_mode
+        resolved_sync_at = tracking.last_sync_at or (tracking.last_polled_at if resolved_sync_status == "MOCK" else None)
+
         return ShipmentTrackingResponse(
             tracking_id=tracking.tracking_id,
             tracking_code=tracking.tracking_code,
@@ -1108,13 +1266,19 @@ class VesselTrackingService:
             next_follow_up_due=tracking.next_follow_up_due,
             follow_up_sla_status=sla_status,
             follow_up_sla_badge=sla_badge,
-            hours_since_follow_up=sla_hours,
+            hours_since_follow_up=None if (sla_hours is None or math.isinf(sla_hours) or math.isnan(sla_hours)) else sla_hours,
             current_location_status=tracking.current_location_status,
             equipment_handling_facility=tracking.equipment_handling_facility,
             latest_move=tracking.latest_move,
             iso_type=iso,
             carrier_deep_link=carrier_link,
             timeline_events=timeline,
+            # External Tracking Source & Sync Telemetry
+            tracking_source_mode=resolved_sync_source,
+            is_live_tracking=(resolved_sync_source == "LIVE"),
+            last_sync_at=resolved_sync_at,
+            last_sync_status=resolved_sync_status,
+            sync_error=tracking.last_sync_error,
             # Egyptian Site Delivery Formula
             estimated_site_arrival=final_site_arrival,
             site_delivery_breakdown=site_breakdown,
@@ -1128,10 +1292,11 @@ def fetch_latest_tracking_eta_for_booking(
     *,
     booking_id: Optional[int] = None,
     import_file_id: Optional[int] = None,
+    external_client: Optional[ExternalTrackingInterface] = None,
 ) -> Optional[Dict[str, Any]]:
     """
-    Isolated read-only helper used by the 3-day ETA scheduler to fetch the latest ETA
-    from active vessel tracking / AIS position telemetry for a booking or import file.
+    Isolated helper used by the 3-day ETA scheduler to fetch the latest ETA
+    from active vessel tracking / AIS position telemetry (and LIVE external source when active).
 
     Returns None when no active tracking source or predicted ETA is available.
     """
@@ -1156,6 +1321,25 @@ def fetch_latest_tracking_eta_for_booking(
         )
     if tracking is None:
         return None
+
+    # Feed from LIVE external tracking client if configured (or explicitly injected for test/sync),
+    # safely degrading back to stored telemetry if the external source fails.
+    active_mode = external_client.source_mode if external_client is not None else get_external_tracking_mode(db=db)
+    if active_mode == "LIVE" and tracking.actual_arrival is None:
+        try:
+            VesselTrackingService(db).sync_external_tracking(
+                tracking.import_file_id,
+                client=external_client,
+                user="eta_scheduler",
+                commit=False,
+            )
+            db.refresh(tracking)
+        except Exception as exc:
+            logger.warning(
+                sanitize_log_message(
+                    f"External LIVE sync failed safely for import_file_id={tracking.import_file_id}: {exc}"
+                )
+            )
 
     milestone = (tracking.tracking_milestone or "").lower()
     if tracking.actual_arrival is not None or "in port" in milestone or "berthed" in milestone:

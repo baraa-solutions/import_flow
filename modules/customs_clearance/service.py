@@ -6,6 +6,8 @@ Every mutating service follows one order (06-07 plan CL-12 / CL-13):
 4. run each side effect (tasks, notification, lifecycle board, audit log, settlement snapshot) through
    ``best_effort``: a failing side effect is logged and rolled back alone, it never undoes the saved business write.
 """
+import hashlib
+import json
 import logging
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -50,6 +52,7 @@ from .schemas import (
     FinalDutyAssessmentSubmit,
     LabTestResultSubmit,
     NafezaBankLinkSubmit,
+    NafezaBankLinkWebhookPayload,
     TariffCodingSubmit,
     UnderBondReleaseSubmit,
 )
@@ -885,12 +888,230 @@ def record_tariff_coding_service(
     return record
 
 
+def _bank_link_update_code(import_file_id: int, external_ref: str) -> str:
+    digest = hashlib.sha256(f"{import_file_id}:{external_ref}".encode("utf-8")).hexdigest()[:12].upper()
+    return f"LOG-BNK-{import_file_id}-{digest}"
+
+
+def _unlock_customs_stage_follow_up(
+    db: Session,
+    import_file_id: int,
+    *,
+    file_code: str,
+    link_dt: datetime,
+    source: str,
+    external_ref: str,
+    user: str,
+) -> None:
+    """Complete STEP_12 and mark STEP_13 open/In-Progress on Lifecycle Board + ensure Declaration 46 task."""
+    from modules.lifecycle_board.model import ShipmentStageActivity
+
+    now_iso = _now().isoformat()
+    step12 = (
+        db.query(ShipmentStageActivity)
+        .filter(
+            ShipmentStageActivity.import_file_code == file_code,
+            ShipmentStageActivity.step_code == "STEP_12",
+        )
+        .first()
+    )
+    if step12 is None:
+        db.add(
+            ShipmentStageActivity(
+                import_file_code=file_code,
+                step_code="STEP_12",
+                status="Completed",
+                started_at=link_dt.isoformat(),
+                completed_at=link_dt.isoformat(),
+                assigned_user=user,
+                notes=f"Nafeza bank linkage confirmed ({source}, ref={external_ref})",
+                completion_type="auto",
+            )
+        )
+    else:
+        step12.status = "Completed"
+        step12.completed_at = step12.completed_at or link_dt.isoformat()
+        step12.notes = f"Nafeza bank linkage confirmed ({source}, ref={external_ref})"
+
+    step13 = (
+        db.query(ShipmentStageActivity)
+        .filter(
+            ShipmentStageActivity.import_file_code == file_code,
+            ShipmentStageActivity.step_code == "STEP_13",
+        )
+        .first()
+    )
+    if step13 is None:
+        db.add(
+            ShipmentStageActivity(
+                import_file_code=file_code,
+                step_code="STEP_13",
+                status="In-Progress",
+                started_at=now_iso,
+                assigned_user="Customs Broker",
+                notes=f"Customs clearance unlocked by bank link ({source}, ref={external_ref})",
+            )
+        )
+    elif step13.status == "Pending":
+        step13.status = "In-Progress"
+        step13.started_at = step13.started_at or now_iso
+        step13.notes = f"Customs clearance unlocked by bank link ({source}, ref={external_ref})"
+
+    _dispatch_task(
+        db,
+        import_file_id,
+        existing_types=("CUSTOMS_DECLARATION_46", "CS-03"),
+        task_msg=msg("CC_TASK_DECLARATION_46", import_file_code=file_code),
+        task_type="CUSTOMS_DECLARATION_46",
+        priority="High",
+        assigned_user="Customs Broker",
+        due_in_days=2,
+        user=user,
+    )
+
+
+def _apply_bank_link_confirmation(
+    db: Session,
+    *,
+    imp_file: ImportFile,
+    record: CustomsClearanceRecord,
+    link_dt: datetime,
+    source: str,
+    external_ref: Optional[str],
+    linked_bank_id: Optional[int],
+    linked_bank_name: Optional[str],
+    mts_certificate_number: Optional[str],
+    notes: Optional[str],
+    user: str,
+) -> Tuple[CustomsClearanceRecord, bool]:
+    """
+    Core bank-linkage event handler:
+    - Idempotent when the same external_ref (or identical already-confirmed link) arrives again.
+    - Records (date, source, reference) on CustomsClearanceRecord and ShipmentUpdateLog.
+    - Unlocks downstream customs clearance procedures (`customs_procedures_unlocked = True`).
+    """
+    from modules.shipment_updates.model import ShipmentUpdateLog
+
+    clean_source = (source or "NAFEZA_MTS").strip() or "NAFEZA_MTS"
+    clean_ref = (external_ref or "").strip() or None
+    file_code = _file_label(imp_file)
+
+    # Idempotency check: same external_ref already processed OR record already unlocked with same ref
+    if record.bank_link_accepted_date is not None and clean_ref:
+        if (record.bank_link_external_ref or "").strip() == clean_ref:
+            return record, True
+        update_code_candidate = _bank_link_update_code(imp_file.import_file_id, clean_ref)
+        if db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == update_code_candidate).first():
+            return record, True
+
+    effective_ref = clean_ref or f"BNK-{file_code}-{link_dt.strftime('%Y%m%d%H%M%S')}"
+    update_code = _bank_link_update_code(imp_file.import_file_id, effective_ref)
+
+    def write():
+        record.bank_link_accepted_date = link_dt
+        record.bank_link_message_source = clean_source
+        record.bank_link_external_ref = effective_ref
+        record.customs_procedures_unlocked = True
+        if record.customs_procedures_unlocked_at is None:
+            record.customs_procedures_unlocked_at = link_dt
+        if mts_certificate_number:
+            record.mts_certificate_number = mts_certificate_number
+        if (record.status or "") in ("", "Pending", "Broker Authorized"):
+            record.status = "Ready for Customs Clearance"
+        note_tag = f"[{clean_source} | ref={effective_ref}]"
+        if note_tag not in (record.notes or ""):
+            extra = f" | Nafeza bank link: {note_tag}" + (f" {notes}" if notes else "")
+            record.notes = (record.notes or "") + extra
+        _touch(record, user)
+
+        # Record explicit shipment event (date, source, reference) in ShipmentUpdateLog (idempotent on update_code)
+        existing_evt = db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == update_code).first()
+        if existing_evt is None:
+            db.add(
+                ShipmentUpdateLog(
+                    update_code=update_code,
+                    import_file_id=imp_file.import_file_id,
+                    import_file_code=file_code,
+                    update_category="Nafeza Bank Link",
+                    target_phase="Phase 5: Port & Clearance",
+                    phase_status="Completed",
+                    log_date=link_dt.strftime("%Y-%m-%d"),
+                    note=(
+                        f"Bank linkage confirmed from {clean_source} (ref: {effective_ref}) "
+                        f"at {link_dt.isoformat()}; customs procedures unlocked."
+                    ),
+                    alert_priority="Normal",
+                    assigned_user=user,
+                    created_by=user,
+                    updated_by=user,
+                )
+            )
+
+        # Sync ImportFile readiness (without overwriting progressed Form 46 / release stages)
+        if not imp_file.form46_no and not imp_file.is_customs_released:
+            set_file_tracking(
+                imp_file,
+                stage_code="BANK_LINKED_CUSTOMS_READY",
+                next_action=msg("NA_CS_REGISTER_DECLARATION_46"),
+            )
+            _touch(imp_file, user)
+
+        # Cross-module sync with BankingDocumentSession if present
+        try:
+            from modules.import_documentation.model import BankingDocumentSession
+            bdoc = db.query(BankingDocumentSession).filter(
+                BankingDocumentSession.import_file_id == imp_file.import_file_id,
+                BankingDocumentSession.is_active == True,
+            ).first()
+            if bdoc:
+                bdoc.nafeza_bank_link_status = "Linked & Verified"
+                bdoc.nafeza_bank_link_date = link_dt.date() if isinstance(link_dt, datetime) else link_dt
+                if linked_bank_id:
+                    bdoc.nafeza_linked_bank_id = linked_bank_id
+                if linked_bank_name and hasattr(bdoc, "nafeza_linked_bank_name"):
+                    bdoc.nafeza_linked_bank_name = linked_bank_name
+                _touch(bdoc, user)
+        except Exception as e:
+            logger.warning(
+                "Optional sync with BankingDocumentSession skipped for import_file_id=%s: %s",
+                imp_file.import_file_id,
+                e,
+            )
+
+        return record, file_code
+
+    record, file_label = _commit_write(db, write)
+    _follow_up(
+        db, "Bank link accepted audit log", _audit, db, record.customs_clearance_id,
+        record.clearance_code, "BANK_LINK_CONFIRMED", user,
+        new_data={
+            "bank_link_accepted_date": link_dt.isoformat(),
+            "source": clean_source,
+            "external_ref": effective_ref,
+            "customs_procedures_unlocked": True,
+            "notes": notes,
+        },
+    )
+    _follow_up(
+        db, "Unlock customs stage STEP_13", _unlock_customs_stage_follow_up,
+        db, imp_file.import_file_id,
+        file_code=file_label,
+        link_dt=link_dt,
+        source=clean_source,
+        external_ref=effective_ref,
+        user=user,
+    )
+    db.refresh(record)
+    return record, False
+
+
 def record_bank_link_accepted_service(
     db: Session,
     payload: NafezaBankLinkSubmit,
     user: str = SYSTEM_USER,
 ) -> CustomsClearanceRecord:
-    """TASK-BE-10: Confirms acceptance of Nafeza bank linkage (bank_link_accepted_date).
+    """TASK-BE-10 / W2.5: Confirms acceptance of Nafeza bank linkage (bank_link_accepted_date),
+    records shipment event (date, source, ref) idempotently, and unlocks customs procedures.
     Enforces that tax coding (tariff_coding_date) has been recorded first."""
     imp_file = _require_import_file(db, payload.import_file_id)
     record = repo.get_active_clearance_for_file(db, payload.import_file_id)
@@ -903,43 +1124,154 @@ def record_bank_link_accepted_service(
         )
 
     link_dt = payload.bank_link_accepted_date or _now()
+    updated_record, _ = _apply_bank_link_confirmation(
+        db,
+        imp_file=imp_file,
+        record=record,
+        link_dt=link_dt,
+        source=payload.message_source or "NAFEZA_MTS",
+        external_ref=payload.nafeza_bank_link_ref,
+        linked_bank_id=payload.linked_bank_id,
+        linked_bank_name=payload.linked_bank_name,
+        mts_certificate_number=payload.mts_certificate_number,
+        notes=payload.notes,
+        user=user,
+    )
+    return updated_record
 
-    def write():
-        record.bank_link_accepted_date = link_dt
-        if payload.notes:
-            record.notes = (record.notes or "") + f" | Nafeza bank link: {payload.notes}"
-        _touch(record, user)
 
-        # Cross-module sync with BankingDocumentSession if present
-        try:
-            from modules.import_documentation.model import BankingDocumentSession
-            bdoc = db.query(BankingDocumentSession).filter(
-                BankingDocumentSession.import_file_id == payload.import_file_id,
-                BankingDocumentSession.is_active == True,
-            ).first()
-            if bdoc:
-                bdoc.nafeza_bank_link_status = "Linked & Verified"
-                bdoc.nafeza_bank_link_date = link_dt.date() if isinstance(link_dt, datetime) else link_dt
-                if payload.linked_bank_id:
-                    bdoc.nafeza_linked_bank_id = payload.linked_bank_id
-                _touch(bdoc, user)
-        except Exception as e:
-            logger.warning(
-                "Optional sync with BankingDocumentSession skipped for import_file_id=%s: %s",
-                payload.import_file_id,
-                e,
+def process_nafeza_bank_link_message_service(
+    db: Session,
+    payload: NafezaBankLinkWebhookPayload,
+    *,
+    signature_header: Optional[str] = None,
+    raw_body: Optional[str] = None,
+    verify_signature: bool = True,
+    user: str = SYSTEM_USER,
+) -> Dict[str, Any]:
+    """
+    G-19: Receive an automated Nafeza single-window bank-linkage confirmation message,
+    verify signature (fail-closed in PRODUCTION, explicit mock check in MOCK),
+    record an idempotent shipment event (date, source, external_ref), and unlock customs procedures.
+    """
+    from modules.integrations.nafeza_client import NafezaIntegrationClient
+
+    verifier_client = NafezaIntegrationClient()
+    if verify_signature and (signature_header is not None or verifier_client.mode == "PRODUCTION"):
+        body_text = raw_body if raw_body is not None else json.dumps(payload.model_dump(mode="json"), sort_keys=True)
+        verification = verifier_client.verify_webhook_signature(
+            webhook_body=body_text,
+            signature_header=signature_header or "",
+            is_mock_request=payload.is_mock,
+        )
+        if not verification.valid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=verification.message,
             )
 
-        return record, _file_label(imp_file)
+    imp_file = None
+    if payload.import_file_id is not None:
+        imp_file = _require_import_file(db, payload.import_file_id)
+    elif payload.import_file_code:
+        imp_file = (
+            db.query(ImportFile)
+            .filter(ImportFile.import_file_code == payload.import_file_code.strip(), ImportFile.is_active == True)  # noqa: E712
+            .first()
+        )
+    elif payload.acid_number:
+        from modules.import_documentation.model import AcidRegistrationSession
+        acid_row = (
+            db.query(AcidRegistrationSession)
+            .filter(AcidRegistrationSession.acid_number == payload.acid_number.strip(), AcidRegistrationSession.is_active == True)  # noqa: E712
+            .first()
+        )
+        if acid_row and acid_row.import_file_id:
+            imp_file = _require_import_file(db, acid_row.import_file_id)
 
-    record, file_label = _commit_write(db, write)
-    _follow_up(
-        db, "Bank link accepted audit log", _audit, db, record.customs_clearance_id,
-        record.clearance_code, "UPDATE", user,
-        new_data={"bank_link_accepted_date": link_dt.isoformat(), "notes": payload.notes},
+    if not imp_file:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="لم يتم العثور على ملف الاستيراد المطابق لرسالة تأكيد الربط البنكي.",
+        )
+    ensure_file_open(imp_file)
+
+    link_dt = payload.accepted_at or _now()
+    record = _find_or_new_record(db, imp_file, user, tariff_coding_date=link_dt)
+    if not record.tariff_coding_date:
+        # Incoming Nafeza bank-link confirmation implies tax coding passed on MTS
+        record.tariff_coding_date = link_dt
+
+    updated_record, idempotent_replay = _apply_bank_link_confirmation(
+        db,
+        imp_file=imp_file,
+        record=record,
+        link_dt=link_dt,
+        source=payload.source,
+        external_ref=payload.external_message_ref,
+        linked_bank_id=payload.linked_bank_id,
+        linked_bank_name=payload.linked_bank_name,
+        mts_certificate_number=payload.mts_certificate_number,
+        notes=payload.notes,
+        user=user,
     )
-    db.refresh(record)
-    return record
+    return {
+        "customs_clearance_id": updated_record.customs_clearance_id,
+        "import_file_id": imp_file.import_file_id,
+        "import_file_code": _file_label(imp_file),
+        "bank_link_accepted_date": updated_record.bank_link_accepted_date,
+        "bank_link_message_source": updated_record.bank_link_message_source,
+        "bank_link_external_ref": updated_record.bank_link_external_ref,
+        "customs_procedures_unlocked": bool(updated_record.customs_procedures_unlocked),
+        "customs_procedures_unlocked_at": updated_record.customs_procedures_unlocked_at,
+        "idempotent_replay": idempotent_replay,
+        "status": updated_record.status,
+    }
+
+
+def sync_nafeza_bank_link_from_external_service(
+    db: Session,
+    import_file_id: int,
+    *,
+    acid_number: Optional[str] = None,
+    client: Optional[Any] = None,
+    user: str = SYSTEM_USER,
+) -> Dict[str, Any]:
+    """Poll ExternalTrackingInterface (MOCK by default, LIVE when configured) for Nafeza bank link acceptance."""
+    from modules.integrations.nafeza_client import get_external_tracking_client
+
+    imp_file = _require_import_file(db, import_file_id)
+    resolved_client = client or get_external_tracking_client(db=db)
+    message = resolved_client.fetch_nafeza_bank_link_confirmation(
+        import_file_code=_file_label(imp_file),
+        acid_number=acid_number or getattr(imp_file, "acid_number", None),
+    )
+    if message is None:
+        return {
+            "import_file_id": imp_file.import_file_id,
+            "confirmed": False,
+            "source_mode": getattr(resolved_client, "source_mode", "MOCK"),
+            "customs_procedures_unlocked": False,
+        }
+
+    result = process_nafeza_bank_link_message_service(
+        db,
+        NafezaBankLinkWebhookPayload(
+            import_file_id=imp_file.import_file_id,
+            import_file_code=_file_label(imp_file),
+            external_message_ref=message.external_message_ref,
+            accepted_at=message.accepted_at,
+            source=message.source,
+            linked_bank_name=message.bank_name,
+            mts_certificate_number=message.mts_certificate_number,
+            is_mock=message.is_simulated,
+        ),
+        verify_signature=False,
+        user=user,
+    )
+    result["confirmed"] = True
+    result["source_mode"] = message.integration_mode
+    return result
 
 
 def record_duty_payment_request_service(

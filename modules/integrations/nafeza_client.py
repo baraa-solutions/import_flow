@@ -1,10 +1,618 @@
+import logging
 import os
+import time
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Dict, Any, Optional
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from typing import Dict, Any, Optional, List, Callable
+
+import httpx
 from fastapi import HTTPException, status
+
 from .pki_signer import PKISignerService
 from modules.cargox.mock_mode import is_cargox_mock_mode
+from modules.common.secrets_config import sanitize_log_message
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_TRACKING_MODE = "MOCK"
+DEFAULT_TRACKING_TIMEOUT_SECONDS = 5.0
+DEFAULT_TRACKING_MAX_RETRIES = 2
+DEFAULT_TRACKING_BACKOFF_SECONDS = 0.25
+_RETRYABLE_STATUS_CODES = frozenset({429, 502, 503, 504})
+
+
+def _parse_iso_datetime(value: Any) -> Optional[datetime]:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Invalid datetime payload")
+    raw = value.strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    parsed = datetime.fromisoformat(raw)
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def _parse_iso_date(value: Any) -> Optional[date]:
+    if value is None:
+        return None
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    dt = _parse_iso_datetime(value)
+    return dt.date() if dt is not None else None
+
+
+@dataclass
+class ExternalTrackingResult:
+    """Normalized result from either MOCK simulator or LIVE external tracking carrier/aggregator API."""
+
+    ok: bool
+    status: str  # OK | MOCK | TIMEOUT | INVALID_RESPONSE | SOURCE_UNAVAILABLE | UNCONFIGURED
+    source_mode: str  # MOCK | LIVE
+    source_name: str
+    tracking_ref: str
+    synced_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    eta: Optional[datetime] = None
+    current_location: Optional[str] = None
+    latest_move: Optional[str] = None
+    milestone: Optional[str] = None
+    is_arrived: bool = False
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    speed_knots: Optional[float] = None
+    container_status: Optional[str] = None
+    discharge_date: Optional[date] = None
+    gate_out_date: Optional[date] = None
+    empty_returned_date: Optional[date] = None
+    retry_count: int = 0
+    error_code: Optional[str] = None
+    error_message: Optional[str] = None
+    raw_events: List[Dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
+class NafezaBankLinkEventMessage:
+    """Normalized bank linkage confirmation message received from Nafeza single-window."""
+
+    import_file_code: str
+    external_message_ref: str
+    accepted_at: datetime
+    source: str
+    bank_code: Optional[str] = None
+    bank_name: Optional[str] = None
+    mts_certificate_number: Optional[str] = None
+    integration_mode: str = "MOCK"
+    is_simulated: bool = True
+    raw_status: str = "ACCEPTED"
+
+
+class ExternalTrackingInterface(ABC):
+    """Unified interface for external vessel/container tracking and Nafeza confirmation queries."""
+
+    source_mode: str = DEFAULT_TRACKING_MODE
+
+    @abstractmethod
+    def fetch_vessel_tracking(
+        self,
+        tracking_ref: str,
+        *,
+        carrier_name: Optional[str] = None,
+        imo_number: Optional[str] = None,
+        pod_port_code: Optional[str] = None,
+    ) -> ExternalTrackingResult:
+        """Fetch latest vessel ETA & voyage milestone for a B/L, booking ref, or vessel IMO."""
+
+    @abstractmethod
+    def fetch_container_tracking(
+        self,
+        container_number: str,
+        *,
+        carrier_name: Optional[str] = None,
+        bl_number: Optional[str] = None,
+    ) -> ExternalTrackingResult:
+        """Fetch latest container lifecycle milestones (discharge, gate-out, empty return)."""
+
+    @abstractmethod
+    def fetch_nafeza_bank_link_confirmation(
+        self,
+        *,
+        import_file_code: str,
+        acid_number: Optional[str] = None,
+    ) -> Optional[NafezaBankLinkEventMessage]:
+        """Poll Nafeza MTS for an incoming bank linkage acceptance event."""
+
+
+def get_external_tracking_mode(db=None, explicit_mode: Optional[str] = None) -> str:
+    """Resolve tracking mode from explicit arg -> env -> SystemParameter -> MOCK (fail-safe default)."""
+    if explicit_mode and str(explicit_mode).strip():
+        candidate = str(explicit_mode).strip().upper()
+        return "LIVE" if candidate in ("LIVE", "PRODUCTION") else "MOCK"
+
+    env_mode = os.getenv("EXTERNAL_TRACKING_MODE", "").strip().upper()
+    if env_mode:
+        return "LIVE" if env_mode in ("LIVE", "PRODUCTION") else "MOCK"
+
+    if db is not None:
+        try:
+            from modules.common.system_parameters import get_parameter
+            db_mode = (get_parameter(db, "EXTERNAL_TRACKING_MODE", "") or "").strip().upper()
+            if db_mode in ("LIVE", "PRODUCTION"):
+                return "LIVE"
+        except Exception:
+            pass
+
+    return DEFAULT_TRACKING_MODE
+
+
+def get_tracking_integration_status(db=None) -> Dict[str, Any]:
+    """Return safe configuration status (without exposing any secret or API key)."""
+    mode = get_external_tracking_mode(db=db)
+    tracking_url = os.getenv("EXTERNAL_TRACKING_API_URL", "").strip()
+    tracking_key = os.getenv("EXTERNAL_TRACKING_API_KEY", "").strip()
+    nafeza_url = os.getenv("NAFEZA_API_URL", "").strip()
+    nafeza_key = os.getenv("NAFEZA_API_KEY", "").strip()
+    nafeza_secret = os.getenv("NAFEZA_WEBHOOK_SECRET", "").strip()
+
+    missing: List[str] = []
+    if not tracking_url:
+        missing.append("EXTERNAL_TRACKING_API_URL")
+    if not tracking_key:
+        missing.append("EXTERNAL_TRACKING_API_KEY")
+    if not nafeza_url:
+        missing.append("NAFEZA_API_URL")
+    if not nafeza_key:
+        missing.append("NAFEZA_API_KEY")
+    if not nafeza_secret:
+        missing.append("NAFEZA_WEBHOOK_SECRET")
+
+    timeout = float(os.getenv("EXTERNAL_TRACKING_TIMEOUT_SECONDS", str(DEFAULT_TRACKING_TIMEOUT_SECONDS)) or DEFAULT_TRACKING_TIMEOUT_SECONDS)
+    retries = int(os.getenv("EXTERNAL_TRACKING_MAX_RETRIES", str(DEFAULT_TRACKING_MAX_RETRIES)) or DEFAULT_TRACKING_MAX_RETRIES)
+
+    return {
+        "mode": mode,
+        "is_mock": mode != "LIVE",
+        "is_live_configured": bool(tracking_url and tracking_key),
+        "is_nafeza_live_configured": bool(nafeza_url and nafeza_key and nafeza_secret),
+        "timeout_seconds": timeout,
+        "max_retries": retries,
+        "missing_requirements": missing,
+    }
+
+
+class MockExternalTrackingClient(ExternalTrackingInterface):
+    """Explicitly labeled MOCK client used by default when external carrier/Nafeza gateways are unconfigured."""
+
+    source_mode = "MOCK"
+
+    def fetch_vessel_tracking(
+        self,
+        tracking_ref: str,
+        *,
+        carrier_name: Optional[str] = None,
+        imo_number: Optional[str] = None,
+        pod_port_code: Optional[str] = None,
+    ) -> ExternalTrackingResult:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        return ExternalTrackingResult(
+            ok=True,
+            status="MOCK",
+            source_mode="MOCK",
+            source_name="MOCK_TRACKING_SIMULATOR",
+            tracking_ref=tracking_ref,
+            synced_at=now,
+            current_location=pod_port_code or "Simulation Mode (Local Snapshot)",
+            latest_move="MOCK_SIMULATED_STATUS",
+            milestone="In Transit",
+            is_arrived=False,
+        )
+
+    def fetch_container_tracking(
+        self,
+        container_number: str,
+        *,
+        carrier_name: Optional[str] = None,
+        bl_number: Optional[str] = None,
+    ) -> ExternalTrackingResult:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        return ExternalTrackingResult(
+            ok=True,
+            status="MOCK",
+            source_mode="MOCK",
+            source_name="MOCK_TRACKING_SIMULATOR",
+            tracking_ref=container_number,
+            synced_at=now,
+            current_location="Simulation Mode (No external DCSA call executed)",
+            latest_move="MOCK_CONTAINER_SNAPSHOT",
+            container_status="IN_TRANSIT",
+        )
+
+    def fetch_nafeza_bank_link_confirmation(
+        self,
+        *,
+        import_file_code: str,
+        acid_number: Optional[str] = None,
+    ) -> Optional[NafezaBankLinkEventMessage]:
+        now = datetime.now(timezone.utc)
+        deterministic_suffix = (acid_number or import_file_code).replace(" ", "").upper()
+        return NafezaBankLinkEventMessage(
+            import_file_code=import_file_code,
+            external_message_ref=f"NAF-BNK-MOCK-{deterministic_suffix}",
+            accepted_at=now,
+            source="NAFEZA_MTS_MOCK",
+            mts_certificate_number=f"MTS-MOCK-{deterministic_suffix[:12]}",
+            integration_mode="MOCK",
+            is_simulated=True,
+            raw_status="SIMULATED_LINKED_TO_BANK",
+        )
+
+
+class LiveHttpExternalTrackingClient(ExternalTrackingInterface):
+    """Real HTTP implementation (DCSA-style carrier tracking & Nafeza MTS status) with bounded retries and log sanitization."""
+
+    source_mode = "LIVE"
+
+    def __init__(
+        self,
+        *,
+        base_url: Optional[str] = None,
+        api_key: Optional[str] = None,
+        nafeza_url: Optional[str] = None,
+        nafeza_api_key: Optional[str] = None,
+        timeout_seconds: Optional[float] = None,
+        max_retries: Optional[int] = None,
+        backoff_seconds: Optional[float] = None,
+        transport: Optional[httpx.BaseTransport] = None,
+        sleep_fn: Optional[Callable[[float], None]] = None,
+    ):
+        self.base_url = (base_url if base_url is not None else os.getenv("EXTERNAL_TRACKING_API_URL", "")).strip().rstrip("/")
+        self.api_key = (api_key if api_key is not None else os.getenv("EXTERNAL_TRACKING_API_KEY", "")).strip()
+        self.nafeza_url = (nafeza_url if nafeza_url is not None else os.getenv("NAFEZA_API_URL", "")).strip().rstrip("/")
+        self.nafeza_api_key = (nafeza_api_key if nafeza_api_key is not None else os.getenv("NAFEZA_API_KEY", "")).strip()
+        self.timeout_seconds = float(
+            timeout_seconds
+            if timeout_seconds is not None
+            else os.getenv("EXTERNAL_TRACKING_TIMEOUT_SECONDS", str(DEFAULT_TRACKING_TIMEOUT_SECONDS))
+        )
+        self.max_retries = max(
+            0,
+            int(
+                max_retries
+                if max_retries is not None
+                else os.getenv("EXTERNAL_TRACKING_MAX_RETRIES", str(DEFAULT_TRACKING_MAX_RETRIES))
+            ),
+        )
+        self.backoff_seconds = float(
+            backoff_seconds
+            if backoff_seconds is not None
+            else os.getenv("EXTERNAL_TRACKING_BACKOFF_SECONDS", str(DEFAULT_TRACKING_BACKOFF_SECONDS))
+        )
+        self._transport = transport
+        self._sleep = sleep_fn or time.sleep
+
+    def _get_json(
+        self,
+        url: str,
+        *,
+        api_key: str,
+        params: Dict[str, Any],
+    ) -> tuple[Optional[Dict[str, Any]], int, Optional[str], Optional[str], Optional[str]]:
+        """Execute bounded HTTP GET with retries on transient errors.
+        Returns (payload, retry_count, status_flag, error_code, sanitized_error).
+        """
+        headers = {
+            "Accept": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            "X-API-Key": api_key,
+        }
+        attempts = 1 + self.max_retries
+        retries_done = 0
+
+        client_kwargs: Dict[str, Any] = {"timeout": self.timeout_seconds}
+        if self._transport is not None:
+            client_kwargs["transport"] = self._transport
+
+        with httpx.Client(**client_kwargs) as client:
+            for attempt in range(attempts):
+                try:
+                    response = client.get(url, params=params, headers=headers)
+                    if response.status_code in _RETRYABLE_STATUS_CODES:
+                        if attempt < self.max_retries:
+                            retries_done += 1
+                            delay = self.backoff_seconds * (2 ** attempt)
+                            if delay > 0:
+                                self._sleep(delay)
+                            continue
+                        return (
+                            None,
+                            retries_done,
+                            "SOURCE_UNAVAILABLE",
+                            f"HTTP_{response.status_code}",
+                            sanitize_log_message(f"Tracking source returned HTTP {response.status_code}"),
+                        )
+
+                    if response.status_code >= 400:
+                        return (
+                            None,
+                            retries_done,
+                            "SOURCE_UNAVAILABLE",
+                            f"HTTP_{response.status_code}",
+                            sanitize_log_message(f"Tracking source rejected request with HTTP {response.status_code}"),
+                        )
+
+                    data = response.json()
+                    if not isinstance(data, dict):
+                        return (
+                            None,
+                            retries_done,
+                            "INVALID_RESPONSE",
+                            "MALFORMED_TRACKING_PAYLOAD",
+                            "External tracking response JSON must be an object",
+                        )
+                    return data, retries_done, None, None, None
+
+                except httpx.TimeoutException as exc:
+                    if attempt < self.max_retries:
+                        retries_done += 1
+                        delay = self.backoff_seconds * (2 ** attempt)
+                        if delay > 0:
+                            self._sleep(delay)
+                        continue
+                    safe_err = sanitize_log_message(f"External tracking timeout after {retries_done + 1} attempts: {exc}")
+                    logger.warning(safe_err)
+                    return None, retries_done, "TIMEOUT", "TRACKING_TIMEOUT", safe_err
+
+                except httpx.TransportError as exc:
+                    if attempt < self.max_retries:
+                        retries_done += 1
+                        delay = self.backoff_seconds * (2 ** attempt)
+                        if delay > 0:
+                            self._sleep(delay)
+                        continue
+                    safe_err = sanitize_log_message(f"External tracking transport failure: {exc}")
+                    logger.warning(safe_err)
+                    return None, retries_done, "SOURCE_UNAVAILABLE", "TRACKING_TRANSPORT_ERROR", safe_err
+
+                except ValueError as exc:
+                    safe_err = sanitize_log_message(f"Malformed JSON from tracking source: {exc}")
+                    logger.warning(safe_err)
+                    return None, retries_done, "INVALID_RESPONSE", "MALFORMED_TRACKING_JSON", safe_err
+
+        return None, retries_done, "SOURCE_UNAVAILABLE", "TRACKING_UNAVAILABLE", "Tracking source unavailable"
+
+    def fetch_vessel_tracking(
+        self,
+        tracking_ref: str,
+        *,
+        carrier_name: Optional[str] = None,
+        imo_number: Optional[str] = None,
+        pod_port_code: Optional[str] = None,
+    ) -> ExternalTrackingResult:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        if not self.base_url or not self.api_key:
+            return ExternalTrackingResult(
+                ok=False,
+                status="UNCONFIGURED",
+                source_mode="LIVE",
+                source_name="CARRIER_API_LIVE",
+                tracking_ref=tracking_ref,
+                synced_at=now,
+                error_code="LIVE_TRACKING_UNCONFIGURED",
+                error_message="Live external tracking endpoint or API key is not configured in env.",
+            )
+
+        params = {k: v for k, v in {
+            "ref": tracking_ref,
+            "carrier": carrier_name,
+            "imo": imo_number,
+            "pod": pod_port_code,
+        }.items() if v}
+
+        payload, retries, err_status, err_code, err_msg = self._get_json(
+            f"{self.base_url}/vessel-tracking",
+            api_key=self.api_key,
+            params=params,
+        )
+        if err_status is not None or payload is None:
+            return ExternalTrackingResult(
+                ok=False,
+                status=err_status or "SOURCE_UNAVAILABLE",
+                source_mode="LIVE",
+                source_name="CARRIER_API_LIVE",
+                tracking_ref=tracking_ref,
+                synced_at=now,
+                retry_count=retries,
+                error_code=err_code,
+                error_message=err_msg,
+            )
+
+        try:
+            eta_raw = payload.get("eta") or payload.get("estimated_arrival")
+            eta_dt = _parse_iso_datetime(eta_raw) if eta_raw is not None else None
+            location = payload.get("current_location") or payload.get("location")
+            milestone = payload.get("milestone") or payload.get("status")
+            if eta_dt is None and not location and not milestone:
+                raise ValueError("Missing eta/location/milestone fields in live tracking response")
+
+            raw_events = payload.get("events") if isinstance(payload.get("events"), list) else []
+            return ExternalTrackingResult(
+                ok=True,
+                status="OK",
+                source_mode="LIVE",
+                source_name=str(payload.get("source") or "CARRIER_API_LIVE"),
+                tracking_ref=tracking_ref,
+                synced_at=now,
+                eta=eta_dt,
+                current_location=str(location) if location is not None else None,
+                latest_move=str(payload["latest_move"]) if payload.get("latest_move") is not None else None,
+                milestone=str(milestone) if milestone is not None else None,
+                is_arrived=bool(payload.get("is_arrived", False)),
+                latitude=float(payload["latitude"]) if payload.get("latitude") is not None else None,
+                longitude=float(payload["longitude"]) if payload.get("longitude") is not None else None,
+                speed_knots=float(payload["speed_knots"]) if payload.get("speed_knots") is not None else None,
+                retry_count=retries,
+                raw_events=[e for e in raw_events if isinstance(e, dict)],
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            safe_err = sanitize_log_message(f"Invalid vessel tracking payload schema: {exc}")
+            logger.warning(safe_err)
+            return ExternalTrackingResult(
+                ok=False,
+                status="INVALID_RESPONSE",
+                source_mode="LIVE",
+                source_name="CARRIER_API_LIVE",
+                tracking_ref=tracking_ref,
+                synced_at=now,
+                retry_count=retries,
+                error_code="INVALID_TRACKING_SCHEMA",
+                error_message=safe_err,
+            )
+
+    def fetch_container_tracking(
+        self,
+        container_number: str,
+        *,
+        carrier_name: Optional[str] = None,
+        bl_number: Optional[str] = None,
+    ) -> ExternalTrackingResult:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        if not self.base_url or not self.api_key:
+            return ExternalTrackingResult(
+                ok=False,
+                status="UNCONFIGURED",
+                source_mode="LIVE",
+                source_name="CARRIER_API_LIVE",
+                tracking_ref=container_number,
+                synced_at=now,
+                error_code="LIVE_TRACKING_UNCONFIGURED",
+                error_message="Live external container tracking endpoint or API key is not configured in env.",
+            )
+
+        params = {k: v for k, v in {
+            "container_number": container_number,
+            "carrier": carrier_name,
+            "bl_number": bl_number,
+        }.items() if v}
+
+        payload, retries, err_status, err_code, err_msg = self._get_json(
+            f"{self.base_url}/container-tracking",
+            api_key=self.api_key,
+            params=params,
+        )
+        if err_status is not None or payload is None:
+            return ExternalTrackingResult(
+                ok=False,
+                status=err_status or "SOURCE_UNAVAILABLE",
+                source_mode="LIVE",
+                source_name="CARRIER_API_LIVE",
+                tracking_ref=container_number,
+                synced_at=now,
+                retry_count=retries,
+                error_code=err_code,
+                error_message=err_msg,
+            )
+
+        try:
+            discharge_dt = _parse_iso_date(payload.get("discharge_date"))
+            gate_out_dt = _parse_iso_date(payload.get("gate_out_date"))
+            empty_ret_dt = _parse_iso_date(payload.get("empty_returned_date"))
+            container_status = payload.get("container_status") or payload.get("status")
+            if container_status is None and discharge_dt is None and gate_out_dt is None and empty_ret_dt is None:
+                raise ValueError("Missing container status/milestone dates in live container payload")
+
+            return ExternalTrackingResult(
+                ok=True,
+                status="OK",
+                source_mode="LIVE",
+                source_name=str(payload.get("source") or "CARRIER_API_LIVE"),
+                tracking_ref=container_number,
+                synced_at=now,
+                current_location=str(payload["location"]) if payload.get("location") else None,
+                latest_move=str(payload["latest_move"]) if payload.get("latest_move") else None,
+                container_status=str(container_status) if container_status else None,
+                discharge_date=discharge_dt,
+                gate_out_date=gate_out_dt,
+                empty_returned_date=empty_ret_dt,
+                retry_count=retries,
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            safe_err = sanitize_log_message(f"Invalid container tracking payload schema: {exc}")
+            logger.warning(safe_err)
+            return ExternalTrackingResult(
+                ok=False,
+                status="INVALID_RESPONSE",
+                source_mode="LIVE",
+                source_name="CARRIER_API_LIVE",
+                tracking_ref=container_number,
+                synced_at=now,
+                retry_count=retries,
+                error_code="INVALID_TRACKING_SCHEMA",
+                error_message=safe_err,
+            )
+
+    def fetch_nafeza_bank_link_confirmation(
+        self,
+        *,
+        import_file_code: str,
+        acid_number: Optional[str] = None,
+    ) -> Optional[NafezaBankLinkEventMessage]:
+        if not self.nafeza_url or not self.nafeza_api_key:
+            return None
+
+        params = {k: v for k, v in {
+            "import_file_code": import_file_code,
+            "acid_number": acid_number,
+        }.items() if v}
+
+        payload, _, err_status, _, err_msg = self._get_json(
+            f"{self.nafeza_url}/bank-link/status",
+            api_key=self.nafeza_api_key,
+            params=params,
+        )
+        if err_status is not None or payload is None:
+            logger.warning(sanitize_log_message(f"Nafeza bank-link poll degraded: {err_status} {err_msg or ''}"))
+            return None
+
+        if not payload.get("accepted"):
+            return None
+
+        accepted_raw = payload.get("accepted_at")
+        accepted_at = _parse_iso_datetime(accepted_raw) if accepted_raw else datetime.now(timezone.utc)
+        ref = str(payload.get("external_message_ref") or payload.get("reference") or "").strip()
+        if not ref:
+            return None
+
+        return NafezaBankLinkEventMessage(
+            import_file_code=import_file_code,
+            external_message_ref=ref,
+            accepted_at=accepted_at,
+            source=str(payload.get("source") or "NAFEZA_MTS"),
+            bank_code=payload.get("bank_code"),
+            bank_name=payload.get("bank_name"),
+            mts_certificate_number=payload.get("mts_certificate_number"),
+            integration_mode="LIVE",
+            is_simulated=False,
+            raw_status=str(payload.get("status") or "LINKED_TO_BANK"),
+        )
+
+
+def get_external_tracking_client(
+    db=None,
+    mode: Optional[str] = None,
+    *,
+    transport: Optional[httpx.BaseTransport] = None,
+    sleep_fn: Optional[Callable[[float], None]] = None,
+) -> ExternalTrackingInterface:
+    """Factory returning MockExternalTrackingClient by default or LiveHttpExternalTrackingClient when configured."""
+    resolved = get_external_tracking_mode(db=db, explicit_mode=mode)
+    if resolved == "LIVE":
+        return LiveHttpExternalTrackingClient(transport=transport, sleep_fn=sleep_fn)
+    return MockExternalTrackingClient()
 
 
 class NafezaIntegrationClient:
@@ -17,8 +625,12 @@ class NafezaIntegrationClient:
         if mode:
             self.mode = mode.strip().upper()  # MOCK, STAGING, PRODUCTION
         else:
-            self.mode = "MOCK" if is_cargox_mock_mode() else "PRODUCTION"
-        self.api_key = api_key or os.getenv("NAFEZA_API_KEY", "NAFEZA_DEMO_API_KEY_2026")
+            env_mode = os.getenv("NAFEZA_INTEGRATION_MODE", "").strip().upper()
+            if env_mode in ("PRODUCTION", "LIVE") and not is_cargox_mock_mode():
+                self.mode = "PRODUCTION"
+            else:
+                self.mode = "MOCK" if is_cargox_mock_mode() else "PRODUCTION"
+        self.api_key = (api_key if api_key is not None else os.getenv("NAFEZA_API_KEY", "")).strip()
         self.signer = PKISignerService(mode=self.mode)
 
     def request_acid_number(
