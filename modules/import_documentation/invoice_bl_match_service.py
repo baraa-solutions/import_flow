@@ -185,11 +185,18 @@ def _run_strict_invoice_bl_comparison(
             target_currency=inv_c.get("currency_code"),
             target_invoice_amount=inv_amt,
         )
-        if expected.get("total_amount") is None and swift_check:
-            cmp_swift = swift_check.get("comparison") or swift_check
-            if cmp_swift.get("invoice_amount") is not None:
-                expected["total_amount"] = cmp_swift.get("invoice_amount")
-                expected.setdefault("currency_code", cmp_swift.get("currency"))
+        if (
+            expected.get("total_amount") is None
+            and swift_check
+            and float(swift_check.get("invoice_amount") or 0.0) > 0.0
+            and (
+                inv_c.get("total_amount") is not None
+                or swift_check.get("has_swift_record")
+                or swift_check.get("final_invoice_approved")
+            )
+        ):
+            expected["total_amount"] = swift_check.get("invoice_amount")
+            expected.setdefault("currency_code", swift_check.get("currency"))
         swift_violated, swift_reason = evaluate_w11_swift_violation(db, import_file_id, swift_check)
 
     report = compare_records(
@@ -760,6 +767,47 @@ def create_invoice_bl_match_session_service(
     else:
         _attach_session_currency_mismatch(db, session_res, file_currency=imp_file.estimated_cost_currency)
     return session_res
+
+
+def approve_invoice_bl_material_exception_service(
+    db: Session,
+    session_id: int,
+    *,
+    reason: Optional[str],
+    notes: Optional[str] = None,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
+) -> InvoiceBLMatchSession:
+    """Dedicated manager endpoint (`can_approve` + `smart_checklists.override`) to certify a draft/discrepancy Invoice-BL session."""
+    from modules.import_documentation.material_exception_authority import validate_manager_override_authority
+
+    authority_info = validate_manager_override_authority(db, reason=reason, actor=actor, user=user)
+    existing = repo.get_invoice_bl_match_session_by_id(db, session_id)
+    if not existing:
+        raise not_found(LABEL_INVOICE_BL_SESSION, session_id)
+    if not existing.is_draft:
+        raise _conflict(f"جلسة مطابقة الفاتورة والبوليصة ({existing.session_code}) معتمدة بالفعل.")
+
+    payload = InvoiceBLMatchSessionCreate(
+        import_file_id=existing.import_file_id,
+        import_file_code=existing.import_file_code,
+        invoice_number=existing.invoice_number,
+        bl_number=existing.bl_number,
+        packing_list_number=existing.packing_list_number,
+        acid_number=existing.acid_number,
+        is_draft=False,
+        invoice_data=existing.invoice_data,
+        bl_data=existing.bl_data,
+        packing_list_data=existing.packing_list_data,
+        correction_letter=existing.correction_letter,
+        notes=notes if notes is not None else existing.notes,
+        certified_by=authority_info["approved_by"],
+        manager_override=True,
+        override_reason=authority_info["reason"],
+    )
+    return create_invoice_bl_match_session_service(
+        db, payload, user=authority_info["approved_by"], actor=actor
+    )
 
 
 def list_invoice_bl_match_sessions_service(

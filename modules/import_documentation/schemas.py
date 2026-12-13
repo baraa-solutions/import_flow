@@ -658,6 +658,11 @@ class DraftBLApproveRequest(BaseModel):
     notes: Optional[str] = None
 
 
+class DocumentMaterialExceptionRequest(BaseModel):
+    reason: str = Field(..., max_length=1000)
+    notes: Optional[str] = None
+
+
 class NewDraftVersionRequest(BaseModel):
     parent_session_id: int
     draft_source: str = "SMART_TEXT"

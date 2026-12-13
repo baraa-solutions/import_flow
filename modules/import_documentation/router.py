@@ -49,6 +49,7 @@ from modules.import_documentation.schemas import (
     DocumentExtractRequest,
     DocumentExtractResponse,
     DraftBLApproveRequest,
+    DocumentMaterialExceptionRequest,
     DraftBLChecklistItem,
     DraftBLComparisonRequest,
     DraftBLReviewCreate,
@@ -836,14 +837,16 @@ def approve_draft_bl(
 ):
     # The former ?approved_by= query param is ignored (C3): the approver is the logged-in user. It only completes
     # the one missing role of a half-approved review (409 when none or both roles are open, or same approver).
+    if payload is None:
+        return service.approve_draft_bl_service(db, review_id, user=current_user.username)
     return service.approve_draft_bl_service(
         db,
         review_id,
         user=current_user.username,
         actor=current_user,
-        manager_override=bool(payload.manager_override) if payload else False,
-        override_reason=payload.override_reason if payload else None,
-        notes=payload.notes if payload else None,
+        manager_override=bool(payload.manager_override),
+        override_reason=payload.override_reason,
+        notes=payload.notes,
     )
 
 
@@ -901,6 +904,23 @@ def update_coo_review(
     current_user: User = Depends(can_upload),
 ):
     return service.update_coo_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
+
+
+@router.post("/coo/{review_id}/material-exception", response_model=CertificateOfOriginReviewResponse)
+def approve_coo_material_exception(
+    review_id: int,
+    payload: DocumentMaterialExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    return service.approve_coo_material_exception_service(
+        db,
+        review_id,
+        reason=payload.reason,
+        notes=payload.notes,
+        user=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.delete("/coo/{review_id}", status_code=status.HTTP_200_OK)
@@ -982,6 +1002,23 @@ def update_inspection_review(
     current_user: User = Depends(can_upload),
 ):
     return service.update_inspection_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
+
+
+@router.post("/inspection/{review_id}/material-exception", response_model=InspectionCertificateReviewResponse)
+def approve_inspection_material_exception(
+    review_id: int,
+    payload: DocumentMaterialExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    return service.approve_inspection_material_exception_service(
+        db,
+        review_id,
+        reason=payload.reason,
+        notes=payload.notes,
+        user=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.delete("/inspection/{review_id}", status_code=status.HTTP_200_OK)
@@ -1146,6 +1183,26 @@ def create_invoice_bl_session(
 ):
     return service.create_invoice_bl_match_session_service(
         db, payload, user=current_user.username, actor=current_user
+    )
+
+
+@router.post(
+    "/invoice-bl/sessions/{session_id}/material-exception",
+    response_model=InvoiceBLMatchSessionResponse,
+)
+def approve_invoice_bl_material_exception(
+    session_id: int,
+    payload: DocumentMaterialExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    return service.approve_invoice_bl_material_exception_service(
+        db,
+        session_id,
+        reason=payload.reason,
+        notes=payload.notes,
+        user=current_user.username,
+        actor=current_user,
     )
 
 
