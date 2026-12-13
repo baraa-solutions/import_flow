@@ -148,9 +148,9 @@ def get_inspection_summary(
 def validate_dispatch(
     record_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_permission(VIEW)),
+    current_user: User = Depends(require_permission(RECEIVE)),
 ):
-    return validate_dispatch_service(db, record_id)
+    return validate_dispatch_service(db, record_id, user=current_user.username)
 
 
 @router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
