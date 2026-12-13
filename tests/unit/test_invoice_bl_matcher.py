@@ -172,6 +172,7 @@ def test_match_invoice_with_bl_discrepancy_detection():
 
 
 def test_api_extract_and_match():
+    # FIX-W2.3-b: Shaw Europe Limited vs SHAW EUROPE LTD and 20030 vs 20200 weight now flag discrepancy (zero tolerance & exact parties)
     response = client.post(
         "/api/v1/import-documentation/invoice-bl/extract-and-match",
         json={
@@ -181,9 +182,9 @@ def test_api_extract_and_match():
     )
     assert response.status_code == 200
     data = response.json()
-    assert data["is_safe_for_certification"] is True
-    assert data["match_score_percentage"] >= 85.0
-    assert len(data["comparison_matrix"]) == 14
+    assert data["is_safe_for_certification"] is False
+    assert data["overall_status"] == "DISCREPANCY_DETECTED"
+    assert len(data["comparison_matrix"]) == 18
 
 
 def test_api_extract_and_match_with_packing_list():
@@ -192,9 +193,9 @@ def test_api_extract_and_match_with_packing_list():
     Packing List No: PL-2026-8899
     Date: 24-06-2026
     ACID: 7595528271019210013
-    Shipper: Shaw Europe Limited
+    Shipper: SHAW EUROPE LTD
     Consignee: ARCHI BRANDS FOR CORPET AND FLOOR TRADING
-    Gross Weight: 20030.00 KGS
+    Gross Weight: 20200.00 KGS
     Net Weight: 19410.00 KGS
     Total Packages: 31 Pallets
     Measurement: 45.50 CBM
@@ -212,8 +213,9 @@ def test_api_extract_and_match_with_packing_list():
     assert response.status_code == 200
     data = response.json()
     assert data["packing_list_data"] is not None
+    # Invoice keeps 20030.0 weight vs B/L 20200.0 + Shaw Europe Limited vs SHAW EUROPE LTD -> detected strictly
     assert data["invoice_data"]["total_gross_weight_kg"] == 20030.0
     assert data["invoice_data"]["qty_pkg"] == 31
-    assert data["is_safe_for_certification"] is True
+    assert data["is_safe_for_certification"] is False
 
 

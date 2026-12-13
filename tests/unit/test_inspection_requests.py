@@ -404,15 +404,16 @@ def test_auto_linking_and_two_way_date_sync_with_review_session(db_session):
     review_create = InspectionCertificateReviewCreate(
         import_file_id=imp_file.import_file_id,
         inspection_type="COC (Certificate of Conformity)",
-        inspection_agency="SGS",
+        inspection_agency="SGS Egypt Testing & Inspection",
         certificate_number="COC-FINAL-88899",
         issue_date=date.today(),
         expiry_date=date.today() + timedelta(days=90),
         status="Verified",
         draft_input_data={
             "inspection_agency": "SGS Egypt Testing & Inspection",
-            "importer_name": "Test Importer",
+            "importer_name": "Test Importer Corp",
             "exporter_name": "Shanghai Acoustic Materials Co.",
+            "country_of_origin": "China",
             "regulatory_authority": "General Organization for Export and Import Control (GOEIC)",
             "invoice_number": "INV-0099",
             "standard_specification": "ES 13501-1:2018",

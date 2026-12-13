@@ -106,6 +106,13 @@ def test_draft_bl_certified_save_approves_customs(db_session):
         shipping_line="MSC Mediterranean Shipping",
         vessel_name="MSC GISELLE",
         booking_no="BK-9988",
+        draft_input_data={
+            "consignee": "Test Importer Corp",
+            "notify_party": "Test Importer Corp",
+            "shipper": "Test Global Exporter Ltd\nAddress: Hamburg, Germany",
+            "vessel_name": "MSC GISELLE",
+            "booking_no": "BK-9988",
+        },
         status="APPROVED",
         is_draft=False,
         approved_by="Auditor General",
@@ -183,11 +190,13 @@ def test_coo_certified_save_approves_customs(db_session):
         reviewed_by="Origin Inspector",
         # Review #13: the server compares the draft with the master data; this certified save is clean.
         draft_input_data={
+            "exporter_reg_id": "EXP-DE-001",
             "exporter_name": "Test Global Exporter Ltd",
             "importer_name": "Test Importer Corp",
             "country_of_origin": "Germany",
             "destination_country": "Egypt",
             "invoice_number": "PI-PARITY-001",
+            "pod": "El Dekheila Port (non TMT)",
             "certificate_type": "EUR.1",
         },
     )

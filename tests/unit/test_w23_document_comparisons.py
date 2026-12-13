@@ -56,6 +56,7 @@ from modules.import_documentation.model import (
 from modules.import_documentation.schemas import (
     COOComparisonRequest,
     DraftBLComparisonRequest,
+    DraftBLReviewCreate,
     InvoiceBLExtractAndMatchRequest,
 )
 from modules.import_documentation.shipment_document_service import STORAGE_DIR
@@ -1039,3 +1040,883 @@ def test_w23_cargox_server_gate_bypass_blocked_and_manager_exception_audit_flow(
         },
     )
     assert tampered_resp.status_code == 400
+
+
+# ── 6. FIX-W2.3-b: Manager Exception Authority & Zero-Tolerance Gates Across All 5 Paths ──
+
+
+def _seed_role_headers(db_session, username: str, role_code: str, extra_perms: tuple[str, ...] = ()):
+    from modules.users.model import Permission, RolePermission
+
+    role = db_session.query(Role).filter(Role.role_code == role_code).first()
+    if not role:
+        role = Role(role_code=role_code, name_en=role_code, name_ar=role_code, is_active=True)
+        db_session.add(role)
+        db_session.flush()
+    for pcode in extra_perms:
+        perm = db_session.query(Permission).filter(Permission.permission_code == pcode).first()
+        if not perm:
+            perm = Permission(permission_code=pcode, module_name="customs", description=pcode, is_active=True)
+            db_session.add(perm)
+            db_session.flush()
+        exists = (
+            db_session.query(RolePermission)
+            .filter(RolePermission.role_id == role.role_id, RolePermission.permission_id == perm.permission_id)
+            .first()
+        )
+        if not exists:
+            db_session.add(RolePermission(role_id=role.role_id, permission_id=perm.permission_id))
+    db_session.commit()
+    return _auth_headers(db_session, username, role_code)
+
+
+def test_w23b_cargox_exception_role_authority_short_reason_same_editor_and_excel_size_limit(client, db_session):
+    _seed_base_shipment(db_session)
+    officer_headers = _seed_role_headers(
+        db_session,
+        "officer_cx_w23b",
+        "CUSTOMS_OFFICER",
+        extra_perms=("cargox_nafeza.view", "cargox_nafeza.manage", "import_documentation.approve"),
+    )
+    gm_headers = _auth_headers(db_session, "gm_cx_w23b", "GENERAL_MANAGER")
+
+    admin_headers = _auth_headers(db_session, "admin_cx_w23b", "ADMIN")
+
+    snap = CargoXStandardInvoiceService.build_system_snapshot(db_session, 1)
+    # Similar party name (seller_name) -> must block
+    sim_sup = snap.model_copy(deep=True)
+    sim_sup.seller_name = "Siemens Mobility Ltd"
+
+    under_rev = client.post(
+        "/api/v1/cargox/standard-invoice/session",
+        headers=admin_headers,  # ADMIN is ALSO last editor
+        json={
+            "import_file_id": 1,
+            "import_file_code": "IMP-W23-001",
+            "acid_number": ACID_19,
+            "subtotal_amount": snap.subtotal,
+            "total_amount": sim_sup.total_amount,
+            "line_items_count": len(sim_sup.items),
+            "supplier_invoice_data": sim_sup.model_dump(),
+            "status": "UNDER_REVIEW",
+        },
+    )
+    assert under_rev.status_code == 200, under_rev.text
+    assert under_rev.json()["has_critical_mismatch"] is True
+    sid = under_rev.json()["session_id"]
+
+    # Plain override_reason without exception -> 400
+    assert client.put(
+        f"/api/v1/cargox/standard-invoice/session/{sid}/status",
+        headers=officer_headers,
+        json={"status": "APPROVED", "override_reason": "Trying plain override reason without authority"},
+    ).status_code == 400
+
+    # Officer holding cargox_nafeza.manage + import_documentation.approve (not manager / smart_checklists.override) -> 403
+    assert client.post(
+        f"/api/v1/cargox/standard-invoice/session/{sid}/material-exception",
+        headers=officer_headers,
+        json={"reason": "Officer self-exception attempt"},
+    ).status_code == 403
+
+    # GM with short reason (< 5 chars) -> 400 or 422
+    assert client.post(
+        f"/api/v1/cargox/standard-invoice/session/{sid}/material-exception",
+        headers=gm_headers,
+        json={"reason": "ok"},
+    ).status_code in (400, 422)
+
+    # ADMIN (who was also last editor) with valid reason -> 200 + AuditLog records same_as_last_editor=True
+    gm_ok = client.post(
+        f"/api/v1/cargox/standard-invoice/session/{sid}/material-exception",
+        headers=admin_headers,
+        json={"reason": "Manager approved legal suffix variation on CargoX invoice"},
+    )
+    assert gm_ok.status_code == 200, gm_ok.text
+    audit_row = (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.entity_type == "CargoXStandardInvoiceReviewSession",
+            AuditLog.entity_id == sid,
+            AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+        )
+        .first()
+    )
+    assert audit_row is not None
+    assert audit_row.performed_by == "admin_cx_w23b"
+    audit_payload = json.loads(audit_row.new_values) if isinstance(audit_row.new_values, str) else audit_row.new_values
+    assert audit_payload.get("same_as_last_editor") is True
+
+    # Also verify GENERAL_MANAGER role (non-editor) is authorized
+    clean_or_gm_res = client.post(
+        f"/api/v1/cargox/standard-invoice/session/{sid}/material-exception",
+        headers=gm_headers,
+        json={"reason": "GM re-confirmed exception acceptance"},
+    )
+    assert clean_or_gm_res.status_code == 200, clean_or_gm_res.text
+
+    assert client.put(
+        f"/api/v1/cargox/standard-invoice/session/{sid}/status",
+        headers=officer_headers,
+        json={"status": "APPROVED"},
+    ).status_code == 200
+
+    # Clean exact match passes without exception (on a fresh clean file 2)
+    imp2 = ImportFile(
+        import_file_id=2,
+        import_file_code="IMP-W23-002",
+        company_id=1,
+        company_name="Delta Industrial SAE",
+        supplier_id=1,
+        supplier_name="Siemens Mobility GmbH",
+        pi_number="INV-W23-200",
+        acid_number="7595528271029310029",
+        hs_code="85044000",
+        estimated_cost_currency="EUR",
+        estimated_cost=10000.0,
+        port_of_loading="Hamburg",
+        port_of_discharge="Alexandria",
+        is_active=True,
+    )
+    db_session.add(imp2)
+    db_session.flush()
+    db_session.add(
+        PurchaseOrder(
+            po_id=2,
+            po_number="PO-W23-02",
+            import_file_id=2,
+            project_id=1,
+            company_id=1,
+            supplier_id=1,
+            incoterm_id=1,
+            currency_id=1,
+            total_amount_fob=10000.0,
+            total_gross_weight_kg=5000.0,
+            is_active=True,
+        )
+    )
+    db_session.flush()
+    db_session.add(
+        POLineItem(
+            po_id=2,
+            item_code="INV-DRV-02",
+            description_ar="محول تردد صناعي",
+            description_en="Industrial Frequency Drive",
+            quantity=10.0,
+            unit_price=1000.0,
+            total_price=10000.0,
+            unit_of_measure="PCE",
+            gross_weight_kg=5000.0,
+            net_weight_kg=4500.0,
+            country_of_origin="DE",
+        )
+    )
+    db_session.commit()
+    snap2 = CargoXStandardInvoiceService.build_system_snapshot(db_session, 2)
+    clean_cx = client.post(
+        "/api/v1/cargox/standard-invoice/session",
+        headers=officer_headers,
+        json={
+            "import_file_id": 2,
+            "import_file_code": "IMP-W23-002",
+            "acid_number": "7595528271029310029",
+            "subtotal_amount": snap2.subtotal,
+            "total_amount": snap2.total_amount,
+            "line_items_count": len(snap2.items),
+            "supplier_invoice_data": snap2.model_dump(),
+            "status": "APPROVED",
+        },
+    )
+    assert clean_cx.status_code == 200
+    assert clean_cx.json()["status"] == "APPROVED"
+
+    # Excel file upload > 20 MB returns 413 Payload Too Large
+    oversized = b"X" * (20 * 1024 * 1024 + 1)
+    big_res = client.post(
+        "/api/v1/cargox/standard-invoice/compare-excel/1",
+        headers=gm_headers,
+        files={"file": ("huge.xlsx", io.BytesIO(oversized), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert big_res.status_code == 413
+
+
+def test_w23b_coo_eur1_all_exception_gate_scenarios(client, db_session):
+    _seed_base_shipment(db_session)
+    officer_headers = _seed_role_headers(
+        db_session,
+        "officer_coo_w23b",
+        "CUSTOMS_OFFICER",
+        extra_perms=("import_documentation.view", "import_documentation.upload", "import_documentation.approve"),
+    )
+    gm_headers = _auth_headers(db_session, "gm_coo_w23b", "GENERAL_MANAGER")
+
+    clean_draft = {
+        "exporter_reg_id": "DE812345678",
+        "exporter_name": "Siemens Mobility GmbH",
+        "importer_name": "Delta Industrial SAE",
+        "country_of_origin": "Germany",
+        "destination_country": "Egypt",
+        "invoice_number": "INV-W23-100",
+        "total_gross_weight_kg": 5000.0,
+        "qty_pkg": 100,
+        "hs_code": "85044000",
+        "acid_number": ACID_19,
+        "pol": "Hamburg",
+        "pod": "Alexandria",
+        "certificate_type": "EUR.1",
+        "preferential_trade_between": "EU and Egypt",
+        "remarks": "REVISED RULES",
+    }
+
+    # 1. Missing field (hs_code omitted) -> 400
+    missing_draft = dict(clean_draft)
+    missing_draft.pop("hs_code")
+    assert client.post(
+        "/api/v1/import-documentation/coo",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "certificate_type": "EUR.1",
+            "certificate_number": "EUR1-MISS-1",
+            "country_of_origin": "Germany",
+            "status": "Approved",
+            "draft_input_data": missing_draft,
+        },
+    ).status_code == 400
+
+    # 2. Similar party names (Siemens Mobility Ltd vs GmbH) + plain override_reason -> 400
+    similar_draft = {**clean_draft, "exporter_name": "Siemens Mobility Ltd"}
+    assert client.post(
+        "/api/v1/import-documentation/coo",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "certificate_type": "EUR.1",
+            "certificate_number": "EUR1-SIM-1",
+            "country_of_origin": "Germany",
+            "status": "Approved",
+            "override_reason": "Plain override reason should not approve",
+            "draft_input_data": similar_draft,
+        },
+    ).status_code == 400
+
+    # 3. Officer trying manager_override=True -> 403
+    assert client.post(
+        "/api/v1/import-documentation/coo",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "certificate_type": "EUR.1",
+            "certificate_number": "EUR1-SIM-2",
+            "country_of_origin": "Germany",
+            "status": "Approved",
+            "manager_override": True,
+            "override_reason": "Officer override attempt",
+            "draft_input_data": similar_draft,
+        },
+    ).status_code == 403
+
+    # 4. Non-approved review save (Correction Requested) with discrepancy succeeds cleanly
+    corr_res = client.post(
+        "/api/v1/import-documentation/coo",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "certificate_type": "EUR.1",
+            "certificate_number": "EUR1-CORR-1",
+            "country_of_origin": "Germany",
+            "status": "Correction Requested",
+            "draft_input_data": similar_draft,
+        },
+    )
+    assert corr_res.status_code == 201
+    assert corr_res.json()["status"] == "Correction Requested"
+    coo_id = corr_res.json()["coo_review_id"]
+
+    # 5. Officer trying /coo/{id}/material-exception -> 403; GM with short reason -> 400
+    assert client.post(
+        f"/api/v1/import-documentation/coo/{coo_id}/material-exception",
+        headers=officer_headers,
+        json={"reason": "Officer self-exception attempt on COO"},
+    ).status_code == 403
+
+    assert client.post(
+        f"/api/v1/import-documentation/coo/{coo_id}/material-exception",
+        headers=gm_headers,
+        json={"reason": "no"},
+    ).status_code == 400
+
+    # 6. GM with valid reason -> 200 + AuditLog written
+    gm_ok = client.post(
+        f"/api/v1/import-documentation/coo/{coo_id}/material-exception",
+        headers=gm_headers,
+        json={"reason": "GM accepted shipper legal suffix variance on EUR.1"},
+    )
+    assert gm_ok.status_code == 200
+    assert gm_ok.json()["status"] in ("Approved", "Discrepancy_Accepted")
+    assert (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.entity_type == "CertificateOfOriginReviewSession",
+            AuditLog.entity_id == coo_id,
+            AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+        )
+        .first()
+        is not None
+    )
+
+    # 7. Clean COO passes without manager_override on a separate file
+    imp2 = ImportFile(
+        import_file_id=2,
+        import_file_code="IMP-W23-COO-CLEAN",
+        company_id=1,
+        company_name="Delta Industrial SAE",
+        supplier_id=1,
+        supplier_name="Siemens Mobility GmbH",
+        pi_number="INV-W23-200",
+        acid_number="7595528271029310029",
+        hs_code="85044000",
+        port_of_loading="Hamburg",
+        port_of_discharge="Alexandria",
+        is_active=True,
+    )
+    db_session.add(imp2)
+    db_session.commit()
+    clean_res = client.post(
+        "/api/v1/import-documentation/coo",
+        headers=officer_headers,
+        json={
+            "import_file_id": 2,
+            "certificate_type": "EUR.1",
+            "certificate_number": "EUR1-CLEAN-2",
+            "country_of_origin": "Germany",
+            "status": "Approved",
+            "draft_input_data": {**clean_draft, "invoice_number": "INV-W23-200", "acid_number": "7595528271029310029"},
+        },
+    )
+    assert clean_res.status_code == 201, clean_res.text
+    assert clean_res.json()["status"] == "Approved"
+
+
+def test_w23b_inspection_ilac_all_exception_gate_scenarios(client, db_session):
+    _seed_base_shipment(db_session)
+    officer_headers = _seed_role_headers(
+        db_session,
+        "officer_insp_w23b",
+        "CUSTOMS_OFFICER",
+        extra_perms=("import_documentation.view", "import_documentation.upload", "import_documentation.approve"),
+    )
+    gm_headers = _auth_headers(db_session, "gm_insp_w23b", "GENERAL_MANAGER")
+
+    clean_insp = {
+        "inspection_agency": "SGS",
+        "regulatory_authority": "General Organization for Export and Import Control (GOEIC)",
+        "importer_name": "Delta Industrial SAE",
+        "exporter_name": "Siemens Mobility GmbH",
+        "invoice_number": "INV-W23-100",
+        "certificate_number": "SGS-ILAC-2026-99",
+        "country_of_origin": "Germany",
+        "acid_number": ACID_19,
+        "standard_specification": "ES 13501-1",
+    }
+
+    # 1. Missing field (certificate_number omitted) -> 400
+    miss_insp = dict(clean_insp)
+    miss_insp.pop("certificate_number")
+    assert client.post(
+        "/api/v1/import-documentation/inspection",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "inspection_type": "COC (Certificate of Conformity)",
+            "inspection_agency": "SGS",
+            "status": "Verified",
+            "draft_input_data": miss_insp,
+        },
+    ).status_code == 400
+
+    # 2. Similar party names + override_reason only -> 400
+    sim_insp = {**clean_insp, "exporter_name": "Siemens Mobility Ltd"}
+    assert client.post(
+        "/api/v1/import-documentation/inspection",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "inspection_type": "COC (Certificate of Conformity)",
+            "inspection_agency": "SGS",
+            "certificate_number": "SGS-ILAC-2026-99",
+            "status": "Discrepancy_Accepted",
+            "override_reason": "Plain reason without authority",
+            "draft_input_data": sim_insp,
+        },
+    ).status_code == 400
+
+    # 3. Officer with manager_override=True -> 403
+    assert client.post(
+        "/api/v1/import-documentation/inspection",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "inspection_type": "COC (Certificate of Conformity)",
+            "inspection_agency": "SGS",
+            "certificate_number": "SGS-ILAC-2026-99",
+            "status": "Discrepancy_Accepted",
+            "manager_override": True,
+            "override_reason": "Officer override attempt",
+            "draft_input_data": sim_insp,
+        },
+    ).status_code == 403
+
+    # 4. Non-approved Correction Requested save allowed (201)
+    corr = client.post(
+        "/api/v1/import-documentation/inspection",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "inspection_type": "COC (Certificate of Conformity)",
+            "inspection_agency": "SGS",
+            "certificate_number": "SGS-ILAC-2026-99",
+            "status": "Correction Requested",
+            "draft_input_data": sim_insp,
+        },
+    )
+    assert corr.status_code == 201
+    insp_id = corr.json()["inspection_review_id"]
+
+    # 5. Officer trying /inspection/{id}/material-exception -> 403; GM with short reason -> 400
+    assert client.post(
+        f"/api/v1/import-documentation/inspection/{insp_id}/material-exception",
+        headers=officer_headers,
+        json={"reason": "Officer self-exception attempt on Inspection"},
+    ).status_code == 403
+
+    assert client.post(
+        f"/api/v1/import-documentation/inspection/{insp_id}/material-exception",
+        headers=gm_headers,
+        json={"reason": "abc"},
+    ).status_code == 400
+
+    # 6. GM with valid reason -> Discrepancy_Accepted (200) + AuditLog
+    gm_ok = client.post(
+        f"/api/v1/import-documentation/inspection/{insp_id}/material-exception",
+        headers=gm_headers,
+        json={"reason": "GM accepted ILAC exporter suffix difference"},
+    )
+    assert gm_ok.status_code == 200
+    assert gm_ok.json()["status"] == "Discrepancy_Accepted"
+    assert (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.entity_type == "InspectionCertificateReviewSession",
+            AuditLog.entity_id == insp_id,
+            AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+        )
+        .first()
+        is not None
+    )
+
+    # 7. Clean inspection on fresh file passes without manager_override
+    imp2 = ImportFile(
+        import_file_id=2,
+        import_file_code="IMP-W23-INSP-CLEAN",
+        company_id=1,
+        company_name="Delta Industrial SAE",
+        supplier_id=1,
+        supplier_name="Siemens Mobility GmbH",
+        pi_number="INV-W23-200",
+        acid_number="7595528271029310029",
+        hs_code="85044000",
+        is_active=True,
+    )
+    db_session.add(imp2)
+    db_session.commit()
+    clean_res = client.post(
+        "/api/v1/import-documentation/inspection",
+        headers=officer_headers,
+        json={
+            "import_file_id": 2,
+            "inspection_type": "COC (Certificate of Conformity)",
+            "inspection_agency": "SGS",
+            "certificate_number": "SGS-CLEAN-2",
+            "status": "Verified",
+            "draft_input_data": {
+                "inspection_agency": "SGS",
+                "regulatory_authority": "General Organization for Export and Import Control (GOEIC)",
+                "importer_name": "Delta Industrial SAE",
+                "exporter_name": "Siemens Mobility GmbH",
+                "invoice_number": "INV-W23-200",
+                "certificate_number": "SGS-CLEAN-2",
+                "country_of_origin": "Germany",
+                "acid_number": "7595528271029310029",
+            },
+        },
+    )
+    assert clean_res.status_code == 201, clean_res.text
+    assert clean_res.json()["status"] == "Verified"
+
+
+def test_w23b_invoice_bl_all_exception_gate_scenarios(client, db_session):
+    _seed_base_shipment(db_session)
+    officer_headers = _seed_role_headers(
+        db_session,
+        "officer_invbl_w23b",
+        "CUSTOMS_OFFICER",
+        extra_perms=("import_documentation.view", "import_documentation.upload", "import_documentation.approve"),
+    )
+    gm_headers = _auth_headers(db_session, "gm_invbl_w23b", "GENERAL_MANAGER")
+
+    from modules.incoterms.model import Incoterm
+    if not db_session.query(Incoterm).filter_by(incoterm_code="FOB").first():
+        db_session.add(Incoterm(incoterm_code="FOB", incoterm_name="Free On Board", is_active=True))
+    # Seed W1.1 SWIFT transfer of 8,000 EUR (so > 8,000 EUR triggers W1.1 SWIFT violation!)
+    db_session.add(
+        PaymentRequestSession(
+            payment_code="PAY-W23B-01",
+            title="Supplier SWIFT",
+            import_file_id=1,
+            supplier_id=1,
+            supplier_name="Siemens Mobility GmbH",
+            payment_type="Against B/L",
+            requested_amount=8000.0,
+            currency_code="EUR",
+            exchange_rate=52.0,
+            requested_amount_egp=416000.0,
+            due_date=date(2026, 11, 20),
+            status="Paid",
+            swift_transferred_amount=8000.0,
+            swift_transferred_currency="EUR",
+            swift_reference_no="SWF-W23B-01",
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    clean_inv = {
+        "invoice_number": "INV-W23-100",
+        "acid_number": ACID_19,
+        "shipper": "Siemens Mobility GmbH\nAddress: Munich, Germany",
+        "consignee": "Delta Industrial SAE\nAddress: 10th of Ramadan, Egypt",
+        "importer_tax_id": "100200300",
+        "currency": "EUR",
+        "incoterm": "FOB",
+        "total_amount": 8000.0,
+        "total_gross_weight_kg": 5000.0,
+        "qty_pkg": 10,
+        "hs_code": "85044000",
+    }
+    clean_bl = {
+        "draft_bl_number": "MEDUW23B01",
+        "acid_number": ACID_19,
+        "shipper": "Siemens Mobility GmbH\nAddress: Munich, Germany",
+        "consignee": "Delta Industrial SAE\nAddress: 10th of Ramadan, Egypt",
+        "importer_tax_id": "100200300",
+        "currency": "EUR",
+        "incoterm": "FOB",
+        "total_amount": 8000.0,
+        "total_gross_weight_kg": 5000.0,
+        "qty_pkg": 10,
+        "hs_code": "85044000",
+    }
+
+    # 1. Missing field (total_gross_weight_kg omitted) -> 400
+    miss_inv = dict(clean_inv)
+    miss_inv.pop("total_gross_weight_kg")
+    assert client.post(
+        "/api/v1/import-documentation/invoice-bl/sessions",
+        headers=officer_headers,
+        json={"import_file_id": 1, "is_draft": False, "invoice_data": miss_inv, "bl_data": clean_bl},
+    ).status_code == 400
+
+    # 2. Old 1.0% weight variance (within deleted 1.5% tolerance!) + plain notes -> 400
+    var_inv = {**clean_inv, "total_gross_weight_kg": 5050.0}
+    assert client.post(
+        "/api/v1/import-documentation/invoice-bl/sessions",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "is_draft": False,
+            "invoice_data": var_inv,
+            "bl_data": clean_bl,
+            "notes": "Within 1% tolerance ok",
+            "override_reason": "Plain override reason only",
+        },
+    ).status_code == 400
+
+    # 3. Similar party name (Siemens Mobility Ltd) -> 400
+    sim_inv = {**clean_inv, "shipper": "Siemens Mobility Ltd\nAddress: Munich, Germany"}
+    assert client.post(
+        "/api/v1/import-documentation/invoice-bl/sessions",
+        headers=officer_headers,
+        json={"import_file_id": 1, "is_draft": False, "invoice_data": sim_inv, "bl_data": clean_bl},
+    ).status_code == 400
+
+    # 4. W1.1 SWIFT exceeded (9000 > 8000) -> 403 when officer tries manager_override=True
+    swift_over_inv = {**clean_inv, "total_amount": 9000.0}
+    swift_over_bl = {**clean_bl, "total_amount": 9000.0}
+    assert client.post(
+        "/api/v1/import-documentation/invoice-bl/sessions",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "is_draft": False,
+            "invoice_data": swift_over_inv,
+            "bl_data": swift_over_bl,
+            "manager_override": True,
+            "override_reason": "Officer override on SWIFT variance",
+        },
+    ).status_code == 403
+
+    # Save draft with 1.0% variance, then test GM /material-exception route (short reason -> 400, officer -> 403, GM -> 200)
+    draft_res = client.post(
+        "/api/v1/import-documentation/invoice-bl/sessions",
+        headers=officer_headers,
+        json={"import_file_id": 1, "is_draft": True, "invoice_data": var_inv, "bl_data": clean_bl},
+    )
+    assert draft_res.status_code == 201
+    sid = draft_res.json()["session_id"]
+
+    assert client.post(
+        f"/api/v1/import-documentation/invoice-bl/sessions/{sid}/material-exception",
+        headers=officer_headers,
+        json={"reason": "Officer self-exception attempt"},
+    ).status_code == 403
+
+    # 5. GM with short reason -> 400
+    assert client.post(
+        f"/api/v1/import-documentation/invoice-bl/sessions/{sid}/material-exception",
+        headers=gm_headers,
+        json={"reason": "bad"},
+    ).status_code == 400
+
+    # 6. GM with valid reason -> 200 certified + AuditLog written
+    gm_ok = client.post(
+        f"/api/v1/import-documentation/invoice-bl/sessions/{sid}/material-exception",
+        headers=gm_headers,
+        json={"reason": "GM accepted 50kg pallet weight rounding difference"},
+    )
+    assert gm_ok.status_code == 200, gm_ok.text
+    assert gm_ok.json()["is_draft"] is False
+    assert (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.entity_type == "InvoiceBLMatchSession",
+            AuditLog.entity_id == sid,
+            AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+        )
+        .first()
+        is not None
+    )
+
+    # 7. Clean exact match without exception succeeds on fresh file 2
+    imp2 = ImportFile(
+        import_file_id=2,
+        import_file_code="IMP-W23-INVBL-CLEAN",
+        company_id=1,
+        company_name="Delta Industrial SAE",
+        supplier_id=1,
+        supplier_name="Siemens Mobility GmbH",
+        pi_number="INV-W23-200",
+        acid_number="7595528271029310029",
+        hs_code="85044000",
+        estimated_cost_currency="EUR",
+        estimated_cost=10000.0,
+        port_of_loading="Hamburg",
+        port_of_discharge="Alexandria",
+        is_active=True,
+    )
+    db_session.add(imp2)
+    db_session.commit()
+    clean_res = client.post(
+        "/api/v1/import-documentation/invoice-bl/sessions",
+        headers=officer_headers,
+        json={
+            "import_file_id": 2,
+            "is_draft": False,
+            "invoice_data": {**clean_inv, "acid_number": "7595528271029310029"},
+            "bl_data": {**clean_bl, "acid_number": "7595528271029310029"},
+        },
+    )
+    assert clean_res.status_code == 201
+    assert clean_res.json()["overall_status"] == "FULLY_MATCHED"
+
+
+def test_w23b_draft_bl_container_set_missing_and_exception_gate_scenarios(client, db_session):
+    _seed_base_shipment(db_session)
+    officer_headers = _seed_role_headers(
+        db_session,
+        "officer_bl_w23b",
+        "CUSTOMS_OFFICER",
+        extra_perms=("import_documentation.view", "import_documentation.upload", "import_documentation.approve"),
+    )
+    broker_headers = _seed_role_headers(
+        db_session,
+        "broker_bl_w23b",
+        "CUSTOMS_BROKER",
+        extra_perms=("import_documentation.view", "import_documentation.upload", "import_documentation.approve"),
+    )
+    gm_headers = _auth_headers(db_session, "gm_bl_w23b", "GENERAL_MANAGER")
+
+    # 1. Missing field (acid_number missing) enters open_discrepancies_count and sets REVISION_REQUIRED
+    miss_cmp = client.post(
+        "/api/v1/import-documentation/draft-bl/compare",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "draft_fields": {
+                "shipper": "Siemens Mobility GmbH",
+                "consignee": "Delta Industrial SAE",
+                "notify_party": "Delta Industrial SAE",
+            },
+        },
+    )
+    assert miss_cmp.status_code == 200
+    assert miss_cmp.json()["open_discrepancies_count"] >= 1
+    assert miss_cmp.json()["status"] == "REVISION_REQUIRED"
+
+    # 2. Container set out-of-order matches while different party suffix fails exact equality
+    rev_res = client.post(
+        "/api/v1/import-documentation/draft-bl",
+        headers=officer_headers,
+        json={
+            "import_file_id": 1,
+            "draft_bl_number": "MEDUBLW23B1",
+            "is_draft": False,
+            "draft_input_data": {
+                "shipper": "Siemens Mobility Ltd",  # similar party suffix -> must count as discrepancy
+                "consignee": "Delta Industrial SAE",
+                "notify_party": "Delta Industrial SAE",
+                "acid_number": ACID_19,
+                "pol": "Hamburg",
+                "pod": "El Dekheila Port (non TMT)",
+                "total_gross_weight_kg": 5000.0,
+                "qty_pkg": 100,
+            },
+        },
+    )
+    assert rev_res.status_code == 201
+    rev_id = rev_res.json()["bl_review_id"]
+    assert rev_res.json()["status"] == "REVISION_REQUIRED"
+    assert rev_res.json()["open_discrepancies_count"] >= 1
+
+    # 3. Dual approval without manager_override -> 400
+    assert client.post(
+        "/api/v1/import-documentation/draft-bl/dual-approval",
+        headers=officer_headers,
+        json={"bl_review_id": rev_id, "role": "importer", "action": "Approved", "override_reason": "Plain reason only"},
+    ).status_code == 400
+
+    # 4. Officer trying manager_override=True -> 403
+    assert client.post(
+        "/api/v1/import-documentation/draft-bl/dual-approval",
+        headers=officer_headers,
+        json={"bl_review_id": rev_id, "role": "importer", "action": "Approved", "manager_override": True, "override_reason": "Officer self-override"},
+    ).status_code == 403
+
+    # 5. GM with short reason -> 400
+    assert client.post(
+        "/api/v1/import-documentation/draft-bl/dual-approval",
+        headers=gm_headers,
+        json={"bl_review_id": rev_id, "role": "importer", "action": "Approved", "manager_override": True, "override_reason": "no"},
+    ).status_code == 400
+
+    # 6. GM approves importer role with manager_override=True + valid reason -> succeeds + AuditLog
+    gm_step = client.post(
+        "/api/v1/import-documentation/draft-bl/dual-approval",
+        headers=gm_headers,
+        json={
+            "bl_review_id": rev_id,
+            "role": "importer",
+            "action": "Approved",
+            "manager_override": True,
+            "override_reason": "GM accepted shipper legal suffix variance on Draft B/L",
+        },
+    )
+    assert gm_step.status_code == 200
+    assert gm_step.json()["importer_approval_status"] == "Approved"
+    assert (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.entity_type == "DraftBLReviewSession",
+            AuditLog.entity_id == rev_id,
+            AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+        )
+        .first()
+        is not None
+    )
+
+    # Complete missing broker role: /approve by officer WITHOUT manager_override still fails (400); GM completes it
+    assert client.post(
+        f"/api/v1/import-documentation/draft-bl/{rev_id}/approve",
+        headers=broker_headers,
+        json={"manager_override": False},
+    ).status_code == 400
+
+    gm2_headers = _auth_headers(db_session, "gm2_bl_w23b", "GENERAL_MANAGER")
+    final_res = client.post(
+        f"/api/v1/import-documentation/draft-bl/{rev_id}/approve",
+        headers=gm2_headers,
+        json={"manager_override": True, "override_reason": "Second GM signed off broker completion"},
+    )
+    assert final_res.status_code == 200
+    assert final_res.json()["status"] == "FINAL"
+
+    # 7. Clean Draft B/L with matching container set (different order!) passes WITHOUT manager_override
+    from modules.cargo_shipping.model import CargoShippingRecord
+    imp2 = ImportFile(
+        import_file_id=2,
+        import_file_code="IMP-W23-BL-CLEAN",
+        company_id=1,
+        company_name="Delta Industrial SAE",
+        supplier_id=1,
+        supplier_name="Siemens Mobility GmbH",
+        acid_number="7595528271029310029",
+        port_of_loading="Hamburg",
+        port_of_discharge="El Dekheila Port (non TMT)",
+        is_active=True,
+    )
+    db_session.add(imp2)
+    db_session.flush()
+    db_session.add(
+        CargoShippingRecord(
+            cargo_shipping_code="CS-W23B-2",
+            import_file_id=2,
+            is_active=True,
+            containers_loading_data=[
+                {"container_no": "MSCU1111111", "seal_no": "S1", "container_type": "40HC"},
+                {"container_no": "MSCU2222222", "seal_no": "S2", "container_type": "40HC"},
+            ],
+        )
+    )
+    db_session.commit()
+
+    clean_bl = client.post(
+        "/api/v1/import-documentation/draft-bl",
+        headers=officer_headers,
+        json={
+            "import_file_id": 2,
+            "draft_bl_number": "MEDUCLEAN2",
+            "is_draft": False,
+            "draft_input_data": {
+                "shipper": "Siemens Mobility GmbH\nAddress: Munich, Germany",
+                "consignee": "Delta Industrial SAE\nAddress: 10th of Ramadan, Egypt",
+                "notify_party": "Delta Industrial SAE\nAddress: 10th of Ramadan, Egypt",
+                "importer_tax_id": "100200300",
+                "acid_number": "7595528271029310029",
+                "container_summary": "MSCU2222222 / Seal: S2; MSCU1111111 / Seal: S1",
+            },
+        },
+    )
+    assert clean_bl.status_code == 201, clean_bl.text
+    assert clean_bl.json()["status"] == "REVIEWED_PENDING_APPROVAL", clean_bl.json()
+    clean_id = clean_bl.json()["bl_review_id"]
+    assert client.post(
+        "/api/v1/import-documentation/draft-bl/dual-approval",
+        headers=officer_headers,
+        json={"bl_review_id": clean_id, "role": "importer", "action": "Approved"},
+    ).status_code == 200
+    done_bl = client.post(
+        f"/api/v1/import-documentation/draft-bl/{clean_id}/approve",
+        headers=broker_headers,
+    )
+    assert done_bl.status_code == 200
+    assert done_bl.json()["status"] == "FINAL"

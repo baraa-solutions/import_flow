@@ -77,8 +77,8 @@ def test_certify_session_does_not_relabel_file_estimated_currency(db):
         is_draft=False,
         is_safe_for_certification=True,
         critical_discrepancies_count=0,
-        invoice_data={"invoice_number": "INV-9", "currency": "USD", "incoterm": "FOB"},
-        bl_data={"draft_bl_number": "MEDU1"},
+        invoice_data={"invoice_number": "INV-9", "currency": "USD", "incoterm": "FOB", "shipper": "Global Supplier", "consignee": "Euro Importer Ltd"},
+        bl_data={"draft_bl_number": "MEDU1", "currency": "USD", "incoterm": "FOB", "shipper": "Global Supplier", "consignee": "Euro Importer Ltd"},
     )
 
     created_session = doc_service.create_invoice_bl_match_session_service(db, session_create, user="certifier")
@@ -121,8 +121,8 @@ def test_sync_certified_invoice_bl_route_returns_currency_mismatch(db):
             invoice_number="INV-10",
             bl_number="MEDU2",
             is_draft=False,
-            invoice_data={"invoice_number": "INV-10", "currency": "USD", "incoterm": "FOB"},
-            bl_data={"draft_bl_number": "MEDU2"},
+            invoice_data={"invoice_number": "INV-10", "currency": "USD", "incoterm": "FOB", "shipper": "Global Supplier", "consignee": "Euro Importer Ltd"},
+            bl_data={"draft_bl_number": "MEDU2", "currency": "USD", "incoterm": "FOB", "shipper": "Global Supplier", "consignee": "Euro Importer Ltd"},
         ),
         user="certifier",
     )
@@ -168,8 +168,8 @@ def test_same_currency_reports_no_mismatch(db):
         is_draft=False,
         is_safe_for_certification=True,
         critical_discrepancies_count=0,
-        invoice_data={"invoice_number": "INV-11", "currency": "USD", "incoterm": "FOB"},
-        bl_data={"draft_bl_number": "MEDU3"},
+        invoice_data={"invoice_number": "INV-11", "currency": "USD", "incoterm": "FOB", "shipper": "Global Supplier", "consignee": "USD Importer Ltd"},
+        bl_data={"draft_bl_number": "MEDU3", "currency": "USD", "incoterm": "FOB", "shipper": "Global Supplier", "consignee": "USD Importer Ltd"},
     )
 
     created_session = doc_service.create_invoice_bl_match_session_service(db, session_create, user="certifier")
@@ -205,8 +205,8 @@ def test_certify_with_lowercase_usd_against_usd_file_get_session_not_mismatched(
         is_draft=False,
         is_safe_for_certification=True,
         critical_discrepancies_count=0,
-        invoice_data={"invoice_number": "INV-USD-LOWER", "currency": "usd", "incoterm": "FOB"},
-        bl_data={"draft_bl_number": "MEDU-LOWER"},
+        invoice_data={"invoice_number": "INV-USD-LOWER", "currency": "usd", "incoterm": "FOB", "shipper": "Global Supplier", "consignee": "USD Importer Ltd 2"},
+        bl_data={"draft_bl_number": "MEDU-LOWER", "currency": "USD", "incoterm": "FOB", "shipper": "Global Supplier", "consignee": "USD Importer Ltd 2"},
     )
 
     created_session = doc_service.create_invoice_bl_match_session_service(db, session_create, user="certifier")

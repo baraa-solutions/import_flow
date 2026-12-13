@@ -251,8 +251,54 @@ def test_doc03_coo_certified_without_origin_gives_400(db):
     assert exc.value.status_code == 400
 
 
+def _gm_actor(db, username="gm_user"):
+    from modules.users.model import Permission, Role, RolePermission, User
+    role = db.query(Role).filter_by(role_code="GENERAL_MANAGER").first()
+    if not role:
+        role = Role(role_code="GENERAL_MANAGER", name_en="General Manager", name_ar="المدير العام", is_active=True)
+        db.add(role)
+        db.flush()
+    perm = db.query(Permission).filter_by(permission_code="smart_checklists.override").first()
+    if not perm:
+        perm = Permission(
+            permission_code="smart_checklists.override",
+            module_name="checklists",
+            action="override",
+            name_en="Override Checklist",
+            name_ar="تجاوز بنود قائمة التحقق",
+            description="Override",
+        )
+        db.add(perm)
+        db.flush()
+    if not db.query(RolePermission).filter_by(role_id=role.role_id, permission_id=perm.permission_id).first():
+        db.add(RolePermission(role_id=role.role_id, permission_id=perm.permission_id))
+        db.flush()
+    user_obj = db.query(User).filter_by(username=username).first()
+    if not user_obj:
+        user_obj = User(
+            username=username,
+            email=f"{username}@test.local",
+            full_name=username,
+            role="GENERAL_MANAGER",
+            hashed_password="x",
+            role_id=role.role_id,
+            is_active=True,
+        )
+        db.add(user_obj)
+    db.commit()
+    return user_obj
+
+
 # --- DOC-04 -------------------------------------------------------------------------------------------------
 def _clean_review(db, file_id=1, **kw):
+    if "draft_input_data" not in kw and "checklist_data" not in kw:
+        imp = db.get(ImportFile, file_id)
+        comp_name = imp.company_name if imp else "Importer Co"
+        kw["draft_input_data"] = {
+            "shipper": imp.supplier_name if imp else "Exporter Co",
+            "consignee": comp_name,
+            "notify_party": comp_name,
+        }
     payload = DraftBLReviewCreate(import_file_id=file_id, draft_bl_number="MEDU123", comparison_matrix=[{"k": 1}], **kw)
     return service.create_draft_bl_review_service(db, payload, user="alice")
 
@@ -331,8 +377,19 @@ def test_doc05_new_version_keeps_bl_number_and_only_from_latest(db):
 
 # --- DOC-06 -------------------------------------------------------------------------------------------------
 def test_doc06_coo_critical_mismatch_needs_override_whatever_status(db):
+    # FIX-W2.3-b: non-approved saves (Correction Requested) remain permitted; Approved/Verified requires manager_override.
+    saved_corr = service.create_coo_review_service(
+        db,
+        CertificateOfOriginReviewCreate(
+            import_file_id=1, certificate_number="C-1", country_of_origin="Germany", status="Correction Requested",
+            has_discrepancies=False, comparison_matrix=[{"field_key": "importer_name", "match_status": "MISMATCH_CRITICAL", "severity": "BLOCKING"}],
+        ),
+        user="alice",
+    )
+    assert saved_corr.status == "Correction Requested"
+
     schema = CertificateOfOriginReviewCreate(
-        import_file_id=1, certificate_number="C-1", country_of_origin="Germany", status="Correction Requested",
+        import_file_id=1, certificate_number="C-1B", country_of_origin="Germany", status="Approved",
         has_discrepancies=False, comparison_matrix=[{"field_key": "importer_name", "match_status": "MISMATCH_CRITICAL", "severity": "BLOCKING"}],
     )
     with pytest.raises(HTTPException) as exc:
@@ -341,9 +398,20 @@ def test_doc06_coo_critical_mismatch_needs_override_whatever_status(db):
 
 
 def test_doc06_draft_never_overwrites_certified(db):
-    certified = CertificateOfOriginReviewCreate(import_file_id=1, certificate_number="C-1", country_of_origin="Germany",
-                                                override_reason="Invoice number confirmed by phone",
-                                                comparison_matrix=[{"field_key": "x", "match_status": "MATCH"}])
+    certified = CertificateOfOriginReviewCreate(
+        import_file_id=1,
+        certificate_type="EUR.1",
+        certificate_number="C-1",
+        country_of_origin="Germany",
+        draft_input_data={
+            "exporter_name": "Exporter Co",
+            "importer_name": "Importer Co",
+            "country_of_origin": "Germany",
+            "destination_country": "Egypt",
+            "pod": "El Dekheila Port (non TMT)",
+            "certificate_type": "EUR.1",
+        },
+    )
     saved = service.create_coo_review_service(db, certified, user="alice")
     assert saved.status == "Approved" and saved.reviewed_by == "alice"
     assert saved.comparison_matrix != [{"field_key": "x", "match_status": "MATCH"}]  # server matrix, not the client's"
@@ -355,13 +423,19 @@ def test_doc06_draft_never_overwrites_certified(db):
 
 
 def test_doc06_inspection_client_status_ignored(db):
+    gm = _gm_actor(db)
     schema = InspectionCertificateReviewCreate(import_file_id=1, status="Approved", has_discrepancies=False,
                                                comparison_matrix=[{"field_key": "acid", "match_status": "MISMATCH_MINOR"}])
     with pytest.raises(HTTPException) as exc:
         service.create_inspection_review_service(db, schema, user="a")
     assert exc.value.status_code == 400
+    # FIX-W2.3-b: override_reason alone without manager_override=True is rejected; authorized GM manager_override=True passes
     schema.override_reason = "Lab report accepted"
-    saved = service.create_inspection_review_service(db, schema, user="a")
+    with pytest.raises(HTTPException) as exc2:
+        service.create_inspection_review_service(db, schema, user="a")
+    assert exc2.value.status_code == 400
+    schema.manager_override = True
+    saved = service.create_inspection_review_service(db, schema, user=gm.username, actor=gm)
     assert saved.status == "Discrepancy_Accepted"
 
 
@@ -413,8 +487,18 @@ def _seed_codes(db):
 
 
 def _cert_payload(**kw):
-    base = dict(import_file_id=1, is_draft=False, invoice_data={"invoice_number": "INV-9", "currency": "USD"},
-                bl_data={"draft_bl_number": "BL-9"}, notes="ok")
+    inv = {
+        "invoice_number": "INV-9",
+        "currency": "USD",
+        "shipper": "Exporter Co",
+        "consignee": "Importer Co",
+    }
+    bl = {
+        "draft_bl_number": "BL-9",
+        "shipper": "Exporter Co",
+        "consignee": "Importer Co",
+    }
+    base = dict(import_file_id=1, is_draft=False, invoice_data=inv, bl_data=bl, notes="ok")
     base.update(kw)
     return InvoiceBLMatchSessionCreate(**base)
 
@@ -422,7 +506,11 @@ def _cert_payload(**kw):
 def test_doc13_bad_incoterm_gives_400_and_writes_nothing(db):
     _seed_codes(db)
     with pytest.raises(HTTPException) as exc:
-        service.create_invoice_bl_match_session_service(db, _cert_payload(invoice_data={"invoice_number": "INV-9", "incoterm": "XXX"}), user="a")
+        service.create_invoice_bl_match_session_service(
+            db,
+            _cert_payload(invoice_data={"invoice_number": "INV-9", "incoterm": "XXX", "shipper": "Exporter Co", "consignee": "Importer Co"}),
+            user="a",
+        )
     assert exc.value.status_code == 400
     db.rollback()
     assert db.get(ImportFile, 1).pi_number is None
@@ -431,7 +519,13 @@ def test_doc13_bad_incoterm_gives_400_and_writes_nothing(db):
 def test_doc13_certify_stores_incoterm_code_on_file(db):
     _seed_codes(db)
     service.create_invoice_bl_match_session_service(
-        db, _cert_payload(invoice_data={"invoice_number": "INV-9", "incoterm": "fob", "currency": "USD", "total_amount": 5}), user="a")
+        db,
+        _cert_payload(
+            invoice_data={"invoice_number": "INV-9", "incoterm": "fob", "currency": "USD", "total_amount": 5, "shipper": "Exporter Co", "consignee": "Importer Co"},
+            bl_data={"draft_bl_number": "BL-9", "incoterm": "FOB", "total_amount": 5, "currency": "USD", "shipper": "Exporter Co", "consignee": "Importer Co"},
+        ),
+        user="a",
+    )
     db.expire_all()
     imp = db.get(ImportFile, 1)
     assert imp.incoterm_code == "FOB" and imp.pi_number == "INV-9"
@@ -634,12 +728,21 @@ def test_review10_coo_put_draft_to_certified_runs_follow_ups(db):
     db.add(CustomsDocumentApproval(approval_code="CDA-T-COO", import_file_id=1, document_type="Certificate of Origin",
                                    overall_status="Draft", is_active=True))
     db.commit()
+    clean_draft_fields = {
+        "exporter_name": "Exporter Co",
+        "importer_name": "Importer Co",
+        "country_of_origin": "Germany",
+        "destination_country": "Egypt",
+        "pod": "El Dekheila Port (non TMT)",
+        "certificate_type": "EUR.1",
+    }
     draft = service.create_coo_review_service(db, CertificateOfOriginReviewCreate(
-        import_file_id=1, certificate_number="C-9", is_draft=True, country_of_origin="Germany",
+        import_file_id=1, certificate_type="EUR.1", certificate_number="C-9", is_draft=True, country_of_origin="Germany",
+        draft_input_data=clean_draft_fields,
         comparison_matrix=[{"field_key": "x", "match_status": "MATCH"}]), user="a")
     app = db.query(CustomsDocumentApproval).filter_by(approval_code="CDA-T-COO").one()
     assert app.commercial_status != "Approved"
-    saved = service.update_coo_review_service(db, draft.coo_review_id, CertificateOfOriginReviewUpdate(is_draft=False, override_reason="checked"), user="bob")
+    saved = service.update_coo_review_service(db, draft.coo_review_id, CertificateOfOriginReviewUpdate(is_draft=False), user="bob")
     assert saved.status == "Approved"
     db.refresh(app)
     assert app.commercial_status == "Approved" and app.commercial_reviewed_by == "bob"
@@ -651,8 +754,14 @@ def test_customs3_certify_writes_real_columns_only(db):
     imp1 = db.get(ImportFile, 1)
     imp1.estimated_cost_currency = "EUR"
     db.commit()
-    service.create_invoice_bl_match_session_service(db, _cert_payload(
-        invoice_data={"invoice_number": "INV-9", "currency": "usd", "total_amount": 500, "incoterm": "FOB"}), user="a")
+    service.create_invoice_bl_match_session_service(
+        db,
+        _cert_payload(
+            invoice_data={"invoice_number": "INV-9", "currency": "usd", "total_amount": 500, "incoterm": "FOB", "shipper": "Exporter Co", "consignee": "Importer Co"},
+            bl_data={"draft_bl_number": "BL-9", "currency": "USD", "total_amount": 500, "incoterm": "FOB", "shipper": "Exporter Co", "consignee": "Importer Co"},
+        ),
+        user="a",
+    )
     db.expire_all()
     imp = db.get(ImportFile, 1)
     assert imp.estimated_cost_currency == "EUR" and imp.incoterm_code == "FOB"
@@ -665,8 +774,14 @@ def test_customs4_sync_with_cargo_record_keeps_containers_only(db):
     db.add(CargoShippingRecord(cargo_shipping_code="CS-T-1", import_file_id=1, is_active=True))
     db.commit()
     containers = [{"container_no": "MSCU1234567", "seal_no": "S1"}]
-    service.create_invoice_bl_match_session_service(db, _cert_payload(
-        bl_data={"draft_bl_number": "BL-9", "vessel_name": "V", "total_gross_weight_kg": 10, "containers": containers}), user="a")
+    service.create_invoice_bl_match_session_service(
+        db,
+        _cert_payload(
+            invoice_data={"invoice_number": "INV-9", "currency": "USD", "vessel_name": "V", "total_gross_weight_kg": 10, "containers": containers, "shipper": "Exporter Co", "consignee": "Importer Co"},
+            bl_data={"draft_bl_number": "BL-9", "vessel_name": "V", "total_gross_weight_kg": 10, "containers": containers, "shipper": "Exporter Co", "consignee": "Importer Co"},
+        ),
+        user="a",
+    )
     db.expire_all()
     rec = db.query(CargoShippingRecord).filter_by(cargo_shipping_code="CS-T-1").one()
     assert rec.containers_loading_data == containers
@@ -955,15 +1070,22 @@ def test_be03_t16_certified_coo_post_locked_and_lifecycle_unchanged(db, monkeypa
 
     monkeypatch.setattr(service, "_coo_certified_follow_ups", mock_follow_ups)
 
-    # 1. First certified POST succeeds and triggers follow-up
+    # 1. First certified POST succeeds and triggers follow-up (clean matching fields)
+    clean_coo_fields = {
+        "exporter_name": "Exporter Co",
+        "importer_name": "Importer Co",
+        "country_of_origin": "Germany",
+        "destination_country": "Egypt",
+        "pod": "El Dekheila Port (non TMT)",
+        "certificate_type": "EUR.1",
+    }
     certified = CertificateOfOriginReviewCreate(
         import_file_id=1,
         certificate_type="EUR.1",
         certificate_number="COO-CERT-1",
         country_of_origin="Germany",
         is_draft=False,
-        override_reason="Matches approved PO",
-        comparison_matrix=[{"field_key": "x", "match_status": "MATCH"}],
+        draft_input_data=clean_coo_fields,
     )
     saved = service.create_coo_review_service(db, certified, user="alice")
     assert saved.status == "Approved"
@@ -976,8 +1098,7 @@ def test_be03_t16_certified_coo_post_locked_and_lifecycle_unchanged(db, monkeypa
         certificate_number="COO-CERT-2",
         country_of_origin="Germany",
         is_draft=False,
-        override_reason="Matches approved PO",
-        comparison_matrix=[{"field_key": "x", "match_status": "MATCH"}],
+        draft_input_data=clean_coo_fields,
     )
     with pytest.raises(HTTPException) as exc:
         service.create_coo_review_service(db, certified2, user="bob")
@@ -992,8 +1113,14 @@ def test_be03_t16_certified_coo_put_locked_except_notes_and_delete_locked(db):
         certificate_number="COO-LOCK-1",
         country_of_origin="Germany",
         is_draft=False,
-        override_reason="Valid COO",
-        comparison_matrix=[{"field_key": "x", "match_status": "MATCH"}],
+        draft_input_data={
+            "exporter_name": "Exporter Co",
+            "importer_name": "Importer Co",
+            "country_of_origin": "Germany",
+            "destination_country": "Egypt",
+            "pod": "El Dekheila Port (non TMT)",
+            "certificate_type": "EUR.1",
+        },
     )
     saved = service.create_coo_review_service(db, certified, user="alice")
 
@@ -1219,8 +1346,8 @@ def test_be03_t04_with_certified_session_syncs_session_data_ignoring_body(db):
     service.create_invoice_bl_match_session_service(
         db,
         _cert_payload(
-            invoice_data={"invoice_number": "INV-REAL", "currency": "USD"},
-            bl_data={"draft_bl_number": "BL-REAL"},
+            invoice_data={"invoice_number": "INV-REAL", "currency": "USD", "shipper": "Exporter Co", "consignee": "Importer Co"},
+            bl_data={"draft_bl_number": "BL-REAL", "currency": "USD", "shipper": "Exporter Co", "consignee": "Importer Co"},
             notes="certified ok",
         ),
         user="certifier",
@@ -1256,19 +1383,27 @@ def test_be03_t04_container_merge_preserves_vgm_and_tracking_status(db):
     db.add(cargo)
     db.commit()
 
+    gm = _gm_actor(db)
+    containers = [
+        {"container_no": "MSCU1", "seal_no": "S1"},
+        {"container_no": "MSCU2", "seal_no": "S2", "container_type": "40HC"},
+    ]
     service.create_invoice_bl_match_session_service(
         db,
         _cert_payload(
+            invoice_data={"invoice_number": "INV-9", "currency": "USD", "containers": containers, "shipper": "Exporter Co", "consignee": "Importer Co"},
             bl_data={
                 "draft_bl_number": "BL-CONT-1",
-                "containers": [
-                    {"container_no": "MSCU1", "seal_no": "S1"},
-                    {"container_no": "MSCU2", "seal_no": "S2", "container_type": "40HC"},
-                ],
+                "containers": containers,
+                "shipper": "Exporter Co",
+                "consignee": "Importer Co",
             },
+            manager_override=True,
+            override_reason="GM accepted extra MSCU2 container allocation from carrier",
             notes="ok",
         ),
-        user="certifier",
+        user=gm.username,
+        actor=gm,
     )
 
     req = InvoiceBLSyncRequest(import_file_id=1, sync_to_shipping=True)
