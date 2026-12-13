@@ -287,6 +287,10 @@ class StandardInvoiceComparisonResponse(BaseModel):
     supplier_data: StandardInvoicePayload
     rectification_notice_en: Optional[str] = None
     rectification_notice_ar: Optional[str] = None
+    approval_blocked: bool = False
+    blocking_reasons: List[str] = []
+    unified_field_results: List[Dict[str, Any]] = []
+    swift_check: Optional[Dict[str, Any]] = None
 
 
 class StandardInvoiceSessionCreate(BaseModel):

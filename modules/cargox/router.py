@@ -210,6 +210,21 @@ def compare_standard_invoice(
     return CargoXStandardInvoiceService.compare_invoices(db, import_file_id, supplier_data)
 
 
+@router.post("/standard-invoice/compare-excel/{import_file_id}", response_model=StandardInvoiceComparisonResponse)
+def compare_standard_invoice_excel_file(
+    import_file_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
+):
+    """
+    Upload a supplier Commercial Invoice Excel (.xlsx), validate it is non-empty and uncorrupted,
+    and compare against the system-generated CargoX Excel baseline + W1.1 SWIFT rule before approval.
+    """
+    file_bytes = file.file.read()
+    return CargoXStandardInvoiceService.compare_uploaded_excel_with_system(db, import_file_id, file_bytes)
+
+
 @router.post("/standard-invoice/session", response_model=StandardInvoiceSessionResponse)
 def save_or_upsert_standard_invoice_session(
     payload: StandardInvoiceSessionCreate,

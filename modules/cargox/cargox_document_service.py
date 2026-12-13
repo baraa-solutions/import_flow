@@ -462,28 +462,112 @@ class CargoXStandardInvoiceService:
     def compare_invoices(
         db: Session, import_file_id: int, supplier_data: StandardInvoicePayload
     ) -> StandardInvoiceComparisonResponse:
+        from modules.import_documentation.doc_comparison_engine import (
+            compare_document_package_service,
+            load_doc_comparison_config,
+        )
+
         file = db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
         file_code = file.import_file_code if file else f"IMP-{import_file_id}"
         system_snapshot = CargoXStandardInvoiceService.build_system_snapshot(db, import_file_id)
-        return compare_standard_invoice_data(
+        cfg = load_doc_comparison_config(db)
+        comp = compare_standard_invoice_data(
             import_file_id=import_file_id,
             import_file_code=file_code,
             system_snapshot=system_snapshot,
             supplier_data=supplier_data,
+            config=cfg,
         )
+        sys_gw = round(float(system_snapshot.gross_weight or 0.0), 2) or (
+            round(sum(i.gross_weight_kg for i in system_snapshot.items), 2) if system_snapshot.items else None
+        )
+        sys_nw = round(float(system_snapshot.net_weight or 0.0), 2) or (
+            round(sum(i.net_weight_kg for i in system_snapshot.items), 2) if system_snapshot.items else None
+        )
+        unified = compare_document_package_service(
+            db,
+            import_file_id=import_file_id,
+            doc_type="CARGOX_INVOICE",
+            actual_fields={
+                "acid_number": supplier_data.acid_number,
+                "seller_tax_id": supplier_data.seller_tax_id,
+                "buyer_tax_id": supplier_data.buyer_tax_id,
+                "currency_code": supplier_data.currency_code,
+                "subtotal": supplier_data.subtotal,
+                "total_amount": supplier_data.total_amount,
+                "invoice_number": supplier_data.invoice_number,
+                "invoice_date": supplier_data.invoice_date,
+                "gross_weight": supplier_data.gross_weight or sys_gw,
+                "net_weight": supplier_data.net_weight or sys_nw,
+                "hs_code": supplier_data.items[0].hs_code if supplier_data.items else None,
+                "quantity": sum(i.quantity for i in supplier_data.items) if supplier_data.items else None,
+                "unit_price": supplier_data.items[0].unit_price if supplier_data.items else None,
+            },
+        )
+        comp.unified_field_results = unified.get("field_results", [])
+        comp.swift_check = unified.get("swift_check")
+        if unified.get("approval_blocked"):
+            comp.approval_blocked = True
+            for r in unified.get("blocking_reasons") or []:
+                if r not in comp.blocking_reasons:
+                    comp.blocking_reasons.append(r)
+        return comp
+
+    @staticmethod
+    def compare_uploaded_excel_with_system(
+        db: Session, import_file_id: int, file_bytes: bytes
+    ) -> StandardInvoiceComparisonResponse:
+        """
+        Generate baseline system Excel snapshot, parse supplier-uploaded Excel (rejecting empty/corrupt files),
+        and execute the unified field comparison + W1.1 SWIFT check before approval.
+        """
+        # Generate baseline system workbook to guarantee template consistency
+        _ = CargoXStandardInvoiceService.generate_excel_template(db, import_file_id)
+        supplier_data = CargoXStandardInvoiceService.parse_excel_file(file_bytes)
+        return CargoXStandardInvoiceService.compare_invoices(db, import_file_id, supplier_data)
+
+    @staticmethod
+    def _enforce_material_approval_gate(
+        *,
+        target_status: str,
+        has_discrepancies: bool,
+        has_critical_mismatch: bool,
+        override_reason: Optional[str],
+        comparison_data: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        if target_status != "APPROVED":
+            return
+        comp_blocked = isinstance(comparison_data, dict) and bool(comparison_data.get("approval_blocked"))
+        if has_critical_mismatch or comp_blocked:
+            reasons = []
+            if isinstance(comparison_data, dict):
+                reasons = list(comparison_data.get("blocking_reasons") or [])
+            suffix = f" ({'; '.join(reasons[:3])})" if reasons else ""
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"تم حظر اعتماد الفاتورة المعيارية بسبب وجود فروق جوهرية غير مقبولة "
+                    f"(Critical/Material Discrepancies){suffix}. يرجى تصحيح البيانات والمقارنة أولاً."
+                ),
+            )
+        if has_discrepancies and not (override_reason or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="يجب كتابة مبرر وسبب الموافقة على الاختلافات الجمركية (Discrepancy Override Justification) قبل اعتماد الفاتورة.",
+            )
 
     @staticmethod
     def save_or_upsert_session(
         db: Session, payload: StandardInvoiceSessionCreate, created_by: str = "SYSTEM"
     ) -> CargoXStandardInvoiceReviewSession:
-        # Check mandatory override justification
-        if payload.status == "APPROVED" and (payload.has_discrepancies or payload.has_critical_mismatch):
-            reason = (payload.discrepancy_override_reason or "").strip()
-            if not reason:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="يجب كتابة مبرر وسبب الموافقة على الاختلافات الجمركية (Discrepancy Override Justification) قبل اعتماد الفاتورة.",
-                )
+        # Enforce material-difference blocking + non-material override justification
+        CargoXStandardInvoiceService._enforce_material_approval_gate(
+            target_status=payload.status,
+            has_discrepancies=payload.has_discrepancies,
+            has_critical_mismatch=payload.has_critical_mismatch,
+            override_reason=payload.discrepancy_override_reason,
+            comparison_data=payload.comparison_data,
+        )
 
         existing = CargoXStandardInvoiceRepository.get_by_import_file(db, payload.import_file_id)
         if existing:
@@ -597,14 +681,17 @@ class CargoXStandardInvoiceService:
                 detail=f"جلسة مراجعة الفاتورة برقم المعرف {session_id} غير موجودة.",
             )
 
-        if payload.status == "APPROVED" and (session.has_discrepancies or session.has_critical_mismatch):
-            reason = (payload.discrepancy_override_reason or session.discrepancy_override_reason or "").strip()
-            if not reason:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="يجب كتابة مبرر وسبب الموافقة على الاختلافات الجمركية (Discrepancy Override Justification) قبل اعتماد الفاتورة.",
-                )
-            session.discrepancy_override_reason = reason
+        CargoXStandardInvoiceService._enforce_material_approval_gate(
+            target_status=payload.status,
+            has_discrepancies=bool(session.has_discrepancies),
+            has_critical_mismatch=bool(session.has_critical_mismatch),
+            override_reason=payload.discrepancy_override_reason or session.discrepancy_override_reason,
+            comparison_data=session.comparison_data,
+        )
+        if payload.status == "APPROVED" and session.has_discrepancies:
+            session.discrepancy_override_reason = (
+                payload.discrepancy_override_reason or session.discrepancy_override_reason or ""
+            ).strip()
 
         session.status = payload.status
         if payload.notes:

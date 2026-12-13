@@ -11,12 +11,22 @@ Generates authentic Excel Commercial Invoice workbooks (.xlsx) matching 100% wit
 
 import io
 import re
+import zipfile
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 import openpyxl
+from fastapi import HTTPException, status
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.worksheet.table import Table, TableStyleInfo
 from openpyxl.workbook.defined_name import DefinedName
+from openpyxl.utils.exceptions import InvalidFileException
+
+from modules.import_documentation.doc_comparison_engine import (
+    is_material_field,
+    load_doc_comparison_config,
+    normalize_text,
+    parse_normalized_number,
+)
 
 from modules.cargox.schemas import (
     StandardInvoicePayload,
@@ -39,30 +49,12 @@ def _sanitize_str(val: Any) -> str:
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
-    if val is None:
-        return default
-    if isinstance(val, (int, float)):
-        return float(val)
-    try:
-        s = str(val).replace(",", "").replace("$", "").replace("€", "").replace("EGP", "").strip()
-        return float(s)
-    except (ValueError, TypeError):
-        return default
+    parsed = parse_normalized_number(val)
+    return parsed if parsed is not None else default
 
 
 def _is_numeric(val: Any) -> bool:
-    if val is None:
-        return False
-    if isinstance(val, (int, float)):
-        return True
-    try:
-        s = str(val).replace(",", "").replace("$", "").replace("€", "").replace("EGP", "").strip()
-        if not s:
-            return False
-        float(s)
-        return True
-    except (ValueError, TypeError):
-        return False
+    return parse_normalized_number(val) is not None
 
 
 CARGOX_WEIGHT_UOMS = {
@@ -943,8 +935,25 @@ def parse_standard_invoice_excel_bytes(file_bytes: bytes) -> StandardInvoicePayl
     """
     Parses a supplier-uploaded Excel Commercial Invoice workbook (.xlsx)
     using Named Ranges (wb.defined_names) and the InvoiceItems structured Table.
+    Rejects empty or corrupted Excel payloads cleanly with HTTP 400.
     """
-    wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
+    if not file_bytes or not file_bytes.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="ملف الإكسل المرفوع فارغ ولا يحتوي على بيانات للفاتورة (Empty Excel file).",
+        )
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
+    except (InvalidFileException, zipfile.BadZipFile, EOFError, ValueError, OSError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"ملف الإكسل المرفوع تالف أو بصيغة غير صالحة (Corrupted Excel file): {exc}",
+        )
+    if not wb.sheetnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="ملف الإكسل المرفوع لا يحتوي على أي أوراق عمل صالحة (No worksheets).",
+        )
     # Prefer sheet named 'Invoice' or active sheet
     ws = wb["Invoice"] if "Invoice" in wb.sheetnames else wb.active
 
@@ -1195,6 +1204,12 @@ def parse_standard_invoice_excel_bytes(file_bytes: bytes) -> StandardInvoicePayl
     if items and items[0].weight_unit:
         weight_unit = normalize_cargox_weight_unit(items[0].weight_unit)
 
+    if not items and not seller_name and not buyer_name and not acid_number and not invoice_number:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="ملف الإكسل المرفوع فارغ من بيانات الفاتورة وبنود الأصناف (Empty Commercial Invoice sheet).",
+        )
+
     return StandardInvoicePayload(
         seller_name=seller_name,
         seller_address=seller_address,
@@ -1243,13 +1258,20 @@ def compare_standard_invoice_data(
     import_file_code: str,
     system_snapshot: StandardInvoicePayload,
     supplier_data: StandardInvoicePayload,
+    config: Optional[Dict[str, Any]] = None,
 ) -> StandardInvoiceComparisonResponse:
+    comp_cfg = config or load_doc_comparison_config()
+    currency_tol_abs = float(comp_cfg.get("currency_tolerance_abs", 0.5))
+    weight_tol_pct = float(comp_cfg.get("weight_tolerance_pct", 0.5))
+    qty_tol_abs = float(comp_cfg.get("qty_tolerance_abs", 0.0))
+
     header_comparisons: List[StandardInvoiceComparisonRow] = []
     financial_comparisons: List[StandardInvoiceComparisonRow] = []
     line_item_comparisons: List[StandardInvoiceLineComparisonRow] = []
 
     critical_count = 0
     warning_count = 0
+    blocking_reasons: List[str] = []
 
     sys_acid = _sanitize_str(system_snapshot.acid_number)
     sup_acid = _sanitize_str(supplier_data.acid_number)
@@ -1445,17 +1467,19 @@ def compare_standard_invoice_data(
     sys_sub = round(system_snapshot.subtotal, 2)
     sup_sub = round(supplier_data.subtotal, 2)
     diff_val = round(abs(sys_sub - sup_sub), 2)
-    if diff_val > 5.0:
+    sub_material = is_material_field("subtotal", "CARGOX_INVOICE", comp_cfg)
+    if diff_val <= currency_tol_abs + 1e-9:
+        status = "MATCH"
+        diff_str = None
+    elif sub_material or diff_val > max(5.0, currency_tol_abs * 10.0):
         status = "CRITICAL_MISMATCH"
         critical_count += 1
         diff_str = f"Diff: {sup_sub - sys_sub:+.2f} {sys_curr}"
-    elif diff_val > 0.01:
+        blocking_reasons.append(f"فرق جوهري في مجموع البنود ({diff_str})")
+    else:
         status = "WARNING"
         warning_count += 1
         diff_str = f"Diff: {sup_sub - sys_sub:+.2f} {sys_curr}"
-    else:
-        status = "MATCH"
-        diff_str = None
     financial_comparisons.append(
         StandardInvoiceComparisonRow(
             field_key="subtotal",
@@ -1471,17 +1495,19 @@ def compare_standard_invoice_data(
     sys_tot = round(system_snapshot.total_amount, 2)
     sup_tot = round(supplier_data.total_amount, 2)
     diff_tot = round(abs(sys_tot - sup_tot), 2)
-    if diff_tot > 5.0:
+    tot_material = is_material_field("total_amount", "CARGOX_INVOICE", comp_cfg)
+    if diff_tot <= currency_tol_abs + 1e-9:
+        status = "MATCH"
+        diff_str = None
+    elif tot_material or diff_tot > max(5.0, currency_tol_abs * 10.0):
         status = "CRITICAL_MISMATCH"
         critical_count += 1
         diff_str = f"Diff: {sup_tot - sys_tot:+.2f} {sys_curr}"
-    elif diff_tot > 0.01:
+        blocking_reasons.append(f"فرق جوهري في الإجمالي النهائي ({diff_str})")
+    else:
         status = "WARNING"
         warning_count += 1
         diff_str = f"Diff: {sup_tot - sys_tot:+.2f} {sys_curr}"
-    else:
-        status = "MATCH"
-        diff_str = None
     financial_comparisons.append(
         StandardInvoiceComparisonRow(
             field_key="total_amount",
@@ -1493,6 +1519,36 @@ def compare_standard_invoice_data(
             difference=diff_str,
         )
     )
+
+    # Gross Weight Comparison (Material weight check with configurable % tolerance)
+    sys_gw = round(float(system_snapshot.gross_weight or 0.0), 2)
+    sup_gw = round(float(supplier_data.gross_weight or 0.0), 2)
+    if sys_gw > 0 and sup_gw > 0:
+        gw_diff = abs(sys_gw - sup_gw)
+        gw_pct = (gw_diff / sys_gw * 100.0) if sys_gw > 0 else 0.0
+        if gw_pct <= weight_tol_pct + 1e-9:
+            gw_status = "MATCH"
+            gw_diff_str = None
+        elif is_material_field("gross_weight", "CARGOX_INVOICE", comp_cfg):
+            gw_status = "CRITICAL_MISMATCH"
+            critical_count += 1
+            gw_diff_str = f"Weight Diff: {sup_gw - sys_gw:+.2f} kg ({gw_pct:.2f}%)"
+            blocking_reasons.append(f"فرق جوهري في الوزن القائم ({gw_diff_str})")
+        else:
+            gw_status = "WARNING"
+            warning_count += 1
+            gw_diff_str = f"Weight Diff: {sup_gw - sys_gw:+.2f} kg ({gw_pct:.2f}%)"
+        header_comparisons.append(
+            StandardInvoiceComparisonRow(
+                field_key="gross_weight",
+                field_label_ar="الوزن القائم الإجمالي (Gross Weight)",
+                field_label_en="Total Gross Weight (KG)",
+                system_value=f"{sys_gw:,.2f} KGM",
+                supplier_value=f"{sup_gw:,.2f} KGM",
+                status=gw_status,
+                difference=gw_diff_str,
+            )
+        )
 
     sys_items = list(system_snapshot.items or [])
     sup_items = list(supplier_data.items or [])
@@ -1556,17 +1612,28 @@ def compare_standard_invoice_data(
                 line_status = "CRITICAL_MISMATCH"
                 critical_count += 1
                 note_parts.append(f"HS Code Mismatch: {s_item.hs_code} vs {u_item.hs_code}")
+                blocking_reasons.append(f"بند #{idx+1}: اختلاف البند الجمركي ({s_item.hs_code} != {u_item.hs_code})")
 
-            if abs(s_item.quantity - u_item.quantity) > 0.01:
-                if line_status != "CRITICAL_MISMATCH":
-                    line_status = "WARNING"
-                warning_count += 1
+            if abs(s_item.quantity - u_item.quantity) > max(0.01, qty_tol_abs):
+                if is_material_field("quantity", "CARGOX_INVOICE", comp_cfg):
+                    line_status = "CRITICAL_MISMATCH"
+                    critical_count += 1
+                    blocking_reasons.append(f"بند #{idx+1}: اختلاف الكمية ({s_item.quantity} != {u_item.quantity})")
+                else:
+                    if line_status != "CRITICAL_MISMATCH":
+                        line_status = "WARNING"
+                    warning_count += 1
                 note_parts.append(f"Qty Diff: {u_item.quantity - s_item.quantity:+.2f}")
 
-            if abs(s_item.unit_price - u_item.unit_price) > 0.01:
-                if line_status != "CRITICAL_MISMATCH":
-                    line_status = "WARNING"
-                warning_count += 1
+            if abs(s_item.unit_price - u_item.unit_price) > currency_tol_abs:
+                if is_material_field("unit_price", "CARGOX_INVOICE", comp_cfg) and abs(s_item.unit_price - u_item.unit_price) > currency_tol_abs:
+                    line_status = "CRITICAL_MISMATCH"
+                    critical_count += 1
+                    blocking_reasons.append(f"بند #{idx+1}: اختلاف سعر الوحدة ({s_item.unit_price} != {u_item.unit_price})")
+                else:
+                    if line_status != "CRITICAL_MISMATCH":
+                        line_status = "WARNING"
+                    warning_count += 1
                 note_parts.append(f"Price Diff: {u_item.unit_price - s_item.unit_price:+.2f}")
 
             line_item_comparisons.append(
@@ -1661,6 +1728,14 @@ def compare_standard_invoice_data(
         notice_en += "\nThank you for your prompt cooperation.\nImport Documentation Team"
         notice_ar += "\nشاكرين حسن تعاونكم الدائم.\nإدارة التوثيق والاستيراد"
 
+    for row in header_comparisons:
+        if row.status == "CRITICAL_MISMATCH" and row.difference:
+            msg_reason = f"{row.field_label_ar}: {row.difference}"
+            if msg_reason not in blocking_reasons:
+                blocking_reasons.append(msg_reason)
+
+    approval_blocked = bool(comp_cfg.get("block_approval_on_material", True)) and (critical_count > 0)
+
     return StandardInvoiceComparisonResponse(
         import_file_id=import_file_id,
         import_file_code=import_file_code,
@@ -1677,6 +1752,8 @@ def compare_standard_invoice_data(
         supplier_data=supplier_data,
         rectification_notice_en=notice_en,
         rectification_notice_ar=notice_ar,
+        approval_blocked=approval_blocked,
+        blocking_reasons=blocking_reasons,
     )
 
 
