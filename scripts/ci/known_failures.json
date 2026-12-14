@@ -3,28 +3,6 @@
   "baseline_reference": "reports_archive/wave2/integration_wave2b.md",
   "baseline_commit": "d78aa095",
   "policy": "temporary_only — never silence new failures; remove entries as each item is fixed",
-  "pytest": [
-    {
-      "id": "tests/unit/test_db_safety_frozen_paths.py::test_runtime_paths_resolve_under_exe_dir",
-      "status": "temporary",
-      "introduced_at": "666caf0d (merged via cb5ae09a)",
-      "root_cause": "Commit 666caf0d changed utils/db_safety.env_file_path() in frozen builds to resolve to user_env_file_path() (%APPDATA%/SorourLogistics/.env) rather than app_base_dir()/.env.",
-      "owner_action": "Align test expectation and/or utils/db_safety.env_file_path() contract for writable portable exe_dir vs Program Files %APPDATA%."
-    },
-    {
-      "id": "tests/unit/test_db_safety_frozen_paths.py::test_frozen_settings_env_lives_next_to_exe_and_secret_persists",
-      "status": "temporary",
-      "introduced_at": "666caf0d (merged via cb5ae09a)",
-      "root_cause": "Commit 666caf0d changed utils/db_safety.env_file_path() in frozen builds to persist .env under %APPDATA%/SorourLogistics/.env rather than app_dir/.env.",
-      "owner_action": "Align test expectation and/or utils/db_safety.env_file_path() contract with isolated APPDATA."
-    },
-    {
-      "id": "tests/unit/test_db_safety_frozen_paths.py::test_frozen_settings_keeps_existing_env_values",
-      "status": "temporary",
-      "introduced_at": "666caf0d (merged via cb5ae09a)",
-      "root_cause": "Commit 666caf0d made env_file_path() prefer existing %APPDATA%/SorourLogistics/.env over app_dir/.env, so the subprocess reads the %APPDATA% SECRET_KEY instead of app_dir/.env.",
-      "owner_action": "Align env_file_path() precedence (local writable app_dir/.env vs %APPDATA%) and isolate APPDATA in frozen tests."
-    }
-  ],
+  "pytest": [],
   "flutter": []
 }
