@@ -5,7 +5,7 @@
 - **الـ Worktree:** `F:\wt\fix-known`
 - **الأساس (Base SHA):** `2f1d1ef2`
 - **المرجع:** `docs/reports/tasks/VERIFY-TOOLS.md` و`F:\sorour_program\COORD\DECISIONS.md` (الأسطر 44، 57–58)
-- **الحالة:** القواعد **1–8** وتصفية `known_failures.json` **مكتملة ومُلتزَمة على الفرع** (`aad61ece` بعد إضافة `bundle_guard.py` و`test_bundle_guard.py` في `DECISIONS.md`)؛ اختبارات القواعد 1–4 و6–8 نجحت في `pr-gate` (`1808/1808` عند `7a3284be`)، بينما تعديل **القاعدة 5** (`aad61ece`) **مُلتزَم كتابياً وينتظر `MERGE-BATCH-2 DONE` في `LEDGER.md` لتشغيل اختباراته** وفق قرار المالك. لا دمج في `main` ولا `push` ولا لمس `F:\Sorour_Logistics` أو `sorour_logistics.db` أو `.env` الحقيقي للجهاز.
+- **الحالة:** جميع بنود `FIX-KNOWN-TESTS` و`GO ENV-KEY-FIX` (القواعد **1–8**) وتفريغ `known_failures.json` (`pytest=[]`, `flutter=[]`) **مكتملة ومُلتزَمة ومُختبرة بالكامل** على الفرع. تم التحقق من `guardrails.py pr-gate --base 2f1d1ef2` (`2050/2050`) ومن `verify_all.py --session C --base 2f1d1ef2` (`مطابق (known_temporary: pytest=0/0, flutter=0/0)`، `exit_code=0`). لا دمج في `main` ولا `push` ولا لمس `F:\Sorour_Logistics` أو `sorour_logistics.db` أو `.env` الحقيقي للجهاز.
 
 ---
 
@@ -22,7 +22,8 @@
 | **تحديث `test_verify_all.py` (قاعدة 8)** | **تم + مُختبر** | `a6e59a5c` | `tests/unit/test_verify_all.py` | إزالة الاعتماد على العدد الثابت (`5`/`2`) مع بقاء التحقق من البنية (`status`, `root_cause`/`id`/`file`/`test_name`) واختبارات المطابقة والزيادة (حتى عند تفريغ `known_failures.json`). |
 | **حذف بنود `frozen_paths`** | **تم + مُختبر** | `7a3284be` | `scripts/ci/known_failures.json` | حذف الـ 3 بنود الأخيرة بعد نجاح `test_db_safety_frozen_paths.py` (`22/22`) فأصبح الملف فارغاً (`pytest=[]`, `flutter=[]`). |
 | **التقرير المرحلي قبل القاعدة 5** | **تم** | `e228830b` | `docs/reports/tasks/FIX-KNOWN-TESTS.md` | تسجيل نتائج `pr-gate` (`1808/1808`) وخطوات الترقية اليدوية. |
-| **ترحيل `.env` في المثبّت (قاعدة 5)** | **تم commit (بانتظار اختبار بعد `MERGE-BATCH-2 DONE`)** | `aad61ece` | `installer/importflow_setup.iss`, `scripts/release/bundle_guard.py`, `tests/unit/test_bundle_guard.py`, `tests/unit/test_installer_safety.py` | إضافة `StageOldInstallEnv` و`PlaceOldInstallEnv` داخل `R2m` لنقل `OldDir\.env` عبر نسخة احتياطية+staging محققة بالـ SHA-256 ثم `RenameFile` ذري نحو `{app}\.env` فقط عند عدم وجود `{app}\.env` (مع rollback في `UndoPlacedFiles`)، وتوسيع `LIVE_MIGRATABLE_NAMES` في `bundle_guard.py` ليسمح بـ `.env` في `R2m` فقط، مع الحفاظ على UTF-8 BOM. |
+| **ترحيل `.env` في المثبّت (قاعدة 5)** | **تم + مُختبر** | `aad61ece`, `24d639a8` | `installer/importflow_setup.iss`, `scripts/release/bundle_guard.py`, `tests/unit/test_bundle_guard.py`, `tests/unit/test_installer_safety.py` | إضافة `StageOldInstallEnv` و`PlaceOldInstallEnv` داخل `R2m` لنقل `OldDir\.env` عبر نسخة احتياطية+staging محققة بالـ SHA-256 ثم `RenameFile` ذري نحو `{app}\.env` فقط عند عدم وجود `{app}\.env` (مع rollback في `UndoPlacedFiles`)، وتوسيع `LIVE_MIGRATABLE_NAMES` في `bundle_guard.py` ليسمح بـ `.env` في `R2m` فقط، وإصلاح تعليقات `{app}` مع الحفاظ على UTF-8 BOM. |
+| **التحقق النهائي الشامل (`pr-gate` + `verify_all`)** | **تم + مُختبر** | `253e2669` | `docs/reports/tasks/ENV-KEY-INVESTIGATION.md`, `docs/reports/tasks/FIX-KNOWN-TESTS.md` | كتابة تقرير التحقيق في `F:\env_backup_2026_12_14` ومقارنة التصميمين، واجتياز `pr-gate` (`2050/2050`) و`verify_all` (`مطابق 0/0`). |
 
 ---
 
@@ -66,7 +67,7 @@
 
 ---
 
-## المخرجات الخام للتحقق (حتى Commit `7a3284be` — لا اختبارات بعد `aad61ece` انتظاراً لـ `MERGE-BATCH-2 DONE`)
+## المخرجات الخام للتحقق (عبر `run_safe.ps1 -Session C`)
 
 1. **اختبارات الأمان والمسارات المتجمدة (على `60817401` عبر `run_safe.ps1 -Session C`):**
    - `test_db_safety_frozen_paths.py` (22) + `test_db_safety_secrets.py` (39) + `test_db_safety_hardening.py` (21): **`82 passed, 1 warning in 179.02s (0:02:59)`**
@@ -76,7 +77,18 @@
    - `Boot check: import main OK` · `Alembic: single head d8f3a1b2c4e5` · `Tests: total=1808 passed=1808 failed=0 errors=0 skipped=0 exit=0` · **`PR gate passed.`**
 4. **`scripts/ci/verify_all.py --dry-run --session C --base 2f1d1ef2` (على `7a3284be`):**
    - **`مطابق (known_temporary: pytest=0/0, flutter=0/0)`**
-5. **تعديل القاعدة 5 (`aad61ece`):** تم التحقق الساكن من UTF-8 BOM (`True`) واجتياز `pre-commit` static guard (`guardrails.py pre-commit`)؛ تشغيل اختبارات `test_installer_safety.py`, `test_bundle_guard.py`, و`pr-gate` مؤجل لما بعد ظهور `MERGE-BATCH-2 DONE` في `LEDGER.md`.
+5. **اختبارات القاعدة 5 المستهدفة (على `24d639a8` عبر `run_safe.ps1 -Session C`):**
+   - `pytest tests/unit/test_bundle_guard.py tests/unit/test_installer_safety.py tests/unit/test_packaging_runtime_files.py tests/unit/test_release_check.py -v`: **`299 passed, 1 warning in 42.71s`** (`BOM: True`).
+6. **بوابة `guardrails.py pr-gate --base 2f1d1ef2` النهائية (على `253e2669`):**
+   - `PR gate: 16 file(s) changed vs 2f1d1ef2`
+   - `Boot check: import main OK` · `Alembic: single head d8f3a1b2c4e5`
+   - `Tests: total=2050 passed=2050 failed=0 errors=0 skipped=0 exit=0` · **`PR gate passed.`**
+7. **`scripts/ci/verify_all.py --session C --base 2f1d1ef2` الشامل (على `253e2669`):**
+   - `pr-gate`: `Tests: total=2050 passed=2050 failed=0 errors=0 skipped=0 exit=0`
+   - 4 حزم `pytest` مجزأة (`shards=4`) عبر `run_safe.ps1 -Session C -Heavy`
+   - `flutter analyze --no-pub`: `No issues found! (ran in 49.0s)`
+   - `flutter test --no-pub -j 2 --timeout 120s --reporter json` عبر `run_safe.ps1 -Session C -Heavy`
+   - الخلاصة (`exit_code=0`): **`مطابق (known_temporary: pytest=0/0, flutter=0/0)`** (`extra_pytest=[]`, `extra_flutter=[]`, `infra_errors=[]`)
 
 ---
 
@@ -103,3 +115,4 @@
 ### استكمال القاعدة 5 والتحقيق (`aad61ece`, `24d639a8`)
 - **اختبارات القاعدة 5 (`run_safe.ps1 -Session C`):** تشغيل `pytest tests/unit/test_bundle_guard.py tests/unit/test_installer_safety.py tests/unit/test_packaging_runtime_files.py tests/unit/test_release_check.py -v` بعد إصلاح تعليقات `{app}` في [importflow_setup.iss](file:///F:/wt/fix-known/installer/importflow_setup.iss) (`24d639a8`) أعطى: **`299 passed, 1 warning in 42.71s`** (`BOM: True`).
 - **تقرير التحقيق في `F:\env_backup_2026_12_14` ومقارنة التصميمين:** محفوظ في [ENV-KEY-INVESTIGATION.md](file:///F:/wt/fix-known/docs/reports/tasks/ENV-KEY-INVESTIGATION.md).
+- **الحالة النهائية على `253e2669`:** `guardrails.py pr-gate --base 2f1d1ef2` = `2050 passed, 0 failed, 0 errors, 0 skipped` | `verify_all.py --session C --base 2f1d1ef2` = `مطابق (known_temporary: pytest=0/0, flutter=0/0)` (`exit_code=0`).
