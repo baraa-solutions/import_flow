@@ -9,9 +9,16 @@ from modules.bank_form4.schemas import (
     BankForm4Create,
     BankForm4Response,
     BankForm4Update,
+    BankPackageChecklistResponse,
     DelayCostCalculation,
+    Form4AdvanceRequest,
     Form4ValueMatchSummary,
     NafezaTransmissionUpdate,
+)
+from modules.bank_form4.bank_package_service import (
+    enforce_bank_package_for_form4_advance,
+    evaluate_bank_package_checklist,
+    record_bank_package_override,
 )
 from modules.bank_form4.sequence_rules import build_form4_timeline, validate_form4_sequence
 from modules.bank_form4.validators import (
@@ -30,7 +37,12 @@ class BankForm4Service:
         self.db = db
         self.repo = BankForm4Repository(db)
 
-    def create_record(self, data: BankForm4Create, current_user: str = "system") -> BankForm4Record:
+    def create_record(
+        self,
+        data: BankForm4Create,
+        current_user: str = "system",
+        actor: Optional[Any] = None,
+    ) -> BankForm4Record:
         validate_bank_form4_create(data)
 
         # Ensure import file exists and obtain file code if not supplied
@@ -47,6 +59,13 @@ class BankForm4Service:
             data.fx_amount,
             data.currency,
             target_status=data.nafeza_transmission_status,
+        )
+        enforce_bank_package_for_form4_advance(
+            self.db,
+            import_file_id=data.import_file_id,
+            target_status=data.nafeza_transmission_status,
+            actor=actor,
+            user=current_user,
         )
 
         # Check unique form4_number if provided
@@ -125,17 +144,32 @@ class BankForm4Service:
             search=search,
         )
 
-    def update_record(self, form4_id: int, data: BankForm4Update, current_user: str = "system") -> BankForm4Record:
+    def update_record(
+        self,
+        form4_id: int,
+        data: BankForm4Update,
+        current_user: str = "system",
+        actor: Optional[Any] = None,
+    ) -> BankForm4Record:
         record = self.get_record(form4_id)
         updates = validate_bank_form4_update(data)
 
+        target_st = updates.get("nafeza_transmission_status", record.nafeza_transmission_status)
         validate_form4_invoice_transfer_match(
             self.db,
             record.import_file_id,
             updates.get("fx_amount", record.fx_amount),
             updates.get("currency", record.currency),
-            target_status=updates.get("nafeza_transmission_status", record.nafeza_transmission_status),
+            target_status=target_st,
         )
+        if "nafeza_transmission_status" in updates:
+            enforce_bank_package_for_form4_advance(
+                self.db,
+                import_file_id=record.import_file_id,
+                target_status=target_st,
+                actor=actor,
+                user=current_user,
+            )
 
         if "form4_number" in updates and updates["form4_number"]:
             f4_num = updates["form4_number"].strip()
@@ -202,6 +236,8 @@ class BankForm4Service:
         form4_id: int,
         update_data: NafezaTransmissionUpdate,
         current_user: str = "system",
+        actor: Optional[Any] = None,
+        strict_package_check: bool = False,
     ) -> BankForm4Record:
         """
         Business logic to update Nafeza transmission state (AWAITING_BANK, TRANSMITTED, VALUE_MISMATCH, ACCEPTED).
@@ -214,6 +250,17 @@ class BankForm4Service:
             record.fx_amount,
             record.currency,
             target_status=status_val,
+        )
+        enforce_bank_package_for_form4_advance(
+            self.db,
+            import_file_id=record.import_file_id,
+            target_status=status_val,
+            actor=actor,
+            user=current_user,
+            override_exception=bool(update_data.override_exception),
+            exception_reason=update_data.exception_reason,
+            notes=update_data.notes,
+            strict_always=strict_package_check,
         )
 
         record.nafeza_transmission_status = status_val
@@ -280,6 +327,50 @@ class BankForm4Service:
     ) -> Form4ValueMatchSummary:
         return Form4ValueMatchSummary(
             **evaluate_form4_value_match(self.db, import_file_id, form4_amount, form4_currency)
+        )
+
+    def get_bank_package_checklist(self, import_file_id: int) -> BankPackageChecklistResponse:
+        return BankPackageChecklistResponse(**evaluate_bank_package_checklist(self.db, import_file_id))
+
+    def override_bank_package_checklist(
+        self,
+        import_file_id: int,
+        reason: Optional[str],
+        current_user: str = "system",
+        actor: Optional[Any] = None,
+        notes: Optional[str] = None,
+    ) -> BankPackageChecklistResponse:
+        res = record_bank_package_override(
+            self.db,
+            import_file_id=import_file_id,
+            reason=reason,
+            actor=actor,
+            user=current_user,
+            notes=notes,
+        )
+        return BankPackageChecklistResponse(**res)
+
+    def advance_form4(
+        self,
+        form4_id: int,
+        payload: Form4AdvanceRequest,
+        current_user: str = "system",
+        actor: Optional[Any] = None,
+    ) -> BankForm4Record:
+        """Strictly advance Form 4 only when Bank Package is COMPLETE or has a valid manager AuditLog override."""
+        return self.update_nafeza_transmission(
+            form4_id,
+            NafezaTransmissionUpdate(
+                nafeza_transmission_status=payload.target_status,
+                form4_number=payload.form4_number,
+                form4_issue_date=payload.form4_issue_date,
+                notes=payload.notes,
+                override_exception=payload.override_exception,
+                exception_reason=payload.exception_reason,
+            ),
+            current_user=current_user,
+            actor=actor,
+            strict_package_check=True,
         )
 
     def to_response(self, record: BankForm4Record) -> BankForm4Response:

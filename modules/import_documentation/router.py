@@ -279,7 +279,13 @@ def update_banking_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_upload),
 ):
-    return service.update_banking_document_service(db, bank_doc_id, payload, user=current_user.username)
+    return service.update_banking_document_service(
+        db,
+        bank_doc_id,
+        payload,
+        user=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.post(
@@ -299,6 +305,7 @@ def receive_banking_document(
         received_date=payload.received_date,
         notes=payload.notes,
         user=current_user.username,
+        actor=current_user,
     )
 
 

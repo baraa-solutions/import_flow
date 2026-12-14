@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
@@ -244,6 +244,15 @@ class CargoInsuranceCertificateResponse(LegacyRowTolerantModel):
     status: str = "DRAFT"
     issued_at: Optional[datetime] = None
     remarks: Optional[str] = None
+    is_deferred: bool = False
+    expected_issuance_date: Optional[date] = None
+    deferral_reason: Optional[str] = None
+    deferred_at: Optional[datetime] = None
+    deferred_by: Optional[str] = None
+    activated_at: Optional[datetime] = None
+    activated_by: Optional[str] = None
+    cif_premium_rate_pct: Optional[float] = None
+    arrival_alert_sent_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by: Optional[str] = None
@@ -276,3 +285,53 @@ class DamageClaimEligibilityResponse(BaseModel):
 class SetUninsuredRequest(BaseModel):
     is_uninsured: bool
     notes: Optional[str] = None
+
+
+class ShipmentCifSummary(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    invoice_value_fc: float
+    invoice_currency: str
+    invoice_fx_to_egp: float
+    invoice_value_egp: float
+    freight_cost_fc: float
+    freight_currency: str
+    freight_fx_to_egp: float
+    freight_value_egp: float
+    cif_value_egp: float
+    target_currency: str
+    target_fx_to_egp: float
+    cif_value_target: float
+
+
+class CargoInsuranceDeferRequest(BaseModel):
+    import_file_id: int = Field(..., gt=0)
+    certificate_id: Optional[int] = Field(None, gt=0)
+    expected_issuance_date: date
+    insurance_company_id: Optional[int] = None
+    insurance_company_name: Optional[str] = None
+    premium_amount: Optional[float] = Field(None, ge=0.0)
+    premium_egp: Optional[float] = Field(None, ge=0.0)
+    currency: str = Field("USD", min_length=3, max_length=10)
+    exchange_rate: Optional[float] = Field(None, gt=0.0)
+    freight_cost: Optional[float] = Field(None, ge=0.0)
+    freight_currency: Optional[str] = None
+    freight_exchange_rate: Optional[float] = Field(None, gt=0.0)
+    coverage_clause: str = "ICC_A"
+    transport_mode: str = "OCEAN"
+    policy_number: Optional[str] = None
+    deferral_reason: Optional[str] = None
+    remarks: Optional[str] = None
+
+
+class CargoInsuranceActivateRequest(BaseModel):
+    policy_number: Optional[str] = None
+    insurance_company_id: Optional[int] = None
+    insurance_company_name: Optional[str] = None
+    premium_amount: Optional[float] = Field(None, ge=0.0)
+    premium_egp: Optional[float] = Field(None, ge=0.0)
+    currency: Optional[str] = Field(None, min_length=3, max_length=10)
+    exchange_rate: Optional[float] = Field(None, gt=0.0)
+    issued_date: Optional[date] = None
+    remarks: Optional[str] = None
+

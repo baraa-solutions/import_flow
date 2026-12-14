@@ -754,7 +754,11 @@ def _get_banking_document_or_404(db: Session, bank_doc_id: int) -> BankingDocume
 
 
 def update_banking_document_service(
-    db: Session, bank_doc_id: int, schema: BankingDocumentUpdate, user: Optional[str] = None
+    db: Session,
+    bank_doc_id: int,
+    schema: BankingDocumentUpdate,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ):
     validate_status("banking", schema.status)
     item = _get_banking_document_or_404(db, bank_doc_id)
@@ -767,6 +771,18 @@ def update_banking_document_service(
         validate_no_duplicate_form4_session(db, schema.import_file_id, current_doc_id=bank_doc_id)
     if getattr(schema, "po_id", None) is not None:
         _require_active_po(db, schema.po_id)
+
+    if schema.status in ["Submitted to Bank", "Approved by Bank", "Form Issued", "Received", "Verified", "Endorsed"]:
+        if item.import_file_id:
+            from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
+
+            enforce_bank_package_for_form4_advance(
+                db,
+                import_file_id=item.import_file_id,
+                target_status=schema.status,
+                actor=actor,
+                user=user,
+            )
 
     if schema.status in ["Approved by Bank", "Form Issued", "Received", "Verified", "Endorsed"]:
         enriched = enrich_banking_response(db, item)
@@ -791,8 +807,20 @@ def update_banking_document_service(
 def receive_banking_document_service(
     db: Session, bank_doc_id: int, form4_number: str, received_date: date, notes: str | None = None,
     user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ):
     item = _get_banking_document_or_404(db, bank_doc_id)
+
+    if item.import_file_id:
+        from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
+
+        enforce_bank_package_for_form4_advance(
+            db,
+            import_file_id=item.import_file_id,
+            target_status="Received",
+            actor=actor,
+            user=user,
+        )
 
     enriched = enrich_banking_response(db, item)
     if enriched.swift_coverage is not None and enriched.swift_coverage.has_swift_record:

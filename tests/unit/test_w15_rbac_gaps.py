@@ -44,6 +44,8 @@ ROUTE_PERMISSION_MATRIX = [
     # G-28: Bank Form 4
     ("POST", "/api/v1/bank-form4", "bank_form4.manage"),
     ("GET", "/api/v1/bank-form4", "bank_form4.view"),
+    ("GET", f"/api/v1/bank-form4/bank-package/{FILE_ID}", "bank_form4.view"),
+    ("POST", f"/api/v1/bank-form4/bank-package/{FILE_ID}/override", "bank_form4.manage"),
     ("GET", f"/api/v1/bank-form4/value-match/{FILE_ID}", "bank_form4.view"),
     ("GET", f"/api/v1/bank-form4/by-file/{FILE_ID}", "bank_form4.view"),
     ("GET", "/api/v1/bank-form4/by-number/F4-W15-001", "bank_form4.view"),
@@ -51,6 +53,7 @@ ROUTE_PERMISSION_MATRIX = [
     ("PUT", "/api/v1/bank-form4/1", "bank_form4.manage"),
     ("POST", "/api/v1/bank-form4/1/calculate-delay-cost", "bank_form4.manage"),
     ("POST", "/api/v1/bank-form4/1/nafeza-transmission", "bank_form4.manage"),
+    ("POST", "/api/v1/bank-form4/1/advance", "bank_form4.manage"),
     ("DELETE", "/api/v1/bank-form4/1", "bank_form4.manage"),
     # G-29: Air Freight & Draft AWB
     ("POST", "/api/v1/air-freight/records", "air_freight.manage"),
@@ -317,7 +320,7 @@ def test_route_matrix_matches_actual_route_permissions(app):
             for method in route.methods:
                 actual[(method, sample_path)] = code
     expected = {(method, path.split("?")[0]): perm for method, path, perm in ROUTE_PERMISSION_MATRIX}
-    assert len(actual) == 41
+    assert len(actual) == 44
     assert actual == expected
     assert set(expected.values()) <= catalog
 

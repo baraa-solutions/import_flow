@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.cargo_insurance.schemas import (
+    CargoInsuranceActivateRequest,
+    CargoInsuranceDeferRequest,
     DamageClaimEligibilityResponse,
     InsuranceCalculationInput,
     InsuranceCalculationResult,
@@ -15,6 +17,7 @@ from modules.cargo_insurance.schemas import (
     CargoInsuranceCertificateResponse,
     CargoInsuranceCertificateListResponse,
     SetUninsuredRequest,
+    ShipmentCifSummary,
 )
 from modules.cargo_insurance.service import CargoInsuranceService
 
@@ -137,6 +140,40 @@ def update_certificate(
     return CargoInsuranceService(db).update_certificate(certificate_id, payload, current_user=current_user.username)
 
 
+@router.get(
+    "/shipment-cif/{import_file_id}",
+    response_model=ShipmentCifSummary,
+    summary="Compute multi-currency CIF summary from shipment invoice and freight",
+)
+def get_shipment_cif_summary(
+    import_file_id: int,
+    target_currency: str = Query("USD", min_length=3, max_length=10),
+    freight_cost: Optional[float] = Query(None, ge=0.0),
+    freight_currency: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargo_insurance.view")),
+):
+    return CargoInsuranceService(db).compute_shipment_cif(
+        import_file_id=import_file_id,
+        target_currency=target_currency,
+        freight_cost=freight_cost,
+        freight_currency=freight_currency,
+    )
+
+
+@router.post(
+    "/defer",
+    response_model=CargoInsuranceCertificateResponse,
+    summary="Schedule deferred post-arrival cargo insurance for an import file",
+)
+def defer_cargo_insurance(
+    payload: CargoInsuranceDeferRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargo_insurance.manage")),
+):
+    return CargoInsuranceService(db).defer_certificate(payload, current_user=current_user.username)
+
+
 @router.post(
     "/certificates/{certificate_id}/issue",
     response_model=CargoInsuranceCertificateResponse,
@@ -148,6 +185,39 @@ def issue_certificate(
     current_user: User = Depends(require_permission("cargo_insurance.manage")),
 ):
     return CargoInsuranceService(db).issue_certificate(certificate_id, current_user=current_user.username)
+
+
+@router.post(
+    "/certificates/{certificate_id}/defer",
+    response_model=CargoInsuranceCertificateResponse,
+    summary="Defer an existing DRAFT Cargo Insurance Certificate for post-arrival activation",
+)
+def defer_existing_certificate(
+    certificate_id: int,
+    payload: CargoInsuranceDeferRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargo_insurance.manage")),
+):
+    req = payload.model_copy(update={"certificate_id": certificate_id})
+    return CargoInsuranceService(db).defer_certificate(req, current_user=current_user.username)
+
+
+@router.post(
+    "/certificates/{certificate_id}/activate",
+    response_model=CargoInsuranceCertificateResponse,
+    summary="Activate a DEFERRED Cargo Insurance Certificate into ISSUED status",
+)
+def activate_deferred_certificate(
+    certificate_id: int,
+    payload: Optional[CargoInsuranceActivateRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargo_insurance.manage")),
+):
+    return CargoInsuranceService(db).activate_deferred_certificate(
+        certificate_id,
+        payload,
+        current_user=current_user.username,
+    )
 
 
 @router.delete(
