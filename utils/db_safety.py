@@ -134,6 +134,7 @@ def clean_child_environment(base: Optional[Mapping[str, str]] = None) -> dict:
 
 
 UNKNOWN_VERSION = "unknown"
+_warned_missing_version_paths: set[str] = set()
 
 
 def read_installed_version() -> str:
@@ -141,10 +142,14 @@ def read_installed_version() -> str:
     returns UNKNOWN_VERSION when the file is missing or malformed."""
     import json
 
+    target = version_file_path()
     try:
-        data = json.loads(version_file_path().read_text(encoding="utf-8"))
+        data = json.loads(target.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        logger.warning("Cannot read installed version: %s", exc)
+        warn_key = str(target)
+        if warn_key not in _warned_missing_version_paths:
+            _warned_missing_version_paths.add(warn_key)
+            logger.warning("Cannot read installed version from %s: %s", target, exc)
         return UNKNOWN_VERSION
     version = data.get("version") if isinstance(data, dict) else None
     return version.strip() if isinstance(version, str) and version.strip() else UNKNOWN_VERSION

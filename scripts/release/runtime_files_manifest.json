@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "canonical_release_pipeline": [
+    "build_backend_exe.py",
+    "package_production.py",
+    "scripts/release/bundle_guard.py",
+    "installer/importflow_setup.iss"
+  ],
+  "deprecated_scripts": [
+    "scripts/package_clean_production_build.py"
+  ],
+  "bundled_assets": [
+    {
+      "source": "alembic",
+      "kind": "directory",
+      "pyinstaller_dest": "alembic",
+      "standalone_dest": null,
+      "required_for_build": true
+    },
+    {
+      "source": "modules/import_documentation/models/arabic_ocr/rec.onnx",
+      "kind": "file",
+      "pyinstaller_dest": "modules/import_documentation/models/arabic_ocr",
+      "standalone_dest": null,
+      "required_for_build": true
+    },
+    {
+      "source": "modules/import_documentation/models/arabic_ocr/dict.txt",
+      "kind": "file",
+      "pyinstaller_dest": "modules/import_documentation/models/arabic_ocr",
+      "standalone_dest": null,
+      "required_for_build": true
+    },
+    {
+      "source": "modules/cargox/templates/cargox_invoice_template.xlsx",
+      "kind": "file",
+      "pyinstaller_dest": "modules/cargox/templates",
+      "standalone_dest": "modules/cargox/templates/cargox_invoice_template.xlsx",
+      "required_for_build": true
+    },
+    {
+      "source": "modules/cargox/templates/cargox_cities_cache.json",
+      "kind": "file",
+      "pyinstaller_dest": "modules/cargox/templates",
+      "standalone_dest": "modules/cargox/templates/cargox_cities_cache.json",
+      "required_for_build": true
+    },
+    {
+      "source": "incoterms_data.json",
+      "kind": "file",
+      "pyinstaller_dest": ".",
+      "standalone_dest": "incoterms_data.json",
+      "required_for_build": true
+    },
+    {
+      "source": "version.json",
+      "kind": "file",
+      "pyinstaller_dest": null,
+      "standalone_dest": "version.json",
+      "required_for_build": true
+    }
+  ],
+  "appdata_runtime_files": [
+    {
+      "source": "data/broker_mappings.json",
+      "frozen_path": "%APPDATA%/SorourLogistics/data/broker_mappings.json",
+      "legacy_migration_mode": "copy_without_delete"
+    }
+  ],
+  "optional_runtime_files_warn_once": [
+    {
+      "source": "scripts/schema_drift_ignore.txt",
+      "reader": "scripts/check_schema_drift.py:load_ignore_rules"
+    },
+    {
+      "source": "scripts/send_windows_toast.ps1",
+      "reader": "modules/system_observability/alert_dispatcher.py:AlertDispatcher.send_toast"
+    }
+  ],
+  "forbidden_from_bundle": [
+    "*.db",
+    "*.db-wal",
+    "*.db-shm",
+    "*.db-journal",
+    "*.sqlite*",
+    ".env",
+    ".env.*",
+    "*.key",
+    "*.pem",
+    "*.pfx",
+    "*.p12",
+    "backups/",
+    "updates/"
+  ]
+}

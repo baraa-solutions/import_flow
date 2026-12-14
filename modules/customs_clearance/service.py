@@ -1224,7 +1224,9 @@ def _unlock_customs_stage_follow_up(
     )
 
 
-_MANAGER_OVERRIDE_ROLE_CODES = frozenset({"ADMIN", "MANAGER", "GENERAL_MANAGER"})
+from modules.import_documentation.material_exception_authority import (
+    MANAGER_OVERRIDE_ROLE_CODES as _MANAGER_OVERRIDE_ROLE_CODES,
+)
 
 
 def _authorize_bank_link_actor(
@@ -1239,7 +1241,7 @@ def _authorize_bank_link_actor(
     FIX-W2.5-b service-layer RBAC guard for all bank-link confirmation paths:
     - Normal confirmation (manager_override=False): requires `customs_clearance.update` for any user actor,
       even if the actor is a manager holding `smart_checklists.override`.
-    - Manager override (manager_override=True): requires ADMIN/MANAGER/GENERAL_MANAGER role +
+    - Manager override (manager_override=True): requires role in MANAGER_OVERRIDE_ROLE_CODES +
       `smart_checklists.override` permission + non-empty `override_reason` (>= 5 chars).
     """
     from modules.users.model import User

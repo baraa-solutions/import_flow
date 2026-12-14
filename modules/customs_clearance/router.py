@@ -11,6 +11,9 @@ from modules.auth.permissions import (
     require_permission,
 )
 from modules.auth.router import get_current_user
+from modules.import_documentation.material_exception_authority import (
+    MANAGER_OVERRIDE_ROLE_CODES as _BANK_LINK_MANAGER_ROLES,
+)
 from modules.users.model import User
 from .schemas import (
     CustomsClearanceCreate,
@@ -78,8 +81,6 @@ router = APIRouter(prefix="/api/v1/customs-clearance", tags=["Phase 7 - Customs 
 can_view = require_permission("customs_clearance.view")
 can_update = require_permission("customs_clearance.update")
 can_release = require_permission("customs_clearance.release")
-
-_BANK_LINK_MANAGER_ROLES = frozenset({"ADMIN", "MANAGER", "GENERAL_MANAGER"})
 
 
 def require_bank_link_actor(

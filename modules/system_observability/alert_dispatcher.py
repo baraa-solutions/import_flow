@@ -43,6 +43,7 @@ ALERTS_LOG_FILE = LOGS_DIR / "alerts.log"
 TOAST_SCRIPT_PATH = ROOT_DIR / "scripts" / "send_windows_toast.ps1"
 
 logger = logging.getLogger("importflow.alerts")
+_warned_missing_toast_paths: set[str] = set()
 
 
 class AlertPayload:
@@ -129,6 +130,14 @@ class AlertDispatcher:
         """Triggers native Windows Toast / Balloon and broadcasts via WebSocket."""
         success = False
         # 1. Native Windows Notification
+        if sys.platform == "win32" and not TOAST_SCRIPT_PATH.exists():
+            warn_key = str(TOAST_SCRIPT_PATH)
+            if warn_key not in _warned_missing_toast_paths:
+                _warned_missing_toast_paths.add(warn_key)
+                logger.warning(
+                    "Windows toast script missing at %s; skipping native toast notification.",
+                    TOAST_SCRIPT_PATH,
+                )
         if sys.platform == "win32" and TOAST_SCRIPT_PATH.exists():
             try:
                 cmd = [

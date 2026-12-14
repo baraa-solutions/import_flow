@@ -3,7 +3,7 @@ Centralized Material Exception Authority Helper (FIX-W2.3-b).
 
 Enforces the approved governance rule across CargoX, COO, EUR.1, Inspection (ILAC/COC),
 Invoice-vs-B/L sessions, and Draft B/L approvals:
-- Requires BOTH a manager/admin role in `{"ADMIN", "MANAGER", "GENERAL_MANAGER"}`
+- Requires BOTH a manager/admin role in `{"ADMIN", "MANAGER", "GENERAL_MANAGER", "OPERATIONS_MANAGER"}`
   (or `is_admin_user`) AND permission `"smart_checklists.override"`.
 - Holding `"import_documentation.approve"` alone (e.g., CUSTOMS_OFFICER) or holding a
   non-manager role (e.g., LOGISTICS_OPERATOR) returns HTTP 403.
@@ -22,7 +22,7 @@ from typing import Any, Dict, Optional, Sequence
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-MANAGER_OVERRIDE_ROLE_CODES = frozenset({"ADMIN", "MANAGER", "GENERAL_MANAGER"})
+MANAGER_OVERRIDE_ROLE_CODES = frozenset({"ADMIN", "MANAGER", "GENERAL_MANAGER", "OPERATIONS_MANAGER"})
 _SYSTEM_USERNAMES = frozenset({"", "SYSTEM", "SYSTEM_ACTOR"})
 
 
@@ -71,7 +71,7 @@ def validate_manager_override_authority(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
                 "غير مصرح باعتماد استثناء الفروق الجوهرية: يتطلب دوراً إدارياً "
-                "(ADMIN / MANAGER / GENERAL_MANAGER) مع صلاحية التجاوز (smart_checklists.override)."
+                "(ADMIN / MANAGER / GENERAL_MANAGER / OPERATIONS_MANAGER) مع صلاحية التجاوز (smart_checklists.override)."
             ),
         )
 
@@ -88,7 +88,7 @@ def validate_manager_override_authority(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
                 "غير مصرح باعتماد استثناء الفروق الجوهرية: يتطلب دوراً إدارياً "
-                "(ADMIN / MANAGER / GENERAL_MANAGER) مع صلاحية التجاوز (smart_checklists.override)."
+                "(ADMIN / MANAGER / GENERAL_MANAGER / OPERATIONS_MANAGER) مع صلاحية التجاوز (smart_checklists.override)."
             ),
         )
 
