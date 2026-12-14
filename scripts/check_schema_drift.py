@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -30,6 +31,8 @@ from utils.db_safety import app_base_dir, default_db_path
 
 ACTIVE_CANONICAL_DB = default_db_path().resolve()
 DEFAULT_IGNORE_FILE = REPO_ROOT / "scripts" / "schema_drift_ignore.txt"
+logger = logging.getLogger(__name__)
+_warned_missing_ignore_paths: set[str] = set()
 
 
 def resolve_db_path() -> Path:
@@ -177,6 +180,14 @@ def load_ignore_rules(ignore_file_path: Optional[Path]) -> Tuple[Dict[str, Set[s
     loaded_comments: List[str] = []
 
     if not ignore_file_path or not ignore_file_path.exists():
+        if ignore_file_path:
+            warn_key = str(ignore_file_path)
+            if warn_key not in _warned_missing_ignore_paths:
+                _warned_missing_ignore_paths.add(warn_key)
+                logger.warning(
+                    "Schema drift ignore file missing at %s; using empty ignore rules.",
+                    ignore_file_path,
+                )
         return ignored_rules, loaded_comments
 
     with open(ignore_file_path, "r", encoding="utf-8") as f:

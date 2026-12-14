@@ -16,10 +16,14 @@ incoterms_matrix.py
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Dict, List, Optional, Union
+
+logger = logging.getLogger(__name__)
+_warned_missing_incoterms_paths: set[str] = set()
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +109,14 @@ class IncotermsMatrix:
                 break
 
         if target_path is None:
-            target_path = Path("incoterms_data.json")
+            target_path = Path(path) if path is not None else Path("incoterms_data.json")
+            warn_key = str(target_path)
+            if warn_key not in _warned_missing_incoterms_paths:
+                _warned_missing_incoterms_paths.add(warn_key)
+                logger.warning(
+                    "Incoterms data file not found in candidate locations; attempting %s",
+                    target_path,
+                )
 
         raw = json.loads(target_path.read_text(encoding="utf-8"))
 
