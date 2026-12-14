@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/widgets/buttons/app_button.dart';
 import 'package:frontend/features/freight_quotations/widgets/freight_quotations_comparison_table.dart';
@@ -36,15 +37,17 @@ void main() {
     int? selectedId;
 
     await tester.pumpWidget(
-      localizedApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 1400,
-            height: 900,
-            child: FreightQuotationsComparisonTable(
-              quotations: quotes,
-              selectedQuotationId: 101,
-              onSelectQuotation: (id) => selectedId = id,
+      ProviderScope(
+        child: localizedApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 1400,
+              height: 900,
+              child: FreightQuotationsComparisonTable(
+                quotations: quotes,
+                selectedQuotationId: 101,
+                onSelectQuotation: (id) => selectedId = id,
+              ),
             ),
           ),
         ),
