@@ -12,8 +12,18 @@ import 'auth_provider.dart';
 @immutable
 class PermissionSet {
   final Set<String> codes;
+  final String? roleCode;
 
-  const PermissionSet([Set<String>? codes]) : codes = codes ?? const <String>{};
+  /// Backend role codes permitted by `material_exception_authority.py` (`MANAGER_OVERRIDE_ROLE_CODES`).
+  static const Set<String> materialExceptionRoleCodes = <String>{
+    'ADMIN',
+    'MANAGER',
+    'GENERAL_MANAGER',
+    'OPERATIONS_MANAGER',
+  };
+
+  const PermissionSet([Set<String>? codes, this.roleCode])
+      : codes = codes ?? const <String>{};
 
   /// Whether the current permission set grants the specified [code].
   ///
@@ -35,20 +45,37 @@ class PermissionSet {
     return codesToCheck.every(codes.contains);
   }
 
+  /// Server-backed material exception authority check matching backend
+  /// `validate_manager_override_authority` + `can_approve` (`import_documentation.approve`):
+  /// ADMIN (or `*`) OR role in [materialExceptionRoleCodes] WITH both
+  /// `smart_checklists.override` and `import_documentation.approve`.
+  bool canApproveMaterialException({String? fallbackRole}) {
+    final effectiveRole = (roleCode ?? fallbackRole ?? '').trim().toUpperCase();
+    if (effectiveRole == 'ADMIN' || codes.contains('*')) {
+      return true;
+    }
+    if (!materialExceptionRoleCodes.contains(effectiveRole)) {
+      return false;
+    }
+    return canAll(const ['smart_checklists.override', 'import_documentation.approve']);
+  }
+
   bool get isEmpty => codes.isEmpty;
   bool get isNotEmpty => codes.isNotEmpty;
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is PermissionSet && setEquals(other.codes, codes);
+    return other is PermissionSet &&
+        setEquals(other.codes, codes) &&
+        other.roleCode == roleCode;
   }
 
   @override
-  int get hashCode => Object.hashAll(codes);
+  int get hashCode => Object.hash(Object.hashAll(codes), roleCode);
 
   @override
-  String toString() => 'PermissionSet(${codes.toList()})';
+  String toString() => 'PermissionSet(${codes.toList()}, roleCode=$roleCode)';
 }
 
 /// Provider of the signed-in user's effective permissions.
@@ -83,6 +110,9 @@ final currentPermissionsProvider = FutureProvider<PermissionSet>((ref) async {
     return const PermissionSet();
   }
 
+  final rawRole = (jsonMap['role_code'] ?? jsonMap['role'])?.toString().trim();
+  final roleCode = (rawRole != null && rawRole.isNotEmpty) ? rawRole.toUpperCase() : null;
+
   final rawList = jsonMap['effective_permissions'];
   if (rawList is List) {
     final set = rawList
@@ -91,12 +121,11 @@ final currentPermissionsProvider = FutureProvider<PermissionSet>((ref) async {
         .toSet();
 
     // If user has ADMIN role, grant wildcard '*' as well
-    final roleCode = jsonMap['role_code']?.toString();
     if (roleCode == 'ADMIN') {
       set.add('*');
     }
 
-    return PermissionSet(set);
+    return PermissionSet(set, roleCode);
   }
 
   return const PermissionSet();

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../providers/rbac_provider.dart';
 import '../../providers/users_provider.dart';
 import 'role_description_card.dart';
 
@@ -107,6 +108,50 @@ class _UserFormDialogState extends ConsumerState<UserFormDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final rbacRoles = ref.watch(rbacProvider).roles;
+
+    final roleItems = <SearchableDropdownItem<String>>[
+      SearchableDropdownItem<String>(
+        value: 'ADMIN',
+        label: l.usersMgmtRoleAdminOption,
+        icon: Icons.admin_panel_settings_rounded,
+      ),
+      SearchableDropdownItem<String>(
+        value: 'MANAGER',
+        label: l.usersMgmtRoleManagerOption,
+        icon: Icons.manage_accounts_rounded,
+      ),
+      SearchableDropdownItem<String>(
+        value: 'OPERATIONS_MANAGER',
+        label: l.usersMgmtRoleOperationsManagerOption,
+        icon: Icons.supervisor_account_rounded,
+      ),
+      SearchableDropdownItem<String>(
+        value: 'OPERATOR',
+        label: l.usersMgmtRoleOperatorOption,
+        icon: Icons.badge_rounded,
+      ),
+      for (final r in rbacRoles.where((r) => r.isActive))
+        if (!const {'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OPERATOR'}
+            .contains(r.roleCode.toUpperCase()))
+          SearchableDropdownItem<String>(
+            value: r.roleCode.toUpperCase(),
+            label: isAr ? r.nameAr : r.nameEn,
+            searchValue: '${r.nameAr} ${r.nameEn} ${r.roleCode}',
+            icon: Icons.shield_outlined,
+          ),
+    ];
+
+    if (!roleItems.any((item) => item.value == _selectedRole)) {
+      roleItems.add(
+        SearchableDropdownItem<String>(
+          value: _selectedRole,
+          label: _selectedRole,
+          icon: Icons.shield_outlined,
+        ),
+      );
+    }
 
     return SelectionArea(
       child: AlertDialog(
@@ -263,23 +308,7 @@ class _UserFormDialogState extends ConsumerState<UserFormDialog> {
                       labelText: l.usersMgmtFieldRole,
                       prefixIcon: const Icon(Icons.shield_outlined, size: 20),
                     ),
-                    items: [
-                      SearchableDropdownItem<String>(
-                        value: 'ADMIN',
-                        label: l.usersMgmtRoleAdminOption,
-                        icon: Icons.admin_panel_settings_rounded,
-                      ),
-                      SearchableDropdownItem<String>(
-                        value: 'MANAGER',
-                        label: l.usersMgmtRoleManagerOption,
-                        icon: Icons.manage_accounts_rounded,
-                      ),
-                      SearchableDropdownItem<String>(
-                        value: 'OPERATOR',
-                        label: l.usersMgmtRoleOperatorOption,
-                        icon: Icons.badge_rounded,
-                      ),
-                    ],
+                    items: roleItems,
                     onChanged: (v) => setState(() => _selectedRole = v ?? 'OPERATOR'),
                     validator: (v) => v == null ? l.usersMgmtFieldRoleRequired : null,
                   ),

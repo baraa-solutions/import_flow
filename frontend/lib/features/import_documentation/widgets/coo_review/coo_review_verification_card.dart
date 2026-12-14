@@ -5,6 +5,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../extraction_match_status_chip.dart';
 import '../idoc_ui_b.dart';
+import '../material_exception_dialog.dart';
 import 'coo_review_actions_bar.dart';
 import 'coo_review_localizer.dart';
 import 'coo_review_service.dart';
@@ -20,6 +21,11 @@ class CooReviewVerificationCard extends StatelessWidget {
   final bool isLoading;
   final bool isSavingDraft;
   final bool isCertifying;
+  final bool isExceptionApproved;
+  final String? exceptionApprovedBy;
+  final String? exceptionApprovedReason;
+  final bool isApprovingException;
+  final Future<void> Function(String reason, String? notes)? onApproveMaterialException;
   final VoidCallback onBackToStep1;
   final VoidCallback? onSaveDraft;
   final VoidCallback? onCertify;
@@ -40,6 +46,11 @@ class CooReviewVerificationCard extends StatelessWidget {
     required this.isLoading,
     required this.isSavingDraft,
     required this.isCertifying,
+    this.isExceptionApproved = false,
+    this.exceptionApprovedBy,
+    this.exceptionApprovedReason,
+    this.isApprovingException = false,
+    this.onApproveMaterialException,
     required this.onBackToStep1,
     required this.onSaveDraft,
     required this.onCertify,
@@ -227,8 +238,17 @@ class CooReviewVerificationCard extends StatelessWidget {
                 }).toList(),
               ),
             ),
-            if (hasDisc || hasCritical) ...[
+            if (hasDisc || hasCritical || isExceptionApproved) ...[
               const SizedBox(height: 16),
+              MaterialExceptionBanner(
+                hasDiscrepancies: hasDisc || hasCritical,
+                isExceptionApproved: isExceptionApproved,
+                approvedBy: exceptionApprovedBy,
+                approvedReason: exceptionApprovedReason,
+                isBusy: isApprovingException,
+                onApproveException: onApproveMaterialException,
+              ),
+              if (!isExceptionApproved)
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(

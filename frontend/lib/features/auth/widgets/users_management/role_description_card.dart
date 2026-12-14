@@ -25,9 +25,11 @@ class RoleDescriptionCard extends StatelessWidget {
             children: [
               Icon(info.icon, size: 14, color: info.color),
               const SizedBox(width: 6),
-              Text(
-                info.title,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: info.color),
+              Expanded(
+                child: Text(
+                  info.title,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: info.color),
+                ),
               ),
             ],
           ),
@@ -71,6 +73,7 @@ class RoleDescriptionCard extends StatelessWidget {
           ],
         );
       case 'MANAGER':
+      case 'GENERAL_MANAGER':
         return _RoleInfo(
           title: l.usersMgmtRoleManagerDescTitle,
           icon: Icons.manage_accounts_rounded,
@@ -81,6 +84,17 @@ class RoleDescriptionCard extends StatelessWidget {
             l.usersMgmtRoleManagerPerm3,
             l.usersMgmtRoleManagerPerm4,
             l.usersMgmtRoleManagerPerm5,
+          ],
+        );
+      case 'OPERATIONS_MANAGER':
+        return _RoleInfo(
+          title: l.usersMgmtRoleOperationsManagerDescTitle,
+          icon: Icons.supervisor_account_rounded,
+          color: AppTheme.orange,
+          permissions: [
+            l.usersMgmtRoleOperationsManagerPerm1,
+            l.usersMgmtRoleOperationsManagerPerm2,
+            l.usersMgmtRoleOperationsManagerPerm3,
           ],
         );
       default:

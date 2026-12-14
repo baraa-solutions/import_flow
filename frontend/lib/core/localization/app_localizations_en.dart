@@ -14500,6 +14500,33 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get dutyCalcActualInsuranceZeroHelper => 'Zero to prevent double counting';
   @override String get dutyCalcFreightInEgpHelper => 'Freight in EGP';
   @override String get dutyCalcActualFreightZeroLabel => 'Actual Freight (EGP) — set to 0';
+
+  // ── Material Exception Governance (FE-EXC) ────────────────────────────────
+  @override String get materialExceptionBlockedTitle => 'Material Discrepancies Require Manager Exception';
+  @override String get materialExceptionBlockedDesc => 'Final approval is blocked until discrepancies are resolved or an authorized manager logs an exception.';
+  @override String get materialExceptionRequiresAuthorityHint => 'Overriding material discrepancies requires an authorized manager role with exception permission.';
+  @override String get materialExceptionApproveBtn => 'Approve Material Exception';
+  @override String get materialExceptionDialogTitle => 'Approve Manager Material Exception';
+  @override String get materialExceptionDialogSubtitle => 'This action records an audit log entry and approves the document despite material discrepancies.';
+  @override String get materialExceptionReasonLabel => 'Exception Justification *';
+  @override String get materialExceptionReasonHint => 'Enter clear justification (at least 5 characters)...';
+  @override String get materialExceptionReasonRequired => 'Exception justification is required';
+  @override String get materialExceptionReasonMinLength => 'Justification must be at least 5 characters';
+  @override String get materialExceptionNotesLabel => 'Additional Notes';
+  @override String get materialExceptionApprovedBannerTitle => 'Manager Material Exception Approved';
+  @override String get materialExceptionSuccessToast => 'Manager material exception approved and logged';
+  @override String get materialExceptionSubmitBtn => 'Confirm Exception Approval';
+
+  // ── Operations Manager Role Labels (W2.9-OVR / FE-EXC) ───────────────────
+  @override String get usersMgmtRoleOperationsManagerLabel => 'Operations Manager';
+  @override String get usersMgmtRoleOperationsManagerOption => 'Operations Manager — Logistics operations & material exception override';
+  @override String get usersMgmtStatOperationsManager => 'Ops Managers';
+  @override String get usersMgmtRoleOperationsManagerDescTitle => 'Operations Manager — Logistics & Exception Override';
+  @override String get usersMgmtRoleOperationsManagerPerm1 => 'Full operational permissions of Logistics Operations Specialist';
+  @override String get usersMgmtRoleOperationsManagerPerm2 => 'Authorized to approve material exceptions in document reviews';
+  @override String get usersMgmtRoleOperationsManagerPerm3 => 'Cannot manage user accounts, audit logs, or system settings';
+  @override String get usersMgmtRoleGeneralManagerLabel => 'General Manager';
+  @override String get usersMgmtRoleLogisticsOperatorLabel => 'Logistics Specialist';
 }
 
 

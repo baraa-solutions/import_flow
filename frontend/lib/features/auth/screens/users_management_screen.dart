@@ -56,7 +56,11 @@ class _UsersManagementScreenState extends ConsumerState<UsersManagementScreen> {
 
     // Filter users by role and search query
     final filtered = usersState.users.where((u) {
-      final matchRole = _filterRole == 'ALL' || u.role.toUpperCase() == _filterRole;
+      final upperRole = u.role.toUpperCase();
+      final matchRole = _filterRole == 'ALL' ||
+          upperRole == _filterRole ||
+          (_filterRole == 'MANAGER' && upperRole == 'GENERAL_MANAGER') ||
+          (_filterRole == 'OPERATOR' && upperRole == 'LOGISTICS_OPERATOR');
       final matchSearch = _searchQuery.isEmpty ||
           u.fullName.toLowerCase().contains(_searchQuery) ||
           u.username.toLowerCase().contains(_searchQuery) ||

@@ -51,14 +51,15 @@ class CooReviewService {
         );
   }
 
-  static Future<void> saveReview(
+  static Future<CertificateOfOriginReviewModel> saveReview(
     WidgetRef ref,
     Map<String, dynamic> payload,
   ) async {
-    await ref.read(cooReviewsProvider.notifier).saveCOOReview(payload);
+    final saved = await ref.read(cooReviewsProvider.notifier).saveCOOReview(payload);
     ref.invalidate(importFilesProvider);
     ref.invalidate(docsCustomsApprovalProvider);
     await ref.read(cooReviewsProvider.notifier).fetchCOOReviews();
+    return saved;
   }
 
   static Future<void> deleteReview(

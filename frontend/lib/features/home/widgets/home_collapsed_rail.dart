@@ -19,8 +19,12 @@ Color getRoleColor(String role) {
     case 'ADMIN':
       return AppTheme.crimson;
     case 'MANAGER':
+    case 'GENERAL_MANAGER':
       return AppTheme.cobalt;
+    case 'OPERATIONS_MANAGER':
+      return AppTheme.orange;
     case 'OPERATOR':
+    case 'LOGISTICS_OPERATOR':
       return AppTheme.emerald;
     case 'CUSTOMS_BROKER':
       return Colors.purple;

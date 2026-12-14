@@ -28,9 +28,11 @@ class COOReviewTabState extends ConsumerState<COOReviewTab> {
   void openSearchAndCloneDialog([List<CertificateOfOriginReviewModel>? reviews]) => _openSearchAndCloneCooDialog(reviews);
 
   int _activeStep = 0; // 0: Requirements, 1: Smart Input, 2: Discrepancy Matrix, 3: Registry
-  int? _selectedImportFileId, _filterImportFileId;
+  int? _selectedImportFileId, _filterImportFileId, _activeReviewId;
   String _selectedStatusFilter = 'ALL', _certType = 'EUR.1';
   bool _isSavingDraft = false, _isCertifying = false, _isLoading = false, _isManualChoiceRequired = false;
+  bool _isApprovingException = false;
+  String? _activeReviewStatus, _exceptionApprovedBy, _exceptionApprovedReason;
 
   final CooReviewControllers _controllers = CooReviewControllers();
   late final CooReviewWorkflowService _workflow = CooReviewWorkflowService(ref);
@@ -82,6 +84,10 @@ class COOReviewTabState extends ConsumerState<COOReviewTab> {
         setState(() {
           _activeDraftTemplate = null;
           _comparisonResult = null;
+          _activeReviewId = null;
+          _activeReviewStatus = null;
+          _exceptionApprovedBy = null;
+          _exceptionApprovedReason = null;
           _selectedImportFileId = session.importFileId ?? _selectedImportFileId;
           _certType = session.certificateType;
           _controllers.applyClonedSession(session: session, newCode: newCode, suggestedCode: suggestedCode);
@@ -102,7 +108,13 @@ class COOReviewTabState extends ConsumerState<COOReviewTab> {
 
   void _onFileChanged(int? v) {
     if (v != null) {
-      setState(() => _selectedImportFileId = v);
+      setState(() {
+        _selectedImportFileId = v;
+        _activeReviewId = null;
+        _activeReviewStatus = null;
+        _exceptionApprovedBy = null;
+        _exceptionApprovedReason = null;
+      });
       _loadSnapshot(v);
     }
   }
@@ -177,14 +189,48 @@ class COOReviewTabState extends ConsumerState<COOReviewTab> {
       _isSavingDraft = isDraft;
       _isCertifying = !isDraft;
     });
-    final ok = await _workflow.saveReview(context: context, fileId: _selectedImportFileId, certType: _certType, comparisonResult: _comparisonResult, controllers: _controllers, isDraft: isDraft);
+    final saved = await _workflow.saveReview(context: context, fileId: _selectedImportFileId, certType: _certType, comparisonResult: _comparisonResult, controllers: _controllers, isDraft: isDraft);
     if (mounted) {
       setState(() {
         _isLoading = false;
         _isSavingDraft = false;
         _isCertifying = false;
-        if (ok) _activeStep = 3;
+        if (saved != null) {
+          _activeReviewId = saved.cooReviewId;
+          _activeReviewStatus = saved.status;
+          _exceptionApprovedBy = saved.approvedBy;
+          _exceptionApprovedReason = saved.overrideReason;
+          _activeStep = 3;
+        }
       });
+    }
+  }
+
+  Future<void> _approveMaterialException(String reason, String? notes) async {
+    setState(() => _isApprovingException = true);
+    try {
+      final updated = await _workflow.approveMaterialException(
+        reviewId: _activeReviewId,
+        fileId: _selectedImportFileId,
+        certType: _certType,
+        comparisonResult: _comparisonResult,
+        controllers: _controllers,
+        reason: reason,
+        notes: notes,
+      );
+      if (mounted) {
+        setState(() {
+          _activeReviewId = updated.cooReviewId;
+          _activeReviewStatus = updated.status;
+          _exceptionApprovedBy = updated.approvedBy;
+          _exceptionApprovedReason = updated.overrideReason ?? reason;
+          _controllers.overrideReason.text = updated.overrideReason ?? reason;
+          _isApprovingException = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isApprovingException = false);
+      rethrow;
     }
   }
 
@@ -197,6 +243,10 @@ class COOReviewTabState extends ConsumerState<COOReviewTab> {
     setState(() {
       _selectedImportFileId = session.importFileId ?? _selectedImportFileId;
       _certType = session.certificateType;
+      _activeReviewId = session.cooReviewId;
+      _activeReviewStatus = session.status;
+      _exceptionApprovedBy = session.approvedBy;
+      _exceptionApprovedReason = session.overrideReason;
       _comparisonResult = _controllers.loadSessionIntoEditor(session);
       _activeStep = 1;
     });
@@ -312,6 +362,11 @@ class COOReviewTabState extends ConsumerState<COOReviewTab> {
           isLoading: _isLoading,
           isSavingDraft: _isSavingDraft,
           isCertifying: _isCertifying,
+          isExceptionApproved: _activeReviewStatus == 'Approved' || _activeReviewStatus == 'Verified' || _activeReviewStatus == 'Discrepancy_Accepted',
+          exceptionApprovedBy: _exceptionApprovedBy,
+          exceptionApprovedReason: _exceptionApprovedReason,
+          isApprovingException: _isApprovingException,
+          onApproveMaterialException: _approveMaterialException,
           onBackToStep1: () => setState(() => _activeStep = 1),
           onSaveDraft: () => _saveReview(isDraft: true),
           onCertify: () => _saveReview(isDraft: false),
