@@ -1,0 +1,3072 @@
+{
+  "lib/core/export/widgets/export_language_dialog.dart": {
+    "hex": 11,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/core/helpers/master_data_action_helper.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/helpers/table_copy_helper.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/localization/app_localizations_ar.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 271
+  },
+  "lib/core/localization/app_localizations_en.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 272
+  },
+  "lib/core/services/ai_agent_tool_executor.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/core/services/container_load_plan_export_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 6
+  },
+  "lib/core/services/export_delegates/audit_log_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 5
+  },
+  "lib/core/services/export_delegates/company_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 22
+  },
+  "lib/core/services/export_delegates/currency_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 8
+  },
+  "lib/core/services/export_delegates/demurrage_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 20
+  },
+  "lib/core/services/export_delegates/import_requirements_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 14
+  },
+  "lib/core/services/export_delegates/incoterm_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 8
+  },
+  "lib/core/services/export_delegates/location_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 9
+  },
+  "lib/core/services/export_delegates/partner_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 22
+  },
+  "lib/core/services/export_delegates/smart_task_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 10
+  },
+  "lib/core/services/export_delegates/supplier_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 20
+  },
+  "lib/core/services/export_delegates/tariff_export_delegate.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 10
+  },
+  "lib/core/services/file_save_helper.dart": {
+    "hex": 6,
+    "colors": 12,
+    "emoji": 0
+  },
+  "lib/core/utils/container_requirement_engine.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 11
+  },
+  "lib/core/utils/shipment_task_formatter.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 17
+  },
+  "lib/core/widgets/action_toolbar.dart": {
+    "hex": 2,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/core/widgets/adaptive_tab_scaffold.dart": {
+    "hex": 0,
+    "colors": 18,
+    "emoji": 0
+  },
+  "lib/core/widgets/ai_assistant_panel.dart": {
+    "hex": 23,
+    "colors": 62,
+    "emoji": 21
+  },
+  "lib/core/widgets/ai_assistant_top_bar_button.dart": {
+    "hex": 6,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/core/widgets/app_shimmer_skeleton.dart": {
+    "hex": 4,
+    "colors": 27,
+    "emoji": 0
+  },
+  "lib/core/widgets/back_to_dashboard_button.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/widgets/buttons/app_button.dart": {
+    "hex": 3,
+    "colors": 16,
+    "emoji": 0
+  },
+  "lib/core/widgets/buttons/icon_action_button.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/cargo_load_planner/cargo_load_planner_viewport.dart": {
+    "hex": 1,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/change_diff_dialog.dart": {
+    "hex": 0,
+    "colors": 24,
+    "emoji": 2
+  },
+  "lib/core/widgets/clone_entity_review_dialog.dart": {
+    "hex": 0,
+    "colors": 18,
+    "emoji": 0
+  },
+  "lib/core/widgets/command_palette_dialog.dart": {
+    "hex": 31,
+    "colors": 17,
+    "emoji": 0
+  },
+  "lib/core/widgets/compact_table_pagination_footer.dart": {
+    "hex": 4,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/core/widgets/concurrency_conflict_dialog.dart": {
+    "hex": 20,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/core/widgets/container_load_plan_painter.dart": {
+    "hex": 25,
+    "colors": 14,
+    "emoji": 3
+  },
+  "lib/core/widgets/copyable_data_helper.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/critical_alert_banner.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/core/widgets/dedicated_stage_scaffold.dart": {
+    "hex": 1,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/core/widgets/display_density_selector.dart": {
+    "hex": 7,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/document_export/grouping_selector.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/core/widgets/document_export/packaging_detail_toggle.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/widgets/enterprise_data_table/enterprise_data_table.dart": {
+    "hex": 3,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/widgets/enterprise_data_table/widgets/enterprise_table_column_picker_dialog.dart": {
+    "hex": 6,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/core/widgets/enterprise_data_table/widgets/enterprise_table_header_toolbar.dart": {
+    "hex": 0,
+    "colors": 9,
+    "emoji": 0
+  },
+  "lib/core/widgets/enterprise_data_table/widgets/enterprise_table_pagination_bar.dart": {
+    "hex": 4,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/core/widgets/enterprise_data_table/widgets/enterprise_table_shimmer_skeleton.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/core/widgets/enterprise_multi_pane_layout.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_details/details_section.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_details/entity_details_dialog.dart": {
+    "hex": 1,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_extractor/extractor_finance_inspection_fields.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_extractor/extractor_header.dart": {
+    "hex": 0,
+    "colors": 15,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_extractor/extractor_logistics_fields.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_extractor/extractor_text_input_area.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 4
+  },
+  "lib/core/widgets/entity_extractor/fields/extractor_bank_details_section.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_extractor/fields/extractor_importer_fields.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_extractor/fields/extractor_supplier_fields.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/core/widgets/entity_extractor/fields/extractor_trademark_section.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/core/widgets/error_details_dialog.dart": {
+    "hex": 0,
+    "colors": 24,
+    "emoji": 0
+  },
+  "lib/core/widgets/extraction_progress_dialog.dart": {
+    "hex": 1,
+    "colors": 16,
+    "emoji": 0
+  },
+  "lib/core/widgets/global_header_shortcuts_bar.dart": {
+    "hex": 10,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/core/widgets/hold_shipment_at_stage_dialog.dart": {
+    "hex": 0,
+    "colors": 18,
+    "emoji": 1
+  },
+  "lib/core/widgets/import_doc_stepper.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/core/widgets/import_file_picker_dialog.dart": {
+    "hex": 1,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/widgets/keyboard_shortcuts_dialog.dart": {
+    "hex": 30,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/core/widgets/lifecycle_navigator/lifecycle_completion_bar.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 4
+  },
+  "lib/core/widgets/lifecycle_navigator/lifecycle_header_row.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/widgets/lifecycle_navigator/lifecycle_horizontal_stage_map.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/core/widgets/lifecycle_navigator/lifecycle_quick_actions_bar.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/lifecycle_navigator/lifecycle_vertical_step_row.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 1
+  },
+  "lib/core/widgets/live_pulse_badge.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/core/widgets/master_data_toolbar.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/metric_card.dart": {
+    "hex": 1,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/page_header.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/core/widgets/paged_data_table/paged_data_table.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/core/widgets/paged_data_table/paged_table_column_picker_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/widgets/paged_data_table/row_action.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/recalculate_button.dart": {
+    "hex": 0,
+    "colors": 9,
+    "emoji": 1
+  },
+  "lib/core/widgets/reopen_shipment_dialog.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/core/widgets/resume_shipment_from_stage_dialog.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 1
+  },
+  "lib/core/widgets/searchable_dropdown_field.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/core/widgets/shipment_lifecycle_navigator.dart": {
+    "hex": 1,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/shipment_stage_lifecycle_control.dart": {
+    "hex": 0,
+    "colors": 19,
+    "emoji": 0
+  },
+  "lib/core/widgets/smart_upload_button.dart": {
+    "hex": 0,
+    "colors": 18,
+    "emoji": 5
+  },
+  "lib/core/widgets/stage_notes_card.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/core/widgets/stop_shipment_button.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/stop_shipment_dialog.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 2
+  },
+  "lib/core/widgets/system_live_clock_widget.dart": {
+    "hex": 28,
+    "colors": 41,
+    "emoji": 14
+  },
+  "lib/core/widgets/system_settings/settings_density_section.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/core/widgets/system_settings/settings_diagnostics_section.dart": {
+    "hex": 7,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/core/widgets/system_settings/settings_language_section.dart": {
+    "hex": 4,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/core/widgets/system_settings/settings_option_card.dart": {
+    "hex": 11,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/core/widgets/system_settings/settings_theme_section.dart": {
+    "hex": 2,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/core/widgets/system_settings_dialog.dart": {
+    "hex": 5,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/core/widgets/table_row_clone_helper.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/core/widgets/unified_dossier_export_menu.dart": {
+    "hex": 5,
+    "colors": 13,
+    "emoji": 0
+  },
+  "lib/core/widgets/unified_top_bar.dart": {
+    "hex": 1,
+    "colors": 14,
+    "emoji": 0
+  },
+  "lib/core/widgets/universal_entity_extractor_dialog.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/core/widgets/unsaved_changes_dialog.dart": {
+    "hex": 9,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/core/widgets/vertical_stage_scaffold.dart": {
+    "hex": 0,
+    "colors": 26,
+    "emoji": 0
+  },
+  "lib/features/audit_logs/screens/audit_logs_screen.dart": {
+    "hex": 3,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/audit_logs/widgets/row_history_dialog.dart": {
+    "hex": 0,
+    "colors": 16,
+    "emoji": 5
+  },
+  "lib/features/audit_logs/widgets/screen/audit_logs_table_columns.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/auth/screens/login_screen.dart": {
+    "hex": 1,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/permission_group_card.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/permission_row.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/role_description_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/user_form_dialog.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/user_permissions_dialog.dart": {
+    "hex": 0,
+    "colors": 15,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/user_reset_password_dialog.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/users_management_filter_bar.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/users_management_header.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/auth/widgets/users_management/users_management_table.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/broker_custody/widgets/advance_payment_header_card.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/broker_custody/widgets/official_receipts_grid.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/broker_custody/widgets/settlement_variance_footer_bar.dart": {
+    "hex": 0,
+    "colors": 13,
+    "emoji": 0
+  },
+  "lib/features/cargo_insurance/screens/cargo_insurance_screen.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cargo_insurance/widgets/insurance_certificates_table.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cargo_insurance/widgets/insurance_form/insurance_calculation_column.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/cargo_shipping/widgets/ui/shipping_milestone_widgets.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/cargo_shipping/widgets/ui/shipping_step_switcher.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cargox/models/export_configs.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/cargox/widgets/cargox_hub/cargox_attached_docs_table.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/cargox_hub/cargox_create_envelope_view.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/cargox_hub/cargox_envelopes_table.dart": {
+    "hex": 0,
+    "colors": 16,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/cargox_hub/cargox_hub_actions_bar.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/cargox_hub/cargox_hub_header.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/cargox_hub/cargox_hub_stats_bar.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/cargox_hub/cargox_manifest_viewer.dart": {
+    "hex": 2,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/cargox_hub_dialog.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/cargox_simulation_banner.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/dual_extraction/dual_engine_config_panel.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/dual_extraction/dual_extraction_header.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/dual_extraction/dual_preview_summary_panel.dart": {
+    "hex": 2,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/dual_extraction/pallets_management_panel.dart": {
+    "hex": 1,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/dual_extraction_modal.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/customs_track_card.dart": {
+    "hex": 1,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/customs_track_details_dialog.dart": {
+    "hex": 3,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_actions_bar.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_customs_tracks_view.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_extraction_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_extraction_modes_grid.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_governance_tab.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_header_bar.dart": {
+    "hex": 4,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_items_table.dart": {
+    "hex": 1,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_preview_result_card.dart": {
+    "hex": 2,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_reconciliation_section.dart": {
+    "hex": 1,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub/invoice_hub_registry_view.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/cargox/widgets/standard_invoice_hub_tab.dart": {
+    "hex": 1,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cbm_calculator/widgets/air_freight_calculator_widget.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/cbm_calculator/widgets/cbm_screen_header.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/cbm_calculator/widgets/container_comparison_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cbm_calculator/widgets/dual_divisor_selector_card.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/cbm_calculator/widgets/saved_cbm_registry/cbm_container_comparison_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cbm_calculator/widgets/saved_cbm_registry/cbm_registry_summary_cards.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/cbm_calculator/widgets/volumetric_weight_comparison_tile.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/services/comprehensive_report_export_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 9
+  },
+  "lib/features/comprehensive_report/widgets/comprehensive_dossier_export_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/dossier/comprehensive_dossier_confirm_form.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/dossier/comprehensive_dossier_header.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/dossier/comprehensive_dossier_kpis.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/dossier/comprehensive_dossier_sections.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/dossier/comprehensive_dossier_toolbar.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_basic_info_card.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_card_container.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_cargo_stacking_section.dart": {
+    "hex": 0,
+    "colors": 24,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_clearance_section.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_command_footer.dart": {
+    "hex": 1,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_containers_card.dart": {
+    "hex": 2,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_copy_badge.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_documents_card.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_empty_state_view.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_executive_metric_tiles.dart": {
+    "hex": 18,
+    "colors": 1,
+    "emoji": 2
+  },
+  "lib/features/comprehensive_report/widgets/report_financial_card.dart": {
+    "hex": 1,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_header_banner_card.dart": {
+    "hex": 1,
+    "colors": 29,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_institutional_knowledge_card.dart": {
+    "hex": 30,
+    "colors": 9,
+    "emoji": 4
+  },
+  "lib/features/comprehensive_report/widgets/report_interactive_timeline_card.dart": {
+    "hex": 18,
+    "colors": 14,
+    "emoji": 1
+  },
+  "lib/features/comprehensive_report/widgets/report_invoices_card.dart": {
+    "hex": 3,
+    "colors": 16,
+    "emoji": 2
+  },
+  "lib/features/comprehensive_report/widgets/report_notes_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_packing_list_card.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_phase_pipeline_card.dart": {
+    "hex": 0,
+    "colors": 16,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_simulation_shortcuts_strip.dart": {
+    "hex": 8,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_smart_reference_card.dart": {
+    "hex": 4,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_status_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_trade_agreements_section.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_updates_timeline_card.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/report_warehouse_section.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/shipment_audit_timeline_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/timeline/meeting_directives_section.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/timeline/milestones_table_tab.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/timeline/timeline_header_strip.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/comprehensive_report/widgets/timeline/timeline_radar_strip.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 2
+  },
+  "lib/features/comprehensive_report/widgets/timeline/vessel_tracking_tab.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 1
+  },
+  "lib/features/container_loader/widgets/container_loader_tab.dart": {
+    "hex": 9,
+    "colors": 6,
+    "emoji": 6
+  },
+  "lib/features/currencies/widgets/currencies_exchange_rate_table.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/currencies/widgets/currency_converter_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/currencies/widgets/currency_gain_loss_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/currencies/widgets/currency_rate_history_dialog.dart": {
+    "hex": 0,
+    "colors": 14,
+    "emoji": 0
+  },
+  "lib/features/custody_release/screens/custody_release_screen.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 4
+  },
+  "lib/features/custody_release/widgets/custody_release_data_table.dart": {
+    "hex": 1,
+    "colors": 5,
+    "emoji": 2
+  },
+  "lib/features/custody_release/widgets/custody_release_dialog.dart": {
+    "hex": 4,
+    "colors": 8,
+    "emoji": 2
+  },
+  "lib/features/custody_release/widgets/custody_settlement_summary_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 6
+  },
+  "lib/features/customs_clearance/models/broker_custody_model.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/customs_clearance/models/inspection_appeal_model.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/customs_clearance/widgets/appeals/appeal_card_item.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/appeals/inspection_appeals_filters.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/customs_clearance/widgets/appeals/inspection_appeals_header.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/approval_status_row.dart": {
+    "hex": 2,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/broker_custody/add_broker_custody_expense_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/broker_custody/broker_custody_advance_card.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/broker_custody/broker_custody_reconciliation_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/broker_custody_settlement_dialog.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/customs_ui.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/followup/clearance_followup_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/followup/clearance_followup_header.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/followup/clearance_followup_stepper.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/inspection_appeals_dialog.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/pre_form4/pre_form4_step_card.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/reexport_protocol/new_reexport_dossier_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/reexport_protocol/reexport_dossier_card.dart": {
+    "hex": 1,
+    "colors": 13,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance/widgets/reexport_protocol/reexport_metrics_strip.dart": {
+    "hex": 1,
+    "colors": 2,
+    "emoji": 4
+  },
+  "lib/features/customs_clearance/widgets/reexport_protocol_dialog.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/customs_clearance_quotations/services/customs_clearance_quotations_export_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/features/customs_clearance_quotations/widgets/extractor/extractor_expenses_catalog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/customs_consultation/screens/customs_consultation_screen.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/customs_consultation/services/clearance_expense_types_export_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/customs_consultation/services/customs_consultation_pdf_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/features/customs_consultation/services/customs_export_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 5
+  },
+  "lib/features/customs_consultation/widgets/blocking_issues_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/customs_consultation/widgets/broker_price_lists/broker_price_lists_view.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/customs_consultation/widgets/broker_price_lists/clearance_expense_catalog_view.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/customs_consultation/widgets/consultation_calc/consultation_calc_broker_quote_helper.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/customs_consultation/widgets/consultation_calc/consultation_calc_coordinator.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/customs_consultation/widgets/consultation_calc/consultation_calc_save_helper.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/customs_consultation/widgets/consultation_details_dialog.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/customs_consultation/widgets/price_list_form_dialog.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/customs_consultation/widgets/quick_expense_coding_dialog.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/customs_consultation/widgets/saved_consultations/consultations_data_table.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 8
+  },
+  "lib/features/customs_declaration_46/screens/customs_declaration46_screen.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/customs_regimes/widgets/regime_selection_stepper.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/screens/customs_tariff_screen.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/screens/hs_code_search_screen.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/services/customs_exemption_engine.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/customs_tariff/widgets/add_agreement_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/anti_dumping_hazard_card.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/duty_calculator/duty_calc_actions_bar.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/features/customs_tariff/widgets/duty_calculator/duty_calc_header.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 1
+  },
+  "lib/features/customs_tariff/widgets/duty_calculator/duty_calc_invoice_line_item.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/duty_calculator/duty_calc_results_breakdown.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/duty_calculator/duty_calculator_state.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/customs_tariff/widgets/hs_code_agreements_tab.dart": {
+    "hex": 0,
+    "colors": 12,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/hs_code_compliance_insight_card.dart": {
+    "hex": 1,
+    "colors": 19,
+    "emoji": 4
+  },
+  "lib/features/customs_tariff/widgets/hs_code_detailed_explorer.dart": {
+    "hex": 0,
+    "colors": 20,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/hs_code_history_tab.dart": {
+    "hex": 0,
+    "colors": 41,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/hs_code_quick_calculator_tab.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 6
+  },
+  "lib/features/customs_tariff/widgets/hs_code_regulatory_tab.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/hs_code_results_list.dart": {
+    "hex": 0,
+    "colors": 13,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/hs_code_search_toolbar.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/hs_code_tax_rates_tab.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/hs_code_timeline_widget.dart": {
+    "hex": 8,
+    "colors": 12,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/nafeza_details_dialog.dart": {
+    "hex": 2,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/nafeza_tariff_sync_dialog.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 6
+  },
+  "lib/features/customs_tariff/widgets/screen/customs_tariff_export_helper.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/customs_tariff/widgets/screen/customs_tariff_table.dart": {
+    "hex": 2,
+    "colors": 9,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/screen/customs_tariff_toolbar.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/tariff_form/tariff_dialog_mode_selector.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/tariff_form/tariff_smart_text_mode_view.dart": {
+    "hex": 0,
+    "colors": 15,
+    "emoji": 3
+  },
+  "lib/features/customs_tariff/widgets/tariff_form/tariff_validity_section.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/customs_tariff/widgets/verify_tariff_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/demurrage_detention/models/demurrage_model.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/demurrage_detention/widgets/abandonment_radar_card.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/demurrage_detention/widgets/container_deposit_ledger_dialog.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/demurrage_detention/widgets/customs_abandonment_radar_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 8
+  },
+  "lib/features/demurrage_detention/widgets/deposit_ledger/deposit_ledger_card.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/demurrage_detention/widgets/deposit_ledger/deposit_ledger_header.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 4
+  },
+  "lib/features/demurrage_detention/widgets/deposit_ledger/deposit_ledger_toolbar.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 5
+  },
+  "lib/features/demurrage_detention/widgets/deposit_ledger/deposit_sub_dialogs.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/demurrage_detention/widgets/freight_data_monitor_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/demurrage_detention/widgets/port_terminal_storage_dialog.dart": {
+    "hex": 0,
+    "colors": 16,
+    "emoji": 0
+  },
+  "lib/features/dynamic_reporting/screens/dynamic_report_builder_screen.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/dynamic_reporting/widgets/builder/dynamic_report_summary_bar.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/dynamic_reporting/widgets/builder/dynamic_report_table_view.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/dynamic_reporting/widgets/dynamic_report_column_picker_sheet.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/expense_catalog/screens/expense_catalog_screen.dart": {
+    "hex": 2,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/expense_catalog/widgets/expense_catalog_data_table.dart": {
+    "hex": 3,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/expense_catalog/widgets/expense_category_form_dialog.dart": {
+    "hex": 2,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/add_guide_entry_dialog.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/autonomous_evidence_trail_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 3
+  },
+  "lib/features/experience_guide/widgets/detected_patterns_card.dart": {
+    "hex": 1,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/evidence/evidence_trail_contributing_files.dart": {
+    "hex": 4,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/evidence/evidence_trail_header.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/evidence/evidence_trail_metrics_panel.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/experience_guide_alert_banner.dart": {
+    "hex": 9,
+    "colors": 19,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/experience_guide_management_dialog.dart": {
+    "hex": 1,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/similar_shipments_card.dart": {
+    "hex": 0,
+    "colors": 17,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/smart_card/smart_reference_card_header.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/smart_card/smart_reference_guidelines_alert_banner.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/smart_card/smart_reference_info_boxes.dart": {
+    "hex": 1,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/experience_guide/widgets/smart_shipment_reference_card.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_details/partner_actions_toolbar.dart": {
+    "hex": 4,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_details/partner_contact_section.dart": {
+    "hex": 4,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_details/partner_details_fields.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_details/partner_details_header.dart": {
+    "hex": 2,
+    "colors": 8,
+    "emoji": 1
+  },
+  "lib/features/external_service_providers/widgets/partner_details/partner_financial_terms_section.dart": {
+    "hex": 2,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/external_service_providers/widgets/partner_details/partner_licenses_section.dart": {
+    "hex": 1,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_details/partner_share_modals.dart": {
+    "hex": 5,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_details_dialog.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_registration/partner_bank_inspection_insurance_fields.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/external_service_providers/widgets/partner_registration/partner_registration_copy_suffix.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_registration/partner_transport_customs_fields.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/features/external_service_providers/widgets/partner_registration_dialog.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partner_scorecard_dialog.dart": {
+    "hex": 3,
+    "colors": 19,
+    "emoji": 5
+  },
+  "lib/features/external_service_providers/widgets/partner_statement_of_account_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partners_data_table.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/partners_filter_toolbar.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/soa/partner_soa_balance_cards.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/soa/partner_soa_dialog_header.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/soa/partner_soa_ledger_table.dart": {
+    "hex": 0,
+    "colors": 18,
+    "emoji": 0
+  },
+  "lib/features/external_service_providers/widgets/table/partner_actions_cell.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 1
+  },
+  "lib/features/external_service_providers/widgets/table/partner_info_cells.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/financial_approval/services/financial_export_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 16
+  },
+  "lib/features/financial_approval/widgets/swift_reconciliation/audit/swift_audit_table_columns.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/financial_approval/widgets/tabs/estimated_budget_tab.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 1
+  },
+  "lib/features/financial_settlement/widgets/invoices/final_settlement_parties_filter.dart": {
+    "hex": 1,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/financial_settlement/widgets/odoo_journal_lines_table.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/formal_letters/screens/formal_letters_screen.dart": {
+    "hex": 5,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/formal_letters/widgets/formal_letter_editor_card.dart": {
+    "hex": 1,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/formal_letters/widgets/formal_letters_registry_table.dart": {
+    "hex": 1,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/freight_booking/widgets/booking_form/booking_form_route_switcher.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/freight_booking/widgets/booking_form/booking_route_option_button.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/screens/freight_quotations_screen.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/utils/freight_rfq_populator.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 1
+  },
+  "lib/features/freight_quotations/widgets/freight_add_quotation_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 2
+  },
+  "lib/features/freight_quotations/widgets/freight_container_comparison_dialog.dart": {
+    "hex": 0,
+    "colors": 13,
+    "emoji": 6
+  },
+  "lib/features/freight_quotations/widgets/freight_header_actions.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/widgets/freight_matched_rfq_banner.dart": {
+    "hex": 0,
+    "colors": 9,
+    "emoji": 2
+  },
+  "lib/features/freight_quotations/widgets/freight_metrics_header.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/widgets/freight_quotations_comparison_table.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/widgets/freight_quotations_list_card.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/widgets/freight_rfq_details_dialog.dart": {
+    "hex": 0,
+    "colors": 9,
+    "emoji": 2
+  },
+  "lib/features/freight_quotations/widgets/freight_rfq_load_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/widgets/freight_rfq_setup_card.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 8
+  },
+  "lib/features/freight_quotations/widgets/quotations_extractor/quotations_extractor_actions.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 44
+  },
+  "lib/features/freight_quotations/widgets/quotations_extractor/quotations_extractor_comparison_view.dart": {
+    "hex": 0,
+    "colors": 9,
+    "emoji": 9
+  },
+  "lib/features/freight_quotations/widgets/quotations_extractor/quotations_extractor_dropzone.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 10
+  },
+  "lib/features/freight_quotations/widgets/quotations_extractor/quotations_extractor_header.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/widgets/quotations_extractor/quotations_option_card.dart": {
+    "hex": 0,
+    "colors": 13,
+    "emoji": 5
+  },
+  "lib/features/freight_quotations/widgets/quotations_extractor/quotations_parties_verification_panel.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/freight_quotations/widgets/rfq_benchmark_dialog.dart": {
+    "hex": 0,
+    "colors": 26,
+    "emoji": 16
+  },
+  "lib/features/home/home_screen.dart": {
+    "hex": 2,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/home/widgets/home_collapsed_rail.dart": {
+    "hex": 0,
+    "colors": 21,
+    "emoji": 0
+  },
+  "lib/features/home/widgets/home_mobile_top_nav.dart": {
+    "hex": 1,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/home/widgets/home_sidebar.dart": {
+    "hex": 0,
+    "colors": 19,
+    "emoji": 0
+  },
+  "lib/features/home/widgets/home_sidebar_nav_list.dart": {
+    "hex": 6,
+    "colors": 17,
+    "emoji": 0
+  },
+  "lib/features/home/widgets/home_system_info_dialog.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/home/widgets/multi_tab_workspace_bar.dart": {
+    "hex": 2,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/screens/draft_bl_review_screen.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/acid_items_compliance_checklist.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 5
+  },
+  "lib/features/import_documentation/widgets/bank_form4/bank_form4_swift_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/coo_review/coo_review_workflow_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/import_documentation/widgets/customs_declaration46/declaration46_variance_reason_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/document_approval/doc_approval_verification_card.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/draft_bl_review/draft_bl_checklist_table.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/import_documentation/widgets/draft_bl_review/draft_bl_final_registry_view.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/draft_bl_review_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/form46_three_column_panel.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/form46_variance_bar.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/inspection_review/inspection_review_criteria_card.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/import_documentation/widgets/inspection_review/inspection_review_findings_table.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/import_documentation/widgets/inspection_review/inspection_review_workflow_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/import_documentation/widgets/invoice_bl_matcher/invoice_bl_matcher_toolbar.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/nafeza_acid_reg/acid_broker_message_generator.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 34
+  },
+  "lib/features/import_documentation/widgets/nafeza_bank_link_dialog.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/import_documentation/widgets/original_documents_collection_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/import_documentation/widgets/visual_draft_coo/eur1_coo_layout.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/import_documentation/widgets/visual_draft_inspection_sheet.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/close_shipment_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/compliance_pre_acid_alert_banner.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/import_files/widgets/create_partial_batch_dialog.dart": {
+    "hex": 6,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/dialogs/master_report_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 7
+  },
+  "lib/features/import_files/widgets/dialogs/search_clone_import_file_dialog.dart": {
+    "hex": 1,
+    "colors": 17,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/expenses/expenses_invoices_table.dart": {
+    "hex": 6,
+    "colors": 17,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/expenses/expenses_metric_box.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/expenses/expenses_quick_actions.dart": {
+    "hex": 5,
+    "colors": 1,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/file_details/container_comparison_dialog.dart": {
+    "hex": 0,
+    "colors": 19,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_details/courier_tracking_action_button.dart": {
+    "hex": 8,
+    "colors": 9,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_details/file_details_booking_tracking_card.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/file_details/file_details_documents_tab.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/file_details/file_details_financial_summary_tab.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_details/file_details_header_card.dart": {
+    "hex": 0,
+    "colors": 13,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_details/file_details_menus.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_details/file_details_overview_tab.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 4
+  },
+  "lib/features/import_files/widgets/file_details/file_details_stages_timeline_tab.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/file_details/financial_fx_reconciliation_card.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_details/overview_acid_status_card.dart": {
+    "hex": 0,
+    "colors": 19,
+    "emoji": 3
+  },
+  "lib/features/import_files/widgets/file_details/overview_cargo_stacking_card.dart": {
+    "hex": 0,
+    "colors": 29,
+    "emoji": 6
+  },
+  "lib/features/import_files/widgets/file_details/overview_containers_seal_matrix_card.dart": {
+    "hex": 0,
+    "colors": 18,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_details/overview_hs_code_summary_section.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 4
+  },
+  "lib/features/import_files/widgets/file_details/overview_linked_pos_table.dart": {
+    "hex": 0,
+    "colors": 19,
+    "emoji": 1
+  },
+  "lib/features/import_files/widgets/file_details/overview_product_quantity_summary.dart": {
+    "hex": 0,
+    "colors": 15,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/file_details/overview_saved_shipping_studies_card.dart": {
+    "hex": 0,
+    "colors": 20,
+    "emoji": 5
+  },
+  "lib/features/import_files/widgets/file_details/payment_pathway_guard.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_details/shipment_acid_status_badge.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_form/import_file_form_customs_tab.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_form/import_file_form_general_tab.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_form/import_file_form_header.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_form/import_file_form_shipping_tab.dart": {
+    "hex": 7,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/file_form/import_file_form_submitter.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/features/import_files/widgets/file_form/import_file_po_picker.dart": {
+    "hex": 5,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/freight_rfq_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/import_file_details_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/import_file_form_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/import_files_compact_toolbar.dart": {
+    "hex": 6,
+    "colors": 14,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/import_files_mobile_card_list.dart": {
+    "hex": 2,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/import_files_timeline_dialog.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/load_planner/load_planner_3d_viewport.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/load_planner/load_planner_actions_bar.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 4
+  },
+  "lib/features/import_files/widgets/load_planner/load_planner_header.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/load_planner/load_planner_manifest_table.dart": {
+    "hex": 6,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/load_planner/load_planner_stats_bar.dart": {
+    "hex": 6,
+    "colors": 1,
+    "emoji": 5
+  },
+  "lib/features/import_files/widgets/logistics_shipment_expenses_summary_card.dart": {
+    "hex": 2,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/master_report/master_report_carrier_tracking_matrix_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/master_report/master_report_documents_card.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 3
+  },
+  "lib/features/import_files/widgets/master_report/master_report_financials_card.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 5
+  },
+  "lib/features/import_files/widgets/master_report/master_report_header.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/import_files/widgets/milestone_tracker/milestone_knowledge_gate_card.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/milestone_tracker/smart_stage_skip_indicator.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/rfq/freight_rfq_email_tab.dart": {
+    "hex": 2,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/rfq/freight_rfq_footer.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/rfq/freight_rfq_header.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/rfq/freight_rfq_specs_tab.dart": {
+    "hex": 5,
+    "colors": 7,
+    "emoji": 10
+  },
+  "lib/features/import_files/widgets/rfq/freight_rfq_whatsapp_tab.dart": {
+    "hex": 3,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/sections/import_files_mobile_list.dart": {
+    "hex": 2,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/sections/import_files_table_columns.dart": {
+    "hex": 2,
+    "colors": 9,
+    "emoji": 0
+  },
+  "lib/features/import_files/widgets/sections/timeline_matrix_section.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/import_requirements/widgets/pillars/pillars_workspace_card.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/incoterms/widgets/cost_items_tab.dart": {
+    "hex": 1,
+    "colors": 4,
+    "emoji": 1
+  },
+  "lib/features/incoterms/widgets/incoterms_data_table.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 1
+  },
+  "lib/features/incoterms/widgets/responsibility_matrix_tab.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/legal_claims/legal_claims_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/legal_claims/widgets/time_bar_countdown_banner.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/models/step_config_model.dart": {
+    "hex": 3,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/screens/step_config_management_screen.dart": {
+    "hex": 6,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/lifecycle_board_kpi_card.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/lifecycle_phase_card.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/live_radar_view.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/phase_pending_badge.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/radar_filter_bar.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/radar_kpi_bar.dart": {
+    "hex": 1,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/shipment_kpi_metric_bar.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/shipment_timeline_dossier_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/skip_step_dialog_helper.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/step_action/step_action_param_fields.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/step_config_access_denied_view.dart": {
+    "hex": 3,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/step_config_audit_history_dialog.dart": {
+    "hex": 8,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/step_config_edit_dialog.dart": {
+    "hex": 13,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/step_config_filter_bar.dart": {
+    "hex": 9,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/step_config_table_view.dart": {
+    "hex": 9,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/timeline/shipment_stage_snapshot_card.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/timeline/shipment_timeline_dialog_header.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/lifecycle_board/widgets/timeline/shipment_timeline_kpi_ribbon.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/screens/logistics_invoices_screen.dart": {
+    "hex": 2,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/advance_payment_dialog.dart": {
+    "hex": 2,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/bl_container_lock_widget.dart": {
+    "hex": 5,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/insurance_policy_dialog.dart": {
+    "hex": 2,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/invoice_form/invoice_form_header.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/invoice_form/invoice_form_lines_table.dart": {
+    "hex": 4,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/invoice_form/invoice_form_taxes_totals.dart": {
+    "hex": 2,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/invoices_screen/invoice_list_card.dart": {
+    "hex": 1,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/invoices_screen/invoices_screen_header.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/invoices_screen/logistics_advances_tab.dart": {
+    "hex": 2,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/invoices_screen/logistics_insurance_tab.dart": {
+    "hex": 2,
+    "colors": 6,
+    "emoji": 2
+  },
+  "lib/features/logistics_invoices/widgets/invoices_screen/logistics_invoices_tab.dart": {
+    "hex": 1,
+    "colors": 3,
+    "emoji": 8
+  },
+  "lib/features/logistics_invoices/widgets/invoices_screen/logistics_payments_tab.dart": {
+    "hex": 2,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/logistics_payment_dialog.dart": {
+    "hex": 2,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/partner_balance_card.dart": {
+    "hex": 7,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/logistics_invoices/widgets/three_way_match_badge.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/master_items/services/price_trends_report_exporter.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 6
+  },
+  "lib/features/master_items/widgets/deal_breakdown_drawer.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/master_items/widgets/item_supplier_mapping_dialog.dart": {
+    "hex": 3,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/master_items/widgets/mapping/add_supplier_mapping_form.dart": {
+    "hex": 2,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/master_items/widgets/mapping/linked_suppliers_table.dart": {
+    "hex": 4,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/master_items/widgets/mapping/mapping_dialog_header.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/master_items/widgets/price_history_timeline_table.dart": {
+    "hex": 7,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/notifications/widgets/notification_bell_widget.dart": {
+    "hex": 1,
+    "colors": 21,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/services/operational_dashboard_export_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/operational_dashboard/widgets/drilldown/drilldown_record_card.dart": {
+    "hex": 2,
+    "colors": 18,
+    "emoji": 1
+  },
+  "lib/features/operational_dashboard/widgets/operational_control_bar.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_daily_checkins_card.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_interactive_board_banner.dart": {
+    "hex": 2,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_kpi_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_lifecycle_board_summary_card.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_next_step_card.dart": {
+    "hex": 0,
+    "colors": 14,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_quick_actions_bar.dart": {
+    "hex": 1,
+    "colors": 9,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_results_header.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_risk_alerts_banner.dart": {
+    "hex": 3,
+    "colors": 14,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_shipment_card.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/operational_dashboard/widgets/operational_shipment_card_tracking_badge.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_sla_kpi_badge.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/operational_dashboard/widgets/operational_state_cards.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/production_sync/screens/production_sync_screen.dart": {
+    "hex": 1,
+    "colors": 10,
+    "emoji": 6
+  },
+  "lib/features/production_sync/services/local_process_sync_io.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 14
+  },
+  "lib/features/production_sync/services/local_process_sync_web.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 8
+  },
+  "lib/features/production_sync/widgets/hub/sync_backups_tab.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/production_sync/widgets/hub/sync_db_status_cards.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/production_sync/widgets/hub/sync_operations_tab.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/production_sync/widgets/production_sync_backups_tab.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/production_sync/widgets/production_sync_db_card.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/production_sync/widgets/production_sync_dev_operations_tab.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/production_sync/widgets/production_sync_hub_dialog.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 3
+  },
+  "lib/features/production_sync/widgets/production_sync_version_card.dart": {
+    "hex": 1,
+    "colors": 9,
+    "emoji": 0
+  },
+  "lib/features/production_sync/widgets/sync_console_widget.dart": {
+    "hex": 13,
+    "colors": 7,
+    "emoji": 5
+  },
+  "lib/features/production_sync/widgets/sync_progress_and_diff_widget.dart": {
+    "hex": 1,
+    "colors": 40,
+    "emoji": 0
+  },
+  "lib/features/projects/screens/projects_screen.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/projects/widgets/details/project_audit_history_view.dart": {
+    "hex": 0,
+    "colors": 11,
+    "emoji": 0
+  },
+  "lib/features/projects/widgets/details/project_details_formatters.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/projects/widgets/details/project_details_sections.dart": {
+    "hex": 4,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/projects/widgets/project_details_dialog.dart": {
+    "hex": 3,
+    "colors": 14,
+    "emoji": 0
+  },
+  "lib/features/projects/widgets/project_form/project_form_budget_section.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/projects/widgets/project_form/project_form_parties_section.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/projects/widgets/projects_screen/projects_filter_bar.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/projects/widgets/projects_screen/projects_stats_bar.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/projects/widgets/projects_screen/projects_table_view.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/purchase_orders/screens/purchase_orders_screen.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/purchase_orders/widgets/po_details/packing/po_hs_code_summary_table.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/purchase_orders/widgets/po_details/packing/po_master_pallet_plan_section.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/purchase_orders/widgets/po_details/packing/po_packing_validation_banners.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/purchase_orders/widgets/po_details/packing/po_pallet_plan_summary_card.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/purchase_orders/widgets/po_details/planner3d/po_planner_3d_controls_toolbar.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 8
+  },
+  "lib/features/purchase_orders/widgets/po_details/planner3d/po_planner_3d_items_table.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/purchase_orders/widgets/po_form/packing/packing_item_metrics_pill.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/purchase_orders/widgets/po_form/planner/po_load_planner_container_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 12
+  },
+  "lib/features/purchase_orders/widgets/po_form/planner/po_load_planner_controls_bar.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 10
+  },
+  "lib/features/purchase_orders/widgets/po_reconciliation_warning_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/purchase_orders/widgets/po_visual_load_planner_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 8
+  },
+  "lib/features/purchase_orders/widgets/report_preview/po_report_preview_header.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/purchase_orders/widgets/report_preview/po_visual_load_plan_card.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/regulatory_matrix/widgets/hs_regulatory_rule_table.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/regulatory_matrix/widgets/regulatory_agency_selector_card.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/screens/shipment_inquiry_screen.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/services/shipment_inquiry_export_service.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/shipment_inquiry/widgets/inquiry/inquiry_columns_builder.dart": {
+    "hex": 0,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/widgets/inquiry/inquiry_results_toolbar.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/widgets/inquiry/inquiry_screen_header.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/widgets/shipment_inquiry_advanced_filters.dart": {
+    "hex": 0,
+    "colors": 24,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/widgets/shipment_inquiry_filter_panel.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/widgets/shipment_inquiry_primary_row.dart": {
+    "hex": 0,
+    "colors": 21,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/widgets/smart_clone_shipment_dialog.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/shipment_inquiry/widgets/smart_insight_bar.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/shipping_scenarios/screens/shipping_scenarios_screen.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/shipping_scenarios/widgets/carrier_option/carrier_tile_header_fields.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/features/shipping_scenarios/widgets/evaluator/postal_savings_breakdown_card.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/shipping_scenarios/widgets/evaluator/scenario_evaluator_actions_bar.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 5
+  },
+  "lib/features/shipping_scenarios/widgets/freight_ai_extractor_card.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/shipping_scenarios/widgets/saved_scenarios/shipping_scenarios_data_table.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 10
+  },
+  "lib/features/shipping_scenarios/widgets/saved_scenarios/shipping_scenarios_filter_bar.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/shipping_scenarios/widgets/saved_scenarios/shipping_scenarios_mobile_cards.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/features/shipping_scenarios/widgets/saved_scenarios/shipping_scenarios_stats_header.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/shipping_scenarios/widgets/saved_scenarios/shipping_session_details_dialog.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 4
+  },
+  "lib/features/shipping_scenarios/widgets/search_and_clone_study_dialog.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/shipping_scenarios/widgets/shipping_scenario_container_engine_card.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 7
+  },
+  "lib/features/shipping_scenarios/widgets/shipping_scenario_evaluator_form.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/features/shipping_scenarios/widgets/shipping_scenarios_dialogs.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/simulation/widgets/what_if/what_if_exposure_radar_tab.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/simulation/widgets/what_if/what_if_simulation_output_view.dart": {
+    "hex": 0,
+    "colors": 17,
+    "emoji": 0
+  },
+  "lib/features/simulation/widgets/what_if/what_if_simulator_inputs_card.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/simulation/widgets/what_if_simulator_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 2
+  },
+  "lib/features/smart_checklists/widgets/checklist_item_card.dart": {
+    "hex": 5,
+    "colors": 57,
+    "emoji": 12
+  },
+  "lib/features/smart_checklists/widgets/smart_checklist_dialog.dart": {
+    "hex": 2,
+    "colors": 43,
+    "emoji": 6
+  },
+  "lib/features/smart_document_upload/screens/smart_document_upload_hub_screen.dart": {
+    "hex": 1,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/smart_document_upload/widgets/document_ocr_status_list.dart": {
+    "hex": 3,
+    "colors": 13,
+    "emoji": 0
+  },
+  "lib/features/smart_document_upload/widgets/document_upload_dropzone.dart": {
+    "hex": 2,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/screens/smart_tasks_screen.dart": {
+    "hex": 1,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/email_settings/email_credentials_section.dart": {
+    "hex": 3,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/email_settings/email_provider_selector.dart": {
+    "hex": 7,
+    "colors": 9,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/email_settings/email_server_endpoints_card.dart": {
+    "hex": 3,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/email_settings/email_settings_footer.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/email_settings/email_settings_header.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/email_settings/email_sync_status_section.dart": {
+    "hex": 2,
+    "colors": 4,
+    "emoji": 1
+  },
+  "lib/features/smart_tasks/widgets/email_settings_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/email_sync_review_item_card.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/screen/smart_tasks_export_helper.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 10
+  },
+  "lib/features/smart_tasks/widgets/screen/smart_tasks_table_columns.dart": {
+    "hex": 0,
+    "colors": 16,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/screen/smart_tasks_toolbar.dart": {
+    "hex": 3,
+    "colors": 13,
+    "emoji": 0
+  },
+  "lib/features/smart_tasks/widgets/smart_task_dialog.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/streamlit_board/screens/streamlit_board_screen.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/streamlit_board/widgets/streamlit_server_control_card.dart": {
+    "hex": 0,
+    "colors": 12,
+    "emoji": 0
+  },
+  "lib/features/streamlit_board/widgets/streamlit_workflow_pipeline_card.dart": {
+    "hex": 2,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/suppliers/widgets/goeic_verification_dialog.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 3
+  },
+  "lib/features/suppliers/widgets/route_intelligence/route_intelligence_sections.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 2
+  },
+  "lib/features/suppliers/widgets/supplier_ledger_dialog.dart": {
+    "hex": 0,
+    "colors": 1,
+    "emoji": 0
+  },
+  "lib/features/system_observability/screens/system_observability_screen.dart": {
+    "hex": 1,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/system_observability/widgets/deep_health_tab.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/system_observability/widgets/domain_radar_tab.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/system_observability/widgets/live_pulse_tab.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/system_observability/widgets/observability_header_toolbar.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/system_observability/widgets/system_health_table.dart": {
+    "hex": 0,
+    "colors": 10,
+    "emoji": 0
+  },
+  "lib/features/system_observability/widgets/system_logs_tab.dart": {
+    "hex": 0,
+    "colors": 15,
+    "emoji": 0
+  },
+  "lib/features/system_parameters/widgets/system_parameters_tab.dart": {
+    "hex": 6,
+    "colors": 6,
+    "emoji": 0
+  },
+  "lib/features/trade_finance/widgets/bank_charges_tab.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/trade_finance/widgets/fx_variance_summary_card.dart": {
+    "hex": 0,
+    "colors": 13,
+    "emoji": 0
+  },
+  "lib/features/trade_finance/widgets/lc_lifecycle_card.dart": {
+    "hex": 0,
+    "colors": 5,
+    "emoji": 0
+  },
+  "lib/features/transport_locations/screens/transport_locations_screen.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/transport_locations/widgets/screen/transport_locations_table_columns.dart": {
+    "hex": 0,
+    "colors": 7,
+    "emoji": 0
+  },
+  "lib/features/transport_locations/widgets/transport_location_filter_toolbar.dart": {
+    "hex": 0,
+    "colors": 3,
+    "emoji": 0
+  },
+  "lib/features/transport_locations/widgets/transport_location_form_dialog.dart": {
+    "hex": 0,
+    "colors": 2,
+    "emoji": 0
+  },
+  "lib/features/vessel_tracking/widgets/route_type_badge.dart": {
+    "hex": 5,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/vessel_tracking/widgets/site_delivery_formula_box.dart": {
+    "hex": 1,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/vessel_tracking/widgets/transshipment_legs_card.dart": {
+    "hex": 6,
+    "colors": 0,
+    "emoji": 0
+  },
+  "lib/features/vessel_tracking/widgets/vessel_carrier_details_card.dart": {
+    "hex": 7,
+    "colors": 13,
+    "emoji": 1
+  },
+  "lib/features/vessel_tracking/widgets/vessel_eta_table.dart": {
+    "hex": 0,
+    "colors": 4,
+    "emoji": 0
+  },
+  "lib/features/vessel_tracking/widgets/vessel_tracking_map_card.dart": {
+    "hex": 1,
+    "colors": 8,
+    "emoji": 0
+  },
+  "lib/features/warehouse_receiving/widgets/damage_claim_dialog.dart": {
+    "hex": 0,
+    "colors": 0,
+    "emoji": 1
+  },
+  "lib/main.dart": {
+    "hex": 0,
+    "colors": 6,
+    "emoji": 0
+  }
+}
