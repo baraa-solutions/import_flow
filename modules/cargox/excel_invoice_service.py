@@ -10,6 +10,7 @@ Generates authentic Excel Commercial Invoice workbooks (.xlsx) matching 100% wit
 """
 
 import io
+import logging
 import re
 import zipfile
 from datetime import datetime, timezone
@@ -302,7 +303,9 @@ import os
 
 from utils.db_safety import app_base_dir
 
+logger = logging.getLogger(__name__)
 TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "templates", "cargox_invoice_template.xlsx")
+_warned_missing_template_paths: set[str] = set()
 
 
 def _resolve_template_path() -> str:
@@ -312,6 +315,16 @@ def _resolve_template_path() -> str:
     if os.path.exists(app_candidate):
         return app_candidate
     return TEMPLATE_PATH
+
+
+def _warn_missing_template_once(template_path: str) -> None:
+    key = os.path.abspath(template_path)
+    if key not in _warned_missing_template_paths:
+        _warned_missing_template_paths.add(key)
+        logger.warning(
+            "CargoX invoice template missing at %s; falling back to programmatic generator.",
+            template_path,
+        )
 
 
 def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> bytes:
@@ -635,6 +648,7 @@ def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> by
 
 
     # Programmatic full fallback
+    _warn_missing_template_once(template_path)
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Invoice"

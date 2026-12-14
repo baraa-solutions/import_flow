@@ -5,6 +5,7 @@ Provides ultra-fast UN/LOCODE city code resolution and port display name lookups
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -12,7 +13,9 @@ from typing import Dict, List, Optional, Tuple
 
 from utils.db_safety import app_base_dir
 
+logger = logging.getLogger(__name__)
 CACHE_PATH = os.path.join(os.path.dirname(__file__), "templates", "cargox_cities_cache.json")
+_warned_missing_cache_paths: set[str] = set()
 
 
 def _resolve_cache_path() -> str:
@@ -41,6 +44,13 @@ def _ensure_cache_loaded():
         except Exception:
             _CACHE_DATA = {"ports_and_cities": {}, "all_cities": {}}
     else:
+        cache_key = os.path.abspath(cache_path)
+        if cache_key not in _warned_missing_cache_paths:
+            _warned_missing_cache_paths.add(cache_key)
+            logger.warning(
+                "CargoX cities cache missing at %s; using empty city/port lookup fallback.",
+                cache_path,
+            )
         _CACHE_DATA = {"ports_and_cities": {}, "all_cities": {}}
 
     # Pre-index all_cities by 2-letter country code for lightning-fast lookups

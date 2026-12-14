@@ -251,3 +251,156 @@ def test_broker_mappings_frozen_does_not_overwrite_existing_appdata_with_legacy(
 
     assert bms.BrokerMappingMemoryService.get_mapping("ACC", "جديد")["code"] == "NEW-CODE"
     assert bms.BrokerMappingMemoryService.get_mapping("ACC", "قديم") is None
+
+
+# ─── Item 4: Single warning log on missing runtime files without changing behaviour ───
+
+def test_missing_cargox_template_logs_single_warning_and_keeps_fallback(tmp_path, monkeypatch, caplog):
+    import logging
+    import modules.cargox.excel_invoice_service as eis
+    from modules.cargox.schemas import StandardInvoiceLineItem, StandardInvoicePayload
+
+    missing_tpl = tmp_path / "missing_cargox_invoice_template.xlsx"
+    monkeypatch.setattr(eis, "TEMPLATE_PATH", str(missing_tpl))
+    monkeypatch.setattr(eis, "_warned_missing_template_paths", set(), raising=False)
+    monkeypatch.setattr(eis, "app_base_dir", lambda: tmp_path)
+
+    payload = StandardInvoicePayload(
+        seller_name="Test Seller",
+        buyer_name="Test Buyer",
+        invoice_number="INV-1",
+        line_items=[
+            StandardInvoiceLineItem(
+                hs_code="3920620000",
+                country_of_origin="CN",
+                description="Item A",
+                quantity=1,
+                unit_price=10.0,
+            )
+        ],
+    )
+    with caplog.at_level(logging.WARNING, logger=eis.__name__):
+        b1 = eis.generate_standard_invoice_excel_bytes(payload)
+        b2 = eis.generate_standard_invoice_excel_bytes(payload)
+
+    assert len(b1) > 0 and len(b2) > 0
+    warn_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING and "template" in r.message.lower()]
+    assert len(warn_msgs) == 1
+
+
+def test_missing_cargox_cities_cache_logs_single_warning_and_uses_empty_fallback(tmp_path, monkeypatch, caplog):
+    import logging
+    import modules.cargox.city_port_resolver as cpr
+
+    missing_cache = tmp_path / "missing_cargox_cities_cache.json"
+    monkeypatch.setattr(cpr, "CACHE_PATH", str(missing_cache))
+    monkeypatch.setattr(cpr, "_warned_missing_cache_paths", set(), raising=False)
+    monkeypatch.setattr(cpr, "app_base_dir", lambda: tmp_path)
+
+    with caplog.at_level(logging.WARNING, logger=cpr.__name__):
+        monkeypatch.setattr(cpr, "_CACHE_DATA", None)
+        c1 = cpr.resolve_city_code(country_code="CN")
+        monkeypatch.setattr(cpr, "_CACHE_DATA", None)
+        c2 = cpr.resolve_city_code(country_code="CN")
+
+    assert c1 == "CNSHA" and c2 == "CNSHA"
+    warn_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING and "cache" in r.message.lower()]
+    assert len(warn_msgs) == 1
+
+
+def test_missing_version_json_logs_single_warning_and_returns_unknown(tmp_path, monkeypatch, caplog):
+    import logging
+    import utils.db_safety as db_safety
+
+    missing_ver = tmp_path / "version.json"
+    monkeypatch.setattr(db_safety, "app_base_dir", lambda: tmp_path)
+    monkeypatch.setattr(db_safety, "_warned_missing_version_paths", set(), raising=False)
+
+    with caplog.at_level(logging.WARNING, logger="db_safety"):
+        v1 = db_safety.read_installed_version()
+        v2 = db_safety.read_installed_version()
+
+    assert v1 == db_safety.UNKNOWN_VERSION and v2 == db_safety.UNKNOWN_VERSION
+    warn_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING and str(missing_ver) in str(r.getMessage())]
+    assert len(warn_msgs) == 1
+
+
+def test_missing_incoterms_data_logs_single_warning_and_raises_file_not_found(tmp_path, monkeypatch, caplog):
+    import logging
+    import modules.incoterms.incoterms_matrix as im
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(im, "_warned_missing_incoterms_paths", set(), raising=False)
+    missing_path = tmp_path / "nonexistent_incoterms.json"
+
+    # Point module-relative candidates to tmp_path so real repo incoterms_data.json is not found
+    fake_file = tmp_path / "a" / "b" / "incoterms_matrix.py"
+    fake_file.parent.mkdir(parents=True)
+    monkeypatch.setattr(im, "__file__", str(fake_file))
+
+    with caplog.at_level(logging.WARNING, logger=im.__name__):
+        with pytest.raises(FileNotFoundError):
+            im.IncotermsMatrix.from_json_file(missing_path)
+        with pytest.raises(FileNotFoundError):
+            im.IncotermsMatrix.from_json_file(missing_path)
+
+    warn_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warn_msgs) == 1
+
+
+def test_missing_broker_mappings_logs_single_warning_and_returns_none(tmp_path, monkeypatch, caplog):
+    import logging
+    import sys
+    import modules.expense_catalog.broker_mapping_service as bms
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "app" / "backend.exe"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(bms, "_LEGACY_FALLBACK_ENABLED", False, raising=False)
+    monkeypatch.setattr(bms.BrokerMappingMemoryService, "_warned_missing_paths", set(), raising=False)
+
+    with caplog.at_level(logging.WARNING, logger=bms.__name__):
+        monkeypatch.setattr(bms.BrokerMappingMemoryService, "_loaded", False)
+        assert bms.BrokerMappingMemoryService.get_mapping("ACC", "anything") is None
+        monkeypatch.setattr(bms.BrokerMappingMemoryService, "_loaded", False)
+        assert bms.BrokerMappingMemoryService.get_mapping("ACC", "anything") is None
+
+    warn_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING and "broker_mappings" in r.message]
+    assert len(warn_msgs) == 1
+
+
+def test_missing_toast_script_and_drift_ignore_log_single_warning(tmp_path, monkeypatch, caplog):
+    import logging
+    import sys
+    import modules.system_observability.alert_dispatcher as ad
+    import scripts.check_schema_drift as csd
+
+    missing_toast = tmp_path / "send_windows_toast.ps1"
+    monkeypatch.setattr(ad, "TOAST_SCRIPT_PATH", missing_toast)
+    monkeypatch.setattr(ad, "_warned_missing_toast_paths", set(), raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    dispatcher = ad.AlertDispatcher()
+    payload = ad.AlertPayload(
+        condition_key="TEST_KEY",
+        title="T",
+        message="M",
+        severity="INFO",
+        channels=["TOAST"],
+        target_tab="deep-health",
+    )
+    with caplog.at_level(logging.WARNING, logger=ad.logger.name):
+        dispatcher.send_toast(payload)
+        dispatcher.send_toast(payload)
+    toast_warns = [r for r in caplog.records if r.name == ad.logger.name and r.levelno == logging.WARNING]
+    assert len(toast_warns) == 1
+
+    missing_ignore = tmp_path / "schema_drift_ignore.txt"
+    monkeypatch.setattr(csd, "_warned_missing_ignore_paths", set(), raising=False)
+    with caplog.at_level(logging.WARNING, logger=csd.logger.name):
+        rules1, comments1 = csd.load_ignore_rules(missing_ignore)
+        rules2, comments2 = csd.load_ignore_rules(missing_ignore)
+    assert comments1 == [] and comments2 == []
+    assert all(len(v) == 0 for v in rules1.values())
+    drift_warns = [r for r in caplog.records if r.name == csd.logger.name and r.levelno == logging.WARNING]
+    assert len(drift_warns) == 1

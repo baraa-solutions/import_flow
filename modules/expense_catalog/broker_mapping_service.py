@@ -27,6 +27,7 @@ _DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 _DEFAULT_MAPPINGS_FILE = _DEFAULT_DATA_DIR / "broker_mappings.json"
 DATA_DIR = _DEFAULT_DATA_DIR
 MAPPINGS_FILE = _DEFAULT_MAPPINGS_FILE
+_LEGACY_FALLBACK_ENABLED = True
 
 _EASTERN_TO_WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
@@ -94,6 +95,7 @@ class BrokerMappingMemoryService:
 
     _cache: Dict[str, Dict[str, Dict[str, Any]]] = {}
     _loaded: bool = False
+    _warned_missing_paths: set[str] = set()
 
     @classmethod
     def resolve_mappings_file(cls) -> Path:
@@ -130,7 +132,7 @@ class BrokerMappingMemoryService:
 
     @classmethod
     def _migrate_legacy_if_needed(cls, target: Path) -> None:
-        if target.exists():
+        if target.exists() or not _LEGACY_FALLBACK_ENABLED:
             return
         for legacy_path in cls._legacy_mappings_candidates(target):
             if legacy_path.is_file():
@@ -157,6 +159,11 @@ class BrokerMappingMemoryService:
                         cls._cache = data
             except Exception as e:
                 logger.warning(f"Failed to read broker mappings from {mappings_file}: {e}")
+        else:
+            warn_key = str(mappings_file)
+            if warn_key not in cls._warned_missing_paths:
+                cls._warned_missing_paths.add(warn_key)
+                logger.warning("Broker mappings file missing at %s; using empty mappings cache.", mappings_file)
         cls._loaded = True
 
     @classmethod
