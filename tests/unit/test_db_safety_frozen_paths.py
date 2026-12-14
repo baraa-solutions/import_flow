@@ -44,8 +44,18 @@ def _restore_secret_env():
 def frozen_app(tmp_path, monkeypatch):
     app_dir = tmp_path / "Sorour Logistics"
     meipass = tmp_path / "_MEI12345"
+    appdata = tmp_path / "appdata"
+    localappdata = tmp_path / "localappdata"
+    userprofile = tmp_path / "userprofile"
     app_dir.mkdir()
     meipass.mkdir()
+    appdata.mkdir()
+    localappdata.mkdir()
+    userprofile.mkdir()
+    monkeypatch.setenv("APPDATA", str(appdata))
+    monkeypatch.setenv("LOCALAPPDATA", str(localappdata))
+    monkeypatch.setenv("USERPROFILE", str(userprofile))
+    monkeypatch.setenv("HOME", str(userprofile))
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(app_dir / "backend.exe"))
     monkeypatch.setattr(sys, "_MEIPASS", str(meipass), raising=False)
@@ -56,7 +66,7 @@ def test_runtime_paths_resolve_under_exe_dir(frozen_app):
     app_dir, meipass = frozen_app
     assert db_safety.is_frozen_build() is True
     assert db_safety.app_base_dir() == app_dir.resolve()
-    assert db_safety.env_file_path() == app_dir.resolve() / ".env"
+    assert db_safety.env_file_path() == db_safety.user_env_file_path()
     assert db_safety.version_file_path() == app_dir.resolve() / "version.json"
     assert db_safety.default_db_path() == app_dir.resolve() / "sorour_logistics.db"
     for p in (db_safety.env_file_path(), db_safety.version_file_path(), db_safety.default_db_path()):
@@ -127,8 +137,26 @@ def test_backup_key_refused_when_it_cannot_be_persisted(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- module constants in a fresh "frozen" process
 
-def _frozen_subprocess(app_dir: Path, meipass: Path, body: str) -> dict:
+def _isolated_appdata(base_dir: Path) -> Path:
+    appdata = base_dir / "appdata"
+    localappdata = base_dir / "localappdata"
+    userprofile = base_dir / "userprofile"
+    for d in (appdata, localappdata, userprofile):
+        d.mkdir(parents=True, exist_ok=True)
+    return appdata
+
+
+def _run_frozen_subprocess_raw(app_dir: Path, meipass: Path, body: str, appdata_dir: Path | None = None):
+    appdata = appdata_dir or _isolated_appdata(app_dir.parent)
+    localappdata = app_dir.parent / "localappdata"
+    userprofile = app_dir.parent / "userprofile"
+    localappdata.mkdir(parents=True, exist_ok=True)
+    userprofile.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV_KEYS}
+    env["APPDATA"] = str(appdata)
+    env["LOCALAPPDATA"] = str(localappdata)
+    env["USERPROFILE"] = str(userprofile)
+    env["HOME"] = str(userprofile)
     code = (
         "import sys, json\n"
         "sys.frozen = True\n"
@@ -136,10 +164,14 @@ def _frozen_subprocess(app_dir: Path, meipass: Path, body: str) -> dict:
         f"sys._MEIPASS = {str(meipass)!r}\n"
         + body
     )
-    proc = subprocess.run(
+    return subprocess.run(
         [sys.executable, "-c", code], cwd=str(REPO_ROOT), env=env,
         capture_output=True, text=True, timeout=300,
     )
+
+
+def _frozen_subprocess(app_dir: Path, meipass: Path, body: str, appdata_dir: Path | None = None) -> dict:
+    proc = _run_frozen_subprocess_raw(app_dir, meipass, body, appdata_dir=appdata_dir)
     assert proc.returncode == 0, proc.stderr[-3000:]
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
@@ -147,6 +179,7 @@ def _frozen_subprocess(app_dir: Path, meipass: Path, body: str) -> dict:
 SETTINGS_BODY = (
     "import settings\n"
     "print(json.dumps({'env': str(settings.ENV_PATH), 'secret': settings.SECRET_KEY,"
+    " 'backup': settings.BACKUP_ENCRYPTION_KEY,"
     " 'prod': settings.IS_PRODUCTION_BUILD, 'db': settings.DATABASE_PATH}))\n"
 )
 
@@ -155,15 +188,18 @@ def test_frozen_settings_env_lives_next_to_exe_and_secret_persists(tmp_path):
     app_dir, meipass = tmp_path / "app", tmp_path / "_MEI999"
     app_dir.mkdir()
     meipass.mkdir()
-    first = _frozen_subprocess(app_dir, meipass, SETTINGS_BODY)
-    second = _frozen_subprocess(app_dir, meipass, SETTINGS_BODY)
+    appdata = _isolated_appdata(tmp_path)
+    expected_user_env = (appdata / "SorourLogistics" / ".env").resolve()
 
-    assert Path(first["env"]) == (app_dir / ".env").resolve()
+    first = _frozen_subprocess(app_dir, meipass, SETTINGS_BODY, appdata_dir=appdata)
+    second = _frozen_subprocess(app_dir, meipass, SETTINGS_BODY, appdata_dir=appdata)
+
+    assert Path(first["env"]) == expected_user_env
     assert first["prod"] is True
     assert Path(first["db"]) == (app_dir / "sorour_logistics.db").resolve()
     assert len(first["secret"]) >= 32
     assert first["secret"] == second["secret"]  # generated once, reused after "restart"
-    env_text = (app_dir / ".env").read_text(encoding="utf-8")
+    env_text = expected_user_env.read_text(encoding="utf-8")
     assert env_text.count("SECRET_KEY=") == 1
     assert "ALLOW_DEV_AUTH_BYPASS=false" in env_text
     assert list(meipass.iterdir()) == []
@@ -173,11 +209,19 @@ def test_frozen_settings_keeps_existing_env_values(tmp_path):
     app_dir, meipass = tmp_path / "app", tmp_path / "_MEI998"
     app_dir.mkdir()
     meipass.mkdir()
+    appdata = _isolated_appdata(tmp_path)
     existing = "k" * 40
-    (app_dir / ".env").write_text(f"SECRET_KEY={existing}\nADMIN_INITIAL_PASSWORD=Xx-123456!\n", encoding="utf-8")
-    result = _frozen_subprocess(app_dir, meipass, SETTINGS_BODY)
+    local_env = app_dir / ".env"
+    local_text = f"SECRET_KEY={existing}\nADMIN_INITIAL_PASSWORD=Xx-123456!\n"
+    local_env.write_text(local_text, encoding="utf-8")
+
+    result = _frozen_subprocess(app_dir, meipass, SETTINGS_BODY, appdata_dir=appdata)
+    user_env = (appdata / "SorourLogistics" / ".env").resolve()
+    assert Path(result["env"]) == user_env
     assert result["secret"] == existing
-    assert (app_dir / ".env").read_text(encoding="utf-8").count("SECRET_KEY=") == 1
+    assert local_env.read_text(encoding="utf-8") == local_text
+    assert user_env.read_text(encoding="utf-8").count("SECRET_KEY=") == 1
+    assert f"SECRET_KEY={existing}" in user_env.read_text(encoding="utf-8")
 
 
 def test_frozen_seed_password_is_the_default_despite_a_2_1_env_line(tmp_path):
@@ -231,12 +275,240 @@ def test_frozen_crypto_key_lives_next_to_exe_and_persists(tmp_path):
     app_dir, meipass = tmp_path / "app", tmp_path / "_MEI996"
     app_dir.mkdir()
     meipass.mkdir()
+    appdata = _isolated_appdata(tmp_path)
     body = (
         "import utils.crypto_utils as c\n"
         "print(json.dumps({'env': str(c.ENV_PATH), 'key': c.get_backup_encryption_key().hex()}))\n"
     )
-    first = _frozen_subprocess(app_dir, meipass, body)
-    second = _frozen_subprocess(app_dir, meipass, body)
-    assert Path(first["env"]) == (app_dir / ".env").resolve()
+    first = _frozen_subprocess(app_dir, meipass, body, appdata_dir=appdata)
+    second = _frozen_subprocess(app_dir, meipass, body, appdata_dir=appdata)
+    assert Path(first["env"]) == (appdata / "SorourLogistics" / ".env").resolve()
     assert first["key"] == second["key"]
     assert list(meipass.iterdir()) == []
+
+
+# ---------------------------------------------------------------- ENV-KEY-FIX rules (all isolated under tmp_path)
+
+def test_dev_mode_never_reads_host_appdata_env(tmp_path, monkeypatch):
+    appdata = _isolated_appdata(tmp_path)
+    user_dir = appdata / "SorourLogistics"
+    user_dir.mkdir(parents=True, exist_ok=True)
+    (user_dir / ".env").write_text("SECRET_KEY=" + "z" * 64 + "\n", encoding="utf-8")
+    monkeypatch.setenv("APPDATA", str(appdata))
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert db_safety.env_file_path() == (REPO_ROOT / ".env")
+
+
+def test_legacy_env_copied_to_appdata_preserving_all_keys_and_source(tmp_path):
+    app_dir, meipass = tmp_path / "app", tmp_path / "_MEI_MIG"
+    app_dir.mkdir()
+    meipass.mkdir()
+    appdata = _isolated_appdata(tmp_path)
+    local_env = app_dir / ".env"
+    sk = "a" * 64
+    bk = "b" * 64
+    original_text = f"SECRET_KEY={sk}\nBACKUP_ENCRYPTION_KEY={bk}\nCUSTOM_FLAG=keep_value\n"
+    local_env.write_text(original_text, encoding="utf-8")
+
+    result = _frozen_subprocess(app_dir, meipass, SETTINGS_BODY, appdata_dir=appdata)
+    user_env = (appdata / "SorourLogistics" / ".env").resolve()
+    assert Path(result["env"]) == user_env
+    assert result["secret"] == sk
+    assert result["backup"] == bk
+    assert local_env.read_text(encoding="utf-8") == original_text
+    assert user_env.read_text(encoding="utf-8") == original_text
+
+
+def test_conflicting_secret_keys_picks_key_that_decrypts_email_settings(tmp_path):
+    import base64
+    import hashlib
+    import sqlite3
+    from cryptography.fernet import Fernet
+
+    for winner_side in ("local", "user"):
+        sub = tmp_path / f"case_{winner_side}"
+        app_dir, meipass = sub / "app", sub / "_MEI_CONFLICT"
+        app_dir.mkdir(parents=True)
+        meipass.mkdir()
+        appdata = _isolated_appdata(sub)
+        user_dir = appdata / "SorourLogistics"
+        user_dir.mkdir(parents=True)
+
+        local_sk = "1" * 64
+        user_sk = "2" * 64
+        shared_bk = "3" * 64
+        active_sk = local_sk if winner_side == "local" else user_sk
+
+        fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(active_sk.encode("utf-8")).digest()))
+        enc_pwd = "enc:" + fernet.encrypt(b"smtp-pass-123").decode("utf-8")
+
+        db_path = app_dir / "sorour_logistics.db"
+        conn = sqlite3.connect(db_path)
+        conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+        conn.execute("INSERT INTO email_settings VALUES (1, ?);", (enc_pwd,))
+        conn.commit()
+        conn.close()
+
+        local_text = f"SECRET_KEY={local_sk}\nBACKUP_ENCRYPTION_KEY={shared_bk}\n"
+        user_text = f"SECRET_KEY={user_sk}\nBACKUP_ENCRYPTION_KEY={shared_bk}\n"
+        (app_dir / ".env").write_text(local_text, encoding="utf-8")
+        (user_dir / ".env").write_text(user_text, encoding="utf-8")
+
+        result = _frozen_subprocess(app_dir, meipass, SETTINGS_BODY, appdata_dir=appdata)
+        assert result["secret"] == active_sk
+        assert (app_dir / ".env").read_text(encoding="utf-8") == local_text
+        assert (user_dir / ".env").read_text(encoding="utf-8") == user_text
+
+
+def test_conflicting_secret_keys_refuses_when_unresolvable_keeping_both_files(tmp_path):
+    import sqlite3
+
+    for mode in ("no_encrypted_rows", "neither_decrypts"):
+        sub = tmp_path / mode
+        app_dir, meipass = sub / "app", sub / "_MEI_UNRES"
+        app_dir.mkdir(parents=True)
+        meipass.mkdir()
+        appdata = _isolated_appdata(sub)
+        user_dir = appdata / "SorourLogistics"
+        user_dir.mkdir(parents=True)
+
+        if mode == "neither_decrypts":
+            db_path = app_dir / "sorour_logistics.db"
+            conn = sqlite3.connect(db_path)
+            conn.execute("CREATE TABLE email_settings (settings_id INTEGER PRIMARY KEY, password TEXT);")
+            conn.execute("INSERT INTO email_settings VALUES (1, 'enc:not-decryptable-by-either');")
+            conn.commit()
+            conn.close()
+
+        local_text = f"SECRET_KEY={'a' * 64}\nBACKUP_ENCRYPTION_KEY={'c' * 64}\n"
+        user_text = f"SECRET_KEY={'b' * 64}\nBACKUP_ENCRYPTION_KEY={'c' * 64}\n"
+        (app_dir / ".env").write_text(local_text, encoding="utf-8")
+        (user_dir / ".env").write_text(user_text, encoding="utf-8")
+
+        proc = _run_frozen_subprocess_raw(app_dir, meipass, "import settings\n", appdata_dir=appdata)
+        assert proc.returncode != 0
+        assert "SECRET_KEY" in proc.stderr
+        assert (app_dir / ".env").read_text(encoding="utf-8") == local_text
+        assert (user_dir / ".env").read_text(encoding="utf-8") == user_text
+
+
+def test_conflicting_backup_keys_resolved_by_nafeza_token_and_by_encrypted_backup(tmp_path):
+    import sqlite3
+
+    # Case 1: DB encrypted nafeza_token identifies user_bk as active key
+    sub1 = tmp_path / "token_case"
+    app1, mei1 = sub1 / "app", sub1 / "_MEI_BK1"
+    app1.mkdir(parents=True)
+    mei1.mkdir()
+    appd1 = _isolated_appdata(sub1)
+    user_dir1 = appd1 / "SorourLogistics"
+    user_dir1.mkdir(parents=True)
+    wrong_bk, valid_bk = "4" * 64, "5" * 64
+    token_enc = crypto_utils.encrypt_secret_text("nafeza-secret", key=bytes.fromhex(valid_bk))
+
+    conn = sqlite3.connect(app1 / "sorour_logistics.db")
+    conn.execute("CREATE TABLE import_companies (company_id INTEGER PRIMARY KEY, nafeza_token TEXT);")
+    conn.execute("INSERT INTO import_companies VALUES (1, ?);", (token_enc,))
+    conn.commit()
+    conn.close()
+
+    local1 = f"SECRET_KEY={'s' * 64}\nBACKUP_ENCRYPTION_KEY={wrong_bk}\n"
+    user1 = f"SECRET_KEY={'s' * 64}\nBACKUP_ENCRYPTION_KEY={valid_bk}\n"
+    (app1 / ".env").write_text(local1, encoding="utf-8")
+    (user_dir1 / ".env").write_text(user1, encoding="utf-8")
+
+    res1 = _frozen_subprocess(app1, mei1, SETTINGS_BODY, appdata_dir=appd1)
+    assert res1["backup"] == valid_bk
+    crypto_res1 = _frozen_subprocess(
+        app1, mei1, "import utils.crypto_utils as c; print(json.dumps({'k': c.get_backup_encryption_key().hex()}))\n",
+        appdata_dir=appd1,
+    )
+    assert crypto_res1["k"] == valid_bk
+    assert (app1 / ".env").read_text(encoding="utf-8") == local1
+    assert (user_dir1 / ".env").read_text(encoding="utf-8") == user1
+
+    # Case 2: Encrypted backup file (SL_AESGCM_V1) identifies local_bk when DB has no encrypted rows
+    sub2 = tmp_path / "backup_file_case"
+    app2, mei2 = sub2 / "app", sub2 / "_MEI_BK2"
+    app2.mkdir(parents=True)
+    mei2.mkdir()
+    appd2 = _isolated_appdata(sub2)
+    user_dir2 = appd2 / "SorourLogistics"
+    user_dir2.mkdir(parents=True)
+    plain_bak = sub2 / "plain.db"
+    plain_bak.write_bytes(b"SQLite-sample-payload")
+    (app2 / "backups").mkdir()
+    enc_bak = app2 / "backups" / "daily_backup_20261214.db.enc"
+    crypto_utils.encrypt_backup_file(plain_bak, enc_bak, key=bytes.fromhex(valid_bk))
+
+    local2 = f"SECRET_KEY={'s' * 64}\nBACKUP_ENCRYPTION_KEY={valid_bk}\n"
+    user2 = f"SECRET_KEY={'s' * 64}\nBACKUP_ENCRYPTION_KEY={wrong_bk}\n"
+    (app2 / ".env").write_text(local2, encoding="utf-8")
+    (user_dir2 / ".env").write_text(user2, encoding="utf-8")
+
+    res2 = _frozen_subprocess(app2, mei2, SETTINGS_BODY, appdata_dir=appd2)
+    assert res2["backup"] == valid_bk
+    crypto_res2 = _frozen_subprocess(
+        app2, mei2, "import utils.crypto_utils as c; print(json.dumps({'k': c.get_backup_encryption_key().hex()}))\n",
+        appdata_dir=appd2,
+    )
+    assert crypto_res2["k"] == valid_bk
+    assert (app2 / ".env").read_text(encoding="utf-8") == local2
+    assert (user_dir2 / ".env").read_text(encoding="utf-8") == user2
+
+
+def test_conflicting_backup_keys_refuses_when_unresolvable_keeping_both_files(tmp_path):
+    app_dir, meipass = tmp_path / "app", tmp_path / "_MEI_BK_ERR"
+    app_dir.mkdir()
+    meipass.mkdir()
+    appdata = _isolated_appdata(tmp_path)
+    user_dir = appdata / "SorourLogistics"
+    user_dir.mkdir()
+
+    local_text = f"SECRET_KEY={'s' * 64}\nBACKUP_ENCRYPTION_KEY={'6' * 64}\n"
+    user_text = f"SECRET_KEY={'s' * 64}\nBACKUP_ENCRYPTION_KEY={'7' * 64}\n"
+    (app_dir / ".env").write_text(local_text, encoding="utf-8")
+    (user_dir / ".env").write_text(user_text, encoding="utf-8")
+
+    proc_settings = _run_frozen_subprocess_raw(app_dir, meipass, "import settings\n", appdata_dir=appdata)
+    assert proc_settings.returncode != 0
+    assert "BACKUP_ENCRYPTION_KEY" in proc_settings.stderr
+
+    proc_crypto = _run_frozen_subprocess_raw(
+        app_dir, meipass, "import utils.crypto_utils as c; c.get_backup_encryption_key()\n", appdata_dir=appdata
+    )
+    assert proc_crypto.returncode != 0
+    assert "BACKUP_ENCRYPTION_KEY" in proc_crypto.stderr
+
+    assert (app_dir / ".env").read_text(encoding="utf-8") == local_text
+    assert (user_dir / ".env").read_text(encoding="utf-8") == user_text
+
+
+def test_no_new_backup_key_generated_when_encrypted_backup_exists(tmp_path, monkeypatch):
+    app_dir, meipass = tmp_path / "app", tmp_path / "_MEI_NO_GEN"
+    app_dir.mkdir()
+    meipass.mkdir()
+    appdata = _isolated_appdata(tmp_path)
+    user_dir = appdata / "SorourLogistics"
+    user_dir.mkdir()
+
+    plain_bak = tmp_path / "seed.db"
+    plain_bak.write_bytes(b"backup-contents")
+    (app_dir / "backups").mkdir()
+    enc_bak = app_dir / "backups" / "daily_backup_20261214.db.enc"
+    crypto_utils.encrypt_backup_file(plain_bak, enc_bak, key=bytes.fromhex("8" * 64))
+
+    proc = _run_frozen_subprocess_raw(app_dir, meipass, "import settings\n", appdata_dir=appdata)
+    assert proc.returncode != 0
+    assert "BACKUP_ENCRYPTION_KEY" in proc.stderr
+    assert not (user_dir / ".env").exists()
+
+    env_file = tmp_path / "isolated.env"
+    env_file.write_text("", encoding="utf-8")
+    monkeypatch.setattr(crypto_utils, "ENV_PATH", env_file)
+    monkeypatch.setenv("DATABASE_PATH", str(app_dir / "sorour_logistics.db"))
+    monkeypatch.delenv("BACKUP_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", raising=False)
+    with pytest.raises(RuntimeError, match="Encrypted backup"):
+        crypto_utils.get_backup_encryption_key()
+    assert env_file.read_text(encoding="utf-8") == ""
