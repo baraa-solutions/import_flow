@@ -163,3 +163,91 @@ def test_package_production_copies_all_four_runtime_files_without_modifying_vers
     assert (fake_standalone / "incoterms_data.json").is_file()
     assert (fake_standalone / "modules" / "cargox" / "templates" / "cargox_invoice_template.xlsx").is_file()
     assert (fake_standalone / "modules" / "cargox" / "templates" / "cargox_cities_cache.json").is_file()
+
+
+# ─── Item 3: broker_mappings.json in AppData with non-destructive legacy migration (sys.frozen) ───
+
+def test_broker_mappings_frozen_reads_writes_appdata_and_copies_legacy_without_deleting(tmp_path, monkeypatch):
+    import json
+    import sys
+    import modules.expense_catalog.broker_mapping_service as bms
+
+    app_dir = tmp_path / "ProgramFiles" / "Sorour Logistics"
+    meipass = tmp_path / "_MEI12345"
+    appdata = tmp_path / "AppData" / "Roaming"
+    (app_dir / "data").mkdir(parents=True)
+    meipass.mkdir(parents=True)
+    appdata.mkdir(parents=True)
+
+    legacy_file = app_dir / "data" / "broker_mappings.json"
+    legacy_payload = {
+        "acc": {
+            "رسوم ارضيات": {
+                "broker_name": "ACC",
+                "broker_key": "acc",
+                "raw_item_name": "رسوم أرضيات",
+                "item_key": "رسوم ارضيات",
+                "catalog_code": "PORT-STORAGE",
+                "code": "PORT-STORAGE",
+                "canonical_name_ar": "أرضيات",
+                "category": "Port",
+                "unit_type": "fixed",
+                "confidence_score": 1.0,
+                "match_confidence": "high",
+                "source": "broker_memory",
+            }
+        }
+    }
+    legacy_file.write_text(json.dumps(legacy_payload, ensure_ascii=False), encoding="utf-8")
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(app_dir / "backend.exe"))
+    monkeypatch.setattr(sys, "_MEIPASS", str(meipass), raising=False)
+    monkeypatch.setenv("APPDATA", str(appdata))
+    monkeypatch.setattr(bms.BrokerMappingMemoryService, "_cache", {})
+    monkeypatch.setattr(bms.BrokerMappingMemoryService, "_loaded", False)
+
+    expected_target = (appdata / "SorourLogistics" / "data" / "broker_mappings.json").resolve()
+    assert bms.BrokerMappingMemoryService.resolve_mappings_file().resolve() == expected_target
+    assert meipass.resolve() not in expected_target.parents
+
+    # Reading copies legacy -> AppData without deleting legacy_file
+    found = bms.BrokerMappingMemoryService.get_mapping("ACC", "رسوم أرضيات")
+    assert found is not None
+    assert found["code"] == "PORT-STORAGE"
+    assert expected_target.is_file()
+    assert legacy_file.is_file()
+
+    # Writing new mapping persists in AppData, not in ProgramFiles or _MEIPASS
+    bms.BrokerMappingMemoryService.remember_mapping("ACC", "كشف معاينة", "PROC-INSPECT")
+    persisted = json.loads(expected_target.read_text(encoding="utf-8"))
+    assert "كشف معاينه" in persisted["acc"]
+    assert not (meipass / "data" / "broker_mappings.json").exists()
+    assert "كشف معاينه" not in json.loads(legacy_file.read_text(encoding="utf-8"))["acc"]
+
+
+def test_broker_mappings_frozen_does_not_overwrite_existing_appdata_with_legacy(tmp_path, monkeypatch):
+    import json
+    import sys
+    import modules.expense_catalog.broker_mapping_service as bms
+
+    app_dir = tmp_path / "app"
+    appdata = tmp_path / "appdata"
+    (app_dir / "data").mkdir(parents=True)
+    target_dir = appdata / "SorourLogistics" / "data"
+    target_dir.mkdir(parents=True)
+
+    legacy_file = app_dir / "data" / "broker_mappings.json"
+    legacy_file.write_text(json.dumps({"acc": {"قديم": {"code": "OLD-CODE"}}}), encoding="utf-8")
+
+    new_file = target_dir / "broker_mappings.json"
+    new_file.write_text(json.dumps({"acc": {"جديد": {"code": "NEW-CODE"}}}), encoding="utf-8")
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(app_dir / "backend.exe"))
+    monkeypatch.setenv("APPDATA", str(appdata))
+    monkeypatch.setattr(bms.BrokerMappingMemoryService, "_cache", {})
+    monkeypatch.setattr(bms.BrokerMappingMemoryService, "_loaded", False)
+
+    assert bms.BrokerMappingMemoryService.get_mapping("ACC", "جديد")["code"] == "NEW-CODE"
+    assert bms.BrokerMappingMemoryService.get_mapping("ACC", "قديم") is None

@@ -11,17 +11,22 @@ import json
 import logging
 import os
 import re
+import shutil
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from modules.expense_catalog.seed_data import EXPENSE_CATALOG_SEED_DATA
+from utils.db_safety import app_base_dir, is_frozen_build, same_file, user_config_dir
 
 logger = logging.getLogger(__name__)
 
-# Data directory for persistent broker mappings
-DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
-MAPPINGS_FILE = DATA_DIR / "broker_mappings.json"
+# Data directory for persistent broker mappings (legacy dev location; frozen builds use user_config_dir)
+_DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
+_DEFAULT_MAPPINGS_FILE = _DEFAULT_DATA_DIR / "broker_mappings.json"
+DATA_DIR = _DEFAULT_DATA_DIR
+MAPPINGS_FILE = _DEFAULT_MAPPINGS_FILE
 
 _EASTERN_TO_WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
@@ -91,28 +96,78 @@ class BrokerMappingMemoryService:
     _loaded: bool = False
 
     @classmethod
+    def resolve_mappings_file(cls) -> Path:
+        """Return active broker_mappings.json path.
+
+        Frozen builds persist outside Program Files / sys._MEIPASS under AppData
+        (``user_config_dir() / 'data' / 'broker_mappings.json'``). Explicit overrides to
+        ``DATA_DIR`` / ``MAPPINGS_FILE`` (such as test fixtures) continue to take precedence.
+        """
+        if MAPPINGS_FILE != _DEFAULT_MAPPINGS_FILE:
+            return MAPPINGS_FILE
+        if DATA_DIR != _DEFAULT_DATA_DIR:
+            return DATA_DIR / "broker_mappings.json"
+        if is_frozen_build():
+            return user_config_dir() / "data" / "broker_mappings.json"
+        return MAPPINGS_FILE
+
+    @classmethod
+    def _legacy_mappings_candidates(cls, target: Path) -> List[Path]:
+        candidates: List[Path] = []
+        if is_frozen_build():
+            candidates.append(app_base_dir() / "data" / "broker_mappings.json")
+            meipass = getattr(sys, "_MEIPASS", None)
+            if meipass:
+                candidates.append(Path(meipass) / "data" / "broker_mappings.json")
+        candidates.append(_DEFAULT_MAPPINGS_FILE)
+        unique: List[Path] = []
+        for candidate in candidates:
+            if same_file(candidate, target):
+                continue
+            if not any(same_file(candidate, existing) for existing in unique):
+                unique.append(candidate)
+        return unique
+
+    @classmethod
+    def _migrate_legacy_if_needed(cls, target: Path) -> None:
+        if target.exists():
+            return
+        for legacy_path in cls._legacy_mappings_candidates(target):
+            if legacy_path.is_file():
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(legacy_path, target)
+                    logger.info("Copied legacy broker mappings from %s to %s", legacy_path, target)
+                    return
+                except Exception as exc:
+                    logger.warning("Failed to copy legacy broker mappings from %s to %s: %s", legacy_path, target, exc)
+
+    @classmethod
     def _ensure_loaded(cls) -> None:
         if cls._loaded:
             return
         cls._cache = {}
-        if MAPPINGS_FILE.exists():
+        mappings_file = cls.resolve_mappings_file()
+        cls._migrate_legacy_if_needed(mappings_file)
+        if mappings_file.exists():
             try:
-                with open(MAPPINGS_FILE, "r", encoding="utf-8") as f:
+                with open(mappings_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     if isinstance(data, dict):
                         cls._cache = data
             except Exception as e:
-                logger.warning(f"Failed to read broker mappings from {MAPPINGS_FILE}: {e}")
+                logger.warning(f"Failed to read broker mappings from {mappings_file}: {e}")
         cls._loaded = True
 
     @classmethod
     def _save_to_file(cls) -> None:
+        mappings_file = cls.resolve_mappings_file()
         try:
-            DATA_DIR.mkdir(parents=True, exist_ok=True)
-            with open(MAPPINGS_FILE, "w", encoding="utf-8") as f:
+            mappings_file.parent.mkdir(parents=True, exist_ok=True)
+            with open(mappings_file, "w", encoding="utf-8") as f:
                 json.dump(cls._cache, f, ensure_ascii=False, indent=2)
         except Exception as e:
-            logger.warning(f"Failed to save broker mappings to {MAPPINGS_FILE}: {e}")
+            logger.warning(f"Failed to save broker mappings to {mappings_file}: {e}")
 
     @classmethod
     def normalize_broker_key(cls, broker_name: Optional[str]) -> str:
@@ -253,8 +308,9 @@ class BrokerMappingMemoryService:
         """Clears in-memory cache and optionally cleans file for test isolation."""
         cls._cache = {}
         cls._loaded = True
-        if MAPPINGS_FILE.exists():
+        mappings_file = cls.resolve_mappings_file()
+        if mappings_file.exists():
             try:
-                os.remove(MAPPINGS_FILE)
+                os.remove(mappings_file)
             except Exception:
                 pass
