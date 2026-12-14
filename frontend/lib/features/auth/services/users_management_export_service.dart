@@ -29,6 +29,12 @@ class UsersManagementExportService {
         return l.usersMgmtRoleAdminLabel;
       case 'MANAGER':
         return l.usersMgmtRoleManagerLabel;
+      case 'GENERAL_MANAGER':
+        return l.usersMgmtRoleGeneralManagerLabel;
+      case 'OPERATIONS_MANAGER':
+        return l.usersMgmtRoleOperationsManagerLabel;
+      case 'LOGISTICS_OPERATOR':
+        return l.usersMgmtRoleLogisticsOperatorLabel;
       default:
         return l.usersMgmtRoleOperatorLabel;
     }
@@ -178,8 +184,15 @@ class UsersManagementExportService {
     final activeCount = users.where((u) => u.isActive).length;
     final inactiveCount = totalCount - activeCount;
     final adminsCount = users.where((u) => u.role.toUpperCase() == 'ADMIN').length;
-    final managersCount = users.where((u) => u.role.toUpperCase() == 'MANAGER').length;
-    final operatorsCount = users.where((u) => u.role.toUpperCase() == 'OPERATOR').length;
+    final managersCount = users.where((u) {
+      final r = u.role.toUpperCase();
+      return r == 'MANAGER' || r == 'GENERAL_MANAGER';
+    }).length;
+    final opsManagersCount = users.where((u) => u.role.toUpperCase() == 'OPERATIONS_MANAGER').length;
+    final operatorsCount = users.where((u) {
+      final r = u.role.toUpperCase();
+      return r == 'OPERATOR' || r == 'LOGISTICS_OPERATOR';
+    }).length;
 
     buffer.writeln(l.usersMgmtDossierHeader);
     buffer.writeln('Generated: ${DateTime.now().toIso8601String().substring(0, 19).replaceAll("T", " ")}');
@@ -191,6 +204,7 @@ class UsersManagementExportService {
     buffer.writeln('• ${l.usersMgmtStatusInactive}: $inactiveCount');
     buffer.writeln('• ${l.usersMgmtStatAdmin}: $adminsCount');
     buffer.writeln('• ${l.usersMgmtStatManager}: $managersCount');
+    buffer.writeln('• ${l.usersMgmtStatOperationsManager}: $opsManagersCount');
     buffer.writeln('• ${l.usersMgmtStatOperator}: $operatorsCount');
     buffer.writeln();
 
@@ -224,8 +238,14 @@ class UsersManagementExportService {
     final totalCount = users.length;
     final activeCount = users.where((u) => u.isActive).length;
     final adminsCount = users.where((u) => u.role.toUpperCase() == 'ADMIN').length;
-    final managersCount = users.where((u) => u.role.toUpperCase() == 'MANAGER').length;
-    final operatorsCount = users.where((u) => u.role.toUpperCase() == 'OPERATOR').length;
+    final managersCount = users.where((u) {
+      final r = u.role.toUpperCase();
+      return r == 'MANAGER' || r == 'GENERAL_MANAGER';
+    }).length;
+    final operatorsCount = users.where((u) {
+      final r = u.role.toUpperCase();
+      return r == 'OPERATOR' || r == 'LOGISTICS_OPERATOR';
+    }).length;
 
     pdf.addPage(
       pw.MultiPage(

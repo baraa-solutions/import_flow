@@ -25,6 +25,8 @@ class UserModel {
   bool get isManager =>
       role.toUpperCase() == 'MANAGER' ||
       role.toUpperCase() == 'GENERAL_MANAGER';
+  bool get isOperationsManager =>
+      role.toUpperCase() == 'OPERATIONS_MANAGER';
   bool get isOperator =>
       role.toUpperCase() == 'OPERATOR' ||
       role.toUpperCase() == 'LOGISTICS_OPERATOR';

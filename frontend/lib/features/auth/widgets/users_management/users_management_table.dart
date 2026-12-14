@@ -25,7 +25,10 @@ class UsersManagementTable extends StatelessWidget {
       case 'ADMIN':
         return AppTheme.crimson;
       case 'MANAGER':
+      case 'GENERAL_MANAGER':
         return AppTheme.cobalt;
+      case 'OPERATIONS_MANAGER':
+        return AppTheme.orange;
       default:
         return AppTheme.emerald;
     }
@@ -36,7 +39,10 @@ class UsersManagementTable extends StatelessWidget {
       case 'ADMIN':
         return Icons.admin_panel_settings_rounded;
       case 'MANAGER':
+      case 'GENERAL_MANAGER':
         return Icons.manage_accounts_rounded;
+      case 'OPERATIONS_MANAGER':
+        return Icons.supervisor_account_rounded;
       default:
         return Icons.badge_rounded;
     }
@@ -326,6 +332,12 @@ class RoleBadge extends StatelessWidget {
         return l.usersMgmtRoleAdminLabel;
       case 'MANAGER':
         return l.usersMgmtRoleManagerLabel;
+      case 'GENERAL_MANAGER':
+        return l.usersMgmtRoleGeneralManagerLabel;
+      case 'OPERATIONS_MANAGER':
+        return l.usersMgmtRoleOperationsManagerLabel;
+      case 'LOGISTICS_OPERATOR':
+        return l.usersMgmtRoleLogisticsOperatorLabel;
       default:
         return l.usersMgmtRoleOperatorLabel;
     }
@@ -335,7 +347,8 @@ class RoleBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final severity = switch (role.toUpperCase()) {
       'ADMIN' => AppSeverity.danger,
-      'MANAGER' => AppSeverity.info,
+      'MANAGER' || 'GENERAL_MANAGER' => AppSeverity.info,
+      'OPERATIONS_MANAGER' => AppSeverity.warning,
       _ => AppSeverity.success,
     };
     return AppStatusBadge(

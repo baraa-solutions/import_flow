@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/error_details_dialog.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../models/invoice_bl_match_session_model.dart';
+import '../providers/docs_customs_approval_provider.dart';
 import '../providers/import_documentation_provider.dart';
 import 'invoice_bl_matcher/invoice_bl_matcher_actions_bar.dart';
 import 'invoice_bl_matcher/invoice_bl_matcher_controllers.dart';
@@ -50,6 +51,10 @@ class _InvoiceBLMatcherTabState extends ConsumerState<InvoiceBLMatcherTab> {
   bool _isLoading = false;
   bool _isSyncing = false;
   bool _isSavingDraft = false;
+  bool _isApprovingException = false;
+  bool _isExceptionApproved = false;
+  String? _exceptionApprovedBy;
+  String? _exceptionApprovedReason;
   int _activeViewMode = 0; // 0: Matcher, 1: Sessions Registry
 
   Map<String, dynamic>? _matchResult;
@@ -111,6 +116,9 @@ class _InvoiceBLMatcherTabState extends ConsumerState<InvoiceBLMatcherTab> {
       _matchResult = null;
       _activeSessionId = null;
       _activeSessionCode = null;
+      _isExceptionApproved = false;
+      _exceptionApprovedBy = null;
+      _exceptionApprovedReason = null;
     });
     widget.onDirtyChanged?.call(false);
   }
@@ -165,6 +173,12 @@ class _InvoiceBLMatcherTabState extends ConsumerState<InvoiceBLMatcherTab> {
         matchResult: _matchResult,
       );
       if (created != null) {
+        setState(() {
+          _activeSessionId = created.sessionId;
+          _activeSessionCode = created.sessionCode;
+          _isExceptionApproved = !created.isDraft && created.discrepancyCount > 0;
+          _exceptionApprovedBy = created.certifiedBy;
+        });
         widget.onDirtyChanged?.call(false);
       }
     } finally {
@@ -177,12 +191,68 @@ class _InvoiceBLMatcherTabState extends ConsumerState<InvoiceBLMatcherTab> {
     }
   }
 
+  Future<void> _approveMaterialException(String reason, String? notes) async {
+    final activeFileId = _activeFileId;
+    if (activeFileId == null || _matchResult == null) {
+      throw StateError('Select an import file and run matching before approving an exception');
+    }
+    setState(() => _isApprovingException = true);
+    try {
+      int? targetSessionId = _activeSessionId;
+      if (targetSessionId == null) {
+        final draftPayload = InvoiceBLMatchSessionModel.toCreateJson(
+          importFileId: activeFileId,
+          isDraft: true,
+          matchResult: _matchResult,
+          notes: notes ?? reason,
+        );
+        final draft = await ref.read(invoiceBLMatchSessionsProvider.notifier).createSession(draftPayload);
+        targetSessionId = draft.sessionId;
+        if (mounted) {
+          setState(() {
+            _activeSessionId = draft.sessionId;
+            _activeSessionCode = draft.sessionCode;
+          });
+        }
+      }
+
+      final updated = await ref.read(invoiceBLMatchSessionsProvider.notifier).approveMaterialException(
+            targetSessionId,
+            reason: reason,
+            notes: notes,
+          );
+      ref.invalidate(importFilesProvider);
+      ref.invalidate(docsCustomsApprovalProvider);
+      ref.invalidate(centralArchiveProvider);
+      ref.invalidate(legalComplianceFamilyProvider);
+
+      if (mounted) {
+        setState(() {
+          _activeSessionId = updated.sessionId;
+          _activeSessionCode = updated.sessionCode;
+          _matchResult = InvoiceBlMatcherService.buildMatchResultFromSession(updated);
+          _isExceptionApproved = true;
+          _exceptionApprovedBy = updated.certifiedBy;
+          _exceptionApprovedReason = reason;
+          _isApprovingException = false;
+        });
+        widget.onDirtyChanged?.call(false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isApprovingException = false);
+      rethrow;
+    }
+  }
+
   void _loadSessionIntoMatcher(InvoiceBLMatchSessionModel session) {
     setState(() {
       _activeFileId = session.importFileId;
       _ctrls.showPackingList = session.packingListData != null;
       _activeSessionId = session.sessionId;
       _activeSessionCode = session.sessionCode;
+      _isExceptionApproved = !session.isDraft && session.discrepancyCount > 0;
+      _exceptionApprovedBy = session.certifiedBy;
+      _exceptionApprovedReason = session.notes;
       if (session.comparisonMatrix != null && session.comparisonMatrix!.isNotEmpty) {
         _matchResult = InvoiceBlMatcherService.buildMatchResultFromSession(session);
       }
@@ -200,6 +270,9 @@ class _InvoiceBLMatcherTabState extends ConsumerState<InvoiceBLMatcherTab> {
       _ctrls.showPackingList = session.packingListData != null;
       _activeSessionId = null;
       _activeSessionCode = null;
+      _isExceptionApproved = false;
+      _exceptionApprovedBy = null;
+      _exceptionApprovedReason = null;
       if (session.comparisonMatrix != null && session.comparisonMatrix!.isNotEmpty) {
         _matchResult = InvoiceBlMatcherService.cloneSessionToMatchResult(session);
       }
@@ -246,7 +319,14 @@ class _InvoiceBLMatcherTabState extends ConsumerState<InvoiceBLMatcherTab> {
               sensitivity: _sensitivity,
               onSensitivityChanged: (val) => setState(() => _sensitivity = val),
               onFileSelected: (val) {
-                setState(() => _activeFileId = val);
+                setState(() {
+                  _activeFileId = val;
+                  _activeSessionId = null;
+                  _activeSessionCode = null;
+                  _isExceptionApproved = false;
+                  _exceptionApprovedBy = null;
+                  _exceptionApprovedReason = null;
+                });
                 if (widget.onImportFileChanged != null && val != null) {
                   widget.onImportFileChanged!(val);
                 }
@@ -306,6 +386,11 @@ class _InvoiceBLMatcherTabState extends ConsumerState<InvoiceBLMatcherTab> {
               else if (_matchResult != null) ...[
                 InvoiceBlMatcherDiscrepancyBanner(
                   matchResult: _matchResult!,
+                  isExceptionApproved: _isExceptionApproved,
+                  exceptionApprovedBy: _exceptionApprovedBy,
+                  exceptionApprovedReason: _exceptionApprovedReason,
+                  isApprovingException: _isApprovingException,
+                  onApproveMaterialException: _approveMaterialException,
                 ),
                 InvoiceBlMatcherSummaryCard(
                   matchResult: _matchResult!,
