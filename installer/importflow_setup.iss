@@ -143,7 +143,7 @@ var
   MigrationBackupDir: String;      { verified copy of the migrated files }
   MigratedSource: TDbFingerprint;  { the old database as it was copied; re-checked before retiring }
   OldInstallStillPresent: Boolean;
-  EnvPlacedByRun: Boolean;         { true only if this run moved OldDir\.env into {app}\.env }
+  EnvPlacedByRun: Boolean;         // true only if this run moved OldDir\.env into {app}\.env
 
 { C11: /RELAUNCH=1 on a /SILENT or /VERYSILENT install restarts the app after the update. }
 function ShouldRelaunchAfterSilentInstall: Boolean;
@@ -650,7 +650,7 @@ begin
     Log('WARNING: could not write the migration marker ' + MigrationMarkerKey);
 end;
 
-{ Copy OldDir\.env read-only into kept backup and staging (unless {app}\.env already exists). }
+// Copy OldDir\.env read-only into kept backup and staging (unless {app}\.env already exists).
 function StageOldInstallEnv(const OldDir, Stamp: String; var HasEnv: Boolean;
   var EnvHigh, EnvLow: Cardinal; var EnvHash, ErrorText: String): Boolean;
 var
@@ -680,7 +680,7 @@ begin
   Result := True;
 end;
 
-{ Move staged OldDir\.env into {app}\.env only when {app}\.env does not already exist (never overwrites). }
+// Move staged OldDir\.env into {app}\.env only when {app}\.env does not already exist (never overwrites).
 function PlaceOldInstallEnv(const Stamp: String; HasEnv: Boolean; EnvHigh, EnvLow: Cardinal;
   var ErrorText: String): Boolean;
 begin
