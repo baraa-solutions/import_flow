@@ -404,3 +404,66 @@ def test_missing_toast_script_and_drift_ignore_log_single_warning(tmp_path, monk
     assert all(len(v) == 0 for v in rules1.values())
     drift_warns = [r for r in caplog.records if r.name == csd.logger.name and r.levelno == logging.WARNING]
     assert len(drift_warns) == 1
+
+
+# ─── Item 5: runtime_files_manifest.json parity with packaging scripts ───
+
+def test_runtime_files_manifest_matches_packaging_scripts():
+    import json
+    import os
+    import importlib
+    import build_backend_exe
+    import package_production
+    import scripts.release.bundle_guard as bundle_guard
+
+    manifest_path = REPO_ROOT / "scripts" / "release" / "runtime_files_manifest.json"
+    assert manifest_path.is_file(), f"Missing manifest at {manifest_path}"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    bundled = manifest["bundled_assets"]
+    # 1. Every bundled source exists in the repository
+    for entry in bundled:
+        src = REPO_ROOT.joinpath(*entry["source"].split("/"))
+        if entry["kind"] == "directory":
+            assert src.is_dir(), src
+        else:
+            assert src.is_file(), src
+        assert bundle_guard.classify_relative_path(tuple(entry["source"].split("/")), entry["kind"] == "directory") is None
+
+    # 2. Bidirectional parity with build_backend_exe.py --add-data
+    cmd = build_backend_exe.build_pyinstaller_command()
+    add_data = [cmd[i + 1] for i, item in enumerate(cmd) if item == "--add-data"]
+    actual_pyi = {
+        (
+            Path(spec.split(os.pathsep, 1)[0]).resolve().relative_to(REPO_ROOT.resolve()).as_posix(),
+            spec.split(os.pathsep, 1)[1],
+        )
+        for spec in add_data
+    }
+    expected_pyi = {
+        (entry["source"], entry["pyinstaller_dest"])
+        for entry in bundled
+        if entry["pyinstaller_dest"] is not None
+    }
+    assert actual_pyi == expected_pyi
+
+    # 3. Bidirectional parity with package_production.py REQUIRED_RUNTIME_FILES
+    actual_standalone = set(package_production.REQUIRED_RUNTIME_FILES)
+    expected_standalone = {
+        (entry["source"], entry["standalone_dest"])
+        for entry in bundled
+        if entry["standalone_dest"] is not None
+    }
+    assert actual_standalone == expected_standalone
+
+    # 4. Forbidden bundle patterns match bundle_guard.py
+    expected_forbidden = set(bundle_guard.FORBIDDEN_FILE_PATTERNS.keys()) | {
+        f"{d}/" for d in bundle_guard.FORBIDDEN_DIR_NAMES.keys()
+    }
+    assert set(manifest["forbidden_from_bundle"]) == expected_forbidden
+
+    # 5. Deprecated scripts listed in manifest actually carry DEPRECATED=True
+    for script_rel in manifest["deprecated_scripts"]:
+        mod_name = script_rel[:-3].replace("/", ".")
+        mod = importlib.import_module(mod_name)
+        assert getattr(mod, "DEPRECATED", False) is True
