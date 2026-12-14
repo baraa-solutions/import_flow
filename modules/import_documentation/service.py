@@ -22,6 +22,7 @@ from . import shipment_document_service
 from . import draft_bl_service
 from . import certificate_template_service
 from . import certificate_review_service
+from . import doc_comparison_engine
 from . import invoice_bl_match_service
 from . import po_reconciliation_service
 
@@ -35,6 +36,7 @@ _submodules = [
     draft_bl_service,
     certificate_template_service,
     certificate_review_service,
+    doc_comparison_engine,
     invoice_bl_match_service,
     po_reconciliation_service,
 ]

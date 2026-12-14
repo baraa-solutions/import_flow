@@ -1,0 +1,809 @@
+{
+  "_meta": {
+    "description": "Contract map between Flutter sidebar screens (_kScreenAccessRules) and main backend API route permissions.",
+    "screen_count": 68
+  },
+  "screens": {
+    "0": {
+      "screen_index": 0,
+      "screen_class": "OperationalDashboardScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-files/operational-dashboard",
+      "router_file": "modules/import_files/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "1": {
+      "screen_index": 1,
+      "screen_class": "ImportFilesScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-files",
+      "router_file": "modules/import_files/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "2": {
+      "screen_index": 2,
+      "screen_class": "PurchaseOrdersScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/purchase-orders",
+      "router_file": "modules/purchase_orders/router.py",
+      "primary_permission": "purchase_orders.view",
+      "accepted_permissions": [
+        "purchase_orders.view"
+      ],
+      "auth_only": false
+    },
+    "3": {
+      "screen_index": 3,
+      "screen_class": "CBMCalculatorScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/cbm-calculator",
+      "router_file": "modules/cbm_calculator/router.py",
+      "primary_permission": "purchase_orders.view",
+      "accepted_permissions": [
+        "purchase_orders.view"
+      ],
+      "auth_only": false
+    },
+    "4": {
+      "screen_index": 4,
+      "screen_class": "ShippingScenariosScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/shipping-scenarios",
+      "router_file": "modules/shipping_scenarios/router.py",
+      "primary_permission": "quotations.view",
+      "accepted_permissions": [
+        "quotations.view"
+      ],
+      "auth_only": false
+    },
+    "6": {
+      "screen_index": 6,
+      "screen_class": "CustomsConsultationScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/customs-consultations",
+      "router_file": "modules/customs_consultation/router.py",
+      "primary_permission": "customs_clearance.view",
+      "accepted_permissions": [
+        "customs_clearance.view"
+      ],
+      "auth_only": false
+    },
+    "8": {
+      "screen_index": 8,
+      "screen_class": "FinancialApprovalScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/financial-approval/payment-requests",
+      "router_file": "modules/financial_approval/router.py",
+      "primary_permission": "financial_approval.view",
+      "accepted_permissions": [
+        "financial_approval.view"
+      ],
+      "auth_only": false
+    },
+    "11": {
+      "screen_index": 11,
+      "screen_class": "NafezaAcidScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/cargox/envelopes",
+      "router_file": "modules/cargox/router.py",
+      "primary_permission": "cargox_nafeza.view",
+      "accepted_permissions": [
+        "cargox_nafeza.view"
+      ],
+      "auth_only": false
+    },
+    "16": {
+      "screen_index": 16,
+      "screen_class": "BankForm4Screen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/bank-form4",
+      "router_file": "modules/bank_form4/router.py",
+      "primary_permission": "bank_form4.view",
+      "accepted_permissions": [
+        "bank_form4.view"
+      ],
+      "auth_only": false
+    },
+    "18": {
+      "screen_index": 18,
+      "screen_class": "DraftBLReviewScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-documentation/draft-bl",
+      "router_file": "modules/import_documentation/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "import_documentation.view"
+      ],
+      "auth_only": false
+    },
+    "19": {
+      "screen_index": 19,
+      "screen_class": "DraftCOOReviewScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-documentation/coo",
+      "router_file": "modules/import_documentation/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "import_documentation.view"
+      ],
+      "auth_only": false
+    },
+    "20": {
+      "screen_index": 20,
+      "screen_class": "DocsCustomsApprovalScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/docs-customs-approval",
+      "router_file": "modules/docs_customs_approval/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "import_documentation.view"
+      ],
+      "auth_only": false
+    },
+    "21": {
+      "screen_index": 21,
+      "screen_class": "POPackingReconciliationScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-documentation/po-reconciliation/sessions",
+      "router_file": "modules/import_documentation/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "import_documentation.view"
+      ],
+      "auth_only": false
+    },
+    "22": {
+      "screen_index": 22,
+      "screen_class": "SmartInvoiceBLMatchScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-documentation/invoice-bl/sessions",
+      "router_file": "modules/import_documentation/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "import_documentation.view"
+      ],
+      "auth_only": false
+    },
+    "23": {
+      "screen_index": 23,
+      "screen_class": "CustomsDeclaration46Screen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/customs-clearance",
+      "router_file": "modules/customs_clearance/router.py",
+      "primary_permission": "customs_clearance.view",
+      "accepted_permissions": [
+        "customs_clearance.view"
+      ],
+      "auth_only": false
+    },
+    "25": {
+      "screen_index": 25,
+      "screen_class": "FreightBookingScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/freight-booking",
+      "router_file": "modules/freight_booking/router.py",
+      "primary_permission": "freight_booking.view",
+      "accepted_permissions": [
+        "freight_booking.view"
+      ],
+      "auth_only": false
+    },
+    "26": {
+      "screen_index": 26,
+      "screen_class": "CargoShippingScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/cargo-shipping",
+      "router_file": "modules/cargo_shipping/router.py",
+      "primary_permission": "cargo_shipping.view",
+      "accepted_permissions": [
+        "cargo_shipping.view"
+      ],
+      "auth_only": false
+    },
+    "27": {
+      "screen_index": 27,
+      "screen_class": "CustomsClearanceScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/customs-clearance",
+      "router_file": "modules/customs_clearance/router.py",
+      "primary_permission": "customs_clearance.view",
+      "accepted_permissions": [
+        "customs_clearance.view"
+      ],
+      "auth_only": false
+    },
+    "28": {
+      "screen_index": 28,
+      "screen_class": "InboundWarehouseHubScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/warehouse-receiving",
+      "router_file": "modules/warehouse_receiving/router.py",
+      "primary_permission": "warehouse_receiving.view",
+      "accepted_permissions": [
+        "warehouse_receiving.view"
+      ],
+      "auth_only": false
+    },
+    "29": {
+      "screen_index": 29,
+      "screen_class": "FinancialSettlementScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/financial-settlement",
+      "router_file": "modules/financial_settlement/router.py",
+      "primary_permission": "financial_settlement.view",
+      "accepted_permissions": [
+        "financial_settlement.view"
+      ],
+      "auth_only": false
+    },
+    "30": {
+      "screen_index": 30,
+      "screen_class": "FileClosureScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/file-closure",
+      "router_file": "modules/file_closure/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "31": {
+      "screen_index": 31,
+      "screen_class": "ProjectsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/projects",
+      "router_file": "modules/projects/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "32": {
+      "screen_index": 32,
+      "screen_class": "ImportCompaniesScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-companies",
+      "router_file": "modules/import_companies/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "33": {
+      "screen_index": 33,
+      "screen_class": "SuppliersScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/suppliers",
+      "router_file": "modules/suppliers/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "34": {
+      "screen_index": 34,
+      "screen_class": "PartnersScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/external-service-providers",
+      "router_file": "modules/external_service_providers/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "35": {
+      "screen_index": 35,
+      "screen_class": "IncotermsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/incoterms",
+      "router_file": "modules/incoterms/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "36": {
+      "screen_index": 36,
+      "screen_class": "CustomsTariffScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/customs-tariff",
+      "router_file": "modules/customs_tariff/router.py",
+      "primary_permission": "customs_tariff.view",
+      "accepted_permissions": [
+        "customs_tariff.view"
+      ],
+      "auth_only": false
+    },
+    "37": {
+      "screen_index": 37,
+      "screen_class": "TransportLocationsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/transport-locations",
+      "router_file": "modules/transport_locations/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "38": {
+      "screen_index": 38,
+      "screen_class": "CurrenciesScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/currencies",
+      "router_file": "modules/currencies/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "39": {
+      "screen_index": 39,
+      "screen_class": "AuditLogsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/audit-logs",
+      "router_file": "modules/audit_logs/router.py",
+      "primary_permission": "audit_logs.view",
+      "accepted_permissions": [
+        "audit_logs.view"
+      ],
+      "auth_only": false
+    },
+    "40": {
+      "screen_index": 40,
+      "screen_class": "SmartTasksScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/smart-tasks",
+      "router_file": "modules/smart_tasks/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "41": {
+      "screen_index": 41,
+      "screen_class": "DynamicReportBuilderScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-files",
+      "router_file": "modules/import_files/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "42": {
+      "screen_index": 42,
+      "screen_class": "ShipmentUpdateEngineScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/shipment-updates",
+      "router_file": "modules/shipment_updates/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "43": {
+      "screen_index": 43,
+      "screen_class": "ImportRequirementsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-requirements",
+      "router_file": "modules/import_requirements/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "44": {
+      "screen_index": 44,
+      "screen_class": "DemurrageDetentionScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/demurrage-detention/trackings",
+      "router_file": "modules/demurrage_detention/router.py",
+      "primary_permission": "demurrage_detention.view",
+      "accepted_permissions": [
+        "demurrage_detention.view"
+      ],
+      "auth_only": false
+    },
+    "47": {
+      "screen_index": 47,
+      "screen_class": "ImportFileComprehensiveReportScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/file-closure/comprehensive-dossier/{import_file_id}",
+      "router_file": "modules/file_closure/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "48": {
+      "screen_index": 48,
+      "screen_class": "LifecycleBoardScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/lifecycle-board/live-tracking",
+      "router_file": "modules/lifecycle_board/router.py",
+      "primary_permission": "lifecycle_board.view",
+      "accepted_permissions": [
+        "lifecycle_board.view"
+      ],
+      "auth_only": false
+    },
+    "49": {
+      "screen_index": 49,
+      "screen_class": "FreightQuotationsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/freight-quotations",
+      "router_file": "modules/freight_quotations/router.py",
+      "primary_permission": "quotations.view",
+      "accepted_permissions": [
+        "quotations.view"
+      ],
+      "auth_only": false
+    },
+    "51": {
+      "screen_index": 51,
+      "screen_class": "CentralDocsArchiveScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-documentation/central-archive/{import_file_id}",
+      "router_file": "modules/import_documentation/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "import_documentation.view"
+      ],
+      "auth_only": false
+    },
+    "53": {
+      "screen_index": 53,
+      "screen_class": "DraftInspectionReviewScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-documentation/inspection",
+      "router_file": "modules/import_documentation/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "import_documentation.view"
+      ],
+      "auth_only": false
+    },
+    "54": {
+      "screen_index": 54,
+      "screen_class": "OriginalDocsAndCargoXScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-documentation/shipment-documents",
+      "router_file": "modules/import_documentation/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "import_documentation.view"
+      ],
+      "auth_only": false
+    },
+    "59": {
+      "screen_index": 59,
+      "screen_class": "ProductionSyncScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/production-sync/compare",
+      "router_file": "modules/production_sync/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true,
+      "access_mode": "admin_only"
+    },
+    "65": {
+      "screen_index": 65,
+      "screen_class": "CargoInsuranceScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/cargo-insurance/certificates",
+      "router_file": "modules/cargo_insurance/router.py",
+      "primary_permission": "cargo_insurance.view",
+      "accepted_permissions": [
+        "cargo_insurance.view"
+      ],
+      "auth_only": false
+    },
+    "66": {
+      "screen_index": 66,
+      "screen_class": "UsersManagementScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/auth/users",
+      "router_file": "modules/auth/router.py",
+      "primary_permission": "users.view",
+      "accepted_permissions": [
+        "users.view"
+      ],
+      "auth_only": false,
+      "access_mode": "manager_or_admin"
+    },
+    "67": {
+      "screen_index": 67,
+      "screen_class": "StepConfigManagementScreen",
+      "endpoint_method": "PUT",
+      "endpoint_path": "/api/v1/lifecycle-board/step-configs/{step_code}",
+      "router_file": "modules/lifecycle_board/router.py",
+      "primary_permission": "users.manage",
+      "accepted_permissions": [
+        "users.manage"
+      ],
+      "auth_only": false,
+      "access_mode": "step_config_only"
+    },
+    "68": {
+      "screen_index": 68,
+      "screen_class": "ShipmentInquiryScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/import-files",
+      "router_file": "modules/import_files/router.py",
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
+    },
+    "69": {
+      "screen_index": 69,
+      "screen_class": "SystemObservabilityScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/system/observability/metrics",
+      "router_file": "modules/system_observability/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true,
+      "access_mode": "manager_or_admin"
+    },
+    "70": {
+      "screen_index": 70,
+      "screen_class": "LogisticsInvoicesScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/logistics-invoices",
+      "router_file": "modules/logistics_invoices/router.py",
+      "primary_permission": "financial_approval.view",
+      "accepted_permissions": [
+        "financial_approval.view"
+      ],
+      "auth_only": false
+    },
+    "71": {
+      "screen_index": 71,
+      "screen_class": "VesselTrackingRadarScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/vessel-tracking/radar/overview",
+      "router_file": "modules/vessel_tracking/router.py",
+      "primary_permission": "vessel_tracking.view",
+      "accepted_permissions": [
+        "vessel_tracking.view"
+      ],
+      "auth_only": false
+    },
+    "72": {
+      "screen_index": 72,
+      "screen_class": "ExpenseCatalogScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/expense-catalog",
+      "router_file": "modules/expense_catalog/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "73": {
+      "screen_index": 73,
+      "screen_class": "FormalLettersScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/formal-letters/templates",
+      "router_file": "modules/formal_letters/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "74": {
+      "screen_index": 74,
+      "screen_class": "CustodyReleaseScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/custody-release",
+      "router_file": "modules/custody_release/router.py",
+      "primary_permission": "customs_clearance.view",
+      "accepted_permissions": [
+        "customs_clearance.view"
+      ],
+      "auth_only": false
+    },
+    "75": {
+      "screen_index": 75,
+      "screen_class": "SmartDocumentUploadHubScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/smart-upload/sessions",
+      "router_file": "modules/smart_document_upload/router.py",
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "customs_consultation.manage",
+        "import_documentation.upload",
+        "import_documentation.view",
+        "purchase_orders.edit",
+        "quotations.manage",
+        "shipping_scenarios.manage"
+      ],
+      "auth_only": false
+    },
+    "76": {
+      "screen_index": 76,
+      "screen_class": "MasterItemsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/master-items",
+      "router_file": "modules/master_items/router.py",
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
+    },
+    "77": {
+      "screen_index": 77,
+      "screen_class": "ItemPriceTrendsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/master-items",
+      "router_file": "modules/master_items/router.py",
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
+    },
+    "78": {
+      "screen_index": 78,
+      "screen_class": "RegulatoryMatrixScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/regulatory-matrix",
+      "router_file": "modules/regulatory_matrix/router.py",
+      "primary_permission": "regulatory_matrix.view",
+      "accepted_permissions": [
+        "regulatory_matrix.view"
+      ],
+      "auth_only": false
+    },
+    "79": {
+      "screen_index": 79,
+      "screen_class": "TradeFinanceScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/trade-finance/instruments",
+      "router_file": "modules/trade_finance/router.py",
+      "primary_permission": "trade_finance.view",
+      "accepted_permissions": [
+        "trade_finance.view"
+      ],
+      "auth_only": false
+    },
+    "80": {
+      "screen_index": 80,
+      "screen_class": "ContainerTrackingBoardScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/container-tracking/shipments/{shipment_id}/containers",
+      "router_file": "modules/container_tracking/router.py",
+      "primary_permission": "container_tracking.view",
+      "accepted_permissions": [
+        "container_tracking.view"
+      ],
+      "auth_only": false
+    },
+    "81": {
+      "screen_index": 81,
+      "screen_class": "SplitShipmentsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/split-shipments/shipments/{shipment_id}/allocations",
+      "router_file": "modules/split_shipments/router.py",
+      "primary_permission": "split_shipments.view",
+      "accepted_permissions": [
+        "split_shipments.view"
+      ],
+      "auth_only": false
+    },
+    "82": {
+      "screen_index": 82,
+      "screen_class": "MultimodalFreightScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/multimodal-freight/shipments/{shipment_id}/freight-details",
+      "router_file": "modules/multimodal_freight/router.py",
+      "primary_permission": "multimodal_freight.view",
+      "accepted_permissions": [
+        "multimodal_freight.view"
+      ],
+      "auth_only": false
+    },
+    "83": {
+      "screen_index": 83,
+      "screen_class": "CustomsRegimesScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/customs-regimes",
+      "router_file": "modules/customs_regimes/router.py",
+      "primary_permission": "customs_regimes.view",
+      "accepted_permissions": [
+        "customs_regimes.view"
+      ],
+      "auth_only": false
+    },
+    "84": {
+      "screen_index": 84,
+      "screen_class": "TradeAgreementsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/trade-agreements",
+      "router_file": "modules/trade_agreements/router.py",
+      "primary_permission": "trade_agreements.view",
+      "accepted_permissions": [
+        "trade_agreements.view"
+      ],
+      "auth_only": false
+    },
+    "85": {
+      "screen_index": 85,
+      "screen_class": "LogisticsExceptionsScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/logistics-exceptions",
+      "router_file": "modules/logistics_exceptions/router.py",
+      "primary_permission": "cargo_shipping.view",
+      "accepted_permissions": [
+        "cargo_shipping.view"
+      ],
+      "auth_only": false
+    },
+    "86": {
+      "screen_index": 86,
+      "screen_class": "DepositsRecoveryScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/deposits-recovery",
+      "router_file": "modules/deposits_recovery/router.py",
+      "primary_permission": "customs_clearance.view",
+      "accepted_permissions": [
+        "customs_clearance.view"
+      ],
+      "auth_only": false
+    },
+    "87": {
+      "screen_index": 87,
+      "screen_class": "VendorQualityScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/vendor-quality",
+      "router_file": "modules/vendor_quality/router.py",
+      "primary_permission": "purchase_orders.view",
+      "accepted_permissions": [
+        "purchase_orders.view"
+      ],
+      "auth_only": false
+    },
+    "88": {
+      "screen_index": 88,
+      "screen_class": "AirFreightScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/air-freight/records",
+      "router_file": "modules/air_freight/router.py",
+      "primary_permission": "air_freight.view",
+      "accepted_permissions": [
+        "air_freight.view"
+      ],
+      "auth_only": false
+    },
+    "89": {
+      "screen_index": 89,
+      "screen_class": "PulseScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/pulse/today",
+      "router_file": "modules/pulse/router.py",
+      "primary_permission": null,
+      "accepted_permissions": [],
+      "auth_only": true
+    },
+    "90": {
+      "screen_index": 90,
+      "screen_class": "CertificatesCenterScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/certifications/center",
+      "router_file": "modules/certifications/router.py",
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
+    }
+  }
+}

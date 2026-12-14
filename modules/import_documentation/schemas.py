@@ -648,6 +648,19 @@ class DualApprovalRequest(BaseModel):
     # C3: accepted for old clients but ignored; the approver is the logged-in user.
     approved_by: Optional[str] = None
     notes: Optional[str] = None
+    manager_override: bool = False
+    override_reason: Optional[str] = None
+
+
+class DraftBLApproveRequest(BaseModel):
+    manager_override: bool = False
+    override_reason: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class DocumentMaterialExceptionRequest(BaseModel):
+    reason: str = Field(..., max_length=1000)
+    notes: Optional[str] = None
 
 
 class NewDraftVersionRequest(BaseModel):
@@ -782,6 +795,7 @@ class DraftBLComparisonRequest(BaseModel):
     raw_draft_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     raw_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_fields: Optional[Dict[str, Any]] = None
+    document_id: Optional[int] = None
 
 
 # --- PHASE 6: CERTIFICATE OF ORIGIN (COO / EUR.1) SCHEMAS ---
@@ -823,7 +837,7 @@ class CertificateOfOriginReviewBase(BaseModel):
 
 
 class CertificateOfOriginReviewCreate(CertificateOfOriginReviewBase):
-    pass
+    manager_override: bool = False
 
 
 class CertificateOfOriginReviewUpdate(BaseModel):
@@ -853,6 +867,7 @@ class CertificateOfOriginReviewUpdate(BaseModel):
     has_discrepancies: Optional[bool] = None
     has_critical_mismatch: Optional[bool] = None
     override_reason: Optional[str] = None
+    manager_override: Optional[bool] = False
     notes: Optional[str] = None
     status: Optional[str] = None
     is_draft: Optional[bool] = None
@@ -880,6 +895,7 @@ class COOComparisonRequest(BaseModel):
     certificate_type: str = "EUR.1"
     raw_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_fields: Optional[Dict[str, Any]] = None
+    document_id: Optional[int] = None
 
 
 class COODraftTemplateResponse(BaseModel):
@@ -922,7 +938,7 @@ class InspectionCertificateReviewBase(BaseModel):
 
 
 class InspectionCertificateReviewCreate(InspectionCertificateReviewBase):
-    pass
+    manager_override: bool = False
 
 
 class InspectionCertificateReviewUpdate(BaseModel):
@@ -940,6 +956,7 @@ class InspectionCertificateReviewUpdate(BaseModel):
     has_discrepancies: Optional[bool] = None
     has_critical_mismatch: Optional[bool] = None
     override_reason: Optional[str] = None
+    manager_override: Optional[bool] = False
     status: Optional[str] = None
     reviewed_by: Optional[str] = None
     reviewed_at: Optional[datetime] = None
@@ -972,6 +989,22 @@ class InspectionComparisonRequest(BaseModel):
     inspection_agency: str = "SGS"
     raw_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_fields: Optional[Dict[str, Any]] = None
+    document_id: Optional[int] = None
+
+
+class UnifiedDocumentComparisonRequest(BaseModel):
+    import_file_id: int
+    doc_type: Literal[
+        "DRAFT_BL",
+        "BL_VS_FINAL_INVOICE",
+        "COO",
+        "EUR1",
+        "ILAC_INSPECTION",
+        "CARGOX_INVOICE",
+    ]
+    raw_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
+    actual_fields: Optional[Dict[str, Any]] = None
+    document_id: Optional[int] = None
 
 
 class InspectionDraftTemplateResponse(BaseModel):
@@ -1175,7 +1208,8 @@ class InvoiceBLMatchSessionBase(BaseModel):
 
 
 class InvoiceBLMatchSessionCreate(InvoiceBLMatchSessionBase):
-    pass
+    manager_override: bool = False
+    override_reason: Optional[str] = None
 
 
 class InvoiceBLMatchSessionUpdate(BaseModel):

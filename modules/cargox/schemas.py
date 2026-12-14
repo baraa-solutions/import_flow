@@ -287,6 +287,10 @@ class StandardInvoiceComparisonResponse(BaseModel):
     supplier_data: StandardInvoicePayload
     rectification_notice_en: Optional[str] = None
     rectification_notice_ar: Optional[str] = None
+    approval_blocked: bool = False
+    blocking_reasons: List[str] = []
+    unified_field_results: List[Dict[str, Any]] = []
+    swift_check: Optional[Dict[str, Any]] = None
 
 
 class StandardInvoiceSessionCreate(BaseModel):
@@ -331,6 +335,11 @@ class StandardInvoiceSessionCreate(BaseModel):
 class StandardInvoiceStatusUpdateRequest(BaseModel):
     status: str
     discrepancy_override_reason: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class StandardInvoiceMaterialExceptionRequest(BaseModel):
+    reason: str = Field(..., min_length=5, description="مبرر الاستثناء الإداري المعتمد للفروق الجوهرية (5 أحرف على الأقل)")
     notes: Optional[str] = None
 
 

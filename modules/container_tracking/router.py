@@ -159,3 +159,23 @@ def update_demurrage(
 ):
     service = ContainerTrackingService(db)
     return service.update_demurrage_settings(container_id, payload, user_id=current_user.user_id)
+
+
+@router.post(
+    "/containers/{container_id}/sync-external",
+    summary="Sync container milestones from configured external tracking provider (MOCK by default)",
+)
+def sync_container_external(
+    container_id: int,
+    carrier_name: Optional[str] = None,
+    bl_number: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    service = ContainerTrackingService(db)
+    return service.sync_container_from_external_source(
+        container_id,
+        carrier_name=carrier_name,
+        bl_number=bl_number,
+        user_id=current_user.user_id,
+    )

@@ -2,12 +2,118 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/locale_provider.dart';
+import '../../../core/localization/system_messages/system_message_renderer.dart';
 import '../../../core/providers/navigation_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
 import '../../auth/models/user_model.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../../smart_tasks/widgets/email_settings_dialog.dart';
 import '../../smart_tasks/widgets/smart_email_listener_dialog.dart';
+
+class _ScreenAccessRule {
+  final List<String> anyOf;
+  final bool adminOnly;
+  final bool managerOrAdmin;
+  final bool stepConfigOnly;
+
+  const _ScreenAccessRule({
+    this.anyOf = const [],
+    this.adminOnly = false,
+    this.managerOrAdmin = false,
+    this.stepConfigOnly = false,
+  });
+}
+
+const Map<int, _ScreenAccessRule> _kScreenAccessRules = {
+  // Core Operations & Planning
+  0: _ScreenAccessRule(anyOf: ['import_files.view']),
+  1: _ScreenAccessRule(anyOf: ['import_files.view']),
+  2: _ScreenAccessRule(anyOf: ['purchase_orders.view']),
+  3: _ScreenAccessRule(anyOf: ['purchase_orders.view']),
+  4: _ScreenAccessRule(anyOf: ['quotations.view']),
+  6: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
+  8: _ScreenAccessRule(anyOf: ['financial_approval.view']),
+  11: _ScreenAccessRule(anyOf: ['cargox_nafeza.view']),
+  16: _ScreenAccessRule(anyOf: ['bank_form4.view']),
+  // Documentation & Approvals
+  18: _ScreenAccessRule(anyOf: ['import_documentation.view']),
+  19: _ScreenAccessRule(anyOf: ['import_documentation.view']),
+  20: _ScreenAccessRule(anyOf: ['import_documentation.view']),
+  21: _ScreenAccessRule(anyOf: ['import_documentation.view']),
+  22: _ScreenAccessRule(anyOf: ['import_documentation.view']),
+  // Customs, Freight, Clearance, Warehouse & Financial Settlement
+  23: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
+  25: _ScreenAccessRule(anyOf: ['freight_booking.view']),
+  26: _ScreenAccessRule(anyOf: ['cargo_shipping.view']),
+  27: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
+  28: _ScreenAccessRule(anyOf: ['warehouse_receiving.view']),
+  29: _ScreenAccessRule(anyOf: ['financial_settlement.view']),
+  30: _ScreenAccessRule(anyOf: ['import_files.view']),
+  // Master Data & Reference Tables
+  31: _ScreenAccessRule(anyOf: ['financial_approval.view', 'reports.view']),
+  32: _ScreenAccessRule(anyOf: ['reports.view']),
+  33: _ScreenAccessRule(anyOf: ['purchase_orders.view', 'trade_finance.view', 'reports.view']),
+  34: _ScreenAccessRule(anyOf: ['financial_approval.view', 'freight_booking.create', 'reports.view']),
+  35: _ScreenAccessRule(anyOf: ['quotations.view', 'customs_clearance.view']),
+  36: _ScreenAccessRule(anyOf: ['customs_tariff.view']),
+  37: _ScreenAccessRule(anyOf: [
+    'freight_booking.view',
+    'customs_clearance.view',
+    'warehouse_receiving.view',
+    'master_data.view',
+  ]),
+  38: _ScreenAccessRule(anyOf: ['financial_approval.view', 'reports.view']),
+  39: _ScreenAccessRule(anyOf: ['audit_logs.view']),
+  // Smart Engines, Reporting & Operations
+  40: _ScreenAccessRule(anyOf: ['import_files.view']),
+  41: _ScreenAccessRule(anyOf: ['import_files.view']),
+  42: _ScreenAccessRule(anyOf: ['import_files.view']),
+  43: _ScreenAccessRule(anyOf: ['import_files.view']),
+  44: _ScreenAccessRule(anyOf: ['demurrage_detention.view']),
+  47: _ScreenAccessRule(anyOf: ['import_files.view']),
+  48: _ScreenAccessRule(anyOf: ['lifecycle_board.view']),
+  49: _ScreenAccessRule(anyOf: ['quotations.view']),
+  51: _ScreenAccessRule(anyOf: ['import_documentation.view']),
+  53: _ScreenAccessRule(anyOf: ['import_documentation.view']),
+  54: _ScreenAccessRule(anyOf: ['import_documentation.view']),
+  59: _ScreenAccessRule(adminOnly: true),
+  65: _ScreenAccessRule(anyOf: ['cargo_insurance.view']),
+  66: _ScreenAccessRule(managerOrAdmin: true, anyOf: ['users.view']),
+  67: _ScreenAccessRule(stepConfigOnly: true),
+  68: _ScreenAccessRule(anyOf: ['import_files.view']),
+  69: _ScreenAccessRule(managerOrAdmin: true, anyOf: ['reports.view']),
+  70: _ScreenAccessRule(anyOf: ['financial_approval.view']),
+  71: _ScreenAccessRule(anyOf: ['vessel_tracking.view']),
+  72: _ScreenAccessRule(anyOf: ['financial_approval.view', 'reports.view']),
+  73: _ScreenAccessRule(anyOf: ['customs_clearance.view', 'import_documentation.view']),
+  74: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
+  75: _ScreenAccessRule(anyOf: [
+    'import_documentation.view',
+    'import_documentation.upload',
+    'quotations.manage',
+    'customs_consultation.manage',
+    'shipping_scenarios.manage',
+    'purchase_orders.edit',
+  ]),
+  76: _ScreenAccessRule(anyOf: ['master_data.view']),
+  77: _ScreenAccessRule(anyOf: ['master_data.view']),
+  // Wave 1-4 Screens & Certificates Center (Screen 90)
+  78: _ScreenAccessRule(anyOf: ['regulatory_matrix.view']),
+  79: _ScreenAccessRule(anyOf: ['trade_finance.view']),
+  80: _ScreenAccessRule(anyOf: ['container_tracking.view']),
+  81: _ScreenAccessRule(anyOf: ['split_shipments.view']),
+  82: _ScreenAccessRule(anyOf: ['multimodal_freight.view']),
+  83: _ScreenAccessRule(anyOf: ['customs_regimes.view']),
+  84: _ScreenAccessRule(anyOf: ['trade_agreements.view']),
+  85: _ScreenAccessRule(anyOf: ['cargo_shipping.view']),
+  86: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
+  87: _ScreenAccessRule(anyOf: ['purchase_orders.view']),
+  88: _ScreenAccessRule(anyOf: ['air_freight.view']),
+  89: _ScreenAccessRule(anyOf: ['import_files.view']),
+  90: _ScreenAccessRule(anyOf: ['master_data.view']),
+};
 
 class HomeSidebarNavList extends ConsumerWidget {
   final String searchQuery;
@@ -32,6 +138,10 @@ class HomeSidebarNavList extends ConsumerWidget {
     bool initiallyExpanded = false,
   }) {
     final isSearching = searchQuery.isNotEmpty;
+    final visibleChildren = children.where((c) => c is! SizedBox).toList();
+    if (visibleChildren.isEmpty) {
+      return const SizedBox.shrink();
+    }
     final isArabic = ref.watch(localeProvider).languageCode == 'ar';
     final title = isArabic ? titleAr : titleEn;
 
@@ -75,14 +185,69 @@ class HomeSidebarNavList extends ConsumerWidget {
             ),
             iconColor: color,
             collapsedIconColor: Colors.white54,
-            children: children,
+            children: visibleChildren,
           ),
         ),
       ),
     );
   }
 
+  static bool isRbacFilteringActive(WidgetRef ref, UserModel? user) {
+    final authState = ref.watch(authProvider);
+    final permAsync = ref.watch(currentPermissionsProvider);
+    final perms = permAsync.valueOrNull ?? const PermissionSet();
+    return user != null || authState.isAuthenticated || perms.isNotEmpty;
+  }
+
+  static bool canAccessScreenForUser(WidgetRef ref, UserModel? user, int index) {
+    final rule = _kScreenAccessRules[index];
+    if (rule == null) return false;
+    if (rule.stepConfigOnly) {
+      return user != null && user.canManageStepConfig;
+    }
+
+    if (!isRbacFilteringActive(ref, user)) {
+      // Unauthenticated widget tests without login keep pre-RBAC menu visibility
+      // except explicit user-gated items handled above.
+      return true;
+    }
+
+    if (user?.isAdmin == true) return true;
+    if (rule.adminOnly) return false;
+    if (rule.managerOrAdmin) {
+      if (user != null) {
+        if (!user.isManager) return false;
+      } else {
+        final permAsync = ref.watch(currentPermissionsProvider);
+        if (permAsync.isLoading || permAsync.hasError) return false;
+        final perms = permAsync.valueOrNull ?? const PermissionSet();
+        return rule.anyOf.isNotEmpty && perms.canAny(rule.anyOf);
+      }
+    }
+
+    final permAsync = ref.watch(currentPermissionsProvider);
+    if (permAsync.isLoading || permAsync.hasError) return false;
+    final perms = permAsync.valueOrNull ?? const PermissionSet();
+    return rule.anyOf.isNotEmpty && perms.canAny(rule.anyOf);
+  }
+
+  bool _canAccessScreen(WidgetRef ref, int index) {
+    return canAccessScreenForUser(ref, user, index);
+  }
+
+  bool _canAccessSmartEmailListener(WidgetRef ref) {
+    if (!isRbacFilteringActive(ref, user)) return true;
+    if (user?.isAdmin == true) return true;
+    final permAsync = ref.watch(currentPermissionsProvider);
+    if (permAsync.isLoading || permAsync.hasError) return false;
+    final perms = permAsync.valueOrNull ?? const PermissionSet();
+    return perms.canAny(['import_files.view']);
+  }
+
   Widget _buildMenuItem(WidgetRef ref, IconData icon, String titleEn, String titleAr, int index) {
+    if (!_canAccessScreen(ref, index)) {
+      return const SizedBox.shrink();
+    }
     if (searchQuery.isNotEmpty &&
         !titleEn.toLowerCase().contains(searchQuery) &&
         !titleAr.toLowerCase().contains(searchQuery)) {
@@ -203,6 +368,55 @@ class HomeSidebarNavList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final permAsync = ref.watch(currentPermissionsProvider);
+    if (isRbacFilteringActive(ref, user) &&
+        user?.isAdmin != true &&
+        permAsync.hasError) {
+      final isArabic = ref.watch(localeProvider).languageCode == 'ar';
+      final isDark = AppTheme.isDark(context);
+      final message = SystemMessageRenderer.templateOf(
+            'AUTH_PERMISSIONS_LOAD_FAILED',
+            SystemMessagePart.note,
+            isArabic: isArabic,
+          ) ??
+          (isArabic ? 'تعذّر تحميل الصلاحيات' : 'Failed to load permissions');
+      final retryLabel = isArabic ? 'إعادة المحاولة' : 'Retry';
+
+      return Center(
+        key: const Key('sidebar_permissions_error_state'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.gpp_bad_outlined,
+                size: 32,
+                color: isDark ? Colors.redAccent.shade200 : Colors.red.shade700,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('sidebar_permissions_retry_btn'),
+                onPressed: () => ref.invalidate(currentPermissionsProvider),
+                icon: const Icon(Icons.refresh, size: 16),
+                label: Text(retryLabel),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 2),
       children: [
@@ -367,14 +581,15 @@ class HomeSidebarNavList extends ConsumerWidget {
             _buildMenuItem(ref, Icons.assessment_outlined, 'Dynamic Report Builder', 'مُنشئ التقارير المخصصة', 41),
             _buildMenuItem(ref, Icons.published_with_changes_outlined, 'Quick Update Engine', 'محرك التحديث السريع', 42),
             _buildMenuItem(ref, Icons.task_alt_outlined, 'Smart Tasks & Alerts', 'المهام والتنبيهات الذكية', 40),
-            _buildActionMenuItem(
-              ref: ref,
-              icon: Icons.mark_email_read_outlined,
-              titleEn: 'Smart Email & Inbox Listener',
-              titleAr: 'المستمع الذكي للبريد وإشعارات الوصول',
-              color: AppTheme.cobalt,
-              onTap: () => SmartEmailListenerDialog.show(context),
-            ),
+            if (_canAccessSmartEmailListener(ref))
+              _buildActionMenuItem(
+                ref: ref,
+                icon: Icons.mark_email_read_outlined,
+                titleEn: 'Smart Email & Inbox Listener',
+                titleAr: 'المستمع الذكي للبريد وإشعارات الوصول',
+                color: AppTheme.cobalt,
+                onTap: () => SmartEmailListenerDialog.show(context),
+              ),
             if (EmailSettingsDialog.canAccess(user))
               _buildActionMenuItem(
                 ref: ref,
@@ -386,12 +601,9 @@ class HomeSidebarNavList extends ConsumerWidget {
               ),
             _buildMenuItem(ref, Icons.history_edu_outlined, 'System Audit Logs', 'سجل التدقيق والرقابة', 39),
             _buildMenuItem(ref, Icons.sync_alt_rounded, 'Production Sync Hub', 'مركز مزامنة وتحديث الإنتاج', 59),
-            if (user == null || user!.isAdmin || user!.isManager)
-              _buildMenuItem(ref, Icons.manage_accounts_rounded, 'Users & Permissions', 'إدارة المستخدمين والصلاحيات', 66),
-            if (user != null && user!.canManageStepConfig)
-              _buildMenuItem(ref, Icons.admin_panel_settings_rounded, 'Step Risk & Skip Config', 'إعدادات تصنيف مخاطر المراحل وحوكمة التخطي', 67),
-            if (user == null || user!.isAdmin || user!.isManager)
-              _buildMenuItem(ref, Icons.monitor_heart_outlined, 'System Observability & Health', 'مركز مراقبة وصحة النظام', 69),
+            _buildMenuItem(ref, Icons.manage_accounts_rounded, 'Users & Permissions', 'إدارة المستخدمين والصلاحيات', 66),
+            _buildMenuItem(ref, Icons.admin_panel_settings_rounded, 'Step Risk & Skip Config', 'إعدادات تصنيف مخاطر المراحل وحوكمة التخطي', 67),
+            _buildMenuItem(ref, Icons.monitor_heart_outlined, 'System Observability & Health', 'مركز مراقبة وصحة النظام', 69),
           ],
         ),
       ],

@@ -385,14 +385,14 @@ def test_coo_and_inspection_audit_wiring(db):
     assert coo_up.created_by == "coo_creator"
     assert coo_up.updated_by == "coo_editor"
 
-    # Inspection
+    # Inspection (non-approved Correction Requested save/update tests audit fields cleanly)
     insp_create = InspectionCertificateReviewCreate(
         import_file_id=1,
         inspection_type="COC",
         certificate_number="COC-12345",
         inspection_agency="SGS",
+        status="Correction Requested",
         notes="Pre-inspection",
-        override_reason="Discrepancy accepted by manager",
     )
     insp = service.create_inspection_review_service(db, insp_create, user="insp_user")
     assert insp.created_by == "insp_user"
@@ -400,7 +400,7 @@ def test_coo_and_inspection_audit_wiring(db):
 
     insp_update = InspectionCertificateReviewUpdate(
         notes="Inspection report attached",
-        override_reason="Discrepancy accepted by manager",
+        status="Correction Requested",
     )
     insp_up = service.update_inspection_review_service(db, insp.inspection_review_id, insp_update, user="insp_checker")
     assert insp_up.created_by == "insp_user"

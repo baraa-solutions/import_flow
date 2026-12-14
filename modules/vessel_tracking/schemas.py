@@ -151,6 +151,13 @@ class ShipmentTrackingResponse(BaseModel):
     carrier_deep_link: Optional[str] = None
     timeline_events: List[Dict[str, Any]] = Field(default_factory=list)
 
+    # Multi-leg transshipment / sync metadata
+    tracking_source_mode: str = "MOCK"
+    is_live_tracking: bool = False
+    last_sync_at: Optional[datetime] = None
+    last_sync_status: str = "MOCK"
+    sync_error: Optional[str] = None
+
     # Egyptian Site Delivery Formula
     estimated_site_arrival: Optional[datetime] = None
     site_delivery_breakdown: Optional[SiteDeliveryBreakdown] = None
@@ -167,6 +174,11 @@ class LiveRadarOverviewResponse(BaseModel):
     in_port_count: int
     delayed_count: int
     on_time_count: int
+    tracking_source_mode: str = "MOCK"
+    is_live_tracking: bool = False
+    last_sync_at: Optional[datetime] = None
+    last_sync_status: str = "MOCK"
+    sync_error: Optional[str] = None
     shipments: List[ShipmentTrackingResponse]
 
 

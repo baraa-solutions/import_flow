@@ -123,6 +123,10 @@ class ShipmentVesselTracking(Base):
     latest_move = Column(String(120), nullable=True)
     iso_type = Column(String(50), nullable=True)
     carrier_deep_link = Column(String(500), nullable=True)
+    last_sync_source = Column(String(30), nullable=True)  # MOCK | LIVE
+    last_sync_status = Column(String(40), nullable=True)  # OK | MOCK | TIMEOUT | INVALID_RESPONSE | SOURCE_UNAVAILABLE | UNCONFIGURED
+    last_sync_error = Column(String(300), nullable=True)
+    last_sync_at = Column(DateTime, nullable=True)
 
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_by = Column(String(100), default="System", nullable=True)

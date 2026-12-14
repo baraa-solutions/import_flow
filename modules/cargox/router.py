@@ -3,7 +3,7 @@ FastAPI Router for CargoX & ACI Dispatch Hub (CGX-001)
 """
 
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from database.models import User
@@ -160,6 +160,7 @@ from .schemas import (
     StandardInvoiceSessionCreate,
     StandardInvoiceSessionResponse,
     StandardInvoiceStatusUpdateRequest,
+    StandardInvoiceMaterialExceptionRequest,
 )
 from .service import CargoXStandardInvoiceService
 
@@ -184,6 +185,21 @@ def generate_standard_invoice_excel(
     )
 
 
+_MAX_EXCEL_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB, aligned with smart_document_upload
+
+
+def _read_limited_excel_upload(file: UploadFile) -> bytes:
+    """Read an uploaded Excel stream up to _MAX_EXCEL_UPLOAD_BYTES + 1; raise 413 if exceeded."""
+    content = file.file.read(_MAX_EXCEL_UPLOAD_BYTES + 1)
+    if len(content) > _MAX_EXCEL_UPLOAD_BYTES:
+        name = (file.filename or "invoice.xlsx").strip() or "invoice.xlsx"
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"حجم الملف '{name}' يتجاوز الحد الأقصى المسموح به ({_MAX_EXCEL_UPLOAD_BYTES // (1024 * 1024)} ميجابايت).",
+        )
+    return content
+
+
 @router.post("/standard-invoice/parse", response_model=StandardInvoicePayload)
 def parse_supplier_invoice_excel(
     file: UploadFile = File(...),
@@ -193,7 +209,7 @@ def parse_supplier_invoice_excel(
     Upload and parse supplier's completed Excel Commercial Invoice template
     using openpyxl Defined Names and the InvoiceItems table.
     """
-    file_bytes = file.file.read()
+    file_bytes = _read_limited_excel_upload(file)
     return CargoXStandardInvoiceService.parse_excel_file(file_bytes)
 
 
@@ -208,6 +224,21 @@ def compare_standard_invoice(
     Run the side-by-side comparison engine between System Baseline Snapshot vs Supplier Uploaded Excel.
     """
     return CargoXStandardInvoiceService.compare_invoices(db, import_file_id, supplier_data)
+
+
+@router.post("/standard-invoice/compare-excel/{import_file_id}", response_model=StandardInvoiceComparisonResponse)
+def compare_standard_invoice_excel_file(
+    import_file_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("cargox_nafeza.view")),
+):
+    """
+    Upload a supplier Commercial Invoice Excel (.xlsx), validate it is non-empty and uncorrupted,
+    and compare against the system-generated CargoX Excel baseline + W1.1 SWIFT rule before approval.
+    """
+    file_bytes = _read_limited_excel_upload(file)
+    return CargoXStandardInvoiceService.compare_uploaded_excel_with_system(db, import_file_id, file_bytes)
 
 
 @router.post("/standard-invoice/session", response_model=StandardInvoiceSessionResponse)
@@ -264,6 +295,26 @@ def update_standard_invoice_session_status(
     Update session status (Approve, Reject, Under Review) with mandatory justification validation.
     """
     return CargoXStandardInvoiceService.update_session_status(db, session_id, payload, updated_by=current_user.username)
+
+
+@router.post("/standard-invoice/session/{session_id}/material-exception", response_model=StandardInvoiceSessionResponse)
+def approve_standard_invoice_material_exception(
+    session_id: int,
+    payload: StandardInvoiceMaterialExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("import_documentation.approve")),
+):
+    """
+    Approve a manager exception for server-verified material discrepancies on a CargoX Standard Invoice session.
+    Requires `import_documentation.approve` (matching W1.1 SWIFT exception governance) and writes an AuditLog entry.
+    """
+    return CargoXStandardInvoiceService.approve_material_exception(
+        db,
+        session_id,
+        payload,
+        approved_by=current_user.username,
+        actor=current_user,
+    )
 
 
 # ============================================================================

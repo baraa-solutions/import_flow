@@ -1840,6 +1840,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'ALLOCATION_BASIS_INCOMPLETE': {
     'note': 'Allocation basis \'{rule}\' for {bucket} is incomplete (missing values on {item_codes}); fell back to Value-Based.',
   },
+  'CC_BANK_LINK_PRECONDITIONS_FAILED': {
+    'note': 'Bank linkage accepted message received, but customs clearance unlock is blocked awaiting missing lifecycle preconditions (saved as Received - Pending).',
+  },
   'CC_BANK_LINK_REQUIRES_TARIFF_CODING': {
     'note': 'Nafeza bank linkage cannot be accepted before completing item tariff coding (tariff_coding_date).',
   },
@@ -2162,5 +2165,8 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'FB_ETA_AUTO_CHANGED_ALERT': {
     'title': 'ETA Shift Alert ({delta_days}d): {booking_code}',
     'body': 'ETA for booking {booking_code} ({import_file_code}) changed from {old_eta} to {new_eta} ({delta_days} days delta, threshold {threshold_days} days, source: {eta_source}).',
+  },
+  'AUTH_PERMISSIONS_LOAD_FAILED': {
+    'note': 'Failed to load permissions',
   },
 };

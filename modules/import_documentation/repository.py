@@ -846,6 +846,7 @@ def create_coo_review(
     code = generate_coo_review_code(db)
     data = schema.model_dump(exclude_unset=True)
     data.pop("is_active", None)
+    data.pop("manager_override", None)
     db_item = CertificateOfOriginReviewSession(
         coo_review_code=code,
         **data,
@@ -863,7 +864,9 @@ def update_coo_review(
     item = get_coo_review_active(db, review_id)
     if not item:
         return None
-    _apply(item, schema.model_dump(exclude_unset=True))
+    data = schema.model_dump(exclude_unset=True)
+    data.pop("manager_override", None)
+    _apply(item, data)
     item.updated_at = _now()
     if user is not None:
         item.updated_by = user
@@ -941,6 +944,7 @@ def create_inspection_review(
     code = generate_inspection_review_code(db)
     data = schema.model_dump(exclude_unset=True)
     data.pop("is_active", None)
+    data.pop("manager_override", None)
     db_item = InspectionCertificateReviewSession(
         inspection_review_code=code,
         **data,
@@ -958,7 +962,9 @@ def update_inspection_review(
     item = get_inspection_review_active(db, review_id)
     if not item:
         return None
-    _apply(item, schema.model_dump(exclude_unset=True))
+    data = schema.model_dump(exclude_unset=True)
+    data.pop("manager_override", None)
+    _apply(item, data)
     item.updated_at = _now()
     if user is not None:
         item.updated_by = user
@@ -1179,6 +1185,8 @@ def create_invoice_bl_match_session(
     code = generate_invoice_bl_match_session_code(db)
     data = schema.model_dump(exclude_unset=True)
     data.pop("is_active", None)
+    data.pop("manager_override", None)
+    data.pop("override_reason", None)
     db_item = InvoiceBLMatchSession(
         session_code=code,
         **data,
@@ -1200,7 +1208,10 @@ def update_invoice_bl_match_session(
     item = get_invoice_bl_match_session_active(db, session_id)
     if not item:
         return None
-    _apply(item, schema.model_dump(exclude_unset=True))
+    data = schema.model_dump(exclude_unset=True)
+    data.pop("manager_override", None)
+    data.pop("override_reason", None)
+    _apply(item, data)
     item.updated_at = _now()
     if user is not None:
         item.updated_by = user

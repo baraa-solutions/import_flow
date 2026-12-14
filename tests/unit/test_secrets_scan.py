@@ -184,3 +184,12 @@ def test_smart_email_crypto_has_no_hardcoded_secrets():
     matches = [m.group(0) for m in secret_assign.finditer(text) if "ENC_PREFIX" not in m.group(0)]
 
     assert not matches, f"Hardcoded secret pattern found in crypto.py: {matches}"
+
+
+def test_cargox_client_has_no_demo_token_fallback():
+    """Contract test (SEC-DEMO-TOKEN): CargoXIntegrationClient must not contain a hardcoded demo token fallback."""
+    repo_root = Path(__file__).resolve().parents[2]
+    cargox_client_file = repo_root / "modules" / "integrations" / "cargox_client.py"
+    text = cargox_client_file.read_text(encoding="utf-8")
+    demo_tok = "CARGOX_DEMO_" + "TOKEN_2026"
+    assert demo_tok not in text, "CARGOX demo token fallback must not exist in cargox_client.py"

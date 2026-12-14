@@ -157,6 +157,12 @@
       "note"
     ]
   },
+  "AUTH_PERMISSIONS_LOAD_FAILED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CCQ_AWARDED_QUOTE_DELETE": {
     "params": [],
     "parts": [
@@ -231,6 +237,12 @@
     ]
   },
   "CC_ASSESS_REQUIRES_DECLARATION_46": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_BANK_LINK_PRECONDITIONS_FAILED": {
     "params": [],
     "parts": [
       "note"

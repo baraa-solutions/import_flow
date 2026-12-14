@@ -18,18 +18,19 @@ class CargoXIntegrationClient:
             self.mode = mode.strip().upper()  # MOCK, STAGING, PRODUCTION
         else:
             self.mode = "MOCK" if is_cargox_mock_mode() else "PRODUCTION"
-        self.api_token = api_token or os.getenv("CARGOX_API_TOKEN", "")
+        raw_token = api_token if api_token is not None else os.getenv("CARGOX_API_TOKEN")
+        self.api_token = (raw_token or "").strip() or None
         self.signer = PKISignerService(mode=self.mode)
 
     def _ensure_mock_or_fail_closed(self) -> None:
         is_mock = (self.mode == "MOCK" or is_cargox_mock_mode())
         if not is_mock:
-            if not is_cargox_live_configured():
+            if not self.api_token or not is_cargox_live_configured(api_token=self.api_token):
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail=(
-                        "Production CargoX blockchain gateway is not configured "
-                        "(CARGOX_API_URL / CARGOX_API_TOKEN missing). Operation refused fail-closed."
+                        f"UNCONFIGURED: CargoX blockchain gateway is not configured for {self.mode} mode "
+                        "(CARGOX_API_URL / CARGOX_API_TOKEN missing or placeholder). Operation refused fail-closed."
                     ),
                 )
             raise HTTPException(

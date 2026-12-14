@@ -906,6 +906,7 @@ def advance_lifecycle_step_service(
     next_action_msg: Optional[SysMsg] = None,
     stage_code: Optional[str] = None,
     enforce_gatekeeper: bool = False,
+    allow_gate_override: bool = False,
     commit: bool = True,
 ) -> Dict[str, Any]:
     """
@@ -990,20 +991,21 @@ def advance_lifecycle_step_service(
         target_step_codes = unskipped_targets
         validators.validate_multi_step_codes(target_step_codes)
 
-    # Gap G-05: Post-cutoff files require at least one linked PO before transitioning past STEP_01
-    check_po_step = target_step_codes[0] if target_step_codes else completed_step_code
-    if check_po_step != "STEP_01" or completed_step_code != "STEP_01":
-        from modules.import_files.validators import validate_po_required_for_transition
-        validate_po_required_for_transition(db, file_rec, target_step_code=check_po_step)
+    if not allow_gate_override:
+        # Gap G-05: Post-cutoff files require at least one linked PO before transitioning past STEP_01
+        check_po_step = target_step_codes[0] if target_step_codes else completed_step_code
+        if check_po_step != "STEP_01" or completed_step_code != "STEP_01":
+            from modules.import_files.validators import validate_po_required_for_transition
+            validate_po_required_for_transition(db, file_rec, target_step_code=check_po_step)
 
-    # Payment pathway milestone gates (SWIFT advance / LC / CAD / Open Account)
-    from modules.import_files.import_file_payment_pathway_service import enforce_payment_pathway_gate
-    enforce_payment_pathway_gate(
-        db,
-        file_rec,
-        to_step=target_step_codes[0] if target_step_codes else completed_step_code,
-        closing=completed_step_code == "STEP_21",
-    )
+        # Payment pathway milestone gates (SWIFT advance / LC / CAD / Open Account)
+        from modules.import_files.import_file_payment_pathway_service import enforce_payment_pathway_gate
+        enforce_payment_pathway_gate(
+            db,
+            file_rec,
+            to_step=target_step_codes[0] if target_step_codes else completed_step_code,
+            closing=completed_step_code == "STEP_21",
+        )
 
     # Gatekeeper check (Checklist Enforcement)
     if enforce_gatekeeper and file_rec and file_rec.import_file_id:

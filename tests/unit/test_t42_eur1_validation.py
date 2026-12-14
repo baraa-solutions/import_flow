@@ -216,11 +216,14 @@ def test_compare_coo_service_eur1_flags_box2_box7_acid_and_validity(db_session):
 
 def test_coo_cross_file_anti_duplicate_prevention(db_session):
     base_draft = {
+        "exporter_reg_id": "IT09876543210",
         "exporter_name": "IMPACT ACOUSTIC S.R.L.",
         "importer_name": "Archi Brands For Corpet and Floor Trading",
         "country_of_origin": "Italy",
         "destination_country": "Egypt",
         "invoice_number": "IT-DN26-00703",
+        "hs_code": "3925.90.00.00",
+        "pod": "El Dekheila Port (non TMT)",
         "certificate_type": "EUR.1 Movement Certificate",
         "preferential_trade_between": "EU and EGYPT",
         "box_7_remarks": "REVISED RULES",
@@ -252,7 +255,7 @@ def test_coo_cross_file_anti_duplicate_prevention(db_session):
             country_of_origin="Italy",
             is_draft=True,
             status="Draft Generated",
-            draft_input_data={**base_draft, "invoice_number": "IT-DN26-00800"},
+            draft_input_data={**base_draft, "invoice_number": "IT-DN26-00800", "acid_number": "7595528271029310020"},
         ),
     )
     assert draft2.is_draft
@@ -269,7 +272,7 @@ def test_coo_cross_file_anti_duplicate_prevention(db_session):
                 is_draft=False,
                 status="Verified",
                 override_reason="Audited against invoice and B/L",
-                draft_input_data={**base_draft, "invoice_number": "IT-DN26-00800"},
+                draft_input_data={**base_draft, "invoice_number": "IT-DN26-00800", "acid_number": "7595528271029310020"},
             ),
         )
     assert exc_create.value.status_code == 409

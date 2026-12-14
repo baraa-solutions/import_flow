@@ -70,7 +70,9 @@ def test_coo_review_discrepancy_requires_override_reason(db_session):
     with pytest.raises(HTTPException) as exc:
         create_coo_review_service(db_session, schema)
     assert exc.value.status_code == 400
-    assert "سبب ومبررات الموافقة" in exc.value.detail
+    # FIX-W2.3-b: requires explicit manager_override=True + smart_checklists.override
+    assert "manager_override=True" in exc.value.detail
+    assert "smart_checklists.override" in exc.value.detail
 
 
 def test_coo_review_discrepancy_with_valid_reason_saves_and_updates_duplicate(db_session):
@@ -101,14 +103,15 @@ def test_coo_review_discrepancy_with_valid_reason_saves_and_updates_duplicate(db
         is_draft=False,
         override_reason=None,
         comparison_matrix=[{"field": "exporter_name", "match_status": "Match"}],
-        # Review #13: the server recomputes the comparison, so a "clean" save sends a draft that matches the
-        # master data (supplier, importer, origin, invoice) instead of a client-side matrix.
+        # FIX-W2.3-b: strict missing gate requires all populated system fields (including exporter_reg_id & pod).
         draft_input_data={
+            "exporter_reg_id": "EXP-CN-001",
             "exporter_name": "Global Tech",
             "importer_name": "Al Ahly Import",
             "country_of_origin": "China",
             "destination_country": "Egypt",
             "invoice_number": "PI-2026-001",
+            "pod": "El Dekheila Port (non TMT)",
             "certificate_type": "China Certificate of Origin (CCPIT)",
         },
     )
@@ -141,7 +144,7 @@ def test_inspection_review_discrepancy_requires_reason_and_updates_duplicate(db_
         create_inspection_review_service(db_session, schema_err)
     assert exc.value.status_code == 400
 
-    # 2. Saving with reason succeeds
+    # 2. FIX-W2.3-b: plain override_reason without manager_override=True is rejected (400); GM manager_override=True succeeds
     schema_ok = InspectionCertificateReviewCreate(
         import_file_id=1,
         inspection_type="COC (Certificate of Conformity)",
@@ -152,11 +155,41 @@ def test_inspection_review_discrepancy_requires_reason_and_updates_duplicate(db_
         override_reason="Physical test report verified by GOEIC approved laboratory",
         comparison_matrix=[{"field": "acid", "match_status": "Mismatch"}],
     )
-    saved = create_inspection_review_service(db_session, schema_ok)
+    with pytest.raises(HTTPException) as exc_plain:
+        create_inspection_review_service(db_session, schema_ok)
+    assert exc_plain.value.status_code == 400
+
+    from modules.users.model import Permission, Role, RolePermission, User
+    role = Role(role_code="GENERAL_MANAGER", name_en="GM", name_ar="مدير عام", is_active=True)
+    perm = Permission(
+        permission_code="smart_checklists.override",
+        module_name="checklists",
+        action="override",
+        name_en="Override Checklist",
+        name_ar="تجاوز بنود قائمة التحقق",
+        description="Override",
+    )
+    db_session.add_all([role, perm])
+    db_session.flush()
+    db_session.add(RolePermission(role_id=role.role_id, permission_id=perm.permission_id))
+    gm_user = User(
+        username="gm_insp",
+        email="gm_insp@test.local",
+        full_name="gm_insp",
+        role="GENERAL_MANAGER",
+        hashed_password="x",
+        role_id=role.role_id,
+        is_active=True,
+    )
+    db_session.add(gm_user)
+    db_session.commit()
+
+    schema_ok.manager_override = True
+    saved = create_inspection_review_service(db_session, schema_ok, user="gm_insp", actor=gm_user)
     assert saved.inspection_review_id is not None
     assert saved.override_reason == "Physical test report verified by GOEIC approved laboratory"
 
-    # 3. Duplicate prevention update
+    # 3. Duplicate prevention update with complete matching draft_input_data (clean, no discrepancies)
     schema_update = InspectionCertificateReviewCreate(
         import_file_id=1,
         inspection_type="COC (Certificate of Conformity)",
@@ -165,17 +198,17 @@ def test_inspection_review_discrepancy_requires_reason_and_updates_duplicate(db_
         has_discrepancies=False,
         status="Verified",
         comparison_matrix=[],
-        # Review #13: inspection saves are always compared on the server; a "clean" save sends a draft that
-        # matches the master data and the critical inspection fields.
         draft_input_data={
             "inspection_agency": "TUV",
             "importer_name": "Al Ahly Import",
             "exporter_name": "Global Tech",
             "regulatory_authority": "General Organization for Export and Import Control (GOEIC)",
             "invoice_number": "PI-2026-001",
+            "certificate_number": "TUV-002",
+            "country_of_origin": "China",
         },
     )
-    saved_up = create_inspection_review_service(db_session, schema_update)
+    saved_up = create_inspection_review_service(db_session, schema_update, user="gm_insp", actor=gm_user)
     assert saved_up.inspection_review_id == saved.inspection_review_id
     assert saved_up.inspection_agency == "TUV"
 

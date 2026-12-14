@@ -11,6 +11,7 @@ import '../../app_update/widgets/update_indicator_pill.dart';
 import '../../auth/models/user_model.dart';
 import '../../notifications/widgets/notification_bell_widget.dart';
 import '../../smart_tasks/widgets/email_settings_dialog.dart';
+import 'home_sidebar_nav_list.dart';
 import 'home_system_info_dialog.dart';
 
 Color getRoleColor(String role) {
@@ -21,6 +22,10 @@ Color getRoleColor(String role) {
       return AppTheme.cobalt;
     case 'OPERATOR':
       return AppTheme.emerald;
+    case 'CUSTOMS_BROKER':
+      return Colors.purple;
+    case 'WAREHOUSE_KEEPER':
+      return Colors.teal;
     default:
       return Colors.grey;
   }
@@ -141,6 +146,9 @@ class HomeCollapsedRail extends ConsumerWidget {
   }
 
   Widget _buildRailIcon(WidgetRef ref, IconData icon, String tooltip, int index, int selectedIndex, Color color) {
+    if (!HomeSidebarNavList.canAccessScreenForUser(ref, user, index)) {
+      return const SizedBox.shrink();
+    }
     final isSelected = selectedIndex == index;
     return Tooltip(
       message: tooltip,

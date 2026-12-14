@@ -6,6 +6,8 @@ Every mutating service follows one order (06-07 plan CL-12 / CL-13):
 4. run each side effect (tasks, notification, lifecycle board, audit log, settlement snapshot) through
    ``best_effort``: a failing side effect is logged and rolled back alone, it never undoes the saved business write.
 """
+import hashlib
+import json
 import logging
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -50,6 +52,7 @@ from .schemas import (
     FinalDutyAssessmentSubmit,
     LabTestResultSubmit,
     NafezaBankLinkSubmit,
+    NafezaBankLinkWebhookPayload,
     TariffCodingSubmit,
     UnderBondReleaseSubmit,
 )
@@ -885,15 +888,621 @@ def record_tariff_coding_service(
     return record
 
 
+def _bank_link_update_code(import_file_id: int, external_ref: str) -> str:
+    digest = hashlib.sha256(f"{import_file_id}:{external_ref}".encode("utf-8")).hexdigest()[:12].upper()
+    return f"LOG-BNK-{import_file_id}-{digest}"
+
+
+def _bank_link_pending_update_code(import_file_id: int, external_ref: str) -> str:
+    digest = hashlib.sha256(f"{import_file_id}:pending:{external_ref}".encode("utf-8")).hexdigest()[:12].upper()
+    return f"LOG-BNKP-{import_file_id}-{digest}"
+
+
+def _extract_executing_bank_name(notes: Optional[str]) -> str:
+    if not notes:
+        return ""
+    import re
+    m = re.search(r"Executing bank in Egypt:\s*([^\(\|]+)", notes, re.IGNORECASE)
+    return m.group(1).strip() if m and m.group(1).strip() else ""
+
+
+def _evaluate_bank_link_preconditions(
+    db: Session,
+    imp_file: ImportFile,
+) -> List[Dict[str, Any]]:
+    """
+    Evaluate all FIX-W2.5 prerequisites before allowing bank-linkage unlock / STEP_12 -> STEP_13:
+    (a) W2.1 PO rule (validate_po_required_for_transition)
+    (b) Final invoice approved & W1.1 SWIFT comparison satisfied (or approved W1.1 SWIFT exception)
+    (c) SWIFT payment details recorded (reference number, amount > 0, receipt date, bank)
+    (d) All mandatory preceding lifecycle steps before STEP_12 completed/skipped + payment pathway gates
+    Returns a list of missing precondition descriptors; empty list means all passed.
+    """
+    from modules.import_files.validators import validate_po_required_for_transition
+    from modules.import_documentation.banking_document_service import get_file_invoice_swift_comparison
+    from modules.import_documentation.model import BankingDocumentSession
+    from modules.financial_approval.model import PaymentRequestSession
+    from modules.lifecycle_board.lifecycle_kanban_service import ORDERED_STEP_CODES
+    from modules.lifecycle_board.model import ShipmentStageActivity
+    from modules.import_files.import_file_payment_pathway_service import find_payment_gate_block
+
+    reasons: List[Dict[str, Any]] = []
+    file_code = _file_label(imp_file)
+
+    # (a) W2.1 PO rule (>= 1 matching PO when po_linkage_enforced=True)
+    try:
+        validate_po_required_for_transition(db, imp_file, target_step_code="STEP_13")
+    except HTTPException as exc:
+        detail = exc.detail
+        msg_ar = detail.get("message_ar") or detail.get("message") if isinstance(detail, dict) else str(detail)
+        reasons.append(
+            {
+                "condition": "PO_REQUIRED",
+                "message_ar": msg_ar,
+                "message_en": (
+                    detail.get("message_en")
+                    if isinstance(detail, dict) and detail.get("message_en")
+                    else "At least one matching Purchase Order is required before STEP_13."
+                ),
+            }
+        )
+
+    # (b) Approved final invoice & W1.1 SWIFT comparison rule (or approved W1.1 exception)
+    cmp_data = get_file_invoice_swift_comparison(db, imp_file.import_file_id)
+    if cmp_data is None or not cmp_data.get("final_invoice_approved"):
+        reasons.append(
+            {
+                "condition": "FINAL_INVOICE_NOT_APPROVED",
+                "message_ar": "الفاتورة النهائية غير معتمدة بعد (يجب اعتماد مراجعة الفاتورة ومطابقة أمر الشراء).",
+                "message_en": "Final invoice is not approved yet.",
+            }
+        )
+    else:
+        cmp_details = cmp_data.get("comparison") or {}
+        has_variance = bool(
+            cmp_data.get("currency_mismatch")
+            or (cmp_data.get("has_swift_record") and cmp_details.get("has_difference"))
+        )
+        if has_variance and not cmp_data.get("exception_approved"):
+            reasons.append(
+                {
+                    "condition": "FINAL_INVOICE_SWIFT_MISMATCH",
+                    "message_ar": (
+                        "يوجد فرق بين قيمة الفاتورة النهائية وإجمالي تحويلات السويفت أو اختلاف عملة بدون استثناء معتمد (W1.1)."
+                    ),
+                    "message_en": "Final invoice vs. SWIFT variance requires an approved W1.1 exception.",
+                }
+            )
+
+    # (c) Recorded SWIFT transfer details: reference number, amount (> 0), receipt date, and bank
+    payments = (
+        db.query(PaymentRequestSession)
+        .filter(
+            PaymentRequestSession.import_file_id == imp_file.import_file_id,
+            PaymentRequestSession.is_active == True,  # noqa: E712
+            PaymentRequestSession.status.notin_(["Rejected", "Cancelled"]),
+        )
+        .all()
+    )
+    active_bdoc = (
+        db.query(BankingDocumentSession)
+        .filter(
+            BankingDocumentSession.import_file_id == imp_file.import_file_id,
+            BankingDocumentSession.is_active == True,  # noqa: E712
+        )
+        .first()
+    )
+    fallback_bank = ""
+    if active_bdoc is not None:
+        fallback_bank = (
+            getattr(active_bdoc, "swift_executing_bank_name", None)
+            or (
+                active_bdoc.bank_name
+                if getattr(active_bdoc, "bank_name", None)
+                and str(active_bdoc.bank_name).strip().lower() not in ("pending", "")
+                else ""
+            )
+            or ""
+        ).strip()
+
+    complete_swift_found = False
+    best_missing: List[str] = ["رقم السويفت", "القيمة المحولة", "تاريخ السويفت", "البنك"]
+    best_missing_en: List[str] = ["SWIFT reference", "transferred amount", "receipt date", "bank"]
+    for p in payments:
+        has_ref = bool((p.swift_reference_no or "").strip() or (getattr(imp_file, "swift_no", None) or "").strip())
+        has_amt = p.swift_transferred_amount is not None and float(p.swift_transferred_amount) > 0.0
+        has_date = p.swift_receipt_date is not None
+        has_bank = bool(
+            (p.bank_name or "").strip()
+            or _extract_executing_bank_name(p.swift_reconciliation_notes)
+            or (getattr(p, "swift_code", None) or "").strip()
+            or fallback_bank
+        )
+        missing_fields: List[str] = []
+        missing_fields_en: List[str] = []
+        if not has_ref:
+            missing_fields.append("رقم السويفت")
+            missing_fields_en.append("SWIFT reference")
+        if not has_amt:
+            missing_fields.append("القيمة المحولة")
+            missing_fields_en.append("transferred amount")
+        if not has_date:
+            missing_fields.append("تاريخ السويفت")
+            missing_fields_en.append("receipt date")
+        if not has_bank:
+            missing_fields.append("البنك")
+            missing_fields_en.append("bank")
+        if not missing_fields:
+            complete_swift_found = True
+            break
+        if len(missing_fields) < len(best_missing):
+            best_missing = missing_fields
+            best_missing_en = missing_fields_en
+
+    if not complete_swift_found:
+        reasons.append(
+            {
+                "condition": "SWIFT_DETAILS_INCOMPLETE",
+                "message_ar": f"بيانات السويفت غير مكتملة على طلب الصرف ({'، '.join(best_missing)}).",
+                "message_en": f"Complete SWIFT details (reference, amount, receipt date, bank) are missing: {', '.join(best_missing_en)}.",
+                "missing_fields": best_missing,
+            }
+        )
+
+    # (d) Mandatory preceding lifecycle steps before STEP_12 + payment pathway gates
+    idx_12 = ORDERED_STEP_CODES.index("STEP_12")
+    prior_steps = ORDERED_STEP_CODES[:idx_12]
+    skipped = set(getattr(imp_file, "skipped_stages", None) or [])
+    if getattr(imp_file, "acid_requirement", None) == "EXEMPT_POSTAL":
+        skipped.update({"STEP_05", "STEP_10"})
+
+    activities = {
+        act.step_code: act.status
+        for act in db.query(ShipmentStageActivity)
+        .filter(ShipmentStageActivity.import_file_code == file_code)
+        .all()
+    }
+    incomplete_steps = [
+        sc
+        for sc in prior_steps
+        if sc not in skipped and activities.get(sc) not in ("Completed", "Skipped")
+    ]
+    blocked_gates = find_payment_gate_block(db, imp_file, to_step="STEP_13")
+
+    if incomplete_steps or blocked_gates:
+        parts_ar: List[str] = []
+        if incomplete_steps:
+            parts_ar.append(f"خطوات سابقة غير مكتملة: {', '.join(incomplete_steps)}")
+        if blocked_gates:
+            gate_desc = ", ".join(f"{g} ({', '.join(ms)})" for g, ms in blocked_gates)
+            parts_ar.append(f"بوابات مسار الدفع غير مستوفاة: {gate_desc}")
+        reasons.append(
+            {
+                "condition": "PRECEDING_STAGES_INCOMPLETE",
+                "message_ar": "لم تكتمل جميع مراحل ما قبل STEP_12: " + " | ".join(parts_ar),
+                "message_en": "Mandatory preceding lifecycle stages before STEP_12 are incomplete.",
+                "incomplete_steps": incomplete_steps,
+                "blocked_payment_gates": [{"gate": g, "milestones": list(ms)} for g, ms in blocked_gates],
+            }
+        )
+
+    return reasons
+
+
+def _record_pending_bank_link_event(
+    db: Session,
+    *,
+    imp_file: ImportFile,
+    link_dt: datetime,
+    source: str,
+    external_ref: Optional[str],
+    linked_bank_id: Optional[int],
+    linked_bank_name: Optional[str],
+    mts_certificate_number: Optional[str],
+    notes: Optional[str],
+    user: str,
+    reasons: List[Dict[str, Any]],
+) -> str:
+    """Persist an incoming bank-link confirmation as 'Received - Pending' without unlocking clearance or
+    creating a CustomsClearanceRecord / tariff_coding_date, so it is never lost and can be reprocessed."""
+    from modules.shipment_updates.model import ShipmentUpdateLog
+    from modules.audit_logs.model import AuditLog
+
+    clean_source = (source or "NAFEZA_MTS").strip() or "NAFEZA_MTS"
+    file_code = _file_label(imp_file)
+    effective_ref = (external_ref or "").strip() or f"BNK-{file_code}-{link_dt.strftime('%Y%m%d%H%M%S')}"
+    pending_code = _bank_link_pending_update_code(imp_file.import_file_id, effective_ref)
+    reason_summary = " | ".join(r.get("message_en") or r.get("condition", "PRECONDITION_FAILED") for r in reasons)
+    note_text = (
+        f"Received - Pending: Bank link message from {clean_source} "
+        f"(ref: {effective_ref}) at {link_dt.isoformat()} blocked awaiting prerequisites: {reason_summary}"
+    )
+
+    existing_log = db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == pending_code).first()
+    if existing_log is None:
+        db.add(
+            ShipmentUpdateLog(
+                update_code=pending_code,
+                import_file_id=imp_file.import_file_id,
+                import_file_code=file_code,
+                update_category="Nafeza Bank Link",
+                target_phase="Phase 5: Port & Clearance",
+                phase_status="Received - Pending",
+                log_date=link_dt.strftime("%Y-%m-%d"),
+                note=note_text,
+                alert_priority="High",
+                assigned_user=user,
+                created_by=user,
+                updated_by=user,
+            )
+        )
+    else:
+        existing_log.phase_status = "Received - Pending"
+        existing_log.note = note_text
+        existing_log.updated_by = user
+
+    db.add(
+        AuditLog(
+            entity_type="ImportFile",
+            entity_id=imp_file.import_file_id,
+            entity_code=file_code,
+            action="BANK_LINK_RECEIVED_PENDING",
+            changes_summary=(
+                f"Bank link confirmation from {clean_source} (ref={effective_ref}) received and held pending: "
+                f"{', '.join(r['condition'] for r in reasons)}"
+            ),
+            new_values=json.dumps(
+                {
+                    "accepted_at": link_dt.isoformat(),
+                    "source": clean_source,
+                    "external_ref": effective_ref,
+                    "linked_bank_id": linked_bank_id,
+                    "linked_bank_name": linked_bank_name,
+                    "mts_certificate_number": mts_certificate_number,
+                    "notes": notes,
+                    "pending_update_code": pending_code,
+                    "missing_reasons": reasons,
+                },
+                ensure_ascii=False,
+            ),
+            performed_by=user,
+        )
+    )
+    db.commit()
+    return pending_code
+
+
+def _unlock_customs_stage_follow_up(
+    db: Session,
+    import_file_id: int,
+    *,
+    file_code: str,
+    link_dt: datetime,
+    source: str,
+    external_ref: str,
+    user: str,
+    preserve_progressed_tracking: bool = False,
+    existing_stage_code: Optional[str] = None,
+    existing_next_action: Optional[str] = None,
+    allow_gate_override: bool = False,
+) -> None:
+    """Complete STEP_12 and transition to STEP_13 via centralized lifecycle_step_service + ensure Declaration 46 task."""
+    from modules.lifecycle_board.lifecycle_step_service import advance_lifecycle_step_service
+
+    advance_lifecycle_step_service(
+        db=db,
+        completed_step_code="STEP_12",
+        import_file_id=import_file_id,
+        import_file_code=file_code,
+        target_step_codes=["STEP_13"],
+        auto_complete_prior=False,
+        assigned_user=user,
+        action_data={
+            "source": source,
+            "external_ref": external_ref,
+            "bank_link_accepted_date": link_dt.isoformat(),
+        },
+        notes=f"Nafeza bank linkage confirmed ({source}, ref={external_ref})",
+        source_module="Nafeza Bank Link",
+        custom_next_action=existing_next_action if preserve_progressed_tracking else None,
+        next_action_msg=None if preserve_progressed_tracking else msg("NA_CS_REGISTER_DECLARATION_46"),
+        stage_code=existing_stage_code if preserve_progressed_tracking else "BANK_LINKED_CUSTOMS_READY",
+        allow_gate_override=allow_gate_override,
+        commit=False,
+    )
+
+    _dispatch_task(
+        db,
+        import_file_id,
+        existing_types=("CUSTOMS_DECLARATION_46", "CS-03"),
+        task_msg=msg("CC_TASK_DECLARATION_46", import_file_code=file_code),
+        task_type="CUSTOMS_DECLARATION_46",
+        priority="High",
+        assigned_user="Customs Broker",
+        due_in_days=2,
+        user=user,
+    )
+
+
+_MANAGER_OVERRIDE_ROLE_CODES = frozenset({"ADMIN", "MANAGER", "GENERAL_MANAGER"})
+
+
+def _authorize_bank_link_actor(
+    db: Session,
+    *,
+    manager_override: bool,
+    override_reason: Optional[str],
+    actor: Optional[Any],
+    user: str,
+) -> Optional[Dict[str, Any]]:
+    """
+    FIX-W2.5-b service-layer RBAC guard for all bank-link confirmation paths:
+    - Normal confirmation (manager_override=False): requires `customs_clearance.update` for any user actor,
+      even if the actor is a manager holding `smart_checklists.override`.
+    - Manager override (manager_override=True): requires ADMIN/MANAGER/GENERAL_MANAGER role +
+      `smart_checklists.override` permission + non-empty `override_reason` (>= 5 chars).
+    """
+    from modules.users.model import User
+    from modules.auth.permissions import effective_role_code, has_user_permission, is_admin_user
+
+    resolved_actor = actor
+    if resolved_actor is None and user and user != SYSTEM_USER:
+        resolved_actor = db.query(User).filter(User.username == user).first()
+
+    if not manager_override:
+        if resolved_actor is not None and not has_user_permission(db, resolved_actor, "customs_clearance.update"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="غير مصرح بتأكيد الربط البنكي العادي: يتطلب صلاحية التحديث الجمركي (customs_clearance.update).",
+            )
+        return None
+
+    role_code = (effective_role_code(resolved_actor) or "").strip().upper() if resolved_actor is not None else ""
+    authorized = bool(
+        resolved_actor is not None
+        and getattr(resolved_actor, "is_active", True)
+        and (
+            is_admin_user(resolved_actor)
+            or (
+                role_code in _MANAGER_OVERRIDE_ROLE_CODES
+                and has_user_permission(db, resolved_actor, "smart_checklists.override")
+            )
+        )
+    )
+    if not authorized:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="غير مصرح بتجاوز شروط الربط البنكي: يتطلب دوراً إدارياً مع صلاحية التجاوز (smart_checklists.override).",
+        )
+
+    cleaned_reason = (override_reason or "").strip()
+    if len(cleaned_reason) < 5:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="يجب إدخال سبب واضح للتجاوز الإداري لا يقل عن 5 أحرف (override_reason).",
+        )
+
+    actor_username = getattr(resolved_actor, "username", None) or user
+    return {
+        "manager_override": True,
+        "override_by": actor_username,
+        "override_role": role_code or "ADMIN",
+        "override_at": _now().isoformat(),
+        "override_reason": cleaned_reason,
+    }
+
+
+def _finalize_bank_link_override_info(
+    override_info: Optional[Dict[str, Any]],
+    reasons: List[Dict[str, Any]],
+) -> None:
+    """Annotate override metadata with whether any precondition actually required overriding."""
+    if override_info is None:
+        return
+    if reasons:
+        override_info["override_applied"] = True
+        override_info["override_not_needed"] = False
+        override_info["overridden_conditions"] = [r["condition"] for r in reasons]
+        override_info["overridden_reasons"] = reasons
+    else:
+        override_info["override_applied"] = False
+        override_info["override_not_needed"] = True
+        override_info["overridden_conditions"] = []
+
+
+def _apply_bank_link_confirmation(
+    db: Session,
+    *,
+    imp_file: ImportFile,
+    record: CustomsClearanceRecord,
+    link_dt: datetime,
+    source: str,
+    external_ref: Optional[str],
+    linked_bank_id: Optional[int],
+    linked_bank_name: Optional[str],
+    mts_certificate_number: Optional[str],
+    notes: Optional[str],
+    user: str,
+    override_info: Optional[Dict[str, Any]] = None,
+) -> Tuple[CustomsClearanceRecord, bool]:
+    """
+    Core bank-linkage event handler:
+    - Idempotent when the same external_ref (or identical already-confirmed link) arrives again.
+    - Records (date, source, reference) on CustomsClearanceRecord and ShipmentUpdateLog.
+    - Unlocks downstream customs clearance procedures (`customs_procedures_unlocked = True`).
+    """
+    from modules.shipment_updates.model import ShipmentUpdateLog
+
+    clean_source = (source or "NAFEZA_MTS").strip() or "NAFEZA_MTS"
+    clean_ref = (external_ref or "").strip() or None
+    file_code = _file_label(imp_file)
+
+    # Idempotency check: same external_ref already processed OR record already unlocked with same ref
+    if record.bank_link_accepted_date is not None and clean_ref:
+        if (record.bank_link_external_ref or "").strip() == clean_ref:
+            return record, True
+        update_code_candidate = _bank_link_update_code(imp_file.import_file_id, clean_ref)
+        if db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == update_code_candidate).first():
+            return record, True
+
+    effective_ref = clean_ref or f"BNK-{file_code}-{link_dt.strftime('%Y%m%d%H%M%S')}"
+    update_code = _bank_link_update_code(imp_file.import_file_id, effective_ref)
+    pending_code = _bank_link_pending_update_code(imp_file.import_file_id, effective_ref)
+
+    def write():
+        record.bank_link_accepted_date = link_dt
+        record.bank_link_message_source = clean_source
+        record.bank_link_external_ref = effective_ref
+        record.customs_procedures_unlocked = True
+        if record.customs_procedures_unlocked_at is None:
+            record.customs_procedures_unlocked_at = link_dt
+        if mts_certificate_number:
+            record.mts_certificate_number = mts_certificate_number
+        if (record.status or "") in ("", "Pending", "Broker Authorized"):
+            record.status = "Ready for Customs Clearance"
+        note_tag = f"[{clean_source} | ref={effective_ref}]"
+        if note_tag not in (record.notes or ""):
+            extra = f" | Nafeza bank link: {note_tag}" + (f" {notes}" if notes else "")
+            record.notes = (record.notes or "") + extra
+        _touch(record, user)
+
+        override_requested = bool(override_info and override_info.get("manager_override"))
+        override_applied = bool(override_info and override_info.get("overridden_conditions"))
+        override_not_needed = bool(override_requested and not override_applied)
+        override_tag = ""
+        if override_applied and override_info is not None:
+            conds = ", ".join(override_info["overridden_conditions"])
+            override_tag = (
+                f" | MANAGER OVERRIDE by {override_info['override_by']} ({override_info['override_role']}) "
+                f"at {override_info['override_at']} | reason: {override_info['override_reason']} | bypassed: [{conds}]"
+            )
+        elif override_not_needed and override_info is not None:
+            override_tag = (
+                f" | MANAGER OVERRIDE NOT NEEDED (all preconditions satisfied; normal confirmation) "
+                f"requested by {override_info['override_by']} ({override_info['override_role']}) "
+                f"at {override_info['override_at']} | reason: {override_info['override_reason']}"
+            )
+
+        # Record explicit shipment event (date, source, reference) in ShipmentUpdateLog (idempotent on update_code)
+        existing_evt = db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == update_code).first()
+        if existing_evt is None:
+            db.add(
+                ShipmentUpdateLog(
+                    update_code=update_code,
+                    import_file_id=imp_file.import_file_id,
+                    import_file_code=file_code,
+                    update_category="Nafeza Bank Link",
+                    target_phase="Phase 5: Port & Clearance",
+                    phase_status="Completed",
+                    log_date=link_dt.strftime("%Y-%m-%d"),
+                    note=(
+                        f"Bank linkage confirmed from {clean_source} (ref: {effective_ref}) "
+                        f"at {link_dt.isoformat()}; customs procedures unlocked.{override_tag}"
+                    ),
+                    alert_priority="High" if override_applied else "Normal",
+                    assigned_user=user,
+                    created_by=user,
+                    updated_by=user,
+                )
+            )
+
+        # Mark any matching pending bank-link event as processed now that preconditions succeeded
+        pending_evt = db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == pending_code).first()
+        if pending_evt is not None and pending_evt.phase_status != "Completed":
+            pending_evt.phase_status = "Completed"
+            pending_evt.note = (pending_evt.note or "") + f" | Processed via {update_code} at {_now().isoformat()}{override_tag}"
+            pending_evt.updated_by = user
+
+        # Transition STEP_12 -> STEP_13 through centralized lifecycle_step_service (inside the same transaction)
+        progressed = bool(imp_file.form46_no or imp_file.is_customs_released)
+        _unlock_customs_stage_follow_up(
+            db,
+            imp_file.import_file_id,
+            file_code=file_code,
+            link_dt=link_dt,
+            source=clean_source,
+            external_ref=effective_ref,
+            user=user,
+            preserve_progressed_tracking=progressed,
+            existing_stage_code=imp_file.current_stage_code,
+            existing_next_action=imp_file.next_action,
+            allow_gate_override=override_applied,
+        )
+
+        # Cross-module sync with BankingDocumentSession if present
+        try:
+            from modules.import_documentation.model import BankingDocumentSession
+            bdoc = db.query(BankingDocumentSession).filter(
+                BankingDocumentSession.import_file_id == imp_file.import_file_id,
+                BankingDocumentSession.is_active == True,
+            ).first()
+            if bdoc:
+                bdoc.nafeza_bank_link_status = "Linked & Verified"
+                bdoc.nafeza_bank_link_date = link_dt.date() if isinstance(link_dt, datetime) else link_dt
+                if linked_bank_id:
+                    bdoc.nafeza_linked_bank_id = linked_bank_id
+                if linked_bank_name and hasattr(bdoc, "nafeza_linked_bank_name"):
+                    bdoc.nafeza_linked_bank_name = linked_bank_name
+                _touch(bdoc, user)
+        except Exception as e:
+            logger.warning(
+                "Optional sync with BankingDocumentSession skipped for import_file_id=%s: %s",
+                imp_file.import_file_id,
+                e,
+            )
+
+        return record, file_code
+
+    record, file_label = _commit_write(db, write)
+    audit_payload: Dict[str, Any] = {
+        "bank_link_accepted_date": link_dt.isoformat(),
+        "source": clean_source,
+        "external_ref": effective_ref,
+        "customs_procedures_unlocked": True,
+        "notes": notes,
+    }
+    if override_info is not None:
+        audit_payload.update(override_info)
+    _follow_up(
+        db, "Bank link accepted audit log", _audit, db, record.customs_clearance_id,
+        record.clearance_code, "BANK_LINK_CONFIRMED", user,
+        new_data=audit_payload,
+    )
+    from modules.smart_checklists.service import auto_sync_checklist
+    _follow_up(db, "Auto-sync checklist after STEP_12", auto_sync_checklist, db, imp_file.import_file_id)
+    db.refresh(record)
+    return record, False
+
+
+def _validate_bank_link_file_eligible(record: Optional[CustomsClearanceRecord], imp_file: ImportFile) -> None:
+    """Fail-closed guard: block bank linkage and customs unlock if file is released, closed, or on hold."""
+    from modules.import_files.import_file_hold_service import validate_regulatory_clearance_lock
+
+    validate_not_released(record, imp_file)
+    ensure_file_open(imp_file)
+    validate_regulatory_clearance_lock(imp_file)
+
+
 def record_bank_link_accepted_service(
     db: Session,
     payload: NafezaBankLinkSubmit,
     user: str = SYSTEM_USER,
+    actor: Optional[Any] = None,
 ) -> CustomsClearanceRecord:
-    """TASK-BE-10: Confirms acceptance of Nafeza bank linkage (bank_link_accepted_date).
-    Enforces that tax coding (tariff_coding_date) has been recorded first."""
+    """TASK-BE-10 / W2.5 / FIX-W2.5: Confirms acceptance of Nafeza bank linkage (bank_link_accepted_date),
+    enforces release/open guards, tax coding (tariff_coding_date), and stage preconditions (a..e)
+    unless authorized manager_override with mandatory reason, records shipment event, and unlocks customs."""
+    override_info = _authorize_bank_link_actor(
+        db,
+        manager_override=bool(payload.manager_override),
+        override_reason=payload.override_reason,
+        actor=actor,
+        user=user,
+    )
+
     imp_file = _require_import_file(db, payload.import_file_id)
     record = repo.get_active_clearance_for_file(db, payload.import_file_id)
+    _validate_bank_link_file_eligible(record, imp_file)
     if not record or not record.tariff_coding_date:
         raise coded_error(
             status.HTTP_400_BAD_REQUEST,
@@ -903,43 +1512,265 @@ def record_bank_link_accepted_service(
         )
 
     link_dt = payload.bank_link_accepted_date or _now()
+    reasons = _evaluate_bank_link_preconditions(db, imp_file)
+    if reasons and override_info is None:
+        pending_code = _record_pending_bank_link_event(
+            db,
+            imp_file=imp_file,
+            link_dt=link_dt,
+            source=payload.message_source or "NAFEZA_MTS",
+            external_ref=payload.nafeza_bank_link_ref,
+            linked_bank_id=payload.linked_bank_id,
+            linked_bank_name=payload.linked_bank_name,
+            mts_certificate_number=payload.mts_certificate_number,
+            notes=payload.notes,
+            user=user,
+            reasons=reasons,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "CC_BANK_LINK_PRECONDITIONS_FAILED",
+                "message": "تعذر تأكيد الربط البنكي وفتح إجراءات التخليص لعدم استيفاء شروط المرحلة السابقة.",
+                "reasons": reasons,
+                "pending_event_code": pending_code,
+            },
+        )
 
-    def write():
-        record.bank_link_accepted_date = link_dt
-        if payload.notes:
-            record.notes = (record.notes or "") + f" | Nafeza bank link: {payload.notes}"
-        _touch(record, user)
+    _finalize_bank_link_override_info(override_info, reasons)
 
-        # Cross-module sync with BankingDocumentSession if present
-        try:
-            from modules.import_documentation.model import BankingDocumentSession
-            bdoc = db.query(BankingDocumentSession).filter(
-                BankingDocumentSession.import_file_id == payload.import_file_id,
-                BankingDocumentSession.is_active == True,
-            ).first()
-            if bdoc:
-                bdoc.nafeza_bank_link_status = "Linked & Verified"
-                bdoc.nafeza_bank_link_date = link_dt.date() if isinstance(link_dt, datetime) else link_dt
-                if payload.linked_bank_id:
-                    bdoc.nafeza_linked_bank_id = payload.linked_bank_id
-                _touch(bdoc, user)
-        except Exception as e:
-            logger.warning(
-                "Optional sync with BankingDocumentSession skipped for import_file_id=%s: %s",
-                payload.import_file_id,
-                e,
+    updated_record, _ = _apply_bank_link_confirmation(
+        db,
+        imp_file=imp_file,
+        record=record,
+        link_dt=link_dt,
+        source=payload.message_source or "NAFEZA_MTS",
+        external_ref=payload.nafeza_bank_link_ref,
+        linked_bank_id=payload.linked_bank_id,
+        linked_bank_name=payload.linked_bank_name,
+        mts_certificate_number=payload.mts_certificate_number,
+        notes=payload.notes,
+        user=user,
+        override_info=override_info,
+    )
+    return updated_record
+
+
+def process_nafeza_bank_link_message_service(
+    db: Session,
+    payload: NafezaBankLinkWebhookPayload,
+    *,
+    signature_header: Optional[str] = None,
+    raw_body: Optional[str] = None,
+    verify_signature: bool = True,
+    user: str = SYSTEM_USER,
+    actor: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """
+    G-19 / FIX-W2.5: Receive an automated Nafeza single-window bank-linkage confirmation message,
+    verify signature (fail-closed in PRODUCTION, explicit mock check in MOCK),
+    enforce file open/not-released and stage preconditions (or hold pending with 409 without creating a clearance record),
+    and unlock customs procedures only once preconditions pass.
+    """
+    from modules.integrations.nafeza_client import NafezaIntegrationClient
+    from modules.shipment_updates.model import ShipmentUpdateLog
+
+    override_info = _authorize_bank_link_actor(
+        db,
+        manager_override=bool(payload.manager_override),
+        override_reason=payload.override_reason,
+        actor=actor,
+        user=user,
+    )
+
+    verifier_client = NafezaIntegrationClient()
+    if verify_signature and (signature_header is not None or verifier_client.mode == "PRODUCTION"):
+        body_text = raw_body if raw_body is not None else json.dumps(payload.model_dump(mode="json"), sort_keys=True)
+        verification = verifier_client.verify_webhook_signature(
+            webhook_body=body_text,
+            signature_header=signature_header or "",
+            is_mock_request=payload.is_mock,
+        )
+        if not verification.valid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=verification.message,
             )
 
-        return record, _file_label(imp_file)
+    imp_file = None
+    if payload.import_file_id is not None:
+        imp_file = _require_import_file(db, payload.import_file_id)
+    elif payload.import_file_code:
+        imp_file = (
+            db.query(ImportFile)
+            .filter(ImportFile.import_file_code == payload.import_file_code.strip(), ImportFile.is_active == True)  # noqa: E712
+            .first()
+        )
+    elif payload.acid_number:
+        from modules.import_documentation.model import AcidRegistrationSession
+        acid_row = (
+            db.query(AcidRegistrationSession)
+            .filter(AcidRegistrationSession.acid_number == payload.acid_number.strip(), AcidRegistrationSession.is_active == True)  # noqa: E712
+            .first()
+        )
+        if acid_row and acid_row.import_file_id:
+            imp_file = _require_import_file(db, acid_row.import_file_id)
 
-    record, file_label = _commit_write(db, write)
-    _follow_up(
-        db, "Bank link accepted audit log", _audit, db, record.customs_clearance_id,
-        record.clearance_code, "UPDATE", user,
-        new_data={"bank_link_accepted_date": link_dt.isoformat(), "notes": payload.notes},
+    if not imp_file:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="لم يتم العثور على ملف الاستيراد المطابق لرسالة تأكيد الربط البنكي.",
+        )
+
+    existing_record = repo.get_active_clearance_for_file(db, imp_file.import_file_id)
+    _validate_bank_link_file_eligible(existing_record, imp_file)
+
+    link_dt = payload.accepted_at or _now()
+    clean_ref = (payload.external_message_ref or "").strip() or None
+
+    # Idempotent replay if already confirmed earlier with the same external_ref
+    if existing_record is not None and existing_record.bank_link_accepted_date is not None and clean_ref:
+        confirmed_code = _bank_link_update_code(imp_file.import_file_id, clean_ref)
+        already_confirmed = (
+            (existing_record.bank_link_external_ref or "").strip() == clean_ref
+            or db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == confirmed_code).first() is not None
+        )
+        if already_confirmed:
+            return {
+                "customs_clearance_id": existing_record.customs_clearance_id,
+                "import_file_id": imp_file.import_file_id,
+                "import_file_code": _file_label(imp_file),
+                "bank_link_accepted_date": existing_record.bank_link_accepted_date,
+                "bank_link_message_source": existing_record.bank_link_message_source,
+                "bank_link_external_ref": existing_record.bank_link_external_ref,
+                "customs_procedures_unlocked": bool(existing_record.customs_procedures_unlocked),
+                "customs_procedures_unlocked_at": existing_record.customs_procedures_unlocked_at,
+                "idempotent_replay": True,
+                "status": existing_record.status,
+            }
+
+    reasons = _evaluate_bank_link_preconditions(db, imp_file)
+    if reasons and override_info is None:
+        # Must NOT create CustomsClearanceRecord or set tariff_coding_date on failing shipment
+        pending_code = _record_pending_bank_link_event(
+            db,
+            imp_file=imp_file,
+            link_dt=link_dt,
+            source=payload.source,
+            external_ref=payload.external_message_ref,
+            linked_bank_id=payload.linked_bank_id,
+            linked_bank_name=payload.linked_bank_name,
+            mts_certificate_number=payload.mts_certificate_number,
+            notes=payload.notes,
+            user=user,
+            reasons=reasons,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "CC_BANK_LINK_PRECONDITIONS_FAILED",
+                "message": "تعذر تأكيد الربط البنكي وفتح إجراءات التخليص لعدم استيفاء شروط المرحلة السابقة.",
+                "reasons": reasons,
+                "pending_event_code": pending_code,
+            },
+        )
+
+    _finalize_bank_link_override_info(override_info, reasons)
+
+    record = _find_or_new_record(db, imp_file, user, tariff_coding_date=link_dt)
+    if not record.tariff_coding_date:
+        # Only set tariff_coding_date once all preconditions pass (or manager override approved)
+        record.tariff_coding_date = link_dt
+
+    updated_record, idempotent_replay = _apply_bank_link_confirmation(
+        db,
+        imp_file=imp_file,
+        record=record,
+        link_dt=link_dt,
+        source=payload.source,
+        external_ref=payload.external_message_ref,
+        linked_bank_id=payload.linked_bank_id,
+        linked_bank_name=payload.linked_bank_name,
+        mts_certificate_number=payload.mts_certificate_number,
+        notes=payload.notes,
+        user=user,
+        override_info=override_info,
     )
-    db.refresh(record)
-    return record
+    return {
+        "customs_clearance_id": updated_record.customs_clearance_id,
+        "import_file_id": imp_file.import_file_id,
+        "import_file_code": _file_label(imp_file),
+        "bank_link_accepted_date": updated_record.bank_link_accepted_date,
+        "bank_link_message_source": updated_record.bank_link_message_source,
+        "bank_link_external_ref": updated_record.bank_link_external_ref,
+        "customs_procedures_unlocked": bool(updated_record.customs_procedures_unlocked),
+        "customs_procedures_unlocked_at": updated_record.customs_procedures_unlocked_at,
+        "idempotent_replay": idempotent_replay,
+        "status": updated_record.status,
+        "manager_override_applied": bool(override_info and override_info.get("overridden_conditions")),
+        "override_not_needed": bool(override_info and override_info.get("override_not_needed")),
+        "overridden_conditions": (override_info or {}).get("overridden_conditions", []),
+    }
+
+
+def sync_nafeza_bank_link_from_external_service(
+    db: Session,
+    import_file_id: int,
+    *,
+    acid_number: Optional[str] = None,
+    client: Optional[Any] = None,
+    user: str = SYSTEM_USER,
+    manager_override: bool = False,
+    override_reason: Optional[str] = None,
+    actor: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Poll ExternalTrackingInterface (MOCK by default, LIVE when configured) for Nafeza bank link acceptance."""
+    from modules.integrations.nafeza_client import get_external_tracking_client
+
+    _authorize_bank_link_actor(
+        db,
+        manager_override=bool(manager_override),
+        override_reason=override_reason,
+        actor=actor,
+        user=user,
+    )
+    imp_file = _require_import_file(db, import_file_id)
+    existing_record = repo.get_active_clearance_for_file(db, imp_file.import_file_id)
+    _validate_bank_link_file_eligible(existing_record, imp_file)
+    resolved_client = client or get_external_tracking_client(db=db)
+    message = resolved_client.fetch_nafeza_bank_link_confirmation(
+        import_file_code=_file_label(imp_file),
+        acid_number=acid_number or getattr(imp_file, "acid_number", None),
+    )
+    if message is None:
+        return {
+            "import_file_id": imp_file.import_file_id,
+            "confirmed": False,
+            "source_mode": getattr(resolved_client, "source_mode", "MOCK"),
+            "customs_procedures_unlocked": False,
+        }
+
+    result = process_nafeza_bank_link_message_service(
+        db,
+        NafezaBankLinkWebhookPayload(
+            import_file_id=imp_file.import_file_id,
+            import_file_code=_file_label(imp_file),
+            external_message_ref=message.external_message_ref,
+            accepted_at=message.accepted_at,
+            source=message.source,
+            linked_bank_name=message.bank_name,
+            mts_certificate_number=message.mts_certificate_number,
+            is_mock=message.is_simulated,
+            manager_override=bool(manager_override),
+            override_reason=override_reason,
+        ),
+        verify_signature=False,
+        user=user,
+        actor=actor,
+    )
+    result["confirmed"] = True
+    result["source_mode"] = message.integration_mode
+    return result
 
 
 def record_duty_payment_request_service(

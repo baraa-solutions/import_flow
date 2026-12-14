@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from modules.auth.router import get_current_user, require_admin
 from modules.auth.permissions import require_permission
 from database.models import User
@@ -19,7 +19,7 @@ from .schemas import (
     GOEICComplianceCheckResponse,
     AccreditedInspectionBody,
 )
-from .nafeza_client import NafezaIntegrationClient
+from .nafeza_client import NafezaIntegrationClient, get_tracking_integration_status
 from .cargox_client import CargoXIntegrationClient
 from .pki_signer import PKISignerService
 from .goeic_client import GOEICIntegrationClient
@@ -178,4 +178,73 @@ def get_goeic_accredited_inspection_bodies(
     """
     client = GOEICIntegrationClient()
     return client.get_accredited_inspection_bodies()
+
+
+# =========================================================================
+# W2.5: Unified External Tracking & Nafeza Bank-Link Endpoints
+# =========================================================================
+
+@router.get("/tracking/status")
+def get_external_tracking_status(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("vessel_tracking.view")),
+):
+    """Returns active external tracking mode (MOCK/LIVE) and safe config status without secrets."""
+    return get_tracking_integration_status(db=db)
+
+
+@router.post("/tracking/sync/{import_file_id}")
+def sync_shipment_external_tracking(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("vessel_tracking.manage")),
+):
+    """Pulls latest tracking telemetry for an import file via the unified ExternalTrackingInterface."""
+    from modules.vessel_tracking.service import VesselTrackingService
+
+    return VesselTrackingService(db).sync_external_tracking(
+        import_file_id,
+        user=current_user.username,
+    )
+
+
+from modules.customs_clearance.router import require_bank_link_actor
+
+
+@router.post("/nafeza/bank-link-message")
+async def ingest_nafeza_bank_link_webhook(
+    request: Request,
+    import_file_id: Optional[int] = Query(None),
+    import_file_code: Optional[str] = Query(None),
+    acid_number: Optional[str] = Query(None),
+    external_message_ref: Optional[str] = Query(None),
+    x_nafeza_signature: Optional[str] = Header(None, alias="X-Nafeza-Signature"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_bank_link_actor),
+):
+    """Unified Nafeza single-window bank linkage webhook/message endpoint."""
+    from modules.customs_clearance.schemas import NafezaBankLinkWebhookPayload
+    from modules.customs_clearance.service import process_nafeza_bank_link_message_service
+
+    raw_bytes = await request.body()
+    raw_text = raw_bytes.decode("utf-8", errors="replace") if raw_bytes else "{}"
+    data = await request.json() if raw_bytes else {}
+    if import_file_id is not None and "import_file_id" not in data:
+        data["import_file_id"] = import_file_id
+    if import_file_code is not None and "import_file_code" not in data:
+        data["import_file_code"] = import_file_code
+    if acid_number is not None and "acid_number" not in data:
+        data["acid_number"] = acid_number
+    if external_message_ref is not None and "external_message_ref" not in data:
+        data["external_message_ref"] = external_message_ref
+
+    payload = NafezaBankLinkWebhookPayload(**data)
+    return process_nafeza_bank_link_message_service(
+        db,
+        payload,
+        signature_header=x_nafeza_signature,
+        raw_body=raw_text,
+        user=current_user.username,
+        actor=current_user,
+    )
 

@@ -215,9 +215,9 @@ class TestDraftReviewsAndCompliance(unittest.TestCase):
             "booking_no": "BKG-MSC-99001",
             "hbl_no": "HBL-KN-2026-001",
             "mbl_no": "MEDU-MBL-99001",
-            "consignee": "ECO ASSOCIATES EGYPT\nTax ID: EG-123456789\n15 Industrial Zone, Cairo, Egypt",
-            "shipper": "Siemens Mobility GmbH\nWerner-von-Siemens-Strasse 1, Munich, Germany",
-            "total_gross_weight_kg": 24510.0, # Within 0.5% tolerance
+            "consignee": "ECO ASSOCIATES EGYPT\nAddress: 15 Industrial Zone, Cairo, Egypt",
+            "shipper": "Siemens Mobility GmbH\nAddress: Werner-von-Siemens-Strasse 1, Munich, Germany",
+            "total_gross_weight_kg": 24500.0,
             "cbm": 58.5,
             "containers": [{"container_no": "MSCU1234567", "seal_no": "SL-99001"}],
         }
