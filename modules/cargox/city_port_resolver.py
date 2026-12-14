@@ -10,7 +10,18 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from utils.db_safety import app_base_dir
+
 CACHE_PATH = os.path.join(os.path.dirname(__file__), "templates", "cargox_cities_cache.json")
+
+
+def _resolve_cache_path() -> str:
+    if os.path.exists(CACHE_PATH):
+        return CACHE_PATH
+    app_candidate = os.path.join(str(app_base_dir()), "modules", "cargox", "templates", "cargox_cities_cache.json")
+    if os.path.exists(app_candidate):
+        return app_candidate
+    return CACHE_PATH
 
 # In-memory global cache
 _CACHE_DATA: Optional[Dict] = None
@@ -22,9 +33,10 @@ def _ensure_cache_loaded():
     if _CACHE_DATA is not None:
         return
 
-    if os.path.exists(CACHE_PATH):
+    cache_path = _resolve_cache_path()
+    if os.path.exists(cache_path):
         try:
-            with open(CACHE_PATH, "r", encoding="utf-8") as f:
+            with open(cache_path, "r", encoding="utf-8") as f:
                 _CACHE_DATA = json.load(f)
         except Exception:
             _CACHE_DATA = {"ports_and_cities": {}, "all_cities": {}}

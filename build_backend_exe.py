@@ -20,6 +20,14 @@ OCR_PACKAGES = ("rapidocr_onnxruntime", "onnxruntime", "cv2", "pyclipper", "shap
 ARABIC_OCR_MODELS_SUBDIR = "modules/import_documentation/models/arabic_ocr"
 ARABIC_OCR_MODEL_FILES = ("rec.onnx", "dict.txt")
 
+# Read-only runtime assets required by CargoX invoice/city lookups and Incoterms startup sync.
+# Note: version.json is intentionally NOT added to sys._MEIPASS; it ships next to backend.exe via package_production.py.
+RUNTIME_BUNDLE_ASSETS = (
+    ("modules/cargox/templates/cargox_invoice_template.xlsx", "modules/cargox/templates"),
+    ("modules/cargox/templates/cargox_cities_cache.json", "modules/cargox/templates"),
+    ("incoterms_data.json", "."),
+)
+
 
 def build_pyinstaller_command() -> List[str]:
     """The full PyInstaller command line (kept separate from the build so tests can inspect it)."""
@@ -152,6 +160,11 @@ def build_pyinstaller_command() -> List[str]:
     for filename in ARABIC_OCR_MODEL_FILES:
         cmd.extend(["--add-data", f"{arabic_models_dir / filename}{os.pathsep}{ARABIC_OCR_MODELS_SUBDIR}"])
 
+    # Read-only runtime assets (CargoX invoice template & cities cache, Incoterms master matrix).
+    for rel_src, bundle_dest in RUNTIME_BUNDLE_ASSETS:
+        src_path = ROOT_DIR.joinpath(*rel_src.split("/"))
+        cmd.extend(["--add-data", f"{src_path}{os.pathsep}{bundle_dest}"])
+
     # Add hidden imports
     for imp in hidden_imports:
         cmd.extend(["--hidden-import", imp])
@@ -176,6 +189,15 @@ def missing_ocr_bundle_inputs() -> List[str]:
     return missing
 
 
+def missing_runtime_asset_inputs() -> List[str]:
+    """Read-only runtime assets required inside backend.exe (empty list = ready to build)."""
+    return [
+        f"runtime asset {rel_src}"
+        for rel_src, _ in RUNTIME_BUNDLE_ASSETS
+        if not ROOT_DIR.joinpath(*rel_src.split("/")).is_file()
+    ]
+
+
 def build_backend():
     print("===============================================================================")
     print("        Sorour Logistics ERP - Compiling Standalone Backend Executable         ")
@@ -185,6 +207,13 @@ def build_backend():
     if missing:
         print("[ERROR] OCR bundle inputs are missing (pip install -r requirements.txt on Python 3.12):")
         for item in missing:
+            print(f"        - {item}")
+        return False
+
+    missing_assets = missing_runtime_asset_inputs()
+    if missing_assets:
+        print("[ERROR] Required runtime assets are missing:")
+        for item in missing_assets:
             print(f"        - {item}")
         return False
 

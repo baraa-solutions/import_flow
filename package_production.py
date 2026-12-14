@@ -25,6 +25,14 @@ WEB_SRC = ROOT_DIR / "frontend" / "build" / "web"
 BACKEND_EXE = ROOT_DIR / "dist_backend" / "backend.exe"
 APP_ICON_SRC = ROOT_DIR / "installer" / "app_icon.ico"
 
+# Required runtime files shipped in dist/Sorour_Logistics_Standalone alongside backend.exe.
+REQUIRED_RUNTIME_FILES = (
+    ("version.json", "version.json"),
+    ("incoterms_data.json", "incoterms_data.json"),
+    ("modules/cargox/templates/cargox_invoice_template.xlsx", "modules/cargox/templates/cargox_invoice_template.xlsx"),
+    ("modules/cargox/templates/cargox_cities_cache.json", "modules/cargox/templates/cargox_cities_cache.json"),
+)
+
 import version_manager
 
 
@@ -115,10 +123,21 @@ def copy_standalone_package():
 
     # Destructive maintenance scripts (reset_clean_production_db.py, clean_and_isolate_databases.py,
     # sync_to_production.py) are never shipped (plan section 0, A4/R4).
-    for util_file in ["version_manager.py", "version.json", "incoterms_data.json"]:
-        if (ROOT_DIR / util_file).exists():
-            safe_copy_file(ROOT_DIR / util_file, STANDALONE_DEST / util_file)
-            print(f"      Included {util_file} into {STANDALONE_DEST}")
+    if (ROOT_DIR / "version_manager.py").exists():
+        safe_copy_file(ROOT_DIR / "version_manager.py", STANDALONE_DEST / "version_manager.py")
+        print(f"      Included version_manager.py into {STANDALONE_DEST}")
+
+    for src_rel, dst_rel in REQUIRED_RUNTIME_FILES:
+        src_path = ROOT_DIR.joinpath(*src_rel.split("/"))
+        dst_path = STANDALONE_DEST.joinpath(*dst_rel.split("/"))
+        if not src_path.is_file():
+            print(f"[ERROR] Required runtime file missing: {src_path}")
+            return False
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        if not safe_copy_file(src_path, dst_path):
+            print(f"[ERROR] Failed to copy required runtime file {src_path} -> {dst_path}")
+            return False
+        print(f"      Included {dst_rel} into {STANDALONE_DEST}")
 
     # 5. Create Standalone Silent VBS Launcher (0 Terminal Windows)
     vbs_launcher = r'''Set WshShell = CreateObject("WScript.Shell")
@@ -323,14 +342,14 @@ def compile_installer_and_zip(version_info: dict):
         json.dump(release_info, f, indent=2, ensure_ascii=False)
     print(f"      [SUCCESS] Updated {releases_dir / 'latest_release.json'}")
 
-    # 4. Update version.json with installer_url for in-app auto-update
+    # 4. Update version.json with installer_url only when bumping (never mutate on --no-bump)
     installer_path = releases_dir / setup_name
     installer_size_mb = 0.0
     if installer_path.exists():
         installer_size_mb = round(installer_path.stat().st_size / (1024 * 1024), 2)
 
     version_json_path = ROOT_DIR / "version.json"
-    if version_json_path.exists():
+    if "--no-bump" not in sys.argv and version_json_path.exists():
         with open(version_json_path, "r", encoding="utf-8") as f:
             version_data = json.load(f)
 
@@ -349,7 +368,7 @@ def compile_installer_and_zip(version_info: dict):
         if standalone_version_json.exists():
             with open(standalone_version_json, "w", encoding="utf-8") as f:
                 json.dump(version_data, f, indent=2, ensure_ascii=False)
-            print(f"      [SUCCESS] Updated dist/Sorour_Logistics_Standalone/version.json with installer_url")
+            print("      [SUCCESS] Updated dist/Sorour_Logistics_Standalone/version.json with installer_url")
     return True
 
 

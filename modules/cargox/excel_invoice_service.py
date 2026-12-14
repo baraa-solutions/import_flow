@@ -300,7 +300,18 @@ COUNTRIES_LIST = [
 
 import os
 
+from utils.db_safety import app_base_dir
+
 TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "templates", "cargox_invoice_template.xlsx")
+
+
+def _resolve_template_path() -> str:
+    if os.path.exists(TEMPLATE_PATH):
+        return TEMPLATE_PATH
+    app_candidate = os.path.join(str(app_base_dir()), "modules", "cargox", "templates", "cargox_invoice_template.xlsx")
+    if os.path.exists(app_candidate):
+        return app_candidate
+    return TEMPLATE_PATH
 
 
 def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> bytes:
@@ -309,8 +320,9 @@ def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> by
     Loads the official 8-sheet master template with full reference lists (112k cities, 169 currencies, 244 countries, etc.),
     all 10 merged cell ranges, 18pt title, exact Named Ranges, and dynamic table formulas.
     """
-    if os.path.exists(TEMPLATE_PATH):
-        wb = openpyxl.load_workbook(TEMPLATE_PATH, data_only=False)
+    template_path = _resolve_template_path()
+    if os.path.exists(template_path):
+        wb = openpyxl.load_workbook(template_path, data_only=False)
         ws = wb["Invoice"] if "Invoice" in wb.sheetnames else wb.active
 
         # Ensure gridlines hidden
