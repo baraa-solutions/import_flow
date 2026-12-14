@@ -1657,3 +1657,100 @@ def test_alembic_w24_migration_upgrade_downgrade_round_trip(tmp_path):
         cols_final = {c["name"] for c in sa.inspect(conn).get_columns("cargo_insurance_certificates")}
     engine_final.dispose()
     assert w24_cols.issubset(cols_final)
+
+
+def test_legacy_accepted_form4_without_docs_advances_to_declaration_46(client, db_session):
+    """
+    Verify a legacy file with Form 4 ACCEPTED before the update (0 docs, no override)
+    is not reopened and can proceed to the next lifecycle step (CS-03 Declaration 46 / STEP_13->STEP_14).
+    """
+    from modules.bank_form4.model import BankForm4Record
+    from modules.import_documentation.model import BankingDocumentSession
+
+    imp = _seed_shipment_file(
+        db_session,
+        import_file_id=36,
+        file_code="IMP-2026-LEG36",
+        estimated_cost=30000.0,
+        estimated_cost_currency="USD",
+        freight_cost_usd=1000.0,
+    )
+    imp.form4_no = "F4-LEG-ACCEPTED-36"
+    imp.form4_received_date = date.today() - timedelta(days=2)
+    imp.current_step_code = "STEP_13"
+
+    legacy_f4 = BankForm4Record(
+        import_file_id=36,
+        import_file_code="IMP-2026-LEG36",
+        bank_name="NBE",
+        financing_mode="CAD",
+        currency="USD",
+        fx_amount=30000.0,
+        form4_number="F4-LEG-ACCEPTED-36",
+        nafeza_transmission_status="ACCEPTED",
+        is_active=True,
+    )
+    legacy_bdoc = BankingDocumentSession(
+        bank_doc_code="FORM4-2026-LEG36",
+        doc_type="Form 4",
+        import_file_id=36,
+        bank_name="NBE",
+        doc_reference_number="F4-LEG-ACCEPTED-36",
+        amount=30000.0,
+        currency_code="USD",
+        request_date=date.today() - timedelta(days=4),
+        received_date=date.today() - timedelta(days=2),
+        status="Received",
+        is_active=True,
+    )
+    db_session.add_all([legacy_f4, legacy_bdoc])
+    db_session.commit()
+    db_session.refresh(legacy_f4)
+
+    # Confirm 0 documents and 0 manager exceptions on file 36
+    assert (
+        db_session.query(ShipmentDocumentItem)
+        .filter(ShipmentDocumentItem.import_file_id == 36, ShipmentDocumentItem.is_active == True)
+        .count()
+        == 0
+    )
+    assert (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.entity_type == "BankPackageChecklist",
+            AuditLog.entity_id == 36,
+            AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+        )
+        .count()
+        == 0
+    )
+
+    op_headers = _auth_headers(db_session, "op_leg36", "LOGISTICS_OPERATOR")
+    customs_headers = _auth_headers(db_session, "cus_leg36", "CUSTOMS_OFFICER")
+
+    # Accepted Form 4 is not reopened on non-advancing / idempotent updates
+    r_f4_put = client.put(
+        f"/api/v1/bank-form4/{legacy_f4.form4_id}",
+        headers=op_headers,
+        json={"nafeza_transmission_status": "ACCEPTED", "notes": "Legacy note"},
+    )
+    assert r_f4_put.status_code == 200, r_f4_put.text
+
+    # Next lifecycle step after Form 4 (STEP_12 -> STEP_13): register Customs Declaration 46 (CS-03)
+    r_dec46 = client.post(
+        "/api/v1/customs-clearance/register-declaration-46",
+        headers=customs_headers,
+        json={
+            "import_file_id": 36,
+            "declaration_46_no": "DEC46-LEG-36",
+            "customs_office_name": "Alexandria Port Customs",
+            "channel_type": "Yellow Channel",
+        },
+    )
+    assert r_dec46.status_code == 200, r_dec46.text
+    assert r_dec46.json()["declaration_46_no"] == "DEC46-LEG-36"
+
+    db_session.refresh(imp)
+    assert imp.form46_no == "DEC46-LEG-36"
+    assert imp.progress_percent >= 86.0
+    assert imp.current_step_code == "STEP_14"
