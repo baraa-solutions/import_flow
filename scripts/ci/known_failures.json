@@ -5,20 +5,6 @@
   "policy": "temporary_only — never silence new failures; remove entries as each item is fixed",
   "pytest": [
     {
-      "id": "tests/unit/test_coo_multi_origin.py::test_china_ccpit_coo_box_6_and_7_formatting_and_english_words",
-      "status": "temporary",
-      "introduced_at": "77f93672 (PRAGMA foreign_keys=ON) + c1f11e06 (tests/sharding.py)",
-      "root_cause": "Test relies on test_multi_origin_and_multi_hs_code_extraction running earlier in the same DB session to seed ImportCompany/Project id=1; under sharded or isolated execution Project is missing and fallback project_id=1 triggers SQLite FOREIGN KEY constraint failed.",
-      "owner_action": "Ensure test_china_ccpit_coo_box_6_and_7_formatting_and_english_words creates its own ImportCompany, Project, Incoterm, and Currency rows."
-    },
-    {
-      "id": "tests/unit/test_db_safety_secrets.py::test_backup_guard_startup_import_settings_fails_closed_subprocess",
-      "status": "temporary",
-      "introduced_at": "666caf0d (merged via cb5ae09a) + host %APPDATA%\\SorourLogistics\\.env (2026-12-12)",
-      "root_cause": "utils/db_safety.env_file_path() checks user_env_file_path() (%APPDATA%/SorourLogistics/.env) before app_base_dir()/.env; when host %APPDATA%\\.env exists and contains BACKUP_ENCRYPTION_KEY, the subprocess loads it instead of failing closed on app_dir/.env.",
-      "owner_action": "Isolate APPDATA/LOCALAPPDATA in the test subprocess env or adjust env_file_path() precedence when a local .env is explicitly present."
-    },
-    {
       "id": "tests/unit/test_db_safety_frozen_paths.py::test_runtime_paths_resolve_under_exe_dir",
       "status": "temporary",
       "introduced_at": "666caf0d (merged via cb5ae09a)",
@@ -40,22 +26,5 @@
       "owner_action": "Align env_file_path() precedence (local writable app_dir/.env vs %APPDATA%) and isolate APPDATA in frozen tests."
     }
   ],
-  "flutter": [
-    {
-      "file": "test/dynamic_report_templates_test.dart",
-      "test_name": "Dynamic Report Builder Templates & Timestamp Tests SCAS and ECO specific column getters return localized text matching specifications",
-      "status": "temporary",
-      "introduced_at": "e818efa1 (merged via 666caf0d / cb5ae09a)",
-      "root_cause": "e818efa1 translated AppLocalizationsAr dynamic column getters (e.g. dynColEcoBroker -> 'اسم المخلص الجمركي') to pure Arabic per R-05 without updating the older English expectations in this test.",
-      "owner_action": "Update expected Arabic strings in test/dynamic_report_templates_test.dart to match AppLocalizationsAr."
-    },
-    {
-      "file": "test/features/freight_quotations/freight_quotations_comparison_table_test.dart",
-      "test_name": "FreightQuotationsComparisonTable renders quotes and award action",
-      "status": "temporary",
-      "introduced_at": "09e3eae7 (merged via fb05144b)",
-      "root_cause": "09e3eae7 converted FreightQuotationsComparisonTable into a ConsumerStatefulWidget reading displayDensityProvider, while the test calls localizedApp(...) without a ProviderScope wrapper.",
-      "owner_action": "Wrap FreightQuotationsComparisonTable test widget tree in ProviderScope."
-    }
-  ]
+  "flutter": []
 }
