@@ -101,6 +101,7 @@ class CargoInsuranceCertificateCreate(BaseModel):
     markup_percentage: Optional[float] = Field(None, ge=0.0, le=1.0)  # null = system parameter INSURANCE_MARKUP
 
     # Egyptian Blueprint Fields
+    invoice_currency: Optional[str] = None
     freight_currency: Optional[str] = None
     freight_exchange_rate: Optional[float] = None
     custom_premium_rate: Optional[float] = None
@@ -150,6 +151,7 @@ class CargoInsuranceCertificateUpdate(BaseModel):
     markup_percentage: Optional[float] = Field(None, ge=0.0, le=1.0)
 
     # Egyptian Blueprint Fields
+    invoice_currency: Optional[str] = None
     freight_currency: Optional[str] = None
     freight_exchange_rate: Optional[float] = None
     custom_premium_rate: Optional[float] = None
@@ -206,6 +208,7 @@ class CargoInsuranceCertificateResponse(LegacyRowTolerantModel):
     insured_value: Optional[float] = None
 
     # Egyptian Blueprint Fields
+    invoice_currency: Optional[str] = None
     freight_currency: Optional[str] = None
     freight_exchange_rate: Optional[float] = None
     cif_value_egp: Optional[float] = None

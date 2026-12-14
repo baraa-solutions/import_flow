@@ -120,7 +120,39 @@ def test_letter_of_credit_creation_and_linking(db_session):
     assert created.supplier_name == "Hitachi Global Tokyo"
 
 
+def _approve_test_bank_package(db, import_file_id: int) -> None:
+    from modules.auth.seed_rbac import seed_rbac
+    from modules.bank_form4.bank_package_service import record_bank_package_override
+    from modules.users.model import Role, User
+
+    if not db.query(Role).first():
+        seed_rbac(db)
+    admin_role = db.query(Role).filter(Role.role_code == "ADMIN").first()
+    admin = db.query(User).filter(User.username == "test_pkg_admin").first()
+    if admin is None:
+        admin = User(
+            username="test_pkg_admin",
+            email="test_pkg_admin@sorour.test",
+            hashed_password="x",
+            full_name="Test Admin",
+            role="ADMIN",
+            role_id=admin_role.role_id if admin_role else None,
+            is_active=True,
+        )
+        db.add(admin)
+        db.commit()
+        db.refresh(admin)
+    record_bank_package_override(
+        db,
+        import_file_id=import_file_id,
+        reason="Pre-W2.4 legacy test bank package override",
+        actor=admin,
+        user=admin.username,
+    )
+
+
 def test_receive_form4_calculates_execution_days_and_advances_lifecycle(db_session):
+    _approve_test_bank_package(db_session, 1)
     """
     DC-03 Verification:
     Receiving and verifying Form 4 calculates execution turnaround days,
@@ -246,6 +278,7 @@ def test_api_endpoints_banking_documents_flow(db_session):
     DC-03 Verification:
     End-to-end API route testing for /banking-documents creation, retrieval, and receipt.
     """
+    _approve_test_bank_package(db_session, 1)
     def override_get_db():
         try:
             yield db_session

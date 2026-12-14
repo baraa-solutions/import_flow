@@ -348,6 +348,7 @@ class CargoInsuranceService:
                 port_of_discharge=data.port_of_discharge,
                 final_destination=_blank_to_none(data.final_destination),
                 currency=data.currency,
+                invoice_currency=(data.currency or "USD").strip().upper(),
                 exchange_rate=calc_result.exchange_rate if calc_result.exchange_rate is not None else (data.exchange_rate if data.exchange_rate is not None else 1.0),
                 invoice_value=data.invoice_value,
                 freight_cost=data.freight_cost,
@@ -477,9 +478,21 @@ class CargoInsuranceService:
         cert_date = cert.created_at.date() if cert.created_at else date.today()
         fx_fn = lambda f, t, d: resolve_insurance_fx_rate(self.db, f, t, d or cert_date)
 
+        calc_invoice_value = cert.invoice_value
+        stored_inv_ccy = (getattr(cert, "invoice_currency", None) or "").strip().upper()
+        if stored_inv_ccy and stored_inv_ccy != new_currency and "invoice_value" not in update_dict:
+            inv_to_cert_fx = fx_fn(stored_inv_ccy, new_currency, cert_date)
+            calc_invoice_value = float(
+                (Decimal(str(cert.invoice_value or 0.0)) * Decimal(str(inv_to_cert_fx))).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+            )
+        elif "invoice_value" in update_dict:
+            cert.invoice_currency = new_currency
+
         calc_result = calculate_cargo_insurance_engine(
             InsuranceCalculationInput(
-                invoice_value=cert.invoice_value,
+                invoice_value=calc_invoice_value,
                 freight_cost=cert.freight_cost,
                 other_costs=cert.other_logistics_costs,
                 markup_percentage=cert.markup_percentage,
@@ -838,6 +851,7 @@ class CargoInsuranceService:
                 port_of_loading=imp_file.port_of_loading or "Origin Port",
                 port_of_discharge=imp_file.port_of_discharge or "Destination Port",
                 currency=ccy,
+                invoice_currency=cif_summary.invoice_currency,
                 exchange_rate=fx_rate,
                 invoice_value=cif_summary.invoice_value_fc,
                 freight_cost=cif_summary.freight_cost_fc,
@@ -875,7 +889,10 @@ class CargoInsuranceService:
             if _blank_to_none(data.policy_number):
                 cert.policy_number = _blank_to_none(data.policy_number)
             cert.currency = ccy
+            cert.invoice_currency = cif_summary.invoice_currency
             cert.exchange_rate = fx_rate
+            cert.invoice_value = cif_summary.invoice_value_fc
+            cert.freight_cost = cif_summary.freight_cost_fc
             cert.freight_currency = cif_summary.freight_currency
             cert.freight_exchange_rate = cif_summary.freight_fx_to_egp
             cert.cif_value = cif_summary.cif_value_target
@@ -959,28 +976,52 @@ class CargoInsuranceService:
         if _blank_to_none(req.policy_number):
             cert.policy_number = _blank_to_none(req.policy_number)
 
-        ccy = (req.currency or cert.currency or "USD").strip().upper()
+        orig_ccy = (cert.currency or "USD").strip().upper()
+        ccy = (req.currency or orig_ccy).strip().upper()
         prem_fc_in = req.premium_amount if req.premium_amount is not None else cert.total_payable_premium
         prem_egp_in = req.premium_egp if req.premium_egp is not None else cert.total_premium_egp
         validate_deferred_premium_present(prem_fc_in, prem_egp_in)
 
+        # R3: Never reuse the prior currency's exchange rate when currency changes without an explicit new rate.
+        effective_fx_input = (
+            req.exchange_rate
+            if (ccy != orig_ccy)
+            else (req.exchange_rate if req.exchange_rate is not None else cert.exchange_rate)
+        )
+        if ccy != orig_ccy and effective_fx_input is None and ccy != "EGP":
+            resolve_insurance_fx_rate(self.db, ccy, "EGP", date.today())
+
         cif_egp = cert.cif_value_egp or 0.0
         if cif_egp <= 0.0 and cert.import_file_id:
-            cif_summary = self.compute_shipment_cif(cert.import_file_id, target_currency=ccy)
+            cif_summary = self.compute_shipment_cif(
+                cert.import_file_id,
+                target_currency=ccy,
+                exchange_rate=effective_fx_input,
+            )
             cif_egp = cif_summary.cif_value_egp
             cert.cif_value = cif_summary.cif_value_target
             cert.cif_value_egp = cif_egp
+            cert.invoice_currency = cif_summary.invoice_currency
 
         if cif_egp > 0.0:
             prem_fc, prem_egp, fx_rate, cif_pct = self._resolve_premium_and_cif_pct(
                 cif_egp=cif_egp,
                 currency=ccy,
-                exchange_rate=req.exchange_rate or cert.exchange_rate,
+                exchange_rate=effective_fx_input,
                 premium_amount=prem_fc_in,
                 premium_egp=prem_egp_in,
             )
             cert.currency = ccy
             cert.exchange_rate = fx_rate
+            if ccy != orig_ccy:
+                cif_target_dec = (Decimal(str(cif_egp)) / Decimal(str(fx_rate))).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                markup = cert.markup_percentage if cert.markup_percentage is not None else 0.10
+                cert.cif_value = float(cif_target_dec)
+                cert.insured_value = float(
+                    (cif_target_dec * Decimal(str(1.0 + markup))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                )
             cert.net_premium = prem_fc
             cert.total_payable_premium = prem_fc
             cert.net_premium_egp = prem_egp

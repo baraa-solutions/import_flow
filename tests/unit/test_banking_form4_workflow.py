@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+import main  # noqa: F401
 from database.database import Base
 from modules.external_service_providers.model import ExternalServiceProvider
 from modules.transport_locations.model import TransportLocation
@@ -98,6 +99,32 @@ def test_form4_request_stage_creation_and_file_linking(db_session):
 
 def test_form4_receipt_stage_calculation_and_file_sync(db_session):
     imp_file = db_session.query(ImportFile).first()
+    from modules.auth.seed_rbac import seed_rbac
+    from modules.bank_form4.bank_package_service import record_bank_package_override
+    from modules.users.model import Role, User
+
+    if not db_session.query(Role).first():
+        seed_rbac(db_session)
+    admin_role = db_session.query(Role).filter(Role.role_code == "ADMIN").first()
+    admin = User(
+        username="test_pkg_admin",
+        email="test_pkg_admin@sorour.test",
+        hashed_password="x",
+        full_name="Test Admin",
+        role="ADMIN",
+        role_id=admin_role.role_id if admin_role else None,
+        is_active=True,
+    )
+    db_session.add(admin)
+    db_session.commit()
+    db_session.refresh(admin)
+    record_bank_package_override(
+        db_session,
+        import_file_id=imp_file.import_file_id,
+        reason="Pre-W2.4 legacy test bank package override",
+        actor=admin,
+        user=admin.username,
+    )
 
     req_date = date.today() - timedelta(days=5)
     payload = BankingDocumentCreate(

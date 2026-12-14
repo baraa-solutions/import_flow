@@ -23,6 +23,8 @@ class BankForm4Create(BaseModel):
     daily_financing_cost: float = Field(0.0, ge=0.0, description="Financing delay cost per day")
     total_financing_delay_cost: Optional[float] = Field(None, ge=0.0)
     notes: Optional[str] = None
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
 
 
 class BankForm4Update(BaseModel):
@@ -42,6 +44,8 @@ class BankForm4Update(BaseModel):
     daily_financing_cost: Optional[float] = Field(None, ge=0.0)
     total_financing_delay_cost: Optional[float] = Field(None, ge=0.0)
     notes: Optional[str] = None
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
 
 
 class DelayCostCalculation(BaseModel):

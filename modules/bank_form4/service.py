@@ -60,15 +60,8 @@ class BankForm4Service:
             data.currency,
             target_status=data.nafeza_transmission_status,
         )
-        enforce_bank_package_for_form4_advance(
-            self.db,
-            import_file_id=data.import_file_id,
-            target_status=data.nafeza_transmission_status,
-            actor=actor,
-            user=current_user,
-        )
 
-        # Check unique form4_number if provided
+        # Check unique form4_number BEFORE staging any AuditLog override (R7 atomicity)
         if data.form4_number:
             existing = self.repo.get_by_form4_number(data.form4_number)
             if existing:
@@ -76,6 +69,19 @@ class BankForm4Service:
                     status_code=status.HTTP_409_CONFLICT,
                     detail=f"رقم استمارة 4 ({data.form4_number}) مسجل بالفعل بالمنظومة.",
                 )
+
+        enforce_bank_package_for_form4_advance(
+            self.db,
+            import_file_id=data.import_file_id,
+            target_status=data.nafeza_transmission_status,
+            actor=actor,
+            user=current_user,
+            override_exception=bool(data.override_exception),
+            exception_reason=data.exception_reason,
+            notes=data.notes,
+            strict_always=True,
+            commit_override=False,
+        )
 
         # Calculate initial total financing delay cost if provided or computable
         total_delay_cost = data.total_financing_delay_cost
@@ -106,7 +112,11 @@ class BankForm4Service:
         )
 
         self.repo.add(record)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(record)
         return record
 
@@ -154,7 +164,9 @@ class BankForm4Service:
         record = self.get_record(form4_id)
         updates = validate_bank_form4_update(data)
 
+        old_status = (record.nafeza_transmission_status or "").strip().upper()
         target_st = updates.get("nafeza_transmission_status", record.nafeza_transmission_status)
+        norm_target = (target_st or "").strip().upper()
         validate_form4_invoice_transfer_match(
             self.db,
             record.import_file_id,
@@ -162,14 +174,6 @@ class BankForm4Service:
             updates.get("currency", record.currency),
             target_status=target_st,
         )
-        if "nafeza_transmission_status" in updates:
-            enforce_bank_package_for_form4_advance(
-                self.db,
-                import_file_id=record.import_file_id,
-                target_status=target_st,
-                actor=actor,
-                user=current_user,
-            )
 
         if "form4_number" in updates and updates["form4_number"]:
             f4_num = updates["form4_number"].strip()
@@ -181,6 +185,24 @@ class BankForm4Service:
                 )
             updates["form4_number"] = f4_num
 
+        if "nafeza_transmission_status" in updates:
+            already_accepted = old_status == "ACCEPTED" and norm_target == "ACCEPTED"
+            enforce_bank_package_for_form4_advance(
+                self.db,
+                import_file_id=record.import_file_id,
+                target_status=target_st,
+                actor=actor,
+                user=current_user,
+                override_exception=bool(data.override_exception),
+                exception_reason=data.exception_reason,
+                notes=updates.get("notes"),
+                strict_always=True,
+                already_advanced=already_accepted,
+                commit_override=False,
+            )
+
+        updates.pop("override_exception", None)
+        updates.pop("exception_reason", None)
         for key, value in updates.items():
             setattr(record, key, value)
 
@@ -191,7 +213,11 @@ class BankForm4Service:
 
         record.updated_by = current_user
         record.updated_at = datetime.now(timezone.utc)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(record)
         return record
 
@@ -243,6 +269,7 @@ class BankForm4Service:
         Business logic to update Nafeza transmission state (AWAITING_BANK, TRANSMITTED, VALUE_MISMATCH, ACCEPTED).
         """
         record = self.get_record(form4_id)
+        old_status = (record.nafeza_transmission_status or "").strip().upper()
         status_val = validate_nafeza_transmission_status(update_data.nafeza_transmission_status)
         validate_form4_invoice_transfer_match(
             self.db,
@@ -251,6 +278,20 @@ class BankForm4Service:
             record.currency,
             target_status=status_val,
         )
+
+        # Check form4_number uniqueness BEFORE staging any AuditLog override (R7 atomicity)
+        cleaned_form4_number: Optional[str] = None
+        if update_data.form4_number:
+            f4_num = update_data.form4_number.strip()
+            existing = self.repo.get_by_form4_number(f4_num)
+            if existing and existing.form4_id != form4_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"رقم استمارة 4 ({f4_num}) مسجل بالفعل لسجل آخر.",
+                )
+            cleaned_form4_number = f4_num
+
+        already_accepted = old_status == "ACCEPTED" and status_val == "ACCEPTED"
         enforce_bank_package_for_form4_advance(
             self.db,
             import_file_id=record.import_file_id,
@@ -260,20 +301,15 @@ class BankForm4Service:
             override_exception=bool(update_data.override_exception),
             exception_reason=update_data.exception_reason,
             notes=update_data.notes,
-            strict_always=strict_package_check,
+            strict_always=True,
+            already_advanced=already_accepted,
+            commit_override=False,
         )
 
         record.nafeza_transmission_status = status_val
 
-        if update_data.form4_number:
-            f4_num = update_data.form4_number.strip()
-            existing = self.repo.get_by_form4_number(f4_num)
-            if existing and existing.form4_id != form4_id:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"رقم استمارة 4 ({f4_num}) مسجل بالفعل لسجل آخر.",
-                )
-            record.form4_number = f4_num
+        if cleaned_form4_number:
+            record.form4_number = cleaned_form4_number
 
         if update_data.form4_issue_date:
             record.form4_issue_date = update_data.form4_issue_date
@@ -286,7 +322,11 @@ class BankForm4Service:
 
         record.updated_by = current_user
         record.updated_at = datetime.now(timezone.utc)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(record)
         return record
 

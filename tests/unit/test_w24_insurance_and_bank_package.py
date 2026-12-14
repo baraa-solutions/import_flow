@@ -1097,6 +1097,458 @@ def test_bank_package_manager_exception_audit_log_and_403_roles(client, db_sessi
             p_inv.unlink()
 
 
+def test_r1_r2_all_form4_advancing_paths_block_empty_package_and_respect_legacy_received(client, db_session):
+    from modules.bank_form4.model import BankForm4Record
+    from modules.import_documentation.model import BankingDocumentSession
+    from modules.import_files.schemas import ImportFileUpdate
+    from modules.import_files.import_file_lifecycle_service import update_import_file_service
+
+    _seed_shipment_file(
+        db_session,
+        import_file_id=30,
+        file_code="IMP-2026-R1R2",
+        estimated_cost=20000.0,
+        estimated_cost_currency="USD",
+        freight_cost_usd=1000.0,
+    )
+    _seed_shipment_file(
+        db_session,
+        import_file_id=31,
+        file_code="IMP-2026-LEGACY",
+        estimated_cost=20000.0,
+        estimated_cost_currency="USD",
+        freight_cost_usd=1000.0,
+    )
+    gm_headers = _auth_headers(db_session, "gm_r1r2", "GENERAL_MANAGER")
+    op_headers = _auth_headers(db_session, "op_r1r2", "LOGISTICS_OPERATOR")
+
+    # 1. Empty package (0 docs): POST /bank-form4 with ACCEPTED must return 400 BANK_PACKAGE_INCOMPLETE
+    r_create_acc = client.post(
+        "/api/v1/bank-form4",
+        headers=op_headers,
+        json={
+            "import_file_id": 30,
+            "bank_name": "CIB Egypt",
+            "financing_mode": "CAD",
+            "currency": "USD",
+            "fx_amount": 20000.0,
+            "nafeza_transmission_status": "ACCEPTED",
+        },
+    )
+    assert r_create_acc.status_code == 400
+    assert r_create_acc.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
+
+    # Draft AWAITING_BANK creation succeeds, then advancing on ALL paths must block with 400
+    r_draft = client.post(
+        "/api/v1/bank-form4",
+        headers=op_headers,
+        json={
+            "import_file_id": 30,
+            "bank_name": "CIB Egypt",
+            "financing_mode": "CAD",
+            "currency": "USD",
+            "fx_amount": 20000.0,
+            "nafeza_transmission_status": "AWAITING_BANK",
+        },
+    )
+    assert r_draft.status_code == 201
+    form4_id = r_draft.json()["form4_id"]
+
+    # Path 2: PUT /bank-form4/{id} with TRANSMITTED
+    r_put_f4 = client.put(
+        f"/api/v1/bank-form4/{form4_id}",
+        headers=op_headers,
+        json={"nafeza_transmission_status": "TRANSMITTED"},
+    )
+    assert r_put_f4.status_code == 400
+    assert r_put_f4.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
+
+    # Path 3: POST /bank-form4/{id}/nafeza-transmission with ACCEPTED
+    r_naf = client.post(
+        f"/api/v1/bank-form4/{form4_id}/nafeza-transmission",
+        headers=op_headers,
+        json={"nafeza_transmission_status": "ACCEPTED"},
+    )
+    assert r_naf.status_code == 400
+    assert r_naf.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
+
+    # Path 4: POST /bank-form4/{id}/advance
+    r_adv = client.post(
+        f"/api/v1/bank-form4/{form4_id}/advance",
+        headers=op_headers,
+        json={"target_status": "TRANSMITTED"},
+    )
+    assert r_adv.status_code == 400
+    assert r_adv.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
+
+    # Path 5: POST /import-documentation/banking-documents directly with non-PENDING reference / received_date (R1!)
+    r_bdoc_direct = client.post(
+        "/api/v1/import-documentation/banking-documents",
+        headers=op_headers,
+        json={
+            "doc_type": "Form 4",
+            "import_file_id": 30,
+            "bank_name": "CIB Egypt",
+            "doc_reference_number": "F4-BYPASS-30",
+            "amount": 20000.0,
+            "currency_code": "USD",
+            "received_date": date.today().isoformat(),
+        },
+    )
+    assert r_bdoc_direct.status_code == 400
+    assert r_bdoc_direct.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
+
+    # Creating in Requested state (PENDING) succeeds, then PUT status="Form Issued" and POST /receive both block
+    r_bdoc_req = client.post(
+        "/api/v1/import-documentation/banking-documents",
+        headers=op_headers,
+        json={
+            "doc_type": "Form 4",
+            "import_file_id": 30,
+            "bank_name": "CIB Egypt",
+            "doc_reference_number": "PENDING",
+            "amount": 20000.0,
+            "currency_code": "USD",
+            "request_date": date.today().isoformat(),
+        },
+    )
+    assert r_bdoc_req.status_code == 201
+    bank_doc_id = r_bdoc_req.json()["bank_doc_id"]
+
+    # Path 6: PUT /import-documentation/banking-documents/{id}
+    r_bdoc_put = client.put(
+        f"/api/v1/import-documentation/banking-documents/{bank_doc_id}",
+        headers=op_headers,
+        json={"status": "Form Issued", "doc_reference_number": "F4-PUT-30"},
+    )
+    assert r_bdoc_put.status_code == 400
+    assert r_bdoc_put.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
+
+    # Path 7: POST /import-documentation/banking-documents/{id}/receive
+    r_bdoc_rcv = client.post(
+        f"/api/v1/import-documentation/banking-documents/{bank_doc_id}/receive",
+        headers=op_headers,
+        json={"form4_number": "F4-RCV-30", "received_date": date.today().isoformat()},
+    )
+    assert r_bdoc_rcv.status_code == 400
+    assert r_bdoc_rcv.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
+
+    # Path 8: Direct ImportFile update setting form4_no on file without prior Form 4 must also block
+    with pytest.raises(Exception) as exc_imp:
+        update_import_file_service(
+            db_session,
+            30,
+            ImportFileUpdate(form4_no="F4-DIRECT-FILE-30", version=1),
+            actor="op_r1r2",
+        )
+    assert exc_imp.value.status_code == 400
+    assert exc_imp.value.detail["error_code"] == "BANK_PACKAGE_INCOMPLETE"
+
+    # Manager override allows advancing cleanly on POST /receive and POST /advance
+    r_ovr = client.post(
+        "/api/v1/bank-form4/bank-package/30/override",
+        headers=gm_headers,
+        json={"reason": "Approved Form 4 advancement on empty package exception"},
+    )
+    assert r_ovr.status_code == 200
+    assert r_ovr.json()["can_advance_form4"] is True
+
+    r_bdoc_rcv_ok = client.post(
+        f"/api/v1/import-documentation/banking-documents/{bank_doc_id}/receive",
+        headers=op_headers,
+        json={"form4_number": "F4-RCV-30-OK", "received_date": date.today().isoformat()},
+    )
+    assert r_bdoc_rcv_ok.status_code == 200
+    assert r_bdoc_rcv_ok.json()["status"] == "Received"
+
+    # Legacy file already ACCEPTED / Received before update must NOT be reopened
+    legacy_f4 = BankForm4Record(
+        import_file_id=31,
+        import_file_code="IMP-2026-LEGACY",
+        bank_name="NBE",
+        financing_mode="CAD",
+        currency="USD",
+        fx_amount=20000.0,
+        form4_number="F4-LEGACY-ACC-31",
+        nafeza_transmission_status="ACCEPTED",
+        is_active=True,
+    )
+    legacy_bdoc = BankingDocumentSession(
+        bank_doc_code="FORM4-2026-LEG31",
+        doc_type="Form 4",
+        import_file_id=31,
+        bank_name="NBE",
+        doc_reference_number="F4-LEGACY-ACC-31",
+        amount=20000.0,
+        currency_code="USD",
+        request_date=date.today() - timedelta(days=3),
+        received_date=date.today() - timedelta(days=1),
+        status="Received",
+        is_active=True,
+    )
+    db_session.add_all([legacy_f4, legacy_bdoc])
+    db_session.commit()
+    db_session.refresh(legacy_f4)
+    db_session.refresh(legacy_bdoc)
+
+    r_leg_put = client.put(
+        f"/api/v1/bank-form4/{legacy_f4.form4_id}",
+        headers=op_headers,
+        json={"nafeza_transmission_status": "ACCEPTED", "notes": "Legacy note update"},
+    )
+    assert r_leg_put.status_code == 200
+
+    r_leg_bdoc = client.put(
+        f"/api/v1/import-documentation/banking-documents/{legacy_bdoc.bank_doc_id}",
+        headers=op_headers,
+        json={"status": "Received", "notes": "Legacy correction note"},
+    )
+    assert r_leg_bdoc.status_code == 200
+
+
+def test_r3_r4_currency_change_fx_validation_and_explicit_invoice_currency(client, db_session):
+    _seed_shipment_file(
+        db_session,
+        import_file_id=32,
+        file_code="IMP-2026-R3R4",
+        estimated_cost=40000.0,
+        estimated_cost_currency="EUR",
+        freight_cost_usd=2000.0,
+    )
+    op_headers = _auth_headers(db_session, "op_r3r4", "LOGISTICS_OPERATOR")
+
+    # R4: Defer in USD while shipment invoice is EUR -> cert.invoice_currency == "EUR"
+    defer_resp = client.post(
+        "/api/v1/cargo-insurance/defer",
+        headers=op_headers,
+        json={
+            "import_file_id": 32,
+            "expected_issuance_date": (date.today() + timedelta(days=5)).isoformat(),
+            "insurance_company_name": "Misr Insurance",
+            "premium_amount": 115.0,
+            "currency": "USD",
+        },
+    )
+    assert defer_resp.status_code == 200, defer_resp.text
+    cert = defer_resp.json()
+    cert_id = cert["certificate_id"]
+    assert cert["currency"] == "USD"
+    assert cert["invoice_currency"] == "EUR"
+    assert cert["freight_currency"] == "USD"
+    assert cert["exchange_rate"] == pytest.approx(50.0)
+
+    # R3: Changing currency on activation to CHF (no DB FX rate and no explicit exchange_rate) must fail 409!
+    bad_act = client.post(
+        f"/api/v1/cargo-insurance/certificates/{cert_id}/activate",
+        headers=op_headers,
+        json={"currency": "CHF", "premium_amount": 100.0},
+    )
+    assert bad_act.status_code == 409
+
+    # Still DEFERRED, not mutated
+    cert_check = db_session.query(CargoInsuranceCertificate).filter_by(certificate_id=cert_id).one()
+    assert cert_check.status == "DEFERRED"
+    assert cert_check.currency == "USD"
+
+    # Activating with EUR (which has DB rate 55.0) must resolve 55.0 (NOT inherit 50.0 from USD!)
+    ok_act = client.post(
+        f"/api/v1/cargo-insurance/certificates/{cert_id}/activate",
+        headers=op_headers,
+        json={"currency": "EUR", "premium_amount": 104.55},
+    )
+    assert ok_act.status_code == 200, ok_act.text
+    act_data = ok_act.json()
+    assert act_data["status"] == "ISSUED"
+    assert act_data["currency"] == "EUR"
+    assert act_data["invoice_currency"] == "EUR"
+    assert act_data["exchange_rate"] == pytest.approx(55.0)
+    # CIF EGP = 2,300,000.00 -> in EUR (@ 55.0) = 41,818.18 EUR
+    assert act_data["cif_value"] == pytest.approx(41818.18)
+
+
+def test_r5_unreadable_or_missing_bl_and_coo_files_reported_without_crash(client, db_session, monkeypatch):
+    _seed_shipment_file(
+        db_session,
+        import_file_id=33,
+        file_code="IMP-2026-R5",
+        estimated_cost=10000.0,
+        estimated_cost_currency="USD",
+        freight_cost_usd=500.0,
+    )
+    op_headers = _auth_headers(db_session, "op_r5", "LOGISTICS_OPERATOR")
+
+    # 1. Missing physical files on disk for B/L and COO
+    _, _, p_bl = _add_doc_version(
+        db_session,
+        import_file_id=33,
+        doc_code="DOC-BL-33",
+        doc_name="Bill of Lading (B/L)",
+        version_number=1,
+        filename="missing_bl.txt",
+        content_text="temp",
+    )
+    _, _, p_coo = _add_doc_version(
+        db_session,
+        import_file_id=33,
+        doc_code="DOC-COO-33",
+        doc_name="Certificate of Origin (COO)",
+        version_number=1,
+        filename="missing_coo.pdf",
+        content_bytes=b"%PDF-1.4",
+    )
+    p_bl.unlink()
+    p_coo.unlink()
+
+    r_missing = client.get("/api/v1/bank-form4/bank-package/33", headers=op_headers)
+    assert r_missing.status_code == 200, r_missing.text
+    d1 = r_missing.json()
+    assert d1["is_complete"] is False
+    assert d1["can_advance_form4"] is False
+    assert "BILL_OF_LADING" in d1["missing_items"]
+    assert "CERTIFICATE_OF_ORIGIN" in d1["missing_items"]
+
+    # 2. Corrupt/unparseable content causing compare_document_package_service to raise HTTPException
+    _, _, p_bl2 = _add_doc_version(
+        db_session,
+        import_file_id=33,
+        doc_code="DOC-BL-33",
+        doc_name="Bill of Lading (B/L)",
+        version_number=2,
+        filename="corrupt_bl.txt",
+        content_text="CORRUPT UNREADABLE BL DATA",
+    )
+    _, _, p_coo2 = _add_doc_version(
+        db_session,
+        import_file_id=33,
+        doc_code="DOC-COO-33",
+        doc_name="Certificate of Origin (COO)",
+        version_number=2,
+        filename="corrupt_coo.txt",
+        content_text="CORRUPT UNREADABLE COO DATA",
+    )
+    from fastapi import HTTPException as _HTTPExc
+
+    def _boom(*args, **kwargs):
+        raise _HTTPExc(status_code=400, detail="Unreadable document structure")
+
+    monkeypatch.setattr("modules.bank_form4.bank_package_service.compare_document_package_service", _boom)
+    try:
+        r_corrupt = client.get("/api/v1/bank-form4/bank-package/33", headers=op_headers)
+        assert r_corrupt.status_code == 200, r_corrupt.text
+        d2 = r_corrupt.json()
+        assert d2["is_complete"] is False
+        assert d2["can_advance_form4"] is False
+        assert "BILL_OF_LADING" in d2["failed_items"]
+        assert "CERTIFICATE_OF_ORIGIN" in d2["failed_items"]
+    finally:
+        for p in (p_bl2, p_coo2):
+            if p.exists():
+                p.unlink()
+
+
+def test_r7_no_audit_log_recorded_when_operation_fails_after_override(client, db_session):
+    _seed_shipment_file(
+        db_session,
+        import_file_id=34,
+        file_code="IMP-2026-R7A",
+        estimated_cost=15000.0,
+        estimated_cost_currency="USD",
+        freight_cost_usd=500.0,
+    )
+    _seed_shipment_file(
+        db_session,
+        import_file_id=35,
+        file_code="IMP-2026-R7B",
+        estimated_cost=15000.0,
+        estimated_cost_currency="USD",
+        freight_cost_usd=500.0,
+    )
+    gm_headers = _auth_headers(db_session, "gm_r7", "GENERAL_MANAGER")
+    op_headers = _auth_headers(db_session, "op_r7", "LOGISTICS_OPERATOR")
+    admin_headers = _auth_headers(db_session, "adm_r7", "ADMIN")
+
+    # Seed existing Form 4 number to force 409 duplicate failure on file 34
+    f4_existing = client.post(
+        "/api/v1/bank-form4",
+        headers=gm_headers,
+        json={
+            "import_file_id": 35,
+            "bank_name": "NBE",
+            "financing_mode": "CAD",
+            "currency": "USD",
+            "fx_amount": 15000.0,
+            "form4_number": "F4-TAKEN-R7",
+        },
+    )
+    assert f4_existing.status_code == 201
+
+    f4_target = client.post(
+        "/api/v1/bank-form4",
+        headers=gm_headers,
+        json={
+            "import_file_id": 34,
+            "bank_name": "NBE",
+            "financing_mode": "CAD",
+            "currency": "USD",
+            "fx_amount": 15000.0,
+        },
+    )
+    assert f4_target.status_code == 201
+    f4_id = f4_target.json()["form4_id"]
+
+    # 1. Fail via duplicate form4_number on nafeza-transmission with valid GM override -> 409 and ZERO AuditLog!
+    r_fail_dup = client.post(
+        f"/api/v1/bank-form4/{f4_id}/nafeza-transmission",
+        headers=gm_headers,
+        json={
+            "nafeza_transmission_status": "ACCEPTED",
+            "form4_number": "F4-TAKEN-R7",
+            "override_exception": True,
+            "exception_reason": "Valid manager override on failing duplicate call",
+        },
+    )
+    assert r_fail_dup.status_code == 409
+
+    # 2. Fail via received_date < request_date on banking-documents/{id}/receive with valid Admin override -> 400 and ZERO AuditLog!
+    bdoc = client.post(
+        "/api/v1/import-documentation/banking-documents",
+        headers=op_headers,
+        json={
+            "doc_type": "Form 4",
+            "import_file_id": 34,
+            "bank_name": "NBE",
+            "amount": 15000.0,
+            "currency_code": "USD",
+            "request_date": date.today().isoformat(),
+        },
+    )
+    assert bdoc.status_code == 201
+    bdoc_id = bdoc.json()["bank_doc_id"]
+
+    r_fail_date = client.post(
+        f"/api/v1/import-documentation/banking-documents/{bdoc_id}/receive",
+        headers=admin_headers,
+        json={
+            "form4_number": "F4-BAD-DATE-34",
+            "received_date": (date.today() - timedelta(days=5)).isoformat(),
+            "override_exception": True,
+            "exception_reason": "Valid manager override on failing date call",
+        },
+    )
+    assert r_fail_date.status_code == 400
+
+    audit_count = (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.entity_type == "BankPackageChecklist",
+            AuditLog.entity_id == 34,
+            AuditLog.action == "MATERIAL_EXCEPTION_APPROVED",
+        )
+        .count()
+    )
+    assert audit_count == 0
+
+
 # ── 9. Alembic Upgrade / Downgrade Round-Trip on Isolated Temp DB ───────────────
 
 
@@ -1108,6 +1560,7 @@ def test_alembic_w24_migration_upgrade_downgrade_round_trip(tmp_path):
     db_url = f"sqlite:///{db_file.as_posix()}"
 
     w24_cols = {
+        "invoice_currency",
         "is_deferred",
         "expected_issuance_date",
         "deferral_reason",

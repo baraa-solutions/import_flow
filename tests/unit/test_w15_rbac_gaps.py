@@ -340,7 +340,7 @@ def test_role_config_grants_match_expected_matrix():
     assert "air_freight.manage" not in role_perms["FINANCE_OFFICER"]
 
 
-def test_bank_form4_operator_full_lifecycle(client, operator):
+def test_bank_form4_operator_full_lifecycle(client, operator, session_factory):
     created = client.post("/api/v1/bank-form4", headers=operator, json=FORM4_PAYLOAD)
     assert created.status_code == 201, created.text
     form4_id = created.json()["form4_id"]
@@ -361,6 +361,14 @@ def test_bank_form4_operator_full_lifecycle(client, operator):
     )
     assert calc.status_code == 200
     assert calc.json()["total_financing_delay_cost"] == 100.0
+
+    gm_headers = _user_headers(session_factory, "w15_gm_pkg", "GENERAL_MANAGER")
+    ovr = client.post(
+        f"/api/v1/bank-form4/bank-package/{FILE_ID}/override",
+        headers=gm_headers,
+        json={"reason": "W15 operator lifecycle test bank package override"},
+    )
+    assert ovr.status_code == 200
 
     transmitted = client.post(
         f"/api/v1/bank-form4/{form4_id}/nafeza-transmission",

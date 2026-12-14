@@ -1193,7 +1193,39 @@ def test_be03_t13_banking_invalid_currency_gives_400(db):
     assert "XYZ" in exc.value.detail
 
 
+def _approve_test_bank_package(db, import_file_id: int) -> None:
+    from modules.auth.seed_rbac import seed_rbac
+    from modules.bank_form4.bank_package_service import record_bank_package_override
+    from modules.users.model import Role, User
+
+    if not db.query(Role).first():
+        seed_rbac(db)
+    admin_role = db.query(Role).filter(Role.role_code == "ADMIN").first()
+    admin = db.query(User).filter(User.username == "test_pkg_admin").first()
+    if admin is None:
+        admin = User(
+            username="test_pkg_admin",
+            email="test_pkg_admin@sorour.test",
+            hashed_password="x",
+            full_name="Test Admin",
+            role="ADMIN",
+            role_id=admin_role.role_id if admin_role else None,
+            is_active=True,
+        )
+        db.add(admin)
+        db.commit()
+        db.refresh(admin)
+    record_bank_package_override(
+        db,
+        import_file_id=import_file_id,
+        reason="Pre-W2.4 legacy test bank package override",
+        actor=admin,
+        user=admin.username,
+    )
+
+
 def test_be03_t13_banking_receive_before_request_date_gives_400(db):
+    _approve_test_bank_package(db, 1)
     payload = BankingDocumentCreate(
         doc_type="Form 4",
         import_file_id=1,
@@ -1543,6 +1575,7 @@ def test_be03_t09_banking_receive_twice_creates_one_declaration_task(db):
     from modules.import_documentation.schemas import BankingDocumentCreate
 
     # 1. Create banking document in Requested state
+    _approve_test_bank_package(db, 1)
     bank_req = BankingDocumentCreate(
         doc_type="Form 4",
         import_file_id=1,

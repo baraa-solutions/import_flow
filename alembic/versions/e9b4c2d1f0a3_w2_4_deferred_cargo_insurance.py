@@ -53,6 +53,8 @@ def upgrade() -> None:
                 batch_op.add_column(sa.Column("cif_premium_rate_pct", sa.Float(), nullable=True))
             if "arrival_alert_sent_at" not in cols:
                 batch_op.add_column(sa.Column("arrival_alert_sent_at", sa.DateTime(), nullable=True))
+            if "invoice_currency" not in cols:
+                batch_op.add_column(sa.Column("invoice_currency", sa.String(length=10), nullable=True))
 
 
 def downgrade() -> None:
@@ -64,6 +66,7 @@ def downgrade() -> None:
         cols = {c["name"] for c in inspector.get_columns("cargo_insurance_certificates")}
         with op.batch_alter_table("cargo_insurance_certificates") as batch_op:
             for col_name in (
+                "invoice_currency",
                 "arrival_alert_sent_at",
                 "cif_premium_rate_pct",
                 "activated_by",

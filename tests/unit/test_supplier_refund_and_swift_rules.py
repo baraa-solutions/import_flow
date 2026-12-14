@@ -385,6 +385,32 @@ def test_form4_invoice_transfer_matching_and_carried_variance(db):
         can_approve_exception=True,
     )
 
+    from modules.bank_form4.bank_package_service import record_bank_package_override
+    from modules.users.model import Role, User
+
+    if not db.query(Role).first():
+        seed_rbac(db)
+    admin_role = db.query(Role).filter(Role.role_code == "ADMIN").first()
+    admin_u = User(
+        username="test_pkg_admin",
+        email="test_pkg_admin@sorour.test",
+        hashed_password="x",
+        full_name="Test Admin",
+        role="ADMIN",
+        role_id=admin_role.role_id if admin_role else None,
+        is_active=True,
+    )
+    db.add(admin_u)
+    db.commit()
+    db.refresh(admin_u)
+    record_bank_package_override(
+        db,
+        import_file_id=imp.import_file_id,
+        reason="Pre-W2.4 legacy test bank package override",
+        actor=admin_u,
+        user=admin_u.username,
+    )
+
     accepted = f4_svc.update_nafeza_transmission(
         mismatch_rec.form4_id,
         NafezaTransmissionUpdate(nafeza_transmission_status="ACCEPTED", form4_number="F4-OK-9500"),

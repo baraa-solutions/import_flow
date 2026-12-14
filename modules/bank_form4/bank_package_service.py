@@ -13,6 +13,7 @@ Form 4 cannot advance on an incomplete/failing package unless a manager authoriz
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import hashlib
 import json
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -207,9 +208,9 @@ def _eval_invoice_item(db: Session, import_file_id: int) -> Tuple[Dict[str, Any]
                     doc_type=cmp_type,
                     document_id=version_meta["document_id"],
                 )
-            except HTTPException as exc:
+            except Exception as exc:
                 entry["status"] = "FAILED"
-                entry["blocking_reason"] = str(exc.detail)
+                entry["blocking_reason"] = str(getattr(exc, "detail", None) or exc)
                 return entry, None
 
             entry["w23_overall_status"] = report.get("overall_status")
@@ -223,6 +224,14 @@ def _eval_invoice_item(db: Session, import_file_id: int) -> Tuple[Dict[str, Any]
 
             entry["status"] = "PASSED"
             return entry, report
+
+        # Version row exists, check if disk file could not be read
+        if inv_bl_session is None and not version_meta.get("file_bytes"):
+            entry["status"] = "MISSING"
+            entry["blocking_reason"] = (
+                f"Commercial Invoice v{version_meta['version_number']} file could not be read from storage."
+            )
+            return entry, None
 
         # DB-only version without readable disk attachment
         if inv_bl_session and (
@@ -289,12 +298,17 @@ def _eval_bl_item(db: Session, import_file_id: int) -> Tuple[Dict[str, Any], Opt
             return entry, None
 
         if version_meta.get("raw_text"):
-            report = compare_document_package_service(
-                db,
-                import_file_id=import_file_id,
-                doc_type="DRAFT_BL",
-                document_id=version_meta["document_id"],
-            )
+            try:
+                report = compare_document_package_service(
+                    db,
+                    import_file_id=import_file_id,
+                    doc_type="DRAFT_BL",
+                    document_id=version_meta["document_id"],
+                )
+            except Exception as exc:
+                entry["status"] = "FAILED"
+                entry["blocking_reason"] = str(getattr(exc, "detail", None) or exc)
+                return entry, None
             entry["w23_overall_status"] = report.get("overall_status")
             if report.get("approval_blocked") or report.get("has_material_discrepancies"):
                 reasons = [str(r) for r in (report.get("blocking_reasons") or [])]
@@ -318,8 +332,14 @@ def _eval_bl_item(db: Session, import_file_id: int) -> Tuple[Dict[str, Any], Opt
                 entry["status"] = "FAILED"
                 entry["blocking_reason"] = "Draft B/L review session contains critical discrepancies."
                 return entry, None
+            entry["status"] = "PASSED"
+            return entry, None
 
-        entry["status"] = "PASSED"
+        # File missing or unreadable from storage (and no W2.3 review session fallback)
+        entry["status"] = "MISSING"
+        entry["blocking_reason"] = (
+            f"Bill of Lading v{version_meta['version_number']} file could not be read or extracted."
+        )
         return entry, None
 
     if bl_session is not None:
@@ -382,12 +402,17 @@ def _eval_coo_item(db: Session, import_file_id: int) -> Tuple[Dict[str, Any], Op
         if is_structured_text:
             haystack = f"{fname_coo} {version_meta.get('document_name', '')}".lower()
             cmp_type = "EUR1" if ("eur" in haystack) else "COO"
-            report = compare_document_package_service(
-                db,
-                import_file_id=import_file_id,
-                doc_type=cmp_type,
-                document_id=version_meta["document_id"],
-            )
+            try:
+                report = compare_document_package_service(
+                    db,
+                    import_file_id=import_file_id,
+                    doc_type=cmp_type,
+                    document_id=version_meta["document_id"],
+                )
+            except Exception as exc:
+                entry["status"] = "FAILED"
+                entry["blocking_reason"] = str(getattr(exc, "detail", None) or exc)
+                return entry, None
             entry["w23_overall_status"] = report.get("overall_status")
             if report.get("approval_blocked") or report.get("has_material_discrepancies"):
                 reasons = [str(r) for r in (report.get("blocking_reasons") or [])]
@@ -409,6 +434,15 @@ def _eval_coo_item(db: Session, import_file_id: int) -> Tuple[Dict[str, Any], Op
                 entry["status"] = "FAILED"
                 entry["blocking_reason"] = "Certificate of Origin review session failed W2.3 validation."
                 return entry, None
+            entry["status"] = "PASSED"
+            return entry, None
+
+        if not version_meta.get("file_bytes") or (not raw_txt and cert_rec is None):
+            entry["status"] = "MISSING"
+            entry["blocking_reason"] = (
+                f"Certificate of Origin v{version_meta['version_number']} file could not be read or has no verified W2.3 session."
+            )
+            return entry, None
 
         entry["status"] = "PASSED"
         return entry, None
@@ -585,31 +619,73 @@ def record_bank_package_override(
     actor: Optional[Any] = None,
     user: Optional[str] = None,
     notes: Optional[str] = None,
+    commit: bool = True,
 ) -> Dict[str, Any]:
-    """Validate manager override authority and record reason in AuditLog for an incomplete bank package."""
+    """
+    Validate manager override authority and record reason in AuditLog for an incomplete bank package.
+    When `commit=False` (inline override inside a larger write), stages `AuditLog` via `db.flush()` so
+    it rolls back atomically if the outer operation fails.
+    """
     authority = validate_manager_override_authority(db, reason=reason, actor=actor, user=user)
     checklist = evaluate_bank_package_checklist(db, import_file_id)
     if checklist["is_complete"]:
         return checklist
 
     affected_fields = list(checklist["missing_items"]) + list(checklist["failed_items"])
-    log_material_exception_audit(
-        db,
-        entity_type="BankPackageChecklist",
-        entity_id=import_file_id,
-        entity_code=checklist["import_file_code"],
-        authority_info=authority,
-        affected_fields=affected_fields,
-        blocking_reasons=checklist["blocking_reasons"],
-        notes=notes,
-        old_status=checklist["status"],
-        extra_new_data={
-            "import_file_id": import_file_id,
-            "package_fingerprint": checklist["package_fingerprint"],
-            "missing_items": checklist["missing_items"],
-            "failed_items": checklist["failed_items"],
-        },
-    )
+    extra_data = {
+        "import_file_id": import_file_id,
+        "package_fingerprint": checklist["package_fingerprint"],
+        "missing_items": checklist["missing_items"],
+        "failed_items": checklist["failed_items"],
+    }
+    if commit:
+        log_material_exception_audit(
+            db,
+            entity_type="BankPackageChecklist",
+            entity_id=import_file_id,
+            entity_code=checklist["import_file_code"],
+            authority_info=authority,
+            affected_fields=affected_fields,
+            blocking_reasons=checklist["blocking_reasons"],
+            notes=notes,
+            old_status=checklist["status"],
+            extra_new_data=extra_data,
+        )
+    else:
+        approved_by = authority["approved_by"]
+        approved_at_iso = datetime.now(timezone.utc).isoformat()
+        unique_fields = list(dict.fromkeys(str(f) for f in affected_fields if f))
+        meta: Dict[str, Any] = {
+            "manager_override": True,
+            "approved_by": approved_by,
+            "approved_by_role": authority["approved_by_role"],
+            "approved_at": approved_at_iso,
+            "reason": authority["reason"],
+            "notes": (notes or "").strip() or None,
+            "affected_fields": unique_fields,
+            "blocking_reasons": list(checklist["blocking_reasons"] or []),
+            "last_edited_by": None,
+            "same_as_last_editor": False,
+        }
+        meta.update(extra_data)
+        db.add(
+            AuditLog(
+                entity_type="BankPackageChecklist",
+                entity_id=import_file_id,
+                entity_code=checklist["import_file_code"],
+                action="MATERIAL_EXCEPTION_APPROVED",
+                performed_by=approved_by,
+                old_values=json.dumps({"status": checklist["status"], "affected_fields": unique_fields}, default=str),
+                new_values=json.dumps(meta, default=str),
+                changes_summary=(
+                    f"Material discrepancy exception approved by {approved_by} "
+                    f"({authority['approved_by_role']}) on {approved_at_iso[:10]}: "
+                    f"{authority['reason']} | Fields: {', '.join(unique_fields) or 'N/A'} | "
+                    f"same_as_last_editor=False"
+                ),
+            )
+        )
+        db.flush()
     return evaluate_bank_package_checklist(db, import_file_id)
 
 
@@ -623,23 +699,27 @@ def enforce_bank_package_for_form4_advance(
     override_exception: bool = False,
     exception_reason: Optional[str] = None,
     notes: Optional[str] = None,
-    strict_always: bool = False,
+    strict_always: bool = True,
+    already_advanced: bool = False,
+    commit_override: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """
-    Enforce Bank Package Checklist before advancing Form 4 status.
-    - When `strict_always=True` or the file has package context (`has_bank_package_context`),
-      advancing into an advancing status is blocked unless package is COMPLETE or a valid manager
-      exception for the exact current `package_fingerprint` is recorded in `AuditLog`.
+    Enforce Bank Package Checklist before advancing Form 4 status across ALL paths:
+    - An empty file (0 documents) is an INCOMPLETE bank package (`can_advance_form4 == False`).
+    - Pre-existing records already received/accepted before the update (`already_advanced=True`)
+      are not reopened.
+    - Advancing into an advancing status is blocked unless the package is COMPLETE or a valid
+      manager exception for the exact current `package_fingerprint` is recorded in `AuditLog`.
     """
+    if already_advanced:
+        return None
+
     norm_target = (target_status or "").strip()
     is_advancing = (
         norm_target.upper() in FORM4_ADVANCING_NAFEZA_STATUSES
         or norm_target in BANKING_ADVANCING_DOC_STATUSES
     )
     if not is_advancing:
-        return None
-
-    if not strict_always and not override_exception and not has_bank_package_context(db, import_file_id):
         return None
 
     checklist = evaluate_bank_package_checklist(db, import_file_id)
@@ -654,6 +734,7 @@ def enforce_bank_package_for_form4_advance(
             actor=actor,
             user=user,
             notes=notes,
+            commit=commit_override,
         )
 
     raise HTTPException(

@@ -59,6 +59,7 @@ class CargoInsuranceCertificate(Base):
     total_payable_premium = Column(Float, default=0.0, nullable=False)
 
     # Mixed-Currency Freight & Egyptian Statutory Settlement Fields (Delta Model)
+    invoice_currency = Column(String(10), nullable=True) # Explicit currency of invoice_value (W2.4 / R4)
     freight_currency = Column(String(10), nullable=True) # e.g. GBP, EUR, USD
     freight_exchange_rate = Column(Float, nullable=True)
     cif_value_egp = Column(Float, default=0.0, nullable=False)

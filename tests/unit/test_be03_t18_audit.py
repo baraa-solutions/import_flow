@@ -246,6 +246,32 @@ def test_acid_session_audit_wiring(db):
 
 def test_banking_document_audit_wiring(db):
     """Verify created_by and updated_by on Banking Document create and update."""
+    from modules.auth.seed_rbac import seed_rbac
+    from modules.bank_form4.bank_package_service import record_bank_package_override
+    from modules.users.model import Role, User
+
+    if not db.query(Role).first():
+        seed_rbac(db)
+    admin_role = db.query(Role).filter(Role.role_code == "ADMIN").first()
+    admin = User(
+        username="test_pkg_admin",
+        email="test_pkg_admin@sorour.test",
+        hashed_password="x",
+        full_name="Test Admin",
+        role="ADMIN",
+        role_id=admin_role.role_id if admin_role else None,
+        is_active=True,
+    )
+    db.add(admin)
+    db.commit()
+    db.refresh(admin)
+    record_bank_package_override(
+        db,
+        import_file_id=1,
+        reason="Pre-W2.4 legacy test bank package override",
+        actor=admin,
+        user=admin.username,
+    )
     create_schema = BankingDocumentCreate(
         import_file_id=1,
         doc_type="Form 4",
