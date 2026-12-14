@@ -93,7 +93,7 @@ class InspectionReviewWorkflowService {
     }
   }
 
-  Future<bool> saveReview({
+  Future<InspectionCertificateReviewModel?> saveReview({
     required BuildContext context,
     required int? selectedImportFileId,
     required String inspType,
@@ -103,13 +103,13 @@ class InspectionReviewWorkflowService {
     required InspectionReviewControllers controllers,
   }) async {
     final l10n = context.l10n;
-    if (comparisonResult == null || selectedImportFileId == null) return false;
-    if (blockIfAcidMissing(context, effectiveAcid)) return false;
+    if (comparisonResult == null || selectedImportFileId == null) return null;
+    if (blockIfAcidMissing(context, effectiveAcid)) return null;
     if (controllers.certNumberCtrl.text.trim().isEmpty || controllers.authorityCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         AppTheme.snackBar(context, l10n.idocBInspectionFieldsRequired, severity: AppSeverity.danger),
       );
-      return false;
+      return null;
     }
 
     final hasDisc = comparisonResult['has_discrepancies'] as bool? ?? false;
@@ -120,43 +120,103 @@ class InspectionReviewWorkflowService {
       ScaffoldMessenger.of(context).showSnackBar(
         AppTheme.snackBar(context, '⚠️ ${l10n.overrideReasonMandatoryWarning}', severity: AppSeverity.warning),
       );
-      return false;
+      return null;
     }
 
     try {
-      final payload = {
-        'import_file_id': selectedImportFileId,
-        'inspection_type': inspType,
-        'inspection_agency': inspAgency,
-        'certificate_number': controllers.certNumberCtrl.text.trim(),
-        'regulatory_authority': controllers.authorityCtrl.text.trim(),
-        'standard_specification': controllers.specCtrl.text.trim(),
-        'raw_input_text': controllers.rawTextCtrl.text,
-        'raw_text': controllers.rawTextCtrl.text,
-        'system_snapshot_data': comparisonResult['system_snapshot_data'],
-        'draft_input_data': comparisonResult['draft_input_data'],
-        'comparison_matrix': comparisonResult['comparison_matrix'],
-        'has_discrepancies': hasDisc,
-        'has_critical_mismatch': hasCritical,
-        'override_reason': reason,
-        'status': hasDisc ? (hasCritical ? 'Correction Requested' : 'Discrepancy_Accepted') : 'Verified',
-      };
+      final payload = _buildPayload(
+        selectedImportFileId: selectedImportFileId,
+        inspType: inspType,
+        inspAgency: inspAgency,
+        comparisonResult: comparisonResult,
+        controllers: controllers,
+        statusValue: hasDisc ? (hasCritical ? 'Correction Requested' : 'Discrepancy_Accepted') : 'Verified',
+        reason: reason,
+      );
 
-      await ref.read(inspectionReviewsProvider.notifier).saveInspectionReview(payload);
+      final saved = await ref.read(inspectionReviewsProvider.notifier).saveInspectionReview(payload);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(context, '✔ ${l10n.saveInspectionReviewSuccess}', severity: AppSeverity.success),
         );
       }
-      return true;
+      return saved;
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(context, l10n.saveInspectionReviewError(ApiErrorText.of(l10n, e)), severity: AppSeverity.danger),
         );
       }
-      return false;
+      return null;
     }
+  }
+
+  Map<String, dynamic> _buildPayload({
+    required int selectedImportFileId,
+    required String inspType,
+    required String inspAgency,
+    required Map<String, dynamic> comparisonResult,
+    required InspectionReviewControllers controllers,
+    required String statusValue,
+    required String reason,
+  }) {
+    final hasDisc = comparisonResult['has_discrepancies'] as bool? ?? false;
+    final hasCritical = comparisonResult['has_critical_mismatch'] as bool? ?? false;
+    return {
+      'import_file_id': selectedImportFileId,
+      'inspection_type': inspType,
+      'inspection_agency': inspAgency,
+      'certificate_number': controllers.certNumberCtrl.text.trim().isNotEmpty
+          ? controllers.certNumberCtrl.text.trim()
+          : 'DRAFT-INSP',
+      'regulatory_authority': controllers.authorityCtrl.text.trim().isNotEmpty
+          ? controllers.authorityCtrl.text.trim()
+          : 'GOEIC',
+      'standard_specification': controllers.specCtrl.text.trim(),
+      'raw_input_text': controllers.rawTextCtrl.text,
+      'raw_text': controllers.rawTextCtrl.text,
+      'system_snapshot_data': comparisonResult['system_snapshot_data'],
+      'draft_input_data': comparisonResult['draft_input_data'],
+      'comparison_matrix': comparisonResult['comparison_matrix'],
+      'has_discrepancies': hasDisc,
+      'has_critical_mismatch': hasCritical,
+      'override_reason': reason,
+      'status': statusValue,
+    };
+  }
+
+  Future<InspectionCertificateReviewModel> approveMaterialException({
+    required int? reviewId,
+    required int? selectedImportFileId,
+    required String inspType,
+    required String inspAgency,
+    required Map<String, dynamic>? comparisonResult,
+    required InspectionReviewControllers controllers,
+    required String reason,
+    String? notes,
+  }) async {
+    int? targetId = reviewId;
+    if (targetId == null) {
+      if (comparisonResult == null || selectedImportFileId == null) {
+        throw StateError('Missing inspection comparison data for exception approval');
+      }
+      final nonApprovedPayload = _buildPayload(
+        selectedImportFileId: selectedImportFileId,
+        inspType: inspType,
+        inspAgency: inspAgency,
+        comparisonResult: comparisonResult,
+        controllers: controllers,
+        statusValue: 'Correction Requested',
+        reason: reason,
+      );
+      final draft = await ref.read(inspectionReviewsProvider.notifier).saveInspectionReview(nonApprovedPayload);
+      targetId = draft.inspectionReviewId;
+    }
+    return await ref.read(inspectionReviewsProvider.notifier).approveInspectionMaterialException(
+          targetId,
+          reason: reason,
+          notes: notes,
+        );
   }
 
   Future<void> generateOfficialDraft({

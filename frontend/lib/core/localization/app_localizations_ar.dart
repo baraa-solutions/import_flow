@@ -14501,6 +14501,33 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get dutyCalcActualInsuranceZeroHelper => 'صفر لتجنب الاحتساب المزدوج';
   @override String get dutyCalcFreightInEgpHelper => 'نولون بالجنيه';
   @override String get dutyCalcActualFreightZeroLabel => 'النولون الفعلي (ج.م) — يُضبط صفراً';
+
+  // ── Material Exception Governance (FE-EXC) ────────────────────────────────
+  @override String get materialExceptionBlockedTitle => 'توجد فروق جوهرية تتطلب استثناءً إدارياً';
+  @override String get materialExceptionBlockedDesc => 'يُمنع الاعتماد النهائي لحين تصحيح الفروق أو اعتماد استثناء إداري موثق من صاحب الصلاحية.';
+  @override String get materialExceptionRequiresAuthorityHint => 'يتطلب تجاوز الفروق الجوهرية دوراً إدارياً مخولاً مع صلاحية اعتماد الاستثناء.';
+  @override String get materialExceptionApproveBtn => 'اعتماد استثناء إداري';
+  @override String get materialExceptionDialogTitle => 'اعتماد استثناء إداري للفروق الجوهرية';
+  @override String get materialExceptionDialogSubtitle => 'سيتم توثيق هذا الاستثناء في سجل التدقيق واعتماد المستند رغم الفروق الجوهرية.';
+  @override String get materialExceptionReasonLabel => 'مبرر الاستثناء الإداري *';
+  @override String get materialExceptionReasonHint => 'أدخل سبب اعتماد الاستثناء (5 أحرف على الأقل)...';
+  @override String get materialExceptionReasonRequired => 'مبرر الاستثناء الإداري إلزامي';
+  @override String get materialExceptionReasonMinLength => 'يجب أن لا يقل مبرر الاستثناء عن 5 أحرف';
+  @override String get materialExceptionNotesLabel => 'ملاحظات إضافية';
+  @override String get materialExceptionApprovedBannerTitle => 'تم اعتماد الاستثناء الإداري للفروق الجوهرية';
+  @override String get materialExceptionSuccessToast => 'تم اعتماد الاستثناء الإداري وتوثيقه في سجل التدقيق';
+  @override String get materialExceptionSubmitBtn => 'تأكيد اعتماد الاستثناء';
+
+  // ── Operations Manager Role Labels (W2.9-OVR / FE-EXC) ───────────────────
+  @override String get usersMgmtRoleOperationsManagerLabel => 'مدير العمليات';
+  @override String get usersMgmtRoleOperationsManagerOption => 'مدير العمليات — العمليات اللوجستية واعتماد الاستثناء الجوهري';
+  @override String get usersMgmtStatOperationsManager => 'مدير عمليات';
+  @override String get usersMgmtRoleOperationsManagerDescTitle => 'مدير العمليات — العمليات اللوجستية وصلاحية الاستثناء';
+  @override String get usersMgmtRoleOperationsManagerPerm1 => 'كامل الصلاحيات التشغيلية لأخصائي العمليات اللوجستية';
+  @override String get usersMgmtRoleOperationsManagerPerm2 => 'مخوّل باعتماد الاستثناءات الإدارية للفروق الجوهرية في المستندات';
+  @override String get usersMgmtRoleOperationsManagerPerm3 => 'لا يملك صلاحية إدارة المستخدمين أو سجلات التدقيق أو إعدادات النظام';
+  @override String get usersMgmtRoleGeneralManagerLabel => 'المدير العام';
+  @override String get usersMgmtRoleLogisticsOperatorLabel => 'أخصائي عمليات لوجستية';
 }
 
 

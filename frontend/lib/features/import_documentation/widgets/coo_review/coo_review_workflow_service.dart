@@ -4,6 +4,8 @@ import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../import_files/providers/import_files_provider.dart';
+import '../../models/import_documentation_model.dart';
+import '../../providers/import_documentation_provider.dart';
 import 'coo_review_controllers.dart';
 import 'coo_review_dialogs.dart';
 import 'coo_review_service.dart';
@@ -250,7 +252,63 @@ class CooReviewWorkflowService {
     }
   }
 
-  Future<bool> saveReview({
+  Map<String, dynamic> _buildPayload({
+    required int fileId,
+    required String certType,
+    required Map<String, dynamic> comparisonResult,
+    required CooReviewControllers controllers,
+    required bool isDraft,
+    required String reason,
+  }) {
+    final hasDisc = comparisonResult['has_discrepancies'] as bool? ?? false;
+    final hasCritical = comparisonResult['has_critical_mismatch'] as bool? ?? false;
+    final snap = comparisonResult['system_snapshot_data'] as Map<String, dynamic>? ?? {};
+    final draft = comparisonResult['draft_input_data'] as Map<String, dynamic>? ?? {};
+
+    final expName = controllers.exporter.text.trim().isNotEmpty
+        ? controllers.exporter.text.trim()
+        : (draft['exporter_name'] ?? snap['exporter_name'] ?? 'Exporter');
+    final impName = controllers.importer.text.trim().isNotEmpty
+        ? controllers.importer.text.trim()
+        : (draft['importer_name'] ?? snap['importer_name'] ?? 'Importer');
+    final originCountry = controllers.originCountry.text.trim().isNotEmpty
+        ? controllers.originCountry.text.trim()
+        : (draft['country_of_origin'] ?? snap['country_of_origin'] ?? 'China');
+    final destCountry = controllers.destCountry.text.trim().isNotEmpty
+        ? controllers.destCountry.text.trim()
+        : 'Egypt';
+
+    final statusValue = isDraft
+        ? 'Draft Generated'
+        : (hasDisc
+            ? (hasCritical ? 'Correction Requested' : 'Discrepancy_Accepted')
+            : 'Approved');
+
+    return {
+      'import_file_id': fileId,
+      'certificate_type': certType,
+      'certificate_number': controllers.certNumber.text.trim().isNotEmpty
+          ? controllers.certNumber.text.trim()
+          : 'DRAFT-COO',
+      'exporter_name': expName,
+      'importer_name': impName,
+      'country_of_origin': originCountry,
+      'destination_country': destCountry,
+      'invoice_number': controllers.invoiceNo.text.trim(),
+      'raw_input_text': controllers.rawText.text,
+      'raw_text': controllers.rawText.text,
+      'system_snapshot_data': comparisonResult['system_snapshot_data'],
+      'draft_input_data': comparisonResult['draft_input_data'],
+      'comparison_matrix': comparisonResult['comparison_matrix'],
+      'has_discrepancies': hasDisc,
+      'has_critical_mismatch': hasCritical,
+      'override_reason': reason,
+      'is_draft': isDraft,
+      'status': statusValue,
+    };
+  }
+
+  Future<CertificateOfOriginReviewModel?> saveReview({
     required BuildContext context,
     required int? fileId,
     required String certType,
@@ -266,7 +324,7 @@ class CooReviewWorkflowService {
           severity: AppSeverity.warning,
         ),
       );
-      return false;
+      return null;
     }
 
     final hasDisc = comparisonResult['has_discrepancies'] as bool? ?? false;
@@ -281,56 +339,20 @@ class CooReviewWorkflowService {
           severity: AppSeverity.warning,
         ),
       );
-      return false;
+      return null;
     }
 
     try {
-      final snap = comparisonResult['system_snapshot_data'] as Map<String, dynamic>? ?? {};
-      final draft = comparisonResult['draft_input_data'] as Map<String, dynamic>? ?? {};
+      final payload = _buildPayload(
+        fileId: fileId,
+        certType: certType,
+        comparisonResult: comparisonResult,
+        controllers: controllers,
+        isDraft: isDraft,
+        reason: reason,
+      );
 
-      final expName = controllers.exporter.text.trim().isNotEmpty
-          ? controllers.exporter.text.trim()
-          : (draft['exporter_name'] ?? snap['exporter_name'] ?? 'Exporter');
-      final impName = controllers.importer.text.trim().isNotEmpty
-          ? controllers.importer.text.trim()
-          : (draft['importer_name'] ?? snap['importer_name'] ?? 'Importer');
-      final originCountry = controllers.originCountry.text.trim().isNotEmpty
-          ? controllers.originCountry.text.trim()
-          : (draft['country_of_origin'] ?? snap['country_of_origin'] ?? 'China');
-      final destCountry = controllers.destCountry.text.trim().isNotEmpty
-          ? controllers.destCountry.text.trim()
-          : 'Egypt';
-
-      final statusValue = isDraft
-          ? 'Draft Generated'
-          : (hasDisc
-              ? (hasCritical ? 'Correction Requested' : 'Discrepancy_Accepted')
-              : 'Approved');
-
-      final payload = {
-        'import_file_id': fileId,
-        'certificate_type': certType,
-        'certificate_number': controllers.certNumber.text.trim().isNotEmpty
-            ? controllers.certNumber.text.trim()
-            : 'DRAFT-COO',
-        'exporter_name': expName,
-        'importer_name': impName,
-        'country_of_origin': originCountry,
-        'destination_country': destCountry,
-        'invoice_number': controllers.invoiceNo.text.trim(),
-        'raw_input_text': controllers.rawText.text,
-        'raw_text': controllers.rawText.text,
-        'system_snapshot_data': comparisonResult['system_snapshot_data'],
-        'draft_input_data': comparisonResult['draft_input_data'],
-        'comparison_matrix': comparisonResult['comparison_matrix'],
-        'has_discrepancies': hasDisc,
-        'has_critical_mismatch': hasCritical,
-        'override_reason': reason,
-        'is_draft': isDraft,
-        'status': statusValue,
-      };
-
-      await CooReviewService.saveReview(ref, payload);
+      final saved = await CooReviewService.saveReview(ref, payload);
       if (context.mounted) {
         final msg = isDraft
             ? '${context.l10n.idocBCooSavedDraft} 💾'
@@ -339,7 +361,7 @@ class CooReviewWorkflowService {
           AppTheme.snackBar(context, msg, severity: AppSeverity.success),
         );
       }
-      return true;
+      return saved;
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -350,7 +372,39 @@ class CooReviewWorkflowService {
           ),
         );
       }
-      return false;
+      return null;
     }
+  }
+
+  Future<CertificateOfOriginReviewModel> approveMaterialException({
+    required int? reviewId,
+    required int? fileId,
+    required String certType,
+    required Map<String, dynamic>? comparisonResult,
+    required CooReviewControllers controllers,
+    required String reason,
+    String? notes,
+  }) async {
+    int? targetId = reviewId;
+    if (targetId == null) {
+      if (comparisonResult == null || fileId == null) {
+        throw StateError('Missing COO comparison data for exception approval');
+      }
+      final draftPayload = _buildPayload(
+        fileId: fileId,
+        certType: certType,
+        comparisonResult: comparisonResult,
+        controllers: controllers,
+        isDraft: true,
+        reason: reason,
+      );
+      final draft = await CooReviewService.saveReview(ref, draftPayload);
+      targetId = draft.cooReviewId;
+    }
+    return await ref.read(cooReviewsProvider.notifier).approveCooMaterialException(
+          targetId,
+          reason: reason,
+          notes: notes,
+        );
   }
 }

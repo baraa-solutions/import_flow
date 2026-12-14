@@ -11690,6 +11690,33 @@ abstract class AppLocalizations {
   String get dutyCalcActualInsuranceZeroHelper;
   String get dutyCalcFreightInEgpHelper;
   String get dutyCalcActualFreightZeroLabel;
+
+  // ── Material Exception Governance (FE-EXC) ────────────────────────────────
+  String get materialExceptionBlockedTitle;
+  String get materialExceptionBlockedDesc;
+  String get materialExceptionRequiresAuthorityHint;
+  String get materialExceptionApproveBtn;
+  String get materialExceptionDialogTitle;
+  String get materialExceptionDialogSubtitle;
+  String get materialExceptionReasonLabel;
+  String get materialExceptionReasonHint;
+  String get materialExceptionReasonRequired;
+  String get materialExceptionReasonMinLength;
+  String get materialExceptionNotesLabel;
+  String get materialExceptionApprovedBannerTitle;
+  String get materialExceptionSuccessToast;
+  String get materialExceptionSubmitBtn;
+
+  // ── Operations Manager Role Labels (W2.9-OVR / FE-EXC) ───────────────────
+  String get usersMgmtRoleOperationsManagerLabel;
+  String get usersMgmtRoleOperationsManagerOption;
+  String get usersMgmtStatOperationsManager;
+  String get usersMgmtRoleOperationsManagerDescTitle;
+  String get usersMgmtRoleOperationsManagerPerm1;
+  String get usersMgmtRoleOperationsManagerPerm2;
+  String get usersMgmtRoleOperationsManagerPerm3;
+  String get usersMgmtRoleGeneralManagerLabel;
+  String get usersMgmtRoleLogisticsOperatorLabel;
 }
 
 

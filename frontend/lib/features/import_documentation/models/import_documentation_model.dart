@@ -1651,6 +1651,7 @@ class CertificateOfOriginReviewModel {
   final bool isDraft;
   final String? approvedBy;
   final String? approvedAt;
+  final String? overrideReason;
   final String? notes;
   final bool isActive;
   final String createdAt;
@@ -1672,6 +1673,7 @@ class CertificateOfOriginReviewModel {
     this.isDraft = false,
     this.approvedBy,
     this.approvedAt,
+    this.overrideReason,
     this.notes,
     required this.isActive,
     required this.createdAt,
@@ -1684,7 +1686,7 @@ class CertificateOfOriginReviewModel {
       importFileId: json['import_file_id'],
       certificateType: json['certificate_type'] ?? 'EUR.1',
       certificateNumber: json['certificate_number'] ?? 'DRAFT-COO',
-      rawText: json['raw_text'],
+      rawText: json['raw_text'] ?? json['raw_input_text'],
       documentFileUrl: json['document_file_url'],
       systemSnapshotData: json['system_snapshot_data'] as Map<String, dynamic>?,
       draftInputData: json['draft_input_data'] as Map<String, dynamic>?,
@@ -1693,8 +1695,9 @@ class CertificateOfOriginReviewModel {
       hasCriticalMismatch: json['has_critical_mismatch'] ?? false,
       status: json['status'] ?? 'Draft',
       isDraft: json['is_draft'] == true || json['is_draft'] == 1 || json['status'] == 'Draft Generated' || json['status'] == 'DRAFT',
-      approvedBy: json['approved_by'],
-      approvedAt: json['approved_at'],
+      approvedBy: json['approved_by'] ?? json['reviewed_by'],
+      approvedAt: json['approved_at'] ?? json['reviewed_at']?.toString(),
+      overrideReason: json['override_reason']?.toString(),
       notes: json['notes'],
       isActive: json['is_active'] ?? true,
       createdAt: json['created_at'] ?? '',
@@ -1718,6 +1721,7 @@ class CertificateOfOriginReviewModel {
     'is_draft': isDraft,
     'approved_by': approvedBy,
     'approved_at': approvedAt,
+    if (overrideReason != null) 'override_reason': overrideReason,
     'notes': notes,
     'is_active': isActive,
     'created_at': createdAt,
@@ -1741,6 +1745,7 @@ class InspectionCertificateReviewModel {
   final String status;
   final String? approvedBy;
   final String? approvedAt;
+  final String? overrideReason;
   final String? notes;
   final bool isActive;
   final String createdAt;
@@ -1762,6 +1767,7 @@ class InspectionCertificateReviewModel {
     required this.status,
     this.approvedBy,
     this.approvedAt,
+    this.overrideReason,
     this.notes,
     required this.isActive,
     required this.createdAt,
@@ -1775,7 +1781,7 @@ class InspectionCertificateReviewModel {
       inspectionType: json['inspection_type'] ?? 'COC (Certificate of Conformity)',
       inspectionAgency: json['inspection_agency'] ?? 'SGS',
       certificateNumber: json['certificate_number'] ?? 'DRAFT-INSP',
-      rawText: json['raw_text'],
+      rawText: json['raw_text'] ?? json['raw_input_text'],
       documentFileUrl: json['document_file_url'],
       systemSnapshotData: json['system_snapshot_data'] as Map<String, dynamic>?,
       draftInputData: json['draft_input_data'] as Map<String, dynamic>?,
@@ -1783,8 +1789,9 @@ class InspectionCertificateReviewModel {
       hasDiscrepancies: json['has_discrepancies'] ?? false,
       hasCriticalMismatch: json['has_critical_mismatch'] ?? false,
       status: json['status'] ?? 'Draft',
-      approvedBy: json['approved_by'],
-      approvedAt: json['approved_at'],
+      approvedBy: json['approved_by'] ?? json['reviewed_by'],
+      approvedAt: json['approved_at'] ?? json['reviewed_at']?.toString(),
+      overrideReason: json['override_reason']?.toString(),
       notes: json['notes'],
       isActive: json['is_active'] ?? true,
       createdAt: json['created_at'] ?? '',

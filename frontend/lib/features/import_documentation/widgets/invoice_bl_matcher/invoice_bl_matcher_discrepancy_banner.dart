@@ -4,19 +4,31 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/copyable_data_helper.dart';
 import '../idoc_ui.dart';
+import '../material_exception_dialog.dart';
 
 /// Discrepancy banner component for Screen 22: Invoice vs B/L Matcher.
 ///
 /// Displays tolerance checks, critical variance warnings, mismatch alerts,
+/// permission-gated manager material exception banner,
 /// and the carrier amendment / correction letter generator card.
 class InvoiceBlMatcherDiscrepancyBanner extends StatelessWidget {
   final Map<String, dynamic> matchResult;
   final VoidCallback? onRequestCarrierAmendment;
+  final bool isExceptionApproved;
+  final String? exceptionApprovedBy;
+  final String? exceptionApprovedReason;
+  final bool isApprovingException;
+  final Future<void> Function(String reason, String? notes)? onApproveMaterialException;
 
   const InvoiceBlMatcherDiscrepancyBanner({
     super.key,
     required this.matchResult,
     this.onRequestCarrierAmendment,
+    this.isExceptionApproved = false,
+    this.exceptionApprovedBy,
+    this.exceptionApprovedReason,
+    this.isApprovingException = false,
+    this.onApproveMaterialException,
   });
 
   @override
@@ -29,7 +41,7 @@ class InvoiceBlMatcherDiscrepancyBanner extends StatelessWidget {
 
     final hasDiscrepancies = criticalCount > 0 || warningCount > 0 || !isSafe;
 
-    if (!hasDiscrepancies && correctionLetter.isEmpty) {
+    if (!hasDiscrepancies && !isExceptionApproved && correctionLetter.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -38,8 +50,18 @@ class InvoiceBlMatcherDiscrepancyBanner extends StatelessWidget {
       children: [
         if (hasDiscrepancies) ...[
           _buildDiscrepancyAlertBanner(context, criticalCount, warningCount, isSafe),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
         ],
+        if (hasDiscrepancies || isExceptionApproved)
+          MaterialExceptionBanner(
+            hasDiscrepancies: hasDiscrepancies,
+            isExceptionApproved: isExceptionApproved,
+            approvedBy: exceptionApprovedBy,
+            approvedReason: exceptionApprovedReason,
+            includeNotes: true,
+            isBusy: isApprovingException,
+            onApproveException: onApproveMaterialException,
+          ),
         if (correctionLetter.isNotEmpty) ...[
           _buildCorrectionLetterCard(context, correctionLetter, l),
           const SizedBox(height: 14),

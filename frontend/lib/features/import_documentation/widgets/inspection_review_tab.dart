@@ -34,6 +34,11 @@ class _InspectionReviewTabState extends ConsumerState<InspectionReviewTab> {
   late final InspectionReviewWorkflowService _workflow = InspectionReviewWorkflowService(ref);
 
   bool _isLoading = false;
+  bool _isApprovingException = false;
+  int? _activeReviewId;
+  String? _activeReviewStatus;
+  String? _exceptionApprovedBy;
+  String? _exceptionApprovedReason;
   Map<String, dynamic>? _comparisonResult;
   String? _pickedFileName;
   Map<String, dynamic>? _activeDraftTemplate;
@@ -137,7 +142,7 @@ class _InspectionReviewTabState extends ConsumerState<InspectionReviewTab> {
 
   Future<void> _saveReview() async {
     setState(() => _isLoading = true);
-    final ok = await _workflow.saveReview(
+    final saved = await _workflow.saveReview(
       context: context,
       selectedImportFileId: _selectedImportFileId,
       inspType: _inspType,
@@ -149,8 +154,43 @@ class _InspectionReviewTabState extends ConsumerState<InspectionReviewTab> {
     if (mounted) {
       setState(() {
         _isLoading = false;
-        if (ok) _activeStep = 3;
+        if (saved != null) {
+          _activeReviewId = saved.inspectionReviewId;
+          _activeReviewStatus = saved.status;
+          _exceptionApprovedBy = saved.approvedBy;
+          _exceptionApprovedReason = saved.overrideReason;
+          _activeStep = 3;
+        }
       });
+    }
+  }
+
+  Future<void> _approveMaterialException(String reason, String? notes) async {
+    setState(() => _isApprovingException = true);
+    try {
+      final updated = await _workflow.approveMaterialException(
+        reviewId: _activeReviewId,
+        selectedImportFileId: _selectedImportFileId,
+        inspType: _inspType,
+        inspAgency: _inspAgency,
+        comparisonResult: _comparisonResult,
+        controllers: _controllers,
+        reason: reason,
+        notes: notes,
+      );
+      if (mounted) {
+        setState(() {
+          _activeReviewId = updated.inspectionReviewId;
+          _activeReviewStatus = updated.status;
+          _exceptionApprovedBy = updated.approvedBy;
+          _exceptionApprovedReason = updated.overrideReason ?? reason;
+          _controllers.overrideReasonCtrl.text = updated.overrideReason ?? reason;
+          _isApprovingException = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isApprovingException = false);
+      rethrow;
     }
   }
 
@@ -196,6 +236,10 @@ class _InspectionReviewTabState extends ConsumerState<InspectionReviewTab> {
   void _onEditReview(InspectionCertificateReviewModel r) {
     setState(() {
       _selectedImportFileId = r.importFileId;
+      _activeReviewId = r.inspectionReviewId;
+      _activeReviewStatus = r.status;
+      _exceptionApprovedBy = r.approvedBy;
+      _exceptionApprovedReason = r.overrideReason;
       _inspType = r.inspectionType;
       _inspAgency = r.inspectionAgency;
       _controllers.loadSession(r);
@@ -217,7 +261,13 @@ class _InspectionReviewTabState extends ConsumerState<InspectionReviewTab> {
 
   void _onSelectImportFile(int? v) {
     if (v != null) {
-      setState(() => _selectedImportFileId = v);
+      setState(() {
+        _selectedImportFileId = v;
+        _activeReviewId = null;
+        _activeReviewStatus = null;
+        _exceptionApprovedBy = null;
+        _exceptionApprovedReason = null;
+      });
       _loadSnapshot(v);
     }
   }
@@ -323,6 +373,11 @@ class _InspectionReviewTabState extends ConsumerState<InspectionReviewTab> {
           onExportPdf: () => _export(InspectionExportType.pdf),
           onCopyDossier: () => _export(InspectionExportType.dossier),
           onSaveReview: _saveReview,
+          isExceptionApproved: _activeReviewStatus == 'Discrepancy_Accepted' || _activeReviewStatus == 'Verified',
+          exceptionApprovedBy: _exceptionApprovedBy,
+          exceptionApprovedReason: _exceptionApprovedReason,
+          isApprovingException: _isApprovingException,
+          onApproveMaterialException: _approveMaterialException,
         );
       case 3:
         return ref.watch(inspectionReviewsProvider).when(

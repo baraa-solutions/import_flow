@@ -26,8 +26,15 @@ class UsersManagementFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final admins = state.users.where((u) => u.role.toUpperCase() == 'ADMIN').length;
-    final managers = state.users.where((u) => u.role.toUpperCase() == 'MANAGER').length;
-    final operators = state.users.where((u) => u.role.toUpperCase() == 'OPERATOR').length;
+    final managers = state.users.where((u) {
+      final r = u.role.toUpperCase();
+      return r == 'MANAGER' || r == 'GENERAL_MANAGER';
+    }).length;
+    final opsManagers = state.users.where((u) => u.role.toUpperCase() == 'OPERATIONS_MANAGER').length;
+    final operators = state.users.where((u) {
+      final r = u.role.toUpperCase();
+      return r == 'OPERATOR' || r == 'LOGISTICS_OPERATOR';
+    }).length;
     final active = state.users.where((u) => u.isActive).length;
 
     return Container(
@@ -61,6 +68,12 @@ class UsersManagementFilterBar extends StatelessWidget {
                 label: l.usersMgmtStatManager,
                 count: managers,
                 color: AppTheme.cobalt,
+              ),
+              const SizedBox(width: 8),
+              StatChip(
+                label: l.usersMgmtStatOperationsManager,
+                count: opsManagers,
+                color: AppTheme.orange,
               ),
               const SizedBox(width: 8),
               StatChip(
@@ -146,6 +159,14 @@ class UsersManagementFilterBar extends StatelessWidget {
                 selected: filterRole == 'MANAGER',
                 color: AppTheme.cobalt,
                 onTap: () => onRoleChanged('MANAGER'),
+              ),
+              const SizedBox(width: 6),
+              FilterTab(
+                label: l.usersMgmtRoleOperationsManagerLabel,
+                value: 'OPERATIONS_MANAGER',
+                selected: filterRole == 'OPERATIONS_MANAGER',
+                color: AppTheme.orange,
+                onTap: () => onRoleChanged('OPERATIONS_MANAGER'),
               ),
               const SizedBox(width: 6),
               FilterTab(

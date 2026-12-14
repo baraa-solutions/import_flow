@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../extraction_match_status_chip.dart';
 import '../idoc_ui_b.dart';
+import '../material_exception_dialog.dart';
 import 'inspection_review_actions_bar.dart';
 import 'inspection_review_controllers.dart';
 
@@ -19,6 +20,11 @@ class InspectionReviewFindingsTable extends StatelessWidget {
   final VoidCallback onExportPdf;
   final VoidCallback onCopyDossier;
   final VoidCallback onSaveReview;
+  final bool isExceptionApproved;
+  final String? exceptionApprovedBy;
+  final String? exceptionApprovedReason;
+  final bool isApprovingException;
+  final Future<void> Function(String reason, String? notes)? onApproveMaterialException;
 
   const InspectionReviewFindingsTable({
     super.key,
@@ -31,6 +37,11 @@ class InspectionReviewFindingsTable extends StatelessWidget {
     required this.onExportPdf,
     required this.onCopyDossier,
     required this.onSaveReview,
+    this.isExceptionApproved = false,
+    this.exceptionApprovedBy,
+    this.exceptionApprovedReason,
+    this.isApprovingException = false,
+    this.onApproveMaterialException,
   });
 
   @override
@@ -208,8 +219,17 @@ class InspectionReviewFindingsTable extends StatelessWidget {
                 }).toList(),
               ),
             ),
-            if (hasDisc || hasCritical) ...[
+            if (hasDisc || hasCritical || isExceptionApproved) ...[
               const SizedBox(height: 16),
+              MaterialExceptionBanner(
+                hasDiscrepancies: hasDisc || hasCritical,
+                isExceptionApproved: isExceptionApproved,
+                approvedBy: exceptionApprovedBy,
+                approvedReason: exceptionApprovedReason,
+                isBusy: isApprovingException,
+                onApproveException: onApproveMaterialException,
+              ),
+              if (!isExceptionApproved)
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(

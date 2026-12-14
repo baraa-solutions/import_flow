@@ -816,6 +816,29 @@ class COONotifier extends StateNotifier<AsyncValue<List<CertificateOfOriginRevie
     }
   }
 
+  Future<CertificateOfOriginReviewModel> approveCooMaterialException(
+    int reviewId, {
+    required String reason,
+    String? notes,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/import-documentation/coo/$reviewId/material-exception',
+        data: {
+          'reason': reason.trim(),
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      final updated = CertificateOfOriginReviewModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+      await _afterMutation();
+      return updated;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Future<bool> deleteCOOReview(int reviewId) async {
     try {
       await _dio.delete('${ApiConstants.baseUrl}/import-documentation/coo/$reviewId');
@@ -937,6 +960,29 @@ class InspectionNotifier extends StateNotifier<AsyncValue<List<InspectionCertifi
       final created = InspectionCertificateReviewModel.fromJson(response.data);
       await _afterMutation();
       return created;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<InspectionCertificateReviewModel> approveInspectionMaterialException(
+    int reviewId, {
+    required String reason,
+    String? notes,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/import-documentation/inspection/$reviewId/material-exception',
+        data: {
+          'reason': reason.trim(),
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      final updated = InspectionCertificateReviewModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+      await _afterMutation();
+      return updated;
     } catch (e) {
       rethrow;
     }
@@ -1107,6 +1153,29 @@ class POReconciliationSessionsNotifier
     }
   }
 
+  Future<InvoiceBLMatchSessionModel> approveMaterialException(
+    int sessionId, {
+    required String reason,
+    String? notes,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/import-documentation/invoice-bl/sessions/$sessionId/material-exception',
+        data: {
+          'reason': reason.trim(),
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      final updated = InvoiceBLMatchSessionModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+      await _afterMutation();
+      return updated;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Future<bool> deleteSession(int sessionId) async {
     try {
       await _dio.delete(
@@ -1215,6 +1284,29 @@ class InvoiceBLMatchSessionsNotifier
       final created = InvoiceBLMatchSessionModel.fromJson(response.data as Map<String, dynamic>);
       await _afterMutation();
       return created;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<InvoiceBLMatchSessionModel> approveMaterialException(
+    int sessionId, {
+    required String reason,
+    String? notes,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/import-documentation/invoice-bl/sessions/$sessionId/material-exception',
+        data: {
+          'reason': reason.trim(),
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+      );
+      final updated = InvoiceBLMatchSessionModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+      await _afterMutation();
+      return updated;
     } catch (e) {
       rethrow;
     }
