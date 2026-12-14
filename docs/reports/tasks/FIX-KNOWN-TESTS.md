@@ -98,3 +98,8 @@
 ### تجربة 4 — ترقية المثبّت من `Program Files` (`importflow_setup.iss` R2m — commit `aad61ece`)
 1. شغّل المثبّت تفاعلياً في Sandbox به تثبيت قديم مسجل مع `sorour_logistics.db` و`.env` (ولنختبر الحالتين: عدم وجود `{app}\.env` في الوجهة، ثم وجود `{app}\.env` مسبقاً).
 2. تحقق من نسخ `OldDir\.env` بـ SHA-256 في `pre_migrate_*` ونقله عبر `staging\.env` إلى `{app}\.env` فقط عند عدم وجوده مسبقاً (دون الكتابة فوق الموجود أبداً)، وبقاء `OldDir\.env` غير محذوف حتى التقاعد في `ssPostInstall`، ثم نجاح إقلاع النسخة الجديدة بنفس مفاتيح التشفير القديمة.
+
+
+### استكمال القاعدة 5 والتحقيق (`aad61ece`, `24d639a8`)
+- **اختبارات القاعدة 5 (`run_safe.ps1 -Session C`):** تشغيل `pytest tests/unit/test_bundle_guard.py tests/unit/test_installer_safety.py tests/unit/test_packaging_runtime_files.py tests/unit/test_release_check.py -v` بعد إصلاح تعليقات `{app}` في [importflow_setup.iss](file:///F:/wt/fix-known/installer/importflow_setup.iss) (`24d639a8`) أعطى: **`299 passed, 1 warning in 42.71s`** (`BOM: True`).
+- **تقرير التحقيق في `F:\env_backup_2026_12_14` ومقارنة التصميمين:** محفوظ في [ENV-KEY-INVESTIGATION.md](file:///F:/wt/fix-known/docs/reports/tasks/ENV-KEY-INVESTIGATION.md).
