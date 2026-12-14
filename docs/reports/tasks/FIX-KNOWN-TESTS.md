@@ -1,90 +1,85 @@
-# تقرير تنفيذ المهمة — FIX-KNOWN-TESTS
+# تقرير تنفيذ المهمة — FIX-KNOWN-TESTS & ENV-KEY-FIX
 
-- **Task ID:** `FIX-KNOWN-TESTS`
+- **Task ID:** `FIX-KNOWN-TESTS` + `GO ENV-KEY-FIX` (الجلسة C)
 - **الفرع (Branch):** `test/fix-known-failures`
 - **الـ Worktree:** `F:\wt\fix-known`
 - **الأساس (Base SHA):** `2f1d1ef2`
-- **المرجع:** `docs/reports/tasks/VERIFY-TOOLS.md`
-- **الحالة:** **متوقف عند البند 3 (`يحتاج قرار المالك`)** بعد تنفيذ ورفع commits للبنود 1 و2 و4 و5 (دون أي تعديل على كود الإنتاج، ودون `push` أو دمج في `main` أو لمس `sorour_logistics.db`).
+- **المرجع:** `docs/reports/tasks/VERIFY-TOOLS.md` و`F:\sorour_program\COORD\DECISIONS.md` (السطر 44)
+- **الحالة:** القواعد **1–4 و6–8** وتصفية `known_failures.json` **مكتملة ومرفوعة على الفرع** (`1808/1808` في `pr-gate`)؛ **البند 5** (ترحيل `.env` داخل `installer/importflow_setup.iss`) **متوقف (`يحتاج قرار المالك`)** لحاجته لإضافة `scripts/release/bundle_guard.py` و`tests/unit/test_bundle_guard.py` إلى `GO ENV-KEY-FIX` في `DECISIONS.md`. لا دمج في `main` ولا `push` ولا مساس بـ `sorour_logistics.db` أو `.env` الحقيقي للجهاز.
 
 ---
 
 ## ملخص التنفيذ والـ Commits
 
-| البند | الحالة | Commit SHA | الملف | الملخص |
+| المرحلة / البند | الحالة | Commit SHA | الملفات | الملخص |
 |---|---|---|---|---|
-| **1. اختبار COO** | **تم** | `87e54a53` | `tests/unit/test_coo_multi_origin.py` | استخراج `_ensure_base_master_data(db_session)` ليُنشئ `test_china_ccpit_coo_box_6_and_7_formatting_and_english_words` بياناته الأساسية (`ImportCompany`, `Supplier`, `Incoterm`, `Project`, `Currency`) بنفسه بدلاً من الاعتماد على ترتيب التشغيل أو معرّف افتراضي `1`. |
-| **2. اختبار `backup_guard`** | **تم** | `14da278f` | `tests/unit/test_db_safety_secrets.py` | عزل `APPDATA` و`LOCALAPPDATA` و`USERPROFILE` و`HOME` إلى مجلدات مؤقتة داخل `tmp_path` (وحذف `SECRET_KEY` من بيئة السوب-بروسيس) في `test_backup_guard_startup_import_settings_fails_closed_subprocess`. |
-| **3. اختبارات `frozen_paths` الثلاثة** | **توقف — يحتاج قرار المالك** | *(لم يُعدّل)* | `tests/unit/test_db_safety_frozen_paths.py` | تم إثبات أن النقل إلى `%APPDATA%` مقصود من `666caf0d`، لكن ثبت بالتحقيق وجود حالات فعلية قد يفقد فيها المستخدم القديم إعداداته أو مفاتيحه أو تتعطل فيها الترقية؛ لذا تم التوقف قبل تعديل الاختبارات وفق شرط المهمة. |
-| **4. اختبارا Flutter** | **تم** | `9ffe83dc` | `frontend/test/dynamic_report_templates_test.dart`, `frontend/test/features/freight_quotations/freight_quotations_comparison_table_test.dart` | تحديث توقعات `AppLocalizationsAr` في `dynamic_report_templates_test.dart` للنصوص العربية المترجمة فعلياً في `app_localizations_ar.dart` (لا عيب في الشاشة)، وتغليف `localizedApp(...)` بـ `ProviderScope` في `freight_quotations_comparison_table_test.dart` (الشاشة الحقيقية مغلفة بـ `ProviderScope` في `main.dart:205`). |
-| **5. تحديث `known_failures.json`** | **تم** | `50d17b83` | `scripts/ci/known_failures.json` | حذف البنود الأربعة التي تم إصلاحها فقط (COO + `backup_guard` + اختبارا Flutter)، وإبقاء الـ 3 بنود الخاصة بـ `test_db_safety_frozen_paths.py` لحين قرار المالك في البند 3. |
+| **COO (`FIX-KNOWN-TESTS` #1)** | **تم** | `87e54a53` | `tests/unit/test_coo_multi_origin.py` | استخراج `_ensure_base_master_data(db_session)` لإنشاء بيانات الأساس ذاتياً بدلاً من الاعتماد على ترتيب التشغيل. |
+| **`backup_guard` (`FIX-KNOWN-TESTS` #2)** | **تم** | `14da278f` | `tests/unit/test_db_safety_secrets.py` | عزل `APPDATA`, `LOCALAPPDATA`, `USERPROFILE`, `HOME` وحذف `SECRET_KEY` داخل السوب-بروسيس. |
+| **اختبارا Flutter (`FIX-KNOWN-TESTS` #4)** | **تم** | `9ffe83dc` | `frontend/test/dynamic_report_templates_test.dart`, `frontend/test/features/freight_quotations/freight_quotations_comparison_table_test.dart` | تحديث توقعات `AppLocalizationsAr` للنصوص العربية المعتمدة وتغليف الاختبار بـ `ProviderScope`. |
+| **حذف الـ 4 بنود المصلحة (`#5` جزء 1)** | **تم** | `50d17b83` | `scripts/ci/known_failures.json` | حذف بنود COO و`backup_guard` وFlutter الأربعة فقط. |
+| **التقرير الأولي والتوقف قبل `GO`** | **تم** | `ec139200` | `docs/reports/tasks/FIX-KNOWN-TESTS.md` | توثيق الأدلة على `666caf0d` والتوقف لطلب قرار المالك. |
+| **قواعد `ENV-KEY-FIX` (1–4, 6–7)** | **تم** | `60817401` | `utils/db_safety.py`, `utils/crypto_utils.py`, `settings.py`, `tests/unit/test_db_safety_frozen_paths.py` | ترحيل آمن غير متلف لـ `.env` نحو `%APPDATA%\SorourLogistics\.env`، عدم استبدال/حذف أي مفتاح، حسم التعارض بفك البيانات/النسخ المشفرة الفعلية مع الرفض عند التعذر، منع توليد `BACKUP_ENCRYPTION_KEY` عند وجود نسخ احتياطية مشفرة، توحيد `crypto_utils.ENV_PATH = env_file_path()`، وعزل وضع التطوير عن `%APPDATA%` للجهاز مع اختبارات شاملة على مجلدات مؤقتة. |
+| **تحديث `test_verify_all.py` (قاعدة 8)** | **تم** | `a6e59a5c` | `tests/unit/test_verify_all.py` | إزالة الاعتماد على العدد الثابت (`5`/`2`) مع بقاء التحقق من البنية (`status`, `root_cause`/`id`/`file`/`test_name`) واختبارات المطابقة والزيادة (حتى عند تفريغ `known_failures.json`). |
+| **حذف بنود `frozen_paths`** | **تم** | `7a3284be` | `scripts/ci/known_failures.json` | حذف الـ 3 بنود الأخيرة بعد نجاح `test_db_safety_frozen_paths.py` (`22/22`) فأصبح الملف فارغاً (`pytest=[]`, `flutter=[]`). |
+| **ترحيل `.env` في المثبّت (قاعدة 5)** | **توقف — يحتاج قرار المالك** | *(لم يُعدّل)* | `installer/importflow_setup.iss` (محظور حالياً من `scripts/release/bundle_guard.py`) | انظر القسم التالي. |
 
 ---
 
-## تفاصيل البند 3 — التحقيق وأدلة `666caf0d` وأثره على النسخ القديمة
+## تفاصيل التوقف في القاعدة 5 (المثبّت `installer/importflow_setup.iss`)
 
-### أ) إثبات أن النقل إلى `%APPDATA%` مقصود
-- **المرجع في التاريخ:** [`history/2026-11-21.md:276`](file:///F:/wt/fix-known/history/2026-11-21.md#L276) ضمن `WP-3.8: Operations, Configuration & Hygiene`:
-  > *"Config safety: Implemented `%APPDATA%\SorourLogistics\.env` runtime fallback in `utils/db_safety.py` and `settings.py` for installs under `Program Files`."*
-- **الـ Commit:** `666caf0dafc453c87a481f98ad321b20ba3a177d` (مدمج في `cb5ae09a`) أضاف `user_config_dir()` و`user_env_file_path()` في [`utils/db_safety.py`](file:///F:/wt/fix-known/utils/db_safety.py#L62-L98) و`USER_ENV_PATH` / `LOCAL_ENV_PATH` في [`settings.py`](file:///F:/wt/fix-known/settings.py#L28-L30).
-
-### ب) ماذا يحدث لنسخة قديمة عندها `.env` بجوار `exe` (`app_dir/.env`)؟
-بالفحص المباشر للكود الحالي في `utils/db_safety.py` و`settings.py` و`utils/crypto_utils.py` و`installer/importflow_setup.iss`:
-
-1. **خطر فقدان/طمس الإعدادات والمفاتيح عند وجود `%APPDATA%\SorourLogistics\.env` (`override=True` وأسبقية `user_env`):**
-   - في `utils/db_safety.py:81-83`: دالة `env_file_path()` تُرجع `user_env` (`%APPDATA%\SorourLogistics\.env`) **قبل** التحقق من وجود وقابلية كتابة `local_env` (`app_dir/.env`).
-   - في `settings.py:236-239`:
-     ```python
-     if LOCAL_ENV_PATH.exists():
-         load_dotenv(LOCAL_ENV_PATH)
-     if USER_ENV_PATH.exists() and USER_ENV_PATH != LOCAL_ENV_PATH:
-         load_dotenv(USER_ENV_PATH, override=True)
-     ```
-   - **النتيجة الفعلية:** إذا وُجد ملف `%APPDATA%\SorourLogistics\.env` على نفس حساب الويندوز (من نسخة محمولة/اختبار/تشغيل تطويري أو من كتابة جزئية سابقة)، فإن `USER_ENV_PATH` يطمس مفاتيح `app_dir/.env` للنسخة القديمة (`SECRET_KEY`, `BACKUP_ENCRYPTION_KEY`, وغيرها). وقد ظهر هذا عملياً في مخرج `test_frozen_settings_keeps_existing_env_values` حيث كُتب `SECRET_KEY="k"*40` في `app_dir/.env` لكن `settings.SECRET_KEY` أرجع المفتاح الموجود في `C:\Users\Hp\AppData\Roaming\SorourLogistics\.env` (`'2ce3d588e4eb...'`).
-   - هذا الطمس يكسر فك تشفير بيانات الاعتماد المخزنة في قاعدة بيانات النسخة القديمة (`email_settings.password`, `import_companies.nafeza_token`) أو النسخ الاحتياطية المشفرة.
-
-2. **الترقية من تثبيت قديم تحت `Program Files` عبر المثبّت (`importflow_setup.iss` R2m):**
-   - المثبّت [`installer/importflow_setup.iss`](file:///F:/wt/fix-known/installer/importflow_setup.iss#L65) يفرض `PrivilegesRequired=lowest` (ينصب في `{localappdata}\Programs\Sorour Logistics`)، ودالة `MigrateDatabaseFromOtherFolder` تنقل ملفات القاعدة فقط (`sorour_logistics.db`, `-wal`, `-shm`) من المجلد القديم **ولا تنسخ `OldDir\.env`** إلى المجلد الجديد أو `%APPDATA%\SorourLogistics\.env`، كما لا توجد دالة ترحيل في `utils/db_safety.py`.
-   - **النتيجة عند تشغيل النسخة الجديدة:** إذا احتوت القاعدة القديمة على بيانات مشفرة، يتوقف التشغيل برفض مغلق (`RuntimeError`) ويطلب استعادة `.env` يدوياً إلى `%APPDATA%\SorourLogistics\.env`؛ وإذا لم تحتوِ على صفوف مشفرة (لكن لدى العميل نسخ احتياطية مشفرة قديمة خارجياً)، يولّد البرنامج **مفاتيح جديدة تلقائياً** في `%APPDATA%\SorourLogistics\.env`، فيفقد المستخدم مفتاح `BACKUP_ENCRYPTION_KEY` للنسخ القديمة.
-
-3. **عدم اتساق `utils/crypto_utils.py` مع `%APPDATA%`:**
-   - في [`utils/crypto_utils.py:31-32`](file:///F:/wt/fix-known/utils/crypto_utils.py#L31-L32): ما زال يعرّف `ENV_PATH = app_base_dir() / ".env"` دون استخدام `env_file_path()`، ما يجعله غير متزامن مع `%APPDATA%\SorourLogistics\.env` عند الاستدعاء المستقل.
-
-### ج) قرار المالك المطلوب للبند 3
-عملاً بتعليمات المهمة (*"لو المستخدم القديم ممكن يفقد إعداداته أو مفتاحه: وقف واسألني"* و*"لا تعدّل كود الإنتاج"*):
-- هل نفتح مهمة/تصريحاً لإصلاح كود الإنتاج أولاً (جعل `local_env` الموجود والقابل للكتابة يسبق `user_env`، وترحيل `local_env` غير المتلف إلى `user_env` عند عدم قابلية الكتابة/أثناء الترقية، وتوحيد `crypto_utils.ENV_PATH`) ثم نحدّث اختبارات `test_db_safety_frozen_paths.py`، أم نحدّث الاختبارات للسلوك الحالي المعزول كما هو؟
+- **السبب البرمجي المثبت:**
+  - حارس [`scripts/release/bundle_guard.py`](file:///F:/wt/fix-known/scripts/release/bundle_guard.py#L119) يقيد عمليات `RenameFile` في `R2m` بالملفات الثلاثة `LIVE_DB_NAMES = ("sorour_logistics.db", "sorour_logistics.db-wal", "sorour_logistics.db-shm")` فقط (السطور `457-468`)، ويمنع أي `CopyFile` خارج `{tmp}` و`{app}\backups\pre_install_*` و`{app}\backups\pre_migrate_*` (السطور `491-505`).
+  - اختبار [`tests/unit/test_bundle_guard.py:440`](file:///F:/wt/fix-known/tests/unit/test_bundle_guard.py#L440) و`:185` يتحقق صراحةً من رفض `RenameFile` لـ `.env` داخل `importflow_setup.iss` ومن اجتياز `check_iss_file(ISS_PATH)`.
+  - كلا الملفين (`scripts/release/bundle_guard.py` و`tests/unit/test_bundle_guard.py`) غير مدرجين في `GO ENV-KEY-FIX` بالسطر 44 من `DECISIONS.md`.
+- **الإجراء المنفذ:** تسجيل `طلب تعديل مشترك` في [`LEDGER.md`](file:///F:/sorour_program/COORD/LEDGER.md) وإرجاء تعديل `importflow_setup.iss` لحين موافقة المالك على شمول `bundle_guard.py` و`test_bundle_guard.py` ضمن `GO ENV-KEY-FIX` (مع الإبقاء على `installer/importflow_setup.iss` نظيفاً ومطابقاً للحارس الحالي).
 
 ---
 
-## ملاحظة جانبية مكتشفة بعد البند 5 (`tests/unit/test_verify_all.py`)
+## المخرجات الخام للاختبارات والتحقق (عبر `run_safe.ps1 -Session C`)
 
-بعد تنفيذ البند 5 بحذف البنود الـ 4 المصلحة فقط من [`scripts/ci/known_failures.json`](file:///F:/wt/fix-known/scripts/ci/known_failures.json) (فأصبح العدد `pytest=3`, `flutter=0`)، وتشغيل `tests/unit/test_verify_all.py`:
-- سقطت **حالتا اختبار** من 5 في `tests/unit/test_verify_all.py`:
-  1. `test_known_failures_json_has_5_pytest_and_2_flutter_temporary`: يفترض ثبات العدد (`assert len(data["pytest"]) == 5` و`assert len(data["flutter"]) == 2`).
-  2. `test_compare_failures_returns_exact_match_exit_0`: يمرر `flutter_test_exit=1` مفترضاً وجود فشل Flutter معروف في `known["flutter"]`، ومع فراغ `known["flutter"]` أرجع `"زيادة"`.
-- لم نعدّل `tests/unit/test_verify_all.py` التزاماً بقواعد `CHARTER.md` (عدم لمس ملفات خارج `CLAIMS` أو تعديل توقعات اختبار باسم ثابت دون قرار). نرجو تأكيد طريقة التحديث المعتمدة له بعد حسم البند 3.
-
----
-
-## المخرجات الخام للاختبارات والتحقق (عبر `run_safe.ps1 -Session B`)
-
-1. **البند 1 (`tests/unit/test_coo_multi_origin.py`):**
-   - قبل الإصلاح (تشغيل منفرد): `FAILED ... sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) FOREIGN KEY constraint failed` -> `1 failed, 4 deselected in 8.31s`.
-   - بعد الإصلاح (تشغيل منفرد): `1 passed, 4 deselected in 8.33s`.
-   - بعد الإصلاح (الملف كاملاً): `5 passed in 7.47s`.
-2. **البند 2 (`tests/unit/test_db_safety_secrets.py`):**
-   - قبل الإصلاح: `test_backup_guard_startup_import_settings_fails_closed_subprocess` فشل (`assert 0 != 0`).
-   - بعد الإصلاح: `39 passed in 100.18s (0:01:40)`.
-3. **البند 4 (ملفا Flutter):**
-   - قبل الإصلاح: `2 failed` (`dynamic_report_templates_test.dart` توقع إنجليزي vs نص عربي، و`freight_quotations_comparison_table_test.dart` عبر `Bad state: No ProviderScope found`).
-   - بعد الإصلاح:
-     - `flutter analyze --no-pub test/dynamic_report_templates_test.dart test/features/freight_quotations/freight_quotations_comparison_table_test.dart` -> `No issues found! (ran in 50.7s)`
-     - `flutter test --no-pub ...` -> `+11: All tests passed!`
-4. **البند 5 (`tests/unit/test_verify_all.py`):**
-   - بعد تحديث `known_failures.json`: `2 failed, 3 passed in 7.04s` (تفاصيل السبب في القسم أعلاه).
-5. **بوابة `guardrails.py pr-gate --base 2f1d1ef2 --skip-tests` (بعد Commit `50d17b83`):**
-   - `PR gate: 5 file(s) changed vs 2f1d1ef2`
-   - `Protected paths touched (owner review required, .github/CODEOWNERS): scripts/ci/known_failures.json`
+1. **اختبارات الأمان والمسارات المتجمدة (بعد تعديلات القواعد 1–4 و6–7):**
+   - `tests/unit/test_db_safety_frozen_paths.py` (22 اختباراً، شاملة اختبارات القواعد الجديدة المعزولة بالكامل في `tmp_path`) + `tests/unit/test_db_safety_secrets.py` (39) + `tests/unit/test_db_safety_hardening.py` (21):
+     - **`82 passed, 1 warning in 179.02s (0:02:59)`**
+2. **اختبارات الحراس والتغليف والأسرار (بعد تصفية `known_failures.json`):**
+   - `tests/unit/test_secrets_scan.py` + `tests/unit/test_secrets_and_crypto.py` + `tests/unit/test_packaging_runtime_files.py` + `tests/unit/test_installer_safety.py` + `tests/unit/test_bundle_guard.py`: كلها ناجحة (`274 passed` من نفس التشغيل)، وبعد إصلاح شكل `synthetic_known` في `test_verify_all.py`:
+   - `tests/unit/test_verify_all.py` (5/5) + `tests/unit/test_default_admin_forced_change.py` (53/53):
+     - **`58 passed, 3 warnings in 101.98s (0:01:41)`**
+3. **بوابة الـ PR الكاملة (`guardrails.py pr-gate --base 2f1d1ef2`) بعد آخر Commit برمجي (`7a3284be`):**
    - `Boot check: import main OK`
    - `Alembic: single head d8f3a1b2c4e5`
-   - `PR gate passed.` (بدون تشغيل الحزمة الكاملة أو `test_verify_all.py` داخل `pr-gate` للأسباب الموثقة أعلاه).
+   - `Running 17 test file(s): guard tests + tests of touched modules`
+   - **`Tests: total=1808 passed=1808 failed=0 errors=0 skipped=0 exit=0`**
+   - `PR gate passed.`
+   - **تنبيه البوابة قبل الدمج:** تعديل الملفات المشتركة (`settings.py`, `utils/crypto_utils.py`, `utils/db_safety.py`) يستلزم تشغيل الحزمة الكاملة (`full-tests` أو `python scripts/release/run_release_tests.py`) ومراجعة المالك للمسارات المحمية (`scripts/ci/known_failures.json`, `settings.py`).
+4. **تشغيل تجريبي لغلاف التحقق (`scripts/ci/verify_all.py --dry-run --session C --base 2f1d1ef2`):**
+   - **`مطابق (known_temporary: pytest=0/0, flutter=0/0)`**
+
+---
+
+## خطوات تجربة ترقية يدوية (بعد البناء الفعلي وعلى بيئة اختبار معزولة)
+
+> **تنبيه:** لا تطبّق هذه التجربة على مجلد الإنتاج الحي أو `%APPDATA%\SorourLogistics` الخاص بالمستخدم مباشرة؛ نفّذها في بيئة Sandbox أو حساب مستخدم تجريبي مع نسخة من البيانات.
+
+### تجربة 1 — نسخة قديمة تملك `.env` بجوار `backend.exe` فقط (بدون `%APPDATA%\SorourLogistics\.env`)
+1. ضع نسخة قديمة (أو مجلد اختبار يحتوي `frontend.exe`, `backend.exe`, `sorour_logistics.db` بها بيانات مشفرة، و`.env` بجواره يحتوي `SECRET_KEY` و`BACKUP_ENCRYPTION_KEY` الأصلية).
+2. تأكد أن `%APPDATA%\SorourLogistics\.env` غير موجود.
+3. شغّل التطبيق ثم تحقق من الآتي:
+   - تم إنشاء `%APPDATA%\SorourLogistics\.env` وبداخله **نفس** `SECRET_KEY` و`BACKUP_ENCRYPTION_KEY` وباقي المفاتيح حرفياً.
+   - ملف `.env` القديم بجوار `backend.exe` **لم يُحذف ولم يُعدل**.
+   - تفتح إعدادات البريد (`email_settings`) ورموز نافذة (`import_companies.nafeza_token`) والنسخ الاحتياطية المشفرة السابقة دون أي خطأ فك تشفير.
+
+### تجربة 2 — وجود ملفين `.env` (بجوار `backend.exe` وفي `%APPDATA%\SorourLogistics\.env`) بمفاتيح مختلفة
+- **حالة (أ) — يمكن تحديد المفتاح الصحيح من البيانات المشفرة:**
+  1. ضع في أحد الملفين المفتاح الذي يشفر `email_settings.password` أو `import_companies.nafeza_token` أو `backups/*.db.enc` في المجلد، وفي الملف الآخر مفتاحاً مختلفاً.
+  2. شغّل التطبيق وتأكد أن التشغيل ينجح باستخدام المفتاح الصحيح الذي يفك البيانات، مع **بقاء الملفين دون حذف أو تعديل** وظهور تحذير في السجل.
+- **حالة (ب) — لا يمكن التحديد (لا توجد بيانات/نسخ مشفرة تحسم، أو لا يفك أي منهما):**
+  1. ضع مفتاحين مختلفين في الملفين على قاعدة بيانات بلا صفوف مشفرة (أو مشفرة بمفتاح ثالث).
+  2. شغّل التطبيق وتأكد أنه **يرفض التشغيل فوراً** برسالة خطأ واضحة بالعربية والإنجليزية تذكر مساري الملفين، مع **بقاء كلا الملفين دون تعديل أو حذف**.
+
+### تجربة 3 — منع توليد مفتاح جديد مع وجود نسخ احتياطية مشفرة
+1. احذف/انقل `.env` من مجلد التجربة مع إبقاء ملف `backups\daily_backup_*.db.enc` (`SL_AESGCM_V1`) في مجلد النسخ الاحتياطية.
+2. شغّل التطبيق وتأكد من **رفض التشغيل** وعدم توليد مفتاح `BACKUP_ENCRYPTION_KEY` جديد في `%APPDATA%\SorourLogistics\.env`.
+
+### تجربة 4 — ترقية المثبّت من `Program Files` (`importflow_setup.iss` R2m) — *(مؤجلة لحين اعتماد البند 5)*
+1. بعد الحصول على موافقة تعديل `scripts/release/bundle_guard.py` وإضافة ترحيل `.env` إلى `installer/importflow_setup.iss` وبناء المثبّت، شغّل المثبّت تفاعلياً على جهاز/Sandbox يحتوي تثبيتاً قديماً تحت `Program Files` مع `sorour_logistics.db` و`.env`.
+2. تحقق من انتقال `sorour_logistics.db` و`.env` إلى `{localappdata}\Programs\Sorour Logistics\` (دون الكتابة فوق أي `.env` موجود مسبقاً)، وبقاء القديم دون تعديل قبل مرحلة `ssPostInstall`، ثم نجاح إقلاع النسخة الجديدة بنفس مفاتيح التشفير القديمة.
