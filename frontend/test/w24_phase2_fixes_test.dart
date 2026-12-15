@@ -10,7 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/network/api_client.dart';
+import 'package:frontend/features/auth/models/user_model.dart';
+import 'package:frontend/features/auth/providers/auth_provider.dart';
 import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
+import 'package:frontend/features/import_documentation/widgets/bank_form4/bank_package_checklist_section.dart';
 import 'package:frontend/features/cargo_insurance/models/cargo_insurance_model.dart';
 import 'package:frontend/features/cargo_insurance/providers/cargo_insurance_provider.dart';
 import 'package:frontend/features/cargo_insurance/screens/cargo_insurance_screen.dart';
@@ -101,6 +104,12 @@ class _StubPO extends StateNotifier<PurchaseOrdersState> implements PurchaseOrde
   _StubPO() : super(PurchaseOrdersState(purchaseOrders: []));
   @override
   dynamic noSuchMethod(Invocation i) => Future<void>.value();
+}
+
+class _StubAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
+  _StubAuthNotifier(super.state);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 CargoInsuranceModel _insCert(int id, String status) => CargoInsuranceModel.fromJson({
@@ -249,5 +258,103 @@ void main() {
     expect(find.byKey(const Key('deferInsuranceBtn_10')), findsOneWidget);
     expect(find.byKey(const Key('activateInsuranceBtn_20')), findsOneWidget);
     expect(find.byKey(const Key('arrivalAlertActivateBtn')), findsOneWidget);
+  });
+
+  testWidgets('BankPackageChecklistSection skips GET without bank_form4.view & gates override by bank_form4.manage',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    var checklistGets = 0;
+    final dio = Dio();
+    dio.httpClientAdapter = _MockAdapter((opts) {
+      if (opts.path.contains('/bank-package/')) checklistGets++;
+      return ResponseBody.fromString(
+        jsonEncode({
+          'import_file_id': 55,
+          'import_file_code': 'IMP-2026-0055',
+          'status': 'INCOMPLETE',
+          'is_complete': false,
+          'can_advance_form4': false,
+          'swift_compliant': true,
+          'missing_items': ['BILL_OF_LADING'],
+          'failed_items': [],
+          'blocking_reasons': ['BL missing'],
+          'package_fingerprint': 'fp-1',
+          'items': [
+            {'item_code': 'BILL_OF_LADING', 'label_en': 'Bill of Lading', 'status': 'MISSING'},
+          ],
+        }),
+        200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+      );
+    });
+
+    Widget buildSection(PermissionSet perms, Locale locale) => ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            dioProvider.overrideWithValue(dio),
+            currentPermissionsProvider.overrideWith((_) async => perms),
+            authProvider.overrideWith((_) => _StubAuthNotifier(AuthState(
+                  isAuthenticated: true,
+                  token: 'tok',
+                  user: UserModel(
+                    userId: 1,
+                    username: 'mgr',
+                    email: 'm@s.com',
+                    fullName: 'Mgr',
+                    role: perms.roleCode ?? 'OPERATIONS_MANAGER',
+                    isActive: true,
+                  ),
+                ))),
+          ],
+          child: AppLocalizationsProvider(
+            locale: locale,
+            child: MaterialApp(
+              locale: locale,
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              supportedLocales: const [Locale('ar'), Locale('en')],
+              home: const Scaffold(body: SingleChildScrollView(child: BankPackageChecklistSection(importFileId: 55))),
+            ),
+          ),
+        );
+
+    // 1) Missing bank_form4.view => zero GET calls & no-view-permission notice
+    await tester.pumpWidget(buildSection(const PermissionSet({'import_documentation.view'}, 'LOGISTICS_OPERATOR'), const Locale('ar')));
+    await tester.pumpAndSettle();
+    expect(checklistGets, 0);
+    expect(find.byKey(const Key('bankPackageNoViewPermissionBanner')), findsOneWidget);
+    expect(find.textContaining('لا صلاحية لعرض الحزمة'), findsOneWidget);
+
+    await tester.pumpWidget(buildSection(const PermissionSet({'import_documentation.view'}, 'LOGISTICS_OPERATOR'), const Locale('en')));
+    await tester.pumpAndSettle();
+    expect(checklistGets, 0);
+    expect(find.textContaining('No permission to view bank package'), findsOneWidget);
+
+    // 2) bank_form4.view + canApproveMaterialException WITHOUT bank_form4.manage => GET runs, override button hidden
+    await tester.pumpWidget(buildSection(
+      const PermissionSet({'bank_form4.view', 'import_documentation.approve', 'smart_checklists.override'}, 'OPERATIONS_MANAGER'),
+      const Locale('ar'),
+    ));
+    await tester.pumpAndSettle();
+    expect(checklistGets, 1);
+    expect(find.byKey(const Key('bankPackageItem_BILL_OF_LADING')), findsOneWidget);
+    expect(find.byKey(const Key('openMaterialExceptionDialogBtn')), findsNothing);
+
+    // 3) Adding bank_form4.manage reveals override button
+    await tester.pumpWidget(buildSection(
+      const PermissionSet(
+        {'bank_form4.view', 'bank_form4.manage', 'import_documentation.approve', 'smart_checklists.override'},
+        'OPERATIONS_MANAGER',
+      ),
+      const Locale('ar'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('openMaterialExceptionDialogBtn')), findsOneWidget);
   });
 }

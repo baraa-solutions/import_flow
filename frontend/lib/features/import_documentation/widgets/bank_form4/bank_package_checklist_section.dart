@@ -5,6 +5,8 @@ import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../auth/providers/auth_provider.dart';
+import '../../../auth/providers/current_permissions_provider.dart';
 import '../../models/bank_package_model.dart';
 import '../../providers/bank_package_provider.dart';
 import '../material_exception_dialog.dart';
@@ -93,6 +95,47 @@ class BankPackageChecklistSection extends ConsumerWidget {
       );
     }
 
+    final permAsync = ref.watch(currentPermissionsProvider);
+    final authRole = ref.watch(authProvider).user?.role;
+    final canViewPackage = permAsync.maybeWhen(
+      data: (p) => p.can('bank_form4.view'),
+      orElse: () => false,
+    );
+    if (permAsync.isLoading) {
+      return const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: AppLoadingState());
+    }
+    if (!canViewPackage) {
+      return Container(
+        key: const Key('bankPackageNoViewPermissionBanner'),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceAltOf(context),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          border: Border.all(color: AppTheme.borderOf(context)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.lock_outline_rounded, size: 18, color: AppTheme.textMutedOf(context)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                l.bankPackageNoViewPermission,
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.textSecondaryOf(context)),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final canApproveOverride = permAsync.maybeWhen(
+      data: (p) => p.can('bank_form4.manage') && p.canApproveMaterialException(fallbackRole: authRole),
+      orElse: () => false,
+    );
+    final canShowExceptionBanner = permAsync.maybeWhen(
+      data: (p) => p.can('bank_form4.manage'),
+      orElse: () => false,
+    );
+
     final checklistAsync = ref.watch(bankPackageChecklistProvider(fileId));
 
     return Container(
@@ -166,13 +209,15 @@ class BankPackageChecklistSection extends ConsumerWidget {
                     approvedReason: checklist.overrideReason,
                     summaryText: summary.isNotEmpty ? summary : l.bankPackageIncompleteBannerTitle,
                     includeNotes: true,
-                    onApproveException: (reason, notes) async {
-                      await ref.read(bankPackageServiceProvider).approveOverride(
-                            fileId,
-                            reason: reason,
-                            notes: notes,
-                          );
-                    },
+                    onApproveException: (canShowExceptionBanner || canApproveOverride)
+                        ? (reason, notes) async {
+                            await ref.read(bankPackageServiceProvider).approveOverride(
+                                  fileId,
+                                  reason: reason,
+                                  notes: notes,
+                                );
+                          }
+                        : null,
                     onApproved: onOverrideApproved,
                   ),
                   ...checklist.items.map((item) => _ChecklistItemTile(

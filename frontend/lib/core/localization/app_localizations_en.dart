@@ -14583,6 +14583,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get bankPackageMissingItemsLabel => 'Missing Items:';
   @override String get bankPackageFailedItemsLabel => 'Failed Items:';
   @override String get bankPackageNoFileSelectedHint => 'Select an import file to evaluate its live bank package checklist.';
+  @override String get bankPackageNoViewPermission => 'No permission to view bank package';
   @override String get bankPackageLoadError => 'Failed to load bank package checklist';
 }
 

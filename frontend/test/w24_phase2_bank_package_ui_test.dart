@@ -239,7 +239,7 @@ void main() {
     await tester.pumpWidget(_wrap(
       dio: dio,
       role: 'LOGISTICS_OPERATOR',
-      perms: const PermissionSet({'bank_form4.manage'}, 'LOGISTICS_OPERATOR'),
+      perms: const PermissionSet({'bank_form4.view', 'bank_form4.manage'}, 'LOGISTICS_OPERATOR'),
       child: const BankPackageChecklistSection(importFileId: 55),
     ));
     await tester.pumpAndSettle();
@@ -254,7 +254,10 @@ void main() {
     await tester.pumpWidget(_wrap(
       dio: dio,
       role: 'OPERATIONS_MANAGER',
-      perms: const PermissionSet({'import_documentation.approve', 'smart_checklists.override'}, 'OPERATIONS_MANAGER'),
+      perms: const PermissionSet(
+        {'bank_form4.view', 'bank_form4.manage', 'import_documentation.approve', 'smart_checklists.override'},
+        'OPERATIONS_MANAGER',
+      ),
       locale: const Locale('en'),
       child: const BankPackageChecklistSection(importFileId: 55),
     ));
@@ -334,7 +337,10 @@ void main() {
     await tester.pumpWidget(_wrap(
       dio: dio,
       role: 'OPERATIONS_MANAGER',
-      perms: const PermissionSet({'import_documentation.approve', 'smart_checklists.override'}, 'OPERATIONS_MANAGER'),
+      perms: const PermissionSet(
+        {'bank_form4.view', 'bank_form4.manage', 'import_documentation.approve', 'smart_checklists.override'},
+        'OPERATIONS_MANAGER',
+      ),
       scrollable: false,
       child: ReceiveBankDocDialog(doc: doc, onSubmitted: () {}),
     ));

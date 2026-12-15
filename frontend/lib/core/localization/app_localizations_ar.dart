@@ -14584,6 +14584,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get bankPackageMissingItemsLabel => 'البنود الناقصة:';
   @override String get bankPackageFailedItemsLabel => 'البنود المرفوضة/المخالفة:';
   @override String get bankPackageNoFileSelectedHint => 'اختر ملف استيراد لعرض فحص حزمة البنك الفعلي.';
+  @override String get bankPackageNoViewPermission => 'لا صلاحية لعرض الحزمة';
   @override String get bankPackageLoadError => 'تعذّر تحميل فحص حزمة البنك';
 }
 

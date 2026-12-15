@@ -11773,6 +11773,7 @@ abstract class AppLocalizations {
   String get bankPackageMissingItemsLabel;
   String get bankPackageFailedItemsLabel;
   String get bankPackageNoFileSelectedHint;
+  String get bankPackageNoViewPermission;
   String get bankPackageLoadError;
 }
 
