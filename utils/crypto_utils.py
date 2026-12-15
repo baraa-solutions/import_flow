@@ -23,13 +23,24 @@ from typing import Optional, Dict, Any, Sequence, Union
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 
-from utils.db_safety import app_base_dir, default_db_path
+from utils.db_safety import (
+    app_base_dir,
+    backups_dir_for,
+    default_db_path,
+    env_file_path,
+    find_encrypted_backups,
+    is_frozen_build,
+    parse_env_file,
+    same_file,
+    user_env_file_path,
+)
 
 logger = logging.getLogger(__name__)
 
-# Frozen build: next to backend.exe (never the PyInstaller temp dir), so the key persists.
+# Frozen build resolves .env via env_file_path() (%APPDATA%/SorourLogistics/.env, with safe legacy copy).
 ROOT_DIR = app_base_dir()
-ENV_PATH = ROOT_DIR / ".env"
+ENV_PATH = env_file_path()
+_DEFAULT_ENV_PATH = ENV_PATH
 MAGIC_HEADER = b"SL_AESGCM_V1"  # 12 bytes
 ASSOCIATED_DATA = b"SorourLogistics_Backup_v1"
 
@@ -77,45 +88,17 @@ def _read_backup_key_string(env_path: Optional[Path] = None) -> str:
     return key_str
 
 
-def ensure_backup_key_regeneration_allowed(
-    env_path: Path,
-    active_db: Optional[Path] = None,
-    warn_logger: Optional[logging.Logger] = None,
-) -> None:
-    """
-    Fail-closed guard before generating a new BACKUP_ENCRYPTION_KEY.
-    Refuses silent regeneration when an existing non-empty database contains encrypted
-    import_companies.nafeza_token values ('enc:%') or cannot be inspected read-only,
-    unless ALLOW_UNSAFE_BACKUP_KEY_REGENERATION is truthy.
-    """
-    if active_db is None:
-        custom_db_env = os.getenv("DATABASE_PATH", "").strip()
-        active_db = Path(custom_db_env) if custom_db_env else default_db_path()
-
-    allow_unsafe_reset = os.getenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", "").strip().lower() in (
-        "true",
-        "1",
-        "yes",
-    )
-    target_logger = warn_logger or logger
-
+def _collect_encrypted_backup_artifacts(
+    active_db: Path,
+    backups_dir: Optional[Path] = None,
+) -> tuple[list[str], list[Path]]:
+    """Inspect active_db (read-only) for encrypted nafeza_token rows and backups_dir for encrypted backups."""
+    encrypted_tokens: list[str] = []
     if active_db.exists() and (not active_db.is_file() or active_db.stat().st_size > 0):
-        if allow_unsafe_reset:
-            target_logger.warning(
-                "CRITICAL SECURITY OVERRIDE: ALLOW_UNSAFE_BACKUP_KEY_REGENERATION is enabled. "
-                "A new BACKUP_ENCRYPTION_KEY is being generated over an existing database. "
-                "Any previously encrypted Nafeza tokens or offsite backups will no longer be decryptable! / "
-                "تحذير أمني حرج: تم تفعيل تجاوز الأمان. جاري توليد مفتاح تشفير نسخ احتياطي جديد لقاعدة بيانات موجودة مسبقاً، "
-                "مما يجعل رموز نافذة المشفرة والنسخ الاحتياطية السابقة غير قابلة للفك!"
-            )
-            return
+        import sqlite3
 
-        has_encrypted_tokens = False
-        inspection_error: Optional[str] = None
         conn = None
         try:
-            import sqlite3
-
             conn = sqlite3.connect(active_db.resolve().as_uri() + "?mode=ro", uri=True)
             cursor = conn.cursor()
             cursor.execute(
@@ -127,18 +110,183 @@ def ensure_backup_key_regeneration_allowed(
                 columns = {row[1] for row in cursor.fetchall()}
                 if "nafeza_token" in columns:
                     cursor.execute(
-                        "SELECT count(*) FROM import_companies WHERE nafeza_token LIKE 'enc:%'"
+                        "SELECT nafeza_token FROM import_companies WHERE nafeza_token LIKE 'enc:%'"
                     )
-                    if cursor.fetchone()[0] > 0:
-                        has_encrypted_tokens = True
-        except Exception as exc:
-            inspection_error = str(exc)
+                    encrypted_tokens = [row[0] for row in cursor.fetchall() if row[0]]
         finally:
             if conn is not None:
                 try:
                     conn.close()
                 except Exception:
                     pass
+
+    target_backups = Path(backups_dir) if backups_dir is not None else backups_dir_for(active_db)
+    encrypted_backups = find_encrypted_backups(target_backups)
+    return encrypted_tokens, encrypted_backups
+
+
+def _can_decrypt_backup_file_with_key(file_path: Path, key_bytes: bytes) -> bool:
+    """Verify AES-256-GCM encrypted backup decryption in memory without writing to disk."""
+    min_size = len(MAGIC_HEADER) + 12 + 16
+    try:
+        if not file_path.is_file() or file_path.stat().st_size < min_size:
+            return False
+        raw = file_path.read_bytes()
+    except OSError:
+        return False
+    if raw[:len(MAGIC_HEADER)] != MAGIC_HEADER:
+        return False
+    nonce = raw[len(MAGIC_HEADER):len(MAGIC_HEADER) + 12]
+    ciphertext = raw[len(MAGIC_HEADER) + 12:]
+    try:
+        AESGCM(key_bytes).decrypt(nonce, ciphertext, associated_data=ASSOCIATED_DATA)
+        return True
+    except InvalidTag:
+        return False
+
+
+def resolve_conflicting_backup_key(
+    local_val: str,
+    user_val: str,
+    local_path: Path,
+    user_path: Path,
+    active_db: Optional[Path] = None,
+    backups_dir: Optional[Path] = None,
+) -> str:
+    """Resolve differing BACKUP_ENCRYPTION_KEY entries by testing which key decrypts existing data."""
+    if local_val == user_val:
+        return local_val
+
+    if active_db is None:
+        custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+        active_db = Path(custom_db_env) if custom_db_env else default_db_path()
+    target_backups = Path(backups_dir) if backups_dir is not None else backups_dir_for(active_db)
+
+    try:
+        encrypted_tokens, encrypted_backups = _collect_encrypted_backup_artifacts(
+            active_db, backups_dir=target_backups
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+            f"Conflicting BACKUP_ENCRYPTION_KEY found between '{local_path}' and '{user_path}', "
+            f"and database inspection failed ({exc}). Both files were left untouched.\n"
+            f"تعارض مفتاح النسخ الاحتياطي BACKUP_ENCRYPTION_KEY بين '{local_path}' و'{user_path}' "
+            f"مع فشل فحص قاعدة البيانات ({exc}). تم رفض التشغيل مع إبقاء الملفين دون تعديل."
+        ) from exc
+
+    total = len(encrypted_tokens) + len(encrypted_backups)
+    if total == 0:
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+            f"Conflicting BACKUP_ENCRYPTION_KEY values found in '{local_path}' and '{user_path}', "
+            f"and no encrypted tokens or encrypted backups exist to determine which key is active. "
+            f"Refusing to guess; both .env files were left untouched.\n"
+            f"تعارض مفتاح BACKUP_ENCRYPTION_KEY بين '{local_path}' و'{user_path}' ولا توجد بيانات أو نسخ "
+            f"احتياطية مشفرة لتحديد المفتاح الصحيح. تم رفض التشغيل دون اختيار عشوائي ومع بقاء الملفين."
+        )
+
+    def _score_candidate(raw_candidate: str) -> int:
+        key_bytes = parse_backup_encryption_key(raw_candidate)
+        ok = sum(1 for tok in encrypted_tokens if _decrypt_token_without_warning(tok, key_bytes))
+        ok += sum(1 for bak in encrypted_backups if _can_decrypt_backup_file_with_key(bak, key_bytes))
+        return ok
+
+    local_ok = _score_candidate(local_val)
+    user_ok = _score_candidate(user_val)
+
+    if local_ok == total and user_ok < total:
+        logger.warning(
+            "Conflicting BACKUP_ENCRYPTION_KEY in %s and %s; selected %s (decrypts all %d encrypted item(s)); "
+            "both .env files preserved.",
+            local_path, user_path, local_path, total,
+        )
+        return local_val
+    if user_ok == total and local_ok < total:
+        logger.warning(
+            "Conflicting BACKUP_ENCRYPTION_KEY in %s and %s; selected %s (decrypts all %d encrypted item(s)); "
+            "both .env files preserved.",
+            local_path, user_path, user_path, total,
+        )
+        return user_val
+
+    raise RuntimeError(
+        f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+        f"Conflicting BACKUP_ENCRYPTION_KEY values in '{local_path}' ({local_ok}/{total} decrypted) and "
+        f"'{user_path}' ({user_ok}/{total} decrypted) could not uniquely decrypt all encrypted data/backups. "
+        f"Refusing startup; both .env files were preserved untouched.\n"
+        f"تعذر حسم تعارض BACKUP_ENCRYPTION_KEY بين '{local_path}' و'{user_path}' على البيانات/النسخ المشفرة "
+        f"الموجودة. تم رفض التشغيل مع إبقاء الملفين."
+    )
+
+
+def _decrypt_token_without_warning(encrypted_text: str, key_bytes: bytes) -> bool:
+    """Return True if key_bytes decrypts the AES-256-GCM 'enc:' token without logging."""
+    cleaned = (encrypted_text or "").strip()
+    if not cleaned.startswith("enc:"):
+        return False
+    try:
+        payload = base64.b64decode(cleaned[4:], validate=True)
+    except Exception:
+        return False
+    if len(payload) < 28:
+        return False
+    nonce, ciphertext = payload[:12], payload[12:]
+    try:
+        AESGCM(key_bytes).decrypt(nonce, ciphertext, associated_data=TOKEN_ASSOCIATED_DATA)
+        return True
+    except InvalidTag:
+        return False
+
+
+def ensure_backup_key_regeneration_allowed(
+    env_path: Path,
+    active_db: Optional[Path] = None,
+    warn_logger: Optional[logging.Logger] = None,
+    backups_dir: Optional[Path] = None,
+) -> None:
+    """
+    Fail-closed guard before generating a new BACKUP_ENCRYPTION_KEY.
+    Refuses silent regeneration when an existing non-empty database contains encrypted
+    import_companies.nafeza_token values ('enc:%'), cannot be inspected read-only, or
+    encrypted backup files (.enc / SL_AESGCM_V1) exist, unless
+    ALLOW_UNSAFE_BACKUP_KEY_REGENERATION is truthy.
+    """
+    if active_db is None:
+        custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+        active_db = Path(custom_db_env) if custom_db_env else default_db_path()
+    target_backups = Path(backups_dir) if backups_dir is not None else backups_dir_for(active_db)
+
+    allow_unsafe_reset = os.getenv("ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", "").strip().lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    target_logger = warn_logger or logger
+
+    db_needs_guard = active_db.exists() and (not active_db.is_file() or active_db.stat().st_size > 0)
+    encrypted_backups = find_encrypted_backups(target_backups)
+
+    if db_needs_guard or encrypted_backups:
+        if allow_unsafe_reset:
+            target_logger.warning(
+                "CRITICAL SECURITY OVERRIDE: ALLOW_UNSAFE_BACKUP_KEY_REGENERATION is enabled. "
+                "A new BACKUP_ENCRYPTION_KEY is being generated over an existing database. "
+                "Any previously encrypted Nafeza tokens or offsite backups will no longer be decryptable! / "
+                "تحذير أمني حرج: تم تفعيل تجاوز الأمان. جاري توليد مفتاح تشفير نسخ احتياطي جديد لقاعدة بيانات موجودة مسبقاً، "
+                "مما يجعل رموز نافذة المشفرة والنسخ الاحتياطية السابقة غير قابلة للفك!"
+            )
+            return
+
+        encrypted_tokens: list[str] = []
+        inspection_error: Optional[str] = None
+        if db_needs_guard:
+            try:
+                encrypted_tokens, _ = _collect_encrypted_backup_artifacts(
+                    active_db, backups_dir=target_backups
+                )
+            except Exception as exc:
+                inspection_error = str(exc)
 
         if inspection_error:
             raise RuntimeError(
@@ -151,7 +299,7 @@ def ensure_backup_key_regeneration_allowed(
                 f"  2. Or set ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true if intentional."
             )
 
-        if has_encrypted_tokens:
+        if encrypted_tokens:
             raise RuntimeError(
                 f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
                 f"Existing database at '{active_db}' contains encrypted Nafeza tokens (import_companies.nafeza_token), "
@@ -165,18 +313,42 @@ def ensure_backup_key_regeneration_allowed(
                 f"  2. Or set ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true to force generating a new key (requires re-entering Nafeza tokens)."
             )
 
+        if encrypted_backups:
+            sample = ", ".join(p.name for p in encrypted_backups[:3])
+            raise RuntimeError(
+                f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+                f"Encrypted backup file(s) ({sample}) exist under '{target_backups}', "
+                f"but BACKUP_ENCRYPTION_KEY is missing from environment and '{env_path}'.\n"
+                f"توجد نسخ احتياطية مشفرة ({sample}) في '{target_backups}' بينما مفتاح BACKUP_ENCRYPTION_KEY مفقود "
+                f"من ملف الإعدادات '{env_path}'. تم إيقاف توليد مفتاح جديد لمنع فقدان القدرة على فك النسخ الاحتياطية.\n"
+                f"To recover / خطوات الاستعادة:\n"
+                f"  1. Restore the original .env containing BACKUP_ENCRYPTION_KEY to: {env_path}\n"
+                f"  2. Or set ALLOW_UNSAFE_BACKUP_KEY_REGENERATION=true if intentional."
+            )
+
 
 def get_backup_encryption_key() -> bytes:
     """
     Retrieves the 256-bit backup encryption key.
     Order of precedence:
     1. Environment variable: BACKUP_ENCRYPTION_KEY
-    2. .env file in ROOT_DIR (app_base_dir(): the exe folder when frozen)
-    3. Fail-closed DB check (refuses silent regeneration if encrypted nafeza_token rows exist
-       or DB inspection fails), then auto-generate a secure random 256-bit key, persist to .env,
-       and return. Raises RuntimeError if guarded or if the new key cannot be persisted.
+    2. Resolved .env file via env_file_path() (checking frozen dual-.env conflicts safely)
+    3. Fail-closed DB & encrypted-backup guard, then auto-generate and persist to ENV_PATH.
     """
-    key_str = _read_backup_key_string()
+    key_str = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
+    if not key_str and is_frozen_build() and ENV_PATH == _DEFAULT_ENV_PATH:
+        local_env = app_base_dir() / ".env"
+        user_env = user_env_file_path()
+        if local_env.is_file() and user_env.is_file() and not same_file(local_env, user_env):
+            local_val = parse_env_file(local_env).get("BACKUP_ENCRYPTION_KEY", "").strip()
+            user_val = parse_env_file(user_env).get("BACKUP_ENCRYPTION_KEY", "").strip()
+            if local_val and user_val and local_val != user_val:
+                key_str = resolve_conflicting_backup_key(local_val, user_val, local_env, user_env)
+            elif local_val or user_val:
+                key_str = user_val or local_val
+
+    if not key_str:
+        key_str = _read_backup_key_string()
 
     if not key_str:
         ensure_backup_key_regeneration_allowed(ENV_PATH)
