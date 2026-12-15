@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import shutil
 import sqlite3
 import sys
 import threading
@@ -72,30 +73,123 @@ def user_env_file_path() -> Path:
     return user_config_dir() / ".env"
 
 
+_ENCRYPTED_BACKUP_MAGIC = b"SL_AESGCM_V1"
+
+
+def parse_env_file(env_path: PathLike) -> dict[str, str]:
+    """Read KEY=VALUE entries from an .env file without mutating os.environ."""
+    p = Path(env_path)
+    if not p.is_file():
+        return {}
+    entries: dict[str, str] = {}
+    for raw_line in p.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if not key:
+            continue
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        entries[key] = val
+    return entries
+
+
+def find_encrypted_backups(backups_dir: PathLike) -> list[Path]:
+    """Return encrypted backup files (.enc or SL_AESGCM_V1 header) under backups_dir."""
+    root = Path(backups_dir)
+    if not root.exists():
+        return []
+    if not root.is_dir():
+        return [root]
+    try:
+        candidates = sorted(root.rglob("*"))
+    except OSError:
+        return [root]
+    matches: list[Path] = []
+    for candidate in candidates:
+        try:
+            if not candidate.is_file():
+                continue
+        except OSError:
+            matches.append(candidate)
+            continue
+        if candidate.name.lower().endswith(".enc"):
+            matches.append(candidate)
+            continue
+        try:
+            with open(candidate, "rb") as fh:
+                if fh.read(len(_ENCRYPTED_BACKUP_MAGIC)) == _ENCRYPTED_BACKUP_MAGIC:
+                    matches.append(candidate)
+        except OSError:
+            matches.append(candidate)
+    return matches
+
+
+def migrate_local_env_to_user_config(
+    local_env: Optional[Path] = None,
+    user_env: Optional[Path] = None,
+) -> bool:
+    """Copy legacy local .env to %APPDATA%/SorourLogistics/.env without deleting or overwriting."""
+    src = Path(local_env) if local_env is not None else (app_base_dir() / ".env")
+    dst = Path(user_env) if user_env is not None else user_env_file_path()
+    if not src.is_file() or same_file(src, dst) or dst.exists():
+        return False
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    payload = src.read_bytes()
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    try:
+        fd = os.open(dst, flags, 0o600)
+    except FileExistsError:
+        return False
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+    except Exception:
+        raise
+    try:
+        shutil.copystat(src, dst)
+    except OSError:
+        pass
+    logger.info("Copied legacy .env from %s to %s (legacy file preserved)", src, dst)
+    return True
+
+
 def env_file_path() -> Path:
     """Effective .env path:
-    1. If user_env (%APPDATA%) exists, use it.
-    2. In frozen build where app_base_dir (.env next to exe) is read-only / Program Files, use user_env.
-    3. Otherwise, use local .env next to app/repo for dev and portable mode.
+    - In development (non-frozen): always app_base_dir() / ".env" (repo root).
+    - In frozen build: %APPDATA%/SorourLogistics/.env (`user_env_file_path()`).
+      When only a legacy app_base_dir() / ".env" exists, copy it without deleting or
+      overwriting to user_env_file_path(); fall back to local_env only if user_env cannot
+      be created while local_env exists.
     """
+    local_env = app_base_dir() / ".env"
+    if not is_frozen_build():
+        return local_env
+
     user_env = user_env_file_path()
     if user_env.exists():
         return user_env
 
-    local_env = app_base_dir() / ".env"
-    if local_env.exists():
-        if not is_frozen_build():
-            return local_env
+    if local_env.is_file():
         try:
-            with open(local_env, "a", encoding="utf-8") as fh:
-                pass
+            migrate_local_env_to_user_config(local_env=local_env, user_env=user_env)
+            if user_env.exists():
+                return user_env
+        except OSError as exc:
+            logger.warning("Could not copy legacy .env from %s to %s: %s", local_env, user_env, exc)
             return local_env
-        except OSError:
-            return user_env
 
-    if is_frozen_build():
-        return user_env
-    return local_env
+    return user_env
 
 
 def version_file_path() -> Path:

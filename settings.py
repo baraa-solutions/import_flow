@@ -6,6 +6,8 @@ The .env file lives in ``utils.db_safety.app_base_dir()``: next to backend.exe i
 build (never the PyInstaller temp dir), the repo root otherwise. Secrets generated here are
 appended to that file once, so they survive restarts.
 """
+import base64
+import hashlib
 import logging
 import os
 import secrets
@@ -19,15 +21,17 @@ from utils.db_safety import (
     default_db_path,
     env_file_path,
     is_frozen_build,
+    parse_env_file,
+    same_file,
     user_config_dir,
     user_env_file_path,
 )
 
 _logger = logging.getLogger("settings")
 
-ENV_PATH = env_file_path()
-USER_ENV_PATH = user_env_file_path()
 LOCAL_ENV_PATH = app_base_dir() / ".env"
+USER_ENV_PATH = user_env_file_path()
+ENV_PATH = env_file_path()
 
 # True only inside the PyInstaller executable. Deliberately not overridable by env (R7).
 IS_PRODUCTION_BUILD: bool = is_frozen_build()
@@ -59,11 +63,121 @@ def _append_env_lines(env_path: Path, lines: dict) -> bool:
         return False
 
 
+def _fernet_for_secret(secret: str):
+    from cryptography.fernet import Fernet
+
+    key_32 = hashlib.sha256(secret.encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(key_32))
+
+
+def resolve_conflicting_secret_key(
+    local_val: str,
+    user_val: str,
+    local_path: Path,
+    user_path: Path,
+    active_db: Optional[Path] = None,
+) -> str:
+    """Resolve differing SECRET_KEY entries by testing which key decrypts existing email_settings rows."""
+    if local_val == user_val:
+        return local_val
+
+    if active_db is None:
+        custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+        active_db = Path(custom_db_env) if custom_db_env else default_db_path()
+
+    encrypted_tokens: list[str] = []
+    if active_db.exists() and (not active_db.is_file() or active_db.stat().st_size > 0):
+        import sqlite3
+
+        conn = None
+        try:
+            conn = sqlite3.connect(active_db.resolve().as_uri() + "?mode=ro", uri=True)
+            cursor = conn.cursor()
+            cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", ("email_settings",))
+            if cursor.fetchone()[0] > 0:
+                cursor.execute(
+                    "SELECT password FROM email_settings "
+                    "WHERE password LIKE 'enc:%' OR password LIKE 'gAAAAA%'"
+                )
+                encrypted_tokens = [row[0] for row in cursor.fetchall() if row[0]]
+        except Exception as exc:
+            raise RuntimeError(
+                f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+                f"Conflicting SECRET_KEY found between '{local_path}' and '{user_path}', "
+                f"and database inspection failed ({exc}). Both files were preserved untouched.\n"
+                f"تعارض SECRET_KEY بين '{local_path}' و'{user_path}' مع فشل فحص قاعدة البيانات ({exc}). "
+                f"تم رفض التشغيل مع إبقاء الملفين دون تعديل."
+            ) from exc
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    total = len(encrypted_tokens)
+    if total == 0:
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+            f"Conflicting SECRET_KEY values found in '{local_path}' and '{user_path}', "
+            f"and no encrypted email_settings credentials exist to determine which key is active. "
+            f"Refusing to guess; both .env files were left untouched.\n"
+            f"تعارض SECRET_KEY بين '{local_path}' و'{user_path}' ولا توجد بيانات مشفرة لتحديد المفتاح الصحيح. "
+            f"تم رفض التشغيل دون اختيار عشوائي ومع بقاء الملفين."
+        )
+
+    from cryptography.fernet import InvalidToken
+
+    def _score(candidate: str) -> int:
+        cipher = _fernet_for_secret(candidate)
+        ok = 0
+        for raw_val in encrypted_tokens:
+            token_str = raw_val[4:] if raw_val.startswith("enc:") else raw_val
+            try:
+                cipher.decrypt(token_str.encode("utf-8"))
+                ok += 1
+            except (InvalidToken, ValueError):
+                continue
+        return ok
+
+    local_ok = _score(local_val)
+    user_ok = _score(user_val)
+
+    if local_ok == total and user_ok < total:
+        _logger.warning(
+            "Conflicting SECRET_KEY in %s and %s; selected %s (decrypts %d/%d credential(s)); "
+            "both .env files preserved.",
+            local_path, user_path, local_path, local_ok, total,
+        )
+        return local_val
+    if user_ok == total and local_ok < total:
+        _logger.warning(
+            "Conflicting SECRET_KEY in %s and %s; selected %s (decrypts %d/%d credential(s)); "
+            "both .env files preserved.",
+            local_path, user_path, user_path, user_ok, total,
+        )
+        return user_val
+
+    raise RuntimeError(
+        f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+        f"Conflicting SECRET_KEY values in '{local_path}' ({local_ok}/{total} decrypted) and "
+        f"'{user_path}' ({user_ok}/{total} decrypted) could not uniquely decrypt existing credentials. "
+        f"Refusing startup; both .env files were preserved untouched.\n"
+        f"تعذر حسم تعارض SECRET_KEY بين '{local_path}' و'{user_path}' على البيانات المشفرة الموجودة. "
+        f"تم رفض التشغيل مع إبقاء الملفين."
+    )
+
+
 def load_or_create_secret_key(env_path: Path) -> str:
     """Return SECRET_KEY from the environment/.env, generating and persisting one on first run."""
     secret = os.getenv("SECRET_KEY", "")
     if secret and len(secret) >= 32:
         return secret
+
+    file_secret = parse_env_file(env_path).get("SECRET_KEY", "").strip()
+    if file_secret and len(file_secret) >= 32:
+        os.environ["SECRET_KEY"] = file_secret
+        return file_secret
 
     # Fail-closed guard: if an active database already exists with encrypted credentials,
     # NEVER silently regenerate SECRET_KEY!
@@ -232,11 +346,64 @@ def resolve_dev_auth_bypass(is_production_build: bool) -> bool:
     return requested
 
 
-# Load .env configuration: local file first, then user config (%APPDATA%) if present.
-if LOCAL_ENV_PATH.exists():
-    load_dotenv(LOCAL_ENV_PATH)
-if USER_ENV_PATH.exists() and USER_ENV_PATH != LOCAL_ENV_PATH:
-    load_dotenv(USER_ENV_PATH, override=True)
+def _load_runtime_env_safely() -> None:
+    """Load runtime configuration without letting host APPDATA pollute dev runs or silently
+    overwrite conflicting production keys."""
+    if not IS_PRODUCTION_BUILD:
+        if LOCAL_ENV_PATH.is_file():
+            load_dotenv(LOCAL_ENV_PATH, override=False)
+        return
+
+    both_exist = (
+        LOCAL_ENV_PATH.is_file()
+        and USER_ENV_PATH.is_file()
+        and not same_file(LOCAL_ENV_PATH, USER_ENV_PATH)
+    )
+    if not both_exist:
+        if ENV_PATH.is_file():
+            load_dotenv(ENV_PATH, override=False)
+        elif LOCAL_ENV_PATH.is_file():
+            load_dotenv(LOCAL_ENV_PATH, override=False)
+        return
+
+    local_vals = parse_env_file(LOCAL_ENV_PATH)
+    user_vals = parse_env_file(USER_ENV_PATH)
+
+    if len(os.getenv("SECRET_KEY", "")) < 32:
+        local_sk = local_vals.get("SECRET_KEY", "").strip()
+        user_sk = user_vals.get("SECRET_KEY", "").strip()
+        if local_sk and user_sk and local_sk != user_sk:
+            os.environ["SECRET_KEY"] = resolve_conflicting_secret_key(
+                local_sk, user_sk, LOCAL_ENV_PATH, USER_ENV_PATH
+            )
+        elif user_sk or local_sk:
+            os.environ["SECRET_KEY"] = user_sk or local_sk
+
+    if not os.getenv("BACKUP_ENCRYPTION_KEY", "").strip():
+        local_bk = local_vals.get("BACKUP_ENCRYPTION_KEY", "").strip()
+        user_bk = user_vals.get("BACKUP_ENCRYPTION_KEY", "").strip()
+        if local_bk and user_bk and local_bk != user_bk:
+            from utils.crypto_utils import resolve_conflicting_backup_key
+
+            os.environ["BACKUP_ENCRYPTION_KEY"] = resolve_conflicting_backup_key(
+                local_bk, user_bk, LOCAL_ENV_PATH, USER_ENV_PATH
+            )
+        elif user_bk or local_bk:
+            os.environ["BACKUP_ENCRYPTION_KEY"] = user_bk or local_bk
+
+    for key, val in user_vals.items():
+        if key not in ("SECRET_KEY", "BACKUP_ENCRYPTION_KEY"):
+            os.environ.setdefault(key, val)
+    for key, val in local_vals.items():
+        if key not in ("SECRET_KEY", "BACKUP_ENCRYPTION_KEY"):
+            os.environ.setdefault(key, val)
+
+
+_load_runtime_env_safely()
+
+if not os.getenv("BACKUP_ENCRYPTION_KEY", "").strip() and not parse_env_file(ENV_PATH).get("BACKUP_ENCRYPTION_KEY", "").strip():
+    from utils.crypto_utils import ensure_backup_key_regeneration_allowed as _precheck_backup_guard
+    _precheck_backup_guard(ENV_PATH, warn_logger=_logger)
 
 SECRET_KEY: str = load_or_create_secret_key(ENV_PATH)
 BACKUP_ENCRYPTION_KEY: str = load_or_create_backup_encryption_key(ENV_PATH)

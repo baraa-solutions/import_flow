@@ -864,8 +864,14 @@ def test_backup_guard_startup_import_settings_fails_closed_subprocess(tmp_path):
     repo_root = Path(__file__).resolve().parents[2]
     app_dir = tmp_path / "app"
     meipass = tmp_path / "_MEI_BACKUP"
+    appdata = tmp_path / "appdata"
+    localappdata = tmp_path / "localappdata"
+    userprofile = tmp_path / "userprofile"
     app_dir.mkdir()
     meipass.mkdir()
+    appdata.mkdir()
+    localappdata.mkdir()
+    userprofile.mkdir()
 
     db_file = app_dir / "sorour_logistics.db"
     conn = sqlite3.connect(db_file)
@@ -879,8 +885,12 @@ def test_backup_guard_startup_import_settings_fails_closed_subprocess(tmp_path):
     env = {
         k: v
         for k, v in os.environ.items()
-        if k not in ("BACKUP_ENCRYPTION_KEY", "ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", "DATABASE_PATH")
+        if k not in ("BACKUP_ENCRYPTION_KEY", "ALLOW_UNSAFE_BACKUP_KEY_REGENERATION", "DATABASE_PATH", "SECRET_KEY")
     }
+    env["APPDATA"] = str(appdata)
+    env["LOCALAPPDATA"] = str(localappdata)
+    env["USERPROFILE"] = str(userprofile)
+    env["HOME"] = str(userprofile)
     code = (
         "import sys\n"
         "sys.frozen = True\n"

@@ -12,10 +12,11 @@
 ;       verifies each copy by size and ABORTS the install if anything fails.
 ;   R2m When the chosen {app} has NO database and exactly ONE other install folder has one (e.g. an old
 ;       all-users install in Program Files), PrepareToInstall migrates it: stops the app, copies the DB
-;       (+ -wal, -shm) READ-ONLY from the old folder into {app}\backups\pre_migrate_<tag>_<ts>\ (kept) and
-;       \staging\, verifies size + SHA-256 against the source, then moves the staging copies into {app}
-;       with RenameFile (never overwrites; the .db is placed last). On any failure it aborts and moves
-;       the files it placed back into its staging folder; the old folder is never written or deleted.
+;       (+ -wal, -shm) and old .env (if present, without overwriting any existing {app}\.env) READ-ONLY
+;       from the old folder into {app}\backups\pre_migrate_<tag>_<ts>\ (kept) and \staging\, verifies size
+;       + SHA-256 against the source, then moves the staging copies into {app} with RenameFile (never
+;       overwrites; the .db is placed last). On any failure it aborts and moves the files it placed back
+;       into its staging folder; the old folder is never written or deleted.
 ;       Only in an INTERACTIVE install, only from a folder that is still a registered installation
 ;       (App Path + unins###.exe) and never twice for the same DB (HKCU marker with its SHA-256);
 ;       otherwise Setup aborts with the wrong-folder message. After the new version is installed
@@ -142,6 +143,7 @@ var
   MigrationBackupDir: String;      { verified copy of the migrated files }
   MigratedSource: TDbFingerprint;  { the old database as it was copied; re-checked before retiring }
   OldInstallStillPresent: Boolean;
+  EnvPlacedByRun: Boolean;         // true only if this run moved OldDir\.env into {app}\.env
 
 { C11: /RELAUNCH=1 on a /SILENT or /VERYSILENT install restarts the app after the update. }
 function ShouldRelaunchAfterSilentInstall: Boolean;
@@ -586,13 +588,16 @@ begin
 end;
 
 { Move a verified staging copy into the app folder. RenameFile (MoveFile) is atomic on one volume and
-  fails when the target already exists, so it can never overwrite a database. Suffix: '', '-wal', '-shm'. }
+  fails when the target already exists, so it can never overwrite a database or .env.
+  Suffix: '', '-wal', '-shm', '.env'. }
 function PlaceMigratedFile(const Stamp, Suffix: String): Boolean;
 begin
   if Suffix = '-wal' then
     Result := RenameFile(ExpandConstant('{app}\backups\pre_migrate_') + Stamp + '\staging\sorour_logistics.db-wal', ExpandConstant('{app}\sorour_logistics.db-wal'))
   else if Suffix = '-shm' then
     Result := RenameFile(ExpandConstant('{app}\backups\pre_migrate_') + Stamp + '\staging\sorour_logistics.db-shm', ExpandConstant('{app}\sorour_logistics.db-shm'))
+  else if Suffix = '.env' then
+    Result := RenameFile(ExpandConstant('{app}\backups\pre_migrate_') + Stamp + '\staging\.env', ExpandConstant('{app}\.env'))
   else
     Result := RenameFile(ExpandConstant('{app}\backups\pre_migrate_') + Stamp + '\staging\sorour_logistics.db', ExpandConstant('{app}\sorour_logistics.db'));
 end;
@@ -611,6 +616,9 @@ begin
   if PlacedShm then
     if not RenameFile(ExpandConstant('{app}\sorour_logistics.db-shm'), ExpandConstant('{app}\backups\pre_migrate_') + Stamp + '\staging\sorour_logistics.db-shm') then
       Result := Result + ' Could not move back ' + ExpandConstant('{app}\sorour_logistics.db-shm') + '.';
+  if EnvPlacedByRun then
+    if not RenameFile(ExpandConstant('{app}\.env'), ExpandConstant('{app}\backups\pre_migrate_') + Stamp + '\staging\.env') then
+      Result := Result + ' Could not move back ' + ExpandConstant('{app}\.env') + '.';
   if Result <> '' then
     Log('MIGRATION ROLLBACK INCOMPLETE:' + Result)
   else
@@ -642,6 +650,60 @@ begin
     Log('WARNING: could not write the migration marker ' + MigrationMarkerKey);
 end;
 
+// Copy OldDir\.env read-only into kept backup and staging (unless {app}\.env already exists).
+function StageOldInstallEnv(const OldDir, Stamp: String; var HasEnv: Boolean;
+  var EnvHigh, EnvLow: Cardinal; var EnvHash, ErrorText: String): Boolean;
+var
+  SrcEnv: String;
+begin
+  Result := False;
+  HasEnv := False;
+  EnvHigh := 0;
+  EnvLow := 0;
+  EnvHash := '';
+  SrcEnv := AddBackslash(OldDir) + '.env';
+  if not FileExists(SrcEnv) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  HasEnv := True;
+  if not ReadFileFingerprint(SrcEnv, EnvHigh, EnvLow, EnvHash, ErrorText) then
+    Exit;
+  if not CopyToMigrationFolder(SrcEnv, Stamp, '\', EnvHigh, EnvLow, EnvHash, ErrorText) then
+    Exit;
+  if not FileExists(ExpandConstant('{app}\.env')) then
+  begin
+    if not CopyToMigrationFolder(SrcEnv, Stamp, '\staging\', EnvHigh, EnvLow, EnvHash, ErrorText) then
+      Exit;
+  end;
+  Result := True;
+end;
+
+// Move staged OldDir\.env into {app}\.env only when {app}\.env does not already exist (never overwrites).
+function PlaceOldInstallEnv(const Stamp: String; HasEnv: Boolean; EnvHigh, EnvLow: Cardinal;
+  var ErrorText: String): Boolean;
+begin
+  Result := False;
+  if (not HasEnv) or FileExists(ExpandConstant('{app}\.env')) then
+  begin
+    if HasEnv then
+      Log('Target .env already exists in ' + ExpandConstant('{app}') + '; keeping existing file untouched.');
+    Result := True;
+    Exit;
+  end;
+  if not PlaceMigratedFile(Stamp, '.env') then
+  begin
+    ErrorText := 'cannot move the migrated .env into ' + ExpandConstant('{app}');
+    Exit;
+  end;
+  EnvPlacedByRun := True;
+  if not FileSizeMatches(ExpandConstant('{app}\.env'), EnvHigh, EnvLow, ErrorText) then
+    Exit;
+  Log('Migrated .env into ' + ExpandConstant('{app}\.env') + ' (without overwriting existing files).');
+  Result := True;
+end;
+
 { R2m: copy the database (+ -wal, -shm) of the one other install folder into the empty app folder.
   The source files are only read. Every copy is verified by size and SHA-256 against the source,
   and the source is fingerprinted again at the end to prove it did not change while it was copied. }
@@ -649,12 +711,15 @@ function MigrateDatabaseFromOtherFolder(const OldDir: String; var Source: TDbFin
 var
   SrcDb, Stamp, BackupDir, Where: String;
   Recheck: TDbFingerprint;
-  PlacedDb, PlacedWal, PlacedShm: Boolean;
+  PlacedDb, PlacedWal, PlacedShm, HasSrcEnv: Boolean;
+  EnvHigh, EnvLow: Cardinal;
+  EnvHash: String;
 begin
   Result := False;
   PlacedDb := False;
   PlacedWal := False;
   PlacedShm := False;
+  EnvPlacedByRun := False;
   SrcDb := AddBackslash(OldDir) + DbFileName;
 
   // never overwrite: the app folder must not hold any database file yet
@@ -698,6 +763,15 @@ begin
   if not SameFingerprint(Source, Recheck) then
   begin
     ErrorText := 'the old database changed while it was being copied (is the old version still running?)';
+    Exit;
+  end;
+
+  // 2b. stage and place OldDir\.env non-destructively (only if {app}\.env does not already exist)
+  if not StageOldInstallEnv(OldDir, Stamp, HasSrcEnv, EnvHigh, EnvLow, EnvHash, ErrorText) then
+    Exit;
+  if not PlaceOldInstallEnv(Stamp, HasSrcEnv, EnvHigh, EnvLow, ErrorText) then
+  begin
+    ErrorText := ErrorText + UndoPlacedFiles(Stamp, PlacedDb, PlacedWal, PlacedShm);
     Exit;
   end;
 

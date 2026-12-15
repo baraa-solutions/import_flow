@@ -113,14 +113,14 @@ void main() {
     });
 
     test('SCAS and ECO specific column getters return localized text matching specifications', () {
-      expect(ar.dynColEcoBroker, equals('Custom Broker Name'));
-      expect(ar.dynColEcoShipmentNo, equals('Shipment No'));
-      expect(ar.dynColEcoSupplier, equals('Supp. Name'));
-      expect(ar.dynColEcoProject, equals('Project Name'));
-      expect(ar.dynColEcoPiValue, equals('PI Value'));
-      expect(ar.dynColEcoShippingDate, equals('Shipping Date'));
-      expect(ar.dynColEcoArrivalPort, equals('Arrival Port'));
-      expect(ar.dynColEcoArrivalWarehouse, equals('Arrival Warehouse'));
+      expect(ar.dynColEcoBroker, equals('اسم المخلص الجمركي'));
+      expect(ar.dynColEcoShipmentNo, equals('رقم الشحنة'));
+      expect(ar.dynColEcoSupplier, equals('اسم المورد'));
+      expect(ar.dynColEcoProject, equals('اسم المشروع'));
+      expect(ar.dynColEcoPiValue, equals('قيمة الفاتورة المبدئية (PI)'));
+      expect(ar.dynColEcoShippingDate, equals('تاريخ الشحن'));
+      expect(ar.dynColEcoArrivalPort, equals('ميناء الوصول'));
+      expect(ar.dynColEcoArrivalWarehouse, equals('مستودع الوصول'));
       expect(ar.dynColEcoSara, equals('المسئول عن المشروع'));
       expect(ar.dynColEcoMaro, equals('مالك المشروع'));
       expect(en.dynColEcoSara, equals('Project Lead'));
@@ -129,31 +129,31 @@ void main() {
       expect(ar.dynColEcoMaro.toLowerCase(), isNot(contains('maro')));
       expect(en.dynColEcoSara.toLowerCase(), isNot(contains('sara')));
       expect(en.dynColEcoMaro.toLowerCase(), isNot(contains('maro')));
-      expect(ar.dynColEcoReadyToPickUp, equals('Ready to Pick Up Date'));
-      expect(ar.dynColEcoLatestUpdate, equals('Latest Update for Pending Shipment'));
+      expect(ar.dynColEcoReadyToPickUp, equals('تاريخ جاهزية الاستلام'));
+      expect(ar.dynColEcoLatestUpdate, equals('آخر تحديث للشحنة المعلقة'));
       expect(ar.dynColEcoSwiftDate, equals('تاريخ السويفت'));
       expect(ar.dynColEcoSwiftAmount, equals('قيمة السويفت'));
       expect(ar.dynColEcoShippingCompany, equals('شركة الشحن'));
       expect(ar.dynColEcoAcid, equals('ACID'));
 
-      expect(ar.dynColScasProjectFileAcid, equals('Project'));
-      expect(ar.dynColScasExFactory, equals('EX Factory'));
-      expect(ar.dynColScasOrderToOrigin, equals('Order to Origin for Pick Up'));
-      expect(ar.dynColScasPickUpDate, equals('Pick Up Date from Gind'));
+      expect(ar.dynColScasProjectFileAcid, equals('المشروع'));
+      expect(ar.dynColScasExFactory, equals('جاهزية المصنع (EXW)'));
+      expect(ar.dynColScasOrderToOrigin, equals('أمر الاستلام لوكيل المنشأ'));
+      expect(ar.dynColScasPickUpDate, equals('تاريخ الاستلام'));
       expect(ar.dynColScasDeparturePort, equals('تاريخ الإبحار الفعلي من ميناء الشحن'));
       expect(en.dynColScasDeparturePort, equals('Departure Date from Port (ETD)'));
       expect(ar.dynColScasArrivalAlexPort, equals('تاريخ الوصول المتوقع لميناء الإسكندرية'));
       expect(en.dynColScasArrivalAlexPort, equals('Arrival Date to Alex Port (ETA)'));
-      expect(ar.dynColScasOrigInvoice, equals('Original Commercial Invoice'));
-      expect(ar.dynColScasOrigPackingList, equals('Original Packing List'));
-      expect(ar.dynColScasOrigCoo, equals('Original Certificate of Origin'));
-      expect(ar.dynColScasOrigBl, equals('Original Bill of Lading'));
-      expect(ar.dynColScasOrigInsurance, equals('Original Insurance Certificate'));
-      expect(ar.dynColScasInsertNafeza, equals('Insert on Nafeza'));
+      expect(ar.dynColScasOrigInvoice, equals('الفاتورة التجارية الأصلية'));
+      expect(ar.dynColScasOrigPackingList, equals('قائمة التعبئة الأصلية'));
+      expect(ar.dynColScasOrigCoo, equals('شهادة المنشأ الأصلية'));
+      expect(ar.dynColScasOrigBl, equals('بوليصة الشحن الأصلية'));
+      expect(ar.dynColScasOrigInsurance, equals('وثيقة التأمين الأصلية'));
+      expect(ar.dynColScasInsertNafeza, equals('الإدراج على نافذة'));
       expect(ar.dynColScasBankForm4, equals('اسم البنك ونموذج 4'));
       expect(en.dynColScasBankForm4, equals('Bank Name (Form 4)'));
-      expect(ar.dynColScasDeclare3A, equals('Declare to 3A'));
-      expect(ar.dynColScasMaterialReceived, equals('Material Received'));
+      expect(ar.dynColScasDeclare3A, equals('الإقرار لشركة 3A'));
+      expect(ar.dynColScasMaterialReceived, equals('استلام البضاعة بالمستودع'));
     });
 
     test('Data extraction correctly formats composite values for ECO and SCAS models', () {
