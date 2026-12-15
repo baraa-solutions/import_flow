@@ -192,7 +192,7 @@ void main() {
 
     final parsed = BankPackageIncompleteDetail.tryParse(err);
     expect(parsed, isNotNull);
-    expect(parsed!.missingItems, ['BILL_OF_LADING', 'COO_EUR1']);
+    expect(parsed!.missingItems, ['BILL_OF_LADING', 'CERTIFICATE_OF_ORIGIN']);
     expect(parsed.failedItems, ['COMMERCIAL_INVOICE']);
     expect(ApiErrorText.of(const AppLocalizationsEn(), err), contains('incomplete'));
     expect(ApiErrorText.of(const AppLocalizationsAr(), err), contains('حزمة'));
