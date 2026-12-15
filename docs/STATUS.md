@@ -1,58 +1,45 @@
-# STATUS — ImportFlow ERP (`Sorour_Logistics`)
+# STATUS — ImportFlow ERP
 
-> **آخر تحديث:** 2026-12-14 (الجلسة D — مهمة `STATUS-HANDOFF`)  
-> **الفرع الحالي للتقرير:** `docs/status-handoff` (في `F:\wt\status-handoff`، غير مدمج في `main`)  
-> **المصدر:** قراءة مباشرة من `git` و`F:\sorour_program\COORD\` (`DECISIONS.md`, `LEDGER.md`, `CLAIMS/`, `LOCKS/`, `main_dirty_snapshot_2026_12_14/`) وتقارير `docs/reports/` و`reports_archive/wave2/`.
+> **اللقطة:** 2026-12-15 ~15:05 (+02:00) · الجلسة D · `STATUS-HANDOFF` (P11) · قراءة فقط من `git` و`F:\sorour_program\COORD\`.
+> التفاصيل والأدلة الكاملة: [`docs/handoff/README.md`](handoff/README.md). أي بند بلا دليل مكتوب «غير مؤكد».
 
----
+## 1. git
 
-## 1. لقطة الحالة الحالية
-
-| البند | القيمة الفعلية | الدليل |
+| البند | القيمة | الدليل |
 |---|---|---|
-| `main` المحلي الحالي (`F:\Sorour_Logistics`) | `b8d8b8eed9249e376e98bbef07553f4744324c19` (`b8d8b8ee`) — `merge: Batch 2 (fix/fe-exc)` | `git rev-parse main`؛ `merge_batch2.md` |
-| `origin/main` | `998a37a25dc3422d1c64ee0e6cb99f609de720fa` (`998a37a2`) — `main` متقدم بـ **102 commit** | `git rev-parse origin/main`؛ `git rev-list --count origin/main..main` |
-| رأس `Alembic` على `main` | `d8f3a1b2c4e5` (رأس واحد خطي) | `alembic/versions/d8f3a1b2c4e5_w2_5_external_tracking_and_bank_link_events.py`؛ `merge_batch2.md` |
-| وسم `pre-wave2b` | `b5fc8e47c6c2f3da6b5317c12a9195b769b64cad` (`b5fc8e47`) | `git rev-parse pre-wave2b` |
-| وسم `pre-batch1` | `d78aa0957f0870f589bcfd110b0e7a94bef257ed` (`d78aa095`) | `git rev-parse pre-batch1` |
-| وسم `pre-batch2` | `2f1d1ef2d00eed5612aa3f7aa93602abb82120b3` (`2f1d1ef2`) | `git rev-parse pre-batch2` |
-| قفل التشغيل الثقيل (`heavy.lock`) | **محجوز للجلسة C** منذ `2026-12-14T21:49:01Z` (`PID 27764`) لتشغيل `pytest_shard_1.xml` | `F:\sorour_program\COORD\LOCKS\heavy.lock` |
+| `main` المحلي | `43f317bb` — `merge: Batch 3b (fix/w2-4-insurance-bank-package)` (2026-12-15 13:16) | `git rev-parse main`؛ LEDGER `MERGE-BATCH-3b DONE` |
+| `origin/main` | `998a37a2` — `main` متقدم **108** commit، ولم يحدث أي push | `git rev-list --count origin/main..main` |
+| رأس Alembic على `main` | `e9b4c2d1f0a3` (رأس واحد من 80 مراجعة؛ `down_revision = d8f3a1b2c4e5`) | فحص ثابت لـ `alembic/versions` على `main` |
+| الوسوم | `pre-wave1-wave2a`=`998a37a2` · `pre-wave2b`=`b5fc8e47` · `pre-batch1`=`d78aa095` · `pre-batch2`=`2f1d1ef2` · `pre-batch3b`=`b8d8b8ee` | `git tag -l "pre-*"` |
+| `heavy.lock` | محجوز للجلسة **A**: `flutter test` لـ `MERGE-BATCH-4` منذ `12:48:55Z` | `COORD/LOCKS/heavy.lock` |
 
-### الفروع غير المدموجة في `main` (`git branch --no-merged main`)
+## 2. المهام
 
-| الفرع | الرأس (SHA) | الـ Worktree | الأساس (`merge-base` مع `main`) | الحالة المختصرة |
-|---|---|---|---|---|
-| `docs/palette-decision` | `13cafb2a` (`13cafb2a2ac18af867dbdd913d3b9304e4be1589`) | `F:/wt/palette-decision` | `b8d8b8ee` (`+1`) | أداة HTML للمقارنة واعتماد اللوحة (`palette_decision.html`) |
-| `docs/rbac-plan` | `77332cb9` (`77332cb94892dec86b58eeb3ba83c6b33775059f`) | `F:/wt/rbac-plan` | `b8d8b8ee` (`+1`) | خطة الـ 176 مساراً و5 دفعات (`rbac_176_final_plan.md`)؛ تنتظر `GO RBAC-176` |
-| `docs/release-inventory` | `f88dca55` (`f88dca55e4cd1a97ffd1b2c57aabd15c2e0769cc`) | `F:/wt/release-inventory` | `2f1d1ef2` (`+1`) | جرد الإصدار قبل إغلاق Batch 2 (`release_inventory_2026_12_14.md`) |
-| `fix/w2-4-insurance-bank-package` | `759a7d18` (`759a7d187c394484585ca172ebb253c738352913`) | `F:/wt/w2-4` | `d78aa095` (`+3`) | المرحلة 1 + إصلاحات مراجعة R1/R2 + اختبار `LEGACY-STEP13`؛ حالة المراجعة النهائية بعد الإصلاح **غير مؤكد** |
-| `test/fix-known-failures` | `253e2669` (`253e2669b610d10d58c8557c69b8bd67d7e8528f`) | `F:/wt/fix-known` | `2f1d1ef2` (`+13`) | `FIX-KNOWN-TESTS` + `ENV-KEY-FIX`؛ الجلسة C تشغّل `verify_all` الآن (النتيجة النهائية **غير مؤكد — جارٍ**) |
+| المهمة | الفرع @ الرأس | الحالة | المانع / الملاحظة |
+|---|---|---|---|
+| Wave 1 + 2A | — | مدمج `00582dca` | — |
+| Wave 2B | `integration/wave2b` | مدمج `d78aa095` | — |
+| Batch 1: VERIFY-TOOLS, PKG-FIX, W2.9-OVR | — | مدمج `2f1d1ef2` | — |
+| Batch 2: FE-EXC | `fix/fe-exc` | مدمج `b8d8b8ee` | — |
+| W2.4 المرحلة 1 | `fix/w2-4-insurance-bank-package@bc870d7b` | مدمج `43f317bb` (Batch 3b) | — |
+| MERGE-BATCH-3 | `integration/batch3@18dd569d` | **BLOCKED** ثم بُدّل بـ 3b + 4 | `verify_all`: زيادة 1 (`test_cargo_insurance_legacy_row`). الفرع باقٍ ولم يُدمج |
+| ENV-KEY-FIX + FIX-KNOWN-TESTS | `test/fix-known-failures@fe4b646b` | منتهٍ على الفرع (`verify_all` مطابق 0/0، و`pr-gate` 2050/2050) | ينتظر نهاية MERGE-BATCH-4 |
+| **MERGE-BATCH-4** | `integration/batch4@0196ab59` | **جارٍ**: شرائح pytest الأربع exit=0، وflutter test شغال | النتيجة النهائية **غير مؤكدة**. ولا يوجد سطر GO باسمها؛ أقرب سند هو `GO MERGE-BATCH-3` |
+| W2.4 المرحلة 2 | `fix/w2-4-phase2@260a5356` (+5 على `main`) | `DONE @85e1c514`، ثم 4 commits إصلاح (CONTRACT-CHECK، الساعة 14:54–14:57) | لا يوجد سطر `DONE` لدفعة الإصلاح في LEDGER (**غير مؤكد**). لا يوجد GO دمج. في الـ worktree 3 ملفات `generated_plugin*` معدّلة وغير ملتزمة |
+| RBAC-176 | `docs/rbac-plan@77332cb9` | الخطة اعتُمدت مبدئياً (2026-12-14) | التنفيذ يبدأ بعد دمج W2.4 م2. سطور GO للدفعات لم تُكتب |
+| GLOSSARY-FIELD-PACK | `docs/glossary-pack@d78a8ee2` | منتهٍ (321 مصطلحاً) | اعتماد المالك للمصطلحات **غير مؤكد** |
+| F-PALETTE | `docs/palette-decision@13cafb2a` | منتهٍ، وعليه `GO F-PALETTE` (2026-12-14) | — |
+| W2.4-P2 plan / RELEASE-INVENTORY | `docs/w24-p2-plan@ed63470b` · `docs/release-inventory@f88dca55` | منتهٍ (توثيق) | الجرد مبني على `2f1d1ef2` وصار قديماً |
+| F0-INVENTORY | لا فرع (`docs/plans/f0_inventory.md` غير متتبع في `main`) | منتهٍ وغير ملتزم | يحتاج قرار commit |
+| F1 → F2 → F3-PREP → F3 (12 دفعة) → FINAL-VERIFY → البناء | — | لم تبدأ | F1 مشروطة بـ «بعد دمج W2.4». شمول المرحلة 2 في الشرط **غير مؤكد** |
+| STATUS-HANDOFF | `docs/status-handoff` | هذا التحديث | — |
 
----
+## 3. القرارات المطلوبة من المالك
 
-## 2. ملخص الحالة الوظيفية ومسار الإصدار
-
-| المسار / البند | الحالة | الدليل |
-|---|---|---|
-| **Wave 1 + Wave 2A** (`W1.1`–`W1.5`, `W2.1`, `W2.2`, `W2.6`, `W2.7`) | **مدمج في `main`** (`00582dca`) | `main_merge_report.md` وتقارير `docs/reports/tasks/` |
-| **Wave 2B** (`TEST-AUTH-FLAKE`, `W1.2-NORM`, `SEC-DEMO-TOKEN`, `W2.8`, `W2.3`, `W2.5`, `FIX-WAVE2B-REMAINING`) | **مدمج في `main`** (`d78aa095`) | `integration_wave2b.md`, `main_merge_wave2b.md` |
-| **Batch 1** (`VERIFY-TOOLS`, `PKG-FIX`, `W2.9-OVR`) | **مدمج في `main`** (`2f1d1ef2`) | `merge_batch1.md`, `VERIFY-TOOLS.md`, `PKG-FIX.md`, `7ef085ba` |
-| **Batch 2** (`FE-EXC`) | **مدمج في `main`** (`b8d8b8ee`) | `merge_batch2.md`, `FE-EXC.md` |
-| **`ENV-KEY-FIX` + `FIX-KNOWN-TESTS`** (`test/fix-known-failures`) | **منتهٍ على فرع — قيد التحقق الشامل** | `253e2669`, `FIX-KNOWN-TESTS.md`, `ENV-KEY-INVESTIGATION.md`, `LEDGER.md:227-229` |
-| **`W2.4` المرحلة 1** (`fix/w2-4-insurance-bank-package`) | **منتهٍ على فرع — ينتظر حسم المراجعة والدمج** | `759a7d18`, `W2.4-review.md`, `LEDGER.md:225-226` |
-| **`W2.4` المرحلة 2** (`docs/w24-p2-plan` عند `b8d8b8ee`) | **متبقٍ** (ينتظر دمج المرحلة 1) | `F:/wt/w24-p2-plan`، `wave_f_execution_prompts_2026_12_14.md` |
-| **`RBAC-176`** (5 دفعات) | **متبقٍ** (خطة جاهزة؛ ينتظر `GO RBAC-176` ودمج `W2.4`) | `77332cb9` (`rbac_176_final_plan.md`) |
-| **الموجة F (`F1`, `F2`, `F3-PREP`, `F3` الـ 12 دفعة)** | **متبقٍ** (الجرد `f0_inventory.md` والقاموس `docs/dictionary/` غير متتبعين) | `f0_inventory.md`, `wave_f_execution_prompts_2026_12_14.md` |
-| **`FINAL-VERIFY` + البناء الرسمي + الدفع إلى `origin/main`** | **متبقٍ** | `wave_f_execution_prompts_2026_12_14.md`؛ `DECISIONS.md` |
-
----
-
-## 3. المعلّق والمنتظر لقرار المالك الآن
-
-1. **دمج `ENV-KEY-FIX` (`test/fix-known-failures`):** ينتظر انتهاء `verify_all` الجارية مع الجلسة C ومطابقتها على `main` الحالي + سطر `GO` صريح من المالك (`DECISIONS.md:61`).
-2. **اعتماد `W2.4` المرحلة 1 ودمجها:** تأكيد إغلاق مانعَي `R1`/`R2` (بعد commits `a0fb1958` و`759a7d18`) وإصدار توجيه الدمج قبل فتح المرحلة 2.
-3. **إطلاق `RBAC-176`:** إصدار `GO RBAC-176` لقائمة الملفات الواردة في `rbac_176_final_plan.md` (قسم 5) بعد دمج `W2.4`.
-4. **مراجعة قاموس الإنجليزي:** اعتماد الـ 321 مصطلحاً في `docs/dictionary/glossary_review.md` قبل `F3-PREP`.
-5. **المعلّقات الأقدم في `DECISIONS.md:17-18`:** `OD-06` و`OD-07` و`A5-03/T47` ما زالت مسجلة تحت «قرارات معلّقة» بانتظار نصوصها تحت `GO-OD` (مع وجود وسم أرشيفي `archive/fix/od06-remove-fake-goeic-defaults`؛ حالة `C2-T31` أُغلق لها `GO-C2` ودُمج فرعها `d5e94d73` في `origin/main` وفق `branch-status-2026-12-11.md`).
-
-> التفاصيل الكاملة والأدلة وحادثة `main` ودليل الاستئناف من الصفر موثّقة في [`docs/reports/handoff_2026_12_14.md`](reports/handoff_2026_12_14.md).
+1. **MERGE-BATCH-4:** اعتماد النتيجة بعد انتهاء flutter test، وتأكيد أن `GO MERGE-BATCH-3` يغطيها (أو كتابة GO منفصل).
+2. **W2.4 المرحلة 2:** برومت دمج وسطر GO بعد التحقق من commits الإصلاح الأربعة، والبتّ في ملفات `generated_plugin*` (commit أو تجاهل).
+3. **RBAC-176:** سطور GO لكل دفعة بملفاتها، من قسم 5 في الخطة.
+4. **الموجة F:** هل «بعد دمج W2.4» يشمل المرحلة 2؟ واعتماد الـ 321 مصطلحاً قبل `F3-PREP`.
+5. **التوثيق المعلّق:** دمج فروع `docs/*` الستة، وcommit الملفات غير المتتبعة في `main` (`docs/dictionary/`، `f0_inventory.md`، `palette_preview.html`، `rules_audit_2026_12_13.md`، `wave_f_execution_prompts_2026_12_14.md`، `history/2026-12-14.md`).
+6. **مصير `integration/batch3`** (موقوف ومستبدل)، و**push** الـ 108 commit إلى `origin`.
+7. **معلّقات قديمة:** `OD-06` و`OD-07` و`A5-03/T47` ما زالت تنتظر نصوصها تحت `GO-OD`.
