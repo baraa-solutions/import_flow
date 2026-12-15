@@ -213,6 +213,44 @@ class TestBE45LegacyRows:
         """))
         db_session.commit()
 
+        # Simulate Alembic migration e9b4c2d1f0a3 adding W2.4 columns onto pre-existing legacy rows
+        w24_add_columns = [
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN is_deferred BOOLEAN NOT NULL DEFAULT 0",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN expected_issuance_date DATE",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN deferral_reason VARCHAR(500)",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN deferred_at DATETIME",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN deferred_by VARCHAR(100)",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN activated_at DATETIME",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN activated_by VARCHAR(100)",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN cif_premium_rate_pct FLOAT",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN arrival_alert_sent_at DATETIME",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN invoice_currency VARCHAR(10)",
+        ]
+        for stmt in w24_add_columns:
+            db_session.execute(text(stmt))
+        db_session.commit()
+
+        raw_row = db_session.execute(text("""
+            SELECT is_deferred, expected_issuance_date, deferral_reason, deferred_at,
+                   deferred_by, activated_at, activated_by, cif_premium_rate_pct,
+                   arrival_alert_sent_at, invoice_currency
+            FROM cargo_insurance_certificates
+            WHERE certificate_code = 'INS-LEGACY-001'
+        """)).mappings().one()
+        assert raw_row["is_deferred"] == 0
+        for nullable_col in (
+            "expected_issuance_date",
+            "deferral_reason",
+            "deferred_at",
+            "deferred_by",
+            "activated_at",
+            "activated_by",
+            "cif_premium_rate_pct",
+            "arrival_alert_sent_at",
+            "invoice_currency",
+        ):
+            assert raw_row[nullable_col] is None
+
         res = client.get("/api/v1/cargo-insurance/certificates")
         assert res.status_code == 200
         data = res.json()
@@ -225,6 +263,20 @@ class TestBE45LegacyRows:
         assert legacy_item["base_premium"] is None
         assert legacy_item["total_payable_premium"] is None
         assert legacy_item["remarks"] == "x"
+        assert legacy_item["is_deferred"] is False
+        assert int(legacy_item["is_deferred"]) == 0
+        for nullable_col in (
+            "expected_issuance_date",
+            "deferral_reason",
+            "deferred_at",
+            "deferred_by",
+            "activated_at",
+            "activated_by",
+            "cif_premium_rate_pct",
+            "arrival_alert_sent_at",
+            "invoice_currency",
+        ):
+            assert legacy_item[nullable_col] is None
 
     def test_shipment_updates_legacy_row(self, db_session, client):
         """A raw SQL inserted shipment update log with NULL phase_status, created_by, previous_cost, new_cost, and 1-char note does not 500"""
