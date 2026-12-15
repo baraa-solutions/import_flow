@@ -160,12 +160,13 @@ def test_code_never_deletes_anything_but_the_tmp_scratch_file():
 STAGED = "ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp + '\\staging\\{name}'"
 LIVE = "ExpandConstant('{app}\\{name}')"
 DB_NAMES = ("sorour_logistics.db", "sorour_logistics.db-wal", "sorour_logistics.db-shm")
+MIGRATED_NAMES = (*DB_NAMES, ".env")
 
 
 def test_rename_is_used_only_for_the_six_migration_moves():
-    """3 forward moves (staging -> {app}) in PlaceMigratedFile, 3 reverse ones only in UndoPlacedFiles."""
-    forward = sorted([STAGED.replace("{name}", n), LIVE.replace("{name}", n)] for n in DB_NAMES)
-    reverse = sorted([LIVE.replace("{name}", n), STAGED.replace("{name}", n)] for n in DB_NAMES)
+    """4 forward moves (staging -> {app}) in PlaceMigratedFile, 4 reverse ones only in UndoPlacedFiles."""
+    forward = sorted([STAGED.replace("{name}", n), LIVE.replace("{name}", n)] for n in MIGRATED_NAMES)
+    reverse = sorted([LIVE.replace("{name}", n), STAGED.replace("{name}", n)] for n in MIGRATED_NAMES)
     assert sorted(_split_arguments(a) for a in _calls("RenameFile")) == sorted(forward + reverse)
     place = _pascal_routine("PlaceMigratedFile")
     undo = _pascal_routine("UndoPlacedFiles")
@@ -405,9 +406,26 @@ def test_migrated_files_are_placed_side_files_first_db_last_and_undone_on_failur
 
 
 def test_prepare_to_install_never_retires_the_old_install():
-    for routine in ("PrepareToInstall", "MigrateFromOldInstall", "MigrateDatabaseFromOtherFolder", "MigrationAllowed"):
+    for routine in ("PrepareToInstall", "MigrateFromOldInstall", "MigrateDatabaseFromOtherFolder",
+                    "MigrationAllowed", "StageOldInstallEnv", "PlaceOldInstallEnv"):
         body = _pascal_routine(routine)
         assert "RetireOldInstall" not in body and "ShellExec" not in body, routine
+
+
+def test_r2m_migrates_old_env_without_overwriting_existing_target():
+    stage = _pascal_routine("StageOldInstallEnv")
+    place = _pascal_routine("PlaceOldInstallEnv")
+    migrate = _pascal_routine("MigrateDatabaseFromOtherFolder")
+    assert "AddBackslash(OldDir) + '.env'" in stage
+    assert "ReadFileFingerprint(SrcEnv, EnvHigh, EnvLow, EnvHash, ErrorText)" in stage
+    assert "CopyToMigrationFolder(SrcEnv, Stamp, '\\', EnvHigh, EnvLow, EnvHash, ErrorText)" in stage
+    assert "not FileExists(ExpandConstant('{app}\\.env'))" in stage
+    assert "CopyToMigrationFolder(SrcEnv, Stamp, '\\staging\\', EnvHigh, EnvLow, EnvHash, ErrorText)" in stage
+    assert "FileExists(ExpandConstant('{app}\\.env'))" in place
+    assert "PlaceMigratedFile(Stamp, '.env')" in place
+    assert "EnvPlacedByRun := True;" in place
+    assert "FileSizeMatches(ExpandConstant('{app}\\.env'), EnvHigh, EnvLow, ErrorText)" in place
+    assert migrate.index("StageOldInstallEnv(") < migrate.index("PlaceOldInstallEnv(") < migrate.index("PlaceMigratedFile(Stamp, '-wal')")
 
 
 def test_old_install_is_retired_only_after_the_new_install():

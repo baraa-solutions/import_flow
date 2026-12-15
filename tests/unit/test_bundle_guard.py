@@ -405,9 +405,11 @@ STAGED = "ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp + '\\staging\\"
         f"RenameFile({STAGED}sorour_logistics.db', ExpandConstant('{{app}}\\sorour_logistics.db'));",
         f"RenameFile({STAGED}sorour_logistics.db-wal', ExpandConstant('{{app}}\\sorour_logistics.db-wal'));",
         f"RenameFile({STAGED}sorour_logistics.db-shm', ExpandConstant('{{app}}\\sorour_logistics.db-shm'));",
+        f"RenameFile({STAGED}.env', ExpandConstant('{{app}}\\.env'));",
         # ... or move it back into the staging folder when the migration fails
         f"RenameFile(ExpandConstant('{{app}}\\sorour_logistics.db'), {STAGED}sorour_logistics.db');",
         f"RenameFile(ExpandConstant('{{app}}\\sorour_logistics.db-wal'), {STAGED}sorour_logistics.db-wal');",
+        f"RenameFile(ExpandConstant('{{app}}\\.env'), {STAGED}.env');",
     ],
 )
 def test_migration_copy_and_moves_pass(statement):
@@ -437,7 +439,8 @@ def test_migration_copy_and_moves_pass(statement):
         ("RenameFile(ExpandConstant('{app}\\sorour_logistics.db'), ExpandConstant('{app}\\backups\\pre_migrate_') + Other + '\\staging\\sorour_logistics.db');", 2),
         ("RenameFile(ExpandConstant('{app}\\sorour_logistics.db'), ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp + Sub + '\\staging\\sorour_logistics.db');", 2),
         ("RenameFile(ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp + '\\staging\\' + Name, ExpandConstant('{app}\\sorour_logistics.db'));", 2),
-        ("RenameFile(ExpandConstant('{app}\\.env'), ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp + '\\staging\\.env');", 2),
+        ("RenameFile(ExpandConstant('{app}\\.env.production'), ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp + '\\staging\\.env.production');", 2),
+        ("CopyFile(Src, ExpandConstant('{app}\\.env'), True);", 1),
         # deleting the live DB stays forbidden
         ("DeleteFile(ExpandConstant('{app}\\sorour_logistics.db'));", 1),
         ("DelTree(ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp, True, True, True);", 1),

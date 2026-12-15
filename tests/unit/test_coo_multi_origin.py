@@ -25,11 +25,13 @@ def db_session():
 
 from datetime import datetime, timezone, timedelta
 
-def test_multi_origin_and_multi_hs_code_extraction(db_session):
-    # Setup Master Data
+
+def _ensure_base_master_data(db_session):
+    """Ensure base master records exist so COO tests pass in any order or sharded isolation."""
+    now = datetime.now(timezone.utc)
+
     company = db_session.query(ImportCompany).first()
     if not company:
-        now = datetime.now(timezone.utc)
         company = ImportCompany(
             importer_name="Archi Brands Egypt",
             importer_id="IMP-ARCHI-001",
@@ -87,6 +89,12 @@ def test_multi_origin_and_multi_hs_code_extraction(db_session):
         currency = Currency(currency_code="EUR", currency_name="Euro", exchange_rate=53.5, is_active=True)
         db_session.add(currency)
         db_session.commit()
+
+    return company, supplier, incoterm, project, currency
+
+
+def test_multi_origin_and_multi_hs_code_extraction(db_session):
+    company, supplier, incoterm, project, currency = _ensure_base_master_data(db_session)
 
     tariff1 = db_session.query(CustomsTariff).filter(CustomsTariff.hs_code == "940130").first()
     if not tariff1:
@@ -352,6 +360,8 @@ def test_china_ccpit_coo_box_6_and_7_formatting_and_english_words(db_session):
     assert line5 == "TOTAL PACKED IN FIVE (5) CONTAINERS ONLY"
 
     # Test draft generation for China CCPIT
+    company, _, incoterm, project, currency = _ensure_base_master_data(db_session)
+
     china_supplier = Supplier(
         supplier_code="SUP-CHINA-TEST-001",
         company_name="Suzhou Greenish Imp&Exp Co., Ltd.",
@@ -366,15 +376,10 @@ def test_china_ccpit_coo_box_6_and_7_formatting_and_english_words(db_session):
     db_session.add(china_supplier)
     db_session.commit()
 
-    company = db_session.query(ImportCompany).first()
-    project = db_session.query(Project).first()
-    incoterm = db_session.query(Incoterm).first()
-    currency = db_session.query(Currency).first()
-
     imp_file = ImportFile(
         import_file_code="IMP-2026-CCPIT-TEST",
-        company_id=company.company_id if company else None,
-        company_name=company.importer_name if company else "Test Importer",
+        company_id=company.company_id,
+        company_name=company.importer_name,
         supplier_id=china_supplier.supplier_id,
         supplier_name=china_supplier.company_name,
         acid_number="5281534391006810017",
@@ -386,11 +391,11 @@ def test_china_ccpit_coo_box_6_and_7_formatting_and_english_words(db_session):
     po_china = PurchaseOrder(
         po_number="PO-CHINA-001-TEST",
         import_file_id=imp_file.import_file_id,
-        project_id=project.project_id if project else 1,
-        company_id=company.company_id if company else 1,
+        project_id=project.project_id,
+        company_id=company.company_id,
         supplier_id=china_supplier.supplier_id,
-        incoterm_id=incoterm.incoterm_id if incoterm else 1,
-        currency_id=currency.currency_id if currency else 1,
+        incoterm_id=incoterm.incoterm_id,
+        currency_id=currency.currency_id,
         country_of_origin="China",
         total_packages_count=82,
         total_gross_weight_kg=4756.0,

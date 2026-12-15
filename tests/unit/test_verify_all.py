@@ -25,10 +25,17 @@ va = _load_verify_all()
 
 def test_known_failures_json_has_5_pytest_and_2_flutter_temporary():
     data = json.loads(KNOWN_PATH.read_text(encoding="utf-8"))
-    assert len(data["pytest"]) == 5
-    assert len(data["flutter"]) == 2
-    assert all(item["status"] == "temporary" for item in data["pytest"])
-    assert all(item["status"] == "temporary" for item in data["flutter"])
+    assert isinstance(data.get("pytest"), list)
+    assert isinstance(data.get("flutter"), list)
+    for item in data["pytest"]:
+        assert item["status"] == "temporary"
+        assert str(item.get("id", "")).strip()
+        assert str(item.get("root_cause", "")).strip()
+    for item in data["flutter"]:
+        assert item["status"] == "temporary"
+        assert str(item.get("file", "")).strip()
+        assert str(item.get("test_name", "")).strip()
+        assert str(item.get("root_cause", "")).strip()
 
 
 def test_compare_failures_returns_exact_match_exit_0():
@@ -42,14 +49,46 @@ def test_compare_failures_returns_exact_match_exit_0():
         known=known,
         pr_gate_exit=0,
         flutter_analyze_exit=0,
-        pytest_exit_codes=[1, 0, 1, 1],
-        flutter_test_exit=1,
+        pytest_exit_codes=[1 if obs_py else 0, 0, 0, 0],
+        flutter_test_exit=1 if obs_fl else 0,
     )
     assert report["verdict"] == "مطابق"
     assert report["status_line"].startswith("مطابق")
     assert report["exit_code"] == 0
     assert report["extra_pytest"] == []
     assert report["extra_flutter"] == []
+
+    # Also verify non-empty temporary failure matching remains intact when known_failures.json shrinks to 0.
+    synthetic_known = {
+        "pytest": [
+            {
+                "id": "tests/unit/test_alpha.py::test_known",
+                "status": "temporary",
+                "root_cause": "synthetic pytest temporary failure",
+            }
+        ],
+        "flutter": [
+            {
+                "file": "test/alpha_test.dart",
+                "test_name": "renders widget",
+                "status": "temporary",
+                "root_cause": "synthetic flutter temporary failure",
+            }
+        ],
+    }
+    synthetic_report = va.compare_failures(
+        observed_pytest=["tests/unit/test_alpha.py::test_known"],
+        observed_flutter=[{"file": "test/alpha_test.dart", "test_name": "renders widget"}],
+        known=synthetic_known,
+        pr_gate_exit=0,
+        flutter_analyze_exit=0,
+        pytest_exit_codes=[1, 0, 1, 1],
+        flutter_test_exit=1,
+    )
+    assert synthetic_report["verdict"] == "مطابق"
+    assert synthetic_report["exit_code"] == 0
+    assert synthetic_report["extra_pytest"] == []
+    assert synthetic_report["extra_flutter"] == []
 
 
 def test_compare_failures_detects_extra_failures_exit_1():

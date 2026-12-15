@@ -113,10 +113,13 @@ WRITE_ALLOWED_PREFIXES: tuple[str, ...] = ("expandconstant('{tmp}\\", "expandcon
 # {app}\backups\pre_migrate_<tag>_<ts>\ folder receives verified READ-ONLY copies of the old database.
 # CopyFile/FileCopy may write there only with FailIfExists=True (never overwrite).
 MIGRATION_PREFIX = "expandconstant('{app}\\backups\\pre_migrate_')"
-# The live database files in {app}. The ONLY operation allowed on them is a RenameFile (MoveFile: atomic,
-# fails when the target exists, so it never overwrites) between the same-named file in a pre_migrate_
-# staging folder and {app} - in either direction (place the migrated copy / move it back on failure).
+# The live files in {app} allowed in R2m migration. The ONLY operation allowed on them is a RenameFile
+# (MoveFile: atomic, fails when the target exists, so it never overwrites) between the same-named file
+# in a pre_migrate_ staging folder and {app} - in either direction (place the migrated copy / move it
+# back on failure). .env is included solely so legacy installs preserve SECRET_KEY / BACKUP_ENCRYPTION_KEY
+# across folder migrations without overwriting an existing {app}\.env.
 LIVE_DB_NAMES: tuple[str, ...] = ("sorour_logistics.db", "sorour_logistics.db-wal", "sorour_logistics.db-shm")
+LIVE_MIGRATABLE_NAMES: tuple[str, ...] = (*LIVE_DB_NAMES, ".env")
 # Shell commands that delete, move, rename, overwrite or rewrite files, as a separate word.
 DELETE_COMMAND_RE = re.compile(
     r"(?<![\w.-])(del|erase|rd|rmdir|remove-item|rm|ri|deltree"
@@ -455,8 +458,9 @@ def _staged_db_expression(name: str) -> str:
 
 
 def _is_migration_move(args: str) -> bool:
-    """RenameFile between {app}\\<live db file> and the SAME file name in a pre_migrate_ staging folder:
-    ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp + '\\staging\\sorour_logistics.db' <-> ExpandConstant('{app}\\sorour_logistics.db')."""
+    """RenameFile between {app}\\<live file> and the SAME file name in a pre_migrate_ staging folder:
+    ExpandConstant('{app}\\backups\\pre_migrate_') + Stamp + '\\staging\\sorour_logistics.db' <-> ExpandConstant('{app}\\sorour_logistics.db')
+    (and likewise -wal, -shm, .env)."""
     parts = _split_arguments(args)
     if len(parts) != 2:
         return False
@@ -464,16 +468,16 @@ def _is_migration_move(args: str) -> bool:
     return any(
         (source, destination) in ((_staged_db_expression(name), _live_db_expression(name)),
                                   (_live_db_expression(name), _staged_db_expression(name)))
-        for name in LIVE_DB_NAMES
+        for name in LIVE_MIGRATABLE_NAMES
     )
 
 
 def check_iss_code(code: str, label: str = "installer") -> List[Violation]:
     """[Code] may delete/move only under {tmp}, write only under {tmp} or {app}\\backups\\pre_install_*,
     and may never shell out to a delete / move / copy / sqlite3 command.
-    R2m exception (database migration from an old install folder): CopyFile(..., True) into
+    R2m exception (database + .env migration from an old install folder): CopyFile(..., True) into
     {app}\\backups\\pre_migrate_*, and RenameFile between a pre_migrate_ staging file and the same-named
-    live database file in {app} (MoveFile never overwrites)."""
+    live database/.env file in {app} (MoveFile never overwrites)."""
     violations: List[Violation] = []
     code = strip_pascal_comments(code)
     for function in CODE_DELETE_FUNCTIONS:
