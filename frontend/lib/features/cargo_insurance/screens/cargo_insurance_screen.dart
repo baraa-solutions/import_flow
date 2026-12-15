@@ -17,10 +17,12 @@ import '../../import_files/providers/import_files_provider.dart';
 import '../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../models/cargo_insurance_model.dart';
 import '../providers/cargo_insurance_provider.dart';
+import '../widgets/cargo_insurance_actions_helper.dart';
 import '../widgets/cargo_insurance_filter_bar.dart';
 import '../widgets/cargo_insurance_metrics_strip.dart';
 import '../widgets/cargo_insurance_toolbar.dart';
 import '../widgets/insurance_certificates_table.dart';
+import '../widgets/insurance_defer_activate_dialog.dart';
 import '../widgets/insurance_details_dialog.dart';
 import '../widgets/insurance_form_dialog.dart';
 import '../widgets/insurance_policy_card.dart';
@@ -120,6 +122,23 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _openDeferDialog([CargoInsuranceModel? cert]) async {
+    await InsuranceDeferActivateDialog.show(
+      context,
+      certificate: cert,
+      initialImportFileId: widget.initialImportFileId,
+      isActivate: false,
+    );
+  }
+
+  Future<void> _openActivateDialog(CargoInsuranceModel cert) async {
+    await InsuranceDeferActivateDialog.show(
+      context,
+      certificate: cert,
+      isActivate: true,
     );
   }
 
@@ -236,15 +255,24 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
           return true;
         }).toList();
 
+        final arrivalAlertCerts = certificates
+            .where((c) => c.isActive && c.hasPendingArrivalAlert)
+            .toList();
+
         return SelectionArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               CargoInsuranceMetricsStrip(certificates: certificates),
+              DeferredArrivalAlertBanner(
+                arrivalAlertCertificates: arrivalAlertCerts,
+                onActivateNow: _openActivateDialog,
+              ),
               CargoInsuranceToolbar(
                 filteredCertificates: filteredCertificates,
                 importFiles: importFiles,
                 onAddNew: _showAddEditCertificateDialog,
+                onScheduleDeferred: () => _openDeferDialog(),
                 onRefresh: _refreshData,
               ),
               Padding(
@@ -283,8 +311,10 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
                           onView: _showViewCertificateDialog,
                           onViewPolicyCard: _showPolicyCardDialog,
                           onEdit: _showAddEditCertificateDialog,
-                          onDelete: _confirmDeleteCertificate,
-                          onIssue: _confirmIssueCertificate,
+                          onDefer: (cert) => _openDeferDialog(cert),
+                          onActivate: _openActivateDialog,
+                          onDelete: (cert) => CargoInsuranceScreenActions.confirmDeleteCertificate(context, ref, cert),
+                          onIssue: (cert) => CargoInsuranceScreenActions.confirmIssueCertificate(context, ref, cert),
                         ),
                       ),
               ),
@@ -328,59 +358,5 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
         ],
       ),
     );
-  }
-
-  Future<void> _confirmIssueCertificate(CargoInsuranceModel cert) async {
-    final l = context.l10n;
-    final confirm = await AppConfirmDialog.show(
-      context,
-      title: l.insuranceConfirmIssueTitle,
-      message: l.insuranceConfirmIssueMsg(cert.certificateCode),
-      confirmLabel: l.insuranceConfirmIssueBtn,
-      cancelLabel: l.cancel,
-      confirmVariant: AppButtonVariant.success,
-      icon: Icons.verified_rounded,
-    );
-    if (confirm) {
-      try {
-        await ref.read(cargoInsuranceProvider.notifier).issueCertificate(cert.certificateId);
-        ref.invalidate(importFilesProvider);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            AppTheme.snackBar(context, l.insuranceIssueSuccessMsg, severity: AppSeverity.success),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            AppTheme.snackBar(context, ApiErrorText.of(l, e), severity: AppSeverity.danger),
-          );
-        }
-      }
-    }
-  }
-
-  Future<void> _confirmDeleteCertificate(CargoInsuranceModel cert) async {
-    final l = context.l10n;
-    final confirm = await AppConfirmDialog.show(
-      context,
-      title: l.insuranceConfirmDeleteTitle,
-      message: l.insuranceConfirmDeleteMsg,
-      confirmLabel: l.insuranceDeleteBtn,
-      cancelLabel: l.cancel,
-      confirmVariant: AppButtonVariant.danger,
-      icon: Icons.delete_outline_rounded,
-    );
-    if (confirm) {
-      try {
-        await ref.read(cargoInsuranceProvider.notifier).deleteCertificate(cert.certificateId);
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            AppTheme.snackBar(context, ApiErrorText.of(l, e), severity: AppSeverity.danger),
-          );
-        }
-      }
-    }
   }
 }

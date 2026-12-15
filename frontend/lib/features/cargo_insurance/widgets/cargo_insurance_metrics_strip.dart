@@ -7,6 +7,74 @@ import 'package:frontend/features/cargo_insurance/models/cargo_insurance_model.d
 import 'package:frontend/features/cargo_insurance/services/cargo_insurance_totals_helper.dart';
 import 'package:frontend/features/customs_clearance/widgets/customs_ui.dart';
 
+class DeferredArrivalAlertBanner extends StatelessWidget {
+  final List<CargoInsuranceModel> arrivalAlertCertificates;
+  final ValueChanged<CargoInsuranceModel> onActivateNow;
+
+  const DeferredArrivalAlertBanner({
+    super.key,
+    required this.arrivalAlertCertificates,
+    required this.onActivateNow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (arrivalAlertCertificates.isEmpty) return const SizedBox.shrink();
+    final l = context.l10n;
+    final first = arrivalAlertCertificates.first;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+      child: Container(
+        key: const Key('deferredArrivalAlertBanner'),
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppTheme.severityBackgroundOf(context, AppSeverity.warning),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          border: Border.all(color: AppTheme.orange, width: 1.2),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.notifications_active_outlined, color: AppTheme.orange, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.insuranceArrivalAlertBannerTitle(arrivalAlertCertificates.length),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textPrimaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  LtrText(
+                    '${first.certificateCode}${first.expectedIssuanceDate != null ? ' (${first.expectedIssuanceDate})' : ''}',
+                    style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondaryOf(context)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            CcUi.fit(
+              AppButton(
+                key: const Key('arrivalAlertActivateBtn'),
+                label: l.insuranceActivateNowBtn,
+                icon: Icons.verified_rounded,
+                variant: AppButtonVariant.success,
+                size: AppButtonSize.small,
+                onPressed: () => onActivateNow(first),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class CargoInsuranceMetricsStrip extends StatelessWidget {
   final List<CargoInsuranceModel> certificates;
 

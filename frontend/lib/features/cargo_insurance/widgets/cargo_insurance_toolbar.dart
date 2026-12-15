@@ -12,6 +12,7 @@ class CargoInsuranceToolbar extends StatelessWidget {
   final List<CargoInsuranceModel> filteredCertificates;
   final List<ImportFileModel> importFiles;
   final VoidCallback onAddNew;
+  final VoidCallback? onScheduleDeferred;
   final VoidCallback onRefresh;
 
   const CargoInsuranceToolbar({
@@ -19,6 +20,7 @@ class CargoInsuranceToolbar extends StatelessWidget {
     required this.filteredCertificates,
     required this.importFiles,
     required this.onAddNew,
+    this.onScheduleDeferred,
     required this.onRefresh,
   });
 
@@ -42,6 +44,15 @@ class CargoInsuranceToolbar extends StatelessWidget {
               size: AppButtonSize.small,
               onPressed: onAddNew,
             )),
+            if (onScheduleDeferred != null)
+              CcUi.fit(AppButton(
+                key: const Key('toolbarDeferInsuranceBtn'),
+                label: l.insuranceScheduleDeferredBtn,
+                icon: Icons.schedule_send_rounded,
+                variant: AppButtonVariant.secondary,
+                size: AppButtonSize.small,
+                onPressed: onScheduleDeferred,
+              )),
             CcUi.fit(AppButton(
               label: l.insuranceRefreshRegistryBtn,
               icon: Icons.refresh_rounded,

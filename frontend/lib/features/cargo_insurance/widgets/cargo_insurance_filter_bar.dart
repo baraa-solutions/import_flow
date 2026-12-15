@@ -5,6 +5,36 @@ import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/core/widgets/app_search_field.dart';
 import 'package:frontend/core/widgets/app_status_badge.dart';
 
+/// Severity of a certificate status (ISSUED / DEFERRED / DRAFT / CANCELLED / CLAIMED).
+AppSeverity insuranceStatusSeverity(String status) {
+  switch (status) {
+    case 'ISSUED':
+      return AppSeverity.success;
+    case 'CANCELLED':
+      return AppSeverity.danger;
+    case 'CLAIMED':
+      return AppSeverity.info;
+    case 'DEFERRED':
+    default:
+      return AppSeverity.warning;
+  }
+}
+
+String insuranceStatusLabel(AppLocalizations l, String status) {
+  switch (status) {
+    case 'ISSUED':
+      return l.insuranceStatusIssuedBadge;
+    case 'DEFERRED':
+      return l.insuranceStatusDeferredBadge;
+    case 'CLAIMED':
+      return l.insuranceStatusClaimedBadge;
+    case 'CANCELLED':
+      return l.insuranceStatusCancelledBadge;
+    default:
+      return l.insuranceStatusDraftBadge;
+  }
+}
+
 class CargoInsuranceFilterBar extends StatelessWidget {
   final TextEditingController searchController;
   final String selectedStatusFilter;
@@ -75,7 +105,9 @@ class CargoInsuranceFilterBar extends StatelessWidget {
               children: [
                 _buildStatusFilterChip(context, 'All', l.insuranceFilterAll),
                 _buildStatusFilterChip(context, 'ISSUED', l.insuranceFilterIssued, AppTheme.emerald),
+                _buildStatusFilterChip(context, 'DEFERRED', l.insuranceFilterDeferred, AppTheme.orange),
                 _buildStatusFilterChip(context, 'DRAFT', l.insuranceFilterDraft, AppTheme.orange),
+                _buildStatusFilterChip(context, 'CLAIMED', l.insuranceFilterClaimed, AppTheme.cobalt),
                 _buildStatusFilterChip(context, 'CANCELLED', l.insuranceFilterCancelled, AppTheme.crimson),
               ],
             ),

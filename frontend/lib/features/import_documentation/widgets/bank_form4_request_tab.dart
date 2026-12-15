@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../external_service_providers/providers/partners_provider.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../../import_files/providers/import_files_provider.dart';
+import '../models/bank_package_model.dart';
 import '../models/import_documentation_model.dart';
+import '../providers/bank_package_provider.dart';
 import '../providers/import_documentation_provider.dart';
 import 'bank_form4/bank_form4_actions_bar.dart';
 import 'bank_form4/bank_form4_details_card.dart';
@@ -15,6 +18,7 @@ import 'bank_form4/bank_form4_dialogs.dart';
 import 'bank_form4/bank_form4_header.dart';
 import 'bank_form4/bank_form4_history_table.dart';
 import 'bank_form4/bank_form4_swift_card.dart';
+import 'bank_form4/bank_package_checklist_section.dart';
 
 /// Tab 0: Form 4 Request & Checklist coordinator widget (< 350 lines).
 /// Encapsulates request form controllers, Swift pre-readiness workflow,
@@ -51,6 +55,7 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
   int? _selectedBankId;
   String _bankName = '';
   bool _isSavingForm4 = false;
+  BankPackageIncompleteDetail? _incompleteError;
 
   late final TextEditingController _bankAmountController;
   late final TextEditingController _form4RequestDateCtrl;
@@ -97,6 +102,7 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
 
   void _loadDoc(BankingDocumentModel doc) {
     setState(() {
+      _incompleteError = null;
       _editingBankDocId = doc.bankDocId;
       _editingBankDocCode = doc.bankDocCode;
       _form4ImportFileId = doc.importFileId;
@@ -113,6 +119,7 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
 
   void _resetForm() {
     setState(() {
+      _incompleteError = null;
       _editingBankDocId = null;
       _editingBankDocCode = null;
       _form4ImportFileId = null;
@@ -142,7 +149,10 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
     List<ImportFileModel> importFiles,
     List<BankingDocumentModel> bankingDocs,
   ) {
-    setState(() => _form4ImportFileId = val);
+    setState(() {
+      _form4ImportFileId = val;
+      _incompleteError = null;
+    });
     if (val != null) {
       final existingDoc = bankingDocs.where((d) => d.importFileId == val).firstOrNull;
       if (existingDoc != null && _editingBankDocId == null) {
@@ -166,7 +176,10 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
       return;
     }
 
-    setState(() => _isSavingForm4 = true);
+    setState(() {
+      _isSavingForm4 = true;
+      _incompleteError = null;
+    });
     try {
       final payload = {
         'import_file_id': _form4ImportFileId,
@@ -197,7 +210,18 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
       }
     } catch (e) {
       if (mounted) {
-        BankForm4Dialogs.showError(context, title: context.l10n.form4SaveError, error: e);
+        final incomplete = BankPackageIncompleteDetail.tryParse(e);
+        if (incomplete != null) {
+          setState(() => _incompleteError = incomplete);
+          if (_form4ImportFileId != null) {
+            ref.invalidate(bankPackageChecklistProvider(_form4ImportFileId!));
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            AppTheme.snackBar(context, ApiErrorText.of(context.l10n, e), severity: AppSeverity.danger),
+          );
+        } else {
+          BankForm4Dialogs.showError(context, title: context.l10n.form4SaveError, error: e);
+        }
       }
     } finally {
       if (mounted) setState(() => _isSavingForm4 = false);
@@ -257,6 +281,12 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
                     context,
                     importFileId: _form4ImportFileId,
                   ),
+                ),
+                const SizedBox(height: 16),
+                BankPackageChecklistSection(
+                  importFileId: _form4ImportFileId,
+                  incompleteDetail: _incompleteError,
+                  onOverrideApproved: () => setState(() => _incompleteError = null),
                 ),
                 const SizedBox(height: 20),
                 BankForm4DetailsCard(
