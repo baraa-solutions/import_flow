@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Callable, Dict, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
@@ -8,20 +9,26 @@ from sqlalchemy.orm import Session
 from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.cargo_insurance.repository import CargoInsuranceRepository
 from modules.cargo_insurance.schemas import (
+    CargoInsuranceActivateRequest,
+    CargoInsuranceDeferRequest,
     DamageClaimEligibilityResponse,
     InsuranceCalculationInput,
     InsuranceCalculationResult,
     CargoInsuranceCertificateCreate,
     CargoInsuranceCertificateUpdate,
+    ShipmentCifSummary,
 )
 from modules.cargo_insurance.validators import (
     CERTIFICATE_LABEL_AR,
     RESETTABLE_RATE_FIELDS,
     validate_certificate_deletable,
+    validate_certificate_transition,
     validate_cargo_insurance_create,
     validate_cargo_insurance_update,
     validate_certificate_editable,
     validate_coverage_clause,
+    validate_deferred_insurer_present,
+    validate_deferred_premium_present,
     validate_no_active_certificate_for_file,
     validate_transport_mode,
 )
@@ -341,6 +348,7 @@ class CargoInsuranceService:
                 port_of_discharge=data.port_of_discharge,
                 final_destination=_blank_to_none(data.final_destination),
                 currency=data.currency,
+                invoice_currency=(data.currency or "USD").strip().upper(),
                 exchange_rate=calc_result.exchange_rate if calc_result.exchange_rate is not None else (data.exchange_rate if data.exchange_rate is not None else 1.0),
                 invoice_value=data.invoice_value,
                 freight_cost=data.freight_cost,
@@ -470,9 +478,21 @@ class CargoInsuranceService:
         cert_date = cert.created_at.date() if cert.created_at else date.today()
         fx_fn = lambda f, t, d: resolve_insurance_fx_rate(self.db, f, t, d or cert_date)
 
+        calc_invoice_value = cert.invoice_value
+        stored_inv_ccy = (getattr(cert, "invoice_currency", None) or "").strip().upper()
+        if stored_inv_ccy and stored_inv_ccy != new_currency and "invoice_value" not in update_dict:
+            inv_to_cert_fx = fx_fn(stored_inv_ccy, new_currency, cert_date)
+            calc_invoice_value = float(
+                (Decimal(str(cert.invoice_value or 0.0)) * Decimal(str(inv_to_cert_fx))).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+            )
+        elif "invoice_value" in update_dict:
+            cert.invoice_currency = new_currency
+
         calc_result = calculate_cargo_insurance_engine(
             InsuranceCalculationInput(
-                invoice_value=cert.invoice_value,
+                invoice_value=calc_invoice_value,
                 freight_cost=cert.freight_cost,
                 other_costs=cert.other_logistics_costs,
                 markup_percentage=cert.markup_percentage,
@@ -533,6 +553,8 @@ class CargoInsuranceService:
         current_user: str = "system",
     ) -> CargoInsuranceCertificate:
         cert = self.get_certificate(certificate_id)
+        if cert.status == "DEFERRED":
+            return self.activate_deferred_certificate(certificate_id, None, current_user=current_user)
         if cert.status == "ISSUED":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -543,6 +565,7 @@ class CargoInsuranceService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"لا يمكن إصدار وثيقة التأمين {cert.certificate_code} لأنها ملغاة.",
             )
+        validate_certificate_transition(cert.status, "ISSUED", cert.certificate_code)
         if not cert.insurance_company_id and not (cert.insurance_company_name and cert.insurance_company_name.strip()):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -561,6 +584,554 @@ class CargoInsuranceService:
         self.db.commit()
         self.db.refresh(cert)
         return cert
+
+    def compute_shipment_cif(
+        self,
+        import_file_id: int,
+        *,
+        target_currency: str = "USD",
+        freight_cost: Optional[float] = None,
+        freight_currency: Optional[str] = None,
+        exchange_rate: Optional[float] = None,
+        freight_exchange_rate: Optional[float] = None,
+        rate_date: Optional[date] = None,
+    ) -> ShipmentCifSummary:
+        """Compute shipment CIF in EGP and target currency using Decimal ROUND_HALF_UP and DB FX rates."""
+        from modules.common.enum_codes import normalize_currency
+        from modules.freight_booking.model import ShipmentBooking
+        from modules.import_documentation.model import POPackingReconciliationSession
+        from modules.import_files.model import ImportFile
+
+        imp_file = (
+            self.db.query(ImportFile)
+            .filter(ImportFile.import_file_id == import_file_id, ImportFile.is_active == True)
+            .first()
+        )
+        if not imp_file:
+            raise not_found("ImportFile", import_file_id)
+
+        eff_date = rate_date or date.today()
+        tgt_ccy = normalize_currency(target_currency or "USD") or "USD"
+
+        def _rate_to_egp(ccy: str, explicit: Optional[float] = None) -> Decimal:
+            if explicit is not None and float(explicit) > 0:
+                return Decimal(str(explicit))
+            if ccy == "EGP":
+                return Decimal("1")
+            return Decimal(str(resolve_insurance_fx_rate(self.db, ccy, "EGP", eff_date)))
+
+        # 1. Invoice amount & currency from shipment
+        recon = (
+            self.db.query(POPackingReconciliationSession)
+            .filter(
+                POPackingReconciliationSession.import_file_id == import_file_id,
+                POPackingReconciliationSession.is_active == True,
+            )
+            .order_by(POPackingReconciliationSession.session_id.desc())
+            .first()
+        )
+
+        inv_fc = Decimal("0")
+        inv_ccy = normalize_currency(imp_file.estimated_cost_currency or "USD") or "USD"
+        inv_egp = Decimal("0")
+
+        if recon is not None and (recon.total_invoice_amount or 0.0) > 0:
+            inv_fc = Decimal(str(recon.total_invoice_amount))
+            inv_ccy = normalize_currency(recon.currency or imp_file.estimated_cost_currency or "USD") or "USD"
+            inv_fx = _rate_to_egp(inv_ccy, exchange_rate if inv_ccy == tgt_ccy else None)
+            inv_egp = (inv_fc * inv_fx).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        elif imp_file.invoices_data and isinstance(imp_file.invoices_data, list):
+            seen_ccy: List[str] = []
+            for item in imp_file.invoices_data:
+                if not isinstance(item, dict):
+                    continue
+                amt = float(item.get("amount") or 0.0)
+                if amt <= 0:
+                    continue
+                item_ccy = normalize_currency(item.get("currency") or imp_file.estimated_cost_currency or "USD") or "USD"
+                seen_ccy.append(item_ccy)
+                item_fx = _rate_to_egp(item_ccy, exchange_rate if item_ccy == tgt_ccy else None)
+                inv_egp += Decimal(str(amt)) * item_fx
+                inv_fc += Decimal(str(amt))
+            if seen_ccy:
+                inv_ccy = seen_ccy[0]
+                if len(set(seen_ccy)) > 1:
+                    inv_ccy = tgt_ccy
+                    tgt_fx_tmp = _rate_to_egp(tgt_ccy, exchange_rate)
+                    inv_fc = (inv_egp / tgt_fx_tmp).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                inv_egp = inv_egp.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                inv_fx = _rate_to_egp(inv_ccy, exchange_rate if inv_ccy == tgt_ccy else None)
+            else:
+                inv_fx = _rate_to_egp(inv_ccy, exchange_rate if inv_ccy == tgt_ccy else None)
+        else:
+            inv_fx = _rate_to_egp(inv_ccy, exchange_rate if inv_ccy == tgt_ccy else None)
+
+        if inv_egp <= Decimal("0.00") and (imp_file.estimated_cost or 0.0) > 0:
+            inv_fc = Decimal(str(imp_file.estimated_cost))
+            inv_ccy = normalize_currency(imp_file.estimated_cost_currency or "USD") or "USD"
+            inv_fx = _rate_to_egp(inv_ccy, exchange_rate if inv_ccy == tgt_ccy else None)
+            inv_egp = (inv_fc * inv_fx).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        if inv_egp <= Decimal("0.00"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="لا يمكن حساب قيمة CIF للشحنة بدون قيمة فاتورة صالحة.",
+            )
+
+        # 2. Freight amount & currency from explicit input or ShipmentBooking
+        frt_fc = Decimal("0")
+        frt_ccy = normalize_currency(freight_currency or tgt_ccy) or tgt_ccy
+        if freight_cost is not None:
+            frt_fc = Decimal(str(freight_cost))
+            frt_ccy = normalize_currency(freight_currency or tgt_ccy) or tgt_ccy
+        else:
+            booking = (
+                self.db.query(ShipmentBooking)
+                .filter(
+                    ShipmentBooking.import_file_id == import_file_id,
+                    ShipmentBooking.is_active == True,
+                    ShipmentBooking.status != "Cancelled",
+                )
+                .order_by(ShipmentBooking.booking_id.desc())
+                .first()
+            )
+            if booking is not None and (booking.total_freight_cost_usd or 0.0) > 0:
+                frt_fc = Decimal(str(booking.total_freight_cost_usd))
+                frt_ccy = "USD"
+            else:
+                frt_ccy = inv_ccy
+
+        frt_fx = _rate_to_egp(frt_ccy, freight_exchange_rate)
+        frt_egp = (frt_fc * frt_fx).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        cif_egp = (inv_egp + frt_egp).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        tgt_fx = _rate_to_egp(tgt_ccy, exchange_rate)
+        cif_target = (cif_egp / tgt_fx).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        file_code = imp_file.import_file_code or imp_file.custom_file_number or f"IMP-{import_file_id}"
+        return ShipmentCifSummary(
+            import_file_id=import_file_id,
+            import_file_code=file_code,
+            invoice_value_fc=float(inv_fc.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+            invoice_currency=inv_ccy,
+            invoice_fx_to_egp=float(inv_fx.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)),
+            invoice_value_egp=float(inv_egp),
+            freight_cost_fc=float(frt_fc.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+            freight_currency=frt_ccy,
+            freight_fx_to_egp=float(frt_fx.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)),
+            freight_value_egp=float(frt_egp),
+            cif_value_egp=float(cif_egp),
+            target_currency=tgt_ccy,
+            target_fx_to_egp=float(tgt_fx.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)),
+            cif_value_target=float(cif_target),
+        )
+
+    def _resolve_premium_and_cif_pct(
+        self,
+        *,
+        cif_egp: float,
+        currency: str,
+        exchange_rate: Optional[float],
+        premium_amount: Optional[float],
+        premium_egp: Optional[float],
+        rate_date: Optional[date] = None,
+    ) -> Tuple[float, float, float, float]:
+        """Resolve (premium_fc, premium_egp, fx_to_egp, cif_premium_rate_pct) with Decimal precision."""
+        validate_deferred_premium_present(premium_amount, premium_egp)
+        eff_date = rate_date or date.today()
+        ccy = (currency or "USD").strip().upper()
+        if exchange_rate is not None and float(exchange_rate) > 0:
+            fx_dec = Decimal(str(exchange_rate))
+        elif ccy == "EGP":
+            fx_dec = Decimal("1")
+        else:
+            fx_dec = Decimal(str(resolve_insurance_fx_rate(self.db, ccy, "EGP", eff_date)))
+
+        if premium_egp is not None and float(premium_egp) > 0:
+            prem_egp_dec = Decimal(str(premium_egp)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            prem_egp_dec = (Decimal(str(premium_amount)) * fx_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        if premium_amount is not None and float(premium_amount) > 0:
+            prem_fc_dec = Decimal(str(premium_amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            prem_fc_dec = (prem_egp_dec / fx_dec).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        cif_egp_dec = Decimal(str(cif_egp))
+        if cif_egp_dec <= Decimal("0.00"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="لا يمكن حساب نسبة القسط على CIF لأن قيمة CIF تساوي صفر.",
+            )
+        pct_dec = ((prem_egp_dec / cif_egp_dec) * Decimal("100")).quantize(
+            Decimal("0.0001"), rounding=ROUND_HALF_UP
+        )
+        return float(prem_fc_dec), float(prem_egp_dec), float(fx_dec), float(pct_dec)
+
+    def defer_certificate(
+        self,
+        data: CargoInsuranceDeferRequest,
+        current_user: str = "system",
+    ) -> CargoInsuranceCertificate:
+        """Schedule post-arrival deferred cargo insurance with shipment CIF % calculation."""
+        from modules.audit_logs.service import AuditLogService
+        from modules.import_files.model import ImportFile
+
+        validate_deferred_insurer_present(data.insurance_company_id, data.insurance_company_name)
+        validate_coverage_clause(data.coverage_clause)
+        validate_transport_mode(data.transport_mode)
+
+        imp_file = (
+            self.db.query(ImportFile)
+            .filter(ImportFile.import_file_id == data.import_file_id, ImportFile.is_active == True)
+            .first()
+        )
+        if not imp_file:
+            raise not_found("ImportFile", data.import_file_id)
+
+        cert: Optional[CargoInsuranceCertificate] = None
+        if data.certificate_id is not None:
+            cert = self.get_certificate(data.certificate_id)
+            if cert.import_file_id and cert.import_file_id != data.import_file_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="وثيقة التأمين المحددة لا تتبع ملف الشحنة المطلوب.",
+                )
+            validate_certificate_transition(cert.status, "DEFERRED", cert.certificate_code)
+        else:
+            existing = self.repo.get_active_for_file(data.import_file_id)
+            if existing:
+                validate_certificate_transition(existing.status, "DEFERRED", existing.certificate_code)
+                cert = existing
+
+        # Compute shipment CIF (supports multi-currency invoice + freight)
+        ccy = (data.currency or (cert.currency if cert else "USD")).strip().upper()
+        cif_summary = self.compute_shipment_cif(
+            data.import_file_id,
+            target_currency=ccy,
+            freight_cost=data.freight_cost,
+            freight_currency=data.freight_currency,
+            exchange_rate=data.exchange_rate,
+            freight_exchange_rate=data.freight_exchange_rate,
+        )
+
+        prem_fc_in = data.premium_amount
+        prem_egp_in = data.premium_egp
+        if prem_fc_in is None and prem_egp_in is None and cert is not None:
+            if (cert.total_payable_premium or 0.0) > 0:
+                prem_fc_in = cert.total_payable_premium
+            if (cert.total_premium_egp or 0.0) > 0:
+                prem_egp_in = cert.total_premium_egp
+
+        prem_fc, prem_egp, fx_rate, cif_pct = self._resolve_premium_and_cif_pct(
+            cif_egp=cif_summary.cif_value_egp,
+            currency=ccy,
+            exchange_rate=data.exchange_rate,
+            premium_amount=prem_fc_in,
+            premium_egp=prem_egp_in,
+        )
+
+        rates = load_insurance_rates(self.db)
+        markup = cert.markup_percentage if cert and cert.markup_percentage is not None else rates.markup
+        insured_fc = float((Decimal(str(cif_summary.cif_value_target)) * Decimal(str(1.0 + markup))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        insured_egp = float((Decimal(str(cif_summary.cif_value_egp)) * Decimal(str(1.0 + markup))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        now = datetime.now(timezone.utc)
+
+        if cert is None:
+            cert_code = self.repo.generate_next_certificate_code()
+            cert = CargoInsuranceCertificate(
+                certificate_code=cert_code,
+                policy_number=data.policy_number or f"DEF-{datetime.now().strftime('%Y%m')}-{cert_code.split('-')[-1]}",
+                policy_type="SPECIFIC",
+                import_file_id=data.import_file_id,
+                insurance_company_id=data.insurance_company_id,
+                insurance_company_name=_blank_to_none(data.insurance_company_name),
+                insured_entity_name=imp_file.company_name or "Importer",
+                transport_mode=data.transport_mode,
+                port_of_loading=imp_file.port_of_loading or "Origin Port",
+                port_of_discharge=imp_file.port_of_discharge or "Destination Port",
+                currency=ccy,
+                invoice_currency=cif_summary.invoice_currency,
+                exchange_rate=fx_rate,
+                invoice_value=cif_summary.invoice_value_fc,
+                freight_cost=cif_summary.freight_cost_fc,
+                freight_currency=cif_summary.freight_currency,
+                freight_exchange_rate=cif_summary.freight_fx_to_egp,
+                cif_value=cif_summary.cif_value_target,
+                cif_value_egp=cif_summary.cif_value_egp,
+                markup_percentage=markup,
+                insured_value=insured_fc,
+                insured_value_egp=insured_egp,
+                coverage_clause=data.coverage_clause,
+                net_premium=prem_fc,
+                total_payable_premium=prem_fc,
+                net_premium_egp=prem_egp,
+                total_premium_egp=prem_egp,
+                is_uninsured=False,
+                deemed_insurance_rate=rates.deemed_insurance_rate,
+                deemed_insurance_amount_egp=0.0,
+                status="DEFERRED",
+                is_deferred=True,
+                expected_issuance_date=data.expected_issuance_date,
+                deferral_reason=_blank_to_none(data.deferral_reason),
+                deferred_at=now,
+                deferred_by=current_user,
+                cif_premium_rate_pct=cif_pct,
+                remarks=_blank_to_none(data.remarks),
+                created_by=current_user,
+                updated_by=current_user,
+            )
+            self.repo.add(cert)
+        else:
+            cert.insurance_company_id = data.insurance_company_id if data.insurance_company_id is not None else cert.insurance_company_id
+            if _blank_to_none(data.insurance_company_name):
+                cert.insurance_company_name = _blank_to_none(data.insurance_company_name)
+            if _blank_to_none(data.policy_number):
+                cert.policy_number = _blank_to_none(data.policy_number)
+            cert.currency = ccy
+            cert.invoice_currency = cif_summary.invoice_currency
+            cert.exchange_rate = fx_rate
+            cert.invoice_value = cif_summary.invoice_value_fc
+            cert.freight_cost = cif_summary.freight_cost_fc
+            cert.freight_currency = cif_summary.freight_currency
+            cert.freight_exchange_rate = cif_summary.freight_fx_to_egp
+            cert.cif_value = cif_summary.cif_value_target
+            cert.cif_value_egp = cif_summary.cif_value_egp
+            cert.insured_value = insured_fc
+            cert.insured_value_egp = insured_egp
+            cert.net_premium = prem_fc
+            cert.total_payable_premium = prem_fc
+            cert.net_premium_egp = prem_egp
+            cert.total_premium_egp = prem_egp
+            cert.is_uninsured = False
+            cert.status = "DEFERRED"
+            cert.is_deferred = True
+            cert.expected_issuance_date = data.expected_issuance_date
+            cert.deferral_reason = _blank_to_none(data.deferral_reason)
+            cert.deferred_at = now
+            cert.deferred_by = current_user
+            cert.cif_premium_rate_pct = cif_pct
+            if _blank_to_none(data.remarks):
+                cert.remarks = _blank_to_none(data.remarks)
+            cert.updated_at = now
+            cert.updated_by = current_user
+
+        imp_file.is_uninsured = False
+        imp_file.deemed_insurance_amount_egp = 0.0
+        imp_file.updated_at = now
+        imp_file.updated_by = current_user
+
+        self.db.commit()
+        self.db.refresh(cert)
+
+        AuditLogService(self.db).log_activity(
+            entity_type="CargoInsuranceCertificate",
+            entity_id=cert.certificate_id,
+            entity_code=cert.certificate_code,
+            action="INSURANCE_DEFERRED",
+            performed_by=current_user,
+            old_data={"status": "DRAFT"},
+            new_data={
+                "status": "DEFERRED",
+                "expected_issuance_date": str(data.expected_issuance_date),
+                "insurance_company_name": cert.insurance_company_name,
+                "total_payable_premium": cert.total_payable_premium,
+                "total_premium_egp": cert.total_premium_egp,
+                "cif_value_egp": cert.cif_value_egp,
+                "cif_premium_rate_pct": cert.cif_premium_rate_pct,
+                "reason": cert.deferral_reason,
+            },
+            changes_summary=(
+                f"Deferred cargo insurance {cert.certificate_code} to {data.expected_issuance_date} "
+                f"(insurer={cert.insurance_company_name}, cif_pct={cif_pct}%)"
+            ),
+        )
+        return cert
+
+    def activate_deferred_certificate(
+        self,
+        certificate_id: int,
+        data: Optional[CargoInsuranceActivateRequest] = None,
+        current_user: str = "system",
+    ) -> CargoInsuranceCertificate:
+        """Activate a DEFERRED certificate into ISSUED with insurer, positive premium, and CIF % validation."""
+        from modules.audit_logs.service import AuditLogService
+        from modules.import_files.model import ImportFile
+
+        cert = self.get_certificate(certificate_id)
+        if cert.status != "DEFERRED":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"لا يمكن تفعيل الوثيقة {cert.certificate_code} لأن حالتها الحالية ({cert.status}) ليست DEFERRED.",
+            )
+        validate_certificate_transition(cert.status, "ISSUED", cert.certificate_code)
+
+        req = data or CargoInsuranceActivateRequest()
+        if req.insurance_company_id is not None:
+            cert.insurance_company_id = req.insurance_company_id
+        if _blank_to_none(req.insurance_company_name):
+            cert.insurance_company_name = _blank_to_none(req.insurance_company_name)
+        validate_deferred_insurer_present(cert.insurance_company_id, cert.insurance_company_name)
+
+        if _blank_to_none(req.policy_number):
+            cert.policy_number = _blank_to_none(req.policy_number)
+
+        orig_ccy = (cert.currency or "USD").strip().upper()
+        ccy = (req.currency or orig_ccy).strip().upper()
+        prem_fc_in = req.premium_amount if req.premium_amount is not None else cert.total_payable_premium
+        prem_egp_in = req.premium_egp if req.premium_egp is not None else cert.total_premium_egp
+        validate_deferred_premium_present(prem_fc_in, prem_egp_in)
+
+        # R3: Never reuse the prior currency's exchange rate when currency changes without an explicit new rate.
+        effective_fx_input = (
+            req.exchange_rate
+            if (ccy != orig_ccy)
+            else (req.exchange_rate if req.exchange_rate is not None else cert.exchange_rate)
+        )
+        if ccy != orig_ccy and effective_fx_input is None and ccy != "EGP":
+            resolve_insurance_fx_rate(self.db, ccy, "EGP", date.today())
+
+        cif_egp = cert.cif_value_egp or 0.0
+        if cif_egp <= 0.0 and cert.import_file_id:
+            cif_summary = self.compute_shipment_cif(
+                cert.import_file_id,
+                target_currency=ccy,
+                exchange_rate=effective_fx_input,
+            )
+            cif_egp = cif_summary.cif_value_egp
+            cert.cif_value = cif_summary.cif_value_target
+            cert.cif_value_egp = cif_egp
+            cert.invoice_currency = cif_summary.invoice_currency
+
+        if cif_egp > 0.0:
+            prem_fc, prem_egp, fx_rate, cif_pct = self._resolve_premium_and_cif_pct(
+                cif_egp=cif_egp,
+                currency=ccy,
+                exchange_rate=effective_fx_input,
+                premium_amount=prem_fc_in,
+                premium_egp=prem_egp_in,
+            )
+            cert.currency = ccy
+            cert.exchange_rate = fx_rate
+            if ccy != orig_ccy:
+                cif_target_dec = (Decimal(str(cif_egp)) / Decimal(str(fx_rate))).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                markup = cert.markup_percentage if cert.markup_percentage is not None else 0.10
+                cert.cif_value = float(cif_target_dec)
+                cert.insured_value = float(
+                    (cif_target_dec * Decimal(str(1.0 + markup))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                )
+            cert.net_premium = prem_fc
+            cert.total_payable_premium = prem_fc
+            cert.net_premium_egp = prem_egp
+            cert.total_premium_egp = prem_egp
+            cert.cif_premium_rate_pct = cif_pct
+
+        now = datetime.now(timezone.utc)
+        issued_dt = (
+            datetime.combine(req.issued_date, datetime.min.time(), tzinfo=timezone.utc)
+            if req.issued_date
+            else now
+        )
+        cert.status = "ISSUED"
+        cert.is_deferred = False
+        cert.is_uninsured = False
+        cert.issued_at = issued_dt
+        cert.activated_at = now
+        cert.activated_by = current_user
+        if _blank_to_none(req.remarks):
+            cert.remarks = _blank_to_none(req.remarks)
+        cert.updated_at = now
+        cert.updated_by = current_user
+
+        if cert.import_file_id:
+            imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == cert.import_file_id).first()
+            if imp_file:
+                imp_file.is_uninsured = False
+                imp_file.deemed_insurance_amount_egp = 0.0
+                imp_file.updated_at = now
+                imp_file.updated_by = current_user
+
+        self.db.commit()
+        self.db.refresh(cert)
+
+        AuditLogService(self.db).log_activity(
+            entity_type="CargoInsuranceCertificate",
+            entity_id=cert.certificate_id,
+            entity_code=cert.certificate_code,
+            action="DEFERRED_INSURANCE_ACTIVATED",
+            performed_by=current_user,
+            old_data={"status": "DEFERRED"},
+            new_data={
+                "status": "ISSUED",
+                "total_payable_premium": cert.total_payable_premium,
+                "total_premium_egp": cert.total_premium_egp,
+                "cif_premium_rate_pct": cert.cif_premium_rate_pct,
+                "arrival_alert_sent_at": str(cert.arrival_alert_sent_at) if cert.arrival_alert_sent_at else None,
+            },
+            changes_summary=(
+                f"Activated deferred cargo insurance {cert.certificate_code} to ISSUED "
+                f"(premium_egp={cert.total_premium_egp}, cif_pct={cert.cif_premium_rate_pct}%)"
+            ),
+        )
+        return cert
+
+    def notify_deferred_insurance_on_arrival(
+        self,
+        import_file_id: int,
+        arrival_dt: Optional[datetime] = None,
+        current_user: str = "system",
+    ):
+        """Emit an English-only arrival alert when a shipment with DEFERRED insurance arrives."""
+        from modules.import_files.model import ImportFile
+        from modules.notifications.model import SystemNotification
+
+        cert = self.repo.get_active_for_file(import_file_id)
+        if not cert or cert.status != "DEFERRED":
+            return None
+        if cert.arrival_alert_sent_at is not None:
+            return None
+
+        imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
+        file_code = (
+            (imp_file.import_file_code or imp_file.custom_file_number)
+            if imp_file
+            else f"IMP-{import_file_id}"
+        )
+        arr_str = arrival_dt.strftime("%Y-%m-%d") if arrival_dt else date.today().isoformat()
+        insurer = cert.insurance_company_name or "Unspecified Insurer"
+        exp_str = cert.expected_issuance_date.isoformat() if cert.expected_issuance_date else "N/A"
+        pct_str = f"{cert.cif_premium_rate_pct:.4f}%" if cert.cif_premium_rate_pct is not None else "N/A"
+
+        notif = SystemNotification(
+            title=f"Deferred Insurance Due on Arrival: {file_code}",
+            message=(
+                f"Shipment {file_code} arrived on {arr_str}. Deferred insurance {cert.certificate_code} "
+                f"(Insurer: {insurer}, Expected Issuance: {exp_str}, CIF Rate: {pct_str}) requires activation."
+            ),
+            severity="WARNING",
+            category="INSURANCE",
+            entity_type="CargoInsuranceCertificate",
+            entity_id=cert.certificate_id,
+            target_role="ALL",
+            is_read=False,
+            msg_code=None,
+            msg_params={
+                "import_file_id": import_file_id,
+                "import_file_code": file_code,
+                "certificate_id": cert.certificate_id,
+                "certificate_code": cert.certificate_code,
+                "arrival_date": arr_str,
+            },
+        )
+        self.db.add(notif)
+        cert.arrival_alert_sent_at = datetime.now(timezone.utc)
+        cert.updated_at = datetime.now(timezone.utc)
+        cert.updated_by = current_user
+        self.db.commit()
+        self.db.refresh(notif)
+        return notif
 
     def delete_certificate(self, certificate_id: int, current_user: str = "system") -> None:
         cert = self.get_certificate(certificate_id)

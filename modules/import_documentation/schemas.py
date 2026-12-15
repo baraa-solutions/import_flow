@@ -217,7 +217,8 @@ class BankingDocumentBase(BaseModel):
 
 
 class BankingDocumentCreate(BankingDocumentBase):
-    pass
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
 
 
 class BankingDocumentUpdate(BaseModel):
@@ -256,6 +257,8 @@ class BankingDocumentUpdate(BaseModel):
     swift_executing_bank_name: Optional[str] = None
     swift_reference_no: Optional[str] = None
     is_bank_matching_swift: Optional[bool] = None
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
 
 
 class TaxCodingSheetPullRequest(BaseModel):
@@ -328,6 +331,8 @@ class BankingDocumentReceive(BaseModel):
     form4_number: str = Field(..., min_length=1, max_length=100, description="Approved Form 4 official number")
     received_date: date = Field(default_factory=date.today, description="Receipt / endorsement date from bank")
     notes: Optional[str] = None
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
 
 
 @read_model

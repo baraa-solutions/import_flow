@@ -1109,6 +1109,29 @@ def update_import_file_service(
             )
 
     actor_username = getattr(actor, "username", None) or (str(actor) if actor else "System")
+    setting_form4_no = bool(
+        isinstance(update_dict.get("form4_no"), str)
+        and update_dict["form4_no"].strip()
+        and update_dict["form4_no"].strip().upper() != "PENDING"
+    )
+    setting_form4_received = update_dict.get("form4_received_date") is not None
+    already_had_form4 = bool(
+        (existing.form4_no and existing.form4_no.strip() and existing.form4_no.strip().upper() != "PENDING")
+        or existing.form4_received_date is not None
+    )
+    if (setting_form4_no or setting_form4_received) and not already_had_form4:
+        from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
+
+        enforce_bank_package_for_form4_advance(
+            db,
+            import_file_id=import_file_id,
+            target_status="Received",
+            actor=actor if hasattr(actor, "username") else None,
+            user=actor_username,
+            strict_always=True,
+            commit_override=False,
+        )
+
     update_dict["updated_by"] = actor_username
     update_dict.pop("version", None)
     update_dict["version"] = verify_and_bump_version(existing, payload.version, table_name="import_files", db=db)

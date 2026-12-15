@@ -966,6 +966,17 @@ class VesselTrackingService:
 
         best_effort(self.db, _create_notification, "confirm_vessel_port_arrival:create_notification")
 
+        def _notify_deferred_insurance():
+            from modules.cargo_insurance.service import CargoInsuranceService
+
+            CargoInsuranceService(self.db).notify_deferred_insurance_on_arrival(
+                import_file_id=import_file_id,
+                arrival_dt=naive_arrival,
+                current_user=user,
+            )
+
+        best_effort(self.db, _notify_deferred_insurance, "confirm_vessel_port_arrival:deferred_insurance_alert")
+
         return self._build_tracking_response(tracking)
 
     # ── Overview Radar for All Shipments ────────────────────────────────────
@@ -1103,6 +1114,19 @@ class VesselTrackingService:
             self.db.refresh(tracking)
         else:
             self.db.flush()
+
+        if result.ok and result.source_mode == "LIVE" and result.is_arrived and commit:
+            def _notify_deferred_on_live_arrival():
+                from modules.cargo_insurance.service import CargoInsuranceService
+
+                CargoInsuranceService(self.db).notify_deferred_insurance_on_arrival(
+                    import_file_id=import_file_id,
+                    arrival_dt=tracking.actual_arrival,
+                    current_user=user,
+                )
+
+            best_effort(self.db, _notify_deferred_on_live_arrival, "sync_external_tracking:deferred_insurance_alert")
+
         return self._build_tracking_response(tracking)
 
     def get_live_radar_overview(self) -> LiveRadarOverviewResponse:

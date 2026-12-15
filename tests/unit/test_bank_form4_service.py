@@ -227,7 +227,39 @@ def test_calculate_financing_delay_cost(db):
     assert updated2.total_financing_delay_cost == 500.0  # 10 * 50.0
 
 
+def _approve_test_bank_package(db, import_file_id: int) -> None:
+    from modules.auth.seed_rbac import seed_rbac
+    from modules.bank_form4.bank_package_service import record_bank_package_override
+    from modules.users.model import Role, User
+
+    if not db.query(Role).first():
+        seed_rbac(db)
+    admin_role = db.query(Role).filter(Role.role_code == "ADMIN").first()
+    admin = db.query(User).filter(User.username == "test_pkg_admin").first()
+    if admin is None:
+        admin = User(
+            username="test_pkg_admin",
+            email="test_pkg_admin@sorour.test",
+            hashed_password="x",
+            full_name="Test Admin",
+            role="ADMIN",
+            role_id=admin_role.role_id if admin_role else None,
+            is_active=True,
+        )
+        db.add(admin)
+        db.commit()
+        db.refresh(admin)
+    record_bank_package_override(
+        db,
+        import_file_id=import_file_id,
+        reason="Pre-W2.4 legacy test bank package override",
+        actor=admin,
+        user=admin.username,
+    )
+
+
 def test_update_nafeza_transmission_state(db):
+    _approve_test_bank_package(db, 101)
     service = BankForm4Service(db)
     rec = service.create_record(
         BankForm4Create(
@@ -298,7 +330,8 @@ def test_soft_delete_bank_form4(db):
 # ---------------------------------------------------------------------------
 # Integration Tests: FastAPI Endpoints (/api/v1/bank-form4)
 # ---------------------------------------------------------------------------
-def test_bank_form4_api_endpoints(client):
+def test_bank_form4_api_endpoints(client, db):
+    _approve_test_bank_package(db, 101)
     # 1. Create Form 4 record
     res = client.post(
         "/api/v1/bank-form4",
