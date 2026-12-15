@@ -8,6 +8,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/display_name_resolver.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../../cargo_shipping/providers/cargo_shipping_provider.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../external_service_providers/providers/partners_provider.dart';
@@ -258,6 +259,10 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
         final arrivalAlertCerts = certificates
             .where((c) => c.isActive && c.hasPendingArrivalAlert)
             .toList();
+        final canManageInsurance = ref.watch(currentPermissionsProvider).maybeWhen(
+              data: (perms) => perms.can('cargo_insurance.manage'),
+              orElse: () => false,
+            );
 
         return SelectionArea(
           child: Column(
@@ -266,13 +271,13 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
               CargoInsuranceMetricsStrip(certificates: certificates),
               DeferredArrivalAlertBanner(
                 arrivalAlertCertificates: arrivalAlertCerts,
-                onActivateNow: _openActivateDialog,
+                onActivateNow: canManageInsurance ? _openActivateDialog : null,
               ),
               CargoInsuranceToolbar(
                 filteredCertificates: filteredCertificates,
                 importFiles: importFiles,
                 onAddNew: _showAddEditCertificateDialog,
-                onScheduleDeferred: () => _openDeferDialog(),
+                onScheduleDeferred: canManageInsurance ? () => _openDeferDialog() : null,
                 onRefresh: _refreshData,
               ),
               Padding(
@@ -311,8 +316,8 @@ class _CargoInsuranceScreenState extends ConsumerState<CargoInsuranceScreen> {
                           onView: _showViewCertificateDialog,
                           onViewPolicyCard: _showPolicyCardDialog,
                           onEdit: _showAddEditCertificateDialog,
-                          onDefer: (cert) => _openDeferDialog(cert),
-                          onActivate: _openActivateDialog,
+                          onDefer: canManageInsurance ? (cert) => _openDeferDialog(cert) : null,
+                          onActivate: canManageInsurance ? _openActivateDialog : null,
                           onDelete: (cert) => CargoInsuranceScreenActions.confirmDeleteCertificate(context, ref, cert),
                           onIssue: (cert) => CargoInsuranceScreenActions.confirmIssueCertificate(context, ref, cert),
                         ),

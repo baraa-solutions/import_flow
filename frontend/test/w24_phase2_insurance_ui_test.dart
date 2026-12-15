@@ -13,6 +13,7 @@ import 'package:frontend/core/localization/app_localizations_ar.dart';
 import 'package:frontend/core/localization/app_localizations_en.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/network/api_client.dart';
+import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
 import 'package:frontend/features/cargo_insurance/models/cargo_insurance_model.dart';
 import 'package:frontend/features/cargo_insurance/providers/cargo_insurance_provider.dart';
 import 'package:frontend/features/cargo_insurance/screens/cargo_insurance_screen.dart';
@@ -205,6 +206,9 @@ void main() {
           freightBookingProvider.overrideWith((_) => _StubFreight()),
           cargoShippingProvider.overrideWith((_) => _StubShipping()),
           purchaseOrdersProvider.overrideWith((_) => _StubPO()),
+          currentPermissionsProvider.overrideWith(
+            (_) async => const PermissionSet({'cargo_insurance.view', 'cargo_insurance.manage'}, 'MANAGER'),
+          ),
           localeProvider.overrideWith((_) => _StubLocale(const Locale('ar'))),
         ],
         child: const MaterialApp(

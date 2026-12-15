@@ -10,15 +10,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/network/api_client.dart';
+import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
 import 'package:frontend/features/cargo_insurance/models/cargo_insurance_model.dart';
 import 'package:frontend/features/cargo_insurance/providers/cargo_insurance_provider.dart';
+import 'package:frontend/features/cargo_insurance/screens/cargo_insurance_screen.dart';
 import 'package:frontend/features/cargo_insurance/widgets/insurance_defer_activate_dialog.dart';
+import 'package:frontend/features/cargo_shipping/models/cargo_shipping_model.dart';
+import 'package:frontend/features/cargo_shipping/providers/cargo_shipping_provider.dart';
 import 'package:frontend/features/currencies/models/currency_model.dart';
 import 'package:frontend/features/currencies/providers/currencies_provider.dart';
 import 'package:frontend/features/external_service_providers/models/partner_model.dart';
 import 'package:frontend/features/external_service_providers/providers/partners_provider.dart';
+import 'package:frontend/features/freight_booking/models/freight_booking_model.dart';
+import 'package:frontend/features/freight_booking/providers/freight_booking_provider.dart';
+import 'package:frontend/features/import_companies/models/import_company_model.dart';
+import 'package:frontend/features/import_companies/providers/import_companies_provider.dart';
 import 'package:frontend/features/import_files/models/import_file_model.dart';
 import 'package:frontend/features/import_files/providers/import_files_provider.dart';
+import 'package:frontend/features/purchase_orders/providers/purchase_orders_provider.dart';
 
 class _MockAdapter implements HttpClientAdapter {
   final ResponseBody Function(RequestOptions options) handler;
@@ -38,8 +47,8 @@ class _MockAdapter implements HttpClientAdapter {
 }
 
 class _FakeInsuranceNotifier extends CargoInsuranceNotifier {
-  _FakeInsuranceNotifier(super.dio) {
-    state = const AsyncValue.data(<CargoInsuranceModel>[]);
+  _FakeInsuranceNotifier(super.dio, [List<CargoInsuranceModel> initial = const []]) {
+    state = AsyncValue.data(initial);
   }
 
   @override
@@ -69,6 +78,45 @@ class _StubLocale extends LocaleNotifier {
     state = initial;
   }
 }
+
+class _StubCompanies extends StateNotifier<AsyncValue<List<ImportCompanyModel>>> implements ImportCompaniesNotifier {
+  _StubCompanies() : super(const AsyncValue.data([]));
+  @override
+  dynamic noSuchMethod(Invocation i) => Future<void>.value();
+}
+
+class _StubShipping extends StateNotifier<AsyncValue<List<CargoShippingModel>>> implements CargoShippingNotifier {
+  _StubShipping() : super(const AsyncValue.data([]));
+  @override
+  dynamic noSuchMethod(Invocation i) => Future<void>.value();
+}
+
+class _StubFreight extends StateNotifier<AsyncValue<List<ShipmentBookingModel>>> implements FreightBookingNotifier {
+  _StubFreight() : super(const AsyncValue.data([]));
+  @override
+  dynamic noSuchMethod(Invocation i) => Future<void>.value();
+}
+
+class _StubPO extends StateNotifier<PurchaseOrdersState> implements PurchaseOrdersNotifier {
+  _StubPO() : super(PurchaseOrdersState(purchaseOrders: []));
+  @override
+  dynamic noSuchMethod(Invocation i) => Future<void>.value();
+}
+
+CargoInsuranceModel _insCert(int id, String status) => CargoInsuranceModel.fromJson({
+      'certificate_id': id,
+      'certificate_code': 'INS-2026-000$id',
+      'import_file_id': 800 + id,
+      'insurance_company_name': 'Misr Insurance',
+      'insured_entity_name': 'Sorour Logistics',
+      'transport_mode': 'OCEAN',
+      'port_of_loading': 'Shanghai',
+      'port_of_discharge': 'Alexandria',
+      'currency': 'USD',
+      'status': status,
+      'is_deferred': status == 'DEFERRED',
+      'arrival_alert_sent_at': status == 'DEFERRED' ? '2026-12-15T10:00:00Z' : null,
+    });
 
 void main() {
   testWidgets('Defer dialog rejects missing import_file_id locally in AR & EN without API call', (tester) async {
@@ -145,5 +193,61 @@ void main() {
 
     expect(deferCalls, 0);
     expect(find.textContaining('Import file is required'), findsWidgets);
+  });
+
+  testWidgets('Defer & Activate buttons hidden for cargo_insurance.view only and visible with manage', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final dio = Dio();
+    dio.httpClientAdapter = _MockAdapter((_) => ResponseBody.fromString('[]', 200));
+    final certs = [_insCert(10, 'DRAFT'), _insCert(20, 'DEFERRED')];
+
+    Widget buildScreen(PermissionSet perms) => ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            dioProvider.overrideWithValue(dio),
+            cargoInsuranceProvider.overrideWith((_) => _FakeInsuranceNotifier(dio, certs)),
+            importFilesProvider.overrideWith((_) => _StubImportFiles()),
+            partnersProvider.overrideWith((_) => _StubPartners()),
+            importCompaniesProvider.overrideWith((_) => _StubCompanies()),
+            currenciesProvider.overrideWith((_) => _StubCurrencies()),
+            freightBookingProvider.overrideWith((_) => _StubFreight()),
+            cargoShippingProvider.overrideWith((_) => _StubShipping()),
+            purchaseOrdersProvider.overrideWith((_) => _StubPO()),
+            currentPermissionsProvider.overrideWith((_) async => perms),
+            localeProvider.overrideWith((_) => _StubLocale(const Locale('ar'))),
+          ],
+          child: const AppLocalizationsProvider(
+            locale: Locale('ar'),
+            child: MaterialApp(
+              locale: Locale('ar'),
+              localizationsDelegates: [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              supportedLocales: [Locale('ar'), Locale('en')],
+              home: Directionality(textDirection: TextDirection.rtl, child: CargoInsuranceScreen()),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(buildScreen(const PermissionSet({'cargo_insurance.view'}, 'ACCOUNTANT')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('toolbarDeferInsuranceBtn')), findsNothing);
+    expect(find.byKey(const Key('deferInsuranceBtn_10')), findsNothing);
+    expect(find.byKey(const Key('activateInsuranceBtn_20')), findsNothing);
+    expect(find.byKey(const Key('arrivalAlertActivateBtn')), findsNothing);
+
+    await tester.pumpWidget(buildScreen(const PermissionSet({'cargo_insurance.view', 'cargo_insurance.manage'}, 'MANAGER')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('toolbarDeferInsuranceBtn')), findsOneWidget);
+    expect(find.byKey(const Key('deferInsuranceBtn_10')), findsOneWidget);
+    expect(find.byKey(const Key('activateInsuranceBtn_20')), findsOneWidget);
+    expect(find.byKey(const Key('arrivalAlertActivateBtn')), findsOneWidget);
   });
 }

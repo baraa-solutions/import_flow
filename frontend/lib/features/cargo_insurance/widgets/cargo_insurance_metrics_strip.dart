@@ -9,12 +9,12 @@ import 'package:frontend/features/customs_clearance/widgets/customs_ui.dart';
 
 class DeferredArrivalAlertBanner extends StatelessWidget {
   final List<CargoInsuranceModel> arrivalAlertCertificates;
-  final ValueChanged<CargoInsuranceModel> onActivateNow;
+  final ValueChanged<CargoInsuranceModel>? onActivateNow;
 
   const DeferredArrivalAlertBanner({
     super.key,
     required this.arrivalAlertCertificates,
-    required this.onActivateNow,
+    this.onActivateNow,
   });
 
   @override
@@ -57,17 +57,19 @@ class DeferredArrivalAlertBanner extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            CcUi.fit(
-              AppButton(
-                key: const Key('arrivalAlertActivateBtn'),
-                label: l.insuranceActivateNowBtn,
-                icon: Icons.verified_rounded,
-                variant: AppButtonVariant.success,
-                size: AppButtonSize.small,
-                onPressed: () => onActivateNow(first),
+            if (onActivateNow != null) ...[
+              const SizedBox(width: 10),
+              CcUi.fit(
+                AppButton(
+                  key: const Key('arrivalAlertActivateBtn'),
+                  label: l.insuranceActivateNowBtn,
+                  icon: Icons.verified_rounded,
+                  variant: AppButtonVariant.success,
+                  size: AppButtonSize.small,
+                  onPressed: () => onActivateNow!(first),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
