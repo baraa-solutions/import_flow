@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design Archive Gallery — ImportFlow ERP</title>
+  <style>
+    :root {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      color: #172033;
+      background: #eef2f6;
+      letter-spacing: 0;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.65; }
+    a { color: #1d4ed8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button, input, select { font: inherit; letter-spacing: 0; }
+    .page { max-width: 1500px; margin: 0 auto; padding: 26px; }
+    .hero {
+      background: #0a192f;
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+    .hero h1 { margin: 0 0 6px; font-size: 27px; }
+    .hero p { margin: 4px 0; color: #cbd5e1; }
+    .hero code { color: #f8fafc; }
+    .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .stat {
+      background: #13233a;
+      border: 1px solid #1f3554;
+      border-radius: 7px;
+      padding: 8px 13px;
+      font-size: 13px;
+    }
+    .stat b { color: #fbbf24; }
+    section.panel {
+      background: #ffffff;
+      border: 1px solid #d7e0ea;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    h2 { margin: 0 0 12px; font-size: 20px; }
+    h3 { margin: 0 0 8px; font-size: 16px; }
+    .muted { color: #64748b; font-size: 13px; }
+    .verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .verdict { border: 1px solid #dbe3ec; border-radius: 8px; padding: 14px; background: #fbfcfe; }
+    .verdict.approved { border-color: #86efac; background: #f0fdf4; }
+    .verdict.partial { border-color: #fcd34d; background: #fffbeb; }
+    .verdict.unrecorded { border-color: #cbd5e1; }
+    .verdict p { margin: 6px 0; font-size: 13px; }
+    .badge { display: inline-block; border-radius: 4px; padding: 2px 7px; font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+    .badge.approved { background: #dcfce7; color: #166534; }
+    .badge.partial { background: #fef3c7; color: #92400e; }
+    .badge.unrecorded { background: #e2e8f0; color: #475569; }
+    .badge.team { background: #dbeafe; color: #1e40af; }
+    .versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .version { border: 1px solid #dbe3ec; border-radius: 8px; overflow: hidden; background: #fff; }
+    .version .body { padding: 14px; }
+    .version p { margin: 7px 0; font-size: 13px; }
+    .swatches { display: flex; height: 36px; }
+    .swatches span { flex: 1; border: 0; }
+    .links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .file-link {
+      display: inline-block;
+      padding: 5px 9px;
+      border: 1px solid #bfdbfe;
+      border-radius: 5px;
+      background: #eff6ff;
+      font-size: 12px;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .toolbar button {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      border-radius: 6px;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+    .toolbar button.active { background: #0a192f; color: #fff; border-color: #0a192f; }
+    .toolbar input, .toolbar select { border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 10px; background: #fff; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(285px, 1fr)); gap: 12px; }
+    .artifact { border: 1px solid #dbe3ec; border-radius: 8px; padding: 12px; background: #fcfdff; }
+    .artifact .thumb {
+      height: 54px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 9px;
+      color: #fff;
+      font-weight: 800;
+      font-size: 18px;
+      direction: ltr;
+    }
+    .artifact h3 { font-size: 14px; min-height: 44px; }
+    .artifact p { margin: 5px 0; font-size: 12px; }
+    .path { direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; font-family: Consolas, monospace; font-size: 11px !important; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: start; padding: 8px 9px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { background: #f1f5f9; color: #334155; position: sticky; top: 0; }
+    td code { direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
+    .quote { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font: 12px/1.75 Consolas, "Segoe UI", monospace; direction: rtl; text-align: start; }
+    .dir-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dir { border: 1px solid #dbe3ec; border-radius: 6px; padding: 7px 10px; background: #f8fafc; font-size: 12px; }
+    .note { border-right: 4px solid #b45309; background: #fffbeb; padding: 10px 12px; margin-top: 12px; font-size: 13px; }
+    footer { color: #64748b; font-size: 12px; text-align: center; padding: 8px 0 22px; }
+    @media (max-width: 700px) { .page { padding: 12px; } section.panel { padding: 14px; } .hero { padding: 18px; } }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <h1>معرض أرشيف التصميم — ImportFlow ERP</h1>
+      <p>Design Archive Gallery: جرد <code>F:\Sorour_Logistics\design_review</code> مع تواريخ التعديل المحلية وأدلة قرارات المالك حرفياً.</p>
+      <p>التواريخ المعروضة هي <code>LastWriteTime</code> في الملفات المحلية، وليست بالضرورة تاريخ إنشاء المسودة أو عرضها. لا توجد صور داخل الأرشيف؛ الروابط تفتح ملفات <code>file:///</code> المحلية.</p>
+      <div class="stats">
+        <span class="stat">الملفات: <b>63</b></span>
+        <span class="stat">المجلدات: <b>11</b></span>
+        <span class="stat">HTML: <b>29</b></span>
+        <span class="stat">Markdown: <b>31</b></span>
+        <span class="stat">أدوات/ملفات أخرى: <b>3</b></span>
+        <span class="stat">الصور: <b>0</b></span>
+      </div>
+    </header>
+
+    <section class="panel" aria-labelledby="summary-title">
+      <h2 id="summary-title">الخلاصة أولاً: ما الذي وافق عليه المالك؟</h2>
+      <div class="verdicts">
+        <article class="verdict approved">
+          <span class="badge approved">دليل موافقة على لوحة v2 فقط</span>
+          <h3>Precision Ledger v2 — اللوحة وليس الهوية كاملة</h3>
+          <p>سجل <code>COORD/DECISIONS.md:59</code> بتاريخ 2026-12-14: «اعتماد v2 حسب palette_tokens.md مع استثناء لون الصفوف المتبادلة من token_map_v2 (#F4F8F5) لتحقيق AA».</p>
+          <p>هذا دليل اعتماد <b>اللوحة</b>، وليس موافقة صريحة على تطبيق Draft 2 أو v2 كهوية كاملة. والسطر الأحدث <code>DECISIONS.md:69</code> بتاريخ 2026-12-15 ينص على أن اختيار نسخة v2 لم يُحسم بعد.</p>
+        </article>
+        <article class="verdict approved">
+          <span class="badge approved">الشكل الافتراضي الحالي</span>
+          <h3>الثيم الحالي يبقى الافتراضي</h3>
+          <p><code>COORD/DECISIONS.md:69</code> بتاريخ 2026-12-15: «الشكل الحالي يبقى الافتراضي كما هو بدون تغيير بصري. التصميم الجديد يُضاف كثيم إضافي قابل للتبديل… وليس بديلاً».</p>
+          <p>ويوجد اعتماد سابق لألوان Flat UI في <code>history/2026-08-07.md:67</code>، لكنه ليس بصيغة «قرار مالك» صريحة.</p>
+        </article>
+        <article class="verdict unrecorded">
+          <span class="badge unrecorded">غير مسجل</span>
+          <h3>Draft 1 — Maritime Swiss Terminal</h3>
+          <p>لا دليل موافقة مالك على اعتماده. الموجود توصية الفريق في <code>COMPARE.md:79</code> بدرجة 9.65/10، وهي ليست قرار مالك.</p>
+        </article>
+        <article class="verdict unrecorded">
+          <span class="badge unrecorded">غير مسجل للمسودة الأصلية</span>
+          <h3>Draft 2 — Warm Executive الأصلية</h3>
+          <p>لا دليل موافقة مالك على المسودة الأصلية. <code>COMPARE.md:86</code> يوصي فقط بدمج لوحة الورق الدافئة في أوضاع الأرشيف والطباعة. أما <code>v2</code> فلها قرار اللوحة المذكور أعلاه.</p>
+        </article>
+        <article class="verdict unrecorded">
+          <span class="badge unrecorded">غير مسجل</span>
+          <h3>Draft 3 — Precision Financial Ledger</h3>
+          <p>لا دليل موافقة مالك عليها. قرار <code>OD-04 / D3</code> المعتمد في <code>owner_decisions.md:17</code> يخص ارتفاع زر 28px، وليس Draft 3.</p>
+        </article>
+        <article class="verdict partial">
+          <span class="badge partial">قرار جزئي آخر</span>
+          <h3>OD-04 — ارتفاع الزر 28px</h3>
+          <p>القرار الجزئي الوحيد المكتمل داخل <code>owner_decisions.md</code>: «معتمد (بموجب D3)». بقية القرارات OD-01 وOD-02 وOD-03 وOD-05 معلقة في السجل نفسه.</p>
+        </article>
+      </div>
+      <div class="note"><b>قاعدة القراءة:</b> ظهور كلمة «معتمدة» في عناوين بعض ملفات <code>v2</code> أو في فهرس <code>README.md:11</code> ليس دليلاً مستقلاً على موافقة المالك؛ لم يُحتسب إلا النص المنسوب صراحة إلى المالك أو سجل القرارات.</div>
+    </section>
+
+    <section class="panel" aria-labelledby="versions-title">
+      <h2 id="versions-title">النسخ والمسودات الرئيسية</h2>
+      <div class="versions">
+        <article class="version">
+          <div class="swatches"><span style="background:#0F223D"></span><span style="background:#0284C7"></span><span style="background:#F1F5F9"></span><span style="background:#CBD5E1"></span></div>
+          <div class="body">
+            <span class="badge team">توصية فريق — لا موافقة مالك مسجلة</span>
+            <h3>Draft 1 — Maritime Swiss / High-Density Port Terminal</h3>
+            <p>شبكة سويسرية عالية الكثافة، Navy <code>#0F223D</code> وCyan <code>#0284C7</code> وزوايا 2–3px وظلال ملغاة. تاريخ الملفات: 2026-11-22.</p>
+            <p><b>القرار:</b> غير مسجل. الدليل الوحيد توصية <code>COMPARE.md:79</code>.</p>
+            <div class="links">
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_1_swiss_terminal/index.html">index.html</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_1_swiss_terminal/identity.md">identity.md</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_1_swiss_terminal/design_tokens.md">design_tokens.md</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_1_swiss_terminal/token_map.md">token_map.md</a>
+            </div>
+          </div>
+        </article>
+        <article class="version">
+          <div class="swatches"><span style="background:#0F172A"></span><span style="background:#FBF9F5"></span><span style="background:#F4EFE6"></span><span style="background:#B45309"></span></div>
+          <div class="body">
+            <span class="badge unrecorded">غير مسجل للنسخة الأصلية</span>
+            <h3>Draft 2 — Document / Paper / Mediterranean Executive</h3>
+            <p>ورق دافئ <code>#FBF9F5</code> وNavy <code>#0F172A</code> وبرونزي <code>#B45309</code> وزوايا 4–6px. تاريخ الملفات: 2026-11-22.</p>
+            <p><b>القرار:</b> غير مسجل للهوية كاملة؛ <code>COMPARE.md:86</code> توصية فقط بلوحة الورق للطباعة والأرشيف.</p>
+            <div class="links">
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/index.html">index.html</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/identity.md">identity.md</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/design_tokens.md">design_tokens.md</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/token_map.md">token_map.md</a>
+            </div>
+          </div>
+        </article>
+        <article class="version">
+          <div class="swatches"><span style="background:#0B192C"></span><span style="background:#EA580C"></span><span style="background:#EEF2F6"></span><span style="background:#94A3B8"></span></div>
+          <div class="body">
+            <span class="badge unrecorded">غير مسجل</span>
+            <h3>Draft 3 — Maritime Logistics &amp; Container Manifest</h3>
+            <p>طابع الحاويات الصناعي، Navy <code>#0B192C</code> وبرتقالي <code>#EA580C</code> وحواف 0–2px. تاريخ الملفات: 2026-11-22.</p>
+            <p><b>القرار:</b> غير مسجل. لا يوجد اعتماد مالك مرتبط بها.</p>
+            <div class="links">
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_3_precision_ledger/index.html">index.html</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_3_precision_ledger/identity.md">identity.md</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_3_precision_ledger/design_tokens.md">design_tokens.md</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_3_precision_ledger/token_map.md">token_map.md</a>
+            </div>
+          </div>
+        </article>
+        <article class="version">
+          <div class="swatches"><span style="background:#0A192F"></span><span style="background:#FBF9F5"></span><span style="background:#F3EFE6"></span><span style="background:#F4F8F5"></span><span style="background:#B45309"></span></div>
+          <div class="body">
+            <span class="badge partial">لوحة معتمدة بشروط — الهوية غير محسومة</span>
+            <h3>Draft 2 / v2 — Precision Ledger</h3>
+            <p>نسخة مطورة داخل <code>draft_2_warm_executive/v2</code>، عربي وإنجليزي، مع 26 ملف HTML ووثائق تدقيق وقرارات. آخر تعديل محلي: 2026-11-22 19:08:29.</p>
+            <p><b>القرار:</b> اعتماد اللوحة في <code>DECISIONS.md:59</code> بتاريخ 2026-12-14 مع استثناء <code>#F4F8F5</code>. السطر <code>69</code> بتاريخ 2026-12-15: اختيار النسخة لم يُحسم، والتصميم الجديد ثيم إضافي فقط.</p>
+            <div class="links">
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/v2/index.html">index.html (AR)</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/v2/en/index.html">index.html (EN)</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/v2/palette_test.html">palette_test.html</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/v2/palette_tokens.md">palette_tokens.md</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/v2/token_map_v2.md">token_map_v2.md</a>
+              <a class="file-link" href="file:///F:/Sorour_Logistics/design_review/draft_2_warm_executive/v2/audit/owner_decisions.md">owner_decisions.md</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="html-title">
+      <h2 id="html-title">معرض ملفات HTML (29)</h2>
+      <p class="muted">كل بطاقة تفتح الملف المحلي مباشرة. لون الشريط مجرد دليل بصري على المجموعة، وليس لقطة شاشة.</p>
+      <div class="toolbar" role="group" aria-label="فلاتر معرض HTML">
+        <button type="button" class="active" data-filter="all">الكل</button>
+        <button type="button" data-filter="draft_1">Draft 1</button>
+        <button type="button" data-filter="draft_2">Draft 2 الأصلية</button>
+        <button type="button" data-filter="draft_3">Draft 3</button>
+        <button type="button" data-filter="v2-ar">v2 عربي</button>
+        <button type="button" data-filter="v2-en">v2 English</button>
+        <input id="gallery-search" type="search" placeholder="بحث بالاسم أو المسار…" aria-label="بحث في المعرض">
+        <span class="muted" id="gallery-count"></span>
+      </div>
+      <div class="gallery" id="html-gallery"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="decisions-title">
+      <h2 id="decisions-title">أدلة القرارات والتوصيات — النص الحرفي وموقع السطر</h2>
+      <p class="muted">هذه هي السطور الحاكمة المستخرجة من ملفات القرارات والتاريخ والتقارير المطلوبة. النص داخل كل اقتباس لم يُعد صياغته.</p>
+      <div class="table-wrap">
+        <table id="decisions-table">
+          <thead><tr><th>الملف والسطر</th><th>التاريخ</th><th>التصنيف</th><th>النص الحرفي</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="dirs-title">
+      <h2 id="dirs-title">المجلدات وتواريخها (11)</h2>
+      <div class="dir-list" id="dir-list"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="inventory-title">
+      <h2 id="inventory-title">الجرد الكامل لكل الملفات (63)</h2>
+      <p class="muted">يشمل ملفات HTML والوثائق وأدوات التحقق. لا توجد ملفات صور. الروابط بصيغة <code>file:///</code>.</p>
+      <div class="toolbar">
+        <select id="inventory-filter" aria-label="فلترة الجرد حسب النوع">
+          <option value="all">كل الأنواع</option>
+          <option value=".html">HTML</option>
+          <option value=".md">Markdown</option>
+          <option value="other">أدوات وملفات أخرى</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="inventory-table">
+          <thead><tr><th>المسار</th><th>النوع</th><th>آخر تعديل محلي</th><th>الحجم</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>DESIGN-ARCHIVE-GALLERY · مصدر الجرد: design_review · مصادر القرارات: owner_decisions.md، history، F:\sorour_program\reports، COORD\DECISIONS.md</footer>
+  </main>
+
+  <script>
+    (() => {
+      const base = 'file:///F:/Sorour_Logistics/design_review/';
+      const inventory = [{"path":"00_inventory_summary.md","size":14143,"modified":"2026-11-22 14:32:48"},{"path":"COMPARE.md","size":15834,"modified":"2026-11-22 14:32:48"},{"path":"draft_1_swiss_terminal/design_tokens.md","size":20603,"modified":"2026-11-22 14:32:48"},{"path":"draft_1_swiss_terminal/identity.md","size":8080,"modified":"2026-11-22 14:32:48"},{"path":"draft_1_swiss_terminal/index.html","size":86137,"modified":"2026-11-22 14:32:48"},{"path":"draft_1_swiss_terminal/token_map.md","size":6913,"modified":"2026-11-22 14:32:48"},{"path":"draft_2_warm_executive/design_tokens.md","size":20463,"modified":"2026-11-22 14:32:48"},{"path":"draft_2_warm_executive/identity.md","size":7493,"modified":"2026-11-22 14:32:48"},{"path":"draft_2_warm_executive/index.html","size":94700,"modified":"2026-11-22 14:32:48"},{"path":"draft_2_warm_executive/token_map.md","size":6082,"modified":"2026-11-22 14:32:48"},{"path":"draft_2_warm_executive/v2/abbreviations.md","size":5066,"modified":"2026-11-22 16:40:15"},{"path":"draft_2_warm_executive/v2/actions_toolbar.html","size":134930,"modified":"2026-11-22 18:53:31"},{"path":"draft_2_warm_executive/v2/audit/ar_string_audit.md","size":312411,"modified":"2026-11-22 18:52:20"},{"path":"draft_2_warm_executive/v2/audit/baseline_findings.md","size":32069,"modified":"2026-11-22 16:35:22"},{"path":"draft_2_warm_executive/v2/audit/independent_review.md","size":45204,"modified":"2026-11-22 18:45:24"},{"path":"draft_2_warm_executive/v2/audit/measurement_plan.md","size":8407,"modified":"2026-11-22 16:39:09"},{"path":"draft_2_warm_executive/v2/audit/owner_decisions.md","size":5667,"modified":"2026-11-22 16:39:26"},{"path":"draft_2_warm_executive/v2/audit/verification_report.txt","size":113,"modified":"2026-11-22 19:08:29"},{"path":"draft_2_warm_executive/v2/bidi_rules.md","size":20786,"modified":"2026-11-22 16:37:52"},{"path":"draft_2_warm_executive/v2/bidi_test.html","size":76628,"modified":"2026-11-22 16:43:19"},{"path":"draft_2_warm_executive/v2/CHANGELOG_FIX.md","size":6730,"modified":"2026-11-22 16:41:34"},{"path":"draft_2_warm_executive/v2/dashboard.html","size":101605,"modified":"2026-11-22 16:43:19"},{"path":"draft_2_warm_executive/v2/density_current.md","size":6284,"modified":"2026-11-22 16:37:52"},{"path":"draft_2_warm_executive/v2/en/abbreviations.md","size":4849,"modified":"2026-11-22 16:40:30"},{"path":"draft_2_warm_executive/v2/en/actions_toolbar.html","size":117978,"modified":"2026-11-22 18:53:31"},{"path":"draft_2_warm_executive/v2/en/dashboard.html","size":97960,"modified":"2026-11-22 16:42:44"},{"path":"draft_2_warm_executive/v2/en/index.html","size":39546,"modified":"2026-11-22 18:53:31"},{"path":"draft_2_warm_executive/v2/en/README.md","size":4667,"modified":"2026-11-22 16:41:14"},{"path":"draft_2_warm_executive/v2/en/screens/cargox_simulation.html","size":42495,"modified":"2026-11-22 18:54:18"},{"path":"draft_2_warm_executive/v2/en/screens/index.html","size":22844,"modified":"2026-11-22 18:53:31"},{"path":"draft_2_warm_executive/v2/en/screens/landed_cost.html","size":50077,"modified":"2026-11-22 18:54:18"},{"path":"draft_2_warm_executive/v2/en/screens/lifecycle_board.html","size":107498,"modified":"2026-11-22 18:53:31"},{"path":"draft_2_warm_executive/v2/en/screens/shipment_header.html","size":34736,"modified":"2026-11-22 19:02:23"},{"path":"draft_2_warm_executive/v2/en/screens/type_b_list.html","size":51469,"modified":"2026-11-22 18:53:31"},{"path":"draft_2_warm_executive/v2/en/screens/type_c_review.html","size":42271,"modified":"2026-11-22 18:54:18"},{"path":"draft_2_warm_executive/v2/en/shell.html","size":85905,"modified":"2026-11-22 18:54:18"},{"path":"draft_2_warm_executive/v2/en/string_audit.md","size":125741,"modified":"2026-11-22 18:56:12"},{"path":"draft_2_warm_executive/v2/fonts_licensing.md","size":6582,"modified":"2026-11-22 16:38:25"},{"path":"draft_2_warm_executive/v2/fonts_test.html","size":46205,"modified":"2026-11-22 16:43:19"},{"path":"draft_2_warm_executive/v2/index.html","size":40391,"modified":"2026-11-22 19:08:21"},{"path":"draft_2_warm_executive/v2/palette_test.html","size":91905,"modified":"2026-11-22 18:55:47"},{"path":"draft_2_warm_executive/v2/palette_tokens.md","size":35539,"modified":"2026-11-22 16:37:52"},{"path":"draft_2_warm_executive/v2/README.md","size":9072,"modified":"2026-11-22 16:41:14"},{"path":"draft_2_warm_executive/v2/screens/cargox_simulation.html","size":43063,"modified":"2026-11-22 18:54:18"},{"path":"draft_2_warm_executive/v2/screens/index.html","size":21935,"modified":"2026-11-22 18:52:57"},{"path":"draft_2_warm_executive/v2/screens/landed_cost.html","size":51128,"modified":"2026-11-22 18:54:18"},{"path":"draft_2_warm_executive/v2/screens/lifecycle_board.html","size":101926,"modified":"2026-11-22 18:52:20"},{"path":"draft_2_warm_executive/v2/screens/shipment_header.html","size":34388,"modified":"2026-11-22 19:02:23"},{"path":"draft_2_warm_executive/v2/screens/type_b_list.html","size":49607,"modified":"2026-11-22 18:53:31"},{"path":"draft_2_warm_executive/v2/screens/type_c_review.html","size":42946,"modified":"2026-11-22 18:54:18"},{"path":"draft_2_warm_executive/v2/shell.html","size":101045,"modified":"2026-11-22 18:54:18"},{"path":"draft_2_warm_executive/v2/status_language.md","size":23139,"modified":"2026-11-22 18:52:20"},{"path":"draft_2_warm_executive/v2/status_test.html","size":61070,"modified":"2026-11-22 18:52:20"},{"path":"draft_2_warm_executive/v2/token_map_v2.md","size":45249,"modified":"2026-11-22 18:55:32"},{"path":"draft_2_warm_executive/v2/tools/__pycache__/verify_v2.cpython-314.pyc","size":14311,"modified":"2026-11-22 18:57:28"},{"path":"draft_2_warm_executive/v2/tools/verify_v2.py","size":12382,"modified":"2026-11-22 19:02:02"},{"path":"draft_3_precision_ledger/design_tokens.md","size":28044,"modified":"2026-11-22 14:32:48"},{"path":"draft_3_precision_ledger/identity.md","size":7258,"modified":"2026-11-22 14:32:48"},{"path":"draft_3_precision_ledger/index.html","size":87609,"modified":"2026-11-22 14:32:48"},{"path":"draft_3_precision_ledger/token_map.md","size":6048,"modified":"2026-11-22 14:32:48"},{"path":"inventory_components.md","size":48911,"modified":"2026-11-22 14:32:48"},{"path":"inventory_screens.md","size":47441,"modified":"2026-11-22 14:32:48"},{"path":"inventory_tokens.md","size":32674,"modified":"2026-11-22 14:32:48"}];
+
+      const directories = [
+        ['design_review', '2026-11-22 14:32:48'],
+        ['design_review/draft_1_swiss_terminal', '2026-11-22 14:32:48'],
+        ['design_review/draft_2_warm_executive', '2026-11-22 14:49:24'],
+        ['design_review/draft_2_warm_executive/v2', '2026-11-22 19:08:03'],
+        ['design_review/draft_2_warm_executive/v2/audit', '2026-11-22 18:45:24'],
+        ['design_review/draft_2_warm_executive/v2/en', '2026-11-22 16:34:46'],
+        ['design_review/draft_2_warm_executive/v2/en/screens', '2026-11-22 16:10:22'],
+        ['design_review/draft_2_warm_executive/v2/screens', '2026-11-22 15:31:43'],
+        ['design_review/draft_2_warm_executive/v2/tools', '2026-11-22 18:57:28'],
+        ['design_review/draft_2_warm_executive/v2/tools/__pycache__', '2026-11-22 18:57:28'],
+        ['design_review/draft_3_precision_ledger', '2026-11-22 14:32:48']
+      ];
+
+      const titles = {
+        'draft_1_swiss_terminal/index.html': 'Draft 1: Maritime Swiss / High-Density Port Terminal',
+        'draft_2_warm_executive/index.html': 'Draft 2: البحر المتوسط ورمل الصحراء (Modern Executive Logistics)',
+        'draft_3_precision_ledger/index.html': 'DRAFT 3: سجل التدقيق والرقابة الجمركية (Precision Financial Ledger)',
+        'draft_2_warm_executive/v2/index.html': 'المنظومة الدفترية v2 (Precision Ledger)',
+        'draft_2_warm_executive/v2/actions_toolbar.html': 'شريط الإجراءات وأدوات التحكم — منظومة الدفتر المحكم v2',
+        'draft_2_warm_executive/v2/bidi_test.html': 'BiDi & Text Direction Precision Test Suite',
+        'draft_2_warm_executive/v2/dashboard.html': 'مساحة العمل التشغيلية ولوحة القيادة (Precision Ledger v2)',
+        'draft_2_warm_executive/v2/fonts_test.html': 'Typography, Fonts & Licensing Test Suite',
+        'draft_2_warm_executive/v2/palette_test.html': 'مختبر لوحة الألوان والرموز التصميمية (v2)',
+        'draft_2_warm_executive/v2/shell.html': 'Precision Ledger Application Shell (AR)',
+        'draft_2_warm_executive/v2/status_test.html': 'منظومة لغة الحالات وإمكانية الوصول البصري — v2',
+        'draft_2_warm_executive/v2/screens/index.html': 'لوحة استعراض الشاشات v2 — Precision Ledger & Warm Executive Hub',
+        'draft_2_warm_executive/v2/screens/cargox_simulation.html': 'بوابة كارجو إكس — محاكاة [MOCK-ONLY]',
+        'draft_2_warm_executive/v2/screens/landed_cost.html': 'حساب تكلفة الإنزال الجمركي — Precision Ledger v2',
+        'draft_2_warm_executive/v2/screens/lifecycle_board.html': 'لوحة دورة حياة الشحنات (6 مراحل / 25 خطوة)',
+        'draft_2_warm_executive/v2/screens/shipment_header.html': 'ترويسة الشحنة ورقم ACID المقسم 9+10',
+        'draft_2_warm_executive/v2/screens/type_b_list.html': 'سجل الملفات والشحنات الجمركية — Type B',
+        'draft_2_warm_executive/v2/screens/type_c_review.html': 'مراجعة وتدقيق المستندات الجمركية — Type C',
+        'draft_2_warm_executive/v2/en/index.html': 'Master English LTR Showcase & Navigation Hub',
+        'draft_2_warm_executive/v2/en/actions_toolbar.html': 'Action Bar & Workstation Toolbars — v2',
+        'draft_2_warm_executive/v2/en/dashboard.html': 'Operational Workspace & Executive Dashboard',
+        'draft_2_warm_executive/v2/en/shell.html': 'Precision Ledger Application Shell (EN)',
+        'draft_2_warm_executive/v2/en/screens/index.html': 'Screen Showcase Hub v2 (English Edition)',
+        'draft_2_warm_executive/v2/en/screens/cargox_simulation.html': 'CargoX Platform Gateway — Simulation [MOCK-ONLY]',
+        'draft_2_warm_executive/v2/en/screens/landed_cost.html': 'Landed Cost Ledger & Customs Valuation',
+        'draft_2_warm_executive/v2/en/screens/lifecycle_board.html': 'Shipment Lifecycle Operations Board',
+        'draft_2_warm_executive/v2/en/screens/shipment_header.html': 'Shipment Header & Segmented 9+10 ACID Widget',
+        'draft_2_warm_executive/v2/en/screens/type_b_list.html': 'Import Files & Customs Declarations Registry',
+        'draft_2_warm_executive/v2/en/screens/type_c_review.html': 'Commercial Documentation & Bank Form 4 Audit'
+      };
+
+      const decisions = [{"file":"design_review/draft_2_warm_executive/v2/audit/owner_decisions.md","line":5,"text":"**التاريخ:** 22 نوفمبر 2026  "},{"file":"design_review/draft_2_warm_executive/v2/audit/owner_decisions.md","line":6,"text":"**حالة الوثيقة:** مصفوفة قرارات مطروحة للاعتماد المالي والمعماري من مالك المشروع."},{"file":"design_review/draft_2_warm_executive/v2/audit/owner_decisions.md","line":14,"text":"| **OD-01** | **استراتيجية الخطوط والتضمين (Fonts Packaging)** | **الخيار (أ):** الاعتماد على خطوط النظام الافتراضية لويندوز (`Segoe UI` + `Tahoma` + `Consolas`).\u003cbr\u003e**الخيار (ب):** تضمين حزمة خطوط خارجية (`Cairo` + `JetBrains Mono`) محلياً بترخيص OFL. | الخيار (أ): 0 ميجابايت إضافية، صفر مخاطر.\u003cbr\u003eالخيار (ب): إضافة `~4.2 MB` لحجم ملف التثبيت، وتعديل `pubspec.yaml` وإيداع ملفات TTF و OFL محلياً. | **التوصية بالخيار (أ) حالياً** للماكيت والإنتاج، وتأجيل الخيار (ب) كمرحلة تحسينية منفصلة لاحقاً بعد استقرار الأداء. | *معلق* |"},{"file":"design_review/draft_2_warm_executive/v2/audit/owner_decisions.md","line":15,"text":"| **OD-02** | **خطة ترحيل الإيموجي في الكود الحقيقي (1,631 إيموجي)** | **الخيار (أ):** استبدال متزامن ومرحلي للإيموجي بـ Material Icons محايدة وتحديث اختبارات الواجهة بالتوازي.\u003cbr\u003e**الخيار (ب):** إبقاء الإيموجي في الكود الحقيقي كما هو، واقتصار منع الإيموجي على الماكيت الجديد فقط. | الخيار (أ): يتطلب تحديث `app_localizations_ar.dart` واختبارات مثل `inquiries_hub_navigation_test.dart`.\u003cbr\u003eالخيار (ب): لا مخاطرة على الاختبارات، لكن تظل الواجهة الحية بها رموز ملونة غير متناسقة. | **التوصية بالخيار (أ) على مراحل** (Sprint مخصص لتنظيف نصوص التعريب والاختبارات متزامناً) لضمان وقار الواجهة ورصانتها. | *معلق* |"},{"file":"design_review/draft_2_warm_executive/v2/audit/owner_decisions.md","line":16,"text":"| **OD-03** | **اعتماد قاموس المصطلحات الإنجليزية الجديد (`[NEW-STRING]`)** | **الخيار (أ):** اعتماد مصفوفة المصطلحات المحصورة في `v2/en/string_audit.md` (1,354 مصطلحاً جمركياً ولوجستياً) وإضافتها رسمياً لملف `app_localizations_en.dart`.\u003cbr\u003e**الخيار (ب):** اقتصار واجهة LTR على الشاشات الرئيسية الـ 10 فقط وترجمة الباقي عند الطلب. | الخيار (أ): يوفر تجربة إنجليزية متكاملة للشركاء والتوكيلات الملاحية الأجنبية.\u003cbr\u003eالخيار (ب): جهد أقل ومراجعة أسرع. | **التوصية بالخيار (أ) للمصطلحات القياسية** (`Landed Cost`, `Demurrage`, `Bill of Lading`, `ACID`, `Form 4`) مع مراجعة التدقيق اللغوي الجمركي. | *معلق* |"},{"file":"design_review/draft_2_warm_executive/v2/audit/owner_decisions.md","line":17,"text":"| **OD-04** | **ارتفاع الأزرار في النمط فائق الكثافة (Ultra-Compact Button Target)** | **الخيار (أ):** الالتزام الصارم بـ `28.0px` كمنطقة نقر لمطابقة `density_provider.dart:53`.\u003cbr\u003e**الخيار (ب):** تخفيض منطقة النقر إلى `24.0px` للأزرار الدقيقة في الجداول. | الخيار (أ): نقر مريح ومطابق 100% لمعايير فلاتر والتصميم المعتمد D3.\u003cbr\u003eالخيار (ب): قد يزيد من صعوبة النقر بالماوس ويخالف `density_provider.dart`. | **التوصية بالخيار (أ) واعتماد 28px** لمنطقة النقر، مع حصر 16-18px لحجم الأيقونة الداخلية. | **معتمد (بموجب D3)** |"},{"file":"design_review/draft_2_warm_executive/v2/audit/owner_decisions.md","line":18,"text":"| **OD-05** | **تفعيل وضع الشاشتين (Dual-Pane @ \u003e=1920px)** | **الخيار (أ):** تفعيل `EnterpriseMultiPaneLayout` في شاشات دورة الحياة والملفات الاستيرادية بتمرير `responsiveBreakpoint: 1920.0`.\u003cbr\u003e**الخيار (ب):** الإبقاء على عرض الشاشة الواحدة الكامل (100% Kanban). | الخيار (أ): استغلال استثنائي للشاشات العريضة (65% كانبان + 35% دوسيه مستندي مركز).\u003cbr\u003eالخيار (ب): لا يتطلب أي تكامل إضافي. | **التوصية بالخيار (أ)** نظراً لأن المكون موجود وجاهز في `frontend/lib/core/widgets/enterprise_multi_pane_layout.dart`. | *معلق* |"},{"file":"design_review/draft_2_warm_executive/v2/audit/owner_decisions.md","line":25,"text":"- شاشة محاكاة CargoX (`cargox_simulation.html`): موسومة بـ **`[MOCK-ONLY]`** لأنها نموذج واجهة استكشافي لمحاكاة رفع المستندات إلى منصة CargoX، وليست شاشة مستقلة مسجلة برقم مسار خاص في Registry، بل جزء من تفاصيل الشاشة رقم 34 (`OriginalDocsAndCargoxScreen`)."},{"file":"design_review/COMPARE.md","line":41,"text":"| **TOTAL WEIGHTED SCORE** | **100%** | **3.85 / 10** | **9.65 / 10 (WINNER)** | **9.15 / 10** | **8.70 / 10** |"},{"file":"design_review/COMPARE.md","line":79,"text":"### Primary Recommendation: **Adopt DRAFT 1 (\"Maritime Swiss / High-Density Port Terminal\")**"},{"file":"design_review/COMPARE.md","line":86,"text":"### Complementary Feature: **Incorporate Draft 2\u0027s Warm Paper Palette for Archival \u0026 Print Modes**"},{"file":"history/2026-08-07.md","line":67,"text":"  1. الاعتماد الرسمي لنظام الألوان والواجهات المبسطة والنظيفة (**Flat Colors / Flat UI Design Palette**)."},{"file":"COORD/DECISIONS.md","line":10,"text":"موجة F (إعادة التصميم v2 وتنظيف ألوان core/widgets القديمة) مؤجلة لإصدار لاحق. ممنوع لمس أي من مهامها."},{"file":"COORD/DECISIONS.md","line":34,"text":"- الموجة F كاملة (F0–F3) ضمن الإصدار، مع تضمين Cairo وواجهة إنجليزية لكل الشاشات. تعدّل قرار 2026-12-07. OD-05 خارج الإصدار. لا إيموجي في الكود الجديد ويُرحَّل مع كل شاشة."},{"file":"COORD/DECISIONS.md","line":43,"text":"- GO الموجة F: app_theme.dart وcore/widgets وapp_localizations وأصول الخط في pubspec، بعد دمج FE-EXC وW2.4."},{"file":"COORD/DECISIONS.md","line":59,"text":"- 2026-12-14 GO F-PALETTE: اعتماد v2 حسب palette_tokens.md مع استثناء لون الصفوف المتبادلة من token_map_v2 (#F4F8F5) لتحقيق AA. أي تعارض آخر بين الملفين يُعرض على المالك قبل F1. المرجع: docs/plans/palette_decision.html."},{"file":"COORD/DECISIONS.md","line":69,"text":"- 2026-12-15 قرار المالك (يصحح فهم الموجة F): الشكل الحالي يبقى الافتراضي كما هو بدون تغيير بصري. التصميم الجديد يُضاف كثيم إضافي قابل للتبديل من إعدادات المستخدم (مثل تبديل الثيمات في الموبايل)، وليس بديلاً. أي مهمة F تُكتب على هذا الأساس. اختيار أي نسخة v2 (palette_tokens أو token_map) لم يُحسم بعد."},{"file":"reports/A5.md","line":439,"text":"- **الحالة الحالية:** **معتمد (بموجب قرار التصميم D3).**"},{"file":"reports/A5.md","line":628,"text":"| **A5-29** | OD-04 Button Target Height 28px | **معتمد (D3)** | مثبت ومنفذ رسمياً في التصميم المعتمد |"},{"file":"design_review/draft_2_warm_executive/v2/README.md","line":11,"text":"## 1. الفهرس الشامل للملفات المعتمدة (Directory Manifest)"},{"file":"design_review/draft_2_warm_executive/v2/README.md","line":60,"text":"- تم تسجيلها بصفة `[NEW-STRING] Pending Owner Decision`، ولا تعتبر جزءاً معتمداً في كود الإنتاج إلا بعد اعتماد المالك الصريح."}];
+
+      const formatBytes = size => size >= 1024 ? `${(size / 1024).toFixed(1)} KB` : `${size} B`;
+      const linkFor = item => base + item.path;
+      const groupFor = path => {
+        if (path.startsWith('draft_1')) return 'draft_1';
+        if (path.startsWith('draft_3')) return 'draft_3';
+        if (path.startsWith('draft_2_warm_executive/v2/en')) return 'v2-en';
+        if (path.startsWith('draft_2_warm_executive/v2')) return 'v2-ar';
+        if (path.startsWith('draft_2_warm_executive')) return 'draft_2';
+        return 'root';
+      };
+      const groupName = {
+        draft_1: 'Draft 1',
+        draft_2: 'Draft 2',
+        draft_3: 'Draft 3',
+        'v2-ar': 'v2 عربي',
+        'v2-en': 'v2 English',
+        root: 'وثائق الجرد العام'
+      };
+      const colors = { draft_1: '#0F223D', draft_2: '#8A6D4B', draft_3: '#EA580C', 'v2-ar': '#0A192F', 'v2-en': '#1D4ED8', root: '#475569' };
+      const decisionFor = group => {
+        if (group === 'draft_1') return 'غير مسجل — توصية فريق فقط (COMPARE.md:79)';
+        if (group === 'draft_2') return 'غير مسجل للهوية — توصية لوحة الورق فقط (COMPARE.md:86)';
+        if (group === 'draft_3') return 'غير مسجل';
+        if (group === 'v2-ar' || group === 'v2-en') return 'لوحة v2 معتمدة بشروط (DECISIONS.md:59)؛ اختيار النسخة غير محسوم (69)';
+        return 'وثائق تحليل — لا تمثل موافقة مالك';
+      };
+
+      const htmlFiles = inventory.filter(item => item.path.endsWith('.html'));
+      const gallery = document.getElementById('html-gallery');
+      let activeFilter = 'all';
+      const renderGallery = () => {
+        const query = document.getElementById('gallery-search').value.trim().toLowerCase();
+        const visible = htmlFiles.filter(item => {
+          const group = groupFor(item.path);
+          const text = `${titles[item.path] || item.path} ${item.path}`.toLowerCase();
+          return (activeFilter === 'all' || activeFilter === group) && text.includes(query);
+        });
+        gallery.innerHTML = visible.map(item => {
+          const group = groupFor(item.path);
+          const label = titles[item.path] || item.path;
+          return `<article class="artifact">
+            <div class="thumb" style="background:${colors[group]}">HTML · ${groupName[group]}</div>
+            <h3>${label}</h3>
+            <p class="path">${item.path}</p>
+            <p><b>آخر تعديل:</b> ${item.modified} · <b>الحجم:</b> ${formatBytes(item.size)}</p>
+            <p><b>القرار:</b> ${decisionFor(group)}</p>
+            <div class="links"><a class="file-link" href="${linkFor(item)}">فتح ${item.path.split('/').pop()}</a></div>
+          </article>`;
+        }).join('');
+        document.getElementById('gallery-count').textContent = `${visible.length} من ${htmlFiles.length}`;
+      };
+
+      document.querySelectorAll('[data-filter]').forEach(button => {
+        button.addEventListener('click', () => {
+          activeFilter = button.dataset.filter;
+          document.querySelectorAll('[data-filter]').forEach(item => item.classList.toggle('active', item === button));
+          renderGallery();
+        });
+      });
+      document.getElementById('gallery-search').addEventListener('input', renderGallery);
+
+      const sourceDate = item => {
+        if (item.file.includes('owner_decisions')) return '2026-11-22';
+        if (item.file.endsWith('COMPARE.md')) return 'November 2026 (نص الوثيقة)';
+        if (item.file.includes('2026-08-07')) return '2026-08-07';
+        if (item.file.includes('README.md')) return '2026-11-22';
+        if (item.file.includes('DECISIONS.md')) {
+          if (item.line === 59) return '2026-12-14';
+          if (item.line === 69) return '2026-12-15';
+          if (item.line === 34 || item.line === 43) return '2026-12-14 (عنوان القسم)';
+        }
+        return 'غير مؤرخ في السطر';
+      };
+      const decisionClass = item => {
+        if (item.file.includes('DECISIONS.md') && item.line === 59) return 'اعتماد لوحة v2 بشروط';
+        if (item.file.includes('DECISIONS.md') && item.line === 69) return 'قرار مالك — الأحدث';
+        if (item.file.includes('DECISIONS.md')) return 'قرار تنظيمي للموجة F';
+        if (item.file.includes('owner_decisions') && item.line === 17) return 'معتمد جزئياً — OD-04';
+        if (item.file.includes('owner_decisions') && item.line >= 14 && item.line <= 18) return 'معلق في سجل القرارات';
+        if (item.file.endsWith('COMPARE.md')) return 'توصية فريق — ليست موافقة مالك';
+        if (item.file.includes('A5.md')) return 'تأكيد قرار OD-04';
+        if (item.file.includes('2026-08-07')) return 'توثيق تبنٍ سابق — ليس نص GO';
+        if (item.file.includes('README.md') && item.line === 11) return 'صياغة داخلية لا تثبت موافقة';
+        if (item.file.includes('README.md')) return 'معلق بانتظار المالك';
+        return 'بيانات تعريفية';
+      };
+      const decisionPath = item => {
+        if (item.file.startsWith('design_review/')) return 'file:///F:/Sorour_Logistics/' + item.file;
+        if (item.file.startsWith('history/')) return 'file:///F:/Sorour_Logistics/' + item.file;
+        return 'file:///F:/sorour_program/' + item.file;
+      };
+      const decisionBody = document.querySelector('#decisions-table tbody');
+      decisions.forEach(item => {
+        const row = document.createElement('tr');
+        const sourceCell = document.createElement('td');
+        const link = document.createElement('a');
+        link.href = decisionPath(item);
+        link.textContent = `${item.file}:${item.line}`;
+        sourceCell.appendChild(link);
+        const dateCell = document.createElement('td');
+        dateCell.textContent = sourceDate(item);
+        const classCell = document.createElement('td');
+        classCell.textContent = decisionClass(item);
+        const quoteCell = document.createElement('td');
+        const quote = document.createElement('pre');
+        quote.className = 'quote';
+        quote.textContent = item.text;
+        quoteCell.appendChild(quote);
+        row.append(sourceCell, dateCell, classCell, quoteCell);
+        decisionBody.appendChild(row);
+      });
+
+      const dirList = document.getElementById('dir-list');
+      directories.forEach(([path, modified]) => {
+        const count = inventory.filter(item => item.path.startsWith(path === 'design_review' ? '' : path + '/')).length;
+        const element = document.createElement('div');
+        element.className = 'dir';
+        element.innerHTML = `<code>${path}</code><br>آخر تعديل: ${modified} · الملفات: ${count}`;
+        dirList.appendChild(element);
+      });
+
+      const inventoryBody = document.querySelector('#inventory-table tbody');
+      const renderInventory = () => {
+        const filter = document.getElementById('inventory-filter').value;
+        const visible = inventory.filter(item => {
+          if (filter === 'all') return true;
+          if (filter === 'other') return !item.path.endsWith('.html') && !item.path.endsWith('.md');
+          return item.path.endsWith(filter);
+        });
+        inventoryBody.innerHTML = visible.map(item => `<tr>
+          <td><a class="path" href="${linkFor(item)}">${item.path}</a></td>
+          <td>${item.path.split('.').pop()}</td>
+          <td>${item.modified}</td>
+          <td>${formatBytes(item.size)}</td>
+        </tr>`).join('');
+      };
+      document.getElementById('inventory-filter').addEventListener('change', renderInventory);
+
+      renderGallery();
+      renderInventory();
+    })();
+  </script>
+</body>
+</html>
