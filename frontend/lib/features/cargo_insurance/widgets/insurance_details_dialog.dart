@@ -154,6 +154,28 @@ class CargoInsuranceDetailsDialog extends ConsumerWidget {
               ),
               _Row(l.insurancePreviewTotalGrossPremiumLabel, money(certificate.totalPayablePremium), mono: true, bold: true),
             ]),
+            if (certificate.isDeferred ||
+                certificate.status == 'DEFERRED' ||
+                certificate.cifPremiumRatePct != null ||
+                certificate.arrivalAlertSentAt != null) ...[
+              const SizedBox(height: 12),
+              _card(context, l.insuranceSecDeferredTitle, Icons.schedule_send_rounded, [
+                if (certificate.expectedIssuanceDate != null)
+                  _Row(l.insuranceExpectedIssuanceDateLabel, certificate.expectedIssuanceDate!, mono: true),
+                if (certificate.deferralReason != null && certificate.deferralReason!.isNotEmpty)
+                  _Row(l.insuranceDeferralReasonLabel, certificate.deferralReason!),
+                if (certificate.cifValueEgp > 0)
+                  _Row(l.insuranceCifValueEgpLabel, '${CcFormat.money(certificate.cifValueEgp)} EGP', mono: true),
+                if (certificate.cifPremiumRatePct != null)
+                  _Row(l.insuranceCifPremiumPctLabel, '${certificate.cifPremiumRatePct!.toStringAsFixed(4)}%', mono: true),
+                if (certificate.deferredBy != null)
+                  _Row(l.insuranceDeferredByLabel, certificate.deferredBy!),
+                if (certificate.activatedBy != null)
+                  _Row(l.insuranceActivatedByLabel, certificate.activatedBy!),
+                if (certificate.arrivalAlertSentAt != null)
+                  _Row(l.insuranceArrivalAlertBadge, certificate.arrivalAlertSentAt!, mono: true),
+              ]),
+            ],
             const SizedBox(height: 12),
             CcSectionCard(
               title: l.insurancePreviewSecCargoSpecs,

@@ -11717,6 +11717,64 @@ abstract class AppLocalizations {
   String get usersMgmtRoleOperationsManagerPerm3;
   String get usersMgmtRoleGeneralManagerLabel;
   String get usersMgmtRoleLogisticsOperatorLabel;
+
+  // ── W2.4 Deferred Cargo Insurance & Bank Package Checklist ───────────────
+  String get insuranceFilterDeferred;
+  String get insuranceFilterClaimed;
+  String get insuranceStatusDeferredBadge;
+  String get insuranceStatusClaimedBadge;
+  String get insuranceDeferBtn;
+  String get insuranceActivateBtn;
+  String get insuranceScheduleDeferredBtn;
+  String get insuranceDeferDialogTitle;
+  String get insuranceActivateDialogTitle;
+  String get insuranceExpectedIssuanceDateLabel;
+  String get insuranceDeferralReasonLabel;
+  String get insuranceDeferralReasonHint;
+  String get insuranceCifSummaryTitle;
+  String get insuranceCifValueEgpLabel;
+  String insuranceCifValueTargetLabel(String currency);
+  String get insuranceInvoiceBreakdownLabel;
+  String get insuranceFreightBreakdownLabel;
+  String get insuranceCifPremiumPctLabel;
+  String get insuranceArrivalAlertBadge;
+  String insuranceArrivalAlertBannerTitle(int count);
+  String get insuranceActivateNowBtn;
+  String get insuranceCompanyRequiredValidation;
+  String get insurancePremiumRequiredValidation;
+  String get insuranceExpectedDateRequiredValidation;
+  String get insuranceImportFileRequiredValidation;
+  String get insuranceExchangeRateLabel;
+  String get insuranceExchangeRateHint;
+  String get insuranceDeferSuccessMsg;
+  String get insuranceActivateSuccessMsg;
+  String insurancePremiumAmountFcLabel(String currency);
+  String get insurancePremiumAmountEgpLabel;
+  String get insuranceSecDeferredTitle;
+  String get insuranceDeferredByLabel;
+  String get insuranceActivatedByLabel;
+
+  String get bankPackageSectionTitle;
+  String get bankPackageRefreshBtn;
+  String get bankPackageStatusComplete;
+  String get bankPackageStatusIncomplete;
+  String get bankPackageStatusOverridden;
+  String get bankPackageItemPassed;
+  String get bankPackageItemMissing;
+  String get bankPackageItemFailed;
+  String get bankPackageItemVersionStale;
+  String get bankPackageItemCommercialInvoice;
+  String get bankPackageItemBillOfLading;
+  String get bankPackageItemCooEur1;
+  String get bankPackageItemPackingList;
+  String get bankPackageItemSwiftCompliance;
+  String bankPackageVersionTag(int version);
+  String get bankPackageIncompleteBannerTitle;
+  String get bankPackageMissingItemsLabel;
+  String get bankPackageFailedItemsLabel;
+  String get bankPackageNoFileSelectedHint;
+  String get bankPackageNoViewPermission;
+  String get bankPackageLoadError;
 }
 
 

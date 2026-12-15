@@ -7,32 +7,10 @@ import '../../../core/widgets/widgets.dart';
 import '../../customs_clearance/widgets/customs_ui.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../models/cargo_insurance_model.dart';
-import 'insurance_policy_card.dart';
-
-/// Severity of a certificate status (ISSUED / DRAFT / CANCELLED ...).
-AppSeverity insuranceStatusSeverity(String status) {
-  switch (status) {
-    case 'ISSUED':
-      return AppSeverity.success;
-    case 'CANCELLED':
-      return AppSeverity.danger;
-    case 'CLAIMED':
-      return AppSeverity.info;
-    default:
-      return AppSeverity.warning;
-  }
-}
-
-String insuranceStatusLabel(AppLocalizations l, String status) {
-  switch (status) {
-    case 'ISSUED':
-      return l.insuranceStatusIssuedBadge;
-    case 'CANCELLED':
-      return l.insuranceStatusCancelledBadge;
-    default:
-      return l.insuranceStatusDraftBadge;
-  }
-}
+import 'cargo_insurance_actions_helper.dart';
+import 'cargo_insurance_filter_bar.dart';
+export 'cargo_insurance_filter_bar.dart'
+    show insuranceStatusLabel, insuranceStatusSeverity;
 
 /// The certificates registry grid: copy-able cells, severity status chips and
 /// right-aligned money columns. Pure presentation: every action is a callback.
@@ -46,6 +24,8 @@ class InsuranceCertificatesTable extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onIssue,
+    this.onDefer,
+    this.onActivate,
     this.onViewPolicyCard,
   });
 
@@ -56,31 +36,9 @@ class InsuranceCertificatesTable extends StatelessWidget {
   final ValueChanged<CargoInsuranceModel> onEdit;
   final ValueChanged<CargoInsuranceModel> onDelete;
   final ValueChanged<CargoInsuranceModel> onIssue;
+  final ValueChanged<CargoInsuranceModel>? onDefer;
+  final ValueChanged<CargoInsuranceModel>? onActivate;
   final ValueChanged<CargoInsuranceModel>? onViewPolicyCard;
-
-  void _showPolicyCardPreview(BuildContext context, CargoInsuranceModel cert) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: InsurancePolicyCard(
-            policy: cert,
-            onViewDetails: () {
-              Navigator.of(ctx).pop();
-              onView(cert);
-            },
-            onPrint: () {
-              Navigator.of(ctx).pop();
-              onView(cert);
-            },
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,8 +52,8 @@ class InsuranceCertificatesTable extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: DataTable(
           headingRowHeight: 42,
-          dataRowMinHeight: 46,
-          dataRowMaxHeight: 56,
+          dataRowMinHeight: 48,
+          dataRowMaxHeight: 68,
           horizontalMargin: 16,
           columnSpacing: 18,
           columns: [
@@ -125,7 +83,10 @@ class InsuranceCertificatesTable extends StatelessWidget {
   DataRow _buildRow(BuildContext context, AppLocalizations l, int idx, CargoInsuranceModel cert) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final isIssued = cert.status == 'ISSUED';
+    final isDeferred = cert.status == 'DEFERRED';
     final isCancelled = cert.status == 'CANCELLED';
+    final isClaimed = cert.status == 'CLAIMED';
+    final isEditable = cert.status == 'DRAFT';
     final issueDate = cert.issuedAt != null ? cert.issuedAt!.split('T').first : '-';
     final secondary = TextStyle(fontSize: 11, color: AppTheme.textSecondaryOf(context));
     final linkedFile = importFiles.where((f) => f.importFileId == cert.importFileId).firstOrNull;
@@ -146,9 +107,9 @@ class InsuranceCertificatesTable extends StatelessWidget {
             children: [
               RowActionsPill(
                 onView: () => onView(cert),
-                onEdit: isIssued || isCancelled ? null : () => onEdit(cert),
+                onEdit: isEditable ? () => onEdit(cert) : null,
                 onPrint: () => onView(cert),
-                onDelete: () => onDelete(cert),
+                onDelete: isIssued ? null : () => onDelete(cert),
                 viewTooltip: l.insuranceViewTooltip,
                 editTooltip: l.insuranceEditTooltip,
                 printTooltip: l.insurancePrintTooltip,
@@ -157,22 +118,30 @@ class InsuranceCertificatesTable extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.badge_outlined, size: 16, color: AppTheme.cobalt),
                 tooltip: isArabic ? 'معاينة بطاقة الوثيقة' : 'Preview Policy Card',
-                onPressed: () {
-                  if (onViewPolicyCard != null) {
-                    onViewPolicyCard!(cert);
-                  } else {
-                    _showPolicyCardPreview(context, cert);
-                  }
-                },
+                onPressed: () => onViewPolicyCard != null
+                    ? onViewPolicyCard!(cert)
+                    : CargoInsuranceScreenActions.showPolicyCardPreview(context, cert, onView),
               ),
-              if (!isIssued && !isCancelled) ...[
-                const SizedBox(width: 4),
+              if (cert.canDefer && onDefer != null)
+                IconButton(
+                  key: Key('deferInsuranceBtn_${cert.certificateId}'),
+                  icon: const Icon(Icons.schedule_send_rounded, color: AppTheme.orange, size: 18),
+                  tooltip: l.insuranceDeferBtn,
+                  onPressed: () => onDefer!(cert),
+                ),
+              if (cert.canActivate && onActivate != null)
+                IconButton(
+                  key: Key('activateInsuranceBtn_${cert.certificateId}'),
+                  icon: const Icon(Icons.verified_user_outlined, color: AppTheme.emerald, size: 18),
+                  tooltip: l.insuranceActivateBtn,
+                  onPressed: () => onActivate!(cert),
+                ),
+              if (cert.canDefer)
                 IconButton(
                   icon: const Icon(Icons.verified_rounded, color: AppTheme.emerald, size: 18),
                   tooltip: l.insuranceIssueCertificateTooltip,
                   onPressed: () => onIssue(cert),
                 ),
-              ],
             ],
           ),
         )),
@@ -189,7 +158,7 @@ class InsuranceCertificatesTable extends StatelessWidget {
               if (onViewPolicyCard != null) {
                 onViewPolicyCard!(cert);
               } else {
-                _showPolicyCardPreview(context, cert);
+                CargoInsuranceScreenActions.showPolicyCardPreview(context, cert, onView);
               }
             },
             child: Row(
@@ -364,11 +333,34 @@ class InsuranceCertificatesTable extends StatelessWidget {
         DataCell(CopyableTableCell(
           value: cert.status,
           rowSummary: rowSummary,
-          child: AppStatusBadge(
-            label: insuranceStatusLabel(l, cert.status),
-            severity: insuranceStatusSeverity(cert.status),
-            icon: isIssued ? Icons.check_circle_outline : (isCancelled ? Icons.block : Icons.hourglass_bottom_rounded),
-            size: AppStatusBadgeSize.small,
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              AppStatusBadge(
+                label: insuranceStatusLabel(l, cert.status),
+                severity: insuranceStatusSeverity(cert.status),
+                icon: isIssued
+                    ? Icons.check_circle_outline
+                    : (isCancelled || isClaimed)
+                        ? Icons.block
+                        : (isDeferred ? Icons.schedule_rounded : Icons.hourglass_bottom_rounded),
+                size: AppStatusBadgeSize.small,
+              ),
+              if (cert.cifPremiumRatePct != null)
+                LtrText(
+                  '${cert.cifPremiumRatePct!.toStringAsFixed(2)}% CIF',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppTheme.textSecondaryOf(context)),
+                ),
+              if (cert.hasPendingArrivalAlert)
+                AppStatusBadge(
+                  key: Key('arrivalAlertBadge_${cert.certificateId}'),
+                  label: l.insuranceArrivalAlertBadge,
+                  severity: AppSeverity.danger,
+                  size: AppStatusBadgeSize.small,
+                ),
+            ],
           ),
         )),
       ],

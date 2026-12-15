@@ -4,6 +4,7 @@ import '../../../core/constants/api_constants.dart';
 import '../models/import_documentation_model.dart';
 import '../models/po_reconciliation_session_model.dart';
 import '../models/invoice_bl_match_session_model.dart';
+import 'bank_package_provider.dart';
 import '../../../core/network/api_client.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../../smart_tasks/providers/smart_tasks_provider.dart';
@@ -24,6 +25,7 @@ void _invalidateDependents(void Function(ProviderOrFamily) invalidate) {
   invalidate(smartTasksProvider);
   invalidate(centralArchiveProvider);
   invalidate(legalComplianceFamilyProvider);
+  invalidate(bankPackageChecklistProvider);
 }
 
 

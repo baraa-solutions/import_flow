@@ -184,4 +184,48 @@ class CargoInsuranceNotifier extends StateNotifier<AsyncValue<List<CargoInsuranc
       rethrow;
     }
   }
+
+  Future<ShipmentCifSummaryModel> fetchShipmentCifSummary(
+    int importFileId, {
+    String targetCurrency = 'USD',
+    double? freightCost,
+    String? freightCurrency,
+  }) async {
+    final query = <String, dynamic>{'target_currency': targetCurrency};
+    if (freightCost != null) query['freight_cost'] = freightCost;
+    if (freightCurrency != null && freightCurrency.isNotEmpty) {
+      query['freight_currency'] = freightCurrency;
+    }
+    final response = await _dio.get(
+      '${ApiConstants.baseUrl}/cargo-insurance/shipment-cif/$importFileId',
+      queryParameters: query,
+    );
+    return ShipmentCifSummaryModel.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<CargoInsuranceModel> deferCertificate(
+    Map<String, dynamic> payload, {
+    int? certificateId,
+  }) async {
+    final path = certificateId != null
+        ? '${ApiConstants.baseUrl}/cargo-insurance/certificates/$certificateId/defer'
+        : '${ApiConstants.baseUrl}/cargo-insurance/defer';
+    final response = await _dio.post(path, data: payload);
+    final updated = CargoInsuranceModel.fromJson(Map<String, dynamic>.from(response.data as Map));
+    await fetchCertificates();
+    return updated;
+  }
+
+  Future<CargoInsuranceModel> activateDeferredCertificate(
+    int certificateId,
+    Map<String, dynamic> payload,
+  ) async {
+    final response = await _dio.post(
+      '${ApiConstants.baseUrl}/cargo-insurance/certificates/$certificateId/activate',
+      data: payload,
+    );
+    final issued = CargoInsuranceModel.fromJson(Map<String, dynamic>.from(response.data as Map));
+    await fetchCertificates();
+    return issued;
+  }
 }

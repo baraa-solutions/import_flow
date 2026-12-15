@@ -1995,6 +1995,47 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "AUTH_PERMISSIONS_LOAD_FAILED": {
         "note": "Failed to load permissions",
     },
+    # ── W2.4: Deferred Cargo Insurance & Bank Package Form 4 Gate ─────────────
+    "BANK_PACKAGE_INCOMPLETE": {
+        "note": "Cannot advance Form 4 on an incomplete bank package without a manager exception in AuditLog.",
+    },
+    "BANK_PACKAGE_OVERRIDE_APPROVED": {
+        "note": "Manager exception approved for incomplete bank package on {import_file_code}: {reason}",
+    },
+    "FORM4_DUPLICATE_NUMBER": {
+        "note": "Bank Form 4 number ({form4_number}) is already registered.",
+    },
+    "INS_DEFERRED_INSURER_REQUIRED": {
+        "note": "Insurance company is required to schedule or activate deferred cargo insurance.",
+    },
+    "INS_DEFERRED_PREMIUM_REQUIRED": {
+        "note": "Insurance premium amount is required and must be greater than zero.",
+    },
+    "INS_DEFERRED_STATUS_INVALID": {
+        "note": "Cannot activate certificate {certificate_code} because current status '{status}' is not DEFERRED.",
+    },
+    "INS_TRANSITION_NOT_ALLOWED": {
+        "note": "Insurance status transition ({from_status} -> {to_status}) is not allowed for certificate {certificate_code}.",
+    },
+    "INS_DEFERRED_FILE_MISMATCH": {
+        "note": "Selected insurance certificate does not belong to the requested import file.",
+    },
+    "INS_CIF_ZERO_OR_INVALID": {
+        "note": "Cannot compute CIF or premium percentage because shipment invoice or CIF value is missing or zero.",
+    },
+    "INS_FX_RATE_MISSING": {
+        "note": "No recorded commercial FX rate found for currency {currency} on {rate_date}. Record it in Currencies.",
+    },
+    "INS_DEFERRED_SCHEDULED": {
+        "note": "Deferred cargo insurance {certificate_code} scheduled until {expected_date} (insurer: {insurer_name}, CIF rate: {cif_pct}%).",
+    },
+    "INS_DEFERRED_ACTIVATED": {
+        "note": "Activated deferred cargo insurance {certificate_code} into ISSUED status (CIF rate: {cif_pct}%).",
+    },
+    "INS_DEFERRED_ARRIVAL_ALERT": {
+        "title": "Deferred Insurance Due on Arrival: {import_file_code}",
+        "body": "Shipment {import_file_code} arrived on {arrival_date}. Deferred insurance {certificate_code} requires activation.",
+    },
 }
 
 

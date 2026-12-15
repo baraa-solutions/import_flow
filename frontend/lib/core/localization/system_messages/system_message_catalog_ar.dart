@@ -2169,4 +2169,44 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'AUTH_PERMISSIONS_LOAD_FAILED': {
     'note': 'تعذّر تحميل الصلاحيات',
   },
+  'BANK_PACKAGE_INCOMPLETE': {
+    'note': 'لا يمكن تمرير نموذج 4 وحزمة المستندات البنكية غير مكتملة دون استثناء مدير مسجّل في سجل المراجعة.',
+  },
+  'BANK_PACKAGE_OVERRIDE_APPROVED': {
+    'note': 'تم اعتماد استثناء المدير لحزمة البنك غير المكتملة للملف {import_file_code}: {reason}',
+  },
+  'FORM4_DUPLICATE_NUMBER': {
+    'note': 'رقم استمارة 4 ({form4_number}) مسجل بالفعل بالمنظومة.',
+  },
+  'INS_DEFERRED_INSURER_REQUIRED': {
+    'note': 'شركة التأمين مطلوبة لتسجيل أو تفعيل وثيقة التأمين المؤجل.',
+  },
+  'INS_DEFERRED_PREMIUM_REQUIRED': {
+    'note': 'قسط التأمين مطلوب ويجب أن يكون أكبر من صفر.',
+  },
+  'INS_DEFERRED_STATUS_INVALID': {
+    'note': 'لا يمكن تفعيل الوثيقة {certificate_code} لأن حالتها الحالية ({status}) ليست مؤجلة.',
+  },
+  'INS_TRANSITION_NOT_ALLOWED': {
+    'note': 'انتقال حالة التأمين غير مسموح به ({from_status} -> {to_status}) للوثيقة {certificate_code}.',
+  },
+  'INS_DEFERRED_FILE_MISMATCH': {
+    'note': 'وثيقة التأمين المحددة لا تتبع ملف الشحنة المطلوب.',
+  },
+  'INS_CIF_ZERO_OR_INVALID': {
+    'note': 'لا يمكن حساب قيمة CIF أو نسبة القسط لأن قيمة الفاتورة أو CIF تساوي صفراً.',
+  },
+  'INS_FX_RATE_MISSING': {
+    'note': 'لا يوجد سعر صرف مسجل للعملة {currency} بتاريخ {rate_date}. سجّل سعر الصرف في شاشة العملات.',
+  },
+  'INS_DEFERRED_SCHEDULED': {
+    'note': 'تمت جدولة التأمين المؤجل {certificate_code} حتى {expected_date} (الشركة: {insurer_name}، نسبة القسط على CIF: {cif_pct}%).',
+  },
+  'INS_DEFERRED_ACTIVATED': {
+    'note': 'تم تفعيل التأمين المؤجل {certificate_code} إلى صادر (نسبة القسط على CIF: {cif_pct}%).',
+  },
+  'INS_DEFERRED_ARRIVAL_ALERT': {
+    'title': 'تنبيه تأمين مؤجل مستحق عند الوصول: {import_file_code}',
+    'body': 'وصلت الشحنة {import_file_code} بتاريخ {arrival_date}. الوثيقة المؤجلة {certificate_code} تستوجب التفعيل الآن.',
+  },
 };
