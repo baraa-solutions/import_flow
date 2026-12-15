@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -59,6 +59,7 @@ class CargoInsuranceCertificate(Base):
     total_payable_premium = Column(Float, default=0.0, nullable=False)
 
     # Mixed-Currency Freight & Egyptian Statutory Settlement Fields (Delta Model)
+    invoice_currency = Column(String(10), nullable=True) # Explicit currency of invoice_value (W2.4 / R4)
     freight_currency = Column(String(10), nullable=True) # e.g. GBP, EUR, USD
     freight_exchange_rate = Column(Float, nullable=True)
     cif_value_egp = Column(Float, default=0.0, nullable=False)
@@ -84,9 +85,20 @@ class CargoInsuranceCertificate(Base):
     claims_payable_at = Column(String(150), nullable=True, default=None)
 
     # Workflow & Lifecycle Status
-    status = Column(String(30), default="DRAFT", nullable=False) # DRAFT, ISSUED, CANCELLED, CLAIMED
+    status = Column(String(30), default="DRAFT", nullable=False) # DRAFT, DEFERRED, ISSUED, CANCELLED, CLAIMED
     issued_at = Column(DateTime, nullable=True)
     remarks = Column(Text, nullable=True)
+
+    # Deferred Post-Arrival Insurance Fields (W2.4 / G-15)
+    is_deferred = Column(Boolean, default=False, server_default=text("0"), nullable=False)
+    expected_issuance_date = Column(Date, nullable=True)
+    deferral_reason = Column(String(500), nullable=True)
+    deferred_at = Column(DateTime, nullable=True)
+    deferred_by = Column(String(100), nullable=True)
+    activated_at = Column(DateTime, nullable=True)
+    activated_by = Column(String(100), nullable=True)
+    cif_premium_rate_pct = Column(Float, nullable=True)
+    arrival_alert_sent_at = Column(DateTime, nullable=True)
 
     # Audit Trail
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

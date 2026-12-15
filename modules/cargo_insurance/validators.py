@@ -5,8 +5,16 @@ from modules.cargo_insurance.schemas import CargoInsuranceCertificateCreate, Car
 VALID_CLAUSES = ("ICC_A", "AIR_ALL_RISKS", "ICC_B", "ICC_C")
 VALID_MODES = ("OCEAN", "AIR", "ROAD")
 VALID_POLICY_TYPES = ("SPECIFIC", "OPEN_DECLARATION")
+VALID_CERTIFICATE_STATUSES = ("DRAFT", "DEFERRED", "ISSUED", "CANCELLED", "CLAIMED")
+ALLOWED_CERTIFICATE_TRANSITIONS = {
+    "DRAFT": frozenset({"DEFERRED", "ISSUED", "CANCELLED"}),
+    "DEFERRED": frozenset({"ISSUED", "CANCELLED"}),
+    "ISSUED": frozenset({"CLAIMED", "CANCELLED"}),
+    "CANCELLED": frozenset(),
+    "CLAIMED": frozenset(),
+}
 # Certificates in these statuses are final: no edit, no premium recalculation.
-LOCKED_STATUSES = ("ISSUED", "CANCELLED")
+LOCKED_STATUSES = ("ISSUED", "CANCELLED", "CLAIMED")
 
 CERTIFICATE_LABEL_AR = "وثيقة تأمين البضائع"
 # Premium parameters stored on a certificate: null on update = back to the system-parameter value.
@@ -101,3 +109,40 @@ def validate_no_active_certificate_for_file(existing: Optional[Any]) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail=f"يوجد بالفعل وثيقة تأمين نشطة لهذا الملف ({code})",
         )
+
+
+def validate_certificate_transition(current_status: str, target_status: str, certificate_code: str = "") -> None:
+    """Enforce allowed status lifecycle transitions for CargoInsuranceCertificate."""
+    cur = (current_status or "").strip().upper()
+    tgt = (target_status or "").strip().upper()
+    allowed = ALLOWED_CERTIFICATE_TRANSITIONS.get(cur, frozenset())
+    if tgt not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"انتقال حالة التأمين غير مسموح به ({cur} -> {tgt}) للوثيقة {certificate_code or 'N/A'}.",
+        )
+
+
+def validate_deferred_insurer_present(
+    insurance_company_id: Optional[int],
+    insurance_company_name: Optional[str],
+) -> None:
+    if not insurance_company_id and not (insurance_company_name and insurance_company_name.strip()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="شركة التأمين مطلوبة لتسجيل أو تفعيل وثيقة التأمين المؤجل.",
+        )
+
+
+def validate_deferred_premium_present(
+    premium_amount: Optional[float],
+    premium_egp: Optional[float],
+) -> None:
+    has_fc = premium_amount is not None and float(premium_amount) > 0.0
+    has_egp = premium_egp is not None and float(premium_egp) > 0.0
+    if not has_fc and not has_egp:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="قسط التأمين مطلوب ويجب أن يكون أكبر من صفر.",
+        )
+

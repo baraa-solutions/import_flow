@@ -23,6 +23,8 @@ class BankForm4Create(BaseModel):
     daily_financing_cost: float = Field(0.0, ge=0.0, description="Financing delay cost per day")
     total_financing_delay_cost: Optional[float] = Field(None, ge=0.0)
     notes: Optional[str] = None
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
 
 
 class BankForm4Update(BaseModel):
@@ -42,6 +44,8 @@ class BankForm4Update(BaseModel):
     daily_financing_cost: Optional[float] = Field(None, ge=0.0)
     total_financing_delay_cost: Optional[float] = Field(None, ge=0.0)
     notes: Optional[str] = None
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
 
 
 class DelayCostCalculation(BaseModel):
@@ -64,6 +68,49 @@ class NafezaTransmissionUpdate(BaseModel):
     form4_number: Optional[str] = None
     form4_issue_date: Optional[date] = None
     notes: Optional[str] = None
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
+
+
+class BankPackageChecklistItem(BaseModel):
+    item_code: str
+    label_en: str
+    status: str
+    document_id: Optional[int] = None
+    current_version_id: Optional[int] = None
+    current_version_number: Optional[int] = None
+    sha256_hash: Optional[str] = None
+    blocking_reason: Optional[str] = None
+    w23_overall_status: Optional[str] = None
+
+
+class BankPackageChecklistResponse(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    status: str
+    is_complete: bool
+    can_advance_form4: bool
+    swift_compliant: bool
+    missing_items: List[str] = []
+    failed_items: List[str] = []
+    blocking_reasons: List[str] = []
+    package_fingerprint: str
+    override_info: Optional[Dict[str, Any]] = None
+    items: List[BankPackageChecklistItem] = []
+
+
+class BankPackageOverrideRequest(BaseModel):
+    reason: str = Field(..., min_length=1)
+    notes: Optional[str] = None
+
+
+class Form4AdvanceRequest(BaseModel):
+    target_status: str = Field("TRANSMITTED", description="TRANSMITTED or ACCEPTED")
+    form4_number: Optional[str] = None
+    form4_issue_date: Optional[date] = None
+    notes: Optional[str] = None
+    override_exception: bool = False
+    exception_reason: Optional[str] = None
 
 
 class Form4ValueMatchSummary(BaseModel):

@@ -9,7 +9,10 @@ from modules.bank_form4.schemas import (
     BankForm4Update,
     BankForm4Response,
     BankForm4ListResponse,
+    BankPackageChecklistResponse,
+    BankPackageOverrideRequest,
     DelayCostCalculation,
+    Form4AdvanceRequest,
     Form4ValueMatchSummary,
     NafezaTransmissionUpdate,
 )
@@ -37,7 +40,7 @@ def create_bank_form4(
     current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
-    record = service.create_record(payload, current_user=current_user.username)
+    record = service.create_record(payload, current_user=current_user.username, actor=current_user)
     return service.to_response(record)
 
 
@@ -66,6 +69,39 @@ def list_bank_form4_records(
     return BankForm4ListResponse(
         total=total,
         items=[service.to_response(item) for item in items],
+    )
+
+
+@router.get(
+    "/bank-package/{import_file_id}",
+    response_model=BankPackageChecklistResponse,
+    summary="Evaluate Bank Package Checklist on current document versions (W2.3 + W1.1)",
+)
+def get_bank_package_checklist(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return BankForm4Service(db).get_bank_package_checklist(import_file_id)
+
+
+@router.post(
+    "/bank-package/{import_file_id}/override",
+    response_model=BankPackageChecklistResponse,
+    summary="Approve manager exception in AuditLog for incomplete bank package",
+)
+def override_bank_package(
+    import_file_id: int,
+    payload: BankPackageOverrideRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return BankForm4Service(db).override_bank_package_checklist(
+        import_file_id,
+        reason=payload.reason,
+        current_user=current_user.username,
+        actor=current_user,
+        notes=payload.notes,
     )
 
 
@@ -142,7 +178,7 @@ def update_bank_form4(
     current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
-    record = service.update_record(form4_id, payload, current_user=current_user.username)
+    record = service.update_record(form4_id, payload, current_user=current_user.username, actor=current_user)
     return service.to_response(record)
 
 
@@ -174,7 +210,33 @@ def update_nafeza_transmission(
     current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
-    record = service.update_nafeza_transmission(form4_id, payload, current_user=current_user.username)
+    record = service.update_nafeza_transmission(
+        form4_id,
+        payload,
+        current_user=current_user.username,
+        actor=current_user,
+    )
+    return service.to_response(record)
+
+
+@router.post(
+    "/{form4_id}/advance",
+    response_model=BankForm4Response,
+    summary="Strictly advance Bank Form 4 after Bank Package Checklist gate (or manager AuditLog exception)",
+)
+def advance_bank_form4(
+    form4_id: int,
+    payload: Form4AdvanceRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    service = BankForm4Service(db)
+    record = service.advance_form4(
+        form4_id,
+        payload,
+        current_user=current_user.username,
+        actor=current_user,
+    )
     return service.to_response(record)
 
 

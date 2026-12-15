@@ -247,7 +247,12 @@ def restore_acid_session(acid_id: int, db: Session = Depends(get_db), current_us
 def create_banking_document(
     payload: BankingDocumentCreate, db: Session = Depends(get_db), current_user: User = Depends(can_upload)
 ):
-    return service.create_banking_document_service(db, payload, user=current_user.username)
+    return service.create_banking_document_service(
+        db,
+        payload,
+        user=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.get("/banking-documents", response_model=List[BankingDocumentResponse])
@@ -279,7 +284,13 @@ def update_banking_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_upload),
 ):
-    return service.update_banking_document_service(db, bank_doc_id, payload, user=current_user.username)
+    return service.update_banking_document_service(
+        db,
+        bank_doc_id,
+        payload,
+        user=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.post(
@@ -299,6 +310,9 @@ def receive_banking_document(
         received_date=payload.received_date,
         notes=payload.notes,
         user=current_user.username,
+        actor=current_user,
+        override_exception=payload.override_exception,
+        exception_reason=payload.exception_reason,
     )
 
 

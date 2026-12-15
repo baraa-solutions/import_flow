@@ -686,7 +686,10 @@ def _handle_banking_document_verification_workflow(
 
 
 def create_banking_document_service(
-    db: Session, schema: BankingDocumentCreate, user: Optional[str] = None
+    db: Session,
+    schema: BankingDocumentCreate,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ):
     if schema.import_file_id is not None:
         _active_import_file(db, schema.import_file_id)
@@ -708,7 +711,30 @@ def create_banking_document_service(
                 schema.bank_id = swift_cov.executing_bank_id
                 schema.bank_name = swift_cov.executing_bank_name
 
-    item = repo.create_banking_document(db, schema, user=user)
+    # R1/R2: Creating a Form 4 banking document directly in Received state must pass Bank Package Gate
+    ref_num = (schema.doc_reference_number or "PENDING").strip()
+    will_be_received = bool(schema.received_date is not None or (ref_num and ref_num.upper() != "PENDING"))
+    if schema.doc_type == "Form 4" and schema.import_file_id is not None and will_be_received:
+        from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
+
+        enforce_bank_package_for_form4_advance(
+            db,
+            import_file_id=schema.import_file_id,
+            target_status="Received",
+            actor=actor,
+            user=user,
+            override_exception=bool(getattr(schema, "override_exception", False)),
+            exception_reason=getattr(schema, "exception_reason", None),
+            notes=schema.notes,
+            strict_always=True,
+            commit_override=False,
+        )
+
+    try:
+        item = repo.create_banking_document(db, schema, user=user)
+    except Exception:
+        db.rollback()
+        raise
 
     # Dispatch initial SmartTask for Broker to pull Tax Coding Sheet
     if item.import_file_id and item.tax_coding_sheet_status == "NOT_STARTED":
@@ -754,7 +780,11 @@ def _get_banking_document_or_404(db: Session, bank_doc_id: int) -> BankingDocume
 
 
 def update_banking_document_service(
-    db: Session, bank_doc_id: int, schema: BankingDocumentUpdate, user: Optional[str] = None
+    db: Session,
+    bank_doc_id: int,
+    schema: BankingDocumentUpdate,
+    user: Optional[str] = None,
+    actor: Optional[Any] = None,
 ):
     validate_status("banking", schema.status)
     item = _get_banking_document_or_404(db, bank_doc_id)
@@ -778,9 +808,43 @@ def update_banking_document_service(
             if blocking_swift:
                 raise _bad_request(" ".join(blocking_swift))
 
+    effective_doc_type = schema.doc_type or item.doc_type
+    effective_file_id = schema.import_file_id if schema.import_file_id is not None else item.import_file_id
+    if (
+        effective_doc_type == "Form 4"
+        and effective_file_id
+        and schema.status in ["Submitted to Bank", "Approved by Bank", "Form Issued", "Received", "Verified", "Endorsed"]
+    ):
+        from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
+
+        already_received_or_approved = (item.status or "").strip() in {
+            "Approved by Bank",
+            "Form Issued",
+            "Received",
+            "Verified",
+            "Endorsed",
+        }
+        enforce_bank_package_for_form4_advance(
+            db,
+            import_file_id=effective_file_id,
+            target_status=schema.status,
+            actor=actor,
+            user=user,
+            override_exception=bool(getattr(schema, "override_exception", False)),
+            exception_reason=getattr(schema, "exception_reason", None),
+            notes=schema.notes,
+            strict_always=True,
+            already_advanced=already_received_or_approved,
+            commit_override=False,
+        )
+
     prev_status = item.status
     prev_ref = item.doc_reference_number
-    updated = repo.update_banking_document(db, item, schema, user=user)
+    try:
+        updated = repo.update_banking_document(db, item, schema, user=user)
+    except Exception:
+        db.rollback()
+        raise
 
     # Sync and trigger workflow
     _handle_banking_document_verification_workflow(db, updated, previous_status=prev_status, previous_ref=prev_ref)
@@ -791,6 +855,9 @@ def update_banking_document_service(
 def receive_banking_document_service(
     db: Session, bank_doc_id: int, form4_number: str, received_date: date, notes: str | None = None,
     user: Optional[str] = None,
+    actor: Optional[Any] = None,
+    override_exception: bool = False,
+    exception_reason: Optional[str] = None,
 ):
     item = _get_banking_document_or_404(db, bank_doc_id)
 
@@ -811,6 +878,31 @@ def receive_banking_document_service(
         raise _bad_request(
             f"تاريخ الاستلام ({received_date}) لا يمكن أن يكون قبل تاريخ الطلب ({req_date})."
         )
+
+    if item.doc_type == "Form 4" and item.import_file_id:
+        from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
+
+        already_received_or_approved = (item.status or "").strip() in {
+            "Approved by Bank",
+            "Form Issued",
+            "Received",
+            "Verified",
+            "Endorsed",
+        }
+        enforce_bank_package_for_form4_advance(
+            db,
+            import_file_id=item.import_file_id,
+            target_status="Received",
+            actor=actor,
+            user=user,
+            override_exception=override_exception,
+            exception_reason=exception_reason,
+            notes=notes,
+            strict_always=True,
+            already_advanced=already_received_or_approved,
+            commit_override=False,
+        )
+
     exec_days = max(0, (received_date - (req_date or date.today())).days)
 
     item.doc_reference_number = form4_number.strip()
@@ -823,7 +915,11 @@ def receive_banking_document_service(
     item.updated_at = datetime.now(timezone.utc)
     if user is not None:
         item.updated_by = user
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(item)
 
     # Sync and trigger workflow
