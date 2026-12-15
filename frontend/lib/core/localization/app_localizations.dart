@@ -11743,6 +11743,7 @@ abstract class AppLocalizations {
   String get insuranceCompanyRequiredValidation;
   String get insurancePremiumRequiredValidation;
   String get insuranceExpectedDateRequiredValidation;
+  String get insuranceImportFileRequiredValidation;
   String get insuranceExchangeRateLabel;
   String get insuranceExchangeRateHint;
   String get insuranceDeferSuccessMsg;

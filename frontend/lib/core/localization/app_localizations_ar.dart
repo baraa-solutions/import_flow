@@ -14554,6 +14554,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get insuranceCompanyRequiredValidation => 'شركة التأمين مطلوبة';
   @override String get insurancePremiumRequiredValidation => 'قسط التأمين مطلوب ويجب أن يكون أكبر من صفر';
   @override String get insuranceExpectedDateRequiredValidation => 'تاريخ الإصدار المتوقع مطلوب';
+  @override String get insuranceImportFileRequiredValidation => 'ملف الشحنة مطلوب لتسجيل وثيقة التأمين المؤجل';
   @override String get insuranceExchangeRateLabel => 'سعر الصرف إلى الجنيه';
   @override String get insuranceExchangeRateHint => 'مطلوب عند تغيير العملة عن الوثيقة الأصلية';
   @override String get insuranceDeferSuccessMsg => 'تم تأجيل وثيقة التأمين لما بعد الوصول بنجاح';

@@ -132,8 +132,13 @@ class _InsuranceDeferActivateDialogState extends ConsumerState<InsuranceDeferAct
 
   Future<void> _submit() async {
     if (_isSubmitting) return;
-    if (!_formKey.currentState!.validate()) return;
     final l = context.l10n;
+    final valid = _formKey.currentState!.validate();
+    if (!widget.isActivate && _importFileId == null) {
+      setState(() => _submitError = l.insuranceImportFileRequiredValidation);
+      return;
+    }
+    if (!valid) return;
     if (!widget.isActivate && _expectedDate == null) {
       setState(() => _submitError = l.insuranceExpectedDateRequiredValidation);
       return;
@@ -206,12 +211,8 @@ class _InsuranceDeferActivateDialogState extends ConsumerState<InsuranceDeferAct
       key: _formKey,
       child: SelectionArea(
         child: CcStageDialogShell(
-          title: widget.isActivate
-              ? l.insuranceActivateDialogTitle
-              : l.insuranceDeferDialogTitle,
-          icon: widget.isActivate
-              ? Icons.verified_rounded
-              : Icons.schedule_send_rounded,
+          title: widget.isActivate ? l.insuranceActivateDialogTitle : l.insuranceDeferDialogTitle,
+          icon: widget.isActivate ? Icons.verified_rounded : Icons.schedule_send_rounded,
           accent: widget.isActivate ? AppTheme.emerald : AppTheme.orange,
           maxWidth: 680,
           chips: [
@@ -219,9 +220,7 @@ class _InsuranceDeferActivateDialogState extends ConsumerState<InsuranceDeferAct
             if (cert != null && cert.hasPendingArrivalAlert)
               CcHeaderChip(Icons.notifications_active_outlined, l.insuranceArrivalAlertBadge),
           ],
-          confirmKey: Key(widget.isActivate
-              ? 'confirmActivateDeferredInsuranceBtn'
-              : 'confirmDeferInsuranceBtn'),
+          confirmKey: Key(widget.isActivate ? 'confirmActivateDeferredInsuranceBtn' : 'confirmDeferInsuranceBtn'),
           confirmLabel: widget.isActivate ? l.insuranceActivateBtn : l.insuranceDeferBtn,
           confirmVariant: widget.isActivate ? AppButtonVariant.success : AppButtonVariant.primary,
           isSubmitting: _isSubmitting,
@@ -235,11 +234,15 @@ class _InsuranceDeferActivateDialogState extends ConsumerState<InsuranceDeferAct
                   labelText: l.importFile,
                   value: _importFileId,
                   isRequired: true,
+                  validator: (v) => v == null ? l.insuranceImportFileRequiredValidation : null,
                   items: importFiles
                       .map((f) => SearchableDropdownItem<int>(value: f.importFileId, label: '${f.importFileCode} — ${f.companyName}'))
                       .toList(),
                   onChanged: (id) {
-                    setState(() => _importFileId = id);
+                    setState(() {
+                      _importFileId = id;
+                      if (_submitError == l.insuranceImportFileRequiredValidation) _submitError = null;
+                    });
                     _loadCifSummary();
                   },
                 ),
@@ -349,23 +352,14 @@ class _InsuranceDeferActivateDialogState extends ConsumerState<InsuranceDeferAct
                 ],
               ),
               const SizedBox(height: 10),
-              if (!widget.isActivate)
-                CustomTextField(
-                  key: const Key('deferredReasonField'),
-                  controller: _reasonCtrl,
-                  label: l.insuranceDeferralReasonLabel,
-                  hint: l.insuranceDeferralReasonHint,
-                  icon: Icons.notes_outlined,
-                  maxLines: 2,
-                )
-              else
-                CustomTextField(
-                  key: const Key('activateRemarksField'),
-                  controller: _remarksCtrl,
-                  label: l.bankNotesLabel,
-                  icon: Icons.notes_outlined,
-                  maxLines: 2,
-                ),
+              CustomTextField(
+                key: Key(widget.isActivate ? 'activateRemarksField' : 'deferredReasonField'),
+                controller: widget.isActivate ? _remarksCtrl : _reasonCtrl,
+                label: widget.isActivate ? l.bankNotesLabel : l.insuranceDeferralReasonLabel,
+                hint: widget.isActivate ? null : l.insuranceDeferralReasonHint,
+                icon: Icons.notes_outlined,
+                maxLines: 2,
+              ),
               if (_submitError != null) ...[
                 const SizedBox(height: 12),
                 Container(

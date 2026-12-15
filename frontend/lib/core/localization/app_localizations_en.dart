@@ -14553,6 +14553,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get insuranceCompanyRequiredValidation => 'Insurance company is required';
   @override String get insurancePremiumRequiredValidation => 'Premium is required and must be greater than zero';
   @override String get insuranceExpectedDateRequiredValidation => 'Expected issuance date is required';
+  @override String get insuranceImportFileRequiredValidation => 'Import file is required to defer cargo insurance';
   @override String get insuranceExchangeRateLabel => 'Exchange Rate to EGP';
   @override String get insuranceExchangeRateHint => 'Required when changing currency from original certificate';
   @override String get insuranceDeferSuccessMsg => 'Cargo insurance deferred for post-arrival activation';
