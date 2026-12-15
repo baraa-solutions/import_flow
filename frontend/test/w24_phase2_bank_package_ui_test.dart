@@ -61,7 +61,7 @@ Map<String, dynamic> _checklistJson({bool overridden = false}) => {
       'is_complete': false,
       'can_advance_form4': overridden,
       'swift_compliant': true,
-      'missing_items': ['BILL_OF_LADING', 'COO_EUR1'],
+      'missing_items': ['BILL_OF_LADING', 'CERTIFICATE_OF_ORIGIN'],
       'failed_items': ['COMMERCIAL_INVOICE'],
       'blocking_reasons': ['Commercial Invoice total variance 500 USD'],
       'package_fingerprint': 'fp-abc-123',
@@ -82,8 +82,8 @@ Map<String, dynamic> _checklistJson({bool overridden = false}) => {
           'status': 'MISSING',
         },
         {
-          'item_code': 'COO_EUR1',
-          'label_en': 'Certificate of Origin / EUR.1',
+          'item_code': 'CERTIFICATE_OF_ORIGIN',
+          'label_en': 'Certificate of Origin (COO / EUR.1)',
           'status': 'VERSION_STALE',
           'current_version_number': 1,
         },
@@ -155,6 +155,24 @@ Widget _wrap({
 }
 
 void main() {
+  test('localizeBankPackageItemCode handles all backend item_codes, COO_EUR1, and unknown codes', () {
+    const ar = AppLocalizationsAr();
+    const en = AppLocalizationsEn();
+
+    expect(localizeBankPackageItemCode(ar, 'COMMERCIAL_INVOICE'), ar.bankPackageItemCommercialInvoice);
+    expect(localizeBankPackageItemCode(ar, 'BILL_OF_LADING'), ar.bankPackageItemBillOfLading);
+    expect(localizeBankPackageItemCode(ar, 'CERTIFICATE_OF_ORIGIN'), ar.bankPackageItemCooEur1);
+    expect(localizeBankPackageItemCode(ar, 'COO_EUR1'), ar.bankPackageItemCooEur1);
+    expect(localizeBankPackageItemCode(ar, 'PACKING_LIST'), ar.bankPackageItemPackingList);
+    expect(localizeBankPackageItemCode(ar, 'SWIFT_COMPLIANCE'), ar.bankPackageItemSwiftCompliance);
+
+    expect(localizeBankPackageItemCode(en, 'CERTIFICATE_OF_ORIGIN'), en.bankPackageItemCooEur1);
+    expect(localizeBankPackageItemCode(en, 'COO_EUR1'), en.bankPackageItemCooEur1);
+    expect(localizeBankPackageItemCode(ar, 'CUSTOM_INSPECTION_REPORT'), 'Custom Inspection Report');
+    expect(localizeBankPackageItemCode(en, '  extra_doc_check  '), 'Extra Doc Check');
+    expect(localizeBankPackageItemCode(ar, ''), '-');
+  });
+
   test('BankPackageIncompleteDetail parses backend error_code and localizes AR/EN', () {
     final err = DioException(
       requestOptions: RequestOptions(path: '/bank-form4/55/advance'),
@@ -164,7 +182,7 @@ void main() {
         data: {
           'detail': {
             'error_code': 'BANK_PACKAGE_INCOMPLETE',
-            'missing_items': ['BILL_OF_LADING', 'COO_EUR1'],
+            'missing_items': ['BILL_OF_LADING', 'CERTIFICATE_OF_ORIGIN'],
             'failed_items': ['COMMERCIAL_INVOICE'],
             'blocking_reasons': ['Missing BL', 'Invoice mismatch'],
           },
@@ -287,7 +305,7 @@ void main() {
             'detail': {
               'error_code': 'BANK_PACKAGE_INCOMPLETE',
               'message': 'Bank package incomplete for Form 4 advance',
-              'missing_items': ['BILL_OF_LADING', 'COO_EUR1'],
+              'missing_items': ['BILL_OF_LADING', 'CERTIFICATE_OF_ORIGIN'],
               'failed_items': ['COMMERCIAL_INVOICE'],
               'blocking_reasons': ['Bill of Lading is missing'],
             },

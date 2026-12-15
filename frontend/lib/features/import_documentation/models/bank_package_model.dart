@@ -4,11 +4,12 @@ import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 
 String localizeBankPackageItemCode(AppLocalizations l, String code) {
-  switch (code.toUpperCase()) {
+  switch (code.trim().toUpperCase()) {
     case 'COMMERCIAL_INVOICE':
       return l.bankPackageItemCommercialInvoice;
     case 'BILL_OF_LADING':
       return l.bankPackageItemBillOfLading;
+    case 'CERTIFICATE_OF_ORIGIN':
     case 'COO_EUR1':
       return l.bankPackageItemCooEur1;
     case 'PACKING_LIST':
@@ -16,7 +17,13 @@ String localizeBankPackageItemCode(AppLocalizations l, String code) {
     case 'SWIFT_COMPLIANCE':
       return l.bankPackageItemSwiftCompliance;
     default:
-      return code;
+      final cleaned = code.trim().replaceAll('_', ' ');
+      if (cleaned.isEmpty) return '-';
+      return cleaned
+          .toLowerCase()
+          .split(RegExp(r'\s+'))
+          .map((w) => w.isEmpty ? '' : '${w[0].toUpperCase()}${w.substring(1)}')
+          .join(' ');
   }
 }
 
