@@ -24,7 +24,7 @@ class DeferredArrivalAlertBanner extends StatelessWidget {
     final first = arrivalAlertCertificates.first;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+      padding: const EdgeInsetsDirectional.only(start: 16, end: 16, top: 6, bottom: 2),
       child: Container(
         key: const Key('deferredArrivalAlertBanner'),
         padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 10),
