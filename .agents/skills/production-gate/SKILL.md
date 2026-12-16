@@ -5,11 +5,7 @@ description: >-
   يُفعَّل بكتابة /انتاج قبل أي Build أو Release أو PR.
   يُشغِّل Pre-Build Rules كاملة + Testing Suite الـ5 مراحل
   + Pre-Release Checklist ويرفض الإنتاج حتى يتجاوز كل البنود.
-triggers:
-  - /انتاج
-  - /release
-  - /build
-  - /pr-gate
+  Alternate prompts: /انتاج, /release, /build, /pr-gate.
 ---
 
 # 🏭 /انتاج — Production Gate Protocol
@@ -24,7 +20,9 @@ triggers:
 > # فحص مسار العميل المكتبي والتثبيت (بعد خطوات البناء)
 > python scripts/ci/pre_deploy_gate.py --target client
 > ```
-> **لا يُسمح بالدمج أو البناء حتى يعيد الاسكريبت exit code 0.**
+> لازم بوابة الخادم تنجح قبل البناء، وبوابة العميل تنجح بعد تجهيز مخرجاته وقبل التوزيع.
+> شغّل كل فحص من جذر نسخة معزولة حسب `.agents/rules/AI_WORKFLOW.md`، القسمين 2 و4.
+> لو فيه رفع أو اختبارات تقيلة شغالة، استنّى انتهاءها. تشغيل الفحص لا يصرّح بالنشر أو تعديل الإصدار.
 
 ---
 
@@ -46,14 +44,12 @@ git log --oneline -5    # راجع آخر 5 commits
 | رسائل Commits | Conventional Commits بالإنجليزية |
 | لا AI attribution | لا "Co-Authored-By AI", لا "Generated with" |
 
-**تحديث الإصدار:**
-```python
-# في main.py — FastAPI app definition
-app = FastAPI(
-    title="ImportFlow ERP",
-    version="X.Y.Z",   # ← حدّث هذا
-)
-```
+**مصدر الإصدار**
+
+راجع توافق `version.json` و`frontend/pubspec.yaml` و`installer/importflow_setup.iss` حسب
+`docs/UPDATE_DISTRIBUTION_RUNBOOK.md`. يقرأ `main.py` الإصدار من `read_installed_version()`.
+لا تكتب رقم إصدار ثابت في الكود. تعديل ملفات الإصدار يتطلب طلب إصدار صريح ومراعاة المسارات المحمية.
+
 **نمط الإصدار (Semantic Versioning):**
 ```
 X.Y.Z
@@ -77,25 +73,11 @@ X.Y.Z
 
 ### 1.2 Dependencies & Environment
 
-**تثبيت وتحديث `requirements.txt`:**
-```cmd
-# تحقق من Pinned versions (لا >= بدون حد)
-findstr /R "^[a-z].*>=" requirements.txt
-# يجب أن يكون الناتج فارغاً أو مقبولاً
-```
-
-```python
-# ✅ صحيح — Pinned
-fastapi==0.115.0
-pydantic==2.9.2
-sqlalchemy==2.0.36
-
-# ❌ خطأ — Unpinned
-fastapi>=0.100
-```
+راجع الإصدارات الفعلية في `requirements.txt` وتأكد من تثبيتها حسب القواعد المعتمدة.
+لا تغيّر الاعتماديات أثناء الفحص.
 
 **عزل Secrets:**
-```cmd
+```powershell
 # تحقق من وجود .env.example
 Get-Item .env.example
 
@@ -114,13 +96,7 @@ Select-String -Path .gitignore -Pattern "\.env$|\.db$|uploads/"
    *.pkg*_files.txt
 ```
 
-**فحص تسرّب الأسرار:**
-```cmd
-# ابحث عن أي مفاتيح مضمنة في الكود
-Select-String -Path modules\* -Pattern "api_key\s*=\s*['\"]" -Recurse
-Select-String -Path modules\* -Pattern "password\s*=\s*['\"]" -Recurse
-# يجب أن يكون الناتج فارغاً
-```
+استخدم نتيجة فحص `gitleaks` من بوابة الخادم طبقًا لـ R-06. لا تعرض القيم الحساسة في التقرير.
 
 ---
 
@@ -128,12 +104,11 @@ Select-String -Path modules\* -Pattern "password\s*=\s*['\"]" -Recurse
 
 ```cmd
 # تحقق من Alembic head واحد فقط
-set DATABASE_PATH=%TEMP%\dev_copy.db
 python -m alembic heads
 # يجب: سطر واحد فقط (head)
 
 # تحقق من تاريخ الـ Migrations
-python -m alembic history --verbose | head -20
+python -m alembic history --verbose
 ```
 
 | البند | المطلوب |
@@ -168,15 +143,13 @@ op.add_column('import_files',
 ### Stage 1 — Static Analysis & Linting
 
 ```cmd
-set DATABASE_PATH=%TEMP%\test_copy.db
 
 # Backend
 python -m flake8 modules/ --max-line-length=120 --count
 python -m ruff check modules/
 
 # Flutter
-cd frontend
-flutter analyze lib/
+cd frontend && flutter analyze lib/
 ```
 
 | الأداة | النتيجة المقبولة |
@@ -200,15 +173,13 @@ python -m mypy modules/ --ignore-missing-imports --no-error-summary
 
 ### Stage 3 — Unit Tests
 
-```cmd
-set DATABASE_PATH=%TEMP%\test_copy.db
-
+```powershell
 # Backend unit tests (module واحد في كل مرة)
-python -m pytest tests/unit/test_<module>.py -v -p no:cacheprovider --junitxml=%TEMP%\unit_results.xml
+python -m pytest tests/unit/test_<module>.py -v -p no:cacheprovider --junitxml="$run/unit_results.xml"
 
 # Flutter unit tests
-cd frontend
-flutter test test/<feature>_test.dart -j 1
+Push-Location frontend
+try { flutter test test/<feature>_test.dart -j 1 } finally { Pop-Location }
 ```
 
 **معايير القبول:**
@@ -218,27 +189,16 @@ Flutter:  All tests passed!
 Coverage: لا تقل عن 80% للـ Services والـ Validators
 ```
 
-**مثال اختبار Backend (Service):**
-```python
-# tests/unit/test_customs_tariff.py
-def test_calculate_import_duty_uses_hs_rate(db):
-    """لا hard-coded rates — الحساب من HS Code فقط"""
-    result = customs_service.calculate_duty(
-        cif=10000.0, hs_code="5602290000", db=db
-    )
-    assert result["import_duty"] == pytest.approx(10000.0 * hs_rate, abs=0.01)
-    assert result["vat"] != pytest.approx(10000.0 * 0.14)  # ليس 14% دائماً
-```
+استخدم بيانات اختبار معروفة ومعدل الضريبة المرتبط بالبند، وقارن الحساب بنتيجة مستقلة.
+لا تفترض أن معدلًا بعينه مستحيل.
 
 ---
 
 ### Stage 4 — Integration & API Tests
 
-```cmd
-set DATABASE_PATH=%TEMP%\integration_test.db
-
+```powershell
 # Integration tests
-python -m pytest tests/integration/ -v --junitxml=%TEMP%\integration_results.xml
+python -m pytest tests/integration/ -v --junitxml="$run/integration_results.xml"
 ```
 
 **أكواد الرد المطلوبة:**
@@ -280,24 +240,11 @@ python -m pip_audit -r requirements.txt --format=json
 python scripts/ci/guardrails.py pr-gate
 ```
 
-**Smoke / Health Check:**
-```cmd
-set DATABASE_PATH=%TEMP%\smoke_test.db
+**Smoke / Health Check**
 
-# تشغيل Backend
-start /B python -m uvicorn main:app --host 127.0.0.1 --port 28081
-
-# انتظر 3 ثوانٍ ثم اختبر
-timeout /t 3
-curl http://127.0.0.1:28081/health
-# المتوقع: {"status": "ok"}
-
-curl http://127.0.0.1:28081/docs
-# المتوقع: 200 OK (Swagger UI)
-
-# أوقف السيرفر
-taskkill /f /im uvicorn.exe
-```
+استخدم فحص الصحة في بوابة الخادم. للفحص اليدوي شغّل نسخة مؤقتة على منفذ محلي متاح
+بقاعدة معزولة، وتحقّق من `/health` و`/docs` في النسخة نفسها. أوقف فقط العملية التي بدأتها.
+لا توقف عمليات بالاسم ولا تستخدم خادم جلسة أخرى لإثبات نجاح الفحص.
 
 **معايير القبول:**
 | الفحص | المتوقع |
@@ -322,7 +269,7 @@ taskkill /f /im uvicorn.exe
 [ ] لا TODO / FIXME / pass # في الكود الجديد
 
 الإصدار
-[ ] version محدَّث في main.py (FastAPI)
+[ ] الإصدار مطابق لملفات التوزيع وقراءة FastAPI
 [ ] CHANGELOG.md مُحدَّث بـ Features/Fixes/Breaking
 
 الاعتماديات
@@ -356,21 +303,8 @@ taskkill /f /im uvicorn.exe
 
 ## GATE 4 — PR Creation
 
-```cmd
-# قبل فتح الـ PR:
-git fetch origin
-git merge origin/main   # تحقق من التعارضات
-
-# فتح PR
-gh pr create --base main \
-  --title "fix(po-extractor): deduplicate 13→7 items via two-pass reconciliation" \
-  --body "## Summary
-...
-## Test Results
-Backend: X passed, 0 failed
-Flutter: All tests passed
-Gate: pr-gate PASS"
-```
+إنشاء PR يتطلب طلبًا صريحًا. طبّق `.agents/workflows/pre-pr-check.md`، وأعد التحقق من
+الفرع ونتائج الاختبارات بعد أي مزامنة مصرح بها. لا تنفّذ دمجًا أو رفعًا تلقائيًا.
 
 **قواعد الـ PR:**
 ```
@@ -404,7 +338,7 @@ Gate: pr-gate PASS"
 ║  Stage 5 - Smoke:       [ PASS / FAIL ]              ║
 ╠══════════════════════════════════════════════════════╣
 ║ GATE 3 — Pre-Release Checklist                       ║
-║  All 20 items:          [ PASS / FAIL ]              ║
+║  All required items:          [ PASS / FAIL ]              ║
 ╠══════════════════════════════════════════════════════╣
 ║ VERDICT: [ ✅ APPROVED FOR RELEASE / ❌ BLOCKED ]    ║
 ╚══════════════════════════════════════════════════════╝

@@ -47,24 +47,28 @@ def main() -> int:
         return 0
 
     with tempfile.TemporaryDirectory(prefix="importflow_smoke_") as temp_dir:
+        database = Path(temp_dir) / "smoke.db"
         env = {
             **os.environ,
             "SECRET_KEY": "smoke-import-hook-secret-key-not-for-production",
             "ALLOW_DEV_AUTH_BYPASS": "false",
-            "DATABASE_PATH": str(Path(temp_dir) / "smoke.db"),
+            "PYTHONIOENCODING": "utf-8",
+            "DATABASE_PATH": str(database),
+            "DATABASE_URL": f"sqlite:///{database.as_posix()}",
         }
         try:
             result = subprocess.run(
                 [sys.executable, "-c", f"import importlib; importlib.import_module({module_name!r})"],
                 cwd=PROJECT_DIR,
                 env=env,
-                capture_output=True,
-                text=True,
+                check=False, capture_output=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=IMPORT_TIMEOUT_SECONDS,
             )
         except subprocess.TimeoutExpired:
             print(f"smoke_import: importing {module_name} exceeded {IMPORT_TIMEOUT_SECONDS}s", file=sys.stderr)
-            return 0
+            return 2
 
     if result.returncode != 0:
         print(

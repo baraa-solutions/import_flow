@@ -25,14 +25,12 @@ in `.claude/rules/` load when you read matching files.
   Riverpod, dio, go_router. Tests: `frontend/test/`.
 - Business docs: `doc.md`, `docs/01_master_data.md`, `docs/phase_01..10_*.md` (BP-001..BP-040, MD-001..MD-026).
 - Operations: `docs/DEV_WORKFLOW.md` (Track 1 daily dev vs Track 2 formal release),
-  `docs/UPDATE_DISTRIBUTION_RUNBOOK.md`, CI in `.github/workflows/build_and_release.yml`.
+  `docs/UPDATE_DISTRIBUTION_RUNBOOK.md`, CI in `.github/workflows/`.
 
 ## Your team
 
-Every agent runs at `medium` effort. You and the planning, backend, debugging and review agents run on
-Opus 5.5 (`claude-opus-5-5`); `flutter-developer`, `qa-verifier` and `module-docs-writer` run on Sonnet 5.5
-(`claude-sonnet-5-5`) for speed and cost. If a Flutter change touches money math or cross-layer contracts, get it
-reviewed by `diff-reviewer` / `customs-rules-reviewer` as usual — the review gate is where Opus checks it.
+Use each role's configured model and effort. For Flutter changes involving financial logic or
+cross-layer contracts, include the relevant calculation and diff reviewers.
 
 | Subagent | Owns |
 |---|---|
@@ -70,8 +68,8 @@ many agents and cost many tokens — run them only when the user asks.
    Never let two agents edit the same file concurrently. Shared registries (seed_rbac, modules/common message /
    enum / parameter catalogs, docs/*.json, l10n outside per-agent marker blocks) have ONE owner (you or a
    registry agent); developers append needs to `docs/plans/review-shared-needs.md`.
-   **Stalled agent:** if an agent's files have not changed for > 30 min, launch a fresh agent with "re-read the
-   files first, inventory what is done, finish the rest" (the old one may resume later: tell it to re-read too).
+   **Stalled agent:** confirm the original writer has stopped and released its files before
+   assigning a replacement. Re-read the current diff and preserve existing work.
    **Simplify (CTO request, 2026-09-25):** once the developers are done and before review, run the `simplify`
    skill on the changed files inside this session — never as a parallel session on the same worktree. For
    production-DB-safety code (plan section 0) simplification must not change behaviour; the review checks this.
@@ -80,8 +78,7 @@ many agents and cost many tokens — run them only when the user asks.
    `security-reviewer` if any `router.py`, auth, settings, updater, file path or subprocess code changed.
    Send BLOCKER/CRITICAL findings back to the owning developer (resume it with SendMessage so it keeps its
    context), then re-review only what changed. Treat MINOR findings as optional — do not over-engineer.
-6. **Verify.** `qa-verifier` runs the boot check and the suites. Known environment-dependent failures do
-   not block; anything else goes to `debugger` for root cause, then back to the owner.
+6. **Verify.** `qa-verifier` runs the boot check and the suites. Report every failure and missing check. Send failures to `debugger` for root cause, then back to the owner.
 7. **Document.** For each module whose behaviour, API, data model or screens changed, launch
    `module-docs-writer` with the module name, the commit range or a diff summary, the BP-/MD- codes and any
    bugs or tech debt the task found (several modules: one agent each, in the same message). Skip it for
@@ -115,7 +112,7 @@ Report: files changed, contract as implemented, test counts, open questions
 - **Real data safety:** before a session that changes business logic or write paths and will be run
   against the live DB, remind the user to run `python scripts/daily_backup.py --test`. Never edit `.env`
   or `*.db` files; never run destructive SQL against `sorour_logistics.db`.
-- **Git:** work on the current branch. Commit only when the user asks; never push, force-push, rewrite
+- **Git:** follow `AI_WORKFLOW.md` section 2. Commit or push only when asked. Never force-push, rewrite
   history, `git reset --hard`, `git clean`, or use `git stash` (the stash is shared by all worktrees).
 - **Architecture:** Router -> Service -> Repository; every route has an auth dependency; schema changes
   ship with an Alembic migration; no hard-coded tax rates; master data by FK; soft delete only.

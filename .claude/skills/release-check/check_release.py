@@ -15,7 +15,7 @@ Checks (FAIL blocks the release, WARN / INFO are informational):
      HEAD 200 with the manifest size. WARN when nothing is published / the host is unreachable.
   8. The backend boots: `import main` against a throwaway database.
   9. Local tests: .release/tests_<HEAD sha>.json (written by scripts/release/run_release_tests.py) exists for HEAD and
-     reports 0 failed / 0 errors for both the backend and the Flutter suite. Tests run locally only; CI only builds.
+     reports 0 failed / 0 errors for both the backend and the Flutter suite. This evidence is independent of CI.
 
 Usage:  python .claude/skills/release-check/check_release.py [--offline]
 Exit code 0 = no FAIL-level check.
@@ -72,7 +72,7 @@ def check_version_consistency(report: Report, project_dir: Path, version: str) -
     mismatches = []
     for path, pattern in sources:
         try:
-            found = set(re.findall(pattern, read_text(project_dir, path), re.M))
+            found = set(re.findall(pattern, read_text(project_dir, path), re.MULTILINE))
         except OSError as error:
             mismatches.append(f"{path}: cannot read ({error.strerror})")
             continue
@@ -113,7 +113,7 @@ def check_release_notes(report: Report, project_dir: Path, version: str) -> None
 
 def _git(project_dir: Path, *args: str) -> str:
     """stdout of a git command, '' when it fails (unknown ref, not a repo)."""
-    result = subprocess.run(["git", *args], cwd=project_dir, capture_output=True, text=True, timeout=30)
+    result = subprocess.run(["git", *args], cwd=project_dir, check=False, capture_output=True, encoding="utf-8", errors="replace", timeout=30)
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
@@ -317,19 +317,23 @@ def check_published_manifest(
 
 def check_backend_boots(report: Report, project_dir: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="importflow_release_") as temp_dir:
+        database = Path(temp_dir) / "release_check.db"
         env = {
             **os.environ,
             "SECRET_KEY": "release-check-secret-key-not-for-production-use",
             "ALLOW_DEV_AUTH_BYPASS": "false",
-            "DATABASE_PATH": str(Path(temp_dir) / "release_check.db"),
+            "PYTHONIOENCODING": "utf-8",
+            "DATABASE_PATH": str(database),
+            "DATABASE_URL": f"sqlite:///{database.as_posix()}",
         }
         try:
             result = subprocess.run(
                 [sys.executable, "-c", "import main"],
                 cwd=project_dir,
                 env=env,
-                capture_output=True,
-                text=True,
+                check=False, capture_output=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=BOOT_TIMEOUT_SECONDS,
             )
         except subprocess.TimeoutExpired:

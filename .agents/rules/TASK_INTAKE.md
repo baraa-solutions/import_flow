@@ -1,6 +1,8 @@
 # Task intake gate (Antigravity and any external AI agent)
 
-This gate runs **before any code is written**, every time the user asks for a task.
+Apply this gate before coding external contributor work and planned review tasks (`/run-task`).
+Direct owner maintenance outside these queues follows `AGENTS.md` and `AI_WORKFLOW.md`.
+All tasks remain subject to the protected paths and approvals in `GUARDRAILS.md`.
 It sits after `.agents/rules/GUARDRAILS.md` (when present) and before `AI_WORKFLOW.md`.
 
 ## Where tasks live
@@ -12,6 +14,7 @@ It sits after `.agents/rules/GUARDRAILS.md` (when present) and before `AI_WORKFL
 
 ## Step 0: sync check (every task, before Step 1)
 
+First follow the session isolation checks in `AI_WORKFLOW.md` section 2. Never sync a checkout used by another session.
 The review side posts merges, merge commits pushed to your branches, rule changes and answers on GitHub
 (issue #12 and your PRs). Rule files change on `main`. Check both before starting any task:
 
@@ -23,8 +26,8 @@ git diff --stat HEAD origin/main -- AGENTS.md .agents/ .antigravityrules .claude
 ```
 
 - Unread instruction, a "changes requested" review, or a merge commit on one of your branches: handle it first,
-  and `git pull` that branch before touching it.
-- Rule files changed: pull `origin/main`, re-read `AGENTS.md`, `GUARDRAILS.md`, this file and the changed files.
+  and sync only your own clean task branch under the Git workflow.
+- Rule files changed: inspect the fetched `origin/main`, re-read `AGENTS.md`, `GUARDRAILS.md`, this file and the changed files.
 - Then branch from the latest `origin/main`. First comment of the PR: `Sync check done at <time>: issue #12 read,
   rules at origin/main <short hash>`.
 

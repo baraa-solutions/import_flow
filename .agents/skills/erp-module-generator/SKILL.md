@@ -23,4 +23,8 @@ Every module under `modules/<module_name>/` MUST contain:
 - Never hardcode dynamic tax/duty rates.
 - Maintain soft-delete support (`is_active`, `deleted_at`).
 - Single-language storage (Tier 2 English Constants): Always use English for all status codes, stage identifiers, enum values, and system constants stored in DB / returned by API (e.g. `PENDING`, `CUSTOMS_RELEASE`). Never store localized Arabic strings in DB columns. Localized representation is strictly the responsibility of the frontend UI layer.
-
+- Protect each route with `Depends(require_permission("<module>.<action>"))` and verify the code
+  in `modules/auth/seed_rbac.py`. Derive the actor from the authenticated user.
+- Follow `.claude/rules/backend.md` for migrations, legacy responses and service transactions.
+  Check protected paths before editing shared registrations.
+- Test the service, validators and route permissions on an isolated database per `AI_WORKFLOW.md`.

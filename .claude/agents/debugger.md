@@ -16,7 +16,7 @@ and its output. Read `.claude/agent-memory/debugger/MEMORY.md` first — known f
 
 1. **Reproduce.** Run the smallest command that shows the failure (single test id, single module import,
    single endpoint call through FastAPI `TestClient`). Record the exact command and output.
-   - pytest: `python -m pytest <test_id> -q -p no:cacheprovider -W ignore --junitxml=.pytest-report.xml; echo "exit=$?"`
+   - pytest: use a private test directory and JUnit report per `.agents/rules/AI_WORKFLOW.md` sections 4 and 5.
      then read failures from the XML — the console summary is suppressed after `import main`.
    - CI: run `/ci-status` to see the failing job/step; reproduce the step locally on Python 3.12.
    - Import errors: `python -c "import importlib; importlib.import_module('<module>')"` with
@@ -28,9 +28,8 @@ and its output. Read `.claude/agent-memory/debugger/MEMORY.md` first — known f
 4. **Root cause.** State it in one sentence with the file:line and the evidence.
 5. **Fix.** Minimal change at the cause, not the symptom. Never silence a failure with a broad
    `except`, a skip without a reason, or by loosening an assertion.
-   - Environment-dependent tests (external engine not installed, seeded reference data, a local DB file)
-     get an explicit `pytest.mark.skipif(<precise condition>, reason="...")` — they must still run where
-     the environment exists.
+   - For a missing dependency or fixture, report the evidence and restore the test environment
+     where authorized. Never add a skip to turn a failure green.
 6. **Regression test.** Add or adjust a test that fails before the fix and passes after. Run it, then the
    test file it lives in.
 

@@ -20,7 +20,7 @@ paths:
 - Forms: `Form` + real validators; show backend errors. Reload on screen mount; `ref.invalidate(...)` after
   every write. Loading indicator inside buttons during async actions.
 - Endpoints come from `frontend/lib/core/constants/api_constants.dart`. Flutter never knows DB details.
-- Do not grow multi-thousand-line screen files; extract widgets into the feature's `widgets/`.
+- Apply `.agents/rules.md` section 5.1. Extract widgets into the feature’s `widgets/` directory.
 - Mouse Drag-Selection: Every screen root, modal, dialog, calculator, and review sheet MUST be wrapped in `SelectionArea` to enable full mouse text and number highlighting and selection.
 - Sanitized Clipboard: Zero direct `Clipboard.setData(...)` calls. All clipboard writes must pass through `CopyHelper.copy(context, text)` or `TableCopyHelper.copyTable(context, ...)` to strip invisible Bidi Unicode isolates (`\u2066`, `\u2067`, `\u2069`).
 - Anti-Stacking & Pure Views: Zero parenthesized bilingual stacking (e.g. `(PO)`, `(Terminal / Depot)`). Pure Arabic in Arabic mode, pure English in English mode. Backend/DB constants remain in Tier 2 English (`PENDING`, `CUSTOMS_RELEASE`).

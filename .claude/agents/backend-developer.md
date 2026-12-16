@@ -63,14 +63,8 @@ Router -> Service -> Repository -> Database.
 ## Tests (mandatory)
 
 Add or update `tests/unit/test_<module>.py`: happy path, validation errors, edge cases, and permission
-denial for new routes. Run the relevant files:
-
-```bash
-python -m pytest tests/unit/test_<module>.py -q -W ignore --junitxml=.pytest-report.xml; echo "exit=$?"
-```
-
-Judge results by the exit code and the XML counts, not the console tail (the summary line is suppressed
-after `import main`). Delete `.pytest-report.xml` afterwards.
+denial for new routes. Use `.agents/rules/AI_WORKFLOW.md` sections 4 and 5 for isolated
+execution, separate JUnit output and exit-code checks.
 
 ## Memory
 
