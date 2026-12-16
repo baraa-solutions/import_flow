@@ -5,7 +5,7 @@
 
 ## 1. The loop (every task)
 
-0. **Sync with main** (section 2) before anything else.
+0. **Inspect the checkout and active work** (section 2) before any change.
 1. **Understand** — restate the goal in 1-2 lines. Find the business rule (BP-xxx / MD-xxx in `docs/phase_*.md`,
    `docs/01_master_data.md`). Classify: one file / one layer / cross-layer (backend + Flutter + schema).
 2. **Read before writing** — open the module's 6 files (`modules/<m>/{model,schemas,repository,service,validators,router}.py`)
@@ -16,27 +16,36 @@
 4. **Write the change** (rules in section 6) + **tests in the same change**.
 5. **Run the tests for what you touched** (section 5), one file at a time.
 6. **Self-review the diff** (section 7) before saying "done".
-7. **Report** in Arabic: what changed (files), test results with real numbers, open questions.
-   Append a short entry to `history/YYYY-MM-DD.md` (append-only, never overwrite).
+7. **Report** in Arabic with changed files, test results and open questions.
+   Append to `history/YYYY-MM-DD.md`. External `/run-task` PRs hand the entry to the review side after merge.
 
 Never: commit/push/tag unless the user asks (Git rules: section 2); bump versions or edit `version.json` (Track 1); run `package_production.py`;
 edit `.env` or any `*.db`; run destructive SQL; `git reset --hard` / `git clean` / `git stash` (shared between worktrees).
 
-## 2. Git: sync before every task, pull / push rules
+## 2. Git and concurrent sessions
 
-Remotes: `origin` = https://github.com/ahmedsalahsorour88/Sorour_Logistics (primary source of truth, standalone repository).
+Start with read-only commands in the assigned directory.
 
-
-**Before starting ANY task (mandatory):**
-```cmd
-git status                         :: must be clean, or ask the user what to do with local changes
-git fetch origin --prune
-git switch main && git pull --ff-only origin main
-git switch -c <type>/<short-task-name>     :: e.g. fix/po-numeric-inputs, feat/settlement-export
+```sh
+git rev-parse --show-toplevel
+git --no-optional-locks status --short --branch
+git worktree list
+git rev-parse HEAD
 ```
-If you continue an existing task branch instead: `git fetch origin` then `git merge origin/main` into it (or
-`git rebase origin/main` if the branch was never pushed) and resolve conflicts BEFORE writing new code. Run the
-touched tests after merging.
+
+- Respect the assigned base and branch. Check for in-progress operations and other sessions.
+  Never switch, sync, stage, clean or commit in another session's checkout. A clean status alone
+  does not prove that a push or gate has finished. Linked worktrees share refs, configuration and stash.
+- During a concurrent push, merge or gate, stay read-only there. If independent edits are needed,
+  use a separate local clone at the recorded commit with its own Git metadata. Do not fetch, prune,
+  push, run competing heavy tests or write shared logs. Record the base and recheck it before integration.
+- In an idle checkout you own, verify the intended remote. The usual upstream is
+  `ahmedsalahsorour88/Sorour_Logistics`. Fetch `origin` and create a task branch from the agreed base
+  (`git switch --no-track -c <type>/<task> origin/main` for a new upstream-based task).
+  Check for local-only commits before choosing the base. Preserve any unpublished work.
+- Continue an assigned task branch in place. Inspect divergence before integrating.
+  Fast-forward only when safe. A merge commit, rebase or conflict resolution needs an appropriate
+  user request. Never auto-commit dirty files to enable a sync.
 
 **While working:** small commits per logical change, Conventional Commits in English
 (`feat(scope): ...`, `fix(scope): ...`, `docs(scope): ...`, `test(scope): ...`, `chore(scope): ...`).
@@ -44,11 +53,11 @@ No AI attribution anywhere (no "Co-Authored-By", no "Generated with ..."). Never
 outputs, scratch files (`.tmp_*`, `*.pkg*_files.txt`) or local agent folders.
 
 **Push rules:**
-- Commit / push only when the user asks. Push your own branch: `git push -u origin <branch>`.
+- Commit, push, tag or open a PR only when the user requests that action. Push your own branch: `git push -u origin <branch>`.
 - Never push to `main` directly, never force-push (`--force` / `--force-with-lease`), never rewrite pushed history,
   never delete remote branches or tags.
 - `main` changes only through a Pull Request on `origin` (`gh pr create --base main`), merged after the checks pass.
-- Before opening a PR: `git fetch origin && git merge origin/main` again, re-run the touched tests.
+- Before a PR, recheck upstream, integrate under the rules above and re-run the touched tests.
 - Tags (`vX.Y.Z`) are created only during a formal release (Track 2, `docs/UPDATE_DISTRIBUTION_RUNBOOK.md`) on the
   merged `main` commit, after `/release-check` passes.
 - Several sessions/agents may share a worktree: never `git stash`, `git reset --hard` or `git clean`; stage files
@@ -56,76 +65,63 @@ outputs, scratch files (`.tmp_*`, `*.pkg*_files.txt`) or local agent folders.
 
 ## 3. Run the project locally as a developer (Track 1)
 
-**First-time setup**
+**First-time setup by the owner in a new clone**
 ```cmd
 git clone https://github.com/ahmedsalahsorour88/Sorour_Logistics.git
-cd import_flow
+cd Sorour_Logistics
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env            :: fill local values; never commit .env
+:: The owner provisions local settings separately. Never overwrite .env.
 cd frontend && flutter pub get && cd ..
 git config core.hooksPath .githooks   :: local guards (GUARDRAILS.md section 3)
 ```
 Tooling: Python 3.12, Flutter 3.44.6 (pinned), Visual Studio with "Desktop development with C++" for
 `flutter run -d windows`.
 
-**Daily run (one click):** `Launch_Track1_Dev.bat` — backup + backend + Flutter with hot reload.
+For agent runs use the isolated setup below. User launchers and backups may target real data.
+Do not run them as tests. After dependency changes, refresh the affected environment in your own checkout.
 
-**Daily run (manual, two terminals):**
-```cmd
-:: terminal 1 - backend on http://127.0.0.1:28080 (auto-reload on save)
-python scripts/daily_backup.py --test
-python -m uvicorn main:app --host 127.0.0.1 --port 28080 --reload
+## 4. Run on an isolated database
+
+Use a new temporary directory for every run. The following PowerShell setup is for synthetic tests
+in a private shell. Keep the same shell for the commands that depend on its environment.
+
+```powershell
+$run = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString())) -ErrorAction Stop
+$env:DATABASE_PATH = Join-Path $run.FullName 'test.db'
+$env:DATABASE_URL = 'sqlite:///' + $env:DATABASE_PATH.Replace('\','/')
+$env:PYTHONUTF8 = '1'
 ```
-```cmd
-:: terminal 2 - Flutter desktop app
-cd frontend
-flutter run -d windows
-```
-Sign in with a local user (fresh DB: `admin` + initial password, forced change on first login).
-After pulling new code: `pip install -r requirements.txt` and `flutter pub get` again; the backend applies
-migrations on start.
 
-## 4. Run on a scratch copy (experiments and manual testing)
-
-Prerequisites: Python 3.12 (`pip install -r requirements.txt`), Flutter 3.44.6 (`cd frontend && flutter pub get`).
-
-**Safe testing on a copy (recommended for any experiment):**
-```cmd
-copy sorour_logistics.db %TEMP%\dev_copy.db
-set DATABASE_PATH=%TEMP%\dev_copy.db
-python -m uvicorn main:app --host 127.0.0.1 --port 28080 --reload
-```
-```cmd
-cd frontend
-flutter run -d windows          :: or: flutter run -d chrome --web-port 3000
-```
-The app talks to `http://127.0.0.1:28080` (`frontend/lib/core/constants/api_constants.dart`).
-Hot reload: `r`, hot restart: `R`, quit: `q`.
-
-**On the real dev database** (only when the user wants it): back it up first —
-`python scripts/daily_backup.py --test` — then `python main.py` (or `Launch_Track1_Dev.bat`).
+The database engine reads `DATABASE_URL` first. When changing the snapshot, point both variables at it.
+For a data-dependent audit, drift check or destructive dry run, use a fresh, consistent snapshot
+of the canonical root database in that directory instead. Follow `docs/README_DATABASES.md`.
+Never copy a running SQLite database as a single file. If a safe snapshot is unavailable, stop that check.
+Never point a development server at a shared or production database. Use a free loopback port
+and stop only the process you started. Run Flutter from `frontend/` against your own server.
 
 Warnings:
 - `import main` / starting the backend runs schema upgrades and writes snapshots for the DB that `DATABASE_PATH`
   points at → probes, scripts and tests always use a scratch copy.
 - The Production Sync screen (`modules/production_sync`) ignores `DATABASE_PATH` and writes the real DBs: never click it
   while testing.
-- Port 28080 busy → `taskkill /f /im backend.exe` (an installed copy may be running).
-- Default admin on a fresh DB: `admin` / initial password, forced change on first login.
 - **Session DB Hash & Raw Log Protocol:** Never compare the live `sorour_logistics.db` hash unless the application (`uvicorn` / `backend.exe`) is stopped (do not open the live DB or `-wal`/`-shm`; inspect only isolated copies). Always record the application runtime status (`APP_STATUS=RUNNING` / `STOPPED`) at the top of every raw evidence/output file.
 
 ## 5. Tests
 
-```cmd
-:: backend — one file at a time, read counts from the XML (console summary is suppressed after import main)
-set DATABASE_PATH=%TEMP%\test_copy.db
-python -m pytest tests/unit/test_<module>.py -q -p no:cacheprovider --junitxml=%TEMP%\r.xml
-:: frontend
-cd frontend && flutter test test/<file>_test.dart -j 1
-cd frontend && flutter analyze lib/features/<feature>
+Replace placeholder paths with real paths before running commands. After the setup in section 4, run the applicable checks one at a time from the repository root.
+Read the backend exit code and JUnit counts. Use a distinct report per invocation.
+
+```powershell
+python -m pytest tests/unit/test_<module>.py -q -p no:cacheprovider --junitxml="$run/result.xml"
+Push-Location frontend
+try {
+    flutter test test/<file>_test.dart -j 1
+    flutter analyze lib/features/<feature>
+} finally { Pop-Location }
 ```
-- Full suites (~4,970 backend tests ≈ 40 min; ~2,100 Flutter ≈ 16 min at `-j 2`) only before a release:
+
+- Run full suites for a requested full check or release using the appropriate workflow. For a release use
   `python scripts/release/run_release_tests.py`. Never run pytest and flutter test at the same time (memory).
 - A test that pins old wrong behaviour (fabricated data, missing permission) is updated with a comment saying why;
   never weaken an assertion just to go green.
@@ -158,7 +154,7 @@ cd frontend && flutter analyze lib/features/<feature>
 - Text inputs keep a stable `TextEditingController` (no Key/initialValue rebuild per keystroke). Decimal inputs accept
   decimals; display may round, stored values do not.
 - Exports via `FileSaveHelper.exportAndSaveFile` with the name `[Stage] - [File Code].[ext]`.
-- No money math the backend owns. Split screens > ~1,500 lines into `widgets/`.
+- No money math the backend owns. Apply the Dart file limit in `.agents/rules.md` section 5.1.
 
 ## 7. Self-review checklist before "done"
 
@@ -167,6 +163,6 @@ cd frontend && flutter analyze lib/features/<feature>
 - [ ] Backend field names = Flutter `fromJson/toJson` keys; new error codes registered (backend + Flutter catalogs).
 - [ ] Tests added for the change and for each bug fixed; touched test files run green (real numbers in the report).
 - [ ] `python scripts/ci/guardrails.py pr-gate` passes (boot, Alembic head, guard + touched tests); `flutter analyze`
-      clean for touched folders. GitHub runs the same gate on every PR.
+      clean for touched folders. Report any outstanding gate explicitly.
 - [ ] Only files the task needs were changed; no edits to `.env`, `*.db`, `version.json`.
 - [ ] `history/YYYY-MM-DD.md` entry appended.

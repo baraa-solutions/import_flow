@@ -19,7 +19,7 @@ import sys
 # Matched against the command with heredoc bodies and quoted strings removed, so commit messages,
 # echo text and docs that merely mention these commands are not blocked.
 COMMAND_PATTERNS = [
-    (r"\bgit\s+stash\b(?!\s+(list|show)\b)", "git stash is shared by all worktrees of this repo; use a local WIP commit instead"),
+    (r"\bgit\s+stash\b(?!\s+(list|show)\b)", "git stash is shared by all worktrees of this repo; preserve the changes and use an isolated checkout"),
     (r"\bgit\s+push\b[^|;&]*\s(--force(-with-lease)?|-f)\b", "force-push rewrites remote history"),
     (r"\bgit\s+reset\s+[^|;&]*--hard\b", "git reset --hard discards uncommitted work"),
     (r"\bgit\s+clean\s+[^|;&]*-[a-zA-Z]*f", "git clean -f deletes untracked files permanently"),
@@ -88,7 +88,7 @@ def main() -> int:
         if violation:
             print(
                 f"Blocked by project guard: {DOCS_WRITER_AGENT} runs read-only commands only ({violation}).\n"
-                f"Command: {command}\nWrite files with the Edit / Write tools.",
+                "Write files with the Edit / Write tools.",
                 file=sys.stderr,
             )
             return 2
@@ -97,7 +97,7 @@ def main() -> int:
     for pattern, reason, text in checks:
         if re.search(pattern, text):
             print(
-                f"Blocked by project guard: {reason}.\nCommand: {command}\n"
+                f"Blocked by project guard: {reason}.\n"
                 "If this is really intended, ask the user to run it themselves.",
                 file=sys.stderr,
             )

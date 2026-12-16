@@ -18,5 +18,5 @@
 - [Phase-8/10 audit decisions](phase08_10_audit_decisions.md) — fail-open closure gate, bad SystemNotification kwargs, reopen→Phase 1
 - [Phase-6/7 audit decisions](phase06_07_audit_decisions.md) — lifecycle commits inside, best_effort-after-commit, settlement reads duty fields
 - [Phase-4/5 audit decisions](phase0405_audit_decisions.md) — DD recalcs drop EIR keys, settlement bypass, CargoX fakes, rates->system_parameters
-- [AI config layout](ai_config_layout.md) — dangling AGENTS.md refs, two skill trees, VAT base = CIF+duty (decided), config edits are lead's
+- [AI config layout](ai_config_layout.md) — rule ownership, mirrored skills, validation and historical audit
 - Record architecture decisions here (date, decision, reason) so later plans stay consistent.

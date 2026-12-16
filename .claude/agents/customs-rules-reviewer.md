@@ -36,7 +36,7 @@ Review the current diff (`git diff` and `git diff --staged`; if both are empty, 
 5. **Exchange rate.** Customs values must use the official customs exchange rate snapshot for the declaration date, not a live or default rate.
 6. **Itemised persistence.** Each charge (duty, VAT, schedule tax, fees) and each landed-cost component must be stored separately, not only as a total.
 7. **Money handling.** Flag float accumulation in totals where `Decimal` or consistent rounding is used elsewhere in the module; flag rounding applied before summation when the module rounds at the end.
-8. **Tests.** Every changed calculation path needs a unit test under `tests/unit/`. Run the related tests (`python -m pytest tests/unit/<relevant files> -q`) and report the result.
+8. **Tests.** Every changed calculation path needs a unit test under `tests/unit/`. Run the related tests in isolation per `.agents/rules/AI_WORKFLOW.md` sections 4–5 and report the result.
 
 ## Report
 

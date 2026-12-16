@@ -9,7 +9,7 @@
 - Push to `main`, merge a PR, force-push, `git reset --hard`, `git clean`, `git stash`, delete branches or tags.
 - Edit `.env`, any `*.db` / `*.sqlite`, `version.json`, `package_production.py`, `installer/`, `scripts/release/`,
   `.github/`, `.githooks/`, `scripts/ci/`, `.claude/`, `.agents/rules/`.
-- Run the app or any script against `sorour_logistics.db`. Always `set DATABASE_PATH=%TEMP%\dev_copy.db` first.
+- Run the app or any script against `sorour_logistics.db`. Follow `AI_WORKFLOW.md` section 4 for a private `DATABASE_PATH`.
 - Click or call Production Sync (`modules/production_sync`): it writes the real databases.
 - Run destructive SQL (`DROP`, `DELETE` without a business reason, `UPDATE` without `WHERE`).
 - Change the database schema without an Alembic migration in `alembic/versions/`.
@@ -46,7 +46,7 @@ git config core.hooksPath .githooks
 python scripts/ci/guardrails.py pr-gate
 cd frontend && flutter analyze lib/features/<feature>
 ```
-Both must pass. Report the real numbers they print. Then open a PR to `main` on the company repo; the owner reviews
+Both must pass. Report the real numbers they print. Only when asked, open a PR to `main` on the company repo. The owner reviews
 and merges. GitHub runs the same checks on the PR (`PR Checks` workflow: "Backend gate", "Flutter analyze") once
 when the PR is opened or marked ready, not on every push (Actions minutes are limited), and only for the areas the PR
 touches; the owner re-runs them with the `run-checks` label before merging. Your local gate before every push is

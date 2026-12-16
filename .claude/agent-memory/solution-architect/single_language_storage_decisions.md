@@ -1,6 +1,6 @@
 ---
 name: single-language-storage-decisions
-description: CTO rule that DB stores only English or codes (2026-09-29): three tiers, message code + params with English render kept, traps (ilike task matching, packaging ships no JSON)
+description: "CTO rule that DB stores only English or codes (2026-09-29): three tiers, message code + params with English render kept, traps (ilike task matching, packaging ships no JSON)"
 metadata:
   type: project
 ---

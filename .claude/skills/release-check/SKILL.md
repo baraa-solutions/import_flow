@@ -6,8 +6,13 @@ disable-model-invocation: true
 
 # Release Check
 
-Run this before tagging a release. **Tests run locally only** (GitHub only builds and publishes): first run
-`python scripts/release/run_release_tests.py` on the committed release HEAD, then this check. Releases go through the signed-manifest update system
+Use this diagnostic before tagging a requested release. Follow `.agents/rules/AI_WORKFLOW.md`
+for isolation and sequential tests. Check local evidence for the committed HEAD separately from CI.
+Apply R-04 through R-06 and `.agents/skills/production-gate/SKILL.md` for deployment decisions.
+Diagnostic WARN/INFO lines and offline results cannot satisfy a required release check.
+A diagnostic does not authorize a tag, push or publication.
+
+Releases go through the signed-manifest update system
 (`docs/plans/update-system-plan.md` section 4, `docs/UPDATE_DISTRIBUTION_RUNBOOK.md`): pushing a `v*` tag builds the installer,
 and the CTO then runs Actions → "Publish update" (`publish_update.yml`, the manual approval button) which signs `manifest.json`
 and uploads it to `https://kamal-sroor.online/importflow/updates/`.
@@ -51,12 +56,12 @@ Run every step even if an earlier one fails, then report all results together.
    It refuses when tracked files outside `.claude/` have uncommitted changes, runs the backend pytest suite (scratch
    `DATABASE_PATH`, JUnit counts) and **then** `flutter test -j 2 --timeout 120s` (never both at once: this machine runs out of memory),
    prints both summaries, writes `.release/tests_<HEAD sha>.json` and exits non-zero on any failed test or error.
-   Skipped (environment-dependent) tests are fine.
+   Report skipped tests separately. Never count them as passing evidence.
 
 ## Report
 
 Reply in Egyptian Arabic with a table: check, result (PASS / WARN / FAIL / INFO), detail.
 For the local tests give the backend and Flutter passed / failed / errors / skipped counts from `.release/tests_<sha>.json`.
 
-The release is **blocked** if any step is FAIL or any test fails or errors.
+The release is **blocked** if a required result is missing, any step is FAIL or any test fails or errors.
 Do not describe the suites as green unless you saw the passing output in this run.

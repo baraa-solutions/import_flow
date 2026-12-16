@@ -6,10 +6,7 @@ description: >-
   يُحمِّل Zero-Trust Auditor + Flutter Engineering Rules + Self-Audit Checklist
   + Parallel Sub-Agent Protocol، ويُهيّئ فرع Git نظيف، ويُعلن وضع المستودع.
   للإنتاج والـ Release استخدم /انتاج بدلاً من هذا.
-triggers:
-  - /roll
-  - /kickoff
-  - /start-task
+  Alternate prompts: /roll, /kickoff, /start-task.
 ---
 
 # 🚀 /roll — Task Kickoff Protocol
@@ -75,18 +72,9 @@ triggers:
 
 ## STEP 2 — Git Sync & Branch Creation 🌿
 
-```cmd
-cd f:\Sorour_Logistics
-git status
-```
-**إذا غير نظيف:** توقف واسأل المستخدم.
-
-```cmd
-git fetch origin --prune
-git switch main
-git pull --ff-only origin main
-git switch -c <type>/<task-name>
-```
+اقرأ `AGENTS.md` وطبّق القسم 2 من `.agents/rules/AI_WORKFLOW.md` في مجلد المهمة الحالي.
+ابدأ بفحص للقراءة فقط. لو فيه رفع أو دمج شغّال، سيب مساحة العمل الأصلية زي ما هي.
+سجّل الفرع ونسخة الأساس وأي تغييرات سابقة. ما تنقلش الجلسة تلقائيًا إلى `main`.
 
 | النوع | مثال |
 |-------|------|
@@ -122,100 +110,14 @@ git switch -c <type>/<task-name>
 
 ## STEP 4 — Flutter Engineering Rules 🎨
 
-### Rule 1: Architecture & 400-Line Limit
-
-```
-Presentation:  features/<module>/widgets/,  screens/
-State:         features/<module>/providers/   (Riverpod)
-Data:          core/network/,  features/<module>/models/
-```
-حد أقصى **400 سطر** لأي ملف Dart. عند 350 → فكّك فوراً:
-`HeaderSection` | `FilterToolbar` | `DataCards/Table` | `SummaryFooter` | `DialogActions`
-
-### Rule 2: Screen Classification
-
-| Type | الوصف | Scaffold |
-|------|--------|----------|
-| **A** | Operational Stage & Lifecycle | `VerticalStageScaffold` + `stageCode` + `headerColor` |
-| **B** | Master Data & List Registry | `Scaffold` + `PageHeader` (54px) + `MetricCardStrip` + `EnterpriseDataTable<T>` |
-| **C** | Deep Inspection & Audit Dossiers | Split-pane + synchronized timeline |
-
-**Type A — Zone A Header (ترتيب إلزامي):**
-1. Skip Step (`AppButtonVariant.outline`, Orange)
-2. Stop Shipment (`AppButtonVariant.danger`, Crimson)
-3. Clone / Copy (إن وُجد)
-4. AI Assistant (`Icons.auto_awesome`, Emerald)
-5. Live Refresh (`Icons.refresh`) ← **إلزامي في كل الشاشات**
-6. `BackToDashboardButton()` ← **دائماً الأخير**
-
-### Rule 3: Canonical Widget Canon
-
-```dart
-import 'package:frontend/core/widgets/widgets.dart'; // ← المصدر الوحيد
-
-// ✅ Buttons
-AppButton(variant: AppButtonVariant.primary)   // cobalt
-AppButton(variant: AppButtonVariant.outline)   // secondary
-AppButton(variant: AppButtonVariant.danger)    // crimson
-
-// ✅ Dropdowns, Inputs, Dates
-SearchableDropdownField<T>(...) | CustomTextField(...) | AppDatePickerField(...)
-
-// ✅ Wrapping
-SelectionArea(...)   // كل شاشة/dialog/جدول/حاسبة
-
-// ✅ Dialogs & Feedback
-AppConfirmDialog.showDelete(...) | AppConfirmDialog.showToggleActive(...)
-AppTheme.snackBar(context, msg, severity: AppSeverity.info|warning|error)
-AppLoadingState() | AppEmptyState() | AppErrorState()
-
-// ❌ FORBIDDEN
-ElevatedButton | TextButton | DropdownButtonFormField
-raw showDatePicker | Colors.blue | Colors.grey | Color(0x...)
-```
-
-### Rule 4: Design Tokens & Density
-
-```dart
-AppTheme.cobalt   | AppTheme.emerald | AppTheme.crimson
-AppTheme.orange   | AppTheme.charcoal
-AppTheme.surfaceOf(context) | AppTheme.textPrimaryOf(context)
-
-ref.watch(displayDensityProvider)              // في كل layout
-DisplayDensityMode.clampFontSize(size)         // 11px minimum
-// Desktop: 1366×768 | Min width: 1024px
-```
-
-### Rule 5: Bilingual RTL/LTR & Anti-Stacking
-
-```dart
-// ✅ ONLY
-EdgeInsetsDirectional.fromSTEB(...) | EdgeInsetsDirectional.only(...)
-// ❌ FORBIDDEN: EdgeInsets.left | EdgeInsets.right
-
-// ✅ Pure locale: Arabic = خالص عربي | English = pure English
-// ❌ FORBIDDEN: "فاتورة (Invoice)" — no dual-language stacking
-
-// ✅ BiDi for English codes inside Arabic
-Directionality(textDirection: TextDirection.ltr, child: Text('HS-5602'))
-```
-
-### Rule 6: Backend & Data Integrity
-
-```dart
-// Missing rate/HS → HTTP 422, NOT silent default 1.0 or 10%
-// Approved transaction → freeze exchange_rate_snapshot + tariff_snapshot
-// No money math in Flutter — backend owns ALL calculations
-// Unknown values: no ?? 50.0 shown as real
-```
-
----
+لشغل Flutter طبّق القسم 5 من `.agents/rules.md` ومهارتي `ui-screen-standards` و`widget-unification`.
+راجع الألوان والـ Widgets في الكود الحالي قبل التنفيذ. تجاهل بنود الواجهة لو المهمة لا تمس Flutter.
 
 ## STEP 5 — Self-Audit Checklist ✅
 
 ```
 [ ] Raw ElevatedButton / DropdownButtonFormField / Colors.xxx used?    → Must be NO
-[ ] Any .dart file > 400 lines?                                        → Must be NO
+[ ] Dart files over the section 5.1 limit?                              → Must be NO
 [ ] SelectionArea wraps every screen / dialog / table?                 → Must be YES
 [ ] All padding/margin use EdgeInsetsDirectional?                      → Must be YES
 [ ] Screen balanced & readable at 1366×768?                            → Must be YES
@@ -274,8 +176,8 @@ Agent B → [الملفات: ...] → [الفرع: ...]
 ## 🚫 Immediate Abort Conditions
 
 ```
-❌ الفرع الحالي ≠ main بعد الـ pull (تعارض)
-❌ المهمة تمس .agents/rules/ أو .env أو *.db
+❌ تعارض على ملفات المهمة أو عملية Git جارية في نفس مساحة العمل
+❌ تعديل مسار محمي بدون تصريح صريح وفق GUARDRAILS.md
 ❌ money math / auth بدون إذن صريح من المستخدم
 ❌ Alembic migration مطلوبة بدون مراجعة المستخدم
 ```

@@ -1,6 +1,6 @@
 # ⚡ ImportFlow ERP — Core Rules (Always Active)
 
-> هذا الملف يُحمَّل تلقائيًا في كل محادثة. يحتوي على القواعد الصارمة غير القابلة للتفاوض.
+> اقرأ هذا الملف في بداية كل جلسة. يحتوي على القواعد الصارمة غير القابلة للتفاوض.
 > للمرجع الكامل: `AGENTS.md` | للـ Business Domain: `DOMAIN_RULES.md` | للـ UI: `UI_SCREEN_STANDARDS.md`
 
 ---
@@ -19,7 +19,7 @@
 ❌ country = "مصر"        ✅ country_id = 64
 ❌ def حساب_الجمارك():   ✅ def calculate_customs_duties():
 ❌ Text('حفظ')           ✅ Text(context.l10n.save)
-❌ Text('أمر الشراء (PO)') ✅ Text(isArabic ? 'أمر الشراء' : 'Purchase Order')
+❌ Text('أمر الشراء (PO)') ✅ Text(context.l10n.purchaseOrder)
 ```
 
 ### 🚫 Anti-Stacking & Pure View Separation (حظر التكديس ثنائي اللغة)
