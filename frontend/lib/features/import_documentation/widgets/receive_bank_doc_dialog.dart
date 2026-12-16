@@ -4,8 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/error_details_dialog.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../models/bank_package_model.dart';
 import '../models/import_documentation_model.dart';
+import '../providers/bank_package_provider.dart';
 import '../providers/import_documentation_provider.dart';
+import 'bank_form4/bank_package_checklist_section.dart';
 import 'idoc_ui_b.dart';
 
 /// Lazy Modal dialog for receiving and endorsing a bank Form 4 document.
@@ -45,6 +48,7 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
   late final TextEditingController _dateCtrl;
   late final TextEditingController _notesCtrl;
   bool _isSubmitting = false;
+  BankPackageIncompleteDetail? _incompleteDetail;
 
   @override
   void initState() {
@@ -69,7 +73,10 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _incompleteDetail = null;
+    });
     try {
       await ref.read(bankingDocumentsProvider.notifier).receiveBankingDocument(
         widget.doc.bankDocId,
@@ -88,12 +95,20 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isSubmitting = false);
-        showErrorDetailsDialog(
-          context,
-          title: context.l10n.idocBBankEndorseError,
-          error: e,
-        );
+        final incomplete = BankPackageIncompleteDetail.tryParse(e);
+        setState(() {
+          _isSubmitting = false;
+          _incompleteDetail = incomplete;
+        });
+        if (incomplete != null && widget.doc.importFileId != null) {
+          ref.invalidate(bankPackageChecklistProvider(widget.doc.importFileId!));
+        } else if (incomplete == null) {
+          showErrorDetailsDialog(
+            context,
+            title: context.l10n.idocBBankEndorseError,
+            error: e,
+          );
+        }
       }
     }
   }
@@ -118,21 +133,28 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
           ],
         ),
         content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n.idocBBankReceiptIntro(doc.bankName),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? AppTheme.darkTextSecondary : AppTheme.textStrong,
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.idocBBankReceiptIntro(doc.bankName),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? AppTheme.darkTextSecondary : AppTheme.textStrong,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 12),
+                  BankPackageChecklistSection(
+                    importFileId: doc.importFileId,
+                    incompleteDetail: _incompleteDetail,
+                    onOverrideApproved: () => setState(() => _incompleteDetail = null),
+                  ),
+                  const SizedBox(height: 16),
                 TextFormField(
                   controller: _numCtrl,
                   decoration: InputDecoration(
@@ -166,7 +188,8 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
                     border: const OutlineInputBorder(),
                   ),
                 ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

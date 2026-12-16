@@ -14527,6 +14527,64 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get usersMgmtRoleOperationsManagerPerm3 => 'Cannot manage user accounts, audit logs, or system settings';
   @override String get usersMgmtRoleGeneralManagerLabel => 'General Manager';
   @override String get usersMgmtRoleLogisticsOperatorLabel => 'Logistics Specialist';
+
+  // ── W2.4 Deferred Cargo Insurance & Bank Package Checklist ───────────────
+  @override String get insuranceFilterDeferred => 'Deferred';
+  @override String get insuranceFilterClaimed => 'Claimed';
+  @override String get insuranceStatusDeferredBadge => 'Deferred (Post-Arrival)';
+  @override String get insuranceStatusClaimedBadge => 'Claimed';
+  @override String get insuranceDeferBtn => 'Defer Post-Arrival';
+  @override String get insuranceActivateBtn => 'Activate Post-Arrival';
+  @override String get insuranceScheduleDeferredBtn => 'Schedule Deferred';
+  @override String get insuranceDeferDialogTitle => 'Defer Insurance for Post-Arrival Activation';
+  @override String get insuranceActivateDialogTitle => 'Activate Deferred Insurance Certificate';
+  @override String get insuranceExpectedIssuanceDateLabel => 'Expected Issuance Date *';
+  @override String get insuranceDeferralReasonLabel => 'Deferral Reason (Optional)';
+  @override String get insuranceDeferralReasonHint => 'e.g., Awaiting B/L amendment or final insurer slip';
+  @override String get insuranceCifSummaryTitle => 'Shipment CIF Summary & Premium Rate';
+  @override String get insuranceCifValueEgpLabel => 'Total CIF (EGP):';
+  @override String insuranceCifValueTargetLabel(String currency) => 'Total CIF ($currency):';
+  @override String get insuranceInvoiceBreakdownLabel => 'Invoice:';
+  @override String get insuranceFreightBreakdownLabel => 'Freight:';
+  @override String get insuranceCifPremiumPctLabel => 'Premium % on CIF:';
+  @override String get insuranceArrivalAlertBadge => 'Arrival Alert Sent';
+  @override String insuranceArrivalAlertBannerTitle(int count) => 'Alert: $count deferred insurance certificate(s) reached arrival and require activation';
+  @override String get insuranceActivateNowBtn => 'Activate Now';
+  @override String get insuranceCompanyRequiredValidation => 'Insurance company is required';
+  @override String get insurancePremiumRequiredValidation => 'Premium is required and must be greater than zero';
+  @override String get insuranceExpectedDateRequiredValidation => 'Expected issuance date is required';
+  @override String get insuranceImportFileRequiredValidation => 'Import file is required to defer cargo insurance';
+  @override String get insuranceExchangeRateLabel => 'Exchange Rate to EGP';
+  @override String get insuranceExchangeRateHint => 'Required when changing currency from original certificate';
+  @override String get insuranceDeferSuccessMsg => 'Cargo insurance deferred for post-arrival activation';
+  @override String get insuranceActivateSuccessMsg => 'Deferred cargo insurance activated and issued';
+  @override String insurancePremiumAmountFcLabel(String currency) => 'Premium Amount ($currency)';
+  @override String get insurancePremiumAmountEgpLabel => 'Premium Amount (EGP)';
+  @override String get insuranceSecDeferredTitle => 'Deferral & CIF Tracking';
+  @override String get insuranceDeferredByLabel => 'Deferred By:';
+  @override String get insuranceActivatedByLabel => 'Activated By:';
+
+  @override String get bankPackageSectionTitle => 'Bank Package Checklist (Current Document Versions)';
+  @override String get bankPackageRefreshBtn => 'Refresh Checklist';
+  @override String get bankPackageStatusComplete => 'Complete Package — Ready for Form 4';
+  @override String get bankPackageStatusIncomplete => 'Incomplete Package — Form 4 Blocked';
+  @override String get bankPackageStatusOverridden => 'Manager Exception Approved — Form 4 Allowed';
+  @override String get bankPackageItemPassed => 'Passed';
+  @override String get bankPackageItemMissing => 'Missing';
+  @override String get bankPackageItemFailed => 'Failed';
+  @override String get bankPackageItemVersionStale => 'Version Stale';
+  @override String get bankPackageItemCommercialInvoice => 'Commercial Invoice';
+  @override String get bankPackageItemBillOfLading => 'Bill of Lading (B/L)';
+  @override String get bankPackageItemCooEur1 => 'Certificate of Origin / EUR.1';
+  @override String get bankPackageItemPackingList => 'Packing List';
+  @override String get bankPackageItemSwiftCompliance => 'Invoice vs SWIFT Compliance (W1.1)';
+  @override String bankPackageVersionTag(int version) => 'v$version';
+  @override String get bankPackageIncompleteBannerTitle => 'Form 4 Blocked: Incomplete Bank Package';
+  @override String get bankPackageMissingItemsLabel => 'Missing Items:';
+  @override String get bankPackageFailedItemsLabel => 'Failed Items:';
+  @override String get bankPackageNoFileSelectedHint => 'Select an import file to evaluate its live bank package checklist.';
+  @override String get bankPackageNoViewPermission => 'No permission to view bank package';
+  @override String get bankPackageLoadError => 'Failed to load bank package checklist';
 }
 
 

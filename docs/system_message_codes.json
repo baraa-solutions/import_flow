@@ -163,6 +163,21 @@
       "note"
     ]
   },
+  "BANK_PACKAGE_INCOMPLETE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "BANK_PACKAGE_OVERRIDE_APPROVED": {
+    "params": [
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "CCQ_AWARDED_QUOTE_DELETE": {
     "params": [],
     "parts": [
@@ -2770,6 +2785,14 @@
       "note"
     ]
   },
+  "FORM4_DUPLICATE_NUMBER": {
+    "params": [
+      "form4_number"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "FORM4_INVOICE_TRANSFER_MISMATCH": {
     "params": [
       "currency",
@@ -2986,6 +3009,89 @@
   "IMPORT_FILE_CLOSED": {
     "params": [
       "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_CIF_ZERO_OR_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_DEFERRED_ACTIVATED": {
+    "params": [
+      "certificate_code",
+      "cif_pct"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_DEFERRED_ARRIVAL_ALERT": {
+    "params": [
+      "arrival_date",
+      "certificate_code",
+      "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "INS_DEFERRED_FILE_MISMATCH": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_DEFERRED_INSURER_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_DEFERRED_PREMIUM_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_DEFERRED_SCHEDULED": {
+    "params": [
+      "certificate_code",
+      "cif_pct",
+      "expected_date",
+      "insurer_name"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_DEFERRED_STATUS_INVALID": {
+    "params": [
+      "certificate_code",
+      "status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_FX_RATE_MISSING": {
+    "params": [
+      "currency",
+      "rate_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "INS_TRANSITION_NOT_ALLOWED": {
+    "params": [
+      "certificate_code",
+      "from_status",
+      "to_status"
     ],
     "parts": [
       "note"

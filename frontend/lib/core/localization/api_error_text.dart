@@ -39,6 +39,13 @@ class ApiErrorCode {
   static const currencyRateExists = 'CURRENCY_RATE_EXISTS';
   static const currencyBaseExists = 'CURRENCY_BASE_EXISTS';
   static const recordVersionConflict = 'RECORD_VERSION_CONFLICT';
+  static const bankPackageIncomplete = 'BANK_PACKAGE_INCOMPLETE';
+  static const insDeferredInsurerRequired = 'INS_DEFERRED_INSURER_REQUIRED';
+  static const insDeferredPremiumRequired = 'INS_DEFERRED_PREMIUM_REQUIRED';
+  static const insDeferredStatusInvalid = 'INS_DEFERRED_STATUS_INVALID';
+  static const insTransitionNotAllowed = 'INS_TRANSITION_NOT_ALLOWED';
+  static const insCifZeroOrInvalid = 'INS_CIF_ZERO_OR_INVALID';
+  static const insFxRateMissing = 'INS_FX_RATE_MISSING';
 }
 
 /// User-facing, localized text for a failed API call.
@@ -60,15 +67,18 @@ class ApiErrorText {
     return d is Map ? Map<String, dynamic>.from(d) : null;
   }
 
-  /// `detail.code` of a structured error response, or null.
-  static String? code(Object? error) => detail(error)?['code']?.toString();
+  /// `detail.code` (or `detail.error_code`) of a structured error response, or null.
+  static String? code(Object? error) {
+    final d = detail(error);
+    return (d?['code'] ?? d?['error_code'])?.toString();
+  }
 
   static String of(AppLocalizations l10n, Object? error, {String? fallback}) {
     if (ApiError.isForbidden(error) && !ApiError.isPasswordChangeRequired(error)) {
       return l10n.apiNoPermission;
     }
     final d = detail(error);
-    final c = d?['code']?.toString();
+    final c = (d?['code'] ?? d?['error_code'])?.toString();
     if (d != null && c != null) {
       // Backend system-message catalog (note / body part); the detail carries the params.
       for (final part in const [SystemMessagePart.note, SystemMessagePart.body]) {

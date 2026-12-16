@@ -14528,6 +14528,64 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get usersMgmtRoleOperationsManagerPerm3 => 'لا يملك صلاحية إدارة المستخدمين أو سجلات التدقيق أو إعدادات النظام';
   @override String get usersMgmtRoleGeneralManagerLabel => 'المدير العام';
   @override String get usersMgmtRoleLogisticsOperatorLabel => 'أخصائي عمليات لوجستية';
+
+  // ── W2.4 Deferred Cargo Insurance & Bank Package Checklist ───────────────
+  @override String get insuranceFilterDeferred => 'مؤجل';
+  @override String get insuranceFilterClaimed => 'مطالبة';
+  @override String get insuranceStatusDeferredBadge => 'تأمين مؤجل (بعد الوصول)';
+  @override String get insuranceStatusClaimedBadge => 'تمت المطالبة';
+  @override String get insuranceDeferBtn => 'تأجيل لما بعد الوصول';
+  @override String get insuranceActivateBtn => 'تفعيل بعد الوصول';
+  @override String get insuranceScheduleDeferredBtn => 'جدولة تأمين مؤجل';
+  @override String get insuranceDeferDialogTitle => 'تأجيل وثيقة التأمين لما بعد الوصول';
+  @override String get insuranceActivateDialogTitle => 'تفعيل وثيقة التأمين المؤجل';
+  @override String get insuranceExpectedIssuanceDateLabel => 'تاريخ الإصدار المتوقع *';
+  @override String get insuranceDeferralReasonLabel => 'سبب التأجيل (اختياري)';
+  @override String get insuranceDeferralReasonHint => 'مثال: بانتظار تعديل البوليصة أو صدور الإيصال النهائي';
+  @override String get insuranceCifSummaryTitle => 'ملخص CIF الشحنة ونسبة القسط';
+  @override String get insuranceCifValueEgpLabel => 'إجمالي CIF (ج.م):';
+  @override String insuranceCifValueTargetLabel(String currency) => 'إجمالي CIF ($currency):';
+  @override String get insuranceInvoiceBreakdownLabel => 'الفاتورة:';
+  @override String get insuranceFreightBreakdownLabel => 'النولون:';
+  @override String get insuranceCifPremiumPctLabel => 'نسبة القسط على CIF:';
+  @override String get insuranceArrivalAlertBadge => 'تنبيه وصول مرسل';
+  @override String insuranceArrivalAlertBannerTitle(int count) => 'تنبيه: توجد $count وثيقة تأمين مؤجل وصلت شحناتها وتحتاج تفعيلاً';
+  @override String get insuranceActivateNowBtn => 'تفعيل الآن';
+  @override String get insuranceCompanyRequiredValidation => 'شركة التأمين مطلوبة';
+  @override String get insurancePremiumRequiredValidation => 'قسط التأمين مطلوب ويجب أن يكون أكبر من صفر';
+  @override String get insuranceExpectedDateRequiredValidation => 'تاريخ الإصدار المتوقع مطلوب';
+  @override String get insuranceImportFileRequiredValidation => 'ملف الشحنة مطلوب لتسجيل وثيقة التأمين المؤجل';
+  @override String get insuranceExchangeRateLabel => 'سعر الصرف إلى الجنيه';
+  @override String get insuranceExchangeRateHint => 'مطلوب عند تغيير العملة عن الوثيقة الأصلية';
+  @override String get insuranceDeferSuccessMsg => 'تم تأجيل وثيقة التأمين لما بعد الوصول بنجاح';
+  @override String get insuranceActivateSuccessMsg => 'تم تفعيل وثيقة التأمين وإصدارها بنجاح';
+  @override String insurancePremiumAmountFcLabel(String currency) => 'قسط التأمين ($currency)';
+  @override String get insurancePremiumAmountEgpLabel => 'قسط التأمين (ج.م)';
+  @override String get insuranceSecDeferredTitle => 'بيانات التأجيل ومؤشر CIF';
+  @override String get insuranceDeferredByLabel => 'مؤجل بواسطة:';
+  @override String get insuranceActivatedByLabel => 'مفعّل بواسطة:';
+
+  @override String get bankPackageSectionTitle => 'فحص حزمة البنك (الإصدار الحالي للمستندات)';
+  @override String get bankPackageRefreshBtn => 'تحديث الفحص';
+  @override String get bankPackageStatusComplete => 'حزمة مكتملة — جاهزة لتمرير نموذج 4';
+  @override String get bankPackageStatusIncomplete => 'حزمة ناقصة — يُمنع تمرير نموذج 4';
+  @override String get bankPackageStatusOverridden => 'استثناء مدير معتمد — مسموح بتمرير نموذج 4';
+  @override String get bankPackageItemPassed => 'مطابق';
+  @override String get bankPackageItemMissing => 'ناقص';
+  @override String get bankPackageItemFailed => 'فشل التحقق';
+  @override String get bankPackageItemVersionStale => 'إصدار متقادم';
+  @override String get bankPackageItemCommercialInvoice => 'الفاتورة التجارية';
+  @override String get bankPackageItemBillOfLading => 'بوليصة الشحن (B/L)';
+  @override String get bankPackageItemCooEur1 => 'شهادة المنشأ / EUR.1';
+  @override String get bankPackageItemPackingList => 'قائمة التعبئة';
+  @override String get bankPackageItemSwiftCompliance => 'مطابقة الفاتورة مع السويفت (W1.1)';
+  @override String bankPackageVersionTag(int version) => 'الإصدار v$version';
+  @override String get bankPackageIncompleteBannerTitle => 'تعذّر تمرير نموذج 4: حزمة البنك غير مكتملة';
+  @override String get bankPackageMissingItemsLabel => 'البنود الناقصة:';
+  @override String get bankPackageFailedItemsLabel => 'البنود المرفوضة/المخالفة:';
+  @override String get bankPackageNoFileSelectedHint => 'اختر ملف استيراد لعرض فحص حزمة البنك الفعلي.';
+  @override String get bankPackageNoViewPermission => 'لا صلاحية لعرض الحزمة';
+  @override String get bankPackageLoadError => 'تعذّر تحميل فحص حزمة البنك';
 }
 
 
