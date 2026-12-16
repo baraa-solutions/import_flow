@@ -99,7 +99,7 @@
 - Migrations may seed rows only when they CREATE the table (test_4 builds it via create_all, counts stay equal).
 - [Phase 3b ODC/DCA/SDU quirks](phase03b_support_modules.md) - lifecycle self-commit, DCA user fallback, shell heredoc pitfall
 - [import_documentation quirks](import_documentation_quirks.md) — 3a repo contract, NOT NULL ACID expiry, fast RBAC router tests
-- [app_update.md](app_update.md) — update core + Phase 5 apply/rollback test seams (data dir, signing keys, testkit).
+- [Update system decisions](../solution-architect/update_system_decisions.md) — updater and process lifecycle notes.
 
 ## Customs clearance 06-07 (2026-10-05)
 - `customs_clearance/service.py` pattern: validate -> `_commit_write(db, write)` (one commit, retries on clearance/invoice

@@ -1,6 +1,6 @@
 # importflow-lead memory
 
-## Project state
+## Historical context — verify the current branch, release and active work before acting
 - Update system live (v2.1.x → v2.2.0 published 2026-10-05). Sandbox E2E harness: D:\importflow_rehearsal\sandbox\run_e2e.ps1
   (old 1.0.58 → Setup wizard → in-app update from staging https://kamal-sroor.online/importflow/rehearsal/, rehearsal key only).
 - Phase 1 review committed (ff2f522..06d4ead, version bump 2.3.0 in be74861) but not released; phases 2-10 review wave
@@ -13,7 +13,7 @@
 - Old installs may have no admin: break-glass admin in sync_system_users; support tool scripts/support/promote_user_to_admin.bat.
 - DANGER: modules/production_sync ignores DATABASE_PATH and targets the real root/dist DBs — never click it in automated runs.
 - Every `import main` stamps / snapshots the DB it points at: always use a scratch DATABASE_PATH for probes.
-- run_release_tests.py in a fresh worktree: flutter pub get rewrites generated_plugin* EOLs -> gate refuses; `git add` them and rerun.
+- run_release_tests.py in a fresh worktree: flutter pub get rewrites generated_plugin* EOLs -> inspect the diff and use a clean isolated checkout. Never stage generated files to bypass the gate.
 - Flutter pinned to 3.44.6; VS 2026 installed. Web UI capture: `scripts/app_review/capture_web.py` (sidebar is now on the right).
 - [Single-laptop deployment](project_deployment_single_laptop.md) — prod = one standalone laptop; external backup needed
 - [Production laptop layout](project_production_laptop_layout.md) — per-user install path, DB/backups location, leftover dev scripts

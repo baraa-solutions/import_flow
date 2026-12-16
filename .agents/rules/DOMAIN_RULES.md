@@ -156,7 +156,7 @@ Chargeable Weight = max(Actual Weight, Volumetric Weight)
 
 ## 9. 📦 Production Build — حزمة الإنتاج النظيفة
 
-عند إنشاء Production Release:
+القائمة تخص محتوى حزمة التوزيع المعزولة فقط. لا تحذف أي بيانات من قاعدة مستخدم ولا تضمّن قاعدة تشغيل في الحزمة.
 ```text
 ✅ احتفظ بـ (Reference Data فقط):
    - Ports & Transport Locations
@@ -166,7 +166,7 @@ Chargeable Weight = max(Actual Weight, Volumetric Weight)
    - Core Users & RBAC Roles
    - Package Types & Units of Measure
 
-❌ امسح (Operational Data):
+❌ استبعد من الحزمة (Operational Data):
    - Import Companies, Suppliers, Projects
    - Import Files, Purchase Orders, Shipments
    - Invoices, Reports, Notifications, Change Logs

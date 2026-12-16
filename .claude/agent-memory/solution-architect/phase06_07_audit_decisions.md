@@ -1,6 +1,6 @@
 ---
 name: phase06-07-audit-decisions
-description: 2026-10-05 Phase 6/7 customs audit: traps (lifecycle commits inside, best_effort rollback order, settlement reads actual_duty_total) and open CTO questions
+description: "2026-10-05 Phase 6/7 customs audit: traps (lifecycle commits inside, best_effort rollback order, settlement reads actual_duty_total) and open CTO questions"
 metadata:
   type: project
 ---

@@ -1,13 +1,18 @@
-file_path = r'c:\Users\Hp\Desktop\ImportFlow\frontend\lib\features\import_documentation\screens\import_documentation_screen.dart'
+"""Preview the historical Form 4 patch. Never write to a checkout."""
+from difflib import unified_diff
+from pathlib import Path
 
-with open(file_path, 'r', encoding='utf-8') as f:
-    code = f.read()
+TARGET = "frontend/lib/features/import_documentation/screens/import_documentation_screen.dart"
 
-# 1. Ensure state variables are declared
-if 'int _matrixViewMode' not in code:
-    code = code.replace(
-        'class _ImportDocumentationScreenState extends ConsumerState<ImportDocumentationScreen>\n    with SingleTickerProviderStateMixin {\n  late TabController _tabController;',
-        '''class _ImportDocumentationScreenState extends ConsumerState<ImportDocumentationScreen>
+
+def preview(original: str) -> str:
+    code = original
+    if "_buildForm4DocsChecklist()," in original:
+        return ""
+    if 'int _matrixViewMode' not in code:
+        code = code.replace(
+            'class _ImportDocumentationScreenState extends ConsumerState<ImportDocumentationScreen>\n    with SingleTickerProviderStateMixin {\n  late TabController _tabController;',
+            '''class _ImportDocumentationScreenState extends ConsumerState<ImportDocumentationScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   int _matrixViewMode = 0;
@@ -22,11 +27,9 @@ if 'int _matrixViewMode' not in code:
     'bank_application': true,
     'admin_fee_receipt': true,
   };'''
-    )
+        )
 
-# 2. In _buildForm4RequestTab, invoke _buildForm4DocsChecklist()
-# Search for _form4NotesCtrl field and the save button
-old_notes_field = '''                        controller: _form4NotesCtrl,
+    old_notes_field = '''                        controller: _form4NotesCtrl,
                         maxLines: 2,
                         decoration: const InputDecoration(
                           labelText: 'ملاحظات طلب نموذج 4 والتعليمات المصرفية',
@@ -36,22 +39,14 @@ old_notes_field = '''                        controller: _form4NotesCtrl,
                       ),
                     ),'''
 
-new_notes_field = '''                        controller: _form4NotesCtrl,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'ملاحظات طلب نموذج 4 والتعليمات المصرفية',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.notes),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildForm4DocsChecklist(),'''
-
-if old_notes_field in code:
+    new_notes_field = old_notes_field + "\n                    const SizedBox(height: 16),\n                    _buildForm4DocsChecklist(),"
+    if code.count(old_notes_field) != 1 or "int _matrixViewMode" not in code:
+        return ""
     code = code.replace(old_notes_field, new_notes_field, 1)
 
-with open(file_path, 'w', encoding='utf-8') as f:
-    f.write(code)
+    return "".join(unified_diff(original.splitlines(True), code.splitlines(True), TARGET, TARGET))
 
-print('State variables and checklist call applied!')
+
+if __name__ == "__main__":
+    source = Path(__file__).resolve().parents[2] / TARGET
+    print(preview(source.read_text(encoding="utf-8")) or "No applicable changes.")

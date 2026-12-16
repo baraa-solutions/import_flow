@@ -10,9 +10,12 @@ paths:
 
 # Backend rules (FastAPI / SQLAlchemy, Python 3.12)
 
+- Before `import main`, pytest or any database probe, follow `.agents/rules/AI_WORKFLOW.md`
+  sections 2 and 4. Confirm a private `DATABASE_PATH` in the process that runs the check.
 - Layering: `router.py` (HTTP + auth dependency only) -> `service.py` (business logic, transactions)
   -> `repository.py` (queries). `validators.py` holds domain rules, `schemas.py` Pydantic models.
-- Every route declares `require_permission("<module>.<action>")`, `require_admin`, or `get_current_user`.
+- Each new business route requires `Depends(require_permission("<module>.<action>"))`.
+  Preserve documented public endpoints and stricter existing restrictions.
   Codes live in `modules/auth/seed_rbac.py` `PERMISSIONS_CATALOG`. `Depends(get_db)` alone = public route.
 - Python 3.12 evaluates annotations eagerly: import every name used in a signature (`Dict`, `Optional`,
   schema and model classes). The post-edit hook imports the edited module and blocks on failure.

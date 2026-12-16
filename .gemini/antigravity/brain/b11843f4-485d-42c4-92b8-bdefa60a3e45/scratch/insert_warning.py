@@ -1,23 +1,9 @@
-with open('frontend/lib/features/purchase_orders/widgets/po_form_dialog.dart', 'r', encoding='utf-8') as f:
-    lines = f.readlines()
+"""Read-only preview of a historical purchase-order experiment."""
+from difflib import unified_diff
+from pathlib import Path
 
-new_lines = []
-for i, line in enumerate(lines):
-    new_lines.append(line)
-    if 'padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),' in line and i > 1000 and i < 1150:
-        # We find the end of this Container and Row, and inject the warning
-        pass
-
-# Let's search for line containing "Text('Line Total" and insert the warning after the Row ends
-for i, line in enumerate(lines):
-    if 'Line Total' in line and i > 1050 and i < 1120:
-        # Find the end of the Row (which contains the Qty, Unit Price, Line Total)
-        # Search forward for the closing parenthesis of Row
-        row_end = i
-        while row_end < len(lines) and '                                       ),' not in lines[row_end]:
-            row_end += 1
-        
-        warning_block = """
+TARGET = "frontend/lib/features/purchase_orders/widgets/po_form_dialog.dart"
+WARNING = """
                                        // Unregistered HS Code Warning Banner per Item
                                        if (item.tariffId == null || !tariffs.any((t) => t.tariffId == item.tariffId))
                                          Container(
@@ -46,9 +32,22 @@ for i, line in enumerate(lines):
                                            ),
                                          ),
 """
-        lines.insert(row_end + 1, warning_block)
-        break
 
-with open('frontend/lib/features/purchase_orders/widgets/po_form_dialog.dart', 'w', encoding='utf-8') as f:
-    f.writelines(lines)
-print('DONE')
+
+def preview(original: str) -> str:
+    if "Unregistered HS Code Warning Banner per Item" in original:
+        return ""
+    lines = original.splitlines(True)
+    matches = [i for i in range(1051, min(1120, len(lines))) if "Line Total" in lines[i]]
+    if len(matches) != 1:
+        return ""
+    for end in range(matches[0] + 1, min(1150, len(lines))):
+        if lines[end].rstrip() == " " * 39 + "),":
+            updated = lines[:end + 1] + WARNING.splitlines(True) + lines[end + 1:]
+            return "".join(unified_diff(lines, updated, TARGET, TARGET))
+    return ""
+
+
+if __name__ == "__main__":
+    source = Path(__file__).resolve().parents[5] / TARGET
+    print(preview(source.read_text(encoding="utf-8")) or "No applicable changes.")
