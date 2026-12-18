@@ -118,102 +118,108 @@ class PartnerSoaBalanceCards extends StatelessWidget {
             itemBuilder: (context, idx) {
               final cb = soa.currencyBalances[idx];
               final isPositive = cb.balanceDue > 0;
-              return Container(
-                width: 230,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isDark ? AppTheme.darkElevatedSurface : Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isPositive
-                        ? AppTheme.orange.withValues(alpha: 0.4)
-                        : (isDark ? AppTheme.darkBorder : Colors.grey.shade300),
+              // Each currency card can grow inside the horizontal list. Keep amounts intact.
+              return IntrinsicWidth(
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 230),
+                  padding: const EdgeInsetsDirectional.all(10),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppTheme.darkElevatedSurface : Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isPositive
+                          ? AppTheme.orange.withValues(alpha: 0.4)
+                          : (isDark ? AppTheme.darkBorder : Colors.grey.shade300),
+                    ),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          cb.currency,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: AppTheme.cobalt,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            cb.currency,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: AppTheme.cobalt,
+                            ),
                           ),
-                        ),
-                        Icon(
-                          Icons.monetization_on_outlined,
-                          size: 16,
-                          color: isPositive ? AppTheme.orange : AppTheme.emerald,
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          l10n.totalInvoicedLabel,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: isDark ? AppTheme.darkTextSecondary : Colors.black54,
+                          Icon(
+                            Icons.monetization_on_outlined,
+                            size: 16,
+                            color: isPositive ? AppTheme.orange : AppTheme.emerald,
                           ),
-                        ),
-                        Text(
-                          formatNumber(cb.totalInvoiced),
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? AppTheme.darkTextPrimary : Colors.black87,
+                        ],
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            l10n.totalInvoicedLabel,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: isDark ? AppTheme.darkTextSecondary : Colors.black54,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          l10n.totalPaidLabel,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: isDark ? AppTheme.darkTextSecondary : Colors.black54,
+                          const SizedBox(width: 10),
+                          Text(
+                            formatNumber(cb.totalInvoiced),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? AppTheme.darkTextPrimary : Colors.black87,
+                            ),
                           ),
-                        ),
-                        Text(
-                          formatNumber(cb.totalPaid),
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.emerald,
+                        ],
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            l10n.totalPaidLabel,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: isDark ? AppTheme.darkTextSecondary : Colors.black54,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          l10n.balanceDueLabel,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                          const SizedBox(width: 10),
+                          Text(
+                            formatNumber(cb.totalPaid),
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.emerald,
+                            ),
                           ),
-                        ),
-                        Text(
-                          formatNumber(cb.balanceDue),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: isPositive ? AppTheme.crimson : AppTheme.emerald,
+                        ],
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            l10n.balanceDueLabel,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? AppTheme.darkTextPrimary : AppTheme.charcoal,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                          const SizedBox(width: 10),
+                          Text(
+                            formatNumber(cb.balanceDue),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: isPositive ? AppTheme.crimson : AppTheme.emerald,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
