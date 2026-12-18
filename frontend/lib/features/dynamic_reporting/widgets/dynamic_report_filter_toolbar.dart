@@ -66,16 +66,19 @@ class DynamicReportFilterToolbar extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Column(
             children: [
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   // Template Selection Chips
                   Text(
                     '${l.dynTemplatePresetLabel}:',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                   ),
-                  const SizedBox(width: 10),
                   ChoiceChip(
                     label: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(Icons.radar, size: 16),
                         const SizedBox(width: 6),
@@ -88,9 +91,9 @@ class DynamicReportFilterToolbar extends StatelessWidget {
                       if (val) onTemplateModeChanged(ReportTemplateMode.eco);
                     },
                   ),
-                  const SizedBox(width: 8),
                   ChoiceChip(
                     label: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(Icons.assignment_turned_in, size: 16),
                         const SizedBox(width: 6),
@@ -103,9 +106,9 @@ class DynamicReportFilterToolbar extends StatelessWidget {
                       if (val) onTemplateModeChanged(ReportTemplateMode.scas);
                     },
                   ),
-                  const SizedBox(width: 8),
                   ChoiceChip(
                     label: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(Icons.tune, size: 16),
                         const SizedBox(width: 6),
@@ -119,7 +122,6 @@ class DynamicReportFilterToolbar extends StatelessWidget {
                     },
                   ),
 
-                  const SizedBox(width: 12),
                   AppButton(
                     label: templateMode == ReportTemplateMode.custom
                         ? l.dynCustomizeColumnsBtn(activeColumnCount, masterColumnCount)
@@ -132,7 +134,6 @@ class DynamicReportFilterToolbar extends StatelessWidget {
                     onPressed: onCustomizeColumns,
                   ),
                   if (templateMode == ReportTemplateMode.custom) ...[
-                    const SizedBox(width: 8),
                     if (onSavePreset != null)
                       AppButton(
                         label: l.dynSaveCustomPresetBtn,
@@ -141,7 +142,6 @@ class DynamicReportFilterToolbar extends StatelessWidget {
                         size: AppButtonSize.small,
                         onPressed: onSavePreset,
                       ),
-                    const SizedBox(width: 6),
                     if (onResetPreset != null)
                       AppButton(
                         label: l.dynResetColumnsBtn,
@@ -151,9 +151,6 @@ class DynamicReportFilterToolbar extends StatelessWidget {
                         onPressed: onResetPreset,
                       ),
                   ],
-
-                  const Spacer(),
-
                   DynamicReportBuilderActions(
                     filteredCount: filteredCount,
                     onExportCsv: onExportCsv,

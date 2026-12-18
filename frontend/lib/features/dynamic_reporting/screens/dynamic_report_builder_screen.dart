@@ -176,7 +176,8 @@ class _DynamicReportBuilderScreenState
     final timestampFormatted =
         DynamicReportBuilderConstants.formatDateTime(_lastUpdatedAt);
 
-    final allFiles = importFilesState.value ?? [];
+    // The table renders the error and retry action when the first load fails.
+    final allFiles = importFilesState.valueOrNull ?? [];
     final filtered = DynamicReportCellResolver.filterFiles(
       files: allFiles,
       templateMode: _templateMode,
