@@ -77,8 +77,13 @@ final livePollingProvider = StreamProvider.autoDispose<LiveLogisticsSummaryModel
     },
   );
 
-  // جلب فوري عند الفتح
-  fetchAndEmit().then((_) => scheduleNextFetch());
+  // Let Riverpod finish building this provider before updating sibling state.
+  // Invalidation can dispose this instance before the microtask runs.
+  scheduleMicrotask(() async {
+    if (disposed) return;
+    await fetchAndEmit();
+    scheduleNextFetch();
+  });
 
   ref.onDispose(() {
     disposed = true;
