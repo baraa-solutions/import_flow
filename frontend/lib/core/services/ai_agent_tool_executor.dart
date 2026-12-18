@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import '../constants/api_constants.dart';
 import '../network/dio_client.dart';
+import 'agent_booking_service.dart';
 
 // ─── Audit Trail Entry ────────────────────────────────────────────────────────
 
@@ -779,134 +780,51 @@ class AiAgentToolExecutor {
     required String bookingNo,
     String? houseBlNo,
   }) async {
-    final cleanBookingNo = bookingNo.trim();
-    final cleanHouseBlNo = (houseBlNo ?? cleanBookingNo).trim();
-
-    // 1. Freight Booking
-    final bkgGetRes = await _dio.get(
-      '${ApiConstants.baseUrl}/freight-booking',
-      queryParameters: {'import_file_id': importFileId},
-    );
-    final List bkgList = bkgGetRes.data is List ? bkgGetRes.data : [];
-    String? bookingCode;
-    int? bookingId;
-    Map<String, dynamic>? beforeBooking;
-
-    if (bkgList.isNotEmpty) {
-      final bkg = bkgList.first as Map<String, dynamic>;
-      bookingId = bkg['booking_id'] as int;
-      bookingCode = bkg['booking_code']?.toString();
-      beforeBooking = bkg;
-
-      await _dio.put(
-        '${ApiConstants.baseUrl}/freight-booking/$bookingId',
-        data: {
-          'booking_confirmation_no': cleanBookingNo,
-          'status': 'Confirmed',
-          'owner': 'AI_Agent',
-        },
-      );
-    } else {
-      final createBkgRes = await _dio.post(
-        '${ApiConstants.baseUrl}/freight-booking',
-        data: {
-          'import_file_id': importFileId,
-          'booking_confirmation_no': cleanBookingNo,
-          'shipment_type': 'Ocean FCL',
-          'status': 'Confirmed',
-          'owner': 'AI_Agent',
-        },
-      );
-      bookingId = createBkgRes.data['booking_id'] as int;
-      bookingCode = createBkgRes.data['booking_code']?.toString();
-    }
-
-    // 2. Draft B/L Review Session
-    final blGetRes = await _dio.get(
-      '${ApiConstants.baseUrl}/import-documentation/draft-bl',
-      queryParameters: {'import_file_id': importFileId},
-    );
-    final List blList = blGetRes.data is List ? blGetRes.data : [];
-
-    if (blList.isNotEmpty) {
-      final bl = blList.first as Map<String, dynamic>;
-      final blReviewId = bl['bl_review_id'] as int;
-      await _dio.put(
-        '${ApiConstants.baseUrl}/import-documentation/draft-bl/$blReviewId',
-        data: {
-          'booking_no': cleanBookingNo,
-          'hbl_no': cleanHouseBlNo,
-          'draft_bl_number': cleanHouseBlNo,
-        },
-      );
-    } else {
-      await _dio.post(
-        '${ApiConstants.baseUrl}/import-documentation/draft-bl',
-        data: {
-          'import_file_id': importFileId,
-          'booking_no': cleanBookingNo,
-          'hbl_no': cleanHouseBlNo,
-          'draft_bl_number': cleanHouseBlNo,
-          'draft_source': 'AI_Agent',
-        },
-      );
-    }
-
-    // ══════════════════════════════════════════════════════════════════════════
-    // READ-AFTER-WRITE (RAW) VERIFICATION
-    // ══════════════════════════════════════════════════════════════════════════
-    final verifyBkgRes = await _dio.get(
-      '${ApiConstants.baseUrl}/freight-booking',
-      queryParameters: {'import_file_id': importFileId},
-    );
-    final List verifiedBkgList = verifyBkgRes.data is List ? verifyBkgRes.data : [];
-    if (verifiedBkgList.isEmpty) {
-      const err = 'فشل التحقق الفعلي (RAW Verification): لم يتم العثور على سجل حجز الشحن بعد الحفظ.';
-      return {'success': false, 'verified': false, 'error': err};
-    }
-
-    final verifiedBkg = verifiedBkgList.first as Map<String, dynamic>;
-    bookingCode = verifiedBkg['booking_code']?.toString() ?? bookingCode;
-    final reReadBkgNo = (verifiedBkg['booking_confirmation_no'] ?? '').toString().trim();
-    if (reReadBkgNo != cleanBookingNo) {
-      final err = 'فشل التحقق الفعلي: المتوقع لرقم الحجز $cleanBookingNo، المسجل فعلياً $reReadBkgNo.';
-      return {'success': false, 'verified': false, 'error': err};
-    }
-
-    final verifyBlRes = await _dio.get(
-      '${ApiConstants.baseUrl}/import-documentation/draft-bl',
-      queryParameters: {'import_file_id': importFileId},
-    );
-    final List verifiedBlList = verifyBlRes.data is List ? verifyBlRes.data : [];
-    String? verifiedHbl;
-    if (verifiedBlList.isNotEmpty) {
-      verifiedHbl = (verifiedBlList.first['hbl_no'] ?? verifiedBlList.first['draft_bl_number'])?.toString();
-    }
-
-    final summary = 'تم تسجيل رقم الحجز $cleanBookingNo (سجل $bookingCode) ورقم البوليصة الهاوس $cleanHouseBlNo والتحقق الفعلي منها في قاعدة البيانات (RAW Verified ✅).';
-    _logAudit(
-      toolName: 'create_or_update_booking',
-      args: {'import_file_id': importFileId, 'booking_no': cleanBookingNo, 'house_bl_no': cleanHouseBlNo},
-      verified: true,
-      recordCode: bookingCode,
-      summary: summary,
-      beforeState: beforeBooking,
-      afterState: verifiedBkg,
-    );
-
-    return {
-      'success': true,
-      'verified': true,
+    final number = bookingNo.trim();
+    final house = houseBlNo?.trim();
+    final args = <String, dynamic>{
       'import_file_id': importFileId,
-      'booking_code': bookingCode,
-      'booking_no': cleanBookingNo,
-      'house_bl_no': verifiedHbl ?? cleanHouseBlNo,
-      'target_screens': [
-        'شاشة حجز الشحن (Phase 4)',
-        'شاشة مراجعة بوليصة الشحن (Draft B/L Review)',
-      ],
-      'message': summary,
+      'booking_no': number,
+      'house_bl_no': house,
     };
+    try {
+      final result = await AgentBookingService(_dio).save(importFileId, number, house);
+      final code = result.booking['booking_code']?.toString();
+      final summary = result.houseBl == null
+          ? 'تم التحقق من تأكيد الحجز $number (سجل $code).'
+          : 'تم التحقق من تأكيد الحجز $number (سجل $code) ورقم البوليصة الهاوس ${result.houseBl}.';
+      _logAudit(
+        toolName: 'create_or_update_booking',
+        args: args,
+        verified: true,
+        recordCode: code,
+        summary: summary,
+        beforeState: result.before,
+        afterState: result.booking,
+      );
+      return {
+        'success': true,
+        'verified': true,
+        'import_file_id': importFileId,
+        'booking_code': code,
+        'booking_no': result.booking['booking_confirmation_no'],
+        'house_bl_no': result.houseBl,
+        'target_screens': [
+          'شاشة حجز الشحن (Phase 4)',
+          if (result.houseBl != null) 'شاشة مراجعة بوليصة الشحن (Draft B/L Review)',
+        ],
+        'message': summary,
+      };
+    } on AgentBookingFailure catch (e) {
+      _logAudit(
+        toolName: 'create_or_update_booking',
+        args: args,
+        verified: false,
+        summary: e.message,
+        errorMessage: e.message,
+      );
+      return {'success': false, 'verified': false, 'error': e.message};
+    }
   }
 
   // ─── 4. Live ACID Status Query ───────────────────────────────────────────────

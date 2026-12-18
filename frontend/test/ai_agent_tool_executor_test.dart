@@ -326,6 +326,8 @@ void main() {
   group('AiAgentToolExecutor - Freight Booking & House B/L', () {
     test('updates booking confirmation and House B/L with RAW verification', () async {
       final dio = Dio();
+      var confirmed = false;
+      var updatedBl = false;
       dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
@@ -337,14 +339,18 @@ void main() {
                   data: [
                     {
                       'booking_id': 1,
+                      'import_file_id': 4,
+                      'status': confirmed ? 'Confirmed' : 'Draft',
                       'booking_code': 'BKG-2026-0001',
-                      'booking_confirmation_no': 'THXJ2608090',
+                      'booking_confirmation_no': confirmed ? 'THXJ2608090' : null,
                     }
                   ],
                 ),
               );
             }
-            if (options.path.contains('/freight-booking') && options.method == 'PUT') {
+            if (options.path.endsWith('/freight-booking/1/confirm') && options.method == 'POST') {
+              expect(options.data, {'booking_confirmation_no': 'THXJ2608090'});
+              confirmed = true;
               return handler.resolve(Response(requestOptions: options, statusCode: 200, data: {}));
             }
             if (options.path.contains('/import-documentation/draft-bl') && options.method == 'GET') {
@@ -355,15 +361,18 @@ void main() {
                   data: [
                     {
                       'bl_review_id': 1,
-                      'hbl_no': 'THXJ2608090',
+                      'import_file_id': 4,
+                      'hbl_no': updatedBl ? 'THXJ2608090' : null,
                       'booking_no': 'THXJ2608090',
                     }
                   ],
                 ),
               );
             }
-            if (options.path.contains('/import-documentation/draft-bl') &&
-                (options.method == 'POST' || options.method == 'PUT')) {
+            if (options.path.endsWith('/import-documentation/draft-bl/1') && options.method == 'PUT') {
+              expect(confirmed, isTrue);
+              expect(options.data['hbl_no'], 'THXJ2608090');
+              updatedBl = true;
               return handler.resolve(Response(requestOptions: options, statusCode: 200, data: {}));
             }
             return handler.next(options);
@@ -378,6 +387,8 @@ void main() {
         houseBlNo: 'THXJ2608090',
       );
 
+      expect(confirmed, isTrue);
+      expect(updatedBl, isTrue);
       expect(res['success'], isTrue);
       expect(res['verified'], isTrue);
       expect(res['booking_code'], equals('BKG-2026-0001'));
