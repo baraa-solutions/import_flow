@@ -80,4 +80,8 @@ from modules.multimodal_freight.model import MultimodalFreightDetails
 from modules.regulatory_matrix.model import HsCodeRegulatoryRequirement
 from modules.trade_finance.model import ImportFinanceInstrument, LcBankCharge, FxHedgingAndVariance
 from modules.broker_custody.model import CustomsBrokerAdvance, BrokerSettlementReceipt
+from modules.air_freight.model import AirShipmentRecord, DraftAwbReviewSession
+from modules.auth.revoked_token_model import RevokedToken
+from modules.common.concurrency import ConcurrencyConflictLog
+from modules.goeic.model import CompanyGoeicRegistration, CompanyRegistrationStep
 

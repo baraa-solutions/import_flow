@@ -62,7 +62,6 @@ def stale_path_pattern(db_path: Path) -> Optional[str]:
 # Standard SQLite system / maintenance tables to ignore when checking DB-only tables
 KNOWN_DB_EXTRA_TABLES = {
     "alembic_version",
-    "concurrency_conflict_logs",
     "sqlite_sequence",
     "sqlite_stat1",
 }

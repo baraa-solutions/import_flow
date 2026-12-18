@@ -342,3 +342,52 @@ def test_resolve_db_path_falls_back_to_default_when_database_path_blank(tmp_path
 
     assert ACTIVE_CANONICAL_DB == default_db_path().resolve()
     assert resolve_db_path() == fallback.resolve()
+
+
+def test_fresh_db_from_database_models_has_no_missing_tables(tmp_path):
+    """Fresh DB bootstrapped via database.models + SchemaUpgradeService must have 0 missing tables."""
+    import os
+
+    fresh_db = tmp_path / "fresh_startup.db"
+    backups_dir = tmp_path / "backups"
+    env = dict(os.environ)
+    env["DATABASE_PATH"] = str(fresh_db)
+    env["DATABASE_URL"] = f"sqlite:///{fresh_db.as_posix()}"
+    env.setdefault("SECRET_KEY", "test-secret-key-for-unit-tests-only-32chars")
+    env["PYTHONUTF8"] = "1"
+
+    bootstrap_code = (
+        "from pathlib import Path\n"
+        "import os\n"
+        "from database.database import Base, engine\n"
+        "import database.models  # noqa: F401\n"
+        "from database.schema_upgrade_service import SchemaUpgradeService\n"
+        "res = SchemaUpgradeService.execute_safe_startup_upgrade(\n"
+        "    db_path=os.environ['DATABASE_PATH'],\n"
+        "    target_engine=engine,\n"
+        "    metadata=Base.metadata,\n"
+        f"    backups_dir=Path(r'{backups_dir}'),\n"
+        ")\n"
+        "assert res['status'] == 'upgraded_successfully', res\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", bootstrap_code],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert proc.returncode == 0, f"stderr={proc.stderr}\nstdout={proc.stdout}"
+
+    report = check_schema_drift(fresh_db, strict=False, ignore_file_path=DEFAULT_IGNORE_FILE)
+    assert report["diffs"]["missing_tables"] == []
+    assert report["has_drift"] is False
+
+    conn = sqlite3.connect(fresh_db)
+    try:
+        db_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    finally:
+        conn.close()
+    assert "concurrency_conflict_logs" in db_tables
