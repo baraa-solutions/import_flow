@@ -30,6 +30,7 @@ from scripts.check_schema_drift import (
     compute_file_sha256,
     load_ignore_rules,
     register_all_models,
+    stale_path_pattern,
 )
 from utils.db_safety import default_db_path
 
@@ -233,6 +234,17 @@ def test_fresh_database_passes_strict_check(tmp_path):
     assert len(report["diffs"]["missing_tables"]) == 0
     assert len(report["diffs"]["missing_columns"]) == 0
     assert len(report["diffs"]["nullability_mismatches"]) == 0
+
+
+@pytest.mark.parametrize("path, expected", [
+    ("sorour_logistics_UAT.db", r"\buat\b"),
+    ("db_archive/current.db", r"\barchive\b"),
+    ("data-backup_2026.db", r"\bbackup\b"),
+    ("production/hold_device.db", None),
+    ("sorour_logistics.db", None),
+])
+def test_stale_path_tokens_independent_of_system_temp_directory(path, expected):
+    assert stale_path_pattern(Path(path)) == expected
 
 
 def test_stale_warning_emitted_for_non_active_db(tmp_path):

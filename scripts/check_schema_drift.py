@@ -52,6 +52,13 @@ STALE_PATTERNS = [
     r"\barchive\b",
 ]
 
+
+def stale_path_pattern(db_path: Path) -> Optional[str]:
+    # Regex word boundaries treat underscores as letters, unlike filename separators.
+    path = str(db_path).lower().replace("_", " ")
+    return next((pattern for pattern in STALE_PATTERNS if re.search(pattern, path)), None)
+
+
 # Standard SQLite system / maintenance tables to ignore when checking DB-only tables
 KNOWN_DB_EXTRA_TABLES = {
     "alembic_version",
@@ -430,13 +437,11 @@ def check_schema_drift(
             f"NON-ACTIVE DATABASE: The checked database '{db_path.name}' is NOT the application's canonical active database ({active_db.name})."
         )
 
-    path_lower = str(db_path).lower()
-    for pattern in STALE_PATTERNS:
-        if re.search(pattern, path_lower):
-            warnings.append(
-                f"STALE/ARCHIVE PATTERN: File path matches stale pattern '{pattern}'. Findings may reflect an obsolete schema."
-            )
-            break
+    pattern = stale_path_pattern(db_path)
+    if pattern:
+        warnings.append(
+            f"STALE/ARCHIVE PATTERN: File path matches stale pattern '{pattern}'. Findings may reflect an obsolete schema."
+        )
 
     total_ignored_count = (
         len(ignored_missing_tables)
