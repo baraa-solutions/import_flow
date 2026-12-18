@@ -55,9 +55,11 @@ class ImportCompanyDetailsSections extends StatelessWidget {
               const SizedBox(height: 2),
               Row(
                 children: [
-                  SelectableText(
-                    displayValue,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
+                  Flexible(
+                    child: SelectableText(
+                      displayValue,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
+                    ),
                   ),
                   if (displayValue != '-') ...[
                     const SizedBox(width: 6),

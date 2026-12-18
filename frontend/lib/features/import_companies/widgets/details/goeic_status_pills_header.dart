@@ -190,12 +190,14 @@ class GoeicStatusPillsHeader extends StatelessWidget {
             children: [
               const Icon(Icons.shield_outlined, size: 16, color: AppTheme.cobalt),
               const SizedBox(width: 6),
-              Text(
-                isArabic ? 'مؤشرات امتثال الهيئة والرقابة (GOEIC Compliance)' : 'GOEIC Compliance Status',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.charcoal,
+              Flexible(
+                child: Text(
+                  isArabic ? 'مؤشرات امتثال الهيئة والرقابة (GOEIC Compliance)' : 'GOEIC Compliance Status',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.charcoal,
+                  ),
                 ),
               ),
             ],
