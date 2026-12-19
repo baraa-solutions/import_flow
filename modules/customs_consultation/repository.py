@@ -291,6 +291,7 @@ class CustomsConsultationRepository:
             project_id=session_in.project_id,
             overall_status=session_in.overall_status,
             estimated_duties_egp=session_in.estimated_duties_egp,
+            duty_breakdown_json=session_in.duty_breakdown_json,
             total_broker_fees_egp=0.0,
             notes=session_in.notes,
             is_active=True,
@@ -400,6 +401,8 @@ class CustomsConsultationRepository:
         )
 
         for field, value in update_data.items():
+            if field == "duty_breakdown_json" and value is None:
+                continue
             setattr(db_session, field, value)
 
         if update_in.checklist_items is not None:

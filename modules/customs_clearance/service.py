@@ -1861,7 +1861,11 @@ def register_customs_declaration_46_service(
             record.is_valuation_uplifted = True
         if payload.valuation_uplift_reason is not None:
             record.valuation_uplift_reason = payload.valuation_uplift_reason
+        if payload.estimated_duty_total is not None:
+            record.estimated_duty_total = float(payload.estimated_duty_total)
         apply_revised_estimate_fields(record, payload, db=db)
+        from .declaration_46_service import apply_optional_declaration_46_fields
+        apply_optional_declaration_46_fields(record, payload)
 
 
         if payload.inspection_notes:

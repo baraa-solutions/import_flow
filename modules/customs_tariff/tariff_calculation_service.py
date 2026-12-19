@@ -476,7 +476,14 @@ def estimate_multi_item_customs_duty_service(
         freight_rate_source = None
         freight_rate_used = None
 
-    total_insurance_freight_packaging_egp = resolved_insurance_egp + resolved_freight_egp + request.packaging_egp
+    unloading_egp = request.unloading_egp or Decimal("0.00")
+    # Unloading is added once to pre-CIF allocatable costs only (never to FOB or on top of cif_declared_total_egp).
+    total_insurance_freight_packaging_egp = (
+        resolved_insurance_egp
+        + resolved_freight_egp
+        + (request.packaging_egp or Decimal("0.00"))
+        + unloading_egp
+    )
 
     line_values = [line.value_fc for line in request.lines]
     alloc = _allocate(total_insurance_freight_packaging_egp, line_values)
@@ -708,6 +715,7 @@ def estimate_multi_item_customs_duty_service(
         insurance_egp=resolved_insurance_egp,
         freight_egp=resolved_freight_egp,
         packaging_egp=request.packaging_egp,
+        unloading_egp=unloading_egp,
         cif_total_egp=cif_total_egp,
         dutiable_cif_total_egp=dutiable_cif_total_egp,
         insurance_source=insurance_source,
@@ -1030,6 +1038,7 @@ def simulate_import_file_customs_duty_service(
         insurance_egp=ins_val_egp,
         freight_egp=freight_val_egp,
         packaging_egp=req.packaging_egp or Decimal("0.00"),
+        unloading_egp=req.unloading_egp or Decimal("0.00"),
         has_insurance_document=has_ins_doc,
         has_freight_document=has_freight_doc,
         deemed_insurance_rate=deemed_ins_rate,
@@ -1052,9 +1061,11 @@ def simulate_import_file_customs_duty_service(
         )
 
         grand_duties_egp = float(breakdown.grand_total_payable_egp)
+        breakdown_payload = breakdown.model_dump(mode="json")
 
         if consultation:
             consultation.estimated_duties_egp = grand_duties_egp
+            consultation.duty_breakdown_json = breakdown_payload
             db.commit()
             db.refresh(consultation)
             consultation_id = consultation.consultation_id
@@ -1075,6 +1086,7 @@ def simulate_import_file_customs_duty_service(
                     import_file_id=import_file_id,
                     overall_status="Pending Review",
                     estimated_duties_egp=grand_duties_egp,
+                    duty_breakdown_json=breakdown_payload,
                     is_active=True,
                 )
                 db.add(consultation)

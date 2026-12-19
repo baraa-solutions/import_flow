@@ -395,6 +395,7 @@ class CustomsDutyBreakdown(BaseModel):
     cif_value: Decimal
     freight: Decimal
     packaging_egp: Decimal = Decimal("0.00")
+    unloading_egp: Decimal = Decimal("0.00")
 
     # نسب الضرائب والرسوم المُستخرجة من سجل HS Code (لا hard-coding)
     customs_duty_rate: Decimal
@@ -486,6 +487,7 @@ class MultiItemCustomsEstimateRequest(BaseModel):
     freight_foreign_amount: Decimal = Field(default=Decimal("0.00"), ge=0, description="مبلغ النولون الفعلي بالعملة الأجنبية")
     freight_exchange_rate: Optional[Decimal] = Field(None, ge=0, description="معامل تحويل عملة النولون الأجنبي بالجنيه EGP")
     packaging_egp: Decimal = Field(default=Decimal("0.00"), ge=0, description="قيمة التعبئة/التغليف بالجنيه")
+    unloading_egp: Decimal = Field(default=Decimal("0.00"), ge=0, description="مصاريف التفريغ والعتالة بالجنيه")
     has_insurance_document: bool = Field(default=True, description="وجود وثيقة تأمين فعلية (إلا تحسب حكمياً 1.0%)")
     has_freight_document: bool = Field(default=True, description="وجود وثيقة شحن فعلية (إلا تحسب حكمياً 2.0%)")
     deemed_insurance_rate: Optional[Decimal] = Field(None, ge=0, le=1, description="نسبة التأمين الحكمي (اختياري - تُقرأ من إعدادات النظام افتراضياً 1.0%)")
@@ -570,6 +572,7 @@ class MultiItemCustomsBreakdown(BaseModel):
     insurance_egp: Decimal
     freight_egp: Decimal
     packaging_egp: Decimal = Decimal("0.00")
+    unloading_egp: Decimal = Decimal("0.00")
     cif_total_egp: Decimal = Decimal("0.00")
     dutiable_cif_total_egp: Decimal = Decimal("0.00")
     insurance_source: str = Field("actual", description="مصدر التأمين الكلي: actual أو deemed")
@@ -605,6 +608,7 @@ class ImportFileCustomsSimulationRequest(BaseModel):
     freight_egp: Optional[Decimal] = Field(None, ge=0, description="قيمة النولون بالجنيه (اختياري - يتم جلبه من عروض الشحن المعتمدة أو حسابه حكمياً 2%)")
     insurance_egp: Optional[Decimal] = Field(None, ge=0, description="قيمة التأمين بالجنيه (اختياري - يُعتمد من وثيقة التأمين الصادرة أو يُحسب حكمياً 1.0% من البضاعة + النولون)")
     packaging_egp: Optional[Decimal] = Field(Decimal("0.00"), ge=0, description="قيمة التعبئة والتغليف بالجنيه")
+    unloading_egp: Optional[Decimal] = Field(Decimal("0.00"), ge=0, description="مصاريف التفريغ والعتالة بالجنيه")
     estimate_date: Optional[date] = Field(None, description="تاريخ التقدير - الافتراضي اليوم")
     save_to_consultation: bool = Field(True, description="تحديث أو حفظ التقدير في دراسة الاستشارة الجمركية وميزانية الملف")
 

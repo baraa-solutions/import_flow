@@ -156,6 +156,18 @@ class CustomsDeclaration46Submit(BaseModel):
     revised_estimate_notes: Optional[str] = Field(None, description="ملاحظات وتفاصيل التقدير المحدّث")
     duty_variance_reason: Optional[str] = Field(None, description="سبب الانحراف عن التقدير المبدئي إن وجد")
 
+    # Optional Form 46 registration fields sent by UI (accepted when provided; omitted leaves stored rows untouched)
+    customs_exchange_rate: Optional[float] = Field(None, gt=0, description="سعر الصرف الجمركي")
+    import_duty_amount: Optional[float] = Field(None, ge=0.0, description="قيمة ضريبة الوارد")
+    vat_amount: Optional[float] = Field(None, ge=0.0, description="قيمة ضريبة القيمة المضافة")
+    total_duty_payable: Optional[float] = Field(None, ge=0.0, description="إجمالي الضرائب والرسوم المستحقة")
+    estimated_duty_total: Optional[float] = Field(None, ge=0.0, description="إجمالي التقدير المبدئي للرسوم")
+    actual_duty_total: Optional[float] = Field(None, ge=0.0, description="إجمالي الرسوم الفعلية")
+    duty_variance_amount: Optional[float] = Field(None, description="قيمة الفرق عن التقدير المبدئي")
+    duty_variance_percentage: Optional[float] = Field(None, description="نسبة الفرق عن التقدير المبدئي")
+    nafeza_claim_number: Optional[str] = Field(None, description="رقم مطالبة نافذة")
+    nafeza_claim_date: Optional[datetime] = Field(None, description="تاريخ مطالبة نافذة")
+
 
 # Revised Estimate Submission Schema
 class RevisedEstimateSubmit(BaseModel):

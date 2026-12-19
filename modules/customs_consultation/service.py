@@ -2,6 +2,7 @@
 Customs Consultation & Broker Price Lists Service Engine (BP-009)
 """
 
+import copy
 import logging
 from dataclasses import dataclass
 from datetime import date
@@ -665,6 +666,7 @@ class CustomsConsultationService:
             has_blocking_issues=False,
             readiness_percentage=0.0,
             estimated_duties_egp=original.estimated_duties_egp,
+            duty_breakdown_json=copy.deepcopy(original.duty_breakdown_json) if original.duty_breakdown_json is not None else None,
             total_broker_fees_egp=original.total_broker_fees_egp,
             notes=schema.notes or f"Cloned from: {original.consultation_code}",
             is_active=True,
@@ -743,6 +745,7 @@ class CustomsConsultationService:
         )
 
         db_session.estimated_duties_egp = float(sim_res.breakdown.grand_total_payable_egp)
+        db_session.duty_breakdown_json = sim_res.breakdown.model_dump(mode="json")
         db_session.updated_by = modified_by
         db.commit()
         db.refresh(db_session)

@@ -19,7 +19,28 @@ SETTLEMENT_NO_ITEMS = "SETTLEMENT_NO_ITEMS"
 SETTLEMENT_RESERVED_INVOICE_NO = "SETTLEMENT_RESERVED_INVOICE_NO"
 SETTLEMENT_NOT_APPROVED = "SETTLEMENT_NOT_APPROVED"
 SETTLEMENT_ACTUAL_FOB_MISSING = "SETTLEMENT_ACTUAL_FOB_MISSING"
+SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE = "SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE"
 RECALC_ADJUSTMENT_PREFIX = "RECALC-ADJ-"
+
+DUTY_COMPONENT_TOLERANCE_EGP = 0.01
+DUTY_COMPONENT_LABELS_AR: Dict[str, str] = {
+    "import_duty_amount": "ضريبة الوارد (import_duty_amount)",
+    "vat_amount": "ضريبة القيمة المضافة (vat_amount)",
+    "schedule_tax_amount": "ضريبة الجدول (schedule_tax_amount)",
+    "development_fee_amount": "رسم التنمية (development_fee_amount)",
+    "customs_service_fees": "رسوم الخدمات الجمركية / نافذة (customs_service_fees)",
+    "wht_amount": "ضريبة أ.ت.ص (wht_amount)",
+    "lab_service_fees": "رسوم الفحص والمعامل / م82 (lab_service_fees)",
+}
+DUTY_COMPONENT_LABELS_EN: Dict[str, str] = {
+    "import_duty_amount": "Import Duty (import_duty_amount)",
+    "vat_amount": "VAT (vat_amount)",
+    "schedule_tax_amount": "Schedule Tax (schedule_tax_amount)",
+    "development_fee_amount": "Development Fee (development_fee_amount)",
+    "customs_service_fees": "Customs Service / Nafeza Fees (customs_service_fees)",
+    "wht_amount": "Commercial & Industrial Profit Tax / WHT (wht_amount)",
+    "lab_service_fees": "Inspection & Lab Fees / Art. 82 (lab_service_fees)",
+}
 
 from modules.common.validators import ensure_file_open
 
@@ -197,6 +218,71 @@ def ensure_no_manual_rows(manual: List[Dict[str, Any]]) -> None:
             SETTLEMENT_MANUAL_ROWS_NOT_AGGREGATED,
             f"توجد مصاريف مسجلة يدوياً في التسوية ({', '.join(invoice_nos)}) غير موجودة ضمن فواتير الشحنة المجمعة. يلزم تجميعها أو مراجعتها قبل الاعتماد لمنع فقدان البيانات.",
             invoice_nos=invoice_nos,
+        )
+
+
+def customs_components_mismatch_info(
+    c_duty: float,
+    components: List[Any],
+    duty_component_categories: Any,
+) -> Optional[Dict[str, Any]]:
+    """Return discrepancy metadata when non-empty customs components do not match c_duty."""
+    if c_duty <= 0 or not components:
+        return None
+    comp_sum = round(sum(float(getattr(c, "amount_egp", 0.0) or 0.0) for c in components), 2)
+    diff = round(float(c_duty) - comp_sum, 2)
+    if abs(diff) <= DUTY_COMPONENT_TOLERANCE_EGP:
+        return None
+    present = {getattr(c, "component", None) for c in components}
+    missing = [field_name for field_name, _ in duty_component_categories if field_name not in present]
+    missing_ar = ", ".join(DUTY_COMPONENT_LABELS_AR.get(f, f) for f in missing) or "لا يوجد مكون صفري"
+    missing_en = ", ".join(DUTY_COMPONENT_LABELS_EN.get(f, f) for f in missing) or "None (overridden/excess total)"
+    return {
+        "c_duty": round(float(c_duty), 2),
+        "components_sum": comp_sum,
+        "difference_egp": diff,
+        "missing_components": missing,
+        "missing_components_ar": missing_ar,
+        "missing_components_en": missing_en,
+    }
+
+
+def ensure_customs_components_reconciled(
+    expense_invoices: List[Any],
+    duty_component_categories: Any,
+) -> None:
+    """Reject CLO-02 approval with 409 Conflict if entered customs components do not equal c_duty."""
+    for inv in expense_invoices:
+        if getattr(inv, "party_type", None) != "CUSTOMS":
+            continue
+        info = customs_components_mismatch_info(
+            float(getattr(inv, "amount_egp", 0.0) or 0.0),
+            list(getattr(inv, "components", None) or []),
+            duty_component_categories,
+        )
+        if info is None:
+            continue
+        msg_ar = (
+            f"لا يمكن اعتماد التسوية لعدم تطابق مكونات البيان الجمركي ({inv.invoice_no}): "
+            f"إجمالي الجمارك المسجل {info['c_duty']:,.2f} ج.م ومجموع المكونات المدخلة "
+            f"{info['components_sum']:,.2f} ج.م — الفرق {info['difference_egp']:+,.2f} ج.م. "
+            f"المكونات الناقصة/غير المسجلة: {info['missing_components_ar']}. "
+            "يرجى مراجعة الإدارة المالية أو مسؤول التخليص لاستكمال المكونات."
+        )
+        msg_en = (
+            f"Cannot approve settlement: customs components mismatch on {inv.invoice_no}. "
+            f"Recorded total {info['c_duty']:,.2f} EGP vs entered components {info['components_sum']:,.2f} EGP "
+            f"(difference {info['difference_egp']:+,.2f} EGP). "
+            f"Missing components: {info['missing_components_en']}. "
+            "Please coordinate with Finance or Customs Clearance to complete the missing components."
+        )
+        raise coded_error(
+            status.HTTP_409_CONFLICT,
+            SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE,
+            msg_ar,
+            message_en=msg_en,
+            invoice_no=inv.invoice_no,
+            **info,
         )
 
 

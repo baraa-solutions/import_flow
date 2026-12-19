@@ -54,10 +54,13 @@ from .model import (
 )
 from .validators import (
     SETTLEMENT_ACTUAL_FOB_MISSING,
+    SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE,
     SETTLEMENT_DUPLICATE_ACTIVE,
     SETTLEMENT_FX_RATE_MISSING,
     coded_error,
+    customs_components_mismatch_info,
     ensure_cost_not_approved,
+    ensure_customs_components_reconciled,
     ensure_file_open,
     ensure_invoices_not_settled,
     ensure_invoices_settlement_ready,
@@ -364,7 +367,7 @@ def aggregate_shipment_invoices_service(
 
     invoices.extend(aggregate_freight_invoices(db, import_file_id, fx, imp))
     invoices.extend(aggregate_insurance_invoices(db, import_file_id, fx))
-    invoices.extend(aggregate_customs_invoices(db, import_file_id, fx, imp))
+    invoices.extend(aggregate_customs_invoices(db, import_file_id, fx, imp, messages=messages))
     invoices.extend(aggregate_clearance_invoices(db, import_file_id, fx, imp, messages, wht_warnings))
     invoices.extend(aggregate_logistics_service_invoices(db, import_file_id))
     invoices.extend(aggregate_inland_transport_invoices(db, import_file_id, imp, messages, wht_warnings))
@@ -870,10 +873,34 @@ def _calculate_actual_landed_cost(
 
     for inv in expense_invoices:
         if inv.components:
+            comp_allocated = 0.0
             for comp in inv.components:
                 b = CUSTOMS_COMPONENT_BUCKET.get(comp.component, actual_expense_bucket(comp.category, inv.party_type))
-                cat_expenses[b]["actual"] += float(comp.amount_egp or 0.0)
+                amt = float(comp.amount_egp or 0.0)
+                cat_expenses[b]["actual"] += amt
                 cat_expenses[b]["count"] += 1
+                comp_allocated += amt
+            unallocated = round(float(inv.amount_egp or 0.0) - comp_allocated, 2)
+            if abs(unallocated) > 0.01:
+                cat_expenses["VAT & Taxes"]["actual"] += unallocated
+                if not any(
+                    m.code == SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE
+                    and m.params.get("invoice_no") == inv.invoice_no
+                    for m in messages
+                ):
+                    mismatch = customs_components_mismatch_info(
+                        float(inv.amount_egp or 0.0),
+                        list(inv.components),
+                        DUTY_COMPONENT_CATEGORIES,
+                    )
+                    if mismatch is not None:
+                        messages.append(
+                            _message(
+                                SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE,
+                                invoice_no=inv.invoice_no,
+                                **mismatch,
+                            )
+                        )
         else:
             cat_code = getattr(inv, "category_code", None)
             if cat_code and cat_code in CLEARANCE_CATEGORY_BUCKET:
@@ -1340,6 +1367,7 @@ def approve_actual_landed_cost_service(
             import_file_id=payload.import_file_id,
         )
     validate_items_allocation_readiness(calc.items_breakdown)
+    ensure_customs_components_reconciled(expense_invoices, DUTY_COMPONENT_CATEGORIES)
 
     now_utc = datetime.now(timezone.utc)
     today_str = str(now_utc.date())

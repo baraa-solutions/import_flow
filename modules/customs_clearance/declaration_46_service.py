@@ -157,6 +157,33 @@ def apply_revised_estimate_fields(
         record.duty_variance_reason = str(variance_reason).strip()
 
 
+def apply_optional_declaration_46_fields(
+    record: CustomsClearanceRecord,
+    payload: Any,
+) -> None:
+    """Applies optional Form 46 financial/claim fields ONLY when explicitly provided,
+    preserving existing stored values for legacy records and callers that omit them."""
+    if getattr(payload, "customs_exchange_rate", None) is not None:
+        record.customs_exchange_rate = float(payload.customs_exchange_rate)
+    if getattr(payload, "import_duty_amount", None) is not None:
+        record.import_duty_amount = float(payload.import_duty_amount)
+    if getattr(payload, "vat_amount", None) is not None:
+        record.vat_amount = float(payload.vat_amount)
+    if getattr(payload, "total_duty_payable", None) is not None:
+        record.total_duty_payable = float(payload.total_duty_payable)
+    if getattr(payload, "actual_duty_total", None) is not None:
+        record.actual_duty_total = float(payload.actual_duty_total)
+    if getattr(payload, "duty_variance_amount", None) is not None:
+        record.duty_variance_amount = float(payload.duty_variance_amount)
+    if getattr(payload, "duty_variance_percentage", None) is not None:
+        record.duty_variance_percentage = float(payload.duty_variance_percentage)
+    claim_no = getattr(payload, "nafeza_claim_number", None)
+    if claim_no is not None and str(claim_no).strip():
+        record.nafeza_claim_number = str(claim_no).strip()
+    if getattr(payload, "nafeza_claim_date", None) is not None:
+        record.nafeza_claim_date = payload.nafeza_claim_date
+
+
 def register_customs_declaration_46_service(
     db: Session,
     payload: CustomsDeclaration46Submit,
@@ -189,7 +216,10 @@ def register_customs_declaration_46_service(
         record.customs_tariff_items_count = tariff_count
 
         apply_declaration_46_valuation_fields(record, payload)
+        if payload.estimated_duty_total is not None:
+            record.estimated_duty_total = float(payload.estimated_duty_total)
         apply_revised_estimate_fields(record, payload, db=db)
+        apply_optional_declaration_46_fields(record, payload)
 
         if payload.inspection_notes:
             record.inspection_notes = payload.inspection_notes

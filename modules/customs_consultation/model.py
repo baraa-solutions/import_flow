@@ -3,8 +3,8 @@ Customs Consultation Engine & Broker Price Lists Models (BP-009)
 """
 
 from datetime import datetime, date, timezone
-from typing import Optional
-from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text
+from typing import Any, Optional
+from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -174,6 +174,7 @@ class CustomsConsultationSession(Base):
 
     # Financial & Notes
     estimated_duties_egp: Mapped[float] = mapped_column(Float, default=0.0)
+    duty_breakdown_json: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     total_broker_fees_egp: Mapped[float] = mapped_column(Float, default=0.0)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     cloned_from_id: Mapped[int | None] = mapped_column(

@@ -3,7 +3,7 @@ Customs Consultation & Broker Price Lists Pydantic Schemas (BP-009)
 """
 
 from datetime import datetime, date
-from typing import Optional, List
+from typing import Any, Dict, Optional, List
 from typing_extensions import Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -267,6 +267,7 @@ class CustomsConsultationBase(BaseModel):
     project_id: Optional[int] = None
     overall_status: str = "Pending Review"  # Pending Review, In Progress, Action Required, Clearance Ready, Blocked
     estimated_duties_egp: float = Field(0.0, description="Deprecated: ignored on update; computed by estimate-duties endpoint")
+    duty_breakdown_json: Optional[Dict[str, Any]] = Field(None, description="تفصيل مكونات الضرائب والرسوم ورسوم نافذة من المحرك")
     total_broker_fees_egp: float = 0.0
     notes: Optional[str] = None
 
@@ -287,6 +288,7 @@ class CustomsConsultationUpdate(BaseModel):
     project_id: Optional[int] = None
     overall_status: Optional[str] = None
     estimated_duties_egp: Optional[float] = Field(None, description="Deprecated: ignored; computed by estimate-duties endpoint")
+    duty_breakdown_json: Optional[Dict[str, Any]] = Field(None, description="تفصيل مكونات الضرائب والرسوم ورسوم نافذة من المحرك")
     total_broker_fees_egp: Optional[float] = None
     notes: Optional[str] = None
     checklist_items: Optional[List[CustomsChecklistItemCreate]] = None

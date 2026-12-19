@@ -41,7 +41,11 @@ from modules.financial_settlement.schemas import (
     CustomsDutyComponentSchema,
     SettlementMessage,
 )
-from modules.financial_settlement.validators import currency_missing_error
+from modules.financial_settlement.validators import (
+    SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE,
+    currency_missing_error,
+    customs_components_mismatch_info,
+)
 from modules.freight_booking.model import ShipmentBooking
 from modules.inland_transport.model import InlandTransportBooking
 from modules.logistics_invoices.model import LogisticsServiceInvoice
@@ -283,6 +287,7 @@ def aggregate_customs_invoices(
     import_file_id: int,
     fx: SettlementFx,
     imp: Any,
+    messages: Optional[List[SettlementMessage]] = None,
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans CustomsClearanceRecord and fallback import file records for duties and delivery order fees."""
     invoices: List[AggregatedInvoiceItemSchema] = []
@@ -315,10 +320,20 @@ def aggregate_customs_invoices(
                             amount_egp=val,
                         )
                     )
+            inv_no = cl.sadad_number or cl.declaration_46_no or cl.bank_receipt_no or f"DECL46-{imp.import_file_code}"
+            mismatch = customs_components_mismatch_info(c_duty, customs_components, DUTY_COMPONENT_CATEGORIES)
+            if mismatch is not None and messages is not None:
+                messages.append(
+                    SettlementMessage(
+                        code=SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE,
+                        severity="warning",
+                        params={"invoice_no": inv_no, **mismatch},
+                    )
+                )
             invoices.append(
                 AggregatedInvoiceItemSchema(
                     invoice_id=f"CUST-{cl.customs_clearance_id}",
-                    invoice_no=cl.sadad_number or cl.declaration_46_no or cl.bank_receipt_no or f"DECL46-{imp.import_file_code}",
+                    invoice_no=inv_no,
                     invoice_date=(
                         str(cl.payment_date.date())
                         if cl.payment_date
@@ -343,6 +358,8 @@ def aggregate_customs_invoices(
                     source_module="Customs Declaration 46",
                     notes=f"سداد جمركي إقرار 46 رقم {cl.declaration_46_no or 'سداد'}",
                     components=customs_components,
+                    missing_components=mismatch["missing_components"] if mismatch else [],
+                    components_difference_egp=mismatch["difference_egp"] if mismatch else 0.0,
                 )
             )
 

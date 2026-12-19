@@ -313,6 +313,8 @@ class AggregatedInvoiceItemSchema(BaseModel):
     notes: Optional[str] = None
     # ACC2-T03: Additive customs components breakdown
     components: List[CustomsDutyComponentSchema] = Field(default_factory=list, description="Customs components breakdown")
+    missing_components: List[str] = Field(default_factory=list, description="Zero/unset customs component field names when components do not sum to amount_egp")
+    components_difference_egp: float = Field(0.0, description="c_duty minus sum of entered customs components")
     is_estimated: bool = Field(False, description="Whether this invoice line is an estimated accrual")
 
 
