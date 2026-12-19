@@ -155,7 +155,7 @@ def create_broker_mapping(
 @router.delete(
     "/broker-mappings/forget",
     summary="Delete a remembered mapping for a customs broker",
-    dependencies=[Depends(require_permission("master_data.edit"))],
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def delete_broker_mapping(
     broker_name: Optional[str] = Query(None, description="Broker name"),

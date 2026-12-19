@@ -203,7 +203,7 @@ def get_location_by_id(
     return service.get_by_id(location_id)
 
 
-@router.post("", response_model=TransportLocationResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.post("", response_model=TransportLocationResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("master_data.create"))])
 def create_location(
     data: TransportLocationCreate,
     db: Session = Depends(get_db),
@@ -226,7 +226,7 @@ def update_location(
     return res
 
 
-@router.delete("/{location_id}", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.delete("/{location_id}", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def soft_delete_location(
     location_id: int,
     db: Session = Depends(get_db),
@@ -237,7 +237,7 @@ def soft_delete_location(
     return res
 
 
-@router.post("/{location_id}/restore", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.post("/{location_id}/restore", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_location(
     location_id: int,
     db: Session = Depends(get_db),

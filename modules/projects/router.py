@@ -196,7 +196,7 @@ def get_project_financial_commitments(
     return service.get_financial_commitments(project_id)
 
 
-@router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("master_data.create"))])
 def create_project(
     data: ProjectCreate,
     db: Session = Depends(get_db),
@@ -215,7 +215,7 @@ def update_project(
     return service.update(project_id, data)
 
 
-@router.delete("/{project_id}", response_model=ProjectResponse, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.delete("/{project_id}", response_model=ProjectResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def soft_delete_project(
     project_id: int,
     db: Session = Depends(get_db),
@@ -224,7 +224,7 @@ def soft_delete_project(
     return service.soft_delete(project_id)
 
 
-@router.post("/{project_id}/restore", response_model=ProjectResponse, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.post("/{project_id}/restore", response_model=ProjectResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_project(
     project_id: int,
     db: Session = Depends(get_db),

@@ -62,7 +62,7 @@ def list_master_items(
     response_model=MasterItemResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new master item in the catalog",
-    dependencies=[Depends(require_permission("master_data.edit"))],
+    dependencies=[Depends(require_permission("master_data.create"))],
 )
 def create_master_item(
     payload: MasterItemCreate,
@@ -167,7 +167,7 @@ def update_master_item(
 @router.delete(
     "/{item_id}",
     summary="Soft-delete a master item",
-    dependencies=[Depends(require_permission("master_data.edit"))],
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def delete_master_item(
     item_id: int,
