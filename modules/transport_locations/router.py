@@ -18,7 +18,7 @@ from utils.cache_manager import memory_cache
 router = APIRouter(prefix="/api/v1/transport-locations", tags=["Transport Locations (MD-009)"], dependencies=[Depends(get_current_user)])
 
 
-@router.get("/paginated", response_model=Page[TransportLocationResponse])
+@router.get("/paginated", response_model=Page[TransportLocationResponse], dependencies=[Depends(require_permission("master_data.view"))])
 def get_paginated_locations(
     response: Response,
     params: PageParams = Depends(),
@@ -35,7 +35,7 @@ def get_paginated_locations(
     )
 
 
-@router.get("", response_model=List[TransportLocationResponse])
+@router.get("", response_model=List[TransportLocationResponse], dependencies=[Depends(require_permission("master_data.view"))])
 def get_all_locations(
     include_inactive: bool = Query(False, description="Include inactive locations"),
     location_type: Optional[str] = Query(None, description="Filter by type (Sea Port, Airport, Dry Port, Land Border)"),
@@ -70,7 +70,7 @@ def get_all_locations(
 from fastapi import Response, UploadFile, File
 from utils.export_import_helper import MasterDataExportImportHelper
 
-@router.get("/excel-template")
+@router.get("/excel-template", dependencies=[Depends(require_permission("master_data.view"))])
 def download_locations_excel_template():
     cols = ['location_name', 'un_locode', 'location_type', 'country', 'city', 'notes']
     sample = {
@@ -117,7 +117,7 @@ def import_excel_locations(file: UploadFile = File(...), db: Session = Depends(g
     return result
 
 
-@router.get("/export-csv")
+@router.get("/export-csv", dependencies=[Depends(require_permission("master_data.view"))])
 def export_locations_csv(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -143,7 +143,7 @@ def export_locations_csv(
     return MasterDataExportImportHelper.as_csv_response(filename, content)
 
 
-@router.get("/export-excel")
+@router.get("/export-excel", dependencies=[Depends(require_permission("master_data.view"))])
 def export_locations_excel(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -169,7 +169,7 @@ def export_locations_excel(
     return MasterDataExportImportHelper.as_excel_response(filename, content)
 
 
-@router.get("/export-pdf")
+@router.get("/export-pdf", dependencies=[Depends(require_permission("master_data.view"))])
 def export_locations_pdf(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -194,7 +194,7 @@ def export_locations_pdf(
     return MasterDataExportImportHelper.as_pdf_response(filename, content)
 
 
-@router.get("/{location_id}", response_model=TransportLocationResponse)
+@router.get("/{location_id}", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.view"))])
 def get_location_by_id(
     location_id: int,
     db: Session = Depends(get_db),
@@ -203,7 +203,7 @@ def get_location_by_id(
     return service.get_by_id(location_id)
 
 
-@router.post("", response_model=TransportLocationResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.post("", response_model=TransportLocationResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("master_data.create"))])
 def create_location(
     data: TransportLocationCreate,
     db: Session = Depends(get_db),
@@ -226,7 +226,7 @@ def update_location(
     return res
 
 
-@router.delete("/{location_id}", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.delete("/{location_id}", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def soft_delete_location(
     location_id: int,
     db: Session = Depends(get_db),
@@ -237,7 +237,7 @@ def soft_delete_location(
     return res
 
 
-@router.post("/{location_id}/restore", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.edit"))])
+@router.post("/{location_id}/restore", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_location(
     location_id: int,
     db: Session = Depends(get_db),

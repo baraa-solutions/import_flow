@@ -262,9 +262,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/projects",
       "router_file": "modules/projects/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
     },
     "32": {
       "screen_index": 32,
@@ -272,9 +274,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/import-companies",
       "router_file": "modules/import_companies/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
     },
     "33": {
       "screen_index": 33,
@@ -282,9 +286,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/suppliers",
       "router_file": "modules/suppliers/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
     },
     "34": {
       "screen_index": 34,
@@ -292,9 +298,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/external-service-providers",
       "router_file": "modules/external_service_providers/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
     },
     "35": {
       "screen_index": 35,
@@ -302,9 +310,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/incoterms",
       "router_file": "modules/incoterms/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
     },
     "36": {
       "screen_index": 36,
@@ -324,9 +334,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/transport-locations",
       "router_file": "modules/transport_locations/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
     },
     "38": {
       "screen_index": 38,
@@ -334,9 +346,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/currencies",
       "router_file": "modules/currencies/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
     },
     "39": {
       "screen_index": 39,
@@ -549,10 +563,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/system/observability/metrics",
       "router_file": "modules/system_observability/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true,
-      "access_mode": "manager_or_admin"
+      "primary_permission": "audit_logs.view",
+      "accepted_permissions": [
+        "audit_logs.view"
+      ],
+      "auth_only": false
     },
     "70": {
       "screen_index": 70,
@@ -584,9 +599,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/expense-catalog",
       "router_file": "modules/expense_catalog/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
     },
     "73": {
       "screen_index": 73,
@@ -594,9 +611,12 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/formal-letters/templates",
       "router_file": "modules/formal_letters/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "import_documentation.view",
+      "accepted_permissions": [
+        "bank_form4.view",
+        "import_documentation.view"
+      ],
+      "auth_only": false
     },
     "74": {
       "screen_index": 74,
@@ -789,9 +809,11 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/pulse/today",
       "router_file": "modules/pulse/router.py",
-      "primary_permission": null,
-      "accepted_permissions": [],
-      "auth_only": true
+      "primary_permission": "import_files.view",
+      "accepted_permissions": [
+        "import_files.view"
+      ],
+      "auth_only": false
     },
     "90": {
       "screen_index": 90,

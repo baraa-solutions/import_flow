@@ -33,6 +33,8 @@ class SocketConnection:
     token_version: int = 0
     connected_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     loop: Optional[asyncio.AbstractEventLoop] = None
+    # None = unrestricted (ADMIN). Fail-closed default exposes only "ALL" broadcasts.
+    allowed_roles: Optional[frozenset[str]] = frozenset({"ALL"})
 
 
 async def _close_socket_safely(websocket: WebSocket, code: int) -> None:
@@ -76,6 +78,27 @@ class ConnectionManager:
                 connected_at=datetime.now(timezone.utc),
                 loop=loop,
             )
+
+    def set_connection_roles(
+        self,
+        websocket: WebSocket,
+        allowed_roles: Optional[List[str]],
+    ) -> None:
+        """
+        Bind role visibility for broadcasts to an already-registered socket.
+        ``None`` means unrestricted (ADMIN). Any iterable restricts delivery to ``ALL``
+        plus the specified uppercase role codes.
+        """
+        with self._lock:
+            meta = self._connections.get(websocket)
+            if meta is None:
+                return
+            if allowed_roles is None:
+                meta.allowed_roles = None
+            else:
+                meta.allowed_roles = frozenset(
+                    r.strip().upper() for r in allowed_roles if r and r.strip()
+                ) or frozenset({"ALL"})
 
     def disconnect(self, websocket: WebSocket) -> None:
         with self._lock:
@@ -176,13 +199,21 @@ class ConnectionManager:
             await _close_socket_safely(meta.websocket, code)
         return len(targets)
 
-    async def broadcast(self, message: Dict):
+    async def broadcast(self, message: Dict, target_role: Optional[str] = None):
         payload = json.dumps(message)
+        normalized_target = (target_role or "ALL").strip().upper() or "ALL"
         with self._lock:
-            snapshot = list(self.active_connections)
+            snapshot = [
+                (conn, self._connections.get(conn))
+                for conn in self.active_connections
+            ]
 
         disconnected = []
-        for connection in snapshot:
+        for connection, meta in snapshot:
+            if normalized_target != "ALL":
+                allowed = meta.allowed_roles if meta is not None else frozenset({"ALL"})
+                if allowed is not None and normalized_target not in allowed:
+                    continue
             try:
                 await connection.send_text(payload)
             except Exception:

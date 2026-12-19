@@ -182,21 +182,26 @@ def test_observability_permissions_and_bounds(client, db_session):
     _, user_token = _create_user(db_session, "reg_obs", [], role_code="OPERATOR")
     h_user = {"Authorization": f"Bearer {user_token}"}
 
-    # evaluate without force -> 200
+    # RBAC-176 (owner decision 2026-12-19): alerts/evaluate is ADMIN-only for both force=false and force=true
+    # (prevents non-admins from triggering alert dispatches/emails).
     res_eval = client.post("/api/v1/system/observability/alerts/evaluate?force=false", headers=h_user)
-    assert res_eval.status_code == 200
+    assert res_eval.status_code == 403
 
-    # evaluate with force=true as non-admin -> 403
     res_eval_force = client.post("/api/v1/system/observability/alerts/evaluate?force=true", headers=h_user)
     assert res_eval_force.status_code == 403
 
-    # as admin -> 200
+    # as admin -> 200 for both force=false and force=true
     _, admin_token = _create_user(db_session, "admin_obs", [], is_admin=True)
     h_admin = {"Authorization": f"Bearer {admin_token}"}
-    res_admin_force = client.post("/api/v1/system/observability/alerts/evaluate?force=true", headers=h_admin)
-    assert res_admin_force.status_code == 200
+    assert client.post("/api/v1/system/observability/alerts/evaluate?force=false", headers=h_admin).status_code == 200
+    assert client.post("/api/v1/system/observability/alerts/evaluate?force=true", headers=h_admin).status_code == 200
 
-    # recent-traffic bounds
-    assert client.get("/api/v1/system/observability/recent-traffic?limit=0", headers=h_user).status_code == 422
-    assert client.get("/api/v1/system/observability/recent-traffic?limit=501", headers=h_user).status_code == 422
-    assert client.get("/api/v1/system/observability/recent-traffic?limit=50", headers=h_user).status_code == 200
+    # RBAC-176: recent-traffic requires audit_logs.view (denied for operator without it)
+    assert client.get("/api/v1/system/observability/recent-traffic?limit=50", headers=h_user).status_code == 403
+
+    # recent-traffic bounds verified with a user holding audit_logs.view
+    _, auditor_token = _create_user(db_session, "aud_obs", ["audit_logs.view"], role_code="AUDITOR_VIEWER")
+    h_auditor = {"Authorization": f"Bearer {auditor_token}"}
+    assert client.get("/api/v1/system/observability/recent-traffic?limit=0", headers=h_auditor).status_code == 422
+    assert client.get("/api/v1/system/observability/recent-traffic?limit=501", headers=h_auditor).status_code == 422
+    assert client.get("/api/v1/system/observability/recent-traffic?limit=50", headers=h_auditor).status_code == 200

@@ -26,7 +26,7 @@ from modules.currencies.service import CurrencyService
 router = APIRouter(prefix="/api/v1/currencies", tags=["Currencies & Exchange Rates (MD-004)"], dependencies=[Depends(get_current_user)])
 
 
-@router.post("/convert", response_model=CurrencyConversionResponse, summary="Convert amount between currencies using commercial or customs rates")
+@router.post("/convert", response_model=CurrencyConversionResponse, summary="Convert amount between currencies using commercial or customs rates", dependencies=[Depends(require_permission("master_data.view"))])
 def convert_currency(
     payload: CurrencyConversionRequest,
     db: Session = Depends(get_db),
@@ -41,7 +41,7 @@ def convert_currency(
     )
 
 
-@router.post("/gain-loss", response_model=ExchangeGainLossResponse, summary="Calculate FX Gain/Loss variance between initial and settlement rates")
+@router.post("/gain-loss", response_model=ExchangeGainLossResponse, summary="Calculate FX Gain/Loss variance between initial and settlement rates", dependencies=[Depends(require_permission("master_data.view"))])
 def calculate_exchange_gain_loss(
     payload: ExchangeGainLossRequest,
     db: Session = Depends(get_db),
@@ -58,7 +58,7 @@ def calculate_exchange_gain_loss(
 
 
 
-@router.get("/rate", response_model=HistoricalRateResponse, summary="Get historical customs or commercial FX rate as of a specific date")
+@router.get("/rate", response_model=HistoricalRateResponse, summary="Get historical customs or commercial FX rate as of a specific date", dependencies=[Depends(require_permission("master_data.view"))])
 def get_historical_exchange_rate(
     code: str = Query(..., description="Currency ISO code e.g. USD, EUR, GBP"),
     as_of_date: Optional[date] = Query(None, description="Date for historical rate lookup; defaults to today"),
@@ -69,7 +69,7 @@ def get_historical_exchange_rate(
     service = CurrencyService(db)
     return service.get_rate_as_of(code=code, as_of_date=as_of_date, rate_type=rate_type)
 
-@router.get("", response_model=List[CurrencyResponse])
+@router.get("", response_model=List[CurrencyResponse], dependencies=[Depends(require_permission("master_data.view"))])
 def get_all_currencies(
     include_inactive: bool = Query(False, description="Include inactive currencies"),
     search: Optional[str] = Query(None, description="Search by currency code or name"),
@@ -79,7 +79,7 @@ def get_all_currencies(
     return service.get_all_currencies(include_inactive=include_inactive, search=search)
 
 
-@router.get("/export-csv", summary="Export all currencies and exchange rates to CSV")
+@router.get("/export-csv", summary="Export all currencies and exchange rates to CSV", dependencies=[Depends(require_permission("master_data.view"))])
 def export_currencies_csv(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -105,7 +105,7 @@ def export_currencies_csv(
     return MasterDataExportImportHelper.as_csv_response(filename, content)
 
 
-@router.get("/export-excel", summary="Export all currencies and exchange rates to Excel (XLSX)")
+@router.get("/export-excel", summary="Export all currencies and exchange rates to Excel (XLSX)", dependencies=[Depends(require_permission("master_data.view"))])
 def export_currencies_excel(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -131,7 +131,7 @@ def export_currencies_excel(
     return MasterDataExportImportHelper.as_excel_response(filename, content)
 
 
-@router.get("/export-pdf", summary="Export all currencies and exchange rates to PDF")
+@router.get("/export-pdf", summary="Export all currencies and exchange rates to PDF", dependencies=[Depends(require_permission("master_data.view"))])
 def export_currencies_pdf(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -158,7 +158,7 @@ def export_currencies_pdf(
     return MasterDataExportImportHelper.as_pdf_response(filename, content)
 
 
-@router.get("/{currency_id}", response_model=CurrencyResponse)
+@router.get("/{currency_id}", response_model=CurrencyResponse, dependencies=[Depends(require_permission("master_data.view"))])
 def get_currency_by_id(
     currency_id: int,
     db: Session = Depends(get_db),
@@ -167,7 +167,7 @@ def get_currency_by_id(
     return service.get_currency_by_id(currency_id)
 
 
-@router.post("", response_model=CurrencyResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CurrencyResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("master_data.create"))])
 def create_currency(
     data: CurrencyCreate,
     db: Session = Depends(get_db),
@@ -176,7 +176,7 @@ def create_currency(
     return service.create_currency(data)
 
 
-@router.put("/{currency_id}", response_model=CurrencyResponse)
+@router.put("/{currency_id}", response_model=CurrencyResponse, dependencies=[Depends(require_permission("master_data.edit"))])
 def update_currency(
     currency_id: int,
     data: CurrencyUpdate,
@@ -186,7 +186,7 @@ def update_currency(
     return service.update_currency(currency_id, data)
 
 
-@router.delete("/{currency_id}", response_model=CurrencyResponse)
+@router.delete("/{currency_id}", response_model=CurrencyResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def soft_delete_currency(
     currency_id: int,
     db: Session = Depends(get_db),
@@ -195,7 +195,7 @@ def soft_delete_currency(
     return service.soft_delete_currency(currency_id)
 
 
-@router.post("/{currency_id}/restore", response_model=CurrencyResponse)
+@router.post("/{currency_id}/restore", response_model=CurrencyResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_currency(
     currency_id: int,
     db: Session = Depends(get_db),

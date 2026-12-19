@@ -34,6 +34,7 @@ router = APIRouter(
     "",
     response_model=List[ExpenseCatalogResponse],
     summary="List all reference expense items in the catalog",
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def list_expense_catalog(
     category: Optional[str] = Query(None, description="Filter by category (Clearance Fees, Procedures & Approvals, etc.)"),
@@ -51,6 +52,7 @@ def list_expense_catalog(
     response_model=ExpenseCatalogResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new permanent expense code in the catalog",
+    dependencies=[Depends(require_permission("master_data.create"))],
 )
 def create_expense_catalog_item(
     schema: ExpenseCatalogCreate,
@@ -63,6 +65,7 @@ def create_expense_catalog_item(
     "/{code}",
     response_model=ExpenseCatalogResponse,
     summary="Get single expense catalog item by code",
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_expense_catalog_item(
     code: str,
@@ -75,6 +78,7 @@ def get_expense_catalog_item(
     "/{code}",
     response_model=ExpenseCatalogResponse,
     summary="Update an existing expense catalog item",
+    dependencies=[Depends(require_permission("master_data.edit"))],
 )
 def update_expense_catalog_item(
     code: str,
@@ -88,6 +92,7 @@ def update_expense_catalog_item(
     "/{code}/patterns",
     response_model=ExpenseCatalogResponse,
     summary="Add a new recognition pattern / synonym to an existing catalog code",
+    dependencies=[Depends(require_permission("master_data.edit"))],
 )
 def add_recognition_pattern(
     code: str,
@@ -101,6 +106,7 @@ def add_recognition_pattern(
     "/{code}",
     response_model=ExpenseCatalogResponse,
     summary="Deactivate / Soft delete expense catalog item",
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def delete_expense_catalog_item(
     code: str,
@@ -149,7 +155,7 @@ def create_broker_mapping(
 @router.delete(
     "/broker-mappings/forget",
     summary="Delete a remembered mapping for a customs broker",
-    dependencies=[Depends(require_permission("master_data.edit"))],
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def delete_broker_mapping(
     broker_name: Optional[str] = Query(None, description="Broker name"),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../providers/system_observability_provider.dart';
 
 class ObservabilityHeaderToolbar extends ConsumerWidget {
@@ -46,6 +47,7 @@ class ObservabilityHeaderToolbar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final metricsAsync = ref.watch(systemMetricsProvider);
+    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? false;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -139,44 +141,46 @@ class ObservabilityHeaderToolbar extends ConsumerWidget {
               minimumSize: Size.zero,
             ),
           ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            onPressed: onSendTestAlert,
-            icon: const Icon(
-              Icons.notifications_active_outlined,
-              size: 15,
-              color: AppTheme.orange,
+          if (isAdmin) ...[
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: onSendTestAlert,
+              icon: const Icon(
+                Icons.notifications_active_outlined,
+                size: 15,
+                color: AppTheme.orange,
+              ),
+              label: Text(
+                isArabic ? 'اختبار التنبيه' : 'Test Alert',
+                style: const TextStyle(fontSize: 12, color: AppTheme.charcoal),
+              ),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+              ),
             ),
-            label: Text(
-              isArabic ? 'اختبار التنبيه' : 'Test Alert',
-              style: const TextStyle(fontSize: 12, color: AppTheme.charcoal),
+            const SizedBox(width: 8),
+            ElevatedButton.icon(
+              onPressed: isExporting ? null : onExportDiagnostics,
+              icon: isExporting
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: AppLoadingState.inline(),
+                    )
+                  : const Icon(Icons.archive_outlined, size: 15),
+              label: Text(
+                isArabic ? 'تصدير حزمة الدعم' : 'Export Diagnostics',
+                style: const TextStyle(fontSize: 12),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.charcoal,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                minimumSize: Size.zero,
+              ),
             ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: Size.zero,
-            ),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton.icon(
-            onPressed: isExporting ? null : onExportDiagnostics,
-            icon: isExporting
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: AppLoadingState.inline(),
-                  )
-                : const Icon(Icons.archive_outlined, size: 15),
-            label: Text(
-              isArabic ? 'تصدير حزمة الدعم' : 'Export Diagnostics',
-              style: const TextStyle(fontSize: 12),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.charcoal,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              minimumSize: Size.zero,
-            ),
-          ),
+          ],
         ],
       ),
     );

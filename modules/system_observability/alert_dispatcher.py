@@ -168,11 +168,11 @@ class AlertDispatcher:
                 "type": "SYSTEM_ALERT",
                 "alert": payload.to_dict(),
             }
-            # Schedule broadcast if loop running, or best effort
+            # Unify WebSocket visibility with the persisted ADMIN-only SystemNotification.
             try:
                 loop = asyncio.get_event_loop()
                 if loop.is_running():
-                    loop.create_task(websocket_manager.broadcast(ws_msg))
+                    loop.create_task(websocket_manager.broadcast(ws_msg, target_role="ADMIN"))
             except Exception:
                 pass
             success = True

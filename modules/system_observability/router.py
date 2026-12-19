@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from database.database import get_db
 from modules.users.model import User
 from modules.auth.router import get_current_user, require_admin
-from modules.auth.permissions import is_admin_user
+from modules.auth.permissions import is_admin_user, require_permission
 
 from modules.system_observability.schemas import (
     SystemMetricsResponse,
@@ -32,7 +32,7 @@ router = APIRouter(
 )
 
 
-@router.get("/observability/metrics", response_model=SystemMetricsResponse)
+@router.get("/observability/metrics", response_model=SystemMetricsResponse, dependencies=[Depends(require_permission("audit_logs.view"))])
 def get_system_metrics(
     current_user: User = Depends(get_current_user),
 ):
@@ -40,7 +40,7 @@ def get_system_metrics(
     return metrics_buffer.get_metrics_summary()
 
 
-@router.get("/observability/database", response_model=DatabaseHealthResponse)
+@router.get("/observability/database", response_model=DatabaseHealthResponse, dependencies=[Depends(require_permission("audit_logs.view"))])
 def get_database_health(
     current_user: User = Depends(get_current_user),
 ):
@@ -48,7 +48,7 @@ def get_database_health(
     return DatabaseHealthService.get_health()
 
 
-@router.get("/observability/domain-radar", response_model=DomainObservabilityResponse)
+@router.get("/observability/domain-radar", response_model=DomainObservabilityResponse, dependencies=[Depends(require_permission("audit_logs.view"))])
 def get_domain_radar(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -65,7 +65,7 @@ def run_deep_health_check(
     return DeepHealthProbeService.run_probe(db)
 
 
-@router.get("/observability/recent-traffic", response_model=List[RecentRequestItem])
+@router.get("/observability/recent-traffic", response_model=List[RecentRequestItem], dependencies=[Depends(require_permission("audit_logs.view"))])
 def get_recent_traffic(
     limit: int = Query(50, ge=1, le=500),
     current_user: User = Depends(get_current_user),
@@ -98,18 +98,13 @@ def export_diagnostics_bundle(
 from modules.system_observability.alert_dispatcher import alert_dispatcher, AlertPayload
 
 
-@router.post("/observability/alerts/evaluate")
+@router.post("/observability/alerts/evaluate", dependencies=[Depends(require_admin)])
 def evaluate_system_alerts(
     force: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     """Evaluates all 8 health and domain conditions and dispatches alerts via Toast & Email."""
-    if force and not is_admin_user(current_user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied. Admin role required to force evaluate alerts."
-        )
     results = alert_dispatcher.evaluate_all(db, force=force)
     return {
         "status": "success",
@@ -148,7 +143,7 @@ def trigger_test_alert(
     }
 
 
-@router.get("/observability/alerts/history")
+@router.get("/observability/alerts/history", dependencies=[Depends(require_permission("audit_logs.view"))])
 def get_alert_history(
     current_user: User = Depends(get_current_user),
 ):
@@ -178,7 +173,7 @@ def reset_alert_cooldown(
 # Daily Observability Report Endpoints
 # ==============================================================================
 
-@router.get("/observability/daily-report/latest", response_model=DailyReportResponse)
+@router.get("/observability/daily-report/latest", response_model=DailyReportResponse, dependencies=[Depends(require_permission("audit_logs.view"))])
 def get_latest_daily_report(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -197,7 +192,7 @@ def trigger_daily_report_generation(
     return DailyReportService.generate_report(db, deliver=deliver)
 
 
-@router.get("/observability/daily-report/history", response_model=List[DailyReportHistoryItem])
+@router.get("/observability/daily-report/history", response_model=List[DailyReportHistoryItem], dependencies=[Depends(require_permission("audit_logs.view"))])
 def get_daily_report_history(
     limit: int = 30,
     current_user: User = Depends(get_current_user),

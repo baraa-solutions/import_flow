@@ -28,12 +28,15 @@ class NotificationRepository:
         self,
         unread_only: bool = False,
         target_role: Optional[str] = None,
+        allowed_roles: Optional[List[str]] = None,
         severity: Optional[str] = None,
         limit: int = 100,
     ) -> List[SystemNotification]:
         query = self.db.query(SystemNotification)
         if unread_only:
             query = query.filter(SystemNotification.is_read == False)
+        if allowed_roles is not None:
+            query = query.filter(SystemNotification.target_role.in_(allowed_roles))
         if target_role and target_role != "ALL":
             query = query.filter(SystemNotification.target_role.in_(["ALL", target_role]))
         if severity:
@@ -47,12 +50,15 @@ class NotificationRepository:
         response: Optional[Response] = None,
         unread_only: bool = False,
         target_role: Optional[str] = None,
+        allowed_roles: Optional[List[str]] = None,
         severity: Optional[str] = None,
         category: Optional[str] = None,
     ) -> Dict[str, Any]:
         query = self.db.query(SystemNotification)
         if unread_only:
             query = query.filter(SystemNotification.is_read == False)
+        if allowed_roles is not None:
+            query = query.filter(SystemNotification.target_role.in_(allowed_roles))
         if target_role and target_role != "ALL":
             query = query.filter(SystemNotification.target_role.in_(["ALL", target_role]))
         if severity:
@@ -112,8 +118,14 @@ class NotificationRepository:
             self.db.refresh(db_obj)
         return db_obj
 
-    def mark_all_as_read(self, target_role: Optional[str] = None) -> int:
+    def mark_all_as_read(
+        self,
+        target_role: Optional[str] = None,
+        allowed_roles: Optional[List[str]] = None,
+    ) -> int:
         query = self.db.query(SystemNotification).filter(SystemNotification.is_read == False)
+        if allowed_roles is not None:
+            query = query.filter(SystemNotification.target_role.in_(allowed_roles))
         if target_role and target_role != "ALL":
             query = query.filter(SystemNotification.target_role.in_(["ALL", target_role]))
         

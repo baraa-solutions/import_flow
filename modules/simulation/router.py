@@ -4,6 +4,7 @@ FastAPI Router for Logistics What-If Simulation & FX Exposure Radar (SIM-WHATIF-
 
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status
+from modules.auth.permissions import require_any_permission, require_permission
 from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 
@@ -29,6 +30,7 @@ router = APIRouter(
     response_model=WhatIfSimulationResponse,
     status_code=status.HTTP_200_OK,
     summary="Run Logistics & Currency What-If Simulation",
+    dependencies=[Depends(require_any_permission("import_files.view", "financial_settlement.view"))],
 )
 def run_what_if_simulation_endpoint(
     request: WhatIfSimulationRequest,
@@ -49,6 +51,7 @@ def run_what_if_simulation_endpoint(
     response_model=FXExposureSummaryResponse,
     status_code=status.HTTP_200_OK,
     summary="Calculate Open Foreign Currency Exposure and Value-at-Risk",
+    dependencies=[Depends(require_permission("financial_approval.view"))],
 )
 def get_fx_exposure_endpoint(
     db: Session = Depends(get_db),
@@ -65,6 +68,7 @@ def get_fx_exposure_endpoint(
     response_model=SavedScenarioResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Save a Simulation Scenario for Executive Decision & Audit",
+    dependencies=[Depends(require_permission("financial_settlement.calculate"))],
 )
 def save_scenario_endpoint(
     payload: SavedScenarioCreate,
@@ -79,6 +83,7 @@ def save_scenario_endpoint(
     response_model=List[SavedScenarioResponse],
     status_code=status.HTTP_200_OK,
     summary="List Saved Simulation Scenarios",
+    dependencies=[Depends(require_permission("reports.view"))],
 )
 def list_saved_scenarios_endpoint(
     limit: int = Query(50, ge=1, le=100),

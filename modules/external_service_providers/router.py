@@ -1,5 +1,6 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
+from modules.auth.permissions import require_permission
 from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 from database.database import get_db
@@ -17,7 +18,7 @@ router = APIRouter(
 )
 
 
-@router.get("/paginated", response_model=Page[PartnerResponse])
+@router.get("/paginated", response_model=Page[PartnerResponse], dependencies=[Depends(require_permission("master_data.view"))])
 def get_paginated_partners(
     response: Response,
     params: PageParams = Depends(),
@@ -28,7 +29,7 @@ def get_paginated_partners(
     return service.get_paginated(params=params, response=response, partner_type=partner_type)
 
 
-@router.get("", response_model=List[PartnerResponse])
+@router.get("", response_model=List[PartnerResponse], dependencies=[Depends(require_permission("master_data.view"))])
 def list_partners(
     partner_type: Optional[str] = Query(None, description="Filter by partner type e.g. Bank, Shipping Line, Customs Broker"),
     include_inactive: bool = Query(False, description="Set True to include deactivated partners"),
@@ -38,7 +39,7 @@ def list_partners(
     return service.get_all_partners(partner_type=partner_type, include_inactive=include_inactive)
 
 
-@router.post("", response_model=PartnerResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=PartnerResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("master_data.create"))])
 def create_partner(
     partner_data: PartnerCreate,
     db: Session = Depends(get_db)
@@ -54,7 +55,7 @@ def create_partner(
 from fastapi import Response, UploadFile, File
 from utils.export_import_helper import MasterDataExportImportHelper
 
-@router.get("/excel-template")
+@router.get("/excel-template", dependencies=[Depends(require_permission("master_data.view"))])
 def download_partners_excel_template():
     cols = [
         'partner_name', 'partner_type', 'tax_id', 'commercial_register',
@@ -81,7 +82,7 @@ def download_partners_excel_template():
     return MasterDataExportImportHelper.as_excel_response("Partners_Banks_Template.xlsx", content)
 
 
-@router.post("/import-excel")
+@router.post("/import-excel", dependencies=[Depends(require_permission("master_data.edit"))])
 def import_excel_partners(file: UploadFile = File(...), db: Session = Depends(get_db)):
     file_bytes = file.file.read()
     cols = ['partner_name', 'partner_type', 'tax_id', 'commercial_register']
@@ -124,7 +125,7 @@ def import_excel_partners(file: UploadFile = File(...), db: Session = Depends(ge
     return {"message": f"Successfully imported {imported_count} partners & banks.", "errors": errors}
 
 
-@router.get("/export-csv")
+@router.get("/export-csv", dependencies=[Depends(require_permission("master_data.view"))])
 def export_partners_csv(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -176,7 +177,7 @@ def export_partners_csv(
     return MasterDataExportImportHelper.as_csv_response(filename, content)
 
 
-@router.get("/export-excel")
+@router.get("/export-excel", dependencies=[Depends(require_permission("master_data.view"))])
 def export_partners_excel(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -228,7 +229,7 @@ def export_partners_excel(
     return MasterDataExportImportHelper.as_excel_response(filename, content)
 
 
-@router.get("/export-pdf")
+@router.get("/export-pdf", dependencies=[Depends(require_permission("master_data.view"))])
 def export_partners_pdf(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -264,7 +265,7 @@ def export_partners_pdf(
     return MasterDataExportImportHelper.as_pdf_response(filename, content)
 
 
-@router.get("/{provider_id}", response_model=PartnerResponse)
+@router.get("/{provider_id}", response_model=PartnerResponse, dependencies=[Depends(require_permission("master_data.view"))])
 def get_partner(
     provider_id: int,
     db: Session = Depends(get_db)
@@ -273,7 +274,7 @@ def get_partner(
     return service.get_partner_by_id(provider_id)
 
 
-@router.get("/{provider_id}/statement-of-account", response_model=PartnerStatementOfAccountResponse)
+@router.get("/{provider_id}/statement-of-account", response_model=PartnerStatementOfAccountResponse, dependencies=[Depends(require_permission("trade_finance.view"))])
 def get_partner_statement_of_account(
     provider_id: int,
     db: Session = Depends(get_db)
@@ -282,7 +283,7 @@ def get_partner_statement_of_account(
     return service.get_partner_statement_of_account(provider_id)
 
 
-@router.get("/{provider_id}/scorecard", response_model=PartnerScorecardResponse, summary="استخراج بطاقة أداء وتقييم الشريك اللوجستي ومعدل الالتزام")
+@router.get("/{provider_id}/scorecard", response_model=PartnerScorecardResponse, summary="استخراج بطاقة أداء وتقييم الشريك اللوجستي ومعدل الالتزام", dependencies=[Depends(require_permission("master_data.view"))])
 def get_partner_scorecard(
     provider_id: int,
     db: Session = Depends(get_db)
@@ -292,7 +293,7 @@ def get_partner_scorecard(
 
 
 
-@router.put("/{provider_id}", response_model=PartnerResponse)
+@router.put("/{provider_id}", response_model=PartnerResponse, dependencies=[Depends(require_permission("master_data.edit"))])
 def update_partner(
     provider_id: int,
     partner_data: PartnerUpdate,
@@ -302,7 +303,7 @@ def update_partner(
     return service.update_partner(provider_id, partner_data)
 
 
-@router.delete("/{provider_id}")
+@router.delete("/{provider_id}", dependencies=[Depends(require_permission("master_data.delete"))])
 def delete_partner(
     provider_id: int,
     db: Session = Depends(get_db)
@@ -311,7 +312,7 @@ def delete_partner(
     return service.soft_delete_partner(provider_id)
 
 
-@router.patch("/{provider_id}/restore")
+@router.patch("/{provider_id}/restore", dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_partner(
     provider_id: int,
     db: Session = Depends(get_db)

@@ -360,6 +360,14 @@ def authenticate_ws_token(token: Optional[str]) -> Optional[User]:
         # A user who still has to change the password gets no live channel either.
         if getattr(user, "must_change_password", False):
             return None
+        # Materialize assigned_role before closing the short-lived session so
+        # detached callers (e.g. WebSocket broadcast role scoping) avoid DetachedInstanceError,
+        # and reject connections whose assigned RBAC role has been deactivated (same rule as is_admin_user).
+        assigned = getattr(user, "assigned_role", None)
+        if assigned is not None:
+            _ = assigned.role_code
+            if getattr(assigned, "is_active", True) is False:
+                return None
         return user
     except HTTPException:
         return None
@@ -391,6 +399,42 @@ def require_permission(permission_code: str):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Access denied. Permission '{permission_code}' required."
+            )
+
+        return user
+
+    return dependency
+
+
+def require_any_permission(*permission_codes: str):
+    """
+    FastAPI dependency factory enforcing that the authenticated user holds at least
+    one of ``permission_codes`` (supports JWT Bearer auth, dev bypass, and forced password change).
+    """
+    if not permission_codes:
+        raise ValueError("require_any_permission requires at least one permission code.")
+
+    codes = tuple(permission_codes)
+
+    def dependency(
+        request: Request,
+        authorization: Optional[str] = Header(None),
+        x_user_role: Optional[str] = Header(None),
+        x_user_name: Optional[str] = Header(None),
+        db: Session = Depends(get_db),
+    ) -> User:
+        user = resolve_user(
+            db,
+            authorization=authorization,
+            x_user_role=x_user_role,
+            x_user_name=x_user_name,
+        )
+        enforce_password_change(request, user, authorization)
+
+        if not any(has_user_permission(db, user, code) for code in codes):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied. One of permissions {', '.join(codes)} required.",
             )
 
         return user

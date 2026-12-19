@@ -28,7 +28,9 @@ from .service import (
 )
 
 can_view = require_permission("master_data.view")
+can_create = require_permission("master_data.create")
 can_edit = require_permission("master_data.edit")
+can_delete = require_permission("master_data.delete")
 
 router = APIRouter(
     prefix="/api/v1/import-companies/{company_id}/certifications",
@@ -112,7 +114,7 @@ def get_certificates_center_endpoint(
 def create_certificate_record_endpoint(
     payload: CertificateRecordCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(can_edit),
+    current_user: User = Depends(can_create),
 ):
     user_name = getattr(current_user, "username", str(current_user))
     return create_certificate_record_service(db, payload, user_name=user_name)
@@ -141,7 +143,7 @@ def update_certificate_record_endpoint(
 def delete_certificate_record_endpoint(
     record_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(can_edit),
+    current_user: User = Depends(can_delete),
 ):
     user_name = getattr(current_user, "username", str(current_user))
     return delete_certificate_record_service(db, record_id, user_name=user_name)

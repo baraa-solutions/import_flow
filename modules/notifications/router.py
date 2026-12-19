@@ -3,13 +3,14 @@ import json
 import time
 import threading
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, Response, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocket, WebSocketDisconnect, status
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.permissions import authenticate_ws_token
+from modules.auth.permissions import authenticate_ws_token, effective_role_code, is_admin_user
 from modules.auth.router import get_current_user, require_admin
+from modules.users.model import User
 from modules.common.pagination import Page, PageParams
 from .schemas import NotificationCreate, NotificationResponse, NotificationSummary
 from .service import NotificationService
@@ -37,6 +38,21 @@ router = APIRouter(
 ws_router = APIRouter(prefix="/api/v1/notifications", tags=["System Notifications & Real-Time Expiry Engine"])
 
 
+def _allowed_target_roles(user: User) -> Optional[List[str]]:
+    """None = unrestricted (ADMIN). Non-admins only see ALL, their own role, and legacy aliases."""
+    if is_admin_user(user):
+        return None
+    role_code = (effective_role_code(user) or "").strip().upper()
+    roles = {"ALL"}
+    if role_code:
+        roles.add(role_code)
+    if role_code == "LOGISTICS_OPERATOR":
+        roles.update({"LOGISTICS_OFFICER", "OPERATOR"})
+    elif role_code in {"GENERAL_MANAGER", "OPERATIONS_MANAGER"}:
+        roles.add("MANAGER")
+    return sorted(roles)
+
+
 @router.get("/paginated", response_model=Page[NotificationResponse])
 def get_notifications_paginated(
     response: Response,
@@ -46,6 +62,7 @@ def get_notifications_paginated(
     severity: Optional[str] = Query(None, description="Severity filter (INFO, WARNING, CRITICAL)"),
     category: Optional[str] = Query(None, description="Category filter"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = NotificationService(db)
     return service.get_paginated(
@@ -53,6 +70,7 @@ def get_notifications_paginated(
         response=response,
         unread_only=unread_only,
         target_role=target_role,
+        allowed_roles=_allowed_target_roles(current_user),
         severity=severity,
         category=category,
     )
@@ -65,18 +83,29 @@ def get_notifications(
     severity: Optional[str] = Query(None, description="Severity filter (INFO, WARNING, CRITICAL)"),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = NotificationService(db)
-    return service.get_notifications(unread_only=unread_only, target_role=target_role, severity=severity, limit=limit)
+    return service.get_notifications(
+        unread_only=unread_only,
+        target_role=target_role,
+        allowed_roles=_allowed_target_roles(current_user),
+        severity=severity,
+        limit=limit,
+    )
 
 
 @router.get("/summary", response_model=NotificationSummary)
 def get_notification_summary(
     target_role: Optional[str] = Query(None, description="Role filter"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = NotificationService(db)
-    return service.get_summary(target_role=target_role)
+    return service.get_summary(
+        target_role=target_role,
+        allowed_roles=_allowed_target_roles(current_user),
+    )
 
 
 @router.post("", response_model=NotificationResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
@@ -87,20 +116,23 @@ async def create_notification(
     service = NotificationService(db)
     created = await run_in_threadpool(service.create_notification, payload)
     
-    # Broadcast to all connected clients via WebSocket
-    await websocket_manager.broadcast({
-        "event": "NEW_NOTIFICATION",
-        "data": {
-            "notification_id": created.notification_id,
-            "title": created.title,
-            "message": created.message,
-            "severity": created.severity,
-            "category": created.category,
-            "msg_code": created.msg_code,
-            "msg_params": created.msg_params,
-            "created_at": created.created_at.isoformat(),
-        }
-    })
+    # Broadcast only to clients allowed to see created.target_role (ADMIN sees all)
+    await websocket_manager.broadcast(
+        {
+            "event": "NEW_NOTIFICATION",
+            "data": {
+                "notification_id": created.notification_id,
+                "title": created.title,
+                "message": created.message,
+                "severity": created.severity,
+                "category": created.category,
+                "msg_code": created.msg_code,
+                "msg_params": created.msg_params,
+                "created_at": created.created_at.isoformat(),
+            },
+        },
+        target_role=created.target_role,
+    )
     return created
 
 
@@ -108,8 +140,18 @@ async def create_notification(
 def mark_notification_as_read(
     notification_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = NotificationService(db)
+    existing = service.get_by_id(notification_id)
+    if existing is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="الإشعار غير موجود.")
+    allowed = _allowed_target_roles(current_user)
+    if allowed is not None and (existing.target_role or "ALL").upper() not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="غير مصرح بتعديل إشعار خاص بدور آخر.",
+        )
     updated = service.mark_read(notification_id)
     return updated
 
@@ -118,9 +160,13 @@ def mark_notification_as_read(
 def mark_all_notifications_as_read(
     target_role: Optional[str] = Query(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = NotificationService(db)
-    count = service.mark_all_read(target_role=target_role)
+    count = service.mark_all_read(
+        target_role=target_role,
+        allowed_roles=_allowed_target_roles(current_user),
+    )
     return {"message": "All notifications marked as read", "count": count}
 
 
@@ -139,19 +185,22 @@ async def trigger_expiry_check(
     service = NotificationService(db)
     new_notifs = await run_in_threadpool(service.trigger_expiry_check)
     for notif in new_notifs:
-        await websocket_manager.broadcast({
-            "event": "EXPIRY_ALERT",
-            "data": {
-                "notification_id": notif.notification_id,
-                "title": notif.title,
-                "message": notif.message,
-                "severity": notif.severity,
-                "category": notif.category,
-                "msg_code": notif.msg_code,
-                "msg_params": notif.msg_params,
-                "created_at": notif.created_at.isoformat(),
-            }
-        })
+        await websocket_manager.broadcast(
+            {
+                "event": "EXPIRY_ALERT",
+                "data": {
+                    "notification_id": notif.notification_id,
+                    "title": notif.title,
+                    "message": notif.message,
+                    "severity": notif.severity,
+                    "category": notif.category,
+                    "msg_code": notif.msg_code,
+                    "msg_params": notif.msg_params,
+                    "created_at": notif.created_at.isoformat(),
+                },
+            },
+            target_role=notif.target_role,
+        )
     return new_notifs
 
 
@@ -184,6 +233,7 @@ async def websocket_endpoint(websocket: WebSocket):
         user_id=user.user_id,
         token_version=user.token_version or 0,
     )
+    websocket_manager.set_connection_roles(websocket, _allowed_target_roles(user))
     try:
         # Close the registration race window: detect both explicit disconnect signals
         # (including permission-only revocations that do not bump token_version) and
