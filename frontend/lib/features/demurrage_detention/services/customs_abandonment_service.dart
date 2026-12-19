@@ -40,6 +40,17 @@ class CustomsAbandonmentService {
     return Map<String, dynamic>.from(response.data);
   }
 
+  Future<CustomsAbandonmentRadarModel> recordTransfer(
+    int radarId,
+    String documentNumber,
+  ) async {
+    final response = await _dio.post(
+      '/api/v1/customs-abandonment/radars/$radarId/warehouse-transfer',
+      data: {'document_number': documentNumber.trim()},
+    );
+    return CustomsAbandonmentRadarModel.fromJson(response.data);
+  }
+
   Future<CustomsAbandonmentRadarModel> requestExtension(
     int radarId, {
     required String reason,
@@ -74,10 +85,5 @@ class CustomsAbandonmentService {
       },
     );
     return CustomsAbandonmentRadarModel.fromJson(response.data);
-  }
-
-  Future<ExtensionLetterDraftModel> getLetterDraft(int radarId) async {
-    final response = await _dio.get('/api/v1/customs-abandonment/radars/$radarId/extension-letter-draft');
-    return ExtensionLetterDraftModel.fromJson(response.data);
   }
 }

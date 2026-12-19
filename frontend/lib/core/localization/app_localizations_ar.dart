@@ -5,6 +5,56 @@ import 'domain_enum_labels.dart';
 class AppLocalizationsAr extends AppLocalizations {
   const AppLocalizationsAr();
 
+  // Customs review notices
+  @override
+  String get abandonmentReview => 'تحتاج مراجعة';
+  @override
+  String get warehouseTransfer => 'تسجيل النقل بمستند';
+  @override
+  String get warehouseTransferred => 'سُجّل النقل لمستودع المهمل';
+  @override
+  String get warehouseTransferHelp => 'أدخل رقم المستند من أرشيف نفس ملف الاستيراد. استخدم اسم «مستند نقل إلى مستودع المهمل» وأرفق النسخة الحالية. التأكيد يسجل أن النقل تم فعليًا.';
+  @override
+  String get warehouseTransferUnavailable => 'اربط الشحنة بملف استيراد لتوثيق النقل.';
+  @override
+  String get pendingExtensionReview => 'طلب مد قيد الانتظار';
+  @override
+  String get customsLegalReview => 'السند القانوني قيد المراجعة';
+  @override
+  String get extensionLetterDraft => 'مسودة خطاب مد المهلة';
+  @override
+  String get abandonmentRadar => 'رادار المهمل';
+  @override
+  String get estimatedPeriodNotice => 'مدة تقديرية غير معتمدة قانونيًا';
+  @override
+  String get hazardousStorageWarning =>
+      'المدة التقديرية لا تصلح للبضائع الخطرة (مدتها بالمخازن المؤقتة شهر) ويلزم التحقق يدويًا';
+  @override
+  String get estimatedPeriodExpired => 'انقضت المدة التقديرية';
+  @override
+  String get customsDaysLeft => 'يوم متبقٍ';
+  @override
+  String get customsFollowUp => 'متابعة';
+  @override
+  String get abandonmentNoMatches => 'لا توجد شحنات مطابقة لخيارات البحث الحالية.';
+  @override
+  String get recordInternalExtension => 'تسجيل طلب مد داخلي';
+  @override
+  String extensionRequestTitle(String fileCode) => '$recordInternalExtension — $fileCode';
+  @override
+  String abandonmentEstimate(String port, String arrival, int elapsed, int days) =>
+      'الميناء $port | الوصول $arrival | مضى $elapsed يوم من مدة تقديرية قدرها $days يوم';
+  @override
+  String get reexportEstimateNotice =>
+      'المدة الافتراضية 30 يومًا من تاريخ قرار الرفض — مدة تقديرية غير معتمدة قانونيًا';
+  @override
+  String get reexportDossierSaved => 'تم تسجيل ملف إعادة التصدير للمتابعة.';
+  @override
+  String reexportReviewDetails(String authority, String decision, String reviewDate) =>
+      'الجهة $authority | تاريخ القرار $decision | تاريخ المتابعة $reviewDate';
+  @override
+  String get reexportRoutineReview => 'متابعة (> 14 يومًا)';
+
   // ── Navigation / Sidebar ─────────────────────────────────────────────────
   @override String get appTitle => 'سرور للخدمات اللوجستية';
   @override String get appSubtitle => 'نظام إدارة الاستيراد';

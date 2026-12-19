@@ -186,7 +186,7 @@ void main() {
       expect(find.textContaining('تقديم تظلم معملي'), findsOneWidget);
     });
 
-    testWidgets('ReexportProtocolDialog renders legal destruction deadline and alert counters', (tester) async {
+    testWidgets('ReexportProtocolDialog shows the default duration as an unconfirmed estimate', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1250, 850));
 
       await tester.pumpWidget(
@@ -208,7 +208,10 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify title and legal reference
+      expect(find.textContaining('30 يومًا'), findsOneWidget);
+      expect(find.textContaining('مدة تقديرية غير معتمدة قانونيًا'), findsOneWidget);
+      expect(find.textContaining('المادة 67'), findsNothing);
+      expect(find.textContaining('خطر الإعدام'), findsNothing);
       expect(find.textContaining('بروتوكول البضائع المرفوضة وإعادة التصدير'), findsOneWidget);
 
       // Verify Add Dossier button

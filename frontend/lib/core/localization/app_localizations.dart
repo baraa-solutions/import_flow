@@ -7,6 +7,30 @@ import 'app_localizations_en.dart';
 abstract class AppLocalizations {
   const AppLocalizations();
 
+  // Customs review notices
+  String get abandonmentReview;
+  String get warehouseTransfer;
+  String get warehouseTransferred;
+  String get warehouseTransferHelp;
+  String get warehouseTransferUnavailable;
+  String get pendingExtensionReview;
+  String get customsLegalReview;
+  String get extensionLetterDraft;
+  String get abandonmentRadar;
+  String get estimatedPeriodNotice;
+  String get hazardousStorageWarning;
+  String get estimatedPeriodExpired;
+  String get customsDaysLeft;
+  String get customsFollowUp;
+  String get recordInternalExtension;
+  String get abandonmentNoMatches;
+  String extensionRequestTitle(String fileCode);
+  String abandonmentEstimate(String port, String arrival, int elapsed, int days);
+  String get reexportEstimateNotice;
+  String get reexportDossierSaved;
+  String reexportReviewDetails(String authority, String decision, String reviewDate);
+  String get reexportRoutineReview;
+
   static AppLocalizations of(BuildContext context) {
     return _AppLocalizationsScope.of(context);
   }

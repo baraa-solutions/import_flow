@@ -15,7 +15,7 @@ class CustomsAbandonmentRadarModel {
   final String? extensionRequestRef;
   final String? extensionGrantedUntil;
   final bool officialLetterIssued;
-  final String abandonmentStatus; // ACTIVE_CLEARING, EXTENSION_PENDING, MOVED_TO_ABANDONED_WAREHOUSE, AUCTION_SCHEDULED, RESOLVED_RELEASED
+  final String abandonmentStatus; // ACTIVE_CLEARING, EXTENSION_PENDING, NEEDS_REVIEW, MOVED_TO_ABANDONED_WAREHOUSE, AUCTION_SCHEDULED, RESOLVED_RELEASED
   final String? importerName;
   final String? cargoDescription;
   final String? customsDeclarationNo;
@@ -25,6 +25,11 @@ class CustomsAbandonmentRadarModel {
   final String? actionPlan;
   final String? notes;
   final bool isActive;
+
+  bool get needsReview => abandonmentStatus == 'NEEDS_REVIEW';
+  bool get transferred => abandonmentStatus == 'MOVED_TO_ABANDONED_WAREHOUSE';
+  bool get canRecordTransfer => needsReview ||
+      abandonmentStatus == 'ACTIVE_CLEARING' || abandonmentStatus == 'EXTENSION_PENDING';
 
   CustomsAbandonmentRadarModel({
     required this.radarId,

@@ -5,6 +5,56 @@ import 'domain_enum_labels.dart';
 class AppLocalizationsEn extends AppLocalizations {
   const AppLocalizationsEn();
 
+  // Customs review notices
+  @override
+  String get abandonmentReview => 'Needs review';
+  @override
+  String get warehouseTransfer => 'Record documented transfer';
+  @override
+  String get warehouseTransferred => 'Warehouse transfer recorded';
+  @override
+  String get warehouseTransferHelp => 'Enter the document number from this import file’s archive. Name it “Abandoned warehouse transfer” and attach the current version. Confirm only after physical transfer.';
+  @override
+  String get warehouseTransferUnavailable => 'Link the shipment to an import file to document transfer.';
+  @override
+  String get pendingExtensionReview => 'Extension request pending';
+  @override
+  String get customsLegalReview => 'Legal basis under review';
+  @override
+  String get extensionLetterDraft => 'Extension letter draft';
+  @override
+  String get abandonmentRadar => 'Abandonment Radar';
+  @override
+  String get estimatedPeriodNotice => 'Estimated period with no confirmed legal basis';
+  @override
+  String get hazardousStorageWarning =>
+      'This estimate does not apply to hazardous goods. Their temporary storage period is one month. Verify manually.';
+  @override
+  String get estimatedPeriodExpired => 'Estimated period elapsed';
+  @override
+  String get customsDaysLeft => 'days left';
+  @override
+  String get customsFollowUp => 'Monitoring';
+  @override
+  String get abandonmentNoMatches => 'No shipments match the current filters.';
+  @override
+  String get recordInternalExtension => 'Record internal extension request';
+  @override
+  String extensionRequestTitle(String fileCode) => '$recordInternalExtension — $fileCode';
+  @override
+  String abandonmentEstimate(String port, String arrival, int elapsed, int days) =>
+      'Port $port | Arrival $arrival | $elapsed days elapsed of an estimated $days days';
+  @override
+  String get reexportEstimateNotice =>
+      'The default 30 days from the rejection date is an estimate with no confirmed legal basis.';
+  @override
+  String get reexportDossierSaved => 'Re-export dossier recorded for follow-up.';
+  @override
+  String reexportReviewDetails(String authority, String decision, String reviewDate) =>
+      'Authority $authority | Decision date $decision | Review date $reviewDate';
+  @override
+  String get reexportRoutineReview => 'Monitoring (> 14 days)';
+
   // ── Navigation / Sidebar ─────────────────────────────────────────────────
   @override String get appTitle => 'Sorour Logistics';
   @override String get appSubtitle => 'Import Management ERP';

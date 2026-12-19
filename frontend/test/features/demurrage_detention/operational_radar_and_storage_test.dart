@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
+import 'package:frontend/core/widgets/buttons/app_button.dart';
+import 'package:frontend/features/demurrage_detention/widgets/abandonment_extension_request_dialog.dart';
+import 'package:frontend/features/demurrage_detention/widgets/abandonment_letter_draft_dialog.dart';
+import 'package:frontend/features/demurrage_detention/widgets/abandonment_radar_card.dart';
+import 'package:frontend/features/demurrage_detention/widgets/warehouse_transfer_dialog.dart';
 import 'package:frontend/features/demurrage_detention/models/customs_abandonment_model.dart';
 import 'package:frontend/features/demurrage_detention/models/port_storage_model.dart';
 import 'package:frontend/features/demurrage_detention/models/container_deposit_model.dart';
@@ -257,12 +262,89 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify radar header and legal notice
-      expect(find.textContaining('رادار المهمل الجمركي'), findsOneWidget);
-      expect(find.textContaining('مادة 67'), findsOneWidget);
+      expect(find.text('رادار المهمل'), findsOneWidget);
+      expect(find.textContaining('مدة تقديرية غير معتمدة قانونيًا'), findsOneWidget);
+      expect(find.textContaining('السند القانوني قيد المراجعة'), findsOneWidget);
+
+      expect(find.text('المدة التقديرية لا تصلح للبضائع الخطرة (مدتها بالمخازن المؤقتة شهر) ويلزم التحقق يدويًا'), findsOneWidget);
 
       // Verify action buttons
       expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    });
+
+    for (final language in ['ar', 'en']) {
+      testWidgets('Internal extension shows hazardous storage warning in $language', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(960, 760));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final item = CustomsAbandonmentRadarModel.fromJson({
+          'radar_id': 5, 'import_file_code': 'TEST-5', 'arrival_date': '2026-01-01',
+        });
+        await tester.pumpWidget(ProviderScope(
+          child: AppLocalizationsProvider(
+            locale: Locale(language),
+            child: MaterialApp(home: Scaffold(body: AbandonmentExtensionRequestDialog(
+              item: item, onSuccess: () {},
+            ))),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        final message = language == 'ar' ? 'المدة التقديرية لا تصلح للبضائع الخطرة (مدتها بالمخازن المؤقتة شهر) ويلزم التحقق يدويًا' : 'This estimate does not apply to hazardous goods. Their temporary storage period is one month. Verify manually.';
+        expect(find.text(message), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('Review keeps a pending extension and requires documented transfer', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final item = CustomsAbandonmentRadarModel.fromJson({
+        'radar_id': 7, 'import_file_id': 12, 'import_file_code': 'IMP-12',
+        'arrival_date': '2026-04-01', 'abandonment_status': 'NEEDS_REVIEW',
+        'risk_level': 'UNDER_ABANDONMENT_INVENTORY', 'days_remaining': 0,
+        'extension_requested': true,
+      });
+      await tester.pumpWidget(ProviderScope(
+        child: AppLocalizationsProvider(
+          locale: const Locale('ar'),
+          child: MaterialApp(home: Scaffold(body: Builder(
+            builder: (context) => AbandonmentRadarCard(
+              item: item,
+              onRequestExtension: () {},
+              onRecordTransfer: () => showDialog<bool>(
+                context: context, builder: (_) => WarehouseTransferDialog(item: item),
+              ),
+            ),
+          ))),
+        ),
+      ));
+      expect(find.text('تحتاج مراجعة'), findsOneWidget);
+      expect(find.text('طلب مد قيد الانتظار'), findsOneWidget);
+      expect(find.text('سُجّل النقل لمستودع المهمل'), findsNothing);
+      await tester.tap(find.text('تسجيل النقل بمستند'));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(WarehouseTransferDialog);
+      final confirm = find.descendant(of: dialog, matching: find.byType(AppButton)).last;
+      expect(tester.widget<AppButton>(confirm).onPressed, isNull);
+      await tester.enterText(find.byType(EditableText), '  ');
+      await tester.pump();
+      expect(tester.widget<AppButton>(confirm).onPressed, isNull);
+      await tester.enterText(find.byType(EditableText), 'MOVE-1');
+      await tester.pump();
+      expect(tester.widget<AppButton>(confirm).onPressed, isNotNull);
+    });
+
+    testWidgets('Letter hold offers no copy or export action', (tester) async {
+      await tester.pumpWidget(
+        const AppLocalizationsProvider(
+          locale: Locale('ar'),
+          child: MaterialApp(home: Scaffold(body: AbandonmentLetterHold())),
+        ),
+      );
+
+      expect(find.text('السند القانوني قيد المراجعة'), findsOneWidget);
+      expect(tester.widget<AppButton>(find.byType(AppButton)).onPressed, isNull);
+      expect(find.textContaining('نسخ'), findsNothing);
+      expect(find.textContaining('تصدير'), findsNothing);
     });
 
     testWidgets('PortTerminalStorageDialog renders terminal options and date inputs', (tester) async {

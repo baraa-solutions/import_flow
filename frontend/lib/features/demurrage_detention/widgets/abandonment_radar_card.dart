@@ -1,20 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/customs_abandonment_model.dart';
+import 'abandonment_letter_draft_dialog.dart';
 
 /// Card item representation for Customs Abandonment Radar
 class AbandonmentRadarCard extends StatelessWidget {
   final CustomsAbandonmentRadarModel item;
   final VoidCallback onRequestExtension;
-  final VoidCallback onShowLetterDraft;
+  final VoidCallback onRecordTransfer;
 
   const AbandonmentRadarCard({
     super.key,
     required this.item,
     required this.onRequestExtension,
-    required this.onShowLetterDraft,
+    required this.onRecordTransfer,
   });
 
   Color _riskColor(String risk) {
@@ -31,17 +33,17 @@ class AbandonmentRadarCard extends StatelessWidget {
     }
   }
 
-  String _riskLabel(String risk) {
+  String _riskLabel(BuildContext context, String risk) {
     switch (risk) {
       case 'CRITICAL_7_DAYS':
         return 'حرج (≤ 7 أيام)';
       case 'WARNING_15_DAYS':
         return 'إنذار (≤ 15 يوماً)';
       case 'UNDER_ABANDONMENT_INVENTORY':
-        return 'تحت حصر المهمل ⛔';
+        return context.l10n.estimatedPeriodExpired;
       case 'NORMAL':
       default:
-        return 'طبيعي (> 20 يوماً)';
+        return context.l10n.customsFollowUp;
     }
   }
 
@@ -94,7 +96,10 @@ class AbandonmentRadarCard extends StatelessWidget {
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: rColor),
                 ),
                 Text(
-                  'يوم متبقي',
+                  item.daysRemaining <= 0
+                      ? context.l10n.estimatedPeriodExpired
+                      : context.l10n.customsDaysLeft,
+                  textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 10, color: rColor, fontWeight: FontWeight.bold),
                 ),
               ],
@@ -108,29 +113,37 @@ class AbandonmentRadarCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       item.importFileCode,
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.cobalt),
                     ),
-                    const SizedBox(width: 8),
                     AppStatusBadge(
-                      label: _riskLabel(item.riskLevel),
+                      label: item.transferred
+                          ? context.l10n.warehouseTransferred
+                          : item.needsReview
+                              ? context.l10n.abandonmentReview
+                              : _riskLabel(context, item.riskLevel),
                       severity: _riskSeverity(item.riskLevel),
                     ),
-                    if (item.extensionRequested) ...[
-                      const SizedBox(width: 6),
-                      const AppStatusBadge(
-                        label: 'طلب تمديد قيد الانتظار',
+                    if (item.abandonmentStatus == 'EXTENSION_PENDING' ||
+                        (item.needsReview && item.extensionRequested && item.extensionGrantedUntil == null))
+                      AppStatusBadge(
+                        label: context.l10n.pendingExtensionReview,
                         severity: AppSeverity.warning,
                       ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'الميناء: ${item.portName ?? item.portType} | تاريخ الوصول: ${item.arrivalDate} | بالدائرة الجمركية: ${item.daysInPort} يوم (حد أقصى ${item.maxLegalDays} يوم)',
+                  context.l10n.abandonmentEstimate(
+                    item.portName ?? item.portType, item.arrivalDate,
+                    item.daysInPort, item.maxLegalDays,
+                  ),
                   style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 if (item.cargoDescription != null)
@@ -145,24 +158,31 @@ class AbandonmentRadarCard extends StatelessWidget {
           ),
 
           // Action Buttons
-          Row(
+          Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppButton(
-                label: 'طلب مد مهلة',
-                icon: Icons.more_time_rounded,
-                variant: AppButtonVariant.secondary,
-                size: AppButtonSize.small,
-                onPressed: onRequestExtension,
-              ),
-              const SizedBox(width: 8),
-              AppButton(
-                label: 'مسودة الخطاب',
-                icon: Icons.article_outlined,
-                variant: AppButtonVariant.secondary,
-                size: AppButtonSize.small,
-                onPressed: onShowLetterDraft,
-              ),
+              if (item.canRecordTransfer) ...[
+                if (item.importFileId != null)
+                  AppButton(
+                    label: context.l10n.warehouseTransfer,
+                    icon: Icons.inventory_2_outlined,
+                    variant: AppButtonVariant.secondary,
+                    size: AppButtonSize.small,
+                    onPressed: onRecordTransfer,
+                  )
+                else if (item.needsReview)
+                  SizedBox(width: 170, child: Text(context.l10n.warehouseTransferUnavailable)),
+                const SizedBox(height: 8),
+                AppButton(
+                  label: context.l10n.recordInternalExtension,
+                  icon: Icons.more_time_rounded,
+                  variant: AppButtonVariant.secondary,
+                  size: AppButtonSize.small,
+                  onPressed: onRequestExtension,
+                ),
+                const SizedBox(height: 8),
+              ],
+              const AbandonmentLetterHold(),
             ],
           ),
         ],

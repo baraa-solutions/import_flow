@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/customs_abandonment_model.dart';
 import '../services/customs_abandonment_service.dart';
+import 'hazardous_storage_warning.dart';
 import 'abandonment_extension_request_dialog.dart';
-import 'abandonment_letter_draft_dialog.dart';
 import 'abandonment_radar_card.dart';
+import 'warehouse_transfer_dialog.dart';
 
 class CustomsAbandonmentRadarDialog extends ConsumerStatefulWidget {
   const CustomsAbandonmentRadarDialog({super.key});
@@ -52,7 +54,8 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
     try {
       final service = ref.read(customsAbandonmentServiceProvider);
       final list = await service.listRadars(
-        riskLevel: _selectedRisk,
+        riskLevel: _selectedRisk == 'NEEDS_REVIEW' ? null : _selectedRisk,
+        abandonmentStatus: _selectedRisk == 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : null,
         search: _searchController.text.trim(),
       );
       final sum = await service.getSummary();
@@ -85,22 +88,6 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
       if (!mounted) return;
       AppTheme.snackBar(context, 'فشل في إعادة الاحتساب: $e', severity: AppSeverity.danger);
       setState(() => _isLoading = false);
-    }
-  }
-
-  void _showOfficialLetterDraft(CustomsAbandonmentRadarModel item) async {
-    try {
-      final service = ref.read(customsAbandonmentServiceProvider);
-      final draft = await service.getLetterDraft(item.radarId);
-
-      if (!mounted) return;
-      AbandonmentLetterDraftDialog.show(
-        context,
-        draft: draft,
-        importFileCode: item.importFileCode,
-      );
-    } catch (e) {
-      AppTheme.snackBar(context, 'تعذر استخراج مسودة الخطاب: $e', severity: AppSeverity.danger);
     }
   }
 
@@ -137,17 +124,17 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
                   children: [
                     const Icon(Icons.radar_rounded, color: AppTheme.crimson, size: 26),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'رادار المهمل الجمركي والمخاطر القانونية',
-                            style: TextStyle(color: AppTheme.cloudWhite, fontSize: 16, fontWeight: FontWeight.bold),
+                            context.l10n.abandonmentRadar,
+                            style: const TextStyle(color: AppTheme.cloudWhite, fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                           Text(
-                            'المادة 67 من قانون الجمارك المصري 207/2020: الحد الأقصى لبقاء البضائع بالموانئ قبل تحويلها للمهمل والبيع بالمزاد',
-                            style: TextStyle(color: AppTheme.darkTextMuted, fontSize: 11.5),
+                            '${context.l10n.estimatedPeriodNotice} — ${context.l10n.customsLegalReview}',
+                            style: const TextStyle(color: AppTheme.darkTextMuted, fontSize: 11.5),
                           ),
                         ],
                       ),
@@ -168,6 +155,8 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
                 ),
               ),
 
+              const HazardousStorageWarning(),
+
               // Summary Metrics Bar
               if (_summary != null)
                 Container(
@@ -185,7 +174,7 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
                         const SizedBox(width: 8),
                         _buildMetricChip('حرج (7 أيام) 🔴', '${_summary!.critical7DaysCount}', AppTheme.crimson),
                         const SizedBox(width: 8),
-                        _buildMetricChip('تحت الحصر ⛔', '${_summary!.underInventoryCount}', AppTheme.sorourNavy),
+                        _buildMetricChip(context.l10n.estimatedPeriodExpired, '${_summary!.underInventoryCount}', AppTheme.sorourNavy),
                         const SizedBox(width: 24),
                         Text(
                           'موانئ بحرية: ${_summary!.seaportCount} | جافة/جوية: ${_summary!.dryPortCount + _summary!.airportCount}',
@@ -214,12 +203,13 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
                     DropdownButton<String>(
                       value: _selectedRisk,
                       underline: const SizedBox(),
-                      items: const [
-                        DropdownMenuItem(value: 'All', child: Text('كافة المستويات')),
-                        DropdownMenuItem(value: 'CRITICAL_7_DAYS', child: Text('🔴 حرج (≤ 7 أيام)')),
-                        DropdownMenuItem(value: 'WARNING_15_DAYS', child: Text('🟡 إنذار (≤ 15 يوماً)')),
-                        DropdownMenuItem(value: 'NORMAL', child: Text('🟢 طبيعي')),
-                        DropdownMenuItem(value: 'UNDER_ABANDONMENT_INVENTORY', child: Text('⛔ تحت حصر المهمل')),
+                      items: [
+                        const DropdownMenuItem(value: 'All', child: Text('كافة المستويات')),
+                        DropdownMenuItem(value: 'NEEDS_REVIEW', child: Text(context.l10n.abandonmentReview)),
+                        const DropdownMenuItem(value: 'CRITICAL_7_DAYS', child: Text('🔴 حرج (≤ 7 أيام)')),
+                        const DropdownMenuItem(value: 'WARNING_15_DAYS', child: Text('🟡 إنذار (≤ 15 يوماً)')),
+                        const DropdownMenuItem(value: 'NORMAL', child: Text('🟢 طبيعي')),
+                        DropdownMenuItem(value: 'UNDER_ABANDONMENT_INVENTORY', child: Text(context.l10n.estimatedPeriodExpired)),
                       ],
                       onChanged: (val) {
                         if (val != null) {
@@ -247,15 +237,15 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
                     : _errorMessage != null
                         ? AppErrorState(message: _errorMessage!, onRetry: _loadData)
                         : _records.isEmpty
-                            ? const Center(
+                            ? Center(
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(Icons.shield_outlined, size: 54, color: AppTheme.emerald),
-                                    SizedBox(height: 12),
+                                    const Icon(Icons.shield_outlined, size: 54, color: AppTheme.emerald),
+                                    const SizedBox(height: 12),
                                     Text(
-                                      'لا توجد شحنات تحت مخاطر المهمل حالياً. جميع البضائع في النطاق الآمن.',
-                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                      context.l10n.abandonmentNoMatches,
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                                     ),
                                   ],
                                 ),
@@ -268,12 +258,19 @@ class _CustomsAbandonmentRadarDialogState extends ConsumerState<CustomsAbandonme
                                   final item = _records[idx];
                                   return AbandonmentRadarCard(
                                     item: item,
+                                    onRecordTransfer: () async {
+                                      final recorded = await showDialog<bool>(
+                                        context: context,
+                                        barrierDismissible: false,
+                                        builder: (_) => WarehouseTransferDialog(item: item),
+                                      );
+                                      if (mounted && recorded == true) await _loadData();
+                                    },
                                     onRequestExtension: () => AbandonmentExtensionRequestDialog.show(
                                       context,
                                       item: item,
                                       onSuccess: _loadData,
                                     ),
-                                    onShowLetterDraft: () => _showOfficialLetterDraft(item),
                                   );
                                 },
                               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../models/reexport_protocol_model.dart';
@@ -76,7 +77,9 @@ class ReexportDossierCard extends StatelessWidget {
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: dColor),
                 ),
                 Text(
-                  item.daysRemainingToDestruction <= 0 ? 'مهلة منتهية!' : 'يوم للإعدام',
+                  item.daysRemainingToDestruction <= 0
+                      ? context.l10n.estimatedPeriodExpired
+                      : context.l10n.customsDaysLeft,
                   style: TextStyle(fontSize: 10, color: dColor, fontWeight: FontWeight.bold),
                 ),
               ],
@@ -117,7 +120,9 @@ class ReexportDossierCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'الجهة: ${item.rejectionAuthority} | تاريخ القرار: ${item.rejectionDate} | المهلة القانونية القصوى: ${item.legalReexportDeadline}',
+                  context.l10n.reexportReviewDetails(
+                    item.rejectionAuthority, item.rejectionDate, item.legalReexportDeadline,
+                  ),
                   style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
                 ),
                 Text(

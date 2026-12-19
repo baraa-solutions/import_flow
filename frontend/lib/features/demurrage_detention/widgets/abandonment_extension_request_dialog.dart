@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
 import '../models/customs_abandonment_model.dart';
 import '../services/customs_abandonment_service.dart';
+import 'hazardous_storage_warning.dart';
 
-/// Dialog for requesting a statutory extension under Article 67 of Egyptian Customs Law 207/2020
+/// Record an internal extension request without issuing a letter.
 class AbandonmentExtensionRequestDialog extends ConsumerStatefulWidget {
   final CustomsAbandonmentRadarModel item;
   final VoidCallback onSuccess;
@@ -88,7 +90,9 @@ class _AbandonmentExtensionRequestDialogState extends ConsumerState<AbandonmentE
         children: [
           const Icon(Icons.more_time_rounded, color: AppTheme.cobalt),
           const SizedBox(width: 8),
-          Text('طلب مد مهلة قانونية — ${widget.item.importFileCode}'),
+          Expanded(
+            child: Text(context.l10n.extensionRequestTitle(widget.item.importFileCode)),
+          ),
         ],
       ),
       content: SizedBox(
@@ -98,10 +102,12 @@ class _AbandonmentExtensionRequestDialogState extends ConsumerState<AbandonmentE
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'المادة 67 من قانون الجمارك 207/2020 تجيز مد المهلة بقرار من مدير عام الجمرك بناء على أسباب مبررة قبل نقل الشحنة للمهمل.',
-                style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+              Text(
+                '${context.l10n.customsLegalReview}\n${context.l10n.estimatedPeriodNotice}',
+                style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
               ),
+              const SizedBox(height: 8),
+              const HazardousStorageWarning(),
               const SizedBox(height: 16),
               CustomTextField(
                 controller: _reasonController,

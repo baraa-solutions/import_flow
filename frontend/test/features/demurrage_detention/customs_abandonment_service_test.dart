@@ -7,6 +7,7 @@ import 'package:frontend/features/demurrage_detention/services/customs_abandonme
 /// Records every request and answers with an empty-but-valid payload for its endpoint.
 class _RecordingAdapter implements HttpClientAdapter {
   final List<String> requests = [];
+  Object? transferBody;
 
   @override
   Future<ResponseBody> fetch(
@@ -15,13 +16,12 @@ class _RecordingAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add('${options.method} ${options.path}');
+    if (options.path.endsWith('/warehouse-transfer')) transferBody = options.data;
     final String body;
     if (options.path.endsWith('/radars')) {
       body = '[]';
     } else if (options.path.endsWith('/radars/summary')) {
       body = '{"total_radars": 0}';
-    } else if (options.path.endsWith('/extension-letter-draft')) {
-      body = '{}';
     } else {
       body = '{"radar_id": 7}';
     }
@@ -44,18 +44,15 @@ void main() {
     await service.getSummary();
     await service.requestExtension(7, reason: 'Pending GOEIC test');
     await service.grantExtension(7, extensionGrantedUntil: '2026-12-31');
-    try {
-      await service.getLetterDraft(7);
-    } catch (_) {
-      // Only the request path is under test here, not the letter model parsing.
-    }
 
+    await service.recordTransfer(7, ' MOVE-1 ');
+    expect(adapter.transferBody, {'document_number': 'MOVE-1'});
     expect(adapter.requests, [
       'GET /api/v1/customs-abandonment/radars',
       'GET /api/v1/customs-abandonment/radars/summary',
       'POST /api/v1/customs-abandonment/radars/7/request-extension',
       'POST /api/v1/customs-abandonment/radars/7/grant-extension',
-      'GET /api/v1/customs-abandonment/radars/7/extension-letter-draft',
+      'POST /api/v1/customs-abandonment/radars/7/warehouse-transfer',
     ]);
   });
 }

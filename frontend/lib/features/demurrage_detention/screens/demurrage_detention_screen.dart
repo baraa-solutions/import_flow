@@ -99,7 +99,7 @@ class _DemurrageDetentionScreenState extends ConsumerState<DemurrageDetentionScr
           subtitle: stageBadge.isEmpty ? null : stageBadge,
           actions: [
             AppButton(
-              label: _isAr ? 'رادار المهمل (مادة 67)' : 'Abandonment Radar',
+              label: l10n.abandonmentRadar,
               icon: Icons.radar_rounded,
               variant: AppButtonVariant.danger,
               size: AppButtonSize.small,

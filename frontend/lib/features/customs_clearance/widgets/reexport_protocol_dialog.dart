@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/reexport_protocol_model.dart';
@@ -84,7 +85,9 @@ class _ReexportProtocolDialogState extends ConsumerState<ReexportProtocolDialog>
       initialImportFileId: widget.initialImportFileId,
       onDossierCreated: () {
         if (!mounted) return;
-        AppTheme.snackBar(context, 'تم تسجيل ملف إعادة التصدير وبدء عداد المهلة القانونية بنجاح', severity: AppSeverity.success);
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppTheme.snackBar(context, context.l10n.reexportDossierSaved, severity: AppSeverity.success),
+        );
         _loadData();
       },
     );
@@ -202,17 +205,17 @@ class _ReexportProtocolDialogState extends ConsumerState<ReexportProtocolDialog>
                   children: [
                     const Icon(Icons.outbox_rounded, color: AppTheme.crimson, size: 26),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          const Text(
                             'بروتوكول البضائع المرفوضة وإعادة التصدير',
                             style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                           Text(
-                            'المادة 67 و 70 من قانون الجمارك 207/2020: مهلة الـ 30 يوماً لإعادة التصدير لحماية المستورد من الغرامات والإعدام الجمركي',
-                            style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                            context.l10n.reexportEstimateNotice,
+                            style: const TextStyle(color: Colors.white70, fontSize: 11.5),
                           ),
                         ],
                       ),

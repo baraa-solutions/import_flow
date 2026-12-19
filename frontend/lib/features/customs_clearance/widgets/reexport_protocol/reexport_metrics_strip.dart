@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../models/reexport_protocol_model.dart';
 
@@ -40,13 +41,13 @@ class ReexportMetricsStrip extends StatelessWidget {
           children: [
             _buildMetricChip('إجمالي الملفات المرفوضة', '${alertsOverview.totalActiveDossiers}', Colors.blueGrey),
             const SizedBox(width: 8),
-            _buildMetricChip('خطر الإعدام (مهلة منتهية) ⛔', '${alertsOverview.criticalCount}', AppTheme.crimson),
+            _buildMetricChip(context.l10n.estimatedPeriodExpired, '${alertsOverview.criticalCount}', AppTheme.crimson),
             const SizedBox(width: 8),
             _buildMetricChip('عاجل جداً (≤ 7 أيام) 🔴', '${alertsOverview.urgentCount}', const Color(0xFFD32F2F)),
             const SizedBox(width: 8),
             _buildMetricChip('إنذار (≤ 14 يوماً) 🟡', '${alertsOverview.warningCount}', AppTheme.orange),
             const SizedBox(width: 8),
-            _buildMetricChip('آمن (> 14 يوماً) 🟢', '${alertsOverview.normalCount}', AppTheme.emerald),
+            _buildMetricChip(context.l10n.reexportRoutineReview, '${alertsOverview.normalCount}', AppTheme.emerald),
           ],
         ),
       ),

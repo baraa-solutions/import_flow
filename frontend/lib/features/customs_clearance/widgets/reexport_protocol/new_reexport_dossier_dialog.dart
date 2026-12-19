@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../services/reexport_protocol_service.dart';
@@ -89,14 +90,14 @@ class _NewReexportDossierDialogState extends ConsumerState<NewReexportDossierDia
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(color: Colors.red.shade200),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(Icons.warning_amber_rounded, color: AppTheme.crimson, size: 20),
-                      SizedBox(width: 8),
+                      const Icon(Icons.warning_amber_rounded, color: AppTheme.crimson, size: 20),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'المادة 67 من قانون 207/2020: يبدأ سريان مهلة الـ 30 يوماً فور صدور قرار الرفض النهائي قبل الشروع في إجراءات الإعدام الجمركي.',
-                          style: TextStyle(fontSize: 11.5, color: AppTheme.crimson),
+                          context.l10n.reexportEstimateNotice,
+                          style: const TextStyle(fontSize: 11.5, color: AppTheme.crimson),
                         ),
                       ),
                     ],
