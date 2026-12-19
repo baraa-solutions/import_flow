@@ -116,20 +116,23 @@ async def create_notification(
     service = NotificationService(db)
     created = await run_in_threadpool(service.create_notification, payload)
     
-    # Broadcast to all connected clients via WebSocket
-    await websocket_manager.broadcast({
-        "event": "NEW_NOTIFICATION",
-        "data": {
-            "notification_id": created.notification_id,
-            "title": created.title,
-            "message": created.message,
-            "severity": created.severity,
-            "category": created.category,
-            "msg_code": created.msg_code,
-            "msg_params": created.msg_params,
-            "created_at": created.created_at.isoformat(),
-        }
-    })
+    # Broadcast only to clients allowed to see created.target_role (ADMIN sees all)
+    await websocket_manager.broadcast(
+        {
+            "event": "NEW_NOTIFICATION",
+            "data": {
+                "notification_id": created.notification_id,
+                "title": created.title,
+                "message": created.message,
+                "severity": created.severity,
+                "category": created.category,
+                "msg_code": created.msg_code,
+                "msg_params": created.msg_params,
+                "created_at": created.created_at.isoformat(),
+            },
+        },
+        target_role=created.target_role,
+    )
     return created
 
 
@@ -182,19 +185,22 @@ async def trigger_expiry_check(
     service = NotificationService(db)
     new_notifs = await run_in_threadpool(service.trigger_expiry_check)
     for notif in new_notifs:
-        await websocket_manager.broadcast({
-            "event": "EXPIRY_ALERT",
-            "data": {
-                "notification_id": notif.notification_id,
-                "title": notif.title,
-                "message": notif.message,
-                "severity": notif.severity,
-                "category": notif.category,
-                "msg_code": notif.msg_code,
-                "msg_params": notif.msg_params,
-                "created_at": notif.created_at.isoformat(),
-            }
-        })
+        await websocket_manager.broadcast(
+            {
+                "event": "EXPIRY_ALERT",
+                "data": {
+                    "notification_id": notif.notification_id,
+                    "title": notif.title,
+                    "message": notif.message,
+                    "severity": notif.severity,
+                    "category": notif.category,
+                    "msg_code": notif.msg_code,
+                    "msg_params": notif.msg_params,
+                    "created_at": notif.created_at.isoformat(),
+                },
+            },
+            target_role=notif.target_role,
+        )
     return new_notifs
 
 
@@ -227,6 +233,7 @@ async def websocket_endpoint(websocket: WebSocket):
         user_id=user.user_id,
         token_version=user.token_version or 0,
     )
+    websocket_manager.set_connection_roles(websocket, _allowed_target_roles(user))
     try:
         # Close the registration race window: detect both explicit disconnect signals
         # (including permission-only revocations that do not bump token_version) and

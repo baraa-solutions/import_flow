@@ -360,6 +360,14 @@ def authenticate_ws_token(token: Optional[str]) -> Optional[User]:
         # A user who still has to change the password gets no live channel either.
         if getattr(user, "must_change_password", False):
             return None
+        # Materialize assigned_role before closing the short-lived session so
+        # detached callers (e.g. WebSocket broadcast role scoping) avoid DetachedInstanceError,
+        # and reject connections whose assigned RBAC role has been deactivated (same rule as is_admin_user).
+        assigned = getattr(user, "assigned_role", None)
+        if assigned is not None:
+            _ = assigned.role_code
+            if getattr(assigned, "is_active", True) is False:
+                return None
         return user
     except HTTPException:
         return None
