@@ -97,7 +97,9 @@ PERMISSIONS_CATALOG = [
 
     # 15. Master Data
     {"code": "master_data.view", "module": "master_data", "action": "view", "en": "View Master Data", "ar": "عرض البيانات المرجعية والشركات والموانئ", "desc": "Can view companies, suppliers, ports, currencies, and incoterms"},
-    {"code": "master_data.edit", "module": "master_data", "action": "edit", "en": "Edit Master Data", "ar": "إضافة وتعديل البيانات المرجعية الأساسية", "desc": "Can create and modify companies, suppliers, ports, and currencies"},
+    {"code": "master_data.create", "module": "master_data", "action": "create", "en": "Create Master Data", "ar": "إضافة سجلات البيانات المرجعية الأساسية", "desc": "Can create companies, suppliers, partners, currencies, incoterms, and expense catalog entries"},
+    {"code": "master_data.edit", "module": "master_data", "action": "edit", "en": "Edit Master Data", "ar": "تعديل البيانات المرجعية الأساسية", "desc": "Can modify companies, suppliers, ports, currencies, incoterms, and expense catalog entries"},
+    {"code": "master_data.delete", "module": "master_data", "action": "delete", "en": "Delete / Restore Master Data", "ar": "حذف واستعادة البيانات المرجعية الأساسية", "desc": "Can soft-delete and restore companies, suppliers, partners, currencies, incoterms, and expense catalog entries"},
 
     # 16. Users & Security
     {"code": "users.view", "module": "users_and_security", "action": "view", "en": "View Users & Roles", "ar": "استعراض قائمة المستخدمين والأدوار", "desc": "Can view users list and role assignments"},
@@ -218,7 +220,7 @@ ROLES_CONFIG = [
             "warehouse_receiving.view",
             "demurrage_detention.view",
             "quotations.view", "quotations.manage",
-            "master_data.view",
+            "master_data.view", "master_data.create", "master_data.edit",
             "users.view",
             "audit_logs.view",
             "reports.view",
@@ -261,7 +263,7 @@ ROLES_CONFIG = [
             "warehouse_receiving.view", "warehouse_receiving.receive",
             "demurrage_detention.view", "demurrage_detention.manage",
             "quotations.view", "quotations.manage",
-            "master_data.view",
+            "master_data.view", "master_data.create",
             "reports.view",
             "logistics_rules.view", "logistics_rules.create",
             "bank_form4.view", "bank_form4.manage",
@@ -299,7 +301,7 @@ ROLES_CONFIG = [
             "warehouse_receiving.view", "warehouse_receiving.receive",
             "demurrage_detention.view", "demurrage_detention.manage",
             "quotations.view", "quotations.manage",
-            "master_data.view",
+            "master_data.view", "master_data.create", "master_data.edit",
             "reports.view",
             "logistics_rules.view", "logistics_rules.create",
             "bank_form4.view", "bank_form4.manage",
@@ -361,7 +363,7 @@ ROLES_CONFIG = [
             "financial_settlement.view", "financial_settlement.calculate",
             "customs_clearance.reconcile_components",
             "quotations.view",
-            "master_data.view",
+            "master_data.view", "master_data.create", "master_data.edit",
             "reports.view", "reports.export",
             "bank_form4.view", "bank_form4.manage",
             "container_loader.view",
@@ -583,6 +585,14 @@ ONE_TIME_ROLE_GRANTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
             "broker_custody.view",
             "legal_claims.view",
         ),
+    },
+    # RBAC-176 (owner decision 2026-12-14 / 2026-12-19): grant existing master_data.edit code to
+    # GENERAL_MANAGER, OPERATIONS_MANAGER, and FINANCE_OFFICER on existing databases.
+    # LOGISTICS_OPERATOR intentionally receives master_data.create only (no .edit, no .delete).
+    "2026-12-19-rbac176-master-data-edit-grants": {
+        "GENERAL_MANAGER": ("master_data.edit",),
+        "OPERATIONS_MANAGER": ("master_data.edit",),
+        "FINANCE_OFFICER": ("master_data.edit",),
     },
 }
 

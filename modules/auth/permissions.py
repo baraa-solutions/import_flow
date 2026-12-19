@@ -396,3 +396,39 @@ def require_permission(permission_code: str):
         return user
 
     return dependency
+
+
+def require_any_permission(*permission_codes: str):
+    """
+    FastAPI dependency factory enforcing that the authenticated user holds at least
+    one of ``permission_codes`` (supports JWT Bearer auth, dev bypass, and forced password change).
+    """
+    if not permission_codes:
+        raise ValueError("require_any_permission requires at least one permission code.")
+
+    codes = tuple(permission_codes)
+
+    def dependency(
+        request: Request,
+        authorization: Optional[str] = Header(None),
+        x_user_role: Optional[str] = Header(None),
+        x_user_name: Optional[str] = Header(None),
+        db: Session = Depends(get_db),
+    ) -> User:
+        user = resolve_user(
+            db,
+            authorization=authorization,
+            x_user_role=x_user_role,
+            x_user_name=x_user_name,
+        )
+        enforce_password_change(request, user, authorization)
+
+        if not any(has_user_permission(db, user, code) for code in codes):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied. One of permissions {', '.join(codes)} required.",
+            )
+
+        return user
+
+    return dependency
