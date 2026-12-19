@@ -495,6 +495,8 @@ def estimate_multi_item_customs_duty_service(
 
     line_breakdowns: List[MultiItemCustomsLineBreakdown] = []
     total_duty_egp = Decimal("0.00")
+    total_standard_duty_egp = Decimal("0.00")
+    total_exempted_duty_egp = Decimal("0.00")
     total_schedule_tax_egp = Decimal("0.00")
     total_vat_egp = Decimal("0.00")
     total_customs_service_fee_egp = Decimal("0.00")
@@ -583,6 +585,8 @@ def estimate_multi_item_customs_duty_service(
             exemption_details = ex_det_duty
 
         duty_line_egp = _round(duty_taxable_base_egp * (duty_rate / Decimal("100")))
+        standard_duty_line_egp = _round(cif_line_egp * (standard_duty_rate / Decimal("100")))
+        exempted_duty_line_egp = max(Decimal("0.00"), standard_duty_line_egp - duty_line_egp)
 
         # Schedule Tax Exemption (does NOT get exempted by trade agreements!)
         schedule_taxable_base_egp, _ = apply_exemption(cif_line_egp, exemption_info, "schedule_tax")
@@ -614,6 +618,8 @@ def estimate_multi_item_customs_duty_service(
         inspection_fee_line_egp = _round(line.inspection_fee_egp)
 
         total_duty_egp += duty_line_egp
+        total_standard_duty_egp += standard_duty_line_egp
+        total_exempted_duty_egp += exempted_duty_line_egp
         total_trade_remedy_duty_egp += line_dumping_egp
         total_schedule_tax_egp += schedule_tax_line_egp
         total_vat_egp += vat_line_egp
@@ -639,6 +645,8 @@ def estimate_multi_item_customs_duty_service(
                 vat_taxable_base_egp=vat_taxable_base_egp,
                 customs_duty_rate=duty_rate,
                 duty_egp=duty_line_egp,
+                standard_duty_egp=standard_duty_line_egp,
+                exempted_duty_egp=exempted_duty_line_egp,
                 schedule_tax_rate=sched_rate,
                 schedule_tax_base=schedule_tax_base,
                 schedule_tax_egp=schedule_tax_line_egp,
@@ -726,6 +734,8 @@ def estimate_multi_item_customs_duty_service(
         estimate_date=on_date,
         lines=line_breakdowns,
         total_duty_egp=total_duty_egp,
+        standard_duty_egp=total_standard_duty_egp,
+        exempted_duty_egp=total_exempted_duty_egp,
         total_schedule_tax_egp=total_schedule_tax_egp,
         total_vat_egp=total_vat_egp,
         total_customs_service_fee_egp=total_customs_service_fee_egp,

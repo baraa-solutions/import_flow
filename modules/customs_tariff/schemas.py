@@ -521,6 +521,8 @@ class MultiItemCustomsLineBreakdown(BaseModel):
 
     customs_duty_rate: Decimal
     duty_egp: Decimal
+    standard_duty_egp: Decimal = Decimal("0.00")
+    exempted_duty_egp: Decimal = Decimal("0.00")
 
     schedule_tax_rate: Decimal
     schedule_tax_base: str = Field("cif", description="أساس ضريبة الجدول: cif أو duty")
@@ -585,6 +587,8 @@ class MultiItemCustomsBreakdown(BaseModel):
     lines: List[MultiItemCustomsLineBreakdown]
 
     total_duty_egp: Decimal
+    standard_duty_egp: Decimal = Decimal("0.00")
+    exempted_duty_egp: Decimal = Decimal("0.00")
     total_schedule_tax_egp: Decimal
     total_vat_egp: Decimal
     total_customs_service_fee_egp: Decimal = Decimal("0.00")
