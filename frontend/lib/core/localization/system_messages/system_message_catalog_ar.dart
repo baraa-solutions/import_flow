@@ -1840,6 +1840,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'ALLOCATION_BASIS_INCOMPLETE': {
     'note': 'أساس التوزيع \'{rule}\' لبند {bucket} غير مكتمل (قيم ناقصة في {item_codes})؛ تم الرجوع للتوزيع حسب القيمة.',
   },
+  'CC_BANK_LINK_MOCK_DISABLED': {
+    'note': 'تأكيد الربط البنكي المحاكى من نافذة معطّل في هذه البيئة. يُرفض دائماً في الإنتاج، ويتطلب تفعيل ALLOW_MOCK_BANK_LINK=true صراحةً في بيئات غير الإنتاج.',
+  },
   'CC_BANK_LINK_PRECONDITIONS_FAILED': {
     'note': 'تم استلام رسالة قبول الربط البنكي وحفظها بحالة معلقة لحين استيفاء شروط المرحلة السابقة قبل فتح إجراءات التخليص.',
   },

@@ -128,6 +128,60 @@ class ExternalTrackingInterface(ABC):
         """Poll Nafeza MTS for an incoming bank linkage acceptance event."""
 
 
+def is_mock_bank_link_explicitly_allowed() -> bool:
+    """True only when server env explicitly enables ALLOW_MOCK_BANK_LINK."""
+    return os.getenv("ALLOW_MOCK_BANK_LINK", "").strip().lower() in ("true", "1", "yes")
+
+
+def is_production_integration_mode(db=None) -> bool:
+    """
+    Unified fail-closed production check for Nafeza / bank-link mock guards.
+    Returns True if ANY production signal is active OR if reading system_parameters fails:
+    - settings.IS_PRODUCTION_BUILD is True
+    - CARGOX_MOCK_MODE is disabled (not true/1/yes when set)
+    - NAFEZA_INTEGRATION_MODE is in ('PRODUCTION', 'LIVE')
+    - EXTERNAL_TRACKING_MODE (env or system_parameters) is in ('LIVE', 'PRODUCTION')
+    - Reading EXTERNAL_TRACKING_MODE from system_parameters raises an exception (warning logged)
+    """
+    import settings
+
+    if getattr(settings, "IS_PRODUCTION_BUILD", False):
+        return True
+
+    if not is_cargox_mock_mode():
+        return True
+
+    nafeza_mode = os.getenv("NAFEZA_INTEGRATION_MODE", "").strip().upper()
+    if nafeza_mode in ("PRODUCTION", "LIVE"):
+        return True
+
+    env_tracking_mode = os.getenv("EXTERNAL_TRACKING_MODE", "").strip().upper()
+    if env_tracking_mode in ("LIVE", "PRODUCTION"):
+        return True
+
+    if db is not None:
+        try:
+            from modules.common.system_parameters import get_parameter
+            db_mode = (get_parameter(db, "EXTERNAL_TRACKING_MODE") or "").strip().upper()
+            if db_mode in ("LIVE", "PRODUCTION"):
+                return True
+        except Exception as exc:
+            logger.warning(
+                "Failed to read EXTERNAL_TRACKING_MODE from system_parameters; failing closed as production: %s",
+                exc,
+            )
+            return True
+
+    return False
+
+
+def is_mock_bank_link_allowed(db=None) -> bool:
+    """True only in non-production environments when ALLOW_MOCK_BANK_LINK is explicitly enabled."""
+    if is_production_integration_mode(db=db):
+        return False
+    return is_mock_bank_link_explicitly_allowed()
+
+
 def get_external_tracking_mode(db=None, explicit_mode: Optional[str] = None) -> str:
     """Resolve tracking mode from explicit arg -> env -> SystemParameter -> MOCK (fail-safe default)."""
     if explicit_mode and str(explicit_mode).strip():
@@ -141,11 +195,11 @@ def get_external_tracking_mode(db=None, explicit_mode: Optional[str] = None) -> 
     if db is not None:
         try:
             from modules.common.system_parameters import get_parameter
-            db_mode = (get_parameter(db, "EXTERNAL_TRACKING_MODE", "") or "").strip().upper()
+            db_mode = (get_parameter(db, "EXTERNAL_TRACKING_MODE") or "").strip().upper()
             if db_mode in ("LIVE", "PRODUCTION"):
                 return "LIVE"
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to read EXTERNAL_TRACKING_MODE from system_parameters: %s", exc)
 
     return DEFAULT_TRACKING_MODE
 

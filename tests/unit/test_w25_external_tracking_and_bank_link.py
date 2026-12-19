@@ -75,6 +75,8 @@ def db_session(monkeypatch):
     monkeypatch.delenv("NAFEZA_API_URL", raising=False)
     monkeypatch.delenv("NAFEZA_API_KEY", raising=False)
     monkeypatch.delenv("NAFEZA_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("NAFEZA_INTEGRATION_MODE", raising=False)
+    monkeypatch.delenv("ALLOW_MOCK_BANK_LINK", raising=False)
     monkeypatch.setenv("CARGOX_MOCK_MODE", "true")
 
     engine = create_engine(
@@ -686,7 +688,8 @@ def test_container_tracking_sync_live_and_mock(db_session):
 # ── 4. G-19 Nafeza Bank Linkage Message, Customs Unlock & Idempotency ────────
 
 
-def test_nafeza_bank_link_message_unlocks_customs_and_is_idempotent(db_session):
+def test_nafeza_bank_link_message_unlocks_customs_and_is_idempotent(db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, bdoc = _seed_shipment_graph(db_session)
     # FIX-W2.5: seed required lifecycle/PO/invoice/SWIFT prerequisites before valid bank-link unlock
     _seed_bank_link_preconditions(db_session, imp)
@@ -706,22 +709,26 @@ def test_nafeza_bank_link_message_unlocks_customs_and_is_idempotent(db_session):
     first = process_nafeza_bank_link_message_service(db_session, payload, user="nafeza_webhook")
     assert first["idempotent_replay"] is False
     assert first["customs_procedures_unlocked"] is True
-    assert first["bank_link_message_source"] == "NAFEZA_MTS"
+    assert first["is_simulated"] is True
+    assert first["integration_mode"] == "MOCK"
+    assert first["bank_link_message_source"] == "NAFEZA_MTS_MOCK"
     assert first["bank_link_external_ref"] == "NAF-BNK-MSG-2026-7788"
 
     clearance = db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).one()
     assert clearance.customs_procedures_unlocked is True
-    assert clearance.bank_link_message_source == "NAFEZA_MTS"
+    assert clearance.bank_link_message_source == "NAFEZA_MTS_MOCK"
     assert clearance.bank_link_external_ref == "NAF-BNK-MSG-2026-7788"
     assert clearance.mts_certificate_number == "MTS-2026-99001"
 
+    # Simulated confirmation must leave BankingDocumentSession untouched (Option A)
     db_session.refresh(bdoc)
-    assert bdoc.nafeza_bank_link_status == "Linked & Verified"
+    assert bdoc.nafeza_bank_link_status == "PENDING"
+    assert bdoc.nafeza_bank_link_date is None
 
     # Shipment event & Lifecycle unlock & SmartTask verification
     events = db_session.query(ShipmentUpdateLog).filter_by(import_file_id=imp.import_file_id, update_category="Nafeza Bank Link").all()
     assert len(events) == 1
-    assert "NAFEZA_MTS" in events[0].note
+    assert "NAFEZA_MTS_MOCK" in events[0].note
     assert "NAF-BNK-MSG-2026-7788" in events[0].note
 
     step13 = db_session.query(ShipmentStageActivity).filter_by(import_file_code=imp.import_file_code, step_code="STEP_13").first()
@@ -788,7 +795,8 @@ def test_nafeza_bank_link_production_webhook_signature_and_sync(db_session, monk
     assert synced["idempotent_replay"] is True
 
 
-def test_new_integration_and_tracking_endpoints_enforce_rbac_401_403(client, db_session):
+def test_new_integration_and_tracking_endpoints_enforce_rbac_401_403(client, db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     # FIX-W2.5: seed required lifecycle/PO/invoice/SWIFT prerequisites for RBAC operator 200 verification
     _seed_bank_link_preconditions(db_session, imp)
@@ -842,7 +850,8 @@ def test_new_integration_and_tracking_endpoints_enforce_rbac_401_403(client, db_
 # ---------------------------------------------------------------------------
 
 
-def test_bank_link_blocks_incomplete_shipment_no_po_and_reprocesses_when_fixed(client, db_session):
+def test_bank_link_blocks_incomplete_shipment_no_po_and_reprocesses_when_fixed(client, db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     # All prerequisites EXCEPT linked PO (po_linkage_enforced=True)
     _seed_bank_link_preconditions(db_session, imp, po_enforced=True, link_po=False)
@@ -902,7 +911,8 @@ def test_bank_link_blocks_incomplete_shipment_no_po_and_reprocesses_when_fixed(c
     assert pending_evt.phase_status == "Completed"
 
 
-def test_bank_link_blocks_mismatched_po_via_message_and_sync(client, db_session):
+def test_bank_link_blocks_mismatched_po_via_message_and_sync(client, db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     # PO linked to supplier_id=2 while ImportFile has supplier_id=1
     _seed_bank_link_preconditions(db_session, imp, po_enforced=True, link_po=True, po_supplier_id=2)
@@ -933,7 +943,8 @@ def test_bank_link_blocks_mismatched_po_via_message_and_sync(client, db_session)
         {"swift_bank": None},
     ],
 )
-def test_bank_link_blocks_incomplete_swift_details(client, db_session, swift_kwargs):
+def test_bank_link_blocks_incomplete_swift_details(client, db_session, monkeypatch, swift_kwargs):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     bdoc = db_session.query(BankingDocumentSession).filter_by(import_file_id=imp.import_file_id).one()
     if "swift_bank" in swift_kwargs and swift_kwargs["swift_bank"] is None:
@@ -952,7 +963,8 @@ def test_bank_link_blocks_incomplete_swift_details(client, db_session, swift_kwa
     assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
 
 
-def test_bank_link_blocks_unapproved_invoice_and_swift_variance_without_exception(client, db_session):
+def test_bank_link_blocks_unapproved_invoice_and_swift_variance_without_exception(client, db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     _seed_bank_link_preconditions(db_session, imp, invoice_approved=False)
     customs = _auth_headers(db_session, "cus_inv_w25", "CUSTOMS_OFFICER")
@@ -1008,7 +1020,8 @@ def test_bank_link_blocks_unapproved_invoice_and_swift_variance_without_exceptio
     assert res_ok.json()["customs_procedures_unlocked"] is True
 
 
-def test_bank_link_blocks_incomplete_preceding_lifecycle_steps(client, db_session):
+def test_bank_link_blocks_incomplete_preceding_lifecycle_steps(client, db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     _seed_bank_link_preconditions(db_session, imp, incomplete_step="STEP_11")
     customs = _auth_headers(db_session, "cus_step_w25", "CUSTOMS_OFFICER")
@@ -1025,7 +1038,8 @@ def test_bank_link_blocks_incomplete_preceding_lifecycle_steps(client, db_sessio
     assert db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id).count() == 0
 
 
-def test_bank_link_manager_override_rbac_reason_and_audit_via_message_and_sync(client, db_session):
+def test_bank_link_manager_override_rbac_reason_and_audit_via_message_and_sync(client, db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     # Missing PO + missing invoice + missing SWIFT + incomplete prior stages
     _seed_bank_link_preconditions(
@@ -1145,7 +1159,8 @@ def test_bank_link_manager_override_rbac_reason_and_audit_via_message_and_sync(c
         ("Under Customs Clearance", True),
     ],
 )
-def test_bank_link_rejects_closed_hold_released_even_with_manager_override(client, db_session, file_status, is_released):
+def test_bank_link_rejects_closed_hold_released_even_with_manager_override(client, db_session, monkeypatch, file_status, is_released):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     _seed_bank_link_preconditions(db_session, imp)
     imp.status = file_status
@@ -1195,9 +1210,10 @@ def test_production_missing_signature_returns_401_and_sync_enforces_rbac_and_pre
     )
     assert res_nosig.status_code == 401
 
-    # Restore MOCK for bank-link-sync test
+    # Restore MOCK with explicit opt-in for bank-link-sync test
     monkeypatch.setenv("CARGOX_MOCK_MODE", "true")
     monkeypatch.setenv("NAFEZA_INTEGRATION_MODE", "MOCK")
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     assert client.post(f"/api/v1/customs-clearance/bank-link-sync/{imp.import_file_id}", headers=finance).status_code == 403
 
     sync_blocked = client.post(f"/api/v1/customs-clearance/bank-link-sync/{imp.import_file_id}", headers=customs)
@@ -1318,7 +1334,8 @@ def _call_bank_link_route(
         "integrations-bank-link-message",
     ],
 )
-def test_fix_w25b_bank_link_rbac_matrix_across_all_four_routes(client, db_session, route_kind):
+def test_fix_w25b_bank_link_rbac_matrix_across_all_four_routes(client, db_session, monkeypatch, route_kind):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp_ok_1, _, _, _, _ = _seed_shipment_graph(db_session)
     _seed_bank_link_preconditions(db_session, imp_ok_1)
     if route_kind == "bank-link-accepted":
@@ -1464,7 +1481,8 @@ def test_fix_w25b_bank_link_rbac_matrix_across_all_four_routes(client, db_sessio
         "integrations-bank-link-message",
     ],
 )
-def test_fix_w25b_override_when_all_preconditions_met_logs_unnecessary(client, db_session, route_kind):
+def test_fix_w25b_override_when_all_preconditions_met_logs_unnecessary(client, db_session, monkeypatch, route_kind):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     _seed_bank_link_preconditions(db_session, imp)
     if route_kind == "bank-link-accepted":
@@ -1511,7 +1529,8 @@ def test_fix_w25b_override_when_all_preconditions_met_logs_unnecessary(client, d
     assert audit_data["override_by"] == f"gm_unnec_{route_kind}"
 
 
-def test_fix_w25b_service_layer_enforces_rbac_directly_without_router(db_session):
+def test_fix_w25b_service_layer_enforces_rbac_directly_without_router(db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     _seed_bank_link_preconditions(db_session, imp)
     _seed_tariff_coding_for_accepted(db_session, imp)
@@ -1589,8 +1608,9 @@ def test_fix_w25b_service_layer_enforces_rbac_directly_without_router(db_session
     assert rec.customs_procedures_unlocked is True
 
 
-def test_bank_link_pending_note_and_incomplete_swift_message_en_are_english_only(client, db_session):
+def test_bank_link_pending_note_and_incomplete_swift_message_en_are_english_only(client, db_session, monkeypatch):
     import re
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
 
     imp, _, _, _, _ = _seed_shipment_graph(db_session)
     # Seed incomplete SWIFT payment (missing swift_reference_no and bank_name) + missing PO/stages

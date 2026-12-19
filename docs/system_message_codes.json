@@ -257,6 +257,12 @@
       "note"
     ]
   },
+  "CC_BANK_LINK_MOCK_DISABLED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_BANK_LINK_PRECONDITIONS_FAILED": {
     "params": [],
     "parts": [
