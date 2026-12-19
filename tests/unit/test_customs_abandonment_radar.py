@@ -2,13 +2,13 @@ import hashlib
 import json
 
 import pytest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from fastapi import HTTPException, status
 from fastapi.testclient import TestClient
 
 import main
 from modules.audit_logs.model import AuditLog
-from sqlalchemy import Boolean, Column, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, Integer, String
 from sqlalchemy.orm import DeclarativeBase
 from modules.customs_abandonment import service as radar_service
 from modules.import_documentation.model import ShipmentDocumentItem
@@ -77,6 +77,7 @@ class ShipmentDocumentVersion(ArchiveFixture):
     sha256_hash = Column(String)
     is_active = Column(Boolean, default=True)
     is_current = Column(Boolean, default=True)
+    uploaded_at = Column(DateTime, default=datetime(2026, 12, 18, tzinfo=timezone.utc), nullable=False)
 
 
 @pytest.fixture
@@ -103,6 +104,7 @@ def transfer_case(db_session, tmp_path, monkeypatch):
     version = ShipmentDocumentVersion(
         document_id=document.document_id, version_number=1, file_name="transfer.pdf",
         file_path="transfer.pdf", file_size_bytes=len(content), sha256_hash=hashlib.sha256(content).hexdigest(),
+        uploaded_at=datetime(2026, 12, 18, tzinfo=timezone.utc),
     )
     db_session.add(version)
     db_session.commit()
@@ -200,6 +202,7 @@ class TestCustomsAbandonmentRadar:
             db_session.add(ShipmentDocumentVersion(
                 document_id=doc.document_id, version_number=2, file_name="v2.pdf",
                 file_path="v2.pdf", is_current=True,
+                uploaded_at=datetime(2026, 12, 18, tzinfo=timezone.utc),
             ))
         db_session.commit()
         number = "MISSING" if fault == "unknown_number" else doc.doc_number
