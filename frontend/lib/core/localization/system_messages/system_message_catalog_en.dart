@@ -1895,6 +1895,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'SETTLEMENT_ACTUAL_FOB_MISSING': {
     'note': 'The actual landed cost cannot be approved without an actual goods invoice or purchase order FOB value.',
   },
+  'SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY': {
+    'note': 'Declaration 46 ({declaration_46_no}) has a local fallback estimate only without verified customs actuals.',
+  },
   'SETTLEMENT_CURRENCY_MISSING': {
     'note': 'Currency is missing for {source} invoice {invoice_no}; please provide a valid currency.',
   },

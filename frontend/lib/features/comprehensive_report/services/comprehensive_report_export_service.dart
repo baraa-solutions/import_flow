@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/file_save_helper.dart';
 import '../../../core/services/display_name_resolver.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../customs_clearance/models/customs_clearance_model.dart';
 import '../../customs_clearance/widgets/customs_ui.dart';
 import '../../import_files/models/import_file_model.dart';
@@ -19,6 +20,19 @@ import '../../../core/utils/container_requirement_engine.dart';
 /// Provides TSV, unmerged Excel (CSV with UTF-8 BOM), vector A4 Cairo PDF, and plain text clipboard dossier.
 class ComprehensiveReportExportService {
   static const String _notAvailable = 'غير متاح';
+
+  static bool _rejectIfLocalEstimateOnly(BuildContext context, CustomsClearanceModel? clearance) {
+    if (clearance == null || !clearance.isLocalEstimateOnly) return false;
+    final l = context.l10n;
+    final declNo = clearance.declaration46No ?? '—';
+    final msg = l.isArabic
+        ? 'لا يمكن تصدير مستند رسمي للإقرار الجمركي 46 رقم ($declNo) لأنه محفوظ بتقدير محلي مؤقت فقط دون قيم فعلية معتمدة.'
+        : 'Cannot export official document: Declaration 46 ($declNo) has a local fallback estimate only without verified customs actuals.';
+    ScaffoldMessenger.of(context).showSnackBar(
+      AppTheme.snackBar(context, msg, severity: AppSeverity.danger),
+    );
+    return true;
+  }
 
   static String _orNotAvailable(Object? value) {
     final text = value?.toString().trim();
@@ -388,7 +402,13 @@ class ComprehensiveReportExportService {
       if (clearance.declaration46No != null) sb.writeln(l.compReportDeclarationChip(clearance.declaration46No!));
       sb.writeln('Channel: ${clearance.channelType} | Office: ${clearance.customsOfficeName}');
       if (clearance.releasePermitNo != null) sb.writeln(l.compReportReleasePermitChip(clearance.releasePermitNo!));
-      sb.writeln('${l.compReportDutyImport}: ${CcFormat.fixed(clearance.importDutyAmount)} | ${l.compReportDutyVat}: ${CcFormat.fixed(clearance.vatAmount)} | ${l.compReportDutyTotal}: ${CcFormat.fixed(clearance.totalDutyPayable)}');
+      if (clearance.isLocalEstimateOnly) {
+        sb.writeln(l.isArabic
+            ? 'تنبيه: القيم الجمركية محفوظة كـ «تقدير محلي» (مسودة) ولم تُعتمد قيم نافذة الفعلية بعد.'
+            : 'Warning: Customs values are saved as a Local Estimate draft without verified Nafeza actuals.');
+      } else {
+        sb.writeln('${l.compReportDutyImport}: ${CcFormat.fixed(clearance.importDutyAmount)} | ${l.compReportDutyVat}: ${CcFormat.fixed(clearance.vatAmount)} | ${l.compReportDutyTotal}: ${CcFormat.fixed(clearance.totalDutyPayable)}');
+      }
       sb.writeln();
     }
 
@@ -438,6 +458,7 @@ class ComprehensiveReportExportService {
     CustomsClearanceModel? clearance,
     WarehouseReceivingModel? warehouse,
   }) async {
+    if (_rejectIfLocalEstimateOnly(context, clearance)) return;
     final l = context.l10n;
     final rows = _buildDossierRows(context, file, dossier: dossier, logs: logs, clearance: clearance, warehouse: warehouse);
 
@@ -472,6 +493,7 @@ class ComprehensiveReportExportService {
     CustomsClearanceModel? clearance,
     WarehouseReceivingModel? warehouse,
   }) async {
+    if (_rejectIfLocalEstimateOnly(context, clearance)) return;
     final l = context.l10n;
     final rows = _buildDossierRows(context, file, dossier: dossier, logs: logs, clearance: clearance, warehouse: warehouse);
 
@@ -506,6 +528,7 @@ class ComprehensiveReportExportService {
     CustomsClearanceModel? clearance,
     WarehouseReceivingModel? warehouse,
   }) async {
+    if (_rejectIfLocalEstimateOnly(context, clearance)) return;
     final pdf = await _buildPdfDocument(
       context: context,
       file: file,
@@ -529,6 +552,7 @@ class ComprehensiveReportExportService {
     CustomsClearanceModel? clearance,
     WarehouseReceivingModel? warehouse,
   }) async {
+    if (_rejectIfLocalEstimateOnly(context, clearance)) return;
     final pdf = await _buildPdfDocument(
       context: context,
       file: file,

@@ -62,20 +62,50 @@ class Declaration46FormControllers {
     otherFeesEgpCtrl.text = data.otherFeesEgp;
     totalDutyAndTaxesCtrl.text = data.totalDutiesEgp;
 
-    // Initialize Column B inputs (fx rate only; computed figures stay empty until engine runs)
-    revisedFxRateCtrl.text = data.figures?.exchangeRate?.toStringAsFixed(4) ?? '';
-    approvedFreightCtrl.text = '0.00';
-    actualInsuranceCtrl.text = '0.00';
-    dischargeExpensesCtrl.text = '0.00';
-    newCustomsFeesCtrl.text = '0.00';
-    revisedCifCtrl.clear();
-    revisedDutyCtrl.clear();
-    revisedVatCtrl.clear();
-    revisedOtherFeesCtrl.clear();
-    revisedTotalDutiesCtrl.clear();
+    // Restore saved Column B revised draft when available; otherwise leave computed outputs blank.
+    revisedFxRateCtrl.text =
+        (data.revisedExchangeRate ?? data.figures?.exchangeRate)?.toStringAsFixed(4) ?? '';
+    approvedFreightCtrl.text = data.revisedFreightEgp?.toStringAsFixed(2) ?? '0.00';
+    actualInsuranceCtrl.text = data.revisedInsuranceEgp?.toStringAsFixed(2) ?? '0.00';
+    dischargeExpensesCtrl.text = data.revisedUnloadingEgp?.toStringAsFixed(2) ?? '0.00';
+    newCustomsFeesCtrl.text = data.revisedExtraFeesEgp?.toStringAsFixed(2) ?? '0.00';
+    if (data.revisedTotalDutiesEgp != null) {
+      revisedCifCtrl.text = data.revisedCifEgp?.toStringAsFixed(2) ?? '';
+      revisedDutyCtrl.text = data.revisedImportDutyEgp?.toStringAsFixed(2) ?? '';
+      revisedVatCtrl.text = data.revisedVatEgp?.toStringAsFixed(2) ?? '';
+      revisedOtherFeesCtrl.text = data.revisedOtherFeesEgp?.toStringAsFixed(2) ?? '';
+      revisedTotalDutiesCtrl.text = data.revisedTotalDutiesEgp!.toStringAsFixed(2);
+    } else {
+      revisedCifCtrl.clear();
+      revisedDutyCtrl.clear();
+      revisedVatCtrl.clear();
+      revisedOtherFeesCtrl.clear();
+      revisedTotalDutiesCtrl.clear();
+    }
 
-    // Never copy Column A study figures into Column C (Nafeza actuals).
-    // Column C remains blank until extracted from Nafeza or entered manually.
+    // Never copy Column A study figures or local Column B estimates into Column C.
+    if (data.actualTotalDutiesEgp != null) {
+      actualCifCtrl.text = data.actualCifEgp?.toStringAsFixed(2) ?? '';
+      actualDutyCtrl.text = data.actualImportDutyEgp?.toStringAsFixed(2) ?? '';
+      actualVatCtrl.text = data.actualVatEgp?.toStringAsFixed(2) ?? '';
+      actualOtherFeesCtrl.text = data.actualOtherFeesEgp?.toStringAsFixed(2) ?? '';
+      actualTotalDutiesCtrl.text = data.actualTotalDutiesEgp!.toStringAsFixed(2);
+      nafezaClaimNoCtrl.text = data.nafezaClaimNumber ?? '';
+      nafezaClaimDateCtrl.text = data.nafezaClaimDate ?? '';
+    } else {
+      actualCifCtrl.clear();
+      actualDutyCtrl.clear();
+      actualVatCtrl.clear();
+      actualOtherFeesCtrl.clear();
+      actualTotalDutiesCtrl.clear();
+      nafezaClaimNoCtrl.clear();
+      nafezaClaimDateCtrl.clear();
+    }
+
+    dutyVarianceReasonCtrl.text = data.dutyVarianceReason ?? '';
+    if (data.notes != null) {
+      notesCtrl.text = data.notes!;
+    }
   }
 
   void clearForEmptyFile(DateTime defaultDate) {

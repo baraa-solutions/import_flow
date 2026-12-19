@@ -7,8 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/features/currencies/models/currency_model.dart';
 import 'package:frontend/features/currencies/providers/currencies_provider.dart';
+import 'package:frontend/features/customs_clearance/models/customs_clearance_model.dart';
+import 'package:frontend/features/customs_clearance/providers/customs_clearance_provider.dart';
 import 'package:frontend/features/customs_consultation/models/customs_consultation_model.dart';
 import 'package:frontend/features/customs_consultation/providers/customs_consultation_provider.dart';
+import 'package:frontend/features/comprehensive_report/services/comprehensive_report_export_service.dart';
+import 'package:frontend/features/import_documentation/models/customs_declaration_assessment.dart';
 import 'package:frontend/features/customs_consultation/utils/customs_estimate_payload_builder.dart';
 import 'package:frontend/features/customs_tariff/models/customs_tariff_model.dart';
 import 'package:frontend/features/customs_tariff/providers/customs_tariff_provider.dart';
@@ -88,6 +92,59 @@ class _StubCurrenciesNotifier extends CurrenciesNotifier {
   @override
   Future<void> fetchCurrencies({bool includeInactive = true, String? search}) async {
     state = AsyncValue.data(_currencies);
+  }
+}
+
+class _CapturingCustomsClearanceNotifier extends CustomsClearanceNotifier {
+  final List<CustomsClearanceModel> _records;
+  Map<String, dynamic>? lastPayload;
+
+  _CapturingCustomsClearanceNotifier(this._records) : super(Dio()) {
+    state = AsyncValue.data(_records);
+  }
+
+  @override
+  Future<void> fetchRecords({
+    bool includeInactive = false,
+    int? importFileId,
+    String? status,
+    String? search,
+  }) async {
+    state = AsyncValue.data(_records);
+  }
+
+  @override
+  Future<CustomsClearanceModel?> registerDeclaration46(Map<String, dynamic> payload) async {
+    lastPayload = Map<String, dynamic>.from(payload);
+    final saved = CustomsClearanceModel.fromJson({
+      'customs_clearance_id': 99,
+      'clearance_code': 'CLR-99',
+      'import_file_id': payload['import_file_id'] ?? 1,
+      'declaration_46_no': payload['declaration_46_no'],
+      'declaration_46_date': payload['declaration_46_date'],
+      'customs_office_name': payload['customs_office_name'] ?? 'Alexandria Port Customs',
+      'channel_type': payload['channel_type'] ?? 'Green',
+      'actual_duty_source': payload['revised_is_local_estimate'] == true ? 'LOCAL_ESTIMATE' : 'NAFEZA_ACTUAL',
+      'revised_exchange_rate': payload['revised_exchange_rate'],
+      'revised_freight_egp': payload['revised_freight_egp'],
+      'revised_insurance_egp': payload['revised_insurance_egp'],
+      'revised_unloading_egp': payload['revised_unloading_egp'],
+      'revised_extra_fees_egp': payload['revised_extra_fees_egp'],
+      'revised_cif_egp': payload['revised_cif_egp'],
+      'revised_import_duty_egp': payload['revised_import_duty_egp'],
+      'revised_vat_egp': payload['revised_vat_egp'],
+      'revised_total_duties_egp': payload['revised_total_duties_egp'],
+      'import_duty_amount': payload['import_duty_amount'],
+      'vat_amount': payload['vat_amount'],
+      'total_duty_payable': payload['total_duty_payable'],
+      'actual_duty_total': payload['actual_duty_total'],
+      'nafeza_claim_number': payload['nafeza_claim_number'],
+      'status': 'Under Customs Clearance',
+      'payment_status': 'Unpaid',
+      'created_at': '2026-12-18T10:00:00Z',
+      'updated_at': '2026-12-18T10:00:00Z',
+    });
+    return saved;
   }
 }
 
@@ -846,6 +903,346 @@ void main() {
       expect(asyncEngine?.vatEgp, closeTo(426599.15, 0.01));
       expect(asyncEngine?.otherFeesEgp, closeTo(39845.17, 0.01));
       expect(asyncEngine?.totalDutiesEgp, closeTo(611546.07, 0.01));
+    });
+  });
+
+  group('Form 46 Local-Estimate Draft Isolation & Protection', () {
+    testWidgets('Saving local estimate excludes actuals, reopens with local badge & blank C, protects NAFEZA_ACTUAL, and sends explicit zero C', (tester) async {
+      final refTariff = CustomsTariffModel.fromJson({
+        'tariff_id': 1,
+        'hs_code': '5602290000',
+        'hs_description': 'Nonwoven felt',
+        'customs_duty_rate': 5.0,
+        'vat_rate': 14.0,
+        'schedule_tax_rate': 0.0,
+        'development_fee_rate': 0.0,
+        'import_fee_rate': 0.0,
+        'customs_service_fee_rate': 1.0,
+        'effective_from': '2026-01-01',
+        'is_active': true,
+        'created_at': '2026-01-01T00:00:00Z',
+        'updated_at': '2026-01-01T00:00:00Z',
+      });
+      final usd = CurrencyModel(
+        currencyCode: 'USD',
+        currencyName: 'US Dollar',
+        currencySymbol: '\$',
+        latestCustomsRate: 56.198624,
+      );
+      final importFile = ImportFileModel(
+        importFileId: 1,
+        importFileCode: 'IMP-LOC-1',
+        companyId: 1,
+        companyName: 'Delta Co',
+        supplierId: 1,
+        supplierName: 'Supplier Ltd',
+        currentModule: 'Customs Clearance',
+        currentStage: 'Declaration 46',
+        nextAction: 'Save Form 46',
+        acidNumber: '1234567890123456789',
+        form4No: 'F4-001',
+        customFileNumber: 'BL-001',
+        incotermCode: 'EXW',
+        invoicesData: [InvoiceItemModel(invoiceNo: 'INV-1', amount: 43704.0, currency: 'USD')],
+        packingListsData: const [],
+        projectIds: const [],
+        skippedStages: const [],
+        createdAt: '2026-12-18T00:00:00Z',
+        updatedAt: '2026-12-18T00:00:00Z',
+      );
+      final po = PurchaseOrderModel.fromJson({
+        'po_id': 1,
+        'po_number': 'PO-LOC-1',
+        'import_file_id': 1,
+        'items': [
+          {'item_id': 1, 'po_id': 1, 'hs_code': '5602290000', 'quantity': 720, 'unit_price': 60.7},
+        ],
+      });
+
+      final clearanceNotifier = _CapturingCustomsClearanceNotifier(const []);
+      final ctrls = Declaration46FormControllers();
+      addTearDown(() => ctrls.dispose());
+      final formKey = GlobalKey<FormState>();
+      late WidgetRef capturedRef;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            importFilesProvider.overrideWith((_) => _StubImportFilesNotifier([importFile])),
+            customsTariffProvider.overrideWith((_) => _OfflineFailingCustomsTariffNotifier([refTariff])),
+            purchaseOrdersProvider.overrideWith((_) => _StubPurchaseOrdersNotifier([po])),
+            currenciesProvider.overrideWith((_) => _StubCurrenciesNotifier([usd])),
+            draftBLReviewsProvider.overrideWith((_) => _StubDraftBLNotifier()),
+            customsConsultationsProvider.overrideWith((_) => _StubConsultationsNotifier(const [])),
+            customsClearanceProvider.overrideWith((_) => clearanceNotifier),
+          ],
+          child: localizedApp(
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) {
+                  capturedRef = ref;
+                  return Form(key: formKey, child: const SizedBox());
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Save local estimate when Column C is empty -> ONLY revised_* + LOCAL_ESTIMATE sent; actual_* omitted
+      ctrls.declaration46NoCtrl.text = '46-LOC-DRAFT';
+      ctrls.revisedFxRateCtrl.text = '56.1986';
+      ctrls.revisedCifCtrl.text = '2902035.00';
+      ctrls.revisedDutyCtrl.text = '145101.75';
+      ctrls.revisedVatCtrl.text = '426599.15';
+      ctrls.revisedOtherFeesCtrl.text = '29020.35';
+      ctrls.revisedTotalDutiesCtrl.text = '600721.25';
+      ctrls.dutyVarianceReasonCtrl.text = 'Local fallback draft';
+
+      final ctx = tester.element(find.byType(Form));
+      final saveFuture = Declaration46SaveDelegate.saveDeclaration46(
+        context: ctx,
+        ref: capturedRef,
+        l: AppLocalizations.of(ctx),
+        formKey: formKey,
+        controllers: ctrls,
+        selectedImportFileId: 1,
+        selectedOffice: 'Alexandria Port Customs',
+        selectedChannel: 'Green',
+        declarationDate: DateTime(2026, 12, 18),
+        matchedTariffs: [refTariff],
+        studyFigures: null,
+        revisedIsLocalEstimate: true,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppLocalizations.of(ctx).save));
+      await tester.pumpAndSettle();
+      expect(await saveFuture, isTrue);
+
+      final sent = clearanceNotifier.lastPayload!;
+      expect(sent['revised_total_duties_egp'], 600721.25);
+      expect(sent['revised_is_local_estimate'], isTrue);
+      expect(sent['estimate_source'], 'LOCAL_ESTIMATE');
+      expect(sent.containsKey('actual_duty_total'), isFalse);
+      expect(sent.containsKey('total_duty_payable'), isFalse);
+      expect(sent.containsKey('import_duty_amount'), isFalse);
+      expect(sent.containsKey('vat_amount'), isFalse);
+
+      // 2. Reopening via loadForFile restores Column B + revisedIsLocalEstimate=true and clears Column C
+      final savedDraftModel = CustomsClearanceModel.fromJson({
+        'customs_clearance_id': 99,
+        'clearance_code': 'CLR-99',
+        'import_file_id': 1,
+        'declaration_46_no': '46-LOC-DRAFT',
+        'customs_office_name': 'Alexandria Port Customs',
+        'channel_type': 'Green',
+        'actual_duty_source': 'LOCAL_ESTIMATE',
+        'revised_cif_egp': 2902035.00,
+        'revised_import_duty_egp': 145101.75,
+        'revised_vat_egp': 426599.15,
+        'revised_total_duties_egp': 600721.25,
+        'total_duty_payable': 600721.25,
+        'actual_duty_total': 600721.25,
+        'status': 'Under Customs Clearance',
+        'payment_status': 'Unpaid',
+        'created_at': '2026-12-18T10:00:00Z',
+        'updated_at': '2026-12-18T10:00:00Z',
+      });
+      final reloadNotifier = _CapturingCustomsClearanceNotifier([savedDraftModel]);
+      final reloadFormKey = GlobalKey<FormState>();
+      late WidgetRef reloadRef;
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            importFilesProvider.overrideWith((_) => _StubImportFilesNotifier([importFile])),
+            customsTariffProvider.overrideWith((_) => _OfflineFailingCustomsTariffNotifier([refTariff])),
+            purchaseOrdersProvider.overrideWith((_) => _StubPurchaseOrdersNotifier([po])),
+            currenciesProvider.overrideWith((_) => _StubCurrenciesNotifier([usd])),
+            draftBLReviewsProvider.overrideWith((_) => _StubDraftBLNotifier()),
+            customsConsultationsProvider.overrideWith((_) => _StubConsultationsNotifier(const [])),
+            customsClearanceProvider.overrideWith((_) => reloadNotifier),
+          ],
+          child: localizedApp(
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) {
+                  reloadRef = ref;
+                  return Form(key: reloadFormKey, child: const SizedBox());
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final reopened = CustomsDeclaration46FormService.loadForFile(reloadRef, 1);
+      expect(reopened.revisedIsLocalEstimate, isTrue);
+      expect(reopened.revisedTotalDutiesEgp, 600721.25);
+      expect(reopened.actualTotalDutiesEgp, isNull);
+      ctrls.applyFormData(reopened);
+      expect(ctrls.revisedTotalDutiesCtrl.text, '600721.25');
+      expect(ctrls.actualTotalDutiesCtrl.text, '');
+
+      // Official report export refuses LOCAL_ESTIMATE clearance
+      final exportCtx = tester.element(find.byType(Form));
+      await ComprehensiveReportExportService.exportToExcel(
+        context: exportCtx,
+        file: importFile,
+        clearance: savedDraftModel,
+      );
+      await tester.pump();
+      expect(find.byType(SnackBar), findsOneWidget);
+
+      // 3. Attempting to replace existing NAFEZA_ACTUAL with a local estimate draft returns false
+      final blockedOverwrite = await Declaration46SaveDelegate.saveDeclaration46(
+        context: exportCtx,
+        ref: reloadRef,
+        l: AppLocalizations.of(exportCtx),
+        formKey: reloadFormKey,
+        controllers: ctrls,
+        selectedImportFileId: 1,
+        selectedOffice: 'Alexandria Port Customs',
+        selectedChannel: 'Green',
+        declarationDate: DateTime(2026, 12, 18),
+        matchedTariffs: [refTariff],
+        studyFigures: null,
+        revisedIsLocalEstimate: true,
+        existingActualDutySource: 'NAFEZA_ACTUAL',
+      );
+      expect(blockedOverwrite, isFalse);
+
+      // 4. Explicit zero entered in Column C sends 0.0 (never treated as missing)
+      ctrls.actualDutyCtrl.text = '0';
+      ctrls.actualVatCtrl.text = '0';
+      ctrls.actualOtherFeesCtrl.text = '0';
+      ctrls.actualTotalDutiesCtrl.text = '0.00';
+      ctrls.nafezaClaimNoCtrl.text = 'NAF-EXEMPT-0';
+      final zeroOk = await Declaration46SaveDelegate.saveDeclaration46(
+        context: exportCtx,
+        ref: reloadRef,
+        l: AppLocalizations.of(exportCtx),
+        formKey: reloadFormKey,
+        controllers: ctrls,
+        selectedImportFileId: 1,
+        selectedOffice: 'Alexandria Port Customs',
+        selectedChannel: 'Green',
+        declarationDate: DateTime(2026, 12, 18),
+        matchedTariffs: [refTariff],
+        studyFigures: null,
+        revisedIsLocalEstimate: false,
+      );
+      expect(zeroOk, isTrue);
+      expect(reloadNotifier.lastPayload!['actual_duty_total'], 0.0);
+      expect(reloadNotifier.lastPayload!['total_duty_payable'], 0.0);
+      expect(reloadNotifier.lastPayload!['import_duty_amount'], 0.0);
+      expect(reloadNotifier.lastPayload!['vat_amount'], 0.0);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('calculateAssessment & loadClonedAssessment prefer consultation duty_breakdown_json for Column A', (tester) async {
+      final refTariff = CustomsTariffModel.fromJson({
+        'tariff_id': 1,
+        'hs_code': '5602290000',
+        'hs_description': 'Nonwoven felt',
+        'customs_duty_rate': 5.0,
+        'vat_rate': 14.0,
+        'schedule_tax_rate': 0.0,
+        'development_fee_rate': 0.0,
+        'import_fee_rate': 0.0,
+        'customs_service_fee_rate': 1.0,
+        'effective_from': '2026-01-01',
+        'is_active': true,
+        'created_at': '2026-01-01T00:00:00Z',
+        'updated_at': '2026-01-01T00:00:00Z',
+      });
+      final usd = CurrencyModel(
+        currencyCode: 'USD',
+        currencyName: 'US Dollar',
+        currencySymbol: '\$',
+        latestCustomsRate: 56.198624,
+      );
+      final importFile = ImportFileModel(
+        importFileId: 1,
+        importFileCode: 'IMP-CONS-1',
+        companyId: 1,
+        companyName: 'Delta Co',
+        supplierId: 1,
+        supplierName: 'Supplier Ltd',
+        currentModule: 'Customs Clearance',
+        currentStage: 'Declaration 46',
+        nextAction: 'Save Form 46',
+        acidNumber: '1234567890123456789',
+        form4No: 'F4-001',
+        customFileNumber: 'BL-001',
+        incotermCode: 'EXW',
+        invoicesData: [InvoiceItemModel(invoiceNo: 'INV-1', amount: 43704.0, currency: 'USD')],
+        packingListsData: const [],
+        projectIds: const [],
+        skippedStages: const [],
+        createdAt: '2026-12-18T00:00:00Z',
+        updatedAt: '2026-12-18T00:00:00Z',
+      );
+      final po = PurchaseOrderModel.fromJson({
+        'po_id': 1,
+        'po_number': 'PO-CONS-1',
+        'import_file_id': 1,
+        'items': [
+          {'item_id': 1, 'po_id': 1, 'hs_code': '5602290000', 'quantity': 720, 'unit_price': 60.7},
+        ],
+      });
+      final savedConsultation = CustomsConsultationModel(
+        consultationId: 11,
+        consultationCode: 'CONS-11',
+        importFileId: 1,
+        brokerId: 1,
+        brokerName: 'Broker',
+        overallStatus: 'Finalized',
+        title: 'Engine breakdown',
+        estimatedDutiesEgp: 611546.07,
+        dutyBreakdownJson: _decimalStringEngineResponse(),
+        createdAt: '2026-12-18T10:00:00Z',
+        updatedAt: '2026-12-18T10:00:00Z',
+      );
+
+      late WidgetRef ref;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            importFilesProvider.overrideWith((_) => _StubImportFilesNotifier([importFile])),
+            customsTariffProvider.overrideWith((_) => _OfflineFailingCustomsTariffNotifier([refTariff])),
+            purchaseOrdersProvider.overrideWith((_) => _StubPurchaseOrdersNotifier([po])),
+            currenciesProvider.overrideWith((_) => _StubCurrenciesNotifier([usd])),
+            customsConsultationsProvider.overrideWith((_) => _StubConsultationsNotifier([savedConsultation])),
+          ],
+          child: localizedApp(
+            home: Scaffold(
+              body: Consumer(builder: (context, r, _) {
+                ref = r;
+                return const SizedBox();
+              }),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(SizedBox)));
+      final assessed = CustomsDeclarationAssessmentHelper.calculateAssessment(
+        importFile,
+        l10n,
+        cachedTariffs: [refTariff],
+        cachedPos: [po],
+        cachedCurrencies: [usd],
+        cachedConsultations: [savedConsultation],
+      );
+      expect(assessed.totalDutiesEgp, closeTo(611546.07, 0.01));
+
+      final staleCloned = assessed.copyWith(totalDutiesEgp: 111.0, cifEgp: 222.0);
+      final clonedLoaded = CustomsDeclaration46FormService.loadClonedAssessment(ref, staleCloned);
+      expect(clonedLoaded.data.figures?.totalDutiesEgp, closeTo(611546.07, 0.01));
     });
   });
 }

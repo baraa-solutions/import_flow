@@ -6,6 +6,7 @@ import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../currencies/providers/currencies_provider.dart';
+import '../../../customs_clearance/models/customs_clearance_model.dart';
 import '../../../customs_clearance/providers/customs_clearance_provider.dart';
 import '../../../customs_consultation/models/customs_consultation_model.dart';
 import '../../../customs_consultation/providers/customs_consultation_provider.dart';
@@ -40,6 +41,28 @@ class Form46LoadedData {
   final bool hasExemption;
   final List<Map<String, dynamic>> regulatoryApprovals;
   final Form46Figures? figures;
+  final String? selectedChannel;
+  final double? revisedExchangeRate;
+  final double? revisedFreightEgp;
+  final double? revisedInsuranceEgp;
+  final double? revisedUnloadingEgp;
+  final double? revisedExtraFeesEgp;
+  final double? revisedCifEgp;
+  final double? revisedImportDutyEgp;
+  final double? revisedVatEgp;
+  final double? revisedOtherFeesEgp;
+  final double? revisedTotalDutiesEgp;
+  final bool revisedIsLocalEstimate;
+  final String? actualDutySource;
+  final double? actualCifEgp;
+  final double? actualImportDutyEgp;
+  final double? actualVatEgp;
+  final double? actualOtherFeesEgp;
+  final double? actualTotalDutiesEgp;
+  final String? nafezaClaimNumber;
+  final String? nafezaClaimDate;
+  final String? dutyVarianceReason;
+  final String? notes;
 
   const Form46LoadedData({
     required this.acidNumber,
@@ -59,6 +82,28 @@ class Form46LoadedData {
     required this.hasExemption,
     required this.regulatoryApprovals,
     this.figures,
+    this.selectedChannel,
+    this.revisedExchangeRate,
+    this.revisedFreightEgp,
+    this.revisedInsuranceEgp,
+    this.revisedUnloadingEgp,
+    this.revisedExtraFeesEgp,
+    this.revisedCifEgp,
+    this.revisedImportDutyEgp,
+    this.revisedVatEgp,
+    this.revisedOtherFeesEgp,
+    this.revisedTotalDutiesEgp,
+    this.revisedIsLocalEstimate = false,
+    this.actualDutySource,
+    this.actualCifEgp,
+    this.actualImportDutyEgp,
+    this.actualVatEgp,
+    this.actualOtherFeesEgp,
+    this.actualTotalDutiesEgp,
+    this.nafezaClaimNumber,
+    this.nafezaClaimDate,
+    this.dutyVarianceReason,
+    this.notes,
   });
 }
 
@@ -129,15 +174,27 @@ class CustomsDeclaration46FormService {
       blVal = file.customFileNumber!;
     }
 
-    final declaration46No = file.form46No ?? '';
+    final clearances = _safeClearances(ref);
+    final clearance = clearances
+        .where((c) => c.isActive && c.importFileId == fileId)
+        .firstOrNull;
+
+    final declaration46No = (clearance?.declaration46No?.trim().isNotEmpty == true)
+        ? clearance!.declaration46No!
+        : (file.form46No ?? '');
     DateTime declarationDate = DateTime.now();
-    if (file.form46Date != null && file.form46Date!.isNotEmpty) {
-      final parsedDate = DateTime.tryParse(file.form46Date!);
+    final rawDate = (clearance?.declaration46Date?.isNotEmpty == true)
+        ? clearance!.declaration46Date!
+        : (file.form46Date ?? '');
+    if (rawDate.isNotEmpty) {
+      final parsedDate = DateTime.tryParse(rawDate);
       if (parsedDate != null) declarationDate = parsedDate;
     }
 
-    String? selectedOffice;
-    if (file.portOfDischarge != null && file.portOfDischarge!.isNotEmpty) {
+    String? selectedOffice = (clearance != null && clearance.customsOfficeName.trim().isNotEmpty)
+        ? clearance.customsOfficeName
+        : null;
+    if (selectedOffice == null && file.portOfDischarge != null && file.portOfDischarge!.isNotEmpty) {
       final pod = file.portOfDischarge!.toLowerCase();
       if (pod.contains('dekheila') || pod.contains('دخيلة')) {
         selectedOffice = 'El Dekheila Port Customs';
@@ -228,6 +285,26 @@ class CustomsDeclaration46FormService {
       'note': t.priorApprovalNote,
     }).toList();
 
+    final revisedOther = (clearance?.revisedTotalDutiesEgp != null)
+        ? ((clearance!.revisedTotalDutiesEgp! -
+                (clearance.revisedImportDutyEgp ?? 0.0) -
+                (clearance.revisedVatEgp ?? 0.0))
+            .clamp(0.0, double.infinity))
+        : null;
+
+    final bool restoreActuals = clearance != null &&
+        !clearance.isLocalEstimateOnly &&
+        (clearance.actualDutySource == 'NAFEZA_ACTUAL' ||
+            (clearance.nafezaClaimNumber?.trim().isNotEmpty ?? false) ||
+            (clearance.actualDutyTotal ?? 0.0) > 0);
+    final double? actualOther = restoreActuals
+        ? ((clearance.scheduleTaxAmount ?? 0.0) +
+            (clearance.developmentFeeAmount ?? 0.0) +
+            (clearance.customsServiceFees ?? 0.0) +
+            (clearance.whtAmount ?? 0.0) +
+            (clearance.labServiceFees ?? 0.0))
+        : null;
+
     return Form46LoadedData(
       acidNumber: acidVal,
       form4Number: f4Val,
@@ -235,6 +312,7 @@ class CustomsDeclaration46FormService {
       form46No: declaration46No,
       declarationDate: declarationDate,
       selectedOffice: selectedOffice,
+      selectedChannel: clearance?.channelType,
       matchedTariffs: matchedTariffs,
       appliedDutyRate: figures.dutyRate,
       figuresMissing: figures.missing,
@@ -246,7 +324,36 @@ class CustomsDeclaration46FormService {
       hasExemption: figures.hasExemption,
       regulatoryApprovals: regulatoryApprovals,
       figures: figures,
+      revisedExchangeRate: clearance?.revisedExchangeRate,
+      revisedFreightEgp: clearance?.revisedFreightEgp,
+      revisedInsuranceEgp: clearance?.revisedInsuranceEgp,
+      revisedUnloadingEgp: clearance?.revisedUnloadingEgp,
+      revisedExtraFeesEgp: clearance?.revisedExtraFeesEgp,
+      revisedCifEgp: clearance?.revisedCifEgp,
+      revisedImportDutyEgp: clearance?.revisedImportDutyEgp,
+      revisedVatEgp: clearance?.revisedVatEgp,
+      revisedOtherFeesEgp: revisedOther,
+      revisedTotalDutiesEgp: clearance?.revisedTotalDutiesEgp,
+      revisedIsLocalEstimate: clearance?.isLocalEstimateOnly ?? false,
+      actualDutySource: clearance?.actualDutySource,
+      actualCifEgp: restoreActuals ? clearance.cifBaseAmount : null,
+      actualImportDutyEgp: restoreActuals ? clearance.importDutyAmount : null,
+      actualVatEgp: restoreActuals ? clearance.vatAmount : null,
+      actualOtherFeesEgp: actualOther,
+      actualTotalDutiesEgp: restoreActuals ? (clearance.actualDutyTotal ?? clearance.totalDutyPayable) : null,
+      nafezaClaimNumber: restoreActuals ? clearance.nafezaClaimNumber : null,
+      nafezaClaimDate: restoreActuals ? clearance.nafezaClaimDate : null,
+      dutyVarianceReason: clearance?.dutyVarianceReason,
+      notes: clearance?.inspectionNotes,
     );
+  }
+
+  static List<CustomsClearanceModel> _safeClearances(WidgetRef ref) {
+    try {
+      return ref.read(customsClearanceProvider).valueOrNull ?? const [];
+    } catch (_) {
+      return const [];
+    }
   }
 
   static List<CustomsConsultationModel> _safeConsultations(WidgetRef ref) {
@@ -362,8 +469,13 @@ class CustomsDeclaration46FormService {
   static ({int? matchedFileId, Form46LoadedData data}) loadClonedAssessment(WidgetRef ref, CustomsDeclarationAssessment a) {
     final files = ref.read(importFilesProvider).valueOrNull ?? [];
     final matchedFile = files.where((f) => f.importFileCode == a.importFileCode).firstOrNull;
+    final tariffs = ref.read(customsTariffProvider).valueOrNull ?? [];
+    final matchedTariffs = a.hsCode.isNotEmpty
+        ? Form46Calculator.matchTariffs([a.hsCode], tariffs)
+        : <CustomsTariffModel>[];
+    final primaryTariff = matchedTariffs.firstOrNull;
 
-    final regApprovals = (ref.read(customsTariffProvider).valueOrNull ?? [])
+    final regApprovals = tariffs
         .where((t) => t.hsCode == a.hsCode)
         .map((t) => <String, dynamic>{
               'hs_code': t.hsCode,
@@ -376,26 +488,35 @@ class CustomsDeclaration46FormService {
             })
         .toList();
 
-    return (
-      matchedFileId: matchedFile?.importFileId,
-      data: Form46LoadedData(
-        acidNumber: a.acidNumber,
-        form4Number: a.form4Number,
-        blNumber: a.blNumber,
-        form46No: '46-DRAFT-${a.importFileCode}',
-        declarationDate: DateTime.now(),
-        selectedOffice: null,
-        matchedTariffs: [],
-        appliedDutyRate: a.dutyRate,
-        figuresMissing: a.missing,
-        cifEgp: a.cifEgp?.toStringAsFixed(2) ?? '',
-        importDutyEgp: a.importDutyEgp?.toStringAsFixed(2) ?? '',
-        vatEgp: a.vatEgp?.toStringAsFixed(2) ?? '',
-        otherFeesEgp: a.otherFeesEgp?.toStringAsFixed(2) ?? '',
-        totalDutiesEgp: a.totalDutiesEgp?.toStringAsFixed(2) ?? '',
-        hasExemption: a.hasExemption,
-        regulatoryApprovals: regApprovals,
-        figures: Form46Figures(
+    Form46Figures? engineStudy;
+    if (matchedFile != null) {
+      final consultations = _safeConsultations(ref)
+          .where((c) =>
+              c.isActive &&
+              c.importFileId == matchedFile.importFileId &&
+              c.dutyBreakdownJson != null &&
+              c.dutyBreakdownJson!.isNotEmpty)
+          .toList()
+        ..sort((x, y) => y.updatedAt.compareTo(x.updatedAt));
+      for (final c in consultations) {
+        engineStudy = Declaration46CalculationHelper.figuresFromEngineBreakdown(
+          c.dutyBreakdownJson,
+          fallbackFobForeign: a.fobForeign,
+          fallbackFxRate: a.exchangeRate,
+          dutyRate: primaryTariff?.customsDutyRate ?? a.dutyRate,
+          vatRate: primaryTariff?.vatRate ?? a.vatRate,
+          devRate: primaryTariff?.developmentFeeRate ?? a.devRate,
+          serviceRate: primaryTariff?.customsServiceFeeRate ?? a.serviceRate,
+          scheduleTaxRate: primaryTariff?.scheduleTaxRate,
+          importFeeRate: primaryTariff?.importFeeRate,
+          hasExemption: primaryTariff != null ? primaryTariff.customsDutyRate == 0 : a.hasExemption,
+        );
+        if (engineStudy != null) break;
+      }
+    }
+
+    final resolvedFigures = engineStudy ??
+        Form46Figures(
           fobForeign: a.fobForeign,
           exchangeRate: a.exchangeRate,
           fobEgp: a.fobEgp,
@@ -413,7 +534,28 @@ class CustomsDeclaration46FormService {
           totalDutiesEgp: a.totalDutiesEgp,
           hasExemption: a.hasExemption,
           missing: a.missing,
-        ),
+        );
+
+    return (
+      matchedFileId: matchedFile?.importFileId,
+      data: Form46LoadedData(
+        acidNumber: a.acidNumber,
+        form4Number: a.form4Number,
+        blNumber: a.blNumber,
+        form46No: '46-DRAFT-${a.importFileCode}',
+        declarationDate: DateTime.now(),
+        selectedOffice: null,
+        matchedTariffs: matchedTariffs,
+        appliedDutyRate: resolvedFigures.dutyRate,
+        figuresMissing: resolvedFigures.missing,
+        cifEgp: resolvedFigures.cifEgp?.toStringAsFixed(2) ?? '',
+        importDutyEgp: resolvedFigures.importDutyEgp?.toStringAsFixed(2) ?? '',
+        vatEgp: resolvedFigures.vatEgp?.toStringAsFixed(2) ?? '',
+        otherFeesEgp: resolvedFigures.otherFeesEgp?.toStringAsFixed(2) ?? '',
+        totalDutiesEgp: resolvedFigures.totalDutiesEgp?.toStringAsFixed(2) ?? '',
+        hasExemption: resolvedFigures.hasExemption,
+        regulatoryApprovals: regApprovals,
+        figures: resolvedFigures,
       ),
     );
   }
@@ -430,6 +572,17 @@ class CustomsDeclaration46FormService {
     required int tariffItemsCount,
     required String? notes,
     double? customsExchangeRate,
+    double? revisedExchangeRate,
+    double? revisedFreightEgp,
+    double? revisedInsuranceEgp,
+    double? revisedUnloadingEgp,
+    double? revisedExtraFeesEgp,
+    double? revisedCifEgp,
+    double? revisedImportDutyEgp,
+    double? revisedVatEgp,
+    double? revisedTotalDutiesEgp,
+    bool revisedIsLocalEstimate = false,
+    String? estimateSource,
     double? importDutyAmount,
     double? vatAmount,
     double? totalDutyPayable,
@@ -453,6 +606,17 @@ class CustomsDeclaration46FormService {
         'customs_tariff_items_count': tariffItemsCount > 0 ? tariffItemsCount : 1,
         'inspection_notes': notes != null && notes.trim().isNotEmpty ? notes.trim() : null,
         if (customsExchangeRate != null) 'customs_exchange_rate': customsExchangeRate,
+        if (revisedExchangeRate != null) 'revised_exchange_rate': revisedExchangeRate,
+        if (revisedFreightEgp != null) 'revised_freight_egp': revisedFreightEgp,
+        if (revisedInsuranceEgp != null) 'revised_insurance_egp': revisedInsuranceEgp,
+        if (revisedUnloadingEgp != null) 'revised_unloading_egp': revisedUnloadingEgp,
+        if (revisedExtraFeesEgp != null) 'revised_extra_fees_egp': revisedExtraFeesEgp,
+        if (revisedCifEgp != null) 'revised_cif_egp': revisedCifEgp,
+        if (revisedImportDutyEgp != null) 'revised_import_duty_egp': revisedImportDutyEgp,
+        if (revisedVatEgp != null) 'revised_vat_egp': revisedVatEgp,
+        if (revisedTotalDutiesEgp != null) 'revised_total_duties_egp': revisedTotalDutiesEgp,
+        if (revisedIsLocalEstimate) 'revised_is_local_estimate': true,
+        if (estimateSource != null) 'estimate_source': estimateSource,
         if (importDutyAmount != null) 'import_duty_amount': importDutyAmount,
         if (vatAmount != null) 'vat_amount': vatAmount,
         if (totalDutyPayable != null) 'total_duty_payable': totalDutyPayable,

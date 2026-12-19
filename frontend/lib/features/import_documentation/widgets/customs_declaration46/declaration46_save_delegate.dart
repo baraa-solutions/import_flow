@@ -41,6 +41,7 @@ class Declaration46SaveDelegate {
     required List<CustomsTariffModel> matchedTariffs,
     required Form46Figures? studyFigures,
     bool revisedIsLocalEstimate = false,
+    String? existingActualDutySource,
   }) async {
     if (!formKey.currentState!.validate()) return false;
     if (selectedOffice == null || selectedChannel == null) return false;
@@ -53,9 +54,28 @@ class Declaration46SaveDelegate {
 
     final rawStudy = double.tryParse(controllers.totalDutyAndTaxesCtrl.text);
     final double? studyTot = (rawStudy != null && rawStudy > 0) ? rawStudy : null;
-    final rawActual = double.tryParse(controllers.actualTotalDutiesCtrl.text);
-    final double? actualTot = (rawActual != null && rawActual > 0) ? rawActual : null;
-    final rawRevised = double.tryParse(controllers.revisedTotalDutiesCtrl.text);
+    final rawActualText = controllers.actualTotalDutiesCtrl.text.trim();
+    final rawActual = rawActualText.isNotEmpty ? double.tryParse(rawActualText) : null;
+    final actualDutyParsed = controllers.actualDutyCtrl.text.trim().isNotEmpty
+        ? double.tryParse(controllers.actualDutyCtrl.text.trim())
+        : null;
+    final actualVatParsed = controllers.actualVatCtrl.text.trim().isNotEmpty
+        ? double.tryParse(controllers.actualVatCtrl.text.trim())
+        : null;
+    final actualOtherParsed = controllers.actualOtherFeesCtrl.text.trim().isNotEmpty
+        ? double.tryParse(controllers.actualOtherFeesCtrl.text.trim())
+        : null;
+    final hasExplicitActualInput = rawActual != null ||
+        actualDutyParsed != null ||
+        actualVatParsed != null ||
+        actualOtherParsed != null;
+    final double? actualTot = (rawActual != null && rawActual >= 0)
+        ? rawActual
+        : (hasExplicitActualInput
+            ? ((actualDutyParsed ?? 0.0) + (actualVatParsed ?? 0.0) + (actualOtherParsed ?? 0.0))
+            : null);
+    final rawRevisedText = controllers.revisedTotalDutiesCtrl.text.trim();
+    final rawRevised = rawRevisedText.isNotEmpty ? double.tryParse(rawRevisedText) : null;
     final double? revisedTot = (rawRevised != null && rawRevised > 0) ? rawRevised : null;
 
     // Never fall back to Column A when both Column B (Revised) and Column C (Actual) are empty.
@@ -85,7 +105,20 @@ class Declaration46SaveDelegate {
     }
 
     final hasCustomActual = actualTot != null;
-    final effectiveActual = hasCustomActual ? actualTot : revisedTot;
+
+    // Never allow a local estimate draft to replace already verified Nafeza actuals.
+    if (existingActualDutySource == 'NAFEZA_ACTUAL' && !hasCustomActual && revisedIsLocalEstimate) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(
+          context,
+          l.isArabic
+              ? 'لا يمكن استبدال القيم الجمركية الفعلية المعتمدة بتقدير محلي جديد.'
+              : 'Cannot replace verified actual customs duties with a local fallback estimate.',
+          severity: AppSeverity.danger,
+        ),
+      );
+      return false;
+    }
 
     // Alert user explicitly before persisting locally computed revised figures.
     if (revisedIsLocalEstimate && !hasCustomActual) {
@@ -114,7 +147,8 @@ class Declaration46SaveDelegate {
       if (proceed != true || !context.mounted) return false;
     }
 
-    final varResult = Form46VarianceResult.compute(studyTot, effectiveActual);
+    final comparedTot = hasCustomActual ? actualTot : revisedTot;
+    final varResult = Form46VarianceResult.compute(studyTot, comparedTot);
 
     return CustomsDeclaration46FormService.saveDeclaration46(
       context: context,
@@ -128,20 +162,31 @@ class Declaration46SaveDelegate {
       tariffItemsCount: matchedTariffs.length,
       notes: controllers.notesCtrl.text,
       customsExchangeRate: double.tryParse(controllers.revisedFxRateCtrl.text) ?? studyFigures?.exchangeRate,
-      importDutyAmount: hasCustomActual
-          ? double.tryParse(controllers.actualDutyCtrl.text)
-          : double.tryParse(controllers.revisedDutyCtrl.text),
-      vatAmount: hasCustomActual
-          ? double.tryParse(controllers.actualVatCtrl.text)
-          : double.tryParse(controllers.revisedVatCtrl.text),
-      totalDutyPayable: effectiveActual,
+      revisedExchangeRate: double.tryParse(controllers.revisedFxRateCtrl.text),
+      revisedFreightEgp: double.tryParse(controllers.approvedFreightCtrl.text),
+      revisedInsuranceEgp: double.tryParse(controllers.actualInsuranceCtrl.text),
+      revisedUnloadingEgp: double.tryParse(controllers.dischargeExpensesCtrl.text),
+      revisedExtraFeesEgp: double.tryParse(controllers.newCustomsFeesCtrl.text),
+      revisedCifEgp: double.tryParse(controllers.revisedCifCtrl.text),
+      revisedImportDutyEgp: double.tryParse(controllers.revisedDutyCtrl.text),
+      revisedVatEgp: double.tryParse(controllers.revisedVatCtrl.text),
+      revisedTotalDutiesEgp: revisedTot,
+      revisedIsLocalEstimate: !hasCustomActual && revisedIsLocalEstimate,
+      estimateSource: hasCustomActual
+          ? null
+          : (revisedIsLocalEstimate ? 'LOCAL_ESTIMATE' : 'ENGINE_ESTIMATE'),
+      importDutyAmount: hasCustomActual ? (actualDutyParsed ?? 0.0) : null,
+      vatAmount: hasCustomActual ? (actualVatParsed ?? 0.0) : null,
+      totalDutyPayable: hasCustomActual ? actualTot : null,
       estimatedDutyTotal: studyTot,
-      actualDutyTotal: effectiveActual,
+      actualDutyTotal: hasCustomActual ? actualTot : null,
       dutyVarianceAmount: varResult.diffAmount,
       dutyVariancePercentage: varResult.diffPercentage,
       dutyVarianceReason: controllers.dutyVarianceReasonCtrl.text.trim().isNotEmpty ? controllers.dutyVarianceReasonCtrl.text.trim() : null,
-      nafezaClaimNumber: controllers.nafezaClaimNoCtrl.text.trim().isNotEmpty ? controllers.nafezaClaimNoCtrl.text.trim() : null,
-      nafezaClaimDate: DateTime.tryParse(controllers.nafezaClaimDateCtrl.text.trim()),
+      nafezaClaimNumber: hasCustomActual && controllers.nafezaClaimNoCtrl.text.trim().isNotEmpty
+          ? controllers.nafezaClaimNoCtrl.text.trim()
+          : null,
+      nafezaClaimDate: hasCustomActual ? DateTime.tryParse(controllers.nafezaClaimDateCtrl.text.trim()) : null,
     );
   }
 }

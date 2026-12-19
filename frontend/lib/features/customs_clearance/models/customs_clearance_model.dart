@@ -48,6 +48,20 @@ class CustomsClearanceModel {
   final double? totalDutyPayable;
   final double? estimatedDutyTotal;
   final double? actualDutyTotal;
+  final String? actualDutySource;
+  final double? revisedExchangeRate;
+  final double? revisedFreightEgp;
+  final double? revisedInsuranceEgp;
+  final double? revisedUnloadingEgp;
+  final double? revisedDutyRate;
+  final double? revisedExtraFeesEgp;
+  final double? revisedCifEgp;
+  final double? revisedImportDutyEgp;
+  final double? revisedVatEgp;
+  final double? revisedTotalDutiesEgp;
+  final bool? revisedHasExemption;
+  final String? revisedEstimateDate;
+  final String? revisedEstimateNotes;
   final double? dutyVarianceAmount;
   final double? dutyVariancePercentage;
   final String? dutyVarianceReason;
@@ -152,6 +166,20 @@ class CustomsClearanceModel {
     this.totalDutyPayable,
     this.estimatedDutyTotal,
     this.actualDutyTotal,
+    this.actualDutySource,
+    this.revisedExchangeRate,
+    this.revisedFreightEgp,
+    this.revisedInsuranceEgp,
+    this.revisedUnloadingEgp,
+    this.revisedDutyRate,
+    this.revisedExtraFeesEgp,
+    this.revisedCifEgp,
+    this.revisedImportDutyEgp,
+    this.revisedVatEgp,
+    this.revisedTotalDutiesEgp,
+    this.revisedHasExemption,
+    this.revisedEstimateDate,
+    this.revisedEstimateNotes,
     this.dutyVarianceAmount,
     this.dutyVariancePercentage,
     this.dutyVarianceReason,
@@ -260,6 +288,20 @@ class CustomsClearanceModel {
       estimatedDutyTotal: (json['estimated_duty_total'] as num?)?.toDouble(),
       actualDutyTotal: (json['actual_duty_total'] as num?)?.toDouble() ??
           (json['total_duty_payable'] as num?)?.toDouble(),
+      actualDutySource: json['actual_duty_source']?.toString(),
+      revisedExchangeRate: (json['revised_exchange_rate'] as num?)?.toDouble(),
+      revisedFreightEgp: (json['revised_freight_egp'] as num?)?.toDouble(),
+      revisedInsuranceEgp: (json['revised_insurance_egp'] as num?)?.toDouble(),
+      revisedUnloadingEgp: (json['revised_unloading_egp'] as num?)?.toDouble(),
+      revisedDutyRate: (json['revised_duty_rate'] as num?)?.toDouble(),
+      revisedExtraFeesEgp: (json['revised_extra_fees_egp'] as num?)?.toDouble(),
+      revisedCifEgp: (json['revised_cif_egp'] as num?)?.toDouble(),
+      revisedImportDutyEgp: (json['revised_import_duty_egp'] as num?)?.toDouble(),
+      revisedVatEgp: (json['revised_vat_egp'] as num?)?.toDouble(),
+      revisedTotalDutiesEgp: (json['revised_total_duties_egp'] as num?)?.toDouble(),
+      revisedHasExemption: json['revised_has_exemption'] as bool?,
+      revisedEstimateDate: json['revised_estimate_date']?.toString(),
+      revisedEstimateNotes: json['revised_estimate_notes']?.toString(),
       dutyVarianceAmount: (json['duty_variance_amount'] as num?)?.toDouble(),
       dutyVariancePercentage: (json['duty_variance_percentage'] as num?)?.toDouble(),
       dutyVarianceReason: json['duty_variance_reason'],
@@ -427,6 +469,8 @@ class CustomsClearanceModel {
       'notes': notes,
     };
   }
+
+  bool get isLocalEstimateOnly => actualDutySource == 'LOCAL_ESTIMATE';
 
   /// Returns true only if a sample was actually recorded as drawn by CL-01,
   /// preventing pre-CL-01 records from being fabricated as pending drawn samples.

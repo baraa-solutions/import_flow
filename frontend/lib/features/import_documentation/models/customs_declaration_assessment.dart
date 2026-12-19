@@ -1,9 +1,11 @@
 import '../../../core/localization/app_localizations.dart';
 import '../../currencies/models/currency_model.dart';
+import '../../customs_consultation/models/customs_consultation_model.dart';
 import '../../customs_tariff/models/customs_tariff_model.dart';
 import '../../freight_booking/models/freight_booking_model.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../services/customs_declaration46_calculator.dart';
+import '../widgets/customs_declaration46/declaration46_calculation_helper.dart';
 
 /// Assessment variance severity level between comparison columns.
 ///
@@ -427,6 +429,7 @@ class CustomsDeclarationAssessmentHelper {
     List<CustomsTariffModel>? cachedTariffs,
     List<dynamic>? cachedPos,
     List<CurrencyModel>? cachedCurrencies,
+    List<dynamic>? cachedConsultations,
     // Optional Column B / C overrides or bookings
     ShipmentBookingModel? linkedBooking,
     double? revisedExchangeRate,
@@ -508,15 +511,46 @@ class CustomsDeclarationAssessmentHelper {
 
     final fobRes = Form46Calculator.invoiceFob(List<InvoiceItemModel>.from(file.invoicesData as List));
     final String currency = fobRes.currency;
-    final f = Form46Calculator.compute(
-      fobForeign: fobRes.amount,
-      fobIssue: fobRes.issue,
-      customsFxRate: Form46Calculator.customsRateFor(
-        currency,
-        cachedCurrencies ?? [],
-      ),
-      tariff: primaryTariff,
+    final customsFxRate = Form46Calculator.customsRateFor(
+      currency,
+      cachedCurrencies ?? [],
     );
+
+    Form46Figures? consultationFigures;
+    if (cachedConsultations != null) {
+      final matches = cachedConsultations
+          .whereType<CustomsConsultationModel>()
+          .where((c) =>
+              c.isActive &&
+              c.importFileId == fileId &&
+              c.dutyBreakdownJson != null &&
+              c.dutyBreakdownJson!.isNotEmpty)
+          .toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      for (final c in matches) {
+        consultationFigures = Declaration46CalculationHelper.figuresFromEngineBreakdown(
+          c.dutyBreakdownJson,
+          fallbackFobForeign: fobRes.amount,
+          fallbackFxRate: customsFxRate,
+          dutyRate: primaryTariff?.customsDutyRate,
+          vatRate: primaryTariff?.vatRate,
+          devRate: primaryTariff?.developmentFeeRate,
+          serviceRate: primaryTariff?.customsServiceFeeRate,
+          scheduleTaxRate: primaryTariff?.scheduleTaxRate,
+          importFeeRate: primaryTariff?.importFeeRate,
+          hasExemption: primaryTariff != null && primaryTariff.customsDutyRate == 0,
+        );
+        if (consultationFigures != null) break;
+      }
+    }
+
+    final f = consultationFigures ??
+        Form46Calculator.compute(
+          fobForeign: fobRes.amount,
+          fobIssue: fobRes.issue,
+          customsFxRate: customsFxRate,
+          tariff: primaryTariff,
+        );
 
     // 5. Column B: Revised Figures
     ShipmentBookingModel? resolvedBooking = linkedBooking;

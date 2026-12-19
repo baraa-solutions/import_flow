@@ -1895,6 +1895,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'SETTLEMENT_ACTUAL_FOB_MISSING': {
     'note': 'لا يمكن اعتماد التكلفة الفعلية بدون فاتورة بضاعة فعلية أو قيمة FOB لأمر الشراء.',
   },
+  'SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY': {
+    'note': 'الإقرار الجمركي 46 رقم ({declaration_46_no}) محفوظ بتقدير محلي مؤقت دون قيم جمركية فعلية معتمدة.',
+  },
   'SETTLEMENT_CURRENCY_MISSING': {
     'note': 'العملة غير محددة لفاتورة {source} رقم {invoice_no}؛ يرجى إدخال عملة صحيحة.',
   },

@@ -37,6 +37,7 @@ class ApiErrorCode {
   static const invoicesNotReady = 'INVOICES_NOT_READY';
   static const settlementActualFobMissing = 'SETTLEMENT_ACTUAL_FOB_MISSING';
   static const settlementCustomsComponentsIncomplete = 'SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE';
+  static const settlementCustomsLocalEstimateOnly = 'SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY';
   static const currencyRateExists = 'CURRENCY_RATE_EXISTS';
   static const currencyBaseExists = 'CURRENCY_BASE_EXISTS';
   static const recordVersionConflict = 'RECORD_VERSION_CONFLICT';

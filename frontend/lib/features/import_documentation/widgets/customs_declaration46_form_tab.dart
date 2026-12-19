@@ -63,6 +63,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
   int _revisedCalcSeq = 0;
   int _studyCalcSeq = 0;
   bool _revisedIsLocalEstimate = false;
+  String? _existingActualDutySource;
 
   String get _miss => context.l10n.idocBMissing;
 
@@ -123,12 +124,14 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
     _studyFigures = data.figures;
     _declarationDate = data.declarationDate;
     if (data.selectedOffice != null) _selectedOffice = data.selectedOffice;
+    if (data.selectedChannel != null) _selectedChannel = data.selectedChannel;
     _matchedTariffs = data.matchedTariffs;
     _appliedDutyRate = data.appliedDutyRate;
     _figuresMissing = data.figuresMissing;
     _hasExemption = data.hasExemption;
     _regulatoryApprovals = data.regulatoryApprovals;
-    _revisedIsLocalEstimate = false;
+    _revisedIsLocalEstimate = data.revisedIsLocalEstimate;
+    _existingActualDutySource = data.actualDutySource;
     _c.applyFormData(data);
   }
 
@@ -141,7 +144,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       setState(() {
         _studyFigures = null; _matchedTariffs = []; _regulatoryApprovals = [];
         _hasExemption = false; _appliedDutyRate = null; _figuresMissing = const [];
-        _revisedIsLocalEstimate = false;
+        _revisedIsLocalEstimate = false; _existingActualDutySource = null;
       });
       return;
     }
@@ -265,6 +268,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       matchedTariffs: _matchedTariffs,
       studyFigures: _studyFigures,
       revisedIsLocalEstimate: _revisedIsLocalEstimate,
+      existingActualDutySource: _existingActualDutySource,
     );
     if (mounted) {
       setState(() => _isSavingDeclaration = false);

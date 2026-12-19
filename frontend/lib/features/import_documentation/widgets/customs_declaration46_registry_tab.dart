@@ -9,6 +9,7 @@ import '../../../core/widgets/metric_card.dart';
 import '../../currencies/models/currency_model.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../customs_clearance/providers/customs_clearance_provider.dart';
+import '../../customs_consultation/providers/customs_consultation_provider.dart';
 import '../../customs_tariff/models/customs_tariff_model.dart';
 import '../../customs_tariff/providers/customs_tariff_provider.dart';
 import '../../freight_booking/providers/freight_booking_provider.dart';
@@ -71,13 +72,14 @@ class _CustomsDeclaration46RegistryTabState extends ConsumerState<CustomsDeclara
     required List<CustomsTariffModel> allTariffs,
     required List<dynamic> pos,
     required List<CurrencyModel> currencies,
+    List<dynamic>? consultations,
     String? declarationNo,
     String? registrationDate,
     String? status,
   }) {
     if (file == null) return null;
     final fileId = file.importFileId;
-    final cacheKey = '$fileId|${declarationNo ?? file.form46No ?? ""}|${registrationDate ?? file.form46Date ?? ""}|${status ?? ""}';
+    final cacheKey = '$fileId|${declarationNo ?? file.form46No ?? ""}|${registrationDate ?? file.form46Date ?? ""}|${status ?? ""}|${consultations?.length ?? 0}';
     if (_cachedAssessments.containsKey(cacheKey)) {
       return _cachedAssessments[cacheKey];
     }
@@ -94,6 +96,7 @@ class _CustomsDeclaration46RegistryTabState extends ConsumerState<CustomsDeclara
       cachedTariffs: allTariffs,
       cachedPos: pos,
       cachedCurrencies: currencies,
+      cachedConsultations: consultations,
     );
     _cachedAssessments[cacheKey] = assessment;
     return assessment;
@@ -113,6 +116,7 @@ class _CustomsDeclaration46RegistryTabState extends ConsumerState<CustomsDeclara
     final allTariffs = ref.watch(customsTariffProvider).valueOrNull ?? [];
     final pos = ref.watch(purchaseOrdersProvider).purchaseOrders;
     final currencies = ref.watch(currenciesProvider).valueOrNull ?? [];
+    final consultations = ref.watch(customsConsultationsProvider).valueOrNull ?? [];
 
     final realDeclarations = clearanceRecords.where((r) {
       final no = r.declaration46No?.trim();
@@ -126,10 +130,11 @@ class _CustomsDeclaration46RegistryTabState extends ConsumerState<CustomsDeclara
       identityHashCode(bankDocs),
       identityHashCode(reviews),
       identityHashCode(bookings),
-      identityHashCode(allTariffs),
-      identityHashCode(pos),
-      identityHashCode(currencies),
-      l.isArabic,
+        identityHashCode(allTariffs),
+        identityHashCode(pos),
+        identityHashCode(currencies),
+        identityHashCode(consultations),
+        l.isArabic,
     );
     if (_lastInputsHash != currentHash) {
       _lastInputsHash = currentHash;
@@ -150,6 +155,7 @@ class _CustomsDeclaration46RegistryTabState extends ConsumerState<CustomsDeclara
         allTariffs: allTariffs,
         pos: pos,
         currencies: currencies,
+        consultations: consultations,
         declarationNo: record.declaration46No,
         registrationDate: record.declaration46Date,
         status: record.status,

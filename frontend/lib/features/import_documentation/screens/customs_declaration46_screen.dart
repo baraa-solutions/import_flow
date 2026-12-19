@@ -9,6 +9,7 @@ import '../../../core/widgets/clone_entity_review_dialog.dart';
 import '../../../core/widgets/vertical_stage_scaffold.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../customs_clearance/providers/customs_clearance_provider.dart';
+import '../../customs_consultation/providers/customs_consultation_provider.dart';
 import '../../customs_tariff/providers/customs_tariff_provider.dart';
 import '../../freight_booking/providers/freight_booking_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
@@ -106,6 +107,7 @@ class _CustomsDeclaration46ScreenState extends ConsumerState<CustomsDeclaration4
     final pos = ref.read(purchaseOrdersProvider).purchaseOrders;
     final clearanceRecords = ref.read(customsClearanceProvider).valueOrNull ?? [];
     final currencies = ref.read(currenciesProvider).valueOrNull ?? [];
+    final consultations = ref.read(customsConsultationsProvider).valueOrNull ?? [];
 
     final assessments = files.map((f) {
       final clearance = clearanceRecords.where((c) => c.importFileId == f.importFileId).firstOrNull;
@@ -122,6 +124,7 @@ class _CustomsDeclaration46ScreenState extends ConsumerState<CustomsDeclaration4
         cachedTariffs: tariffs,
         cachedPos: pos,
         cachedCurrencies: currencies,
+        cachedConsultations: consultations,
       );
     }).toList();
 
