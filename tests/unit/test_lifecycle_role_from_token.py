@@ -145,8 +145,8 @@ def test_manager_token_can_update_step_config(client, db):
     assert response.status_code == 200, response.text
 
 
-def test_legacy_admin_with_non_admin_role_id_can_skip_and_configure(client, db):
-    """require_admin accepts role="ADMIN" regardless of role_id; the lifecycle checks must agree."""
+def test_legacy_admin_with_non_admin_role_id_cannot_skip_or_configure(client, db):
+    """RBAC-176 P0: assigned role_id is authoritative; stale legacy role="ADMIN" fails closed."""
     from modules.auth.seed_rbac import seed_rbac
     from modules.users.model import Role
 
@@ -158,9 +158,22 @@ def test_legacy_admin_with_non_admin_role_id_can_skip_and_configure(client, db):
     invalidate_permission_cache()
 
     response = client.put(f"/api/v1/lifecycle-board/step-configs/{STEP}", json=_config_body(), headers=_headers(mixed, forged_role="OPERATOR"))
-    assert response.status_code == 200, response.text
+    assert response.status_code == 403, response.text
     response = client.post("/api/v1/lifecycle-board/stages/skip", json=_skip_body(), headers=_headers(mixed, forged_role="OPERATOR"))
-    assert response.status_code == 200, response.text
+    assert response.status_code == 403, response.text
+
+    # An unlinked legacy ADMIN (role_id=None) keeps compatibility, and a linked ADMIN role succeeds even if legacy string is stale.
+    legacy_admin = _user(db, "unlinked_legacy_admin", "ADMIN")
+    assert client.put(f"/api/v1/lifecycle-board/step-configs/{STEP}", json=_config_body(), headers=_headers(legacy_admin, forged_role="OPERATOR")).status_code == 200
+    assert client.post("/api/v1/lifecycle-board/stages/skip", json=_skip_body(), headers=_headers(legacy_admin, forged_role="OPERATOR")).status_code == 200
+
+    admin_role = db.query(Role).filter(Role.role_code == "ADMIN").one()
+    real_admin = _user(db, "linked_admin_stale_str", "OPERATOR")
+    real_admin.role_id = admin_role.role_id
+    db.commit()
+    invalidate_permission_cache()
+    assert client.put(f"/api/v1/lifecycle-board/step-configs/{STEP}", json=_config_body(), headers=_headers(real_admin, forged_role="OPERATOR")).status_code == 200
+    assert client.post("/api/v1/lifecycle-board/stages/skip", json=_skip_body(), headers=_headers(real_admin, forged_role="OPERATOR")).status_code == 200
 
 
 def test_lifecycle_routes_require_token(client):

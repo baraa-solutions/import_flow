@@ -612,10 +612,24 @@ def test_http_non_admin_repermission_wider_user_is_403(client, db):
     assert response.json()["detail"] == MSG_WIDER_TARGET_FORBIDDEN
 
 
-def test_effective_role_code_prefers_admin(db):
-    """Legacy role="ADMIN" with a non-admin assigned role passes require_admin, so it must also read as ADMIN."""
+def test_effective_role_code_prefers_assigned_role_over_stale_legacy_admin(db):
+    """RBAC-176 P0: assigned RBAC role is authoritative; stale legacy role='ADMIN' must fail closed."""
     mixed = _make_user(db, "mixed_admin", "FINANCE_OFFICER")
     mixed.role = "ADMIN"
     db.commit()
-    assert require_admin(current_user=mixed) is mixed
-    assert effective_role_code(mixed) == "ADMIN"
+    with pytest.raises(HTTPException) as exc:
+        require_admin(current_user=mixed)
+    assert exc.value.status_code == 403
+    assert effective_role_code(mixed) == "FINANCE_OFFICER"
+
+    # Assigned ADMIN role remains authoritative even if legacy string is stale non-ADMIN.
+    real_admin = _make_user(db, "mixed_real_admin", "ADMIN")
+    real_admin.role = "OPERATOR"
+    db.commit()
+    assert require_admin(current_user=real_admin) is real_admin
+    assert effective_role_code(real_admin) == "ADMIN"
+
+    # Unlinked legacy ADMIN row (role_id=None) keeps compatibility.
+    legacy_admin = User(username="legacy_only_admin", role="ADMIN", is_active=True)
+    assert require_admin(current_user=legacy_admin) is legacy_admin
+    assert effective_role_code(legacy_admin) == "ADMIN"

@@ -176,13 +176,21 @@ def has_user_permission(db: Session, user: User, permission_code: str) -> bool:
 
 
 def is_admin_user(user: Optional[User]) -> bool:
-    """True when the user is an ADMIN, either by legacy role string or by assigned RBAC role."""
+    """True when the user is an ADMIN.
+
+    When an RBAC Role is assigned (`assigned_role` is present), it is authoritative so a stale
+    legacy `users.role = "ADMIN"` string cannot retain superuser privileges after a role change.
+    When no RBAC role is linked yet (legacy rows / unsaved test fixtures), fall back to `users.role`.
+    """
     if user is None:
         return False
-    if (user.role or "").upper() == "ADMIN":
-        return True
     assigned_role = getattr(user, "assigned_role", None)
-    return getattr(assigned_role, "role_code", None) == "ADMIN"
+    assigned_code = getattr(assigned_role, "role_code", None)
+    if assigned_role is not None and assigned_code is not None:
+        if getattr(assigned_role, "is_active", True) is False:
+            return False
+        return assigned_code.strip().upper() == "ADMIN"
+    return (user.role or "").strip().upper() == "ADMIN"
 
 
 def effective_role_code(user: Optional[User]) -> Optional[str]:
