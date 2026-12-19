@@ -59,7 +59,8 @@ supplier_router = APIRouter(
 @supplier_router.post(
     "",
     response_model=SupplierResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("master_data.create"))],
 )
 def create_supplier(supplier: SupplierCreate, db: Session = Depends(get_db)):
     created = create_supplier_service(db, supplier)
@@ -77,7 +78,8 @@ def create_supplier(supplier: SupplierCreate, db: Session = Depends(get_db)):
 
 @supplier_router.get(
     "/paginated",
-    response_model=Page[SupplierResponse]
+    response_model=Page[SupplierResponse],
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_paginated_suppliers_endpoint(
     response: Response,
@@ -101,7 +103,8 @@ def get_paginated_suppliers_endpoint(
 
 @supplier_router.get(
     "",
-    response_model=list[SupplierResponse]
+    response_model=list[SupplierResponse],
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_suppliers(include_inactive: bool = False, db: Session = Depends(get_db)):
     if include_inactive:
@@ -117,7 +120,7 @@ def get_suppliers(include_inactive: bool = False, db: Session = Depends(get_db))
 from fastapi import Response, UploadFile, File
 from utils.export_import_helper import MasterDataExportImportHelper
 
-@supplier_router.get("/excel-template")
+@supplier_router.get("/excel-template", dependencies=[Depends(require_permission("master_data.view"))])
 def download_suppliers_excel_template():
     cols = [
         'company_name', 'supplier_type', 'registration_type', 'foreign_exporter_id',
@@ -149,7 +152,7 @@ def download_suppliers_excel_template():
     return MasterDataExportImportHelper.as_excel_response("Foreign_Suppliers_Template.xlsx", content)
 
 
-@supplier_router.post("/import-excel")
+@supplier_router.post("/import-excel", dependencies=[Depends(require_permission("master_data.edit"))])
 def import_excel_suppliers(file: UploadFile = File(...), db: Session = Depends(get_db)):
     file_bytes = file.file.read()
     cols = ['company_name', 'supplier_type', 'registration_type', 'foreign_exporter_id', 'foreign_exporter_country', 'foreign_exporter_country_code', 'address']
@@ -197,7 +200,7 @@ def import_excel_suppliers(file: UploadFile = File(...), db: Session = Depends(g
     return {"message": f"Successfully imported {imported_count} foreign suppliers.", "errors": errors}
 
 
-@supplier_router.get("/export-csv")
+@supplier_router.get("/export-csv", dependencies=[Depends(require_permission("master_data.view"))])
 def export_suppliers_csv(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -239,7 +242,7 @@ def export_suppliers_csv(
     return MasterDataExportImportHelper.as_csv_response(filename, content)
 
 
-@supplier_router.get("/export-excel")
+@supplier_router.get("/export-excel", dependencies=[Depends(require_permission("master_data.view"))])
 def export_suppliers_excel(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -281,7 +284,7 @@ def export_suppliers_excel(
     return MasterDataExportImportHelper.as_excel_response(filename, content)
 
 
-@supplier_router.get("/export-pdf")
+@supplier_router.get("/export-pdf", dependencies=[Depends(require_permission("master_data.view"))])
 def export_suppliers_pdf(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -410,7 +413,8 @@ def update_supplier_credit_limit_endpoint(
 
 @supplier_router.get(
     "/{supplier_id}",
-    response_model=SupplierResponse
+    response_model=SupplierResponse,
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_supplier_by_id(supplier_id: int, db: Session = Depends(get_db)):
     supplier = get_supplier_by_id_service(db, supplier_id)
@@ -428,7 +432,8 @@ def get_supplier_by_id(supplier_id: int, db: Session = Depends(get_db)):
 
 @supplier_router.put(
     "/{supplier_id}",
-    response_model=SupplierResponse
+    response_model=SupplierResponse,
+    dependencies=[Depends(require_permission("master_data.edit"))],
 )
 def update_supplier(
     supplier_id: int,
@@ -450,7 +455,8 @@ def update_supplier(
 
 @supplier_router.delete(
     "/{supplier_id}",
-    response_model=SupplierResponse
+    response_model=SupplierResponse,
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def delete_supplier(supplier_id: int, db: Session = Depends(get_db)):
     deleted = delete_supplier_service(db, supplier_id)
@@ -468,7 +474,8 @@ def delete_supplier(supplier_id: int, db: Session = Depends(get_db)):
 
 @supplier_router.patch(
     "/{supplier_id}/restore",
-    response_model=SupplierResponse
+    response_model=SupplierResponse,
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def restore_supplier(supplier_id: int, db: Session = Depends(get_db)):
     restored = restore_supplier_service(db, supplier_id)
@@ -486,7 +493,8 @@ def restore_supplier(supplier_id: int, db: Session = Depends(get_db)):
 
 @supplier_router.get(
     "/{supplier_id}/scorecard",
-    response_model=SupplierScorecardResponse
+    response_model=SupplierScorecardResponse,
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_supplier_scorecard(supplier_id: int, db: Session = Depends(get_db)):
     scorecard = get_supplier_scorecard_service(db, supplier_id)

@@ -4,6 +4,7 @@ Route & Supplier Intelligence Router (AI-ROUTE-006)
 
 from typing import List
 from fastapi import APIRouter, Depends, status
+from modules.auth.permissions import require_any_permission, require_permission
 from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 from database.database import get_db
@@ -26,6 +27,7 @@ router = APIRouter(prefix="/api/v1/route-intelligence", tags=["Route & Supplier 
     "/supplier/{supplier_id}",
     response_model=SupplierRouteIntelligenceResponse,
     summary="جلب بطاقة الذكاء التاريخية والتفاوضية للمورد والمسار اللوجستي",
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_supplier_intelligence_endpoint(supplier_id: int, db: Session = Depends(get_db)):
     return get_supplier_route_intelligence_service(db, supplier_id)
@@ -36,6 +38,7 @@ def get_supplier_intelligence_endpoint(supplier_id: int, db: Session = Depends(g
     response_model=OperationalNoteItem,
     status_code=status.HTTP_201_CREATED,
     summary="تسجيل ملاحظة تشغيلية أو تحذير تفاوضي لمسار ومورد",
+    dependencies=[Depends(require_any_permission("master_data.edit", "import_files.edit"))],
 )
 def create_operational_note_endpoint(req: RouteOperationalNoteCreate, db: Session = Depends(get_db)):
     return add_route_operational_note_service(db, req)
@@ -45,6 +48,7 @@ def create_operational_note_endpoint(req: RouteOperationalNoteCreate, db: Sessio
     "/supplier/{supplier_id}/notes",
     response_model=List[OperationalNoteItem],
     summary="جلب قائمة الملاحظات التشغيلية والتاريخية للمورد",
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_supplier_notes_endpoint(supplier_id: int, db: Session = Depends(get_db)):
     notes = repository.get_notes_by_supplier(db, supplier_id)

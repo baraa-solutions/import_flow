@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../providers/email_settings_provider.dart';
 import 'email_settings_dialog.dart';
 import 'smart_email_logs_tab.dart';
@@ -55,6 +57,13 @@ class _SmartEmailListenerDialogState extends ConsumerState<SmartEmailListenerDia
             severity: res.matchedFilesCount > 0 ? AppSeverity.success : AppSeverity.info,
           ),
         );
+      } else {
+        final err = ref.read(emailSettingsProvider).error;
+        if (err != null && err.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            AppTheme.snackBar(context, err, severity: AppSeverity.danger),
+          );
+        }
       }
     }
   }
@@ -63,6 +72,10 @@ class _SmartEmailListenerDialogState extends ConsumerState<SmartEmailListenerDia
   Widget build(BuildContext context) {
     final l = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final user = ref.watch(authProvider).user;
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canFetchInbox = perms?.can('import_files.edit') ?? false;
+    final canManageEmailSettings = EmailSettingsDialog.canAccess(user);
 
     return Dialog(
       backgroundColor: isDark ? AppTheme.darkSurface : AppTheme.surface,
@@ -106,23 +119,27 @@ class _SmartEmailListenerDialogState extends ConsumerState<SmartEmailListenerDia
                       ],
                     ),
                   ),
-                  AppButton(
-                    label: l.smartEmailCheckInboxBtn,
-                    icon: Icons.sync_rounded,
-                    variant: AppButtonVariant.secondary,
-                    size: AppButtonSize.small,
-                    isLoading: _isProcessing,
-                    onPressed: _isProcessing ? null : _fetchInboxLive,
-                  ),
-                  const SizedBox(width: 8),
-                  AppButton(
-                    label: l.smartEmailSettingsBtn,
-                    icon: Icons.settings_suggest_rounded,
-                    variant: AppButtonVariant.primary,
-                    size: AppButtonSize.small,
-                    onPressed: () => EmailSettingsDialog.show(context),
-                  ),
-                  const SizedBox(width: 8),
+                  if (canFetchInbox) ...[
+                    AppButton(
+                      label: l.smartEmailCheckInboxBtn,
+                      icon: Icons.sync_rounded,
+                      variant: AppButtonVariant.secondary,
+                      size: AppButtonSize.small,
+                      isLoading: _isProcessing,
+                      onPressed: _isProcessing ? null : _fetchInboxLive,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  if (canManageEmailSettings) ...[
+                    AppButton(
+                      label: l.smartEmailSettingsBtn,
+                      icon: Icons.settings_suggest_rounded,
+                      variant: AppButtonVariant.primary,
+                      size: AppButtonSize.small,
+                      onPressed: () => EmailSettingsDialog.show(context),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   IconButton(
                     icon: const Icon(Icons.close),
                     onPressed: () => Navigator.of(context).pop(),

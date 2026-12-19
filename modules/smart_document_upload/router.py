@@ -35,7 +35,9 @@ from modules.smart_document_upload.validators import (
 # target module's write code, session delete needs import_documentation.upload.
 UPLOAD = "import_documentation.upload"
 VIEW = "import_documentation.view"
+MASTER_DATA_CREATE = "master_data.create"
 MASTER_DATA_EDIT = "master_data.edit"
+MASTER_DATA_EXTRACT_CODES = (MASTER_DATA_CREATE, MASTER_DATA_EDIT)
 
 OPERATIONAL_EXTRACT_CODES = (
     UPLOAD,
@@ -47,7 +49,7 @@ OPERATIONAL_EXTRACT_CODES = (
 
 ALL_EXTRACT_CODES = (
     *OPERATIONAL_EXTRACT_CODES,
-    MASTER_DATA_EDIT,
+    *MASTER_DATA_EXTRACT_CODES,
 )
 
 MASTER_DATA_MODULES = {
@@ -95,16 +97,19 @@ def require_any_permission(*codes: str):
 
 
 def check_module_extract_permission(db: Session, current_user: User, module_name: str) -> None:
-    """Enforces that master data entities require 'master_data.edit', while
+    """Enforces that master data entities require 'master_data.create' or 'master_data.edit', while
     operational documents (invoices, B/L, etc.) require operational upload permissions."""
     if getattr(current_user, "is_admin", False):
         return
     norm = module_name.strip().lower()
     if norm in MASTER_DATA_MODULES:
-        if not has_user_permission(db, current_user, MASTER_DATA_EDIT):
+        if not any(has_user_permission(db, current_user, code) for code in MASTER_DATA_EXTRACT_CODES):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Access denied. Permission '{MASTER_DATA_EDIT}' is required to extract master data entities.",
+                detail=(
+                    "Access denied. One of the permissions "
+                    f"{', '.join(MASTER_DATA_EXTRACT_CODES)} is required to extract master data entities."
+                ),
             )
     else:
         if not any(has_user_permission(db, current_user, code) for code in OPERATIONAL_EXTRACT_CODES):

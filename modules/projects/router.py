@@ -13,7 +13,7 @@ from utils.export_import_helper import MasterDataExportImportHelper
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects Module"], dependencies=[Depends(get_current_user)])
 
 
-@router.get("", response_model=List[ProjectResponse])
+@router.get("", response_model=List[ProjectResponse], dependencies=[Depends(require_permission("master_data.view"))])
 def get_all_projects(
     include_inactive: bool = Query(False, description="Include inactive projects"),
     status_filter: Optional[str] = Query(None, alias="status", description="Filter by status (Open, Closed, On Hold)"),
@@ -36,7 +36,7 @@ def get_all_projects(
 # Excel Template & Bulk Import & Export (Defined before /{project_id})
 # ==================================================
 
-@router.get("/export-csv")
+@router.get("/export-csv", dependencies=[Depends(require_permission("reports.view"))])
 def export_projects_csv(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -66,7 +66,7 @@ def export_projects_csv(
     return MasterDataExportImportHelper.as_csv_response(filename, content)
 
 
-@router.get("/export-excel")
+@router.get("/export-excel", dependencies=[Depends(require_permission("reports.view"))])
 def export_projects_excel(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -96,7 +96,7 @@ def export_projects_excel(
     return MasterDataExportImportHelper.as_excel_response(filename, content)
 
 
-@router.get("/export-pdf")
+@router.get("/export-pdf", dependencies=[Depends(require_permission("reports.view"))])
 def export_projects_pdf(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -125,7 +125,7 @@ def export_projects_pdf(
     return MasterDataExportImportHelper.as_pdf_response(filename, content)
 
 
-@router.get("/excel-template")
+@router.get("/excel-template", dependencies=[Depends(require_permission("master_data.view"))])
 def download_projects_excel_template():
     cols = ['project_code', 'project_name', 'client_name', 'manager_name', 'budget', 'currency', 'company_id', 'description']
     sample = {
@@ -178,7 +178,7 @@ def import_excel_projects(file: UploadFile = File(...), db: Session = Depends(ge
 # Parameterized Project Routes
 # ==================================================
 
-@router.get("/{project_id}", response_model=ProjectResponse)
+@router.get("/{project_id}", response_model=ProjectResponse, dependencies=[Depends(require_permission("master_data.view"))])
 def get_project_by_id(
     project_id: int,
     db: Session = Depends(get_db),
@@ -187,7 +187,7 @@ def get_project_by_id(
     return service.get_by_id(project_id)
 
 
-@router.get("/{project_id}/financial-commitments")
+@router.get("/{project_id}/financial-commitments", dependencies=[Depends(require_permission("financial_approval.view"))])
 def get_project_financial_commitments(
     project_id: int,
     db: Session = Depends(get_db),

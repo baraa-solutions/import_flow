@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/expense_catalog_model.dart';
 import '../providers/expense_catalog_provider.dart';
 import '../widgets/expense_catalog_data_table.dart';
@@ -197,25 +198,33 @@ class _ExpenseCatalogScreenState extends ConsumerState<ExpenseCatalogScreen>
               const SizedBox(width: 8),
 
               // Add Button
-              AppButton(
-                label: isArabic ? 'إضافة كود مصروف' : 'Add Expense Code',
-                icon: Icons.add_rounded,
-                variant: AppButtonVariant.primary,
-                onPressed: () => _showAddEditDialog(),
-              ),
+              if (ref.watch(currentPermissionsProvider).valueOrNull?.can('master_data.create') ?? false)
+                AppButton(
+                  label: isArabic ? 'إضافة كود مصروف' : 'Add Expense Code',
+                  icon: Icons.add_rounded,
+                  variant: AppButtonVariant.primary,
+                  onPressed: () => _showAddEditDialog(),
+                ),
             ],
           ),
           const SizedBox(height: 12),
 
           // Items Table via extracted ExpenseCatalogDataTable
           Expanded(
-            child: ExpenseCatalogDataTable(
-              items: state.items,
-              isLoading: state.isLoading,
-              onView: (item) => _showAddEditDialog(item: item),
-              onEdit: (item) => _showAddEditDialog(item: item),
-              onAddPattern: _showAddPatternDialog,
-              onDeactivate: _handleDeactivate,
+            child: Builder(
+              builder: (context) {
+                final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+                final canEdit = perms?.can('master_data.edit') ?? false;
+                final canDelete = perms?.can('master_data.delete') ?? false;
+                return ExpenseCatalogDataTable(
+                  items: state.items,
+                  isLoading: state.isLoading,
+                  onView: (item) => _showAddEditDialog(item: item),
+                  onEdit: canEdit ? (item) => _showAddEditDialog(item: item) : null,
+                  onAddPattern: canEdit ? _showAddPatternDialog : null,
+                  onDeactivate: canDelete ? _handleDeactivate : null,
+                );
+              },
             ),
           ),
         ],

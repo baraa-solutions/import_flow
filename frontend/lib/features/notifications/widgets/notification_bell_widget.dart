@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/providers/navigation_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../operational_dashboard/providers/operational_dashboard_provider.dart';
 import '../models/notification_model.dart';
 import '../providers/notifications_provider.dart';
@@ -14,6 +15,7 @@ class NotificationBellWidget extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncNotifs = ref.watch(notificationsProvider);
+    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? false;
 
     return asyncNotifs.when(
       loading: () => const IconButton(
@@ -94,19 +96,20 @@ class NotificationBellWidget extends ConsumerWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            foregroundColor: isDark ? Colors.lightBlueAccent : AppTheme.cobalt,
+                        if (isAdmin)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              foregroundColor: isDark ? Colors.lightBlueAccent : AppTheme.cobalt,
+                            ),
+                            onPressed: () {
+                              ref.read(notificationsProvider.notifier).triggerExpiryCheck();
+                              Navigator.pop(ctx);
+                            },
+                            child: Text(isAr ? 'فحص الصلاحيات' : 'Check Expiry', style: const TextStyle(fontSize: 11)),
                           ),
-                          onPressed: () {
-                            ref.read(notificationsProvider.notifier).triggerExpiryCheck();
-                            Navigator.pop(ctx);
-                          },
-                          child: Text(isAr ? 'فحص الصلاحيات' : 'Check Expiry', style: const TextStyle(fontSize: 11)),
-                        ),
                         if (unreadCount > 0) ...[
                           const SizedBox(width: 4),
                           TextButton(

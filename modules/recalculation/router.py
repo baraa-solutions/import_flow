@@ -10,6 +10,7 @@ Endpoints:
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
+from modules.auth.permissions import require_any_permission
 from modules.auth.router import get_current_user, require_manager_or_admin
 from sqlalchemy.orm import Session
 from database.database import get_db
@@ -31,6 +32,7 @@ router = APIRouter(prefix="/api/v1/recalculation", tags=["Recalculation Engine"]
     "/preview",
     response_model=RecalculationPreviewResponse,
     summary="Preview Recalculation (read-only variance check)",
+    dependencies=[Depends(require_any_permission("financial_approval.view", "financial_settlement.view"))],
 )
 def preview_recalculation(
     target_entity_type: str = Query(..., description="e.g. 'import_budget'"),
@@ -74,6 +76,7 @@ def apply_recalculation(
     "/logs",
     response_model=List[RecalculationLogResponse],
     summary="Audit logs for an entity",
+    dependencies=[Depends(require_any_permission("financial_approval.view", "financial_settlement.view"))],
 )
 def get_entity_logs(
     target_entity_type: str = Query(...),
@@ -90,6 +93,7 @@ def get_entity_logs(
     "/dependencies",
     response_model=List[DependencyMapResponse],
     summary="List all active dependency map entries",
+    dependencies=[Depends(require_any_permission("financial_approval.view", "financial_settlement.view"))],
 )
 def get_dependencies(
     target_entity_type: Optional[str] = Query(None),

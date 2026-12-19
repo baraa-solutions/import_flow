@@ -16,10 +16,17 @@ class NotificationService:
         self,
         unread_only: bool = False,
         target_role: Optional[str] = None,
+        allowed_roles: Optional[List[str]] = None,
         severity: Optional[str] = None,
         limit: int = 100,
     ) -> List[NotificationResponse]:
-        return self.repo.get_all(unread_only=unread_only, target_role=target_role, severity=severity, limit=limit)
+        return self.repo.get_all(
+            unread_only=unread_only,
+            target_role=target_role,
+            allowed_roles=allowed_roles,
+            severity=severity,
+            limit=limit,
+        )
 
     def get_paginated(
         self,
@@ -27,6 +34,7 @@ class NotificationService:
         response: Optional[Response] = None,
         unread_only: bool = False,
         target_role: Optional[str] = None,
+        allowed_roles: Optional[List[str]] = None,
         severity: Optional[str] = None,
         category: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -35,6 +43,7 @@ class NotificationService:
             response=response,
             unread_only=unread_only,
             target_role=target_role,
+            allowed_roles=allowed_roles,
             severity=severity,
             category=category,
         )
@@ -42,14 +51,30 @@ class NotificationService:
     def create_notification(self, schema: NotificationCreate) -> NotificationResponse:
         return self.repo.create(schema)
 
+    def get_by_id(self, notification_id: int) -> Optional[NotificationResponse]:
+        return self.repo.get_by_id(notification_id)
+
     def mark_read(self, notification_id: int) -> Optional[NotificationResponse]:
         return self.repo.mark_as_read(notification_id)
 
-    def mark_all_read(self, target_role: Optional[str] = None) -> int:
-        return self.repo.mark_all_as_read(target_role=target_role)
+    def mark_all_read(
+        self,
+        target_role: Optional[str] = None,
+        allowed_roles: Optional[List[str]] = None,
+    ) -> int:
+        return self.repo.mark_all_as_read(target_role=target_role, allowed_roles=allowed_roles)
 
-    def get_summary(self, target_role: Optional[str] = None) -> NotificationSummary:
-        all_notifs = self.repo.get_all(unread_only=False, target_role=target_role, limit=500)
+    def get_summary(
+        self,
+        target_role: Optional[str] = None,
+        allowed_roles: Optional[List[str]] = None,
+    ) -> NotificationSummary:
+        all_notifs = self.repo.get_all(
+            unread_only=False,
+            target_role=target_role,
+            allowed_roles=allowed_roles,
+            limit=500,
+        )
         unread = [n for n in all_notifs if not n.is_read]
         critical = [n for n in unread if n.severity == "CRITICAL"]
         warning = [n for n in unread if n.severity == "WARNING"]

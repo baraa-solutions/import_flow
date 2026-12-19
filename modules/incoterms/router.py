@@ -1,6 +1,7 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from modules.auth.permissions import require_permission
 from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 
@@ -51,8 +52,8 @@ incoterms_router = APIRouter(prefix="/api/v1", tags=["Incoterms"], dependencies=
 # Incoterms Endpoints (MD-006)
 # ==================================================
 
-@incoterms_router.post("/incoterms", response_model=IncotermResponse)
-@incoterms_router.post("/incoterms/", response_model=IncotermResponse, include_in_schema=False)
+@incoterms_router.post("/incoterms", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.create"))])
+@incoterms_router.post("/incoterms/", response_model=IncotermResponse, include_in_schema=False, dependencies=[Depends(require_permission("master_data.create"))])
 def create_incoterm(data: IncotermCreate, db: Session = Depends(get_db)):
     try:
         res = create_incoterm_service(db, data)
@@ -62,8 +63,8 @@ def create_incoterm(data: IncotermCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@incoterms_router.get("/incoterms", response_model=List[IncotermResponse])
-@incoterms_router.get("/incoterms/", response_model=List[IncotermResponse], include_in_schema=False)
+@incoterms_router.get("/incoterms", response_model=List[IncotermResponse], dependencies=[Depends(require_permission("master_data.view"))])
+@incoterms_router.get("/incoterms/", response_model=List[IncotermResponse], include_in_schema=False, dependencies=[Depends(require_permission("master_data.view"))])
 def list_incoterms(include_inactive: bool = False, db: Session = Depends(get_db)):
     cache_key = f"incoterms:list:{include_inactive}"
     cached = memory_cache.get(cache_key)
@@ -74,7 +75,7 @@ def list_incoterms(include_inactive: bool = False, db: Session = Depends(get_db)
     return res
 
 
-@incoterms_router.get("/incoterms/export-csv", summary="Export all incoterms to CSV")
+@incoterms_router.get("/incoterms/export-csv", summary="Export all incoterms to CSV", dependencies=[Depends(require_permission("master_data.view"))])
 def export_incoterms_csv(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -96,7 +97,7 @@ def export_incoterms_csv(
     return MasterDataExportImportHelper.as_csv_response(filename, content)
 
 
-@incoterms_router.get("/incoterms/export-excel", summary="Export all incoterms to Excel (XLSX)")
+@incoterms_router.get("/incoterms/export-excel", summary="Export all incoterms to Excel (XLSX)", dependencies=[Depends(require_permission("master_data.view"))])
 def export_incoterms_excel(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -118,7 +119,7 @@ def export_incoterms_excel(
     return MasterDataExportImportHelper.as_excel_response(filename, content)
 
 
-@incoterms_router.get("/incoterms/export-pdf", summary="Export all incoterms to PDF")
+@incoterms_router.get("/incoterms/export-pdf", summary="Export all incoterms to PDF", dependencies=[Depends(require_permission("master_data.view"))])
 def export_incoterms_pdf(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -140,12 +141,12 @@ def export_incoterms_pdf(
     return MasterDataExportImportHelper.as_pdf_response(filename, content)
 
 
-@incoterms_router.get("/incoterms/{incoterm_id}", response_model=IncotermResponse)
+@incoterms_router.get("/incoterms/{incoterm_id}", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.view"))])
 def get_incoterm(incoterm_id: int, db: Session = Depends(get_db)):
     return get_incoterm_by_id_service(db, incoterm_id)
 
 
-@incoterms_router.put("/incoterms/{incoterm_id}", response_model=IncotermResponse)
+@incoterms_router.put("/incoterms/{incoterm_id}", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.edit"))])
 def update_incoterm(incoterm_id: int, data: IncotermUpdate, db: Session = Depends(get_db)):
     try:
         res = update_incoterm_service(db, incoterm_id, data)
@@ -155,14 +156,14 @@ def update_incoterm(incoterm_id: int, data: IncotermUpdate, db: Session = Depend
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@incoterms_router.delete("/incoterms/{incoterm_id}", response_model=IncotermResponse)
+@incoterms_router.delete("/incoterms/{incoterm_id}", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def delete_incoterm(incoterm_id: int, db: Session = Depends(get_db)):
     res = delete_incoterm_service(db, incoterm_id)
     memory_cache.clear_prefix("incoterms:")
     return res
 
 
-@incoterms_router.patch("/incoterms/{incoterm_id}/restore", response_model=IncotermResponse)
+@incoterms_router.patch("/incoterms/{incoterm_id}/restore", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_incoterm(incoterm_id: int, db: Session = Depends(get_db)):
     res = restore_incoterm_service(db, incoterm_id)
     memory_cache.clear_prefix("incoterms:")
@@ -173,8 +174,8 @@ def restore_incoterm(incoterm_id: int, db: Session = Depends(get_db)):
 # Cost Items Endpoints (MD-006A)
 # ==================================================
 
-@incoterms_router.post("/cost-items", response_model=CostItemResponse)
-@incoterms_router.post("/cost-items/", response_model=CostItemResponse, include_in_schema=False)
+@incoterms_router.post("/cost-items", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.create"))])
+@incoterms_router.post("/cost-items/", response_model=CostItemResponse, include_in_schema=False, dependencies=[Depends(require_permission("master_data.create"))])
 def create_cost_item(data: CostItemCreate, db: Session = Depends(get_db)):
     try:
         return create_cost_item_service(db, data)
@@ -182,8 +183,8 @@ def create_cost_item(data: CostItemCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@incoterms_router.get("/cost-items", response_model=List[CostItemResponse])
-@incoterms_router.get("/cost-items/", response_model=List[CostItemResponse], include_in_schema=False)
+@incoterms_router.get("/cost-items", response_model=List[CostItemResponse], dependencies=[Depends(require_permission("master_data.view"))])
+@incoterms_router.get("/cost-items/", response_model=List[CostItemResponse], include_in_schema=False, dependencies=[Depends(require_permission("master_data.view"))])
 def list_cost_items(include_inactive: bool = False, db: Session = Depends(get_db)):
     cache_key = f"incoterms:cost_items:{include_inactive}"
     cached = memory_cache.get(cache_key)
@@ -194,12 +195,12 @@ def list_cost_items(include_inactive: bool = False, db: Session = Depends(get_db
     return res
 
 
-@incoterms_router.get("/cost-items/{cost_item_id}", response_model=CostItemResponse)
+@incoterms_router.get("/cost-items/{cost_item_id}", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.view"))])
 def get_cost_item(cost_item_id: int, db: Session = Depends(get_db)):
     return get_cost_item_by_id_service(db, cost_item_id)
 
 
-@incoterms_router.put("/cost-items/{cost_item_id}", response_model=CostItemResponse)
+@incoterms_router.put("/cost-items/{cost_item_id}", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.edit"))])
 def update_cost_item(cost_item_id: int, data: CostItemUpdate, db: Session = Depends(get_db)):
     try:
         res = update_cost_item_service(db, cost_item_id, data)
@@ -209,14 +210,14 @@ def update_cost_item(cost_item_id: int, data: CostItemUpdate, db: Session = Depe
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@incoterms_router.delete("/cost-items/{cost_item_id}", response_model=CostItemResponse)
+@incoterms_router.delete("/cost-items/{cost_item_id}", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def delete_cost_item(cost_item_id: int, db: Session = Depends(get_db)):
     res = delete_cost_item_service(db, cost_item_id)
     memory_cache.clear_prefix("incoterms:")
     return res
 
 
-@incoterms_router.patch("/cost-items/{cost_item_id}/restore", response_model=CostItemResponse)
+@incoterms_router.patch("/cost-items/{cost_item_id}/restore", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_cost_item(cost_item_id: int, db: Session = Depends(get_db)):
     res = restore_cost_item_service(db, cost_item_id)
     memory_cache.clear_prefix("incoterms:")
@@ -228,10 +229,15 @@ def restore_cost_item(cost_item_id: int, db: Session = Depends(get_db)):
 # ==================================================
 
 @incoterms_router.post(
-    "/incoterm-responsibilities", response_model=IncotermResponsibilityResponse
+    "/incoterm-responsibilities",
+    response_model=IncotermResponsibilityResponse,
+    dependencies=[Depends(require_permission("master_data.create"))],
 )
 @incoterms_router.post(
-    "/incoterm-responsibilities/", response_model=IncotermResponsibilityResponse, include_in_schema=False
+    "/incoterm-responsibilities/",
+    response_model=IncotermResponsibilityResponse,
+    include_in_schema=False,
+    dependencies=[Depends(require_permission("master_data.create"))],
 )
 def create_responsibility(
     data: IncotermResponsibilityCreate, db: Session = Depends(get_db)
@@ -245,10 +251,15 @@ def create_responsibility(
 
 
 @incoterms_router.get(
-    "/incoterm-responsibilities", response_model=List[IncotermResponsibilityResponse]
+    "/incoterm-responsibilities",
+    response_model=List[IncotermResponsibilityResponse],
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 @incoterms_router.get(
-    "/incoterm-responsibilities/", response_model=List[IncotermResponsibilityResponse], include_in_schema=False
+    "/incoterm-responsibilities/",
+    response_model=List[IncotermResponsibilityResponse],
+    include_in_schema=False,
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def list_responsibilities(db: Session = Depends(get_db)):
     cache_key = "incoterms:responsibilities:all"
@@ -263,6 +274,7 @@ def list_responsibilities(db: Session = Depends(get_db)):
 @incoterms_router.get(
     "/incoterm-responsibilities/matrix/{incoterm_id}",
     response_model=List[IncotermResponsibilityResponse],
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_matrix(incoterm_id: int, db: Session = Depends(get_db)):
     try:
@@ -274,6 +286,7 @@ def get_matrix(incoterm_id: int, db: Session = Depends(get_db)):
 @incoterms_router.put(
     "/incoterm-responsibilities/{responsibility_id}",
     response_model=IncotermResponsibilityResponse,
+    dependencies=[Depends(require_permission("master_data.edit"))],
 )
 def update_responsibility(
     responsibility_id: int,
@@ -291,6 +304,7 @@ def update_responsibility(
 @incoterms_router.delete(
     "/incoterm-responsibilities/{responsibility_id}",
     response_model=IncotermResponsibilityResponse,
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def delete_responsibility(responsibility_id: int, db: Session = Depends(get_db)):
     res = delete_responsibility_service(db, responsibility_id)

@@ -1,5 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from modules.auth.permissions import require_permission
 from modules.auth.router import get_current_user
 
 from sqlalchemy.orm import Session
@@ -38,7 +39,8 @@ import_router = APIRouter(
 
 @import_router.post(
     "",
-    response_model=ImportCompanyResponse
+    response_model=ImportCompanyResponse,
+    dependencies=[Depends(require_permission("master_data.create"))],
 )
 def create_company(
     company: ImportCompanyCreate,
@@ -57,7 +59,8 @@ def create_company(
 
 @import_router.get(
     "/paginated",
-    response_model=Page[ImportCompanyResponse]
+    response_model=Page[ImportCompanyResponse],
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_paginated_companies_endpoint(
     response: Response,
@@ -81,7 +84,8 @@ def get_paginated_companies_endpoint(
 
 @import_router.get(
     "",
-    response_model=list[ImportCompanyResponse]
+    response_model=list[ImportCompanyResponse],
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_companies(
     include_inactive: bool = False,
@@ -107,7 +111,7 @@ from fastapi import Response, UploadFile, File
 from datetime import datetime, date
 from utils.export_import_helper import MasterDataExportImportHelper
 
-@import_router.get("/excel-template")
+@import_router.get("/excel-template", dependencies=[Depends(require_permission("master_data.view"))])
 def download_excel_template():
     cols = ['importer_name', 'address', 'country', 'importer_id', 'importer_id_expiry', 'vat_id', 'vat_id_expiry', 'registration_number', 'registration_expiry', 'phone', 'email']
     sample = {
@@ -127,7 +131,7 @@ def download_excel_template():
     return MasterDataExportImportHelper.as_excel_response("Import_Companies_Template.xlsx", content)
 
 
-@import_router.post("/import-excel")
+@import_router.post("/import-excel", dependencies=[Depends(require_permission("master_data.edit"))])
 def import_excel_companies(file: UploadFile = File(...), db: Session = Depends(get_db)):
     file_bytes = file.file.read()
     cols = ['importer_name', 'address', 'country', 'importer_id', 'importer_id_expiry', 'vat_id', 'vat_id_expiry', 'registration_number', 'registration_expiry', 'phone', 'email']
@@ -169,7 +173,7 @@ def import_excel_companies(file: UploadFile = File(...), db: Session = Depends(g
     return {"message": f"Successfully imported {imported_count} import companies.", "errors": errors}
 
 
-@import_router.get("/export-csv")
+@import_router.get("/export-csv", dependencies=[Depends(require_permission("master_data.view"))])
 def export_companies_csv(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -200,7 +204,7 @@ def export_companies_csv(
     return MasterDataExportImportHelper.as_csv_response(filename, content)
 
 
-@import_router.get("/export-excel")
+@import_router.get("/export-excel", dependencies=[Depends(require_permission("master_data.view"))])
 def export_companies_excel(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -231,7 +235,7 @@ def export_companies_excel(
     return MasterDataExportImportHelper.as_excel_response(filename, content)
 
 
-@import_router.get("/export-pdf")
+@import_router.get("/export-pdf", dependencies=[Depends(require_permission("master_data.view"))])
 def export_companies_pdf(
     lang: str = Query("ar", pattern="^(ar|en)$"),
     db: Session = Depends(get_db),
@@ -265,7 +269,8 @@ def export_companies_pdf(
 
 @import_router.get(
     "/{company_id}",
-    response_model=ImportCompanyResponse
+    response_model=ImportCompanyResponse,
+    dependencies=[Depends(require_permission("master_data.view"))],
 )
 def get_company(
     company_id: int,
@@ -292,7 +297,8 @@ def get_company(
 
 @import_router.put(
     "/{company_id}",
-    response_model=ImportCompanyResponse
+    response_model=ImportCompanyResponse,
+    dependencies=[Depends(require_permission("master_data.edit"))],
 )
 def update_company(
     company_id: int,
@@ -321,7 +327,8 @@ def update_company(
 
 @import_router.delete(
     "/{company_id}",
-    response_model=ImportCompanyResponse
+    response_model=ImportCompanyResponse,
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def delete_company(
     company_id: int,
@@ -348,7 +355,8 @@ def delete_company(
 
 @import_router.patch(
     "/{company_id}/restore",
-    response_model=ImportCompanyResponse
+    response_model=ImportCompanyResponse,
+    dependencies=[Depends(require_permission("master_data.delete"))],
 )
 def restore_company(
     company_id: int,

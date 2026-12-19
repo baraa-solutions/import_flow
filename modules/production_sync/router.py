@@ -18,6 +18,7 @@ from modules.production_sync.schemas import (
     RemoteUpdateCheckSchema,
     InstallerInfoSchema,
 )
+from modules.auth.permissions import require_permission
 from modules.auth.router import get_current_user, require_admin
 from modules.users.model import User
 
@@ -32,6 +33,7 @@ router = APIRouter(
     "/version-info",
     response_model=SystemVersionInfoSchema,
     summary="استرجاع معلومات الإصدار الحالي وحالة النظام وقاعدة البيانات",
+    dependencies=[Depends(require_permission("system.update"))],
 )
 def get_system_version_info(
     db: Session = Depends(get_db),

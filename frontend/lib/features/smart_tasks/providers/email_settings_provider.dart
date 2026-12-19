@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_error.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../models/email_settings_model.dart';
 import 'smart_tasks_provider.dart';
 
@@ -70,7 +71,10 @@ class EmailSettingsNotifier extends StateNotifier<EmailSettingsState> {
   final Ref _ref;
 
   EmailSettingsNotifier(this._dio, this._ref) : super(EmailSettingsState()) {
-    fetchSettings();
+    final user = _ref.read(authProvider).user;
+    if (user?.canManageEmailSettings ?? false) {
+      fetchSettings();
+    }
     checkLocalOutlookStatus();
   }
 
