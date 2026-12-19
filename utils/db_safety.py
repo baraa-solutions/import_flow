@@ -43,6 +43,13 @@ PRODUCTION_SYNC_PREFIX = "psync_"
 # Minimum number of newest files every pruner keeps in its own family (R9).
 MIN_BACKUPS_KEPT = 7
 
+KEY_CONFLICT_RECOVERY = (
+    "\nKeep both .env files. Ask the administrator to verify the pre-upgrade key against "
+    "an isolated backup before reconciling the two files. Do not generate a replacement key.\n"
+    "احتفظ بملفَي .env واطلب من المسؤول التحقق من مفتاح ما قبل الترقية على نسخة احتياطية معزولة "
+    "قبل توحيد المفتاح في الملفين. لا تنشئ مفتاحًا بديلًا."
+)
+
 
 # ----------------------------------------------------------------------------
 # Runtime paths

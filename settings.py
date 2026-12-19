@@ -17,6 +17,7 @@ from typing import Optional
 from dotenv import dotenv_values, load_dotenv
 
 from utils.db_safety import (
+    KEY_CONFLICT_RECOVERY,
     app_base_dir,
     default_db_path,
     env_file_path,
@@ -106,7 +107,7 @@ def resolve_conflicting_secret_key(
                 f"Conflicting SECRET_KEY found between '{local_path}' and '{user_path}', "
                 f"and database inspection failed ({exc}). Both files were preserved untouched.\n"
                 f"تعارض SECRET_KEY بين '{local_path}' و'{user_path}' مع فشل فحص قاعدة البيانات ({exc}). "
-                f"تم رفض التشغيل مع إبقاء الملفين دون تعديل."
+                f"تم رفض التشغيل مع إبقاء الملفين دون تعديل.{KEY_CONFLICT_RECOVERY}"
             ) from exc
         finally:
             if conn is not None:
@@ -123,7 +124,7 @@ def resolve_conflicting_secret_key(
             f"and no encrypted email_settings credentials exist to determine which key is active. "
             f"Refusing to guess; both .env files were left untouched.\n"
             f"تعارض SECRET_KEY بين '{local_path}' و'{user_path}' ولا توجد بيانات مشفرة لتحديد المفتاح الصحيح. "
-            f"تم رفض التشغيل دون اختيار عشوائي ومع بقاء الملفين."
+            f"تم رفض التشغيل دون اختيار عشوائي ومع بقاء الملفين.{KEY_CONFLICT_RECOVERY}"
         )
 
     from cryptography.fernet import InvalidToken
@@ -164,7 +165,7 @@ def resolve_conflicting_secret_key(
         f"'{user_path}' ({user_ok}/{total} decrypted) could not uniquely decrypt existing credentials. "
         f"Refusing startup; both .env files were preserved untouched.\n"
         f"تعذر حسم تعارض SECRET_KEY بين '{local_path}' و'{user_path}' على البيانات المشفرة الموجودة. "
-        f"تم رفض التشغيل مع إبقاء الملفين."
+        f"تم رفض التشغيل مع إبقاء الملفين.{KEY_CONFLICT_RECOVERY}"
     )
 
 
@@ -185,7 +186,7 @@ def load_or_create_secret_key(env_path: Path) -> str:
     custom_db_env = os.getenv("DATABASE_PATH", "").strip()
     active_db = Path(custom_db_env) if custom_db_env else default_db_path()
     allow_unsafe_reset = os.getenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", "").lower() in ("true", "1", "yes")
-    if active_db.exists() and active_db.stat().st_size > 0:
+    if active_db.exists() and (not active_db.is_file() or active_db.stat().st_size > 0):
         if allow_unsafe_reset:
             import logging
             logging.getLogger("settings").warning(

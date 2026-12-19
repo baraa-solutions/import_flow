@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 
 from utils.db_safety import (
+    KEY_CONFLICT_RECOVERY,
     app_base_dir,
     backups_dir_for,
     default_db_path,
@@ -172,7 +173,7 @@ def resolve_conflicting_backup_key(
             f"Conflicting BACKUP_ENCRYPTION_KEY found between '{local_path}' and '{user_path}', "
             f"and database inspection failed ({exc}). Both files were left untouched.\n"
             f"تعارض مفتاح النسخ الاحتياطي BACKUP_ENCRYPTION_KEY بين '{local_path}' و'{user_path}' "
-            f"مع فشل فحص قاعدة البيانات ({exc}). تم رفض التشغيل مع إبقاء الملفين دون تعديل."
+            f"مع فشل فحص قاعدة البيانات ({exc}). تم رفض التشغيل مع إبقاء الملفين دون تعديل.{KEY_CONFLICT_RECOVERY}"
         ) from exc
 
     total = len(encrypted_tokens) + len(encrypted_backups)
@@ -183,7 +184,7 @@ def resolve_conflicting_backup_key(
             f"and no encrypted tokens or encrypted backups exist to determine which key is active. "
             f"Refusing to guess; both .env files were left untouched.\n"
             f"تعارض مفتاح BACKUP_ENCRYPTION_KEY بين '{local_path}' و'{user_path}' ولا توجد بيانات أو نسخ "
-            f"احتياطية مشفرة لتحديد المفتاح الصحيح. تم رفض التشغيل دون اختيار عشوائي ومع بقاء الملفين."
+            f"احتياطية مشفرة لتحديد المفتاح الصحيح. تم رفض التشغيل دون اختيار عشوائي ومع بقاء الملفين.{KEY_CONFLICT_RECOVERY}"
         )
 
     def _score_candidate(raw_candidate: str) -> int:
@@ -216,7 +217,7 @@ def resolve_conflicting_backup_key(
         f"'{user_path}' ({user_ok}/{total} decrypted) could not uniquely decrypt all encrypted data/backups. "
         f"Refusing startup; both .env files were preserved untouched.\n"
         f"تعذر حسم تعارض BACKUP_ENCRYPTION_KEY بين '{local_path}' و'{user_path}' على البيانات/النسخ المشفرة "
-        f"الموجودة. تم رفض التشغيل مع إبقاء الملفين."
+        f"الموجودة. تم رفض التشغيل مع إبقاء الملفين.{KEY_CONFLICT_RECOVERY}"
     )
 
 

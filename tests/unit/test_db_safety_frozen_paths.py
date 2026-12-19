@@ -153,6 +153,7 @@ def _run_frozen_subprocess_raw(app_dir: Path, meipass: Path, body: str, appdata_
     localappdata.mkdir(parents=True, exist_ok=True)
     userprofile.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV_KEYS}
+    env["PYTHONIOENCODING"] = "utf-8"
     env["APPDATA"] = str(appdata)
     env["LOCALAPPDATA"] = str(localappdata)
     env["USERPROFILE"] = str(userprofile)
@@ -166,7 +167,7 @@ def _run_frozen_subprocess_raw(app_dir: Path, meipass: Path, body: str, appdata_
     )
     return subprocess.run(
         [sys.executable, "-c", code], cwd=str(REPO_ROOT), env=env,
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, encoding="utf-8", timeout=300,
     )
 
 
@@ -358,6 +359,109 @@ def test_conflicting_secret_keys_picks_key_that_decrypts_email_settings(tmp_path
         assert result["secret"] == active_sk
         assert (app_dir / ".env").read_text(encoding="utf-8") == local_text
         assert (user_dir / ".env").read_text(encoding="utf-8") == user_text
+
+
+@pytest.mark.parametrize("key_name", ["SECRET_KEY", "BACKUP_ENCRYPTION_KEY"])
+@pytest.mark.parametrize("evidence", ["empty", "split", "unreadable"])
+def test_unresolved_upgrade_conflict_explains_recovery_without_exposing_keys(tmp_path, key_name, evidence):
+    import sqlite3
+    from contextlib import closing
+
+    app_dir, meipass = tmp_path / "app", tmp_path / "_MEI_CONFLICT"
+    app_dir.mkdir()
+    meipass.mkdir()
+    appdata = _isolated_appdata(tmp_path)
+    user_dir = appdata / "SorourLogistics"
+    user_dir.mkdir()
+    candidates = ("1" * 64, "2" * 64)
+    shared = "3" * 64
+    originals = {}
+    for directory, value in zip((app_dir, user_dir), candidates, strict=True):
+        values = {"SECRET_KEY": shared, "BACKUP_ENCRYPTION_KEY": shared}
+        values[key_name] = value
+        path = directory / ".env"
+        originals[path] = "".join(f"{name}={secret}\n" for name, secret in values.items()).encode()
+        path.write_bytes(originals[path])
+
+    database = app_dir / "sorour_logistics.db"
+    if evidence == "unreadable":
+        database.write_bytes(b"invalid sqlite database" * 16)
+    else:
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("CREATE TABLE email_settings (password TEXT)")
+            connection.execute("CREATE TABLE import_companies (nafeza_token TEXT)")
+            if evidence == "split":
+                for value in candidates:
+                    if key_name == "SECRET_KEY":
+                        from settings import _fernet_for_secret
+
+                        encrypted = "enc:" + _fernet_for_secret(value).encrypt(b"fixture").decode()
+                        connection.execute("INSERT INTO email_settings VALUES (?)", (encrypted,))
+                    else:
+                        encrypted = crypto_utils.encrypt_secret_text("fixture", key=bytes.fromhex(value))
+                        connection.execute("INSERT INTO import_companies VALUES (?)", (encrypted,))
+
+    proc = _run_frozen_subprocess_raw(app_dir, meipass, "import settings\n", appdata_dir=appdata)
+    assert proc.returncode != 0
+    assert key_name in proc.stderr
+    assert "verify the pre-upgrade key" in proc.stderr
+    assert "لا تنشئ مفتاحًا بديلًا" in proc.stderr
+    for path, original in originals.items():
+        assert str(path) in proc.stderr
+        assert path.read_bytes() == original
+    for value in (*candidates, shared):
+        assert value not in proc.stdout + proc.stderr
+
+
+def test_identical_keys_in_both_env_files_succeeds_without_conflict(tmp_path):
+    """Two .env files with identical SECRET_KEY and BACKUP_ENCRYPTION_KEY start cleanly untouched."""
+    app_dir, meipass = tmp_path / "app", tmp_path / "_MEI_SAME"
+    app_dir.mkdir()
+    meipass.mkdir()
+    appdata = _isolated_appdata(tmp_path)
+    user_dir = appdata / "SorourLogistics"
+    user_dir.mkdir()
+
+    shared_secret = "a" * 64
+    shared_backup = "b" * 64
+    env_bytes = f"SECRET_KEY={shared_secret}\nBACKUP_ENCRYPTION_KEY={shared_backup}\n".encode("utf-8")
+    local_env = app_dir / ".env"
+    user_env = user_dir / ".env"
+    local_env.write_bytes(env_bytes)
+    user_env.write_bytes(env_bytes)
+
+    body = (
+        "import json, settings\n"
+        "print(json.dumps({'secret': settings.SECRET_KEY, 'backup': settings.BACKUP_ENCRYPTION_KEY}))\n"
+    )
+    proc = _run_frozen_subprocess_raw(app_dir, meipass, body, appdata_dir=appdata)
+    assert proc.returncode == 0, proc.stderr
+    assert "CRITICAL SECURITY" not in proc.stderr
+    import json
+    payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert payload["secret"] == shared_secret
+    assert payload["backup"] == shared_backup
+    assert local_env.read_bytes() == env_bytes
+    assert user_env.read_bytes() == env_bytes
+
+
+def test_load_or_create_secret_key_fails_closed_when_db_path_is_directory(tmp_path, monkeypatch):
+    """settings.load_or_create_secret_key must fail closed when active DATABASE_PATH is a directory."""
+    import settings
+
+    db_dir = tmp_path / "fake_db_dir"
+    db_dir.mkdir()
+    env_file = tmp_path / ".env"
+    env_file.write_text("", encoding="utf-8")
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("ALLOW_UNSAFE_SECRET_KEY_REGENERATION", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", str(db_dir))
+
+    with pytest.raises(RuntimeError) as exc_info:
+        settings.load_or_create_secret_key(env_file)
+
+    assert "SECRET_KEY" in str(exc_info.value)
+    assert env_file.read_text(encoding="utf-8") == ""
 
 
 def test_conflicting_secret_keys_refuses_when_unresolvable_keeping_both_files(tmp_path):
