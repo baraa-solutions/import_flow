@@ -533,6 +533,22 @@ String settlementMessageText(AppLocalizations l10n, SettlementMessageModel m) {
       return 'بند المصروف "${p('bucket')}" له قيمة تقديرية قدرها $formattedEst ج.م ولكن لا توجد فواتير فعلية مسجلة له.';
     case 'ALLOCATION_BASIS_INCOMPLETE':
       return 'أساس التوزيع "${p('rule')}" لبند "${p('bucket')}" غير مكتمل للأصناف: ${p('item_codes')}، وتم التراجع إلى التوزيع بالقيمة.';
+    case 'SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE':
+      final cDuty = m.params['c_duty'];
+      final compSum = m.params['components_sum'];
+      final diff = m.params['difference_egp'];
+      final cDutyStr = cDuty is num ? formatSettlementMoney(cDuty) : p('c_duty');
+      final compStr = compSum is num ? formatSettlementMoney(compSum) : p('components_sum');
+      final diffStr = diff is num ? formatSettlementMoney(diff) : p('difference_egp');
+      final missing = l10n.isArabic ? p('missing_components_ar') : p('missing_components_en');
+      if (l10n.isArabic) {
+        return 'تحذير عدم تطابق مكونات البيان الجمركي (${p('invoice_no')}): '
+            'إجمالي الجمارك $cDutyStr ج.م مقابل مكونات $compStr ج.م '
+            '(الفرق: $diffStr ج.م). المكونات الناقصة: $missing.';
+      }
+      return 'Customs components mismatch (${p('invoice_no')}): '
+          'recorded $cDutyStr EGP vs components $compStr EGP '
+          '(diff: $diffStr EGP). Missing: $missing.';
     default:
       return m.code;
   }

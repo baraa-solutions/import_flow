@@ -49,6 +49,7 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
   bool _isLoading = true;
   bool _isSubmitting = false;
   String? _errorMessage;
+  String? _approveErrorMessage;
   ActualLandedCostCalculationResponseModel? _calcData;
 
   String _selectedAllocationPreference = 'Value-Based';
@@ -118,6 +119,7 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
 
     setState(() {
       _isSubmitting = true;
+      _approveErrorMessage = null;
     });
 
     final matchingSettlement = ref
@@ -167,10 +169,14 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
           }
           return;
         }
+        final errText = ApiErrorText.of(context.l10n, e);
+        setState(() {
+          _approveErrorMessage = errText;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(
             context,
-            ApiErrorText.of(context.l10n, e),
+            errText,
             severity: AppSeverity.danger,
           ),
         );
@@ -220,6 +226,33 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
                             )
                           : _buildContent(l10n),
                 ),
+                if (!_isLoading && _errorMessage == null && _approveErrorMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                    child: Container(
+                      key: const Key('actualLandedCostApproveErrorBanner'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppTheme.flatCrimson.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppTheme.flatCrimson.withValues(alpha: 0.45)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.error_outline, size: 16, color: AppTheme.flatCrimson),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _approveErrorMessage!,
+                              style: const TextStyle(fontSize: 12, color: AppTheme.flatCrimson),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (!_isLoading && _errorMessage == null)
                   ActualLandedCostFooter(
                     approvedByController: _approvedByController,

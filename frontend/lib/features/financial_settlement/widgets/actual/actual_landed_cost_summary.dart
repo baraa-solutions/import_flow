@@ -28,8 +28,14 @@ class ActualLandedCostSummary extends StatelessWidget {
     final egp = l10n.financialSettlementCurrencyEgp;
     final vColor = varianceColor(calc.varianceStatus);
 
+    final mismatchMessages = calc.messages
+        .where((m) => m.code == 'SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE')
+        .map((m) => settlementMessageText(l10n, m))
+        .toList();
     final lines = [
-      ...calc.messages.map((m) => settlementMessageText(l10n, m)),
+      ...calc.messages
+          .where((m) => m.code != 'SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE')
+          .map((m) => settlementMessageText(l10n, m)),
       if (calc.reconciliationDifferenceEgp != 0)
         l10n.settlementReconciliationNote(
             '${formatSettlementMoney(calc.reconciliationDifferenceEgp)} ${l10n.financialSettlementCurrencyEgp}'),
@@ -113,6 +119,42 @@ class ActualLandedCostSummary extends StatelessWidget {
                     'freight not set',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.flatCrimson),
                   ),
+                ],
+              ),
+            ),
+          ),
+        if (mismatchMessages.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+            child: Container(
+              key: const Key('customs_components_mismatch_banner'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.flatCrimson.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(SettlementTokens.radius),
+                border: Border.all(color: AppTheme.flatCrimson.withValues(alpha: 0.45)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final msg in mismatchMessages)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.warning_amber_rounded, size: 16, color: AppTheme.flatCrimson),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            msg,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.flatCrimson,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
