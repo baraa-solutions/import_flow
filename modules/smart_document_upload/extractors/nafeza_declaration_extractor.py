@@ -46,7 +46,7 @@ def _normalize_arabic_numbers(text: str) -> str:
     """Replaces Eastern Arabic and Persian numerals with ASCII digits and Arabic comma with comma."""
     if not text:
         return ""
-    return text.translate(_ARABIC_DIGITS_MAP)
+    return text.translate(_ARABIC_DIGITS_MAP).replace("٬", ",").replace("٫", ".")
 
 
 # ─── Known Nafeza Financial Codes Specification ───────────────────────────────
@@ -151,6 +151,40 @@ KNOWN_FINANCIAL_CODES: Dict[str, Dict[str, Any]] = {
 }
 
 NAFEZA_PLATFORM_CODES = ["390", "392", "394", "397"]
+AUTHORITY_CODES = ("936", "935", "1010", "988", "993", "965", "937", "835")
+QUARANTINE_CODES = ("941", "960", "961")
+
+# A group name alone is never evidence of a particular charge within it.
+for _code in (*AUTHORITY_CODES, *QUARANTINE_CODES):
+    KNOWN_FINANCIAL_CODES[_code] = {
+        "name_ar": "رسوم الهيئة" if _code in AUTHORITY_CODES else "حجر زراعي",
+        "keywords": [],
+    }
+
+GROUP_CODES = {
+    "CUSTOMS": ("60", "74", "107", "250", "1", "798", "3"),
+    "BROKER": ("77",),
+    "SALES": ("232", "32"),
+    "PROFIT": ("37",),
+    "WINDOW": tuple(NAFEZA_PLATFORM_CODES),
+    "AUTHORITY": AUTHORITY_CODES,
+    "QUARANTINE": QUARANTINE_CODES,
+}
+_GROUP_LABELS = {
+    "CUSTOMS": r"تحصيل\s+جمرك|ضريبة\s+جمارك",
+    "BROKER": r"(?:(?:رسم|تحصيل)\s+)?مستخلص",
+    "SALES": r"ض\.\s*مبيعات",
+    "PROFIT": r"أ\.ت\.ص",
+    "WINDOW": r"رسوم\s+النافذة\s+الموحدة",
+    "AUTHORITY": r"رسوم\s+الهيئة",
+    "QUARANTINE": r"(?:ال)?حجر\s+(?:ال)?زراعي",
+}
+
+
+def _printed_amount(text: str, label: str) -> Optional[float]:
+    return BaseExtractor.find_float([
+        rf"(?m)^[ \t]*(?:{label})[ \t:|]+(\d[\d.,]*)[ \t]*(?:ج\.?م|جنيه|EGP)?[ \t]*$",
+    ], text)
 
 
 class NafezaDeclarationExtractor(BaseExtractor):
@@ -213,7 +247,8 @@ class NafezaDeclarationExtractor(BaseExtractor):
         duty_rate = self._extract_duty_rate(text)
 
         # ─── Form B: تفاصيل استمارة الرسوم الموحدة ───────────────────────────
-        financial_breakdown, individual_codes = self._extract_financial_codes(text)
+        printed_codes: Dict[str, float] = {}
+        financial_breakdown, individual_codes = self._extract_financial_codes(text, printed_codes)
 
         # Nafeza platform fees calculation ([390, 392, 394, 397])
         nafeza_fees_total = round(
@@ -302,6 +337,22 @@ class NafezaDeclarationExtractor(BaseExtractor):
             "import_duty": individual_codes.get("code_1", None),
             "wht_amount": individual_codes.get("code_37", None),
             "total_taxes": total_paid_nafeza,
+        }
+
+        # Keep printed evidence separate from keyword guesses and legacy summed totals.
+        result["nafeza_assessment_json"] = {
+            "assessed_cif_egp": assessed_cif_egp,
+            "items_taxes_total_egp": _printed_amount(text, r"[إا]جمالي\s+ضرائب\s+البنود"),
+            "exempted_duty_egp": _printed_amount(text, r"(?:ال)?رسوم\s+(?:ال)?معفاة"),
+            "additional_fees_egp": _printed_amount(text, r"(?:ال)?رسوم\s+(?:ال)?[إا]ضافية"),
+            "release_total_egp": _printed_amount(text, r"(?:[إا]جمالي\s+)?(?:ال)?قطعي"),
+            "valuation_adjustment_phrase": self.find_first([r"(بعد\s+تعديل\s+التثمين)"], text),
+            "statement_total_egp": self._printed_total_paid(text),
+            "fee_amounts": printed_codes,
+            "group_totals_egp": {
+                group: value for group, label in _GROUP_LABELS.items()
+                if (value := _printed_amount(text, label)) is not None
+            },
         }
 
         # Calculate confidence
@@ -491,7 +542,9 @@ class NafezaDeclarationExtractor(BaseExtractor):
 
     # ─── Form B Financial Codes Breakdown ─────────────────────────────────────
 
-    def _extract_financial_codes(self, text: str) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, float]]:
+    def _extract_financial_codes(
+        self, text: str, printed_codes: Optional[Dict[str, float]] = None,
+    ) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, float]]:
         """
         Extracts all financial duty/tax/fee codes from Nafeza statement text.
         Returns:
@@ -513,6 +566,13 @@ class NafezaDeclarationExtractor(BaseExtractor):
                 r"^[\s\-_*#]*\[?(\d{1,4})\]?[\s\-_:\|\t]+(.*?)(?:[:\t|]|\s{2,}|\s+)([0-9]+[0-9.,]*)\s*(?:ج\.?م|EGP|جنيه)?(?:\s*\(.*?\))?$",
                 line_clean,
             )
+            # Some statements omit the name, or place it before the bracketed code.
+            explicit = re.fullmatch(
+                r"(?:[^\[\]\d]*?)\[(\d{1,4})\][ \t:|_-]+(.*?)(\d[\d.,]*)\s*(?:ج\.?م|EGP|جنيه)?",
+                line_clean,
+            )
+            if explicit:
+                table_match = explicit
             if table_match:
                 code_str = table_match.group(1).strip()
                 name_cand = re.sub(r"[\s\-_:\|\t]+$", "", table_match.group(2).strip())
@@ -528,12 +588,14 @@ class NafezaDeclarationExtractor(BaseExtractor):
                             "amount": amt_val,
                         }
                         individual[f"code_{code_str}"] = amt_val
+                        if printed_codes is not None and (explicit or code_str in KNOWN_FINANCIAL_CODES):
+                            printed_codes[code_str] = amt_val
                 except ValueError:
                     pass
 
         # 2. Match known codes specifically via regex patterns across whole text
         for code_str, meta in KNOWN_FINANCIAL_CODES.items():
-            if code_str in breakdown:
+            if code_str in breakdown or not meta["keywords"]:
                 continue  # Already extracted via line scan
 
             kw_pattern = "|".join(re.escape(k) for k in meta["keywords"])
@@ -558,18 +620,19 @@ class NafezaDeclarationExtractor(BaseExtractor):
 
     def _extract_total_paid(self, text: str, individual_codes: Dict[str, float]) -> Optional[float]:
         """Extracts total amount paid in Nafeza, falling back to sum of codes if not found."""
-        total = self.find_float([
-            r"(?:إجمالي\s+المبلغ\s+المسدد\s+بنافذة|إجمالي\s+المسدد\s+بنافذة|المبلغ\s+المسدد\s+بنافذة|إجمالي\s+المبلغ\s+المسدد|إجمالي\s+المسدد|المبلغ\s+الإجمالي\s+المسدد|إجمالي\s+استمارة\s+الرسوم|المبلغ\s+المطلوب\s+سداده|Total\s+Paid|Total\s+Nafeza\s+Amount)[:\s]+([0-9]+[0-9.,]*)",
-            r"(?:إجمالي\s+الرسوم\s+والضرائب|المبلغ\s+الإجمالي)[:\s]+([0-9]+[0-9.,]*)",
-        ], text)
-
+        total = self._printed_total_paid(text)
         if total is not None and total > 0:
             return total
 
-        # If not explicitly stated, sum all extracted financial codes
         if individual_codes:
             calculated_sum = round(sum(individual_codes.values()), 2)
             if calculated_sum > 0:
                 return calculated_sum
 
         return None
+
+    def _printed_total_paid(self, text: str) -> Optional[float]:
+        return self.find_float([
+            r"(?:إجمالي\s+المبلغ\s+المسدد\s+بنافذة|إجمالي\s+المسدد\s+بنافذة|المبلغ\s+المسدد\s+بنافذة|إجمالي\s+المبلغ\s+المسدد|إجمالي\s+المسدد|المبلغ\s+الإجمالي\s+المسدد|إجمالي\s+استمارة\s+الرسوم|المبلغ\s+المطلوب\s+سداده|Total\s+Paid|Total\s+Nafeza\s+Amount)[:\s]+([0-9]+[0-9.,]*)",
+            r"(?:إجمالي\s+الرسوم\s+والضرائب|المبلغ\s+الإجمالي)[:\s]+([0-9]+[0-9.,]*)",
+        ], text)
