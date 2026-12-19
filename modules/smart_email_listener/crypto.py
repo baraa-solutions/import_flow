@@ -104,6 +104,37 @@ def rotate_email_password(stored_password: str) -> str:
         return stored_password
 
 
+class EmailCredentialDecryptionError(RuntimeError):
+    """Raised when an encrypted mailbox credential cannot be decrypted with configured keys."""
+
+
+def decrypt_email_password_strict(stored_password: str) -> str:
+    """
+    Decrypt a stored mailbox password for active network authentication (IMAP/SMTP).
+    - Empty values return "".
+    - Legacy plaintext (without 'enc:' prefix) returns as-is.
+    - Undecryptable 'enc:' values raise EmailCredentialDecryptionError so ciphertext is
+      never sent to a mail server.
+    """
+    if not stored_password:
+        return ""
+    if not stored_password.startswith(ENC_PREFIX):
+        return stored_password
+    try:
+        return _get_decrypt_cipher().decrypt(stored_password[len(ENC_PREFIX):].encode("utf-8")).decode("utf-8")
+    except InvalidToken as exc:
+        logger.warning(
+            "Stored mailbox password could not be decrypted with configured SECRET_KEY; "
+            "blocking authentication without exposing credentials."
+        )
+        raise EmailCredentialDecryptionError(
+            "Stored mailbox password could not be decrypted with the configured SECRET_KEY. "
+            "Do not delete configuration files or generate replacement keys. / "
+            "تعذر فك تشفير كلمة مرور البريد الإلكتروني باستخدام مفتاح SECRET_KEY الحالي. "
+            "لا تحذف ملفات الإعدادات ولا تنشئ مفاتيح بديلة."
+        ) from exc
+
+
 def decrypt_email_password(stored_password: str) -> str:
     """
     Decrypts a stored password. If stored as plaintext (legacy), returns as-is.

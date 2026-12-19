@@ -25,6 +25,7 @@ from cryptography.exceptions import InvalidTag
 
 from utils.db_safety import (
     KEY_CONFLICT_RECOVERY,
+    KEY_MISMATCH_RECOVERY,
     app_base_dir,
     backups_dir_for,
     default_db_path,
@@ -219,6 +220,79 @@ def resolve_conflicting_backup_key(
         f"تعذر حسم تعارض BACKUP_ENCRYPTION_KEY بين '{local_path}' و'{user_path}' على البيانات/النسخ المشفرة "
         f"الموجودة. تم رفض التشغيل مع إبقاء الملفين.{KEY_CONFLICT_RECOVERY}"
     )
+
+
+def verify_backup_key_compatibility(
+    backup_key: str,
+    env_path: Path,
+    active_db: Optional[Path] = None,
+    backups_dir: Optional[Path] = None,
+    fallback_keys: Optional[Sequence[bytes]] = None,
+) -> None:
+    """Fail closed when configured BACKUP_ENCRYPTION_KEY (+ fallbacks) cannot decrypt existing tokens/backups."""
+    if active_db is None:
+        custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+        active_db = Path(custom_db_env) if custom_db_env else default_db_path()
+    target_backups = Path(backups_dir) if backups_dir is not None else backups_dir_for(active_db)
+
+    try:
+        encrypted_tokens, encrypted_backups = _collect_encrypted_backup_artifacts(
+            active_db, backups_dir=target_backups
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+            f"Configured BACKUP_ENCRYPTION_KEY from '{env_path}' could not be verified against database "
+            f"'{active_db}' because database inspection failed ({exc}).\n"
+            f"فشل فحص قاعدة البيانات '{active_db}' للتحقق من توافق مفتاح BACKUP_ENCRYPTION_KEY ({exc}). "
+            f"تم رفض التشغيل مع إبقاء الملفات دون تعديل.{KEY_MISMATCH_RECOVERY}"
+        ) from exc
+
+    total = len(encrypted_tokens) + len(encrypted_backups)
+    if total == 0:
+        return
+
+    try:
+        primary_bytes = parse_backup_encryption_key(backup_key)
+        candidate_keys = get_backup_encryption_keys_chain(
+            primary_key=primary_bytes,
+            fallback_keys=fallback_keys,
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+            f"Configured BACKUP_ENCRYPTION_KEY (or fallback keys) in '{env_path}' could not be parsed.\n"
+            f"تعذر قراءة مفتاح BACKUP_ENCRYPTION_KEY (أو المفاتيح البديلة) في '{env_path}'. "
+            f"تم رفض التشغيل مع إبقاء الملفات دون تعديل.{KEY_MISMATCH_RECOVERY}"
+        ) from exc
+
+    failed_tokens = sum(
+        1
+        for tok in encrypted_tokens
+        if not any(_decrypt_token_without_warning(tok, kb) for kb in candidate_keys)
+    )
+    failed_backups = [
+        bak
+        for bak in encrypted_backups
+        if not any(_can_decrypt_backup_file_with_key(bak, kb) for kb in candidate_keys)
+    ]
+    failed = failed_tokens + len(failed_backups)
+    if failed > 0:
+        details = []
+        if failed_tokens:
+            details.append(f"import_companies.nafeza_token ({failed_tokens}/{len(encrypted_tokens)})")
+        if failed_backups:
+            sample = ", ".join(p.name for p in failed_backups[:3])
+            details.append(f"encrypted backup(s): {sample} ({len(failed_backups)}/{len(encrypted_backups)})")
+        detail_str = "; ".join(details)
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+            f"Configured BACKUP_ENCRYPTION_KEY (and any configured fallback keys) in '{env_path}' "
+            f"could not decrypt {failed}/{total} encrypted item(s): {detail_str}. "
+            f"Startup refused to preserve data integrity.\n"
+            f"تعذر على مفتاح BACKUP_ENCRYPTION_KEY الحالي فك تشفير {failed}/{total} عنصر مشفر ({detail_str}). "
+            f"تم رفض التشغيل مع إبقاء جميع الملفات دون تعديل.{KEY_MISMATCH_RECOVERY}"
+        )
 
 
 def _decrypt_token_without_warning(encrypted_text: str, key_bytes: bytes) -> bool:

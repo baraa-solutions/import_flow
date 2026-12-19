@@ -18,6 +18,7 @@ from dotenv import dotenv_values, load_dotenv
 
 from utils.db_safety import (
     KEY_CONFLICT_RECOVERY,
+    KEY_MISMATCH_RECOVERY,
     app_base_dir,
     default_db_path,
     env_file_path,
@@ -167,6 +168,101 @@ def resolve_conflicting_secret_key(
         f"تعذر حسم تعارض SECRET_KEY بين '{local_path}' و'{user_path}' على البيانات المشفرة الموجودة. "
         f"تم رفض التشغيل مع إبقاء الملفين.{KEY_CONFLICT_RECOVERY}"
     )
+
+
+def _parse_previous_secret_keys(primary_key: str) -> list[str]:
+    raw = os.getenv("PREVIOUS_SECRET_KEYS") or os.getenv("SECRET_KEY_FALLBACKS") or ""
+    keys: list[str] = []
+    for item in raw.split(","):
+        cleaned = item.strip()
+        if cleaned and cleaned != primary_key and cleaned not in keys:
+            keys.append(cleaned)
+    return keys
+
+
+def verify_secret_key_compatibility(
+    secret_key: str,
+    env_path: Path,
+    active_db: Optional[Path] = None,
+    fallback_keys: Optional[list[str]] = None,
+) -> None:
+    """Fail closed when configured SECRET_KEY (+ fallbacks) cannot decrypt existing email_settings rows."""
+    if active_db is None:
+        custom_db_env = os.getenv("DATABASE_PATH", "").strip()
+        active_db = Path(custom_db_env) if custom_db_env else default_db_path()
+
+    if not (active_db.exists() and (not active_db.is_file() or active_db.stat().st_size > 0)):
+        return
+
+    import sqlite3
+
+    encrypted_tokens: list[str] = []
+    conn = None
+    try:
+        conn = sqlite3.connect(active_db.resolve().as_uri() + "?mode=ro", uri=True)
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?",
+            ("email_settings",),
+        )
+        if cursor.fetchone()[0] > 0:
+            cursor.execute("PRAGMA table_info(email_settings)")
+            columns = {row[1] for row in cursor.fetchall()}
+            if "password" in columns:
+                cursor.execute(
+                    "SELECT password FROM email_settings "
+                    "WHERE password LIKE 'enc:%' OR password LIKE 'gAAAAA%'"
+                )
+                encrypted_tokens = [row[0] for row in cursor.fetchall() if row[0]]
+    except Exception as exc:
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+            f"Configured SECRET_KEY from '{env_path}' could not be verified against database '{active_db}' "
+            f"because database inspection failed ({exc}).\n"
+            f"فشل فحص قاعدة البيانات '{active_db}' للتحقق من توافق مفتاح SECRET_KEY ({exc}). "
+            f"تم رفض التشغيل مع إبقاء الملفات دون تعديل.{KEY_MISMATCH_RECOVERY}"
+        ) from exc
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    total = len(encrypted_tokens)
+    if total == 0:
+        return
+
+    from cryptography.fernet import InvalidToken
+
+    fallbacks = fallback_keys if fallback_keys is not None else _parse_previous_secret_keys(secret_key)
+    candidates = [secret_key] + [k for k in fallbacks if k and k != secret_key]
+    ciphers = [_fernet_for_secret(candidate) for candidate in candidates]
+
+    failed = 0
+    for raw_val in encrypted_tokens:
+        token_str = raw_val[4:] if raw_val.startswith("enc:") else raw_val
+        token_bytes = token_str.encode("utf-8")
+        decrypted = False
+        for cipher in ciphers:
+            try:
+                cipher.decrypt(token_bytes)
+                decrypted = True
+                break
+            except (InvalidToken, ValueError):
+                continue
+        if not decrypted:
+            failed += 1
+
+    if failed > 0:
+        raise RuntimeError(
+            f"CRITICAL SECURITY SAFETY VIOLATION / تحذير أمني حرج:\n"
+            f"Configured SECRET_KEY (and any configured fallback keys) in '{env_path}' "
+            f"could not decrypt {failed}/{total} encrypted credential(s) in email_settings.password "
+            f"at '{active_db}'. Startup refused to preserve data integrity.\n"
+            f"تعذر على مفتاح SECRET_KEY الحالي فك تشفير {failed}/{total} سجل في email_settings.password "
+            f"داخل '{active_db}'. تم رفض التشغيل مع إبقاء جميع الملفات دون تعديل.{KEY_MISMATCH_RECOVERY}"
+        )
 
 
 def load_or_create_secret_key(env_path: Path) -> str:
@@ -408,6 +504,13 @@ if not os.getenv("BACKUP_ENCRYPTION_KEY", "").strip() and not parse_env_file(ENV
 
 SECRET_KEY: str = load_or_create_secret_key(ENV_PATH)
 BACKUP_ENCRYPTION_KEY: str = load_or_create_backup_encryption_key(ENV_PATH)
+
+if IS_PRODUCTION_BUILD:
+    _active_env = ENV_PATH if ENV_PATH.is_file() else (LOCAL_ENV_PATH if LOCAL_ENV_PATH.is_file() else ENV_PATH)
+    verify_secret_key_compatibility(SECRET_KEY, _active_env)
+    from utils.crypto_utils import verify_backup_key_compatibility as _verify_backup_compat
+
+    _verify_backup_compat(BACKUP_ENCRYPTION_KEY, _active_env)
 
 # SECURITY: Strictly False in production to enforce JWT Bearer tokens on all endpoints.
 # Forced False in the frozen build whatever .env says.

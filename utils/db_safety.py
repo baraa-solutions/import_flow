@@ -50,6 +50,13 @@ KEY_CONFLICT_RECOVERY = (
     "قبل توحيد المفتاح في الملفين. لا تنشئ مفتاحًا بديلًا."
 )
 
+KEY_MISMATCH_RECOVERY = (
+    "\nDo not delete configuration files or generate replacement keys. "
+    "Ask the administrator to verify the matching pre-upgrade key against an isolated backup.\n"
+    "تعذر التحقق من مفاتيح التشفير. لا تحذف ملفات الإعدادات ولا تنشئ مفاتيح بديلة. "
+    "اطلب من المسؤول التحقق من مفتاح ما قبل الترقية المطابق على نسخة احتياطية معزولة."
+)
+
 
 # ----------------------------------------------------------------------------
 # Runtime paths
