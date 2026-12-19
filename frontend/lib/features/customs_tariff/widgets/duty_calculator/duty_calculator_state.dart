@@ -33,6 +33,7 @@ class DutyCalculatorState extends ChangeNotifier {
   final multiFreightCtrl = TextEditingController();
   final deemedFreightCtrl = TextEditingController();
   final additionalFeesCtrl = TextEditingController();
+  final unloadingEgpCtrl = TextEditingController();
   final declaredCifCtrl = TextEditingController();
 
   String insuranceType = 'actual';
@@ -319,6 +320,7 @@ class DutyCalculatorState extends ChangeNotifier {
             ? (double.tryParse(freightForeignCtrl.text.trim()) ?? 0)
             : (double.tryParse(multiFreightCtrl.text.trim()) ?? 0));
     final add = double.tryParse(additionalFeesCtrl.text.trim()) ?? 0;
+    final unloading = double.tryParse(unloadingEgpCtrl.text.trim()) ?? 0;
     final decCif = declaredCifFromBackend
         ? null
         : double.tryParse(declaredCifCtrl.text.trim());
@@ -352,6 +354,7 @@ class DutyCalculatorState extends ChangeNotifier {
         hasInsuranceDoc: insuranceType != 'deemed',
         hasFreightDoc: freightType != 'deemed',
         additionalFees: add,
+        unloadingEgp: unloading,
         declaredCif: decCif,
         linesData: linesData,
       );
@@ -381,6 +384,7 @@ class DutyCalculatorState extends ChangeNotifier {
     multiFreightCtrl.dispose();
     deemedFreightCtrl.dispose();
     additionalFeesCtrl.dispose();
+    unloadingEgpCtrl.dispose();
     declaredCifCtrl.dispose();
     disposeCurrentLines();
     super.dispose();

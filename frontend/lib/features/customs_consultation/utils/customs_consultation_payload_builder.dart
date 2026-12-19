@@ -14,6 +14,7 @@ class CustomsConsultationPayloadBuilder {
     int? poId,
     int? projectId,
     required double estimatedDutiesEgp,
+    Map<String, dynamic>? dutyBreakdownJson,
     required double totalBrokerFeesEgp,
     String notes = '',
     required List<Map<String, dynamic>> checklistItems,
@@ -30,6 +31,7 @@ class CustomsConsultationPayloadBuilder {
       if (poId != null) 'po_id': poId,
       if (projectId != null) 'project_id': projectId,
       'estimated_duties_egp': estimatedDutiesEgp,
+      if (dutyBreakdownJson != null) 'duty_breakdown_json': dutyBreakdownJson,
       'total_broker_fees_egp': totalBrokerFeesEgp,
       if (brokerPriceListId != null && !isTaxReviewMode)
         'broker_price_list_id': brokerPriceListId,

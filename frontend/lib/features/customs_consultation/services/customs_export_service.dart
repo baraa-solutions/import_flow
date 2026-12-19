@@ -184,7 +184,8 @@ class CustomsExportService {
     required double totalFreightEgp,
     required double totalInsuranceEgp,
     required List<CustomsItemCalcRow> calcLines,
-    required NafezaFeeBreakdownResult nafezaResult,
+    required NafezaFeeBreakdownResult? nafezaResult,
+    double? knownEstimatedTotalEgp,
   }) {
     final l = context.l10n;
     final buffer = StringBuffer();
@@ -196,6 +197,7 @@ class CustomsExportService {
     final totalTaxesAndDuties = calcLines.fold(0.0, (s, l) => s + l.totalTaxesAndDutiesEgp);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final egpLabel = isArabic ? 'ج.م' : 'EGP';
+    final displayGrandTotal = nafezaResult?.grandTotal ?? knownEstimatedTotalEgp ?? totalTaxesAndDuties;
 
     buffer.writeln('====================================================');
     buffer.writeln('📋 ${l.customsTaxDossierTitle}');
@@ -214,7 +216,7 @@ class CustomsExportService {
     buffer.writeln('  • ${l.customsDutyCol}: ${totalDutyEgp.toStringAsFixed(2)} $egpLabel');
     buffer.writeln('  • ${l.vatCol}: ${totalVatEgp.toStringAsFixed(2)} $egpLabel');
     buffer.writeln('  • ${l.totalTaxesAndDutiesCol}: ${totalTaxesAndDuties.toStringAsFixed(2)} $egpLabel');
-    buffer.writeln('  • ${l.nafezaDeclarationBreakdown}: ${nafezaResult.grandTotal.toStringAsFixed(2)} $egpLabel');
+    buffer.writeln('  • ${l.nafezaDeclarationBreakdown}: ${displayGrandTotal.toStringAsFixed(2)} $egpLabel');
     buffer.writeln('----------------------------------------------------');
     buffer.writeln('📦 ${l.customsTaxTsvHeaderHsCode} (${calcLines.length}):');
     for (var i = 0; i < calcLines.length; i++) {
@@ -229,10 +231,16 @@ class CustomsExportService {
     }
     buffer.writeln('----------------------------------------------------');
     buffer.writeln('🏛️ ${l.nafezaDeclarationBreakdown}:');
-    for (final g in nafezaResult.groups) {
-      buffer.writeln('  • ${l.nafezaCollectionPrefix} ${g.groupName}: ${g.totalAmount.toStringAsFixed(2)} $egpLabel');
-      for (final itm in g.items) {
-        buffer.writeln('      [${itm.code}] ${itm.nameAr}: ${itm.calculatedAmount.toStringAsFixed(2)} $egpLabel (${itm.calculationType})');
+    if (nafezaResult == null) {
+      buffer.writeln(isArabic
+          ? '  ⚠️ التفصيل غير متاح — سجل محفوظ بالإجمالي المعروف فقط: ${displayGrandTotal.toStringAsFixed(2)} $egpLabel'
+          : '  ⚠️ Breakdown unavailable — legacy record with known total only: ${displayGrandTotal.toStringAsFixed(2)} $egpLabel');
+    } else {
+      for (final g in nafezaResult.groups) {
+        buffer.writeln('  • ${l.nafezaCollectionPrefix} ${g.groupName}: ${g.totalAmount.toStringAsFixed(2)} $egpLabel');
+        for (final itm in g.items) {
+          buffer.writeln('      [${itm.code}] ${itm.nameAr}: ${itm.calculatedAmount.toStringAsFixed(2)} $egpLabel (${itm.calculationType})');
+        }
       }
     }
     buffer.writeln('====================================================');
@@ -250,7 +258,8 @@ class CustomsExportService {
     required double totalFreightEgp,
     required double totalInsuranceEgp,
     required List<CustomsItemCalcRow> calcLines,
-    required NafezaFeeBreakdownResult nafezaResult,
+    required NafezaFeeBreakdownResult? nafezaResult,
+    double? knownEstimatedTotalEgp,
   }) async {
     final dossier = buildCustomsDutyDossier(
       context: context,
@@ -263,6 +272,7 @@ class CustomsExportService {
       totalInsuranceEgp: totalInsuranceEgp,
       calcLines: calcLines,
       nafezaResult: nafezaResult,
+      knownEstimatedTotalEgp: knownEstimatedTotalEgp,
     );
     final l = context.l10n;
     await CopyHelper.copy(context, dossier, customMessage: l.customsTaxCopiedDossierSuccess);
@@ -414,9 +424,12 @@ class CustomsExportService {
     await CopyHelper.copy(context, dossier, customMessage: l.customsTaxCopiedDossierSuccess);
   }
 
-  /// Exports the complete customs calculation & Nafeza statement to an Excel-compatible CSV file (UTF-8 BOM)
-  static Future<String?> exportCustomsStudyToExcel({
-    required BuildContext context,
+  /// Pure CSV builder for customs calculation & Nafeza statement.
+  /// When [nafezaResult] is null (legacy record), writes ONLY the known total and warning
+  /// without fabricating any Nafeza group/item rows.
+  static String buildCustomsStudyCsvContent({
+    required AppLocalizations l,
+    required bool isArabic,
     required String title,
     required String? importFileCode,
     required String brokerName,
@@ -425,11 +438,10 @@ class CustomsExportService {
     required double totalFreightEgp,
     required double totalInsuranceEgp,
     required List<CustomsItemCalcRow> calcLines,
-    required NafezaFeeBreakdownResult nafezaResult,
+    required NafezaFeeBreakdownResult? nafezaResult,
     required List<CustomsBrokerQuoteItemModel> brokerQuoteItems,
-  }) async {
-    final l = context.l10n;
-    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    double? knownEstimatedTotalEgp,
+  }) {
     final egpLabel = isArabic ? 'ج.م' : 'EGP';
     final buffer = StringBuffer();
     // Write UTF-8 BOM for instant Arabic Excel compatibility
@@ -448,74 +460,99 @@ class CustomsExportService {
     buffer.writeln('');
 
     // 2. HS Code Itemized Customs Breakdown Table
-    buffer.writeln(isArabic
-        ? '=== جدول تفاصيل بنود التعريفة والضرائب الجمركية للشحنة ==='
-        : '=== HS Code Customs Tariff & Tax Breakdown ===');
-    final tableHeaders = [
-      l.customsTaxTsvHeaderHsCode,
-      l.customsTaxTsvHeaderDescription,
-      l.customsTaxTsvHeaderOrigin,
-      l.customsTaxTsvHeaderQty,
-      l.customsTaxTsvHeaderUnit,
-      '${l.customsTaxTsvHeaderForeignPrice} ($currency)',
-      l.customsTaxTsvHeaderFobEgp,
-      l.customsTaxTsvHeaderFreightEgp,
-      l.customsTaxTsvHeaderInsuranceEgp,
-      l.customsTaxTsvHeaderCifEgp,
-      l.customsTaxTsvHeaderDutyRate,
-      l.customsTaxTsvHeaderDutyAmount,
-      l.customsTaxTsvHeaderVatRate,
-      l.customsTaxTsvHeaderVatAmount,
-      l.customsTaxTsvHeaderScheduleTax,
-      l.customsTaxTsvHeaderCustomsFees,
-      l.customsTaxTsvHeaderTotalTaxes,
-      l.customsTaxTsvHeaderRegulatoryConditions,
-    ];
-    buffer.writeln(tableHeaders.map((h) => '"$h"').join(','));
+    if (calcLines.isNotEmpty) {
+      buffer.writeln(isArabic
+          ? '=== جدول تفاصيل بنود التعريفة والضرائب الجمركية للشحنة ==='
+          : '=== HS Code Customs Tariff & Tax Breakdown ===');
+      final tableHeaders = [
+        l.customsTaxTsvHeaderHsCode,
+        l.customsTaxTsvHeaderDescription,
+        l.customsTaxTsvHeaderOrigin,
+        l.customsTaxTsvHeaderQty,
+        l.customsTaxTsvHeaderUnit,
+        '${l.customsTaxTsvHeaderForeignPrice} ($currency)',
+        l.customsTaxTsvHeaderFobEgp,
+        l.customsTaxTsvHeaderFreightEgp,
+        l.customsTaxTsvHeaderInsuranceEgp,
+        l.customsTaxTsvHeaderCifEgp,
+        l.customsTaxTsvHeaderDutyRate,
+        l.customsTaxTsvHeaderDutyAmount,
+        l.customsTaxTsvHeaderVatRate,
+        l.customsTaxTsvHeaderVatAmount,
+        l.customsTaxTsvHeaderScheduleTax,
+        l.customsTaxTsvHeaderCustomsFees,
+        l.customsTaxTsvHeaderTotalTaxes,
+        l.customsTaxTsvHeaderRegulatoryConditions,
+      ];
+      buffer.writeln(tableHeaders.map((h) => '"$h"').join(','));
 
-    for (final line in calcLines) {
-      final hs = line.hsCode;
-      final desc = line.description.replaceAll('"', '""');
-      final orig = line.countryOfOrigin ?? '-';
-      final qty = line.qty;
-      final unit = line.unit;
-      final fPrice = line.foreignPrice.toStringAsFixed(2);
-      final fob = line.fobEgp.toStringAsFixed(2);
-      final frt = line.freightEgp.toStringAsFixed(2);
-      final ins = line.insuranceEgp.toStringAsFixed(2);
-      final cif = line.cifEgp.toStringAsFixed(2);
-      final dRate = line.dutyRate.toStringAsFixed(1);
-      final dAmt = line.dutyAmountEgp.toStringAsFixed(2);
-      final vRate = line.vatRate.toStringAsFixed(1);
-      final vAmt = line.vatAmountEgp.toStringAsFixed(2);
-      final sAmt = line.scheduleTaxAmountEgp.toStringAsFixed(2);
-      final svcAmt = (line.customsServiceFeeAmountEgp + line.developmentFeeAmountEgp).toStringAsFixed(2);
-      final lineTot = line.totalTaxesAndDutiesEgp.toStringAsFixed(2);
-      final reqs = line.regulatoryAuthority != null
-          ? '${line.regulatoryAuthority} - ${line.priorApprovalNote ?? ""}'.replaceAll('"', '""')
-          : (isArabic ? 'مستوفى' : 'Compliant');
+      for (final line in calcLines) {
+        final hs = line.hsCode;
+        final desc = line.description.replaceAll('"', '""');
+        final orig = line.countryOfOrigin ?? '-';
+        final qty = line.qty;
+        final unit = line.unit;
+        final fPrice = line.foreignPrice.toStringAsFixed(2);
+        final fob = line.fobEgp.toStringAsFixed(2);
+        final frt = line.freightEgp.toStringAsFixed(2);
+        final ins = line.insuranceEgp.toStringAsFixed(2);
+        final cif = line.cifEgp.toStringAsFixed(2);
+        final dRate = line.dutyRate.toStringAsFixed(1);
+        final dAmt = line.dutyAmountEgp.toStringAsFixed(2);
+        final vRate = line.vatRate.toStringAsFixed(1);
+        final vAmt = line.vatAmountEgp.toStringAsFixed(2);
+        final sAmt = line.scheduleTaxAmountEgp.toStringAsFixed(2);
+        final svcAmt = (line.customsServiceFeeAmountEgp + line.developmentFeeAmountEgp).toStringAsFixed(2);
+        final lineTot = line.totalTaxesAndDutiesEgp.toStringAsFixed(2);
+        final reqs = line.regulatoryAuthority != null
+            ? '${line.regulatoryAuthority} - ${line.priorApprovalNote ?? ""}'.replaceAll('"', '""')
+            : (isArabic ? 'مستوفى' : 'Compliant');
 
-      buffer.writeln('"$hs","$desc","$orig",$qty,"$unit",$fPrice,$fob,$frt,$ins,$cif,"$dRate%",$dAmt,"$vRate%",$vAmt,$sAmt,$svcAmt,$lineTot,"$reqs"');
+        buffer.writeln('"$hs","$desc","$orig",$qty,"$unit",$fPrice,$fob,$frt,$ins,$cif,"$dRate%",$dAmt,"$vRate%",$vAmt,$sAmt,$svcAmt,$lineTot,"$reqs"');
+      }
+      buffer.writeln('');
     }
-    buffer.writeln('');
 
     // 3. Nafeza Statement Fee Breakdown
     buffer.writeln(isArabic
         ? '=== تفاصيل بنود التحصيل والإقرارات الرسمية نافذة ==='
         : '=== Official Nafeza Statement Fee Breakdown ===');
-    buffer.writeln('"${isArabic ? "مجموعة التحصيل" : "Collection Group"}","${isArabic ? "كود البند" : "Item Code"}","${isArabic ? "اسم البند" : "Item Name"}","${isArabic ? "نوع الحساب" : "Calc Type"}","${isArabic ? "المبلغ (ج.م)" : "Amount (EGP)"}"');
+    if (nafezaResult == null) {
+      final knownTotal = (knownEstimatedTotalEgp ?? 0.0).toStringAsFixed(2);
+      buffer.writeln(isArabic
+          ? '"التفصيل غير متاح — سجل قديم محفوظ بالإجمالي المعروف فقط دون مكونات من المحرك","","","",""'
+          : '"Breakdown unavailable — legacy record with known total only","","","",""');
+      buffer.writeln('"${isArabic ? "إجمالي التقدير المعروف" : "Known Estimated Total"}","","","",$knownTotal');
+      buffer.writeln('');
+    } else {
+      buffer.writeln('"${isArabic ? "مجموعة التحصيل" : "Collection Group"}","${isArabic ? "كود البند" : "Item Code"}","${isArabic ? "اسم البند" : "Item Name"}","${isArabic ? "نوع الحساب" : "Calc Type"}","${isArabic ? "المبلغ (ج.م)" : "Amount (EGP)"}"');
 
-    for (final group in nafezaResult.groups) {
-      for (final item in group.items) {
-        final calcTypeLabel = item.calculationType == 'flat'
-            ? l.nafezaCalculationFlat
-            : (item.calculationType == 'reference' ? l.nafezaCalculationReference : l.nafezaCalculationDerived);
-        buffer.writeln('"${l.nafezaCollectionPrefix} ${group.groupName}","[${item.code}]","${item.nameAr}","$calcTypeLabel",${item.calculatedAmount.toStringAsFixed(2)}');
+      for (final group in nafezaResult.groups) {
+        for (final item in group.items) {
+          final calcTypeLabel = item.calculationType == 'flat'
+              ? l.nafezaCalculationFlat
+              : (item.calculationType == 'reference' ? l.nafezaCalculationReference : l.nafezaCalculationDerived);
+          buffer.writeln('"${l.nafezaCollectionPrefix} ${group.groupName}","[${item.code}]","${item.nameAr}","$calcTypeLabel",${item.calculatedAmount.toStringAsFixed(2)}');
+        }
+        buffer.writeln('"${isArabic ? "إجمالي تحصيل" : "Total"} ${group.groupName}","","","",${group.totalAmount.toStringAsFixed(2)}');
       }
-      buffer.writeln('"${isArabic ? "إجمالي تحصيل" : "Total"} ${group.groupName}","","","",${group.totalAmount.toStringAsFixed(2)}');
+      double box34 = calcLines.fold<double>(0.0, (s, row) => s + row.totalTaxesAndDutiesEgp);
+      if (calcLines.isEmpty) {
+        for (final g in nafezaResult.groups) {
+          for (final item in g.items) {
+            if (const {'1', '32', '37', '232', '77'}.contains(item.code)) {
+              box34 += item.calculatedAmount;
+            }
+          }
+        }
+      }
+      final double box38 = nafezaResult.grandTotal;
+      final double box36 = (box38 - box34).abs() < 0.005 ? 0.0 : (box38 - box34);
+      buffer.writeln('"${isArabic ? "بند (34) إجمالي ضرائب البنود" : "Box 34 Item Taxes Total"}","","","",${box34.toStringAsFixed(2)}');
+      buffer.writeln('"${isArabic ? "بند (36) إجمالي الرسوم الإضافية" : "Box 36 Additional Fees Total"}","","","",${box36.toStringAsFixed(2)}');
+      buffer.writeln('"${isArabic ? "بند (38) إجمالي بيان نافذة الرسمي" : "Box 38 Grand Total Nafeza Statement"}","","","",${box38.toStringAsFixed(2)}');
+      buffer.writeln('');
     }
-    buffer.writeln('"${isArabic ? "إجمالي بيان نافذة الرسمي" : "Grand Total Nafeza Statement"}","","","",${nafezaResult.grandTotal.toStringAsFixed(2)}');
-    buffer.writeln('');
 
     // 4. Broker Clearance & Logistics Quotes (عرض أسعار المخلص)
     if (brokerQuoteItems.isNotEmpty) {
@@ -532,6 +569,42 @@ class CustomsExportService {
       buffer.writeln('');
     }
 
+    return buffer.toString();
+  }
+
+  /// Exports the complete customs calculation & Nafeza statement to an Excel-compatible CSV file (UTF-8 BOM)
+  static Future<String?> exportCustomsStudyToExcel({
+    required BuildContext context,
+    required String title,
+    required String? importFileCode,
+    required String brokerName,
+    required String currency,
+    required double exchangeRate,
+    required double totalFreightEgp,
+    required double totalInsuranceEgp,
+    required List<CustomsItemCalcRow> calcLines,
+    required NafezaFeeBreakdownResult? nafezaResult,
+    required List<CustomsBrokerQuoteItemModel> brokerQuoteItems,
+    double? knownEstimatedTotalEgp,
+  }) async {
+    final l = context.l10n;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final csvText = buildCustomsStudyCsvContent(
+      l: l,
+      isArabic: isArabic,
+      title: title,
+      importFileCode: importFileCode,
+      brokerName: brokerName,
+      currency: currency,
+      exchangeRate: exchangeRate,
+      totalFreightEgp: totalFreightEgp,
+      totalInsuranceEgp: totalInsuranceEgp,
+      calcLines: calcLines,
+      nafezaResult: nafezaResult,
+      brokerQuoteItems: brokerQuoteItems,
+      knownEstimatedTotalEgp: knownEstimatedTotalEgp,
+    );
+
     // Save dialog via FileSaveHelper
     final cleanCode = (importFileCode != null && importFileCode.trim().isNotEmpty)
         ? importFileCode.replaceAll(RegExp(r'[^0-9A-Za-z_-]'), '_')
@@ -539,7 +612,7 @@ class CustomsExportService {
     final defaultFileName = 'Customs_Tax_Review_${cleanCode}_${DateTime.now().millisecondsSinceEpoch}.csv';
     return FileSaveHelper.saveText(
       context: context,
-      textContent: buffer.toString(),
+      textContent: csvText,
       defaultFileName: defaultFileName,
       dialogTitle: l.customsTaxExportExcelDialogTitle,
       allowedExtensions: ['csv', 'xlsx'],

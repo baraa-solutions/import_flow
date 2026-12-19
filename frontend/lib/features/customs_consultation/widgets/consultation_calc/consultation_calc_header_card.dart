@@ -44,6 +44,7 @@ class ConsultationCalcHeaderCard extends StatelessWidget {
   final String insuranceOption;
   final ValueChanged<String> onInsuranceOptionChanged;
   final TextEditingController insuranceEgpController;
+  final TextEditingController? unloadingEgpController;
   final double? deemedInsurancePct;
 
   // CIF Totals
@@ -86,6 +87,7 @@ class ConsultationCalcHeaderCard extends StatelessWidget {
     required this.insuranceOption,
     required this.onInsuranceOptionChanged,
     required this.insuranceEgpController,
+    this.unloadingEgpController,
     this.deemedInsurancePct,
     required this.totalFobForeign,
     required this.totalCandFEgp,
@@ -321,6 +323,21 @@ class ConsultationCalcHeaderCard extends StatelessWidget {
                   insuranceEgpController: insuranceEgpController,
                   deemedInsurancePct: deemedInsurancePct,
                 ),
+                if (unloadingEgpController != null) ...[
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: unloadingEgpController!,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'مصاريف التفريغ والعتالة (ج.م)'
+                          : 'Unloading / Discharge Expenses (EGP)',
+                      hintText: '0.00',
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.precision_manufacturing_outlined),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
 
                 // Delegated Declared CIF Base Box

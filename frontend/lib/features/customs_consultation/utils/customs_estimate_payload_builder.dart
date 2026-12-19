@@ -46,6 +46,7 @@ class CustomsEstimatePayloadBuilder {
     double? freightExchangeRate,
     double freightEgp = 0.0,
     double insuranceEgp = 0.0,
+    double unloadingEgp = 0.0,
     String insuranceOption = 'Deemed',
     double? deemedInsuranceRate,
     DateTime? estimateDate,
@@ -106,6 +107,7 @@ class CustomsEstimatePayloadBuilder {
       if (exchangeRate != null && exchangeRate > 0) 'exchange_rate': exchangeRate,
       'insurance_egp': insuranceEgp > 0 ? insuranceEgp : 0.0,
       'freight_egp': freightEgp > 0 ? freightEgp : 0.0,
+      if (unloadingEgp > 0) 'unloading_egp': unloadingEgp,
       'freight_currency': freightCurrency ?? currency,
       'freight_foreign_amount': freightForeign,
       if (freightExchangeRate != null && freightExchangeRate > 0)

@@ -686,6 +686,11 @@ void main() {
       await tester.tap(find.textContaining('(Red Channel)').last);
       await tester.pumpAndSettle();
 
+      final actualDuty1 = find.byKey(const Key('form46ActualDutyField'));
+      await tester.ensureVisible(actualDuty1);
+      await tester.enterText(actualDuty1, '1000.00');
+      await tester.pump();
+
       final saveBtn = find.byKey(const Key('saveDeclaration46Btn'));
       expect(saveBtn, findsOneWidget);
       await tester.ensureVisible(saveBtn);
@@ -782,6 +787,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('(Red Channel)').last);
       await tester.pumpAndSettle();
+
+      final actualDuty2 = find.byKey(const Key('form46ActualDutyField'));
+      await tester.ensureVisible(actualDuty2);
+      await tester.enterText(actualDuty2, '1000.00');
+      await tester.pump();
 
       final saveBtn = find.byKey(const Key('saveDeclaration46Btn'));
       await tester.ensureVisible(saveBtn);
@@ -986,6 +996,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('(Red Channel)').last);
       await tester.pumpAndSettle();
+
+      final actualDuty3 = find.byKey(const Key('form46ActualDutyField'));
+      await tester.ensureVisible(actualDuty3);
+      await tester.enterText(actualDuty3, '1000.00');
+      await tester.pump();
 
       final saveBtn = find.byKey(const Key('saveDeclaration46Btn'));
       await tester.ensureVisible(saveBtn);

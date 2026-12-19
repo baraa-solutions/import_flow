@@ -536,6 +536,7 @@ class CustomsConsultationModel {
   final bool hasBlockingIssues;
   final double readinessPercentage;
   final double estimatedDutiesEgp;
+  final Map<String, dynamic>? dutyBreakdownJson;
   final double totalBrokerFeesEgp;
   final double customsExchangeRate;
   final String customsCurrency;
@@ -569,6 +570,7 @@ class CustomsConsultationModel {
     this.hasBlockingIssues = false,
     this.readinessPercentage = 0.0,
     this.estimatedDutiesEgp = 0.0,
+    this.dutyBreakdownJson,
     this.totalBrokerFeesEgp = 0.0,
     this.customsExchangeRate = 1.0,
     this.customsCurrency = 'USD',
@@ -587,6 +589,9 @@ class CustomsConsultationModel {
     this.blockingIssuesCount = 0,
     this.appliedBrokerItemsCount = 0,
   });
+
+  bool get hasDetailedBreakdown =>
+      dutyBreakdownJson != null && dutyBreakdownJson!.isNotEmpty;
 
   factory CustomsConsultationModel.fromJson(Map<String, dynamic> json) {
     double exRate = (json['customs_exchange_rate'] as num?)?.toDouble() ?? 1.0;
@@ -633,6 +638,9 @@ class CustomsConsultationModel {
       hasBlockingIssues: json['has_blocking_issues'] ?? false,
       readinessPercentage: (json['readiness_percentage'] as num?)?.toDouble() ?? 0.0,
       estimatedDutiesEgp: (json['estimated_duties_egp'] as num?)?.toDouble() ?? 0.0,
+      dutyBreakdownJson: json['duty_breakdown_json'] is Map
+          ? Map<String, dynamic>.from(json['duty_breakdown_json'] as Map)
+          : null,
       totalBrokerFeesEgp: (json['total_broker_fees_egp'] as num?)?.toDouble() ?? 0.0,
       customsExchangeRate: exRate,
       customsCurrency: curr,
@@ -694,6 +702,7 @@ class CustomsConsultationModel {
       'has_blocking_issues': hasBlockingIssues,
       'readiness_percentage': readinessPercentage,
       'estimated_duties_egp': estimatedDutiesEgp,
+      if (dutyBreakdownJson != null) 'duty_breakdown_json': dutyBreakdownJson,
       'total_broker_fees_egp': totalBrokerFeesEgp,
       'customs_exchange_rate': customsExchangeRate,
       'customs_currency': customsCurrency,
@@ -722,6 +731,7 @@ class CustomsConsultationModel {
     bool? hasBlockingIssues,
     double? readinessPercentage,
     double? estimatedDutiesEgp,
+    Map<String, dynamic>? dutyBreakdownJson,
     double? totalBrokerFeesEgp,
     double? customsExchangeRate,
     String? customsCurrency,
@@ -755,6 +765,7 @@ class CustomsConsultationModel {
       hasBlockingIssues: hasBlockingIssues ?? this.hasBlockingIssues,
       readinessPercentage: readinessPercentage ?? this.readinessPercentage,
       estimatedDutiesEgp: estimatedDutiesEgp ?? this.estimatedDutiesEgp,
+      dutyBreakdownJson: dutyBreakdownJson ?? this.dutyBreakdownJson,
       totalBrokerFeesEgp: totalBrokerFeesEgp ?? this.totalBrokerFeesEgp,
       customsExchangeRate: customsExchangeRate ?? this.customsExchangeRate,
       customsCurrency: customsCurrency ?? this.customsCurrency,

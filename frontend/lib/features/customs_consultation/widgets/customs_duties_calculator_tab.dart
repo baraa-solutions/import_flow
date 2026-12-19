@@ -4,6 +4,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../currencies/models/currency_model.dart';
 import '../models/customs_consultation_model.dart';
+import '../services/customs_export_service.dart';
 import 'duties_calculator/duties_calculator.dart';
 import 'nafeza_fee_breakdown_card.dart';
 import 'recalculation_variance_comparison_card.dart';
@@ -72,6 +73,7 @@ class CustomsDutiesCalculatorTab extends StatelessWidget {
   final double totalVatEgp;
   final double totalTaxesAndDutiesEgp;
   final double? engineGrandTotal;
+  final NafezaFeeBreakdownResult? engineNafezaResult;
   final bool isEstimatingDuty;
   final VoidCallback onApplyAndLinkFinancialEstimate;
 
@@ -131,6 +133,7 @@ class CustomsDutiesCalculatorTab extends StatelessWidget {
     required this.totalVatEgp,
     required this.totalTaxesAndDutiesEgp,
     this.engineGrandTotal,
+    this.engineNafezaResult,
     this.isEstimatingDuty = false,
     required this.onApplyAndLinkFinancialEstimate,
     this.editingConsultationId,
@@ -257,6 +260,7 @@ class CustomsDutiesCalculatorTab extends StatelessWidget {
                 const SizedBox(height: 16),
                 NafezaFeeBreakdownCard(
                   calcLines: calcLines,
+                  engineNafezaResult: engineNafezaResult,
                   totalDutyEgp: totalDutyEgp,
                   totalVatEgp: totalVatEgp,
                   totalServiceFeeEgp: calcLines.fold(

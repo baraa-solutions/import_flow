@@ -249,6 +249,15 @@ class _SuConsultationDetailsDialogState extends ConsumerState<SuConsultationDeta
             l.shipmentUpdateConsultEstDuties(session.estimatedDutiesEgp.toStringAsFixed(2)),
             style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.crimson, fontSize: 12),
           ),
+          if (!session.hasDetailedBreakdown)
+            Text(
+              'التفصيل غير متاح',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppTheme.severityForegroundOf(context, AppSeverity.warning),
+                fontSize: 11,
+              ),
+            ),
           if (_isEditing)
             Row(
               mainAxisSize: MainAxisSize.min,

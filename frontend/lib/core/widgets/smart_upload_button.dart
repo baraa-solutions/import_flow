@@ -28,6 +28,7 @@ enum SmartUploadModule {
   importFile('import-file', 'ملف الاستيراد', 'Import File'),
   cargoShipping('cargo-shipping', 'بيانات الشحنة وبوليصة الشحن', 'Cargo Shipping (B/L)'),
   customsClearance('customs-clearance', 'الإقرار الجمركي', 'Customs Clearance'),
+  nafezaDeclaration('nafeza-declaration', 'بيان نافذة الجمركي', 'Nafeza Declaration'),
   freightQuotation('freight-quotation', 'عرض سعر الشحن', 'Freight Quotation'),
   freightBooking('freight-booking', 'تأكيد الحجز', 'Freight Booking'),
   customsConsultation('customs-consultation', 'الاستشارة الجمركية', 'Customs Consultation'),

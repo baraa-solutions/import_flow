@@ -62,24 +62,20 @@ class Declaration46FormControllers {
     otherFeesEgpCtrl.text = data.otherFeesEgp;
     totalDutyAndTaxesCtrl.text = data.totalDutiesEgp;
 
-    // Initialize Column B
+    // Initialize Column B inputs (fx rate only; computed figures stay empty until engine runs)
     revisedFxRateCtrl.text = data.figures?.exchangeRate?.toStringAsFixed(4) ?? '';
     approvedFreightCtrl.text = '0.00';
     actualInsuranceCtrl.text = '0.00';
     dischargeExpensesCtrl.text = '0.00';
     newCustomsFeesCtrl.text = '0.00';
-    revisedCifCtrl.text = data.cifEgp;
-    revisedDutyCtrl.text = data.importDutyEgp;
-    revisedVatCtrl.text = data.vatEgp;
-    revisedOtherFeesCtrl.text = data.otherFeesEgp;
-    revisedTotalDutiesCtrl.text = data.totalDutiesEgp;
+    revisedCifCtrl.clear();
+    revisedDutyCtrl.clear();
+    revisedVatCtrl.clear();
+    revisedOtherFeesCtrl.clear();
+    revisedTotalDutiesCtrl.clear();
 
-    // Initialize Column C defaults if blank
-    if (actualCifCtrl.text.isEmpty) actualCifCtrl.text = data.cifEgp;
-    if (actualDutyCtrl.text.isEmpty) actualDutyCtrl.text = data.importDutyEgp;
-    if (actualVatCtrl.text.isEmpty) actualVatCtrl.text = data.vatEgp;
-    if (actualOtherFeesCtrl.text.isEmpty) actualOtherFeesCtrl.text = data.otherFeesEgp;
-    if (actualTotalDutiesCtrl.text.isEmpty) actualTotalDutiesCtrl.text = data.totalDutiesEgp;
+    // Never copy Column A study figures into Column C (Nafeza actuals).
+    // Column C remains blank until extracted from Nafeza or entered manually.
   }
 
   void clearForEmptyFile(DateTime defaultDate) {
@@ -87,11 +83,11 @@ class Declaration46FormControllers {
     acidNumberCtrl.clear();
     form4NumberCtrl.clear();
     blNumberCtrl.clear();
-    customsValueEgpCtrl.text = '0.00';
-    importDutyEgpCtrl.text = '0.00';
-    vatEgpCtrl.text = '0.00';
-    otherFeesEgpCtrl.text = '0.00';
-    totalDutyAndTaxesCtrl.text = '0.00';
+    customsValueEgpCtrl.clear();
+    importDutyEgpCtrl.clear();
+    vatEgpCtrl.clear();
+    otherFeesEgpCtrl.clear();
+    totalDutyAndTaxesCtrl.clear();
     submissionDateCtrl.text = defaultDate.toIso8601String().substring(0, 10);
 
     revisedFxRateCtrl.clear();

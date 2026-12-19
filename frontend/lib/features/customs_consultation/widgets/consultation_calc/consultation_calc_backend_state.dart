@@ -59,6 +59,7 @@ class ConsultationCalcBackendTotals {
     required TextEditingController freightExchangeRateController,
     required TextEditingController freightEgpController,
     required TextEditingController insuranceEgpController,
+    TextEditingController? unloadingEgpController,
     required String insuranceOption,
     required double? deemedRate,
     required DateTime studyDate,
@@ -84,6 +85,8 @@ class ConsultationCalcBackendTotals {
     final double insuranceEgpInput = isDeemed
         ? 0.0
         : (double.tryParse(insuranceEgpController.text.trim()) ?? 0.0);
+    final double unloadingEgpInput =
+        double.tryParse(unloadingEgpController?.text.trim() ?? '') ?? 0.0;
 
     final payload = CustomsEstimatePayloadBuilder.buildPayload(
       lines: allPoLines,
@@ -95,6 +98,7 @@ class ConsultationCalcBackendTotals {
       freightExchangeRate: freightFxTyped,
       freightEgp: freightEgpInput,
       insuranceEgp: insuranceEgpInput,
+      unloadingEgp: unloadingEgpInput,
       insuranceOption: insuranceOption,
       deemedInsuranceRate: deemedRate,
       estimateDate: studyDate,

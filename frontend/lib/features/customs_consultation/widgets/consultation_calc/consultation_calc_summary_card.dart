@@ -3,6 +3,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../models/customs_consultation_model.dart';
+import '../../services/customs_export_service.dart';
 import '../consultation_metric_badge.dart';
 import '../nafeza_fee_breakdown_card.dart';
 
@@ -29,6 +30,7 @@ class ConsultationCalcSummaryCard extends StatelessWidget {
   final double totalFreightEgp;
   final double totalInsuranceEgp;
   final double exchangeRate;
+  final NafezaFeeBreakdownResult? engineNafezaResult;
   final int? editingConsultationId;
   final String? editingConsultationCode;
   final int? selectedBrokerId;
@@ -59,6 +61,7 @@ class ConsultationCalcSummaryCard extends StatelessWidget {
     required this.totalFreightEgp,
     required this.totalInsuranceEgp,
     required this.exchangeRate,
+    this.engineNafezaResult,
     this.editingConsultationId,
     this.editingConsultationCode,
     this.selectedBrokerId,
@@ -211,6 +214,7 @@ class ConsultationCalcSummaryCard extends StatelessWidget {
               // Nafeza Fee Breakdown Schedule
               NafezaFeeBreakdownCard(
                 calcLines: calcLines,
+                engineNafezaResult: engineNafezaResult,
                 totalDutyEgp: totalDutyEgp,
                 totalVatEgp: totalVatEgp,
                 totalServiceFeeEgp: totalServiceFeeEgp,

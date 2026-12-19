@@ -7,15 +7,20 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../currencies/providers/currencies_provider.dart';
 import '../../../customs_clearance/providers/customs_clearance_provider.dart';
+import '../../../customs_consultation/models/customs_consultation_model.dart';
+import '../../../customs_consultation/providers/customs_consultation_provider.dart';
+import '../../../customs_consultation/utils/customs_estimate_payload_builder.dart';
 import '../../../customs_tariff/models/customs_tariff_model.dart';
 import '../../../customs_tariff/providers/customs_tariff_provider.dart';
 import '../../../freight_booking/providers/freight_booking_provider.dart';
 import '../../../import_files/models/import_file_model.dart';
 import '../../../import_files/providers/import_files_provider.dart';
+import '../../../purchase_orders/models/purchase_order_model.dart';
 import '../../../purchase_orders/providers/purchase_orders_provider.dart';
 import '../../models/customs_declaration_assessment.dart';
 import '../../providers/import_documentation_provider.dart';
 import '../../services/customs_declaration46_calculator.dart';
+import 'declaration46_calculation_helper.dart';
 
 class Form46LoadedData {
   final String acidNumber;
@@ -163,15 +168,55 @@ class CustomsDeclaration46FormService {
     final matchedTariffs = Form46Calculator.matchTariffs(fileHsCodes, allTariffs);
 
     final fobRes = Form46Calculator.invoiceFob(List<InvoiceItemModel>.from(file.invoicesData as List));
-    final figures = Form46Calculator.compute(
-      fobForeign: fobRes.amount,
-      fobIssue: fobRes.issue,
-      customsFxRate: Form46Calculator.customsRateFor(
-        fobRes.currency,
-        ref.read(currenciesProvider).valueOrNull ?? [],
-      ),
-      tariff: primaryTariff,
+    final fxRate = Form46Calculator.customsRateFor(
+      fobRes.currency,
+      ref.read(currenciesProvider).valueOrNull ?? [],
     );
+
+    final primaryHasExemption = primaryTariff != null && primaryTariff.customsDutyRate == 0;
+    // 1. Primary source for Column A: saved consultation duty_breakdown_json
+    Form46Figures? consultationFigures;
+    final consultations = _safeConsultations(ref)
+        .where((c) => c.isActive && c.importFileId == fileId && c.dutyBreakdownJson != null && c.dutyBreakdownJson!.isNotEmpty)
+        .toList()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    for (final c in consultations) {
+      consultationFigures = Declaration46CalculationHelper.figuresFromEngineBreakdown(
+        c.dutyBreakdownJson,
+        fallbackFobForeign: fobRes.amount,
+        fallbackFxRate: fxRate,
+        dutyRate: primaryTariff?.customsDutyRate,
+        vatRate: primaryTariff?.vatRate,
+        devRate: primaryTariff?.developmentFeeRate,
+        serviceRate: primaryTariff?.customsServiceFeeRate,
+        scheduleTaxRate: primaryTariff?.scheduleTaxRate,
+        importFeeRate: primaryTariff?.importFeeRate,
+        hasExemption: primaryHasExemption,
+      );
+      if (consultationFigures != null) break;
+    }
+
+    // Never fabricate FOB-only study totals via Form46Calculator.compute().
+    // If consultation duty_breakdown_json is absent, carry metadata inputs cleanly
+    // while leaving all tax/CIF/total fields null until resolveStudyFromEngine runs.
+    final missingList = <String>[
+      if (primaryTariff == null) 'tariff',
+      if (fxRate == null || fxRate <= 0) 'fx_rate',
+      if (fobRes.issue != null) fobRes.issue! else if (fobRes.amount == null || fobRes.amount! <= 0) 'fob',
+    ];
+    final figures = consultationFigures ??
+        Form46Figures(
+          fobForeign: fobRes.amount,
+          exchangeRate: fxRate,
+          dutyRate: primaryTariff?.customsDutyRate,
+          vatRate: primaryTariff?.vatRate,
+          devRate: primaryTariff?.developmentFeeRate,
+          serviceRate: primaryTariff?.customsServiceFeeRate,
+          scheduleTaxRate: primaryTariff?.scheduleTaxRate,
+          importFeeRate: primaryTariff?.importFeeRate,
+          hasExemption: primaryHasExemption,
+          missing: missingList,
+        );
 
     final regulatoryApprovals = matchedTariffs.map((t) => <String, dynamic>{
       'hs_code': t.hsCode,
@@ -202,6 +247,116 @@ class CustomsDeclaration46FormService {
       regulatoryApprovals: regulatoryApprovals,
       figures: figures,
     );
+  }
+
+  static List<CustomsConsultationModel> _safeConsultations(WidgetRef ref) {
+    try {
+      return ref.read(customsConsultationsProvider).valueOrNull ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 2. Secondary source for Column A when no consultation breakdown is stored:
+  /// resolves directly via backend engine (without fabricating local totals on failure).
+  static Future<Form46Figures?> resolveStudyFromEngine(
+    WidgetRef ref,
+    int fileId, {
+    required DateTime declarationDate,
+    Form46Figures? baseline,
+  }) async {
+    final files = ref.read(importFilesProvider).valueOrNull ?? [];
+    final file = files.where((f) => f.importFileId == fileId).firstOrNull;
+    if (file == null) return null;
+
+    final allTariffs = ref.read(customsTariffProvider).valueOrNull ?? [];
+    final poState = ref.read(purchaseOrdersProvider);
+    final linkedPos = poState.purchaseOrders.where((p) => p.importFileId == fileId).toList();
+    final List<POLineItemModel> poLines = linkedPos.expand((p) => p.items).toList();
+
+    final fobRes = Form46Calculator.invoiceFob(List<InvoiceItemModel>.from(file.invoicesData as List));
+    final fobForeign = baseline?.fobForeign ?? fobRes.amount;
+    final fxRate = baseline?.exchangeRate ??
+        Form46Calculator.customsRateFor(fobRes.currency, ref.read(currenciesProvider).valueOrNull ?? []);
+    if (fxRate == null || fxRate <= 0) return null;
+
+    final matchedTariffs = Form46Calculator.matchTariffs(
+      poLines.map((l) => l.hsCode ?? '').where((c) => c.trim().isNotEmpty).toList(),
+      allTariffs,
+    );
+    if (matchedTariffs.isEmpty) return null;
+
+    final bookings = ref.read(freightBookingProvider).valueOrNull ?? [];
+    final linkedBooking = bookings.where((b) => b.importFileId == fileId).firstOrNull;
+    final freightUsd = linkedBooking?.totalFreightCostUsd ?? 0.0;
+    final freightEgp = freightUsd > 0 ? double.parse((freightUsd * fxRate).toStringAsFixed(2)) : 0.0;
+
+    final resolvedCurrency = fobRes.currency.isNotEmpty
+        ? fobRes.currency
+        : (file.estimatedCostCurrency.isNotEmpty ? file.estimatedCostCurrency : 'USD');
+
+    Map<String, dynamic>? payload = CustomsEstimatePayloadBuilder.buildPayload(
+      lines: poLines,
+      tariffs: allTariffs,
+      currency: resolvedCurrency,
+      exchangeRate: fxRate,
+      freightEgp: freightEgp,
+      estimateDate: declarationDate,
+    );
+    if (payload != null && file.incotermCode.trim().isNotEmpty) {
+      payload = <String, dynamic>{
+        ...payload,
+        'incoterm': file.incotermCode,
+        'has_freight_document': freightEgp > 0,
+        'has_insurance_document': false,
+        'include_fee_codes': true,
+      };
+    }
+
+    if (payload == null && fobForeign != null && fobForeign > 0) {
+      final primary = matchedTariffs.first;
+      final dateStr =
+          '${declarationDate.year.toString().padLeft(4, '0')}-${declarationDate.month.toString().padLeft(2, '0')}-${declarationDate.day.toString().padLeft(2, '0')}';
+      payload = {
+        'currency': resolvedCurrency,
+        'exchange_rate': fxRate,
+        'incoterm': file.incotermCode,
+        'freight_egp': freightEgp,
+        'has_freight_document': freightEgp > 0,
+        'has_insurance_document': false,
+        'include_fee_codes': true,
+        'estimate_date': dateStr,
+        'lines': [
+          {
+            'line_no': 1,
+            'hs_code': primary.hsCode,
+            'value_fc': fobForeign,
+            'qty': 1.0,
+          },
+        ],
+      };
+    }
+    if (payload == null) return null;
+
+    try {
+      final res = await ref.read(customsTariffProvider.notifier).estimateMultiItemDuty(payload);
+      if (res == null) return null;
+      final primary = matchedTariffs.first;
+      return Declaration46CalculationHelper.figuresFromEngineBreakdown(
+        res,
+        fallbackFobForeign: fobForeign,
+        fallbackFxRate: fxRate,
+        dutyRate: primary.customsDutyRate,
+        vatRate: primary.vatRate,
+        devRate: primary.developmentFeeRate,
+        serviceRate: primary.customsServiceFeeRate,
+        scheduleTaxRate: primary.scheduleTaxRate,
+        importFeeRate: primary.importFeeRate,
+        hasExemption: primary.customsDutyRate == 0,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   static ({int? matchedFileId, Form46LoadedData data}) loadClonedAssessment(WidgetRef ref, CustomsDeclarationAssessment a) {

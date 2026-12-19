@@ -19,6 +19,7 @@ import '../../models/customs_consultation_model.dart';
 import '../../providers/customs_consultation_provider.dart';
 import '../../services/customs_consultation_pdf_service.dart';
 import '../../services/customs_export_service.dart';
+import '../../services/nafeza_engine_breakdown_mapper.dart';
 import '../broker_quote_details_card.dart';
 import '../dialogs/consultation_clone_dialog.dart';
 import '../add_checklist_item_dialog.dart';
@@ -60,6 +61,7 @@ class ConsultationCalcCoordinator {
   final freightExchangeRateController = TextEditingController();
   final freightEgpController = TextEditingController();
   final insuranceEgpController = TextEditingController();
+  final unloadingEgpController = TextEditingController();
   String insuranceOption = 'Deemed';
   String customsCurrency = 'USD';
   bool isCustomsCalculatorExpanded = true;
@@ -75,6 +77,7 @@ class ConsultationCalcCoordinator {
   String? currentEstimateCacheKey;
   int _dutyEstimateRequestId = 0;
   double? engineGrandTotal;
+  Map<String, dynamic>? lastEngineBreakdown;
   final engineTotals = ConsultationCalcBackendTotals();
 
   int? editingConsultationId;
@@ -120,6 +123,7 @@ class ConsultationCalcCoordinator {
       freightExchangeRateController,
       freightEgpController,
       insuranceEgpController,
+      unloadingEgpController,
     ]) {
       c.addListener(triggerDutyEstimateDebounced);
     }
@@ -133,6 +137,7 @@ class ConsultationCalcCoordinator {
       freightExchangeRateController,
       freightEgpController,
       insuranceEgpController,
+      unloadingEgpController,
     ]) {
       c.addListener(_markDirty);
     }
@@ -227,12 +232,14 @@ class ConsultationCalcCoordinator {
     freightExchangeRateController.dispose();
     freightEgpController.dispose();
     insuranceEgpController.dispose();
+    unloadingEgpController.dispose();
   }
 
   void _clearEngineTotals() {
     engineCalculatedLines = [];
     currentEstimateCacheKey = null;
     engineGrandTotal = null;
+    lastEngineBreakdown = null;
     engineTotals.clear();
   }
 
@@ -348,6 +355,7 @@ class ConsultationCalcCoordinator {
       freightEgpText: freightEgpController.text,
       insuranceOption: insuranceOption,
       insuranceEgpText: insuranceEgpController.text,
+      unloadingEgpText: unloadingEgpController.text,
       studyDate: studyDate,
     );
   }
@@ -424,6 +432,7 @@ class ConsultationCalcCoordinator {
       customsCurrency: customsCurrency, freightCurrency: freightCurrency,
       freightForeignController: freightForeignController, freightExchangeRateController: freightExchangeRateController,
       freightEgpController: freightEgpController, insuranceEgpController: insuranceEgpController,
+      unloadingEgpController: unloadingEgpController,
       insuranceOption: insuranceOption, deemedRate: ref.read(systemParametersProvider).deemedInsuranceRate,
       studyDate: studyDate, defaultOriginCountry: defaultOriginCountry,
     );
@@ -447,6 +456,7 @@ class ConsultationCalcCoordinator {
         setState(() {
           engineCalculatedLines = applied.rows;
           engineGrandTotal = applied.grandTotal;
+          lastEngineBreakdown = Map<String, dynamic>.from(res);
           currentEstimateCacheKey = key;
           isEstimatingDuty = false;
           estimatedDutiesController.text = applied.grandTotal.toStringAsFixed(2);
@@ -530,6 +540,9 @@ class ConsultationCalcCoordinator {
           session.estimatedDutiesEgp.toStringAsFixed(2);
       _clearEngineTotals();
       engineGrandTotal = session.estimatedDutiesEgp;
+      lastEngineBreakdown = session.dutyBreakdownJson != null
+          ? Map<String, dynamic>.from(session.dutyBreakdownJson!)
+          : null;
       notesController.text = session.notes ?? '';
       checklist.clear();
       checklist.addAll(session.checklistItems);
@@ -571,6 +584,7 @@ class ConsultationCalcCoordinator {
       freightExchangeRateController.clear();
       freightEgpController.clear();
       insuranceEgpController.clear();
+      unloadingEgpController.clear();
       insuranceOption = 'Deemed';
       notesController.clear();
       brokerQuoteItems.clear();
@@ -612,6 +626,7 @@ class ConsultationCalcCoordinator {
       isEstimatingDuty: isEstimatingDuty,
       rawCalcLines: rawCalcLines,
       engineGrandTotal: engineGrandTotal,
+      dutyBreakdownJson: lastEngineBreakdown,
       currentEstimateCacheKey: currentEstimateCacheKey,
       estimatedDutiesController: estimatedDutiesController,
       notesController: notesController,
@@ -722,11 +737,9 @@ class ConsultationCalcCoordinator {
       }
     }
 
-    final nafezaFeeBreakdown = CustomsExportService.computeNafezaFeeBreakdown(
-      totalDutyEgp: totalDutyEgp,
-      totalVatEgp: totalVatEgp,
-      totalServiceFeeEgp: totalServiceFeeEgp,
-      totalScheduleTaxEgp: totalScheduleTaxEgp,
+    final nafezaFeeBreakdown =
+        NafezaEngineBreakdownMapper.buildNafezaFromEngineBreakdown(
+      lastEngineBreakdown,
     );
 
     return SelectionArea(
@@ -952,6 +965,7 @@ class ConsultationCalcCoordinator {
                   triggerDutyEstimateDebounced();
                 },
                 insuranceEgpController: insuranceEgpController,
+                unloadingEgpController: unloadingEgpController,
                 deemedInsurancePct: deemedInsurancePct,
                 totalFobForeign: totalFobForeign,
                 totalCandFEgp: totalCandFEgp,
@@ -1093,6 +1107,7 @@ class ConsultationCalcCoordinator {
                 totalFreightEgp: totalFreightEgp,
                 totalInsuranceEgp: totalInsuranceEgp,
                 exchangeRate: fxRate ?? 0.0,
+                engineNafezaResult: nafezaFeeBreakdown,
                 editingConsultationId: editingConsultationId,
                 editingConsultationCode: editingConsultationCode,
                 selectedBrokerId: selectedBrokerId,

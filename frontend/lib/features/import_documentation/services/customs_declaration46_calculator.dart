@@ -342,14 +342,23 @@ class Form46Calculator {
     final atsRate = atsRateOverride ?? tariff?.customsServiceFeeRate ?? 1.0;
     final atsEgp = rnd(cifEgp * (atsRate / 100.0));
 
-    // VAT Base = CIF + Import Duty + أ.ت.ص
-    final vatBaseEgp = rnd(cifEgp + importDutyEgp + atsEgp);
+    // VAT Base = CIF + Import Duty (أ.ت.ص never enters VAT base)
+    final vatBaseEgp = rnd(cifEgp + importDutyEgp);
     final vatRate = vatRateOverride ?? tariff?.vatRate ?? 14.0;
     final vatEgp = rnd(vatBaseEgp * (vatRate / 100.0));
 
+    final schedRate = tariff?.scheduleTaxRate ?? 0.0;
+    final schedEgp = rnd(cifEgp * (schedRate / 100.0));
+    final devRate = tariff?.developmentFeeRate ?? 0.0;
+    final devEgp = rnd(cifEgp * (devRate / 100.0));
+    final impRate = tariff?.importFeeRate ?? 0.0;
+    final impEgp = rnd(cifEgp * (impRate / 100.0));
+
     final extra = rnd(extraFeesEgp);
-    // Total duties = Import Duty + VAT + أ.ت.ص + extra fees
-    final totalDutiesEgp = rnd(importDutyEgp + vatEgp + atsEgp + extra);
+    // Total duties = Import Duty + VAT + أ.ت.ص + Schedule + Dev + Import + extra fees
+    final totalDutiesEgp = rnd(
+      importDutyEgp + vatEgp + atsEgp + schedEgp + devEgp + impEgp + extra,
+    );
 
     return Form46RevisedFigures(
       fobUsd: fobUsd,
@@ -368,8 +377,8 @@ class Form46Calculator {
       vatRate: vatRate,
       vatBaseEgp: vatBaseEgp,
       vatEgp: vatEgp,
-      devFeeRate: atsRate,
-      devFeeEgp: atsEgp,
+      devFeeRate: devRate,
+      devFeeEgp: devEgp,
       totalDutiesEgp: totalDutiesEgp,
       estimateDate: estimateDate,
       notes: notes,

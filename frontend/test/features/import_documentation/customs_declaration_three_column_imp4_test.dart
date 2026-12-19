@@ -84,21 +84,21 @@ void main() {
       // 2,505,809.80 * 0.05 = 125,290.49 EGP
       expect(revised.importDutyEgp, 125290.49);
 
-      // 4. أ.ت.ص (1%)
+      // 4. أ.ت.ص (1%) & رسم تنمية (0% on _petTariff)
       // 2,505,809.80 * 0.01 = 25,058.10 EGP
       expect(revised.atsEgp, 25058.10);
-      expect(revised.devFeeEgp, 25058.10);
+      expect(revised.devFeeEgp, 0.00);
 
       // 5. VAT Base & VAT (14%)
-      // VAT Base = CIF + Import Duty + أ.ت.ص
-      // 2,505,809.80 + 125,290.49 + 25,058.10 = 2,656,158.39 EGP
-      expect(revised.vatBaseEgp, 2656158.39);
-      // VAT = 2,656,158.39 * 0.14 = 371,862.1746 -> 371,862.17 EGP
-      expect(revised.vatEgp, 371862.17);
+      // VAT Base = CIF + Import Duty (أ.ت.ص is NOT in VAT base)
+      // 2,505,809.80 + 125,290.49 = 2,631,100.29 EGP
+      expect(revised.vatBaseEgp, 2631100.29);
+      // VAT = 2,631,100.29 * 0.14 = 368,354.0406 -> 368,354.04 EGP
+      expect(revised.vatEgp, 368354.04);
 
       // 6. Total Duties EGP
-      // 125,290.49 + 371,862.17 + 25,058.10 = 522,210.76 EGP
-      expect(revised.totalDutiesEgp, 522210.76);
+      // 125,290.49 + 368,354.04 + 25,058.10 = 518,702.63 EGP
+      expect(revised.totalDutiesEgp, 518702.63);
     });
 
     test('Calculates Revised Figures with explicit insurance, unloading, and extra fees', () {
@@ -123,14 +123,14 @@ void main() {
       // أ.ت.ص (1%) = 2,509,310.30 * 0.01 = 25,093.103 -> 25,093.10
       expect(revised.atsEgp, 25093.10);
 
-      // VAT Base = 2,509,310.30 + 125,465.52 + 25,093.10 = 2,659,868.92
-      expect(revised.vatBaseEgp, 2659868.92);
+      // VAT Base = 2,509,310.30 + 125,465.52 = 2,634,775.82
+      expect(revised.vatBaseEgp, 2634775.82);
 
-      // VAT (14%) = 2,659,868.92 * 0.14 = 372,381.6488 -> 372,381.65
-      expect(revised.vatEgp, 372381.65);
+      // VAT (14%) = 2,634,775.82 * 0.14 = 368,868.6148 -> 368,868.61
+      expect(revised.vatEgp, 368868.61);
 
-      // Total duties = 125,465.52 + 372,381.65 + 25,093.10 + 500.00 = 523,440.27
-      expect(revised.totalDutiesEgp, 523440.27);
+      // Total duties = 125,465.52 + 368,868.61 + 25,093.10 + 500.00 = 519,927.23
+      expect(revised.totalDutiesEgp, 519927.23);
     });
 
     test('Calculates Revised Figures with official customs exchange rate (48.50 EGP/USD)', () {
@@ -152,14 +152,14 @@ void main() {
       // أ.ت.ص (1%) = 2,495,519.00 * 0.01 = 24,955.19
       expect(revised.atsEgp, 24955.19);
 
-      // VAT Base = 2,495,519.00 + 124,775.95 + 24,955.19 = 2,645,250.14
-      expect(revised.vatBaseEgp, 2645250.14);
+      // VAT Base = 2,495,519.00 + 124,775.95 = 2,620,294.95
+      expect(revised.vatBaseEgp, 2620294.95);
 
-      // VAT (14%) = 2,645,250.14 * 0.14 = 370,335.0196 -> 370,335.02
-      expect(revised.vatEgp, 370335.02);
+      // VAT (14%) = 2,620,294.95 * 0.14 = 366,841.293 -> 366,841.29
+      expect(revised.vatEgp, 366841.29);
 
-      // Total = 124,775.95 + 370,335.02 + 24,955.19 = 520,066.16
-      expect(revised.totalDutiesEgp, 520066.16);
+      // Total = 124,775.95 + 366,841.29 + 24,955.19 = 516,572.43
+      expect(revised.totalDutiesEgp, 516572.43);
     });
 
     test('Flags missing inputs gracefully without throwing', () {
@@ -414,9 +414,9 @@ void main() {
       expect(assessment.revisedFreightEgp, 377425.00);
       expect(assessment.revisedCifEgp, 2505809.80);
       expect(assessment.revisedImportDutyEgp, 125290.49);
-      expect(assessment.revisedDevFeeEgp, 25058.10); // أ.ت.ص
-      expect(assessment.revisedVatEgp, 371862.17);
-      expect(assessment.revisedTotalDutiesEgp, 522210.76);
+      expect(assessment.revisedDevFeeEgp, 0.00); // development_fee_rate=0% (ATS 25,058.10 is included in revisedTotalDutiesEgp)
+      expect(assessment.revisedVatEgp, 368354.04);
+      expect(assessment.revisedTotalDutiesEgp, 518702.63);
 
       // Variance B vs A
       expect(assessment.dutyDiffBvsA, isNotNull);

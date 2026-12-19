@@ -4,8 +4,20 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../../core/services/file_save_helper.dart';
+import '../../../core/services/pdf_theme_helper.dart';
 
 class CustomsPdfService {
+  static double? _parseDouble(dynamic val) {
+    if (val == null) return null;
+    if (val is num) return val.toDouble();
+    if (val is String) {
+      final trimmed = val.trim();
+      if (trimmed.isEmpty) return null;
+      return double.tryParse(trimmed);
+    }
+    return null;
+  }
+
   /// Generates a PDF byte array for a multi-item customs duty estimation statement.
   static Future<Uint8List> generateMultiItemCustomsPdf({
     required String currency,
@@ -19,39 +31,27 @@ class CustomsPdfService {
     required String insuranceMode,
     required String freightMode,
     required Map<String, dynamic> result,
+    pw.ThemeData? themeOverride,
   }) async {
     final pdf = pw.Document();
-
-    // Load Arabic Font (Cairo or Amiri from Google Fonts via printing package)
-    pw.Font arabicFont;
-    pw.Font arabicBoldFont;
-    try {
-      arabicFont = await PdfGoogleFonts.cairoRegular();
-      arabicBoldFont = await PdfGoogleFonts.cairoBold();
-    } catch (_) {
-      // Fallback if offline
-      arabicFont = await PdfGoogleFonts.amiriRegular();
-      arabicBoldFont = await PdfGoogleFonts.amiriBold();
-    }
-
-    final theme = pw.ThemeData.withFont(
-      base: arabicFont,
-      bold: arabicBoldFont,
-    );
+    final theme = await resolveArabicPdfTheme(themeOverride: themeOverride);
 
     final String statementNo = result['statement_no']?.toString() ?? 'NAFEZA-${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}';
     final String dateStr = DateTime.now().toString().split('.').first;
 
     final summary = result['summary'] as Map<String, dynamic>? ?? {};
     final lines = (result['line_breakdowns'] as List<dynamic>?) ?? (result['lines'] as List<dynamic>?) ?? [];
+    final feeBreakdown = result['fee_codes_breakdown'] is Map
+        ? Map<String, dynamic>.from(result['fee_codes_breakdown'] as Map)
+        : null;
 
-    final double totalDuty = (result['total_duty_egp'] as num?)?.toDouble() ?? (summary['total_customs_duty_egp'] as num?)?.toDouble() ?? 0.0;
-    final double totalVat = (result['total_vat_egp'] as num?)?.toDouble() ?? (summary['total_vat_egp'] as num?)?.toDouble() ?? 0.0;
-    final double totalScheduleTax = (result['total_schedule_tax_egp'] as num?)?.toDouble() ?? (summary['total_schedule_tax_egp'] as num?)?.toDouble() ?? 0.0;
-    final double totalServiceFee = (result['total_customs_service_fee_egp'] as num?)?.toDouble() ?? (summary['total_customs_service_fee_egp'] as num?)?.toDouble() ?? 0.0;
-    final double totalDevFee = (result['total_development_fee_egp'] as num?)?.toDouble() ?? (summary['total_development_fee_egp'] as num?)?.toDouble() ?? 0.0;
-    final double totalInspection = (result['total_inspection_fees_egp'] as num?)?.toDouble() ?? (summary['total_inspection_fees_egp'] as num?)?.toDouble() ?? 0.0;
-    final double grandTotalDuties = (result['grand_total_payable_egp'] as num?)?.toDouble() ?? (summary['total_duties_and_taxes_egp'] as num?)?.toDouble() ?? 0.0;
+    final double totalDuty = _parseDouble(result['total_duty_egp']) ?? _parseDouble(summary['total_customs_duty_egp']) ?? 0.0;
+    final double totalVat = _parseDouble(result['total_vat_egp']) ?? _parseDouble(summary['total_vat_egp']) ?? 0.0;
+    final double totalScheduleTax = _parseDouble(result['total_schedule_tax_egp']) ?? _parseDouble(summary['total_schedule_tax_egp']) ?? 0.0;
+    final double totalServiceFee = _parseDouble(result['total_customs_service_fee_egp']) ?? _parseDouble(summary['total_customs_service_fee_egp']) ?? 0.0;
+    final double totalDevFee = _parseDouble(result['total_development_fee_egp']) ?? _parseDouble(summary['total_development_fee_egp']) ?? 0.0;
+    final double totalInspection = _parseDouble(result['total_inspection_fees_egp']) ?? _parseDouble(summary['total_inspection_fees_egp']) ?? 0.0;
+    final double grandTotalDuties = _parseDouble(result['grand_total_payable_egp']) ?? _parseDouble(feeBreakdown?['grand_total']) ?? _parseDouble(summary['total_duties_and_taxes_egp']) ?? 0.0;
 
     pdf.addPage(
       pw.MultiPage(
@@ -192,15 +192,15 @@ class CustomsPdfService {
                 final lineNo = lineMap['line_no'] ?? '-';
                 final hs = lineMap['hs_code'] ?? '-';
                 final origin = lineMap['origin_country'] ?? '-';
-                final valFc = (lineMap['value_fc'] as num?)?.toDouble() ?? 0.0;
-                final cifEgp = (lineMap['cif_value_egp'] as num?)?.toDouble() ?? (lineMap['cif_allocated_egp'] as num?)?.toDouble() ?? 0.0;
-                final dutyEgp = (lineMap['duty_egp'] as num?)?.toDouble() ?? (lineMap['customs_duty_amount'] as num?)?.toDouble() ?? 0.0;
-                final dutyRate = (lineMap['customs_duty_rate'] as num?)?.toDouble() ?? 0.0;
-                final schedEgp = (lineMap['schedule_tax_egp'] as num?)?.toDouble() ?? 0.0;
-                final svcEgp = (lineMap['customs_service_fee_egp'] as num?)?.toDouble() ?? 0.0;
-                final vatEgp = (lineMap['vat_egp'] as num?)?.toDouble() ?? (lineMap['vat_amount'] as num?)?.toDouble() ?? 0.0;
-                final vatRate = (lineMap['vat_rate'] as num?)?.toDouble() ?? 0.0;
-                final inspEgp = (lineMap['inspection_fee_egp'] as num?)?.toDouble() ?? 0.0;
+                final valFc = _parseDouble(lineMap['value_fc']) ?? 0.0;
+                final cifEgp = _parseDouble(lineMap['cif_value_egp']) ?? _parseDouble(lineMap['cif_allocated_egp']) ?? 0.0;
+                final dutyEgp = _parseDouble(lineMap['duty_egp']) ?? _parseDouble(lineMap['customs_duty_amount']) ?? 0.0;
+                final dutyRate = _parseDouble(lineMap['customs_duty_rate']) ?? 0.0;
+                final schedEgp = _parseDouble(lineMap['schedule_tax_egp']) ?? 0.0;
+                final svcEgp = _parseDouble(lineMap['customs_service_fee_egp']) ?? 0.0;
+                final vatEgp = _parseDouble(lineMap['vat_egp']) ?? _parseDouble(lineMap['vat_amount']) ?? 0.0;
+                final vatRate = _parseDouble(lineMap['vat_rate']) ?? 0.0;
+                final inspEgp = _parseDouble(lineMap['inspection_fee_egp']) ?? 0.0;
 
                 return [
                   '$lineNo',
@@ -221,6 +221,32 @@ class CustomsPdfService {
               cellAlignment: pw.Alignment.center,
               border: pw.TableBorder.all(color: PdfColor.fromHex('#BDC3C7'), width: 0.5),
             ),
+
+            if (feeBreakdown != null && (feeBreakdown['itemized_fees'] is List) && (feeBreakdown['itemized_fees'] as List).isNotEmpty) ...[
+              pw.SizedBox(height: 14),
+              pw.Text('تفاصيل أكواد التحصيل الرسمية (منظومة نافذة):',
+                  style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#2C3E50'))),
+              pw.SizedBox(height: 6),
+              pw.TableHelper.fromTextArray(
+                headers: ['الكود', 'اسم الرسم', 'المجموعة', 'النوع', 'المبلغ (EGP)'],
+                data: (feeBreakdown['itemized_fees'] as List).map((f) {
+                  final fm = Map<String, dynamic>.from(f as Map);
+                  final amt = _parseDouble(fm['calculated_amount'] ?? fm['amount_egp']);
+                  return [
+                    '[${fm['code'] ?? ''}]',
+                    '${fm['name_ar'] ?? fm['name'] ?? ''}',
+                    '${fm['collection_group'] ?? ''}',
+                    '${fm['calculation_type'] ?? ''}',
+                    amt != null ? amt.toStringAsFixed(2) : '—',
+                  ];
+                }).toList(),
+                headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white, fontSize: 8.5),
+                headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#2C3E50')),
+                cellStyle: const pw.TextStyle(fontSize: 8),
+                cellAlignment: pw.Alignment.center,
+                border: pw.TableBorder.all(color: PdfColor.fromHex('#BDC3C7'), width: 0.5),
+              ),
+            ],
 
             pw.SizedBox(height: 20),
 

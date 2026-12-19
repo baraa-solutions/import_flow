@@ -60,6 +60,9 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
   List<Map<String, dynamic>> _regulatoryApprovals = [];
   bool _isSavingDeclaration = false;
   Form46Figures? _studyFigures;
+  int _revisedCalcSeq = 0;
+  int _studyCalcSeq = 0;
+  bool _revisedIsLocalEstimate = false;
 
   String get _miss => context.l10n.idocBMissing;
 
@@ -125,41 +128,66 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
     _figuresMissing = data.figuresMissing;
     _hasExemption = data.hasExemption;
     _regulatoryApprovals = data.regulatoryApprovals;
+    _revisedIsLocalEstimate = false;
     _c.applyFormData(data);
   }
 
   void _onImportFileSelected(int? fileId) {
     setState(() => _selectedImportFileId = fileId);
     if (fileId == null) {
+      ++_studyCalcSeq;
       _declarationDate = DateTime.now();
       _c.clearForEmptyFile(_declarationDate);
       setState(() {
         _studyFigures = null; _matchedTariffs = []; _regulatoryApprovals = [];
         _hasExemption = false; _appliedDutyRate = null; _figuresMissing = const [];
+        _revisedIsLocalEstimate = false;
       });
       return;
     }
     final data = CustomsDeclaration46FormService.loadForFile(ref, fileId);
     setState(() => _applyFormData(data));
+    if (data.figures?.totalDutiesEgp == null) {
+      _resolveStudyFromEngine(fileId, data);
+    }
   }
 
-  void _recalculateRevisedEstimate() {
-    final res = Declaration46CalculationHelper.calculateRevised(
-      fobForeign: _studyFigures?.fobForeign ?? 0.0,
-      fxRate: double.tryParse(_c.revisedFxRateCtrl.text) ?? _studyFigures?.exchangeRate ?? 1.0,
-      freight: double.tryParse(_c.approvedFreightCtrl.text) ?? 0.0,
-      insurance: double.tryParse(_c.actualInsuranceCtrl.text) ?? 0.0,
-      discharge: double.tryParse(_c.dischargeExpensesCtrl.text) ?? 0.0,
-      newFees: double.tryParse(_c.newCustomsFeesCtrl.text) ?? 0.0,
-      dutyRate: _appliedDutyRate ?? _matchedTariffs.firstOrNull?.customsDutyRate ?? 0.0,
-      vatRate: _matchedTariffs.firstOrNull?.vatRate ?? 14.0,
-      devRate: _matchedTariffs.firstOrNull?.developmentFeeRate ?? 0.0,
-      serviceRate: _matchedTariffs.firstOrNull?.customsServiceFeeRate ?? 0.0,
-      scheduleTaxRate: _matchedTariffs.firstOrNull?.scheduleTaxRate ?? 0.0,
-      importFeeRate: _matchedTariffs.firstOrNull?.importFeeRate ?? 0.0,
+  Future<void> _resolveStudyFromEngine(int fileId, Form46LoadedData baseData) async {
+    final seq = ++_studyCalcSeq;
+    final engineFigures = await CustomsDeclaration46FormService.resolveStudyFromEngine(
+      ref,
+      fileId,
+      declarationDate: baseData.declarationDate,
+      baseline: baseData.figures,
     );
+    if (!mounted || seq != _studyCalcSeq || _selectedImportFileId != fileId) return;
+    if (engineFigures == null || engineFigures.totalDutiesEgp == null) return;
+    setState(() {
+      _studyFigures = engineFigures;
+      _figuresMissing = const [];
+      _c.customsValueEgpCtrl.text = engineFigures.cifEgp?.toStringAsFixed(2) ?? '';
+      _c.importDutyEgpCtrl.text = engineFigures.importDutyEgp?.toStringAsFixed(2) ?? '';
+      _c.vatEgpCtrl.text = engineFigures.vatEgp?.toStringAsFixed(2) ?? '';
+      _c.otherFeesEgpCtrl.text = engineFigures.otherFeesEgp?.toStringAsFixed(2) ?? '';
+      _c.totalDutyAndTaxesCtrl.text = engineFigures.totalDutiesEgp?.toStringAsFixed(2) ?? '';
+    });
+  }
+
+  Future<void> _recalculateRevisedEstimate() async {
+    final seq = ++_revisedCalcSeq;
+    final res = await Declaration46CalculationHelper.resolveRevisedForForm(
+      ref: ref,
+      controllers: _c,
+      matchedTariffs: _matchedTariffs,
+      declarationDate: _declarationDate,
+      fobForeign: _studyFigures?.fobForeign ?? 0.0,
+      fallbackFxRate: _studyFigures?.exchangeRate ?? 1.0,
+      appliedDutyRate: _appliedDutyRate,
+    );
+    if (!mounted || seq != _revisedCalcSeq) return;
 
     setState(() {
+      _revisedIsLocalEstimate = res.isLocalEstimate;
       _c.revisedCifCtrl.text = res.cif.toStringAsFixed(2);
       _c.revisedDutyCtrl.text = res.duty.toStringAsFixed(2);
       _c.revisedVatCtrl.text = res.vat.toStringAsFixed(2);
@@ -236,6 +264,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       declarationDate: _declarationDate,
       matchedTariffs: _matchedTariffs,
       studyFigures: _studyFigures,
+      revisedIsLocalEstimate: _revisedIsLocalEstimate,
     );
     if (mounted) {
       setState(() => _isSavingDeclaration = false);
@@ -334,6 +363,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
                   revisedOtherFeesCtrl: _c.revisedOtherFeesCtrl,
                   revisedTotalDutiesCtrl: _c.revisedTotalDutiesCtrl,
                   onRevisedVariableChanged: _recalculateRevisedEstimate,
+                  revisedIsLocalEstimate: _revisedIsLocalEstimate,
                   actualCifCtrl: _c.actualCifCtrl,
                   actualDutyCtrl: _c.actualDutyCtrl,
                   actualVatCtrl: _c.actualVatCtrl,

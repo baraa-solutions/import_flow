@@ -30,6 +30,7 @@ class Form46ThreeColumnPanel extends StatelessWidget {
     required this.revisedOtherFeesCtrl,
     required this.revisedTotalDutiesCtrl,
     required this.onRevisedVariableChanged,
+    this.revisedIsLocalEstimate = false,
     // Column C controllers & callbacks
     required this.actualCifCtrl,
     required this.actualDutyCtrl,
@@ -57,6 +58,7 @@ class Form46ThreeColumnPanel extends StatelessWidget {
   final TextEditingController revisedOtherFeesCtrl;
   final TextEditingController revisedTotalDutiesCtrl;
   final VoidCallback onRevisedVariableChanged;
+  final bool revisedIsLocalEstimate;
 
   // Column C controllers
   final TextEditingController actualCifCtrl;
@@ -183,7 +185,7 @@ class Form46ThreeColumnPanel extends StatelessWidget {
           _readOnlyRow(context, l.customsDeclCifValueLabel, sf?.cifEgp != null ? '${IdocBFormat.money(sf!.cifEgp!)} ${l.egpCurrency}' : l.idocBMissing),
           _readOnlyRow(context, '${l.customsDeclImportDutyLabel} ($dutyRateText)', sf?.importDutyEgp != null ? '${IdocBFormat.money(sf!.importDutyEgp!)} ${l.egpCurrency}' : l.idocBMissing),
           _readOnlyRow(context, '${l.customsDeclVatLabel} ($vatRateText)', sf?.vatEgp != null ? '${IdocBFormat.money(sf!.vatEgp!)} ${l.egpCurrency}' : l.idocBMissing),
-          _readOnlyRow(context, l.customsDeclDevFeeLabel, sf?.otherFeesEgp != null ? '${IdocBFormat.money(sf!.otherFeesEgp!)} ${l.egpCurrency}' : '0.00 ${l.egpCurrency}'),
+          _readOnlyRow(context, l.customsDeclDevFeeLabel, sf?.otherFeesEgp != null ? '${IdocBFormat.money(sf!.otherFeesEgp!)} ${l.egpCurrency}' : l.idocBMissing),
           const Divider(height: 20),
           _readOnlyTotalRow(
             context,
@@ -222,6 +224,27 @@ class Form46ThreeColumnPanel extends StatelessWidget {
             badgeText: 'Column B',
             title: l.form46ColRevisedEstimate,
             subtitle: l.form46ColRevisedEstimateSub,
+            extraBadge: revisedIsLocalEstimate
+                ? Container(
+                    key: const Key('form46LocalEstimateBadge'),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.severityBackgroundOf(context, AppSeverity.warning),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: AppTheme.severityForegroundOf(context, AppSeverity.warning).withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Text(
+                      'تقدير محلي',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.severityForegroundOf(context, AppSeverity.warning),
+                      ),
+                    ),
+                  )
+                : null,
           ),
           const SizedBox(height: 12),
           // 4-5 Input Variables
@@ -272,15 +295,15 @@ class Form46ThreeColumnPanel extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           // Derived Figures
-          _readOnlyRow(context, l.customsDeclCifValueLabel, '${revisedCifCtrl.text} ${l.egpCurrency}'),
-          _readOnlyRow(context, l.customsDeclImportDutyLabel, '${revisedDutyCtrl.text} ${l.egpCurrency}'),
-          _readOnlyRow(context, l.customsDeclVatLabel, '${revisedVatCtrl.text} ${l.egpCurrency}'),
-          _readOnlyRow(context, l.customsDeclDevFeeLabel, '${revisedOtherFeesCtrl.text} ${l.egpCurrency}'),
+          _readOnlyRow(context, l.customsDeclCifValueLabel, revisedCifCtrl.text.isNotEmpty ? '${revisedCifCtrl.text} ${l.egpCurrency}' : l.idocBMissing),
+          _readOnlyRow(context, l.customsDeclImportDutyLabel, revisedDutyCtrl.text.isNotEmpty ? '${revisedDutyCtrl.text} ${l.egpCurrency}' : l.idocBMissing),
+          _readOnlyRow(context, l.customsDeclVatLabel, revisedVatCtrl.text.isNotEmpty ? '${revisedVatCtrl.text} ${l.egpCurrency}' : l.idocBMissing),
+          _readOnlyRow(context, l.customsDeclDevFeeLabel, revisedOtherFeesCtrl.text.isNotEmpty ? '${revisedOtherFeesCtrl.text} ${l.egpCurrency}' : l.idocBMissing),
           const Divider(height: 20),
           _readOnlyTotalRow(
             context,
             l.customsDeclTotalDutiesLabel,
-            '${revisedTotalDutiesCtrl.text} ${l.egpCurrency}',
+            revisedTotalDutiesCtrl.text.isNotEmpty ? '${revisedTotalDutiesCtrl.text} ${l.egpCurrency}' : l.idocBMissing,
             color: AppTheme.cobalt,
           ),
         ],
@@ -322,7 +345,7 @@ class Form46ThreeColumnPanel extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               SmartUploadButton(
-                module: SmartUploadModule.customsClearance,
+                module: SmartUploadModule.nafezaDeclaration,
                 compact: true,
                 label: l.form46SmartExtractNafezaBtn,
                 onDataExtracted: (res) => onNafezaDataExtracted(res.extractedFields),
@@ -413,6 +436,7 @@ class Form46ThreeColumnPanel extends StatelessWidget {
     required String badgeText,
     required String title,
     required String subtitle,
+    Widget? extraBadge,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,6 +460,10 @@ class Form46ThreeColumnPanel extends StatelessWidget {
                 ),
               ),
             ),
+            if (extraBadge != null) ...[
+              const SizedBox(width: 6),
+              extraBadge,
+            ],
           ],
         ),
         const SizedBox(height: 4),

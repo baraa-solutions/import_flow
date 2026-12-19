@@ -10,6 +10,7 @@ import '../../../core/localization/api_error_text.dart';
 
 class NafezaFeeBreakdownCard extends StatelessWidget {
   final List<CustomsItemCalcRow> calcLines;
+  final NafezaFeeBreakdownResult? engineNafezaResult;
   final double totalDutyEgp;
   final double totalVatEgp;
   final double totalServiceFeeEgp;
@@ -32,6 +33,7 @@ class NafezaFeeBreakdownCard extends StatelessWidget {
   const NafezaFeeBreakdownCard({
     super.key,
     required this.calcLines,
+    this.engineNafezaResult,
     required this.totalDutyEgp,
     required this.totalVatEgp,
     required this.totalServiceFeeEgp,
@@ -55,12 +57,7 @@ class NafezaFeeBreakdownCard extends StatelessWidget {
     final l = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final egpLabel = context.l10n.financialSettlementCurrencyEgp;
-    final nafezaResult = CustomsExportService.computeNafezaFeeBreakdown(
-      totalDutyEgp: totalDutyEgp,
-      totalVatEgp: totalVatEgp,
-      totalServiceFeeEgp: totalServiceFeeEgp,
-      totalScheduleTaxEgp: totalScheduleTaxEgp,
-    );
+    final nafezaResult = engineNafezaResult;
 
     return SelectionArea(
       child: Container(
@@ -108,7 +105,9 @@ class NafezaFeeBreakdownCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${nafezaResult.grandTotal.toStringAsFixed(2)} $egpLabel',
+                        nafezaResult != null
+                            ? '${nafezaResult.grandTotal.toStringAsFixed(2)} $egpLabel'
+                            : '—',
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.cobalt),
                       ),
                     ],
@@ -176,7 +175,8 @@ class NafezaFeeBreakdownCard extends StatelessWidget {
                             brokerName: selectedBrokerName.isNotEmpty ? selectedBrokerName : 'Customs Broker',
                             title: title.isNotEmpty ? title : 'Customs Consultation',
                             overallStatus: 'Pending Review',
-                            estimatedDutiesEgp: nafezaResult.grandTotal,
+                            estimatedDutiesEgp: nafezaResult?.grandTotal ??
+                                calcLines.fold(0.0, (s, row) => s + row.totalTaxesAndDutiesEgp),
                             totalBrokerFeesEgp: brokerQuoteItems.fold(0.0, (s, i) => s + (i.isApplicable ? i.totalAmount : 0.0)),
                             checklistItems: checklist,
                             brokerQuoteItems: brokerQuoteItems,
@@ -184,7 +184,11 @@ class NafezaFeeBreakdownCard extends StatelessWidget {
                             updatedAt: DateTime.now().toIso8601String(),
                           );
                           await Printing.layoutPdf(
-                            onLayout: (format) => CustomsConsultationPdfService.generateConsultationPdf(session),
+                            onLayout: (format) => CustomsConsultationPdfService.generateConsultationPdf(
+                              session,
+                              nafezaBreakdownOverride: nafezaResult,
+                              calcLinesOverride: calcLines,
+                            ),
                             name: 'Nafeza_Statement_${DateTime.now().millisecondsSinceEpoch}',
                           );
                         },
@@ -216,11 +220,24 @@ class NafezaFeeBreakdownCard extends StatelessWidget {
               ),
             ),
 
-            // Grouped Fee Items Matching Image 2
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: nafezaResult.groups.map((group) {
+            // Grouped Fee Items Matching Engine Output
+            if (nafezaResult == null)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'التفصيل غير متاح — بانتظار مخرجات المحرك المركزي لعرض بنود ورسوم نافذة الفعلية.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.severityForegroundOf(context, AppSeverity.warning),
+                  ),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: nafezaResult.groups.map((group) {
                   return Container(
                     margin: const EdgeInsets.only(bottom: 10),
                     decoration: BoxDecoration(
@@ -331,8 +348,8 @@ class NafezaFeeBreakdownCard extends StatelessWidget {
                     ),
                   );
                 }).toList(),
+                ),
               ),
-            ),
           ],
         ),
       ),

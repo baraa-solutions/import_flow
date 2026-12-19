@@ -8,6 +8,7 @@ import '../../../core/widgets/widgets.dart';
 import '../models/customs_consultation_model.dart';
 import '../services/customs_consultation_pdf_service.dart';
 import '../services/customs_export_service.dart';
+import '../services/nafeza_engine_breakdown_mapper.dart';
 import 'consultation_metric_badge.dart';
 import 'consultation_status_badges.dart';
 
@@ -67,6 +68,28 @@ void showConsultationDetailsDialog(
                         const SizedBox(height: 6),
                         CopyableText(
                             '${l.totalTaxesAndDutiesCol}: ${session.estimatedDutiesEgp.toStringAsFixed(2)} EGP'),
+                        if (!session.hasDetailedBreakdown) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppTheme.severityBackgroundOf(context, AppSeverity.warning),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppTheme.severityForegroundOf(context, AppSeverity.warning).withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Text(
+                              'التفصيل غير متاح — هذا السجل محفوظ بالإجمالي المعروف فقط دون مكونات محرك.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.severityForegroundOf(context, AppSeverity.warning),
+                              ),
+                            ),
+                          ),
+                        ],
                         if (session.notes != null &&
                             session.notes!.isNotEmpty) ...[
                           const SizedBox(height: 6),
@@ -358,13 +381,26 @@ void showConsultationDetailsDialog(
               icon: Icons.table_chart,
               variant: AppButtonVariant.success,
               onPressed: () async {
-                final nafezaRes =
-                    CustomsExportService.computeNafezaFeeBreakdown(
-                  totalDutyEgp: session.estimatedDutiesEgp * 0.45,
-                  totalVatEgp: session.estimatedDutiesEgp * 0.45,
-                  totalServiceFeeEgp: session.estimatedDutiesEgp * 0.10,
-                  totalScheduleTaxEgp: 0.0,
+                final nafezaRes = NafezaEngineBreakdownMapper.buildNafezaFromEngineBreakdown(
+                  session.dutyBreakdownJson,
                 );
+                final calcLines = NafezaEngineBreakdownMapper.buildCalcRowsFromEngineBreakdown(
+                  session.dutyBreakdownJson,
+                );
+                final breakdownCurrency =
+                    session.dutyBreakdownJson?['currency']?.toString() ?? session.customsCurrency;
+                final breakdownFx = NafezaEngineBreakdownMapper.parseDouble(
+                      session.dutyBreakdownJson?['exchange_rate'],
+                    ) ??
+                    session.customsExchangeRate;
+                final breakdownFreight = NafezaEngineBreakdownMapper.parseDouble(
+                      session.dutyBreakdownJson?['freight_egp'],
+                    ) ??
+                    0.0;
+                final breakdownIns = NafezaEngineBreakdownMapper.parseDouble(
+                      session.dutyBreakdownJson?['insurance_egp'],
+                    ) ??
+                    0.0;
                 try {
                   final saved =
                       await CustomsExportService.exportCustomsStudyToExcel(
@@ -372,13 +408,14 @@ void showConsultationDetailsDialog(
                     title: session.title,
                     importFileCode: session.importFileCode,
                     brokerName: session.brokerName,
-                    currency: 'EGP',
-                    exchangeRate: 1.0,
-                    totalFreightEgp: 0.0,
-                    totalInsuranceEgp: 0.0,
-                    calcLines: [],
+                    currency: breakdownCurrency,
+                    exchangeRate: breakdownFx,
+                    totalFreightEgp: breakdownFreight,
+                    totalInsuranceEgp: breakdownIns,
+                    calcLines: calcLines,
                     nafezaResult: nafezaRes,
                     brokerQuoteItems: session.brokerQuoteItems,
+                    knownEstimatedTotalEgp: session.estimatedDutiesEgp,
                   );
                   if (saved != null && context.mounted) {
                     AppTheme.snackBar(context, '✅ $saved',

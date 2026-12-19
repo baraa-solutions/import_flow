@@ -211,6 +211,20 @@ class DutyCalcHeader extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: TextField(
+                controller: state.unloadingEgpCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: isArabic
+                      ? 'مصاريف التفريغ (ج.م)'
+                      : 'Unloading Expenses (EGP)',
+                  hintText: '0.00',
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
                 controller: state.additionalFeesCtrl,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(

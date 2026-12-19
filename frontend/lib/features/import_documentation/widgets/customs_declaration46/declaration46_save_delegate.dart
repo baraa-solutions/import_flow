@@ -40,6 +40,7 @@ class Declaration46SaveDelegate {
     required DateTime declarationDate,
     required List<CustomsTariffModel> matchedTariffs,
     required Form46Figures? studyFigures,
+    bool revisedIsLocalEstimate = false,
   }) async {
     if (!formKey.currentState!.validate()) return false;
     if (selectedOffice == null || selectedChannel == null) return false;
@@ -50,10 +51,31 @@ class Declaration46SaveDelegate {
       return false;
     }
 
+    final rawStudy = double.tryParse(controllers.totalDutyAndTaxesCtrl.text);
+    final double? studyTot = (rawStudy != null && rawStudy > 0) ? rawStudy : null;
+    final rawActual = double.tryParse(controllers.actualTotalDutiesCtrl.text);
+    final double? actualTot = (rawActual != null && rawActual > 0) ? rawActual : null;
+    final rawRevised = double.tryParse(controllers.revisedTotalDutiesCtrl.text);
+    final double? revisedTot = (rawRevised != null && rawRevised > 0) ? rawRevised : null;
+
+    // Never fall back to Column A when both Column B (Revised) and Column C (Actual) are empty.
+    if (revisedTot == null && actualTot == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(
+          context,
+          l.isArabic
+              ? 'يرجى إدخال قيم التقدير المعدل (العمود B) أو الفعلي من نافذة (العمود C) قبل الحفظ — لا يمكن الحفظ من عمود الدراسة فقط.'
+              : 'Please enter Revised Estimate (Column B) or Nafeza Actual (Column C) values before saving.',
+          severity: AppSeverity.warning,
+        ),
+      );
+      return false;
+    }
+
     final over10 = Declaration46CalculationHelper.isVarianceOver10(
-      studyTot: double.tryParse(controllers.totalDutyAndTaxesCtrl.text),
-      revisedTot: double.tryParse(controllers.revisedTotalDutiesCtrl.text),
-      actualTot: double.tryParse(controllers.actualTotalDutiesCtrl.text),
+      studyTot: studyTot,
+      revisedTot: revisedTot,
+      actualTot: actualTot,
     );
     if (over10 && controllers.dutyVarianceReasonCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -62,10 +84,36 @@ class Declaration46SaveDelegate {
       return false;
     }
 
-    final studyTot = double.tryParse(controllers.totalDutyAndTaxesCtrl.text);
-    final actualTot = double.tryParse(controllers.actualTotalDutiesCtrl.text);
-    final revisedTot = double.tryParse(controllers.revisedTotalDutiesCtrl.text);
-    final effectiveActual = actualTot != null && actualTot > 0 ? actualTot : revisedTot;
+    final hasCustomActual = actualTot != null;
+    final effectiveActual = hasCustomActual ? actualTot : revisedTot;
+
+    // Alert user explicitly before persisting locally computed revised figures.
+    if (revisedIsLocalEstimate && !hasCustomActual) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('form46LocalEstimateSaveWarningDialog'),
+          title: Text(l.isArabic ? 'تنبيه: تقدير محلي' : 'Warning: Local Estimate'),
+          content: Text(
+            l.isArabic
+                ? 'تم احتساب القيم المعدلة بالعمود B عبر التقدير المحلي (لغياب سجل التعريفة أو تعذر الاتصال بالمحرك) ولا تشمل رسوم نافذة الثابتة ما لم تُدخل يدويًا. هل تريد المتابعة بالحفظ؟'
+                : 'Column B revised values were calculated locally (engine/tariff unavailable) and may omit Nafeza fixed fees unless entered manually. Save anyway?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(l.cancel),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(l.save),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !context.mounted) return false;
+    }
+
     final varResult = Form46VarianceResult.compute(studyTot, effectiveActual);
 
     return CustomsDeclaration46FormService.saveDeclaration46(
@@ -80,9 +128,13 @@ class Declaration46SaveDelegate {
       tariffItemsCount: matchedTariffs.length,
       notes: controllers.notesCtrl.text,
       customsExchangeRate: double.tryParse(controllers.revisedFxRateCtrl.text) ?? studyFigures?.exchangeRate,
-      importDutyAmount: double.tryParse(controllers.actualDutyCtrl.text) ?? double.tryParse(controllers.importDutyEgpCtrl.text),
-      vatAmount: double.tryParse(controllers.actualVatCtrl.text) ?? double.tryParse(controllers.vatEgpCtrl.text),
-      totalDutyPayable: effectiveActual ?? studyTot,
+      importDutyAmount: hasCustomActual
+          ? double.tryParse(controllers.actualDutyCtrl.text)
+          : double.tryParse(controllers.revisedDutyCtrl.text),
+      vatAmount: hasCustomActual
+          ? double.tryParse(controllers.actualVatCtrl.text)
+          : double.tryParse(controllers.revisedVatCtrl.text),
+      totalDutyPayable: effectiveActual,
       estimatedDutyTotal: studyTot,
       actualDutyTotal: effectiveActual,
       dutyVarianceAmount: varResult.diffAmount,

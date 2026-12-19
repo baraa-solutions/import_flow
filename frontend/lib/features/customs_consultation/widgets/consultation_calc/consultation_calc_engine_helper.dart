@@ -26,6 +26,7 @@ class ConsultationCalcEngineHelper {
     required String freightEgpText,
     required String insuranceOption,
     required String insuranceEgpText,
+    String unloadingEgpText = '',
     required DateTime studyDate,
   }) {
     return '$selectedImportFileId|$selectedPoId|$customsCurrency|'
@@ -33,7 +34,7 @@ class ConsultationCalcEngineHelper {
         '${freightForeignText.trim()}|$freightCurrency|'
         '${freightExchangeRateText.trim()}|'
         '${freightEgpText.trim()}|$insuranceOption|'
-        '${insuranceEgpText.trim()}|'
+        '${insuranceEgpText.trim()}|${unloadingEgpText.trim()}|'
         '${studyDate.year}-${studyDate.month}-${studyDate.day}';
   }
 

@@ -35,6 +35,7 @@ class DutyCalcPayloadHelper {
     required bool hasInsuranceDoc,
     required bool hasFreightDoc,
     required double additionalFees,
+    double unloadingEgp = 0.0,
     double? declaredCif,
     required List<Map<String, dynamic>> linesData,
   }) {
@@ -50,6 +51,7 @@ class DutyCalcPayloadHelper {
       'has_insurance_document': hasInsuranceDoc,
       'has_freight_document': hasFreightDoc,
       'additional_fees_egp': additionalFees,
+      if (unloadingEgp > 0) 'unloading_egp': unloadingEgp,
       if (declaredCif != null && declaredCif > 0)
         'cif_declared_total_egp': declaredCif,
       'lines': linesData,
@@ -126,6 +128,11 @@ class DutyCalcPayloadHelper {
       state.additionalFeesCtrl.text = numToDouble(addFees).toStringAsFixed(2);
     }
 
+    final unloading = res['unloading_egp'] ?? breakdown?['unloading_egp'];
+    if (unloading != null && numToDouble(unloading) > 0) {
+      state.unloadingEgpCtrl.text = numToDouble(unloading).toStringAsFixed(2);
+    }
+
     if (replaceLines) {
       final resLines = (res['lines'] as List<dynamic>?) ?? [];
       if (resLines.isNotEmpty) {
@@ -162,6 +169,7 @@ class DutyCalcPayloadHelper {
     state.multiFreightCtrl.clear();
     state.deemedFreightCtrl.clear();
     state.additionalFeesCtrl.clear();
+    state.unloadingEgpCtrl.clear();
     state.declaredCifCtrl.clear();
     state.declaredCifFromBackend = false;
     state.multiResult = null;

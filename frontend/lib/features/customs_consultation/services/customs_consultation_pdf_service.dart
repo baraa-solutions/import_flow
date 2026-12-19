@@ -4,36 +4,49 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../../core/services/file_save_helper.dart';
+import '../../../core/services/pdf_theme_helper.dart';
 import '../models/customs_consultation_model.dart';
 import 'customs_export_service.dart';
+import 'nafeza_engine_breakdown_mapper.dart';
 
 class CustomsConsultationPdfService {
   /// Generates an enterprise-grade Arabic PDF for a Customs Consultation statement, checklist, broker quote, and Nafeza fee breakdown.
-  static Future<Uint8List> generateConsultationPdf(CustomsConsultationModel session) async {
+  /// Never fabricates 45/45/10 splits: uses [nafezaBreakdownOverride] or [session.dutyBreakdownJson].
+  /// Legacy records without stored engine breakdown print ONLY the known total and a warning.
+  static Future<Uint8List> generateConsultationPdf(
+    CustomsConsultationModel session, {
+    NafezaFeeBreakdownResult? nafezaBreakdownOverride,
+    List<CustomsItemCalcRow>? calcLinesOverride,
+    pw.ThemeData? themeOverride,
+  }) async {
     final pdf = pw.Document();
+    final theme = await resolveArabicPdfTheme(themeOverride: themeOverride);
 
-    pw.Font arabicFont;
-    pw.Font arabicBoldFont;
-    try {
-      arabicFont = await PdfGoogleFonts.cairoRegular();
-      arabicBoldFont = await PdfGoogleFonts.cairoBold();
-    } catch (_) {
-      arabicFont = await PdfGoogleFonts.amiriRegular();
-      arabicBoldFont = await PdfGoogleFonts.amiriBold();
+    final NafezaFeeBreakdownResult? nafezaBreakdown = nafezaBreakdownOverride ??
+        NafezaEngineBreakdownMapper.buildNafezaFromEngineBreakdown(session.dutyBreakdownJson);
+    final List<CustomsItemCalcRow> effectiveLines = calcLinesOverride ??
+        NafezaEngineBreakdownMapper.buildCalcRowsFromEngineBreakdown(session.dutyBreakdownJson);
+    final double headerTotalEgp = nafezaBreakdown != null
+        ? nafezaBreakdown.grandTotal
+        : session.estimatedDutiesEgp;
+    double nafezaBox34 = 0.0;
+    double nafezaBox36 = 0.0;
+    if (nafezaBreakdown != null) {
+      if (effectiveLines.isNotEmpty) {
+        nafezaBox34 = effectiveLines.fold<double>(0.0, (s, l) => s + l.totalTaxesAndDutiesEgp);
+      } else {
+        for (final g in nafezaBreakdown.groups) {
+          for (final item in g.items) {
+            if (const {'1', '32', '37', '232', '77'}.contains(item.code)) {
+              nafezaBox34 += item.calculatedAmount;
+            }
+          }
+        }
+      }
+      nafezaBox34 = double.parse(nafezaBox34.toStringAsFixed(2));
+      final diff36 = headerTotalEgp - nafezaBox34;
+      nafezaBox36 = diff36.abs() < 0.005 ? 0.0 : double.parse(diff36.toStringAsFixed(2));
     }
-
-    final theme = pw.ThemeData.withFont(
-      base: arabicFont,
-      bold: arabicBoldFont,
-    );
-
-    // Compute Nafeza Breakdown
-    final nafezaBreakdown = CustomsExportService.computeNafezaFeeBreakdown(
-      totalDutyEgp: session.estimatedDutiesEgp * 0.45, // approximate or exact duty component
-      totalVatEgp: session.estimatedDutiesEgp * 0.45,
-      totalServiceFeeEgp: session.estimatedDutiesEgp * 0.10,
-      totalScheduleTaxEgp: 0.0,
-    );
 
     pdf.addPage(
       pw.MultiPage(
@@ -54,31 +67,35 @@ class CustomsConsultationPdfService {
               ),
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'تقرير دراسة الاستشارة الجمركية والفحص المستندي وبيان نافذة الرسمي',
-                        style: pw.TextStyle(
-                          color: PdfColors.white,
-                          fontSize: 13,
-                          fontWeight: pw.FontWeight.bold,
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          'تقرير دراسة الاستشارة الجمركية والفحص المستندي وبيان نافذة الرسمي',
+                          style: pw.TextStyle(
+                            color: PdfColors.white,
+                            fontSize: 12,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
                         ),
-                      ),
-                      pw.SizedBox(height: 2),
-                      pw.Text(
-                        'Sorour Logistics ERP — Customs Duty & Nafeza Statement Calculation Engine',
-                        style: const pw.TextStyle(color: PdfColors.grey300, fontSize: 8),
-                      ),
-                    ],
+                        pw.SizedBox(height: 2),
+                        pw.Text(
+                          'Sorour Logistics ERP — Customs Duty & Nafeza Statement Calculation Engine',
+                          style: const pw.TextStyle(color: PdfColors.grey300, fontSize: 8),
+                        ),
+                      ],
+                    ),
                   ),
+                  pw.SizedBox(width: 12),
                   pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
                         'كود الدراسة: ${session.consultationCode}',
-                        style: pw.TextStyle(color: PdfColors.amber, fontSize: 11, fontWeight: pw.FontWeight.bold),
+                        style: pw.TextStyle(color: PdfColors.amber, fontSize: 10.5, fontWeight: pw.FontWeight.bold),
                       ),
                       pw.SizedBox(height: 2),
                       pw.Text(
@@ -163,7 +180,11 @@ class CustomsConsultationPdfService {
             pw.Container(
               padding: const pw.EdgeInsets.all(8),
               decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColor.fromHex('#3498DB')),
+                border: pw.Border.all(
+                  color: nafezaBreakdown == null
+                      ? PdfColor.fromHex('#E67E22')
+                      : PdfColor.fromHex('#3498DB'),
+                ),
                 borderRadius: pw.BorderRadius.circular(6),
               ),
               child: pw.Column(
@@ -173,65 +194,141 @@ class CustomsConsultationPdfService {
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
                       pw.Text(
-                        '🏛️ تفاصيل بنود التحصيل والإقرارات الرسمية:',
+                        'تفاصيل بنود التحصيل والإقرارات الرسمية:',
                         style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#2C3E50')),
                       ),
                       pw.Text(
-                        'إجمالي البيان: ${session.estimatedDutiesEgp > 0 ? session.estimatedDutiesEgp.toStringAsFixed(2) : nafezaBreakdown.grandTotal.toStringAsFixed(2)} ج.م',
+                        'إجمالي البيان: ${headerTotalEgp.toStringAsFixed(2)} ج.م',
                         style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#27AE60')),
                       ),
                     ],
                   ),
                   pw.SizedBox(height: 6),
-                  ...nafezaBreakdown.groups.map((group) {
-                    return pw.Container(
-                      margin: const pw.EdgeInsets.only(bottom: 6),
+                  if (nafezaBreakdown == null)
+                    pw.Container(
+                      width: double.infinity,
+                      padding: const pw.EdgeInsets.all(8),
                       decoration: pw.BoxDecoration(
-                        color: PdfColors.grey50,
+                        color: PdfColor.fromHex('#FEF5E7'),
                         borderRadius: pw.BorderRadius.circular(4),
-                        border: pw.Border.all(color: PdfColors.grey300),
+                        border: pw.Border.all(color: PdfColor.fromHex('#E67E22')),
                       ),
-                      child: pw.Column(
+                      child: pw.Text(
+                        'التفصيل غير متاح — سجل قديم محفوظ بالإجمالي المعروف فقط (${session.estimatedDutiesEgp.toStringAsFixed(2)} ج.م) دون بنود مكونات من المحرك.',
+                        style: pw.TextStyle(
+                          fontSize: 8.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColor.fromHex('#B9770E'),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    if (effectiveLines.isNotEmpty) ...[
+                      pw.Table(
+                        border: pw.TableBorder.all(color: PdfColors.grey300),
+                        columnWidths: const {
+                          0: pw.FlexColumnWidth(1.3),
+                          1: pw.FlexColumnWidth(1.5),
+                          2: pw.FlexColumnWidth(1.2),
+                          3: pw.FlexColumnWidth(1.2),
+                          4: pw.FlexColumnWidth(1.2),
+                          5: pw.FlexColumnWidth(1.3),
+                        },
                         children: [
-                          pw.Container(
-                            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            color: PdfColors.grey200,
-                            child: pw.Row(
-                              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                              children: [
-                                pw.Text('تحصيل ${group.groupName}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
-                                pw.Text('${group.totalAmount.toStringAsFixed(2)} ج.م', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
-                              ],
-                            ),
+                          pw.TableRow(
+                            decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                            children: [
+                              _buildPdfTableHeader('البند'),
+                              _buildPdfTableHeader('القيمة الجمركية'),
+                              _buildPdfTableHeader('وارد'),
+                              _buildPdfTableHeader('قيمة مضافة'),
+                              _buildPdfTableHeader('أ.ت.ص'),
+                              _buildPdfTableHeader('ضرائب البند'),
+                            ],
                           ),
-                          ...group.items.map((item) {
-                            return pw.Padding(
-                              padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              child: pw.Row(
-                                children: [
-                                  pw.Container(
-                                    width: 30,
-                                    child: pw.Text('[${item.code}]', style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
-                                  ),
-                                  pw.Expanded(
-                                    child: pw.Text(item.nameAr, style: const pw.TextStyle(fontSize: 8)),
-                                  ),
-                                  pw.Container(
-                                    width: 40,
-                                    child: pw.Text(
-                                      item.calculationType == 'flat' ? 'قطعي' : (item.calculationType == 'reference' ? 'مرجعي' : 'مشتق'),
-                                      style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
-                                    ),
-                                  ),
-                                  pw.Text('${item.calculatedAmount.toStringAsFixed(2)} ج.م', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-                                ],
-                              ),
+                          ...effectiveLines.map((line) {
+                            return pw.TableRow(
+                              children: [
+                                pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(line.hsCode, style: const pw.TextStyle(fontSize: 7.5))),
+                                pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(line.cifEgp.toStringAsFixed(2), style: const pw.TextStyle(fontSize: 7.5))),
+                                pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(line.dutyAmountEgp.toStringAsFixed(2), style: const pw.TextStyle(fontSize: 7.5))),
+                                pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(line.vatAmountEgp.toStringAsFixed(2), style: const pw.TextStyle(fontSize: 7.5))),
+                                pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(line.customsServiceFeeAmountEgp.toStringAsFixed(2), style: const pw.TextStyle(fontSize: 7.5))),
+                                pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(line.totalTaxesAndDutiesEgp.toStringAsFixed(2), style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold))),
+                              ],
                             );
                           }),
                         ],
                       ),
-                    );
-                  }),
+                      pw.SizedBox(height: 6),
+                    ],
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      margin: const pw.EdgeInsets.only(bottom: 6),
+                      decoration: pw.BoxDecoration(
+                        color: PdfColors.blueGrey50,
+                        borderRadius: pw.BorderRadius.circular(4),
+                        border: pw.Border.all(color: PdfColors.grey300),
+                      ),
+                      child: pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Text('بند (34) ضرائب البنود: ${nafezaBox34.toStringAsFixed(2)} ج.م', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                          pw.Text('بند (36) الرسوم الإضافية: ${nafezaBox36.toStringAsFixed(2)} ج.م', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                          pw.Text('بند (38) الإجمالي الكلي: ${headerTotalEgp.toStringAsFixed(2)} ج.م', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#27AE60'))),
+                        ],
+                      ),
+                    ),
+                    ...nafezaBreakdown.groups.map((group) {
+                      return pw.Container(
+                        margin: const pw.EdgeInsets.only(bottom: 6),
+                        decoration: pw.BoxDecoration(
+                          color: PdfColors.grey50,
+                          borderRadius: pw.BorderRadius.circular(4),
+                          border: pw.Border.all(color: PdfColors.grey300),
+                        ),
+                        child: pw.Column(
+                          children: [
+                            pw.Container(
+                              padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              color: PdfColors.grey200,
+                              child: pw.Row(
+                                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                                children: [
+                                  pw.Text('تحصيل ${group.groupName}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                                  pw.Text('${group.totalAmount.toStringAsFixed(2)} ج.م', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                            ...group.items.map((item) {
+                              return pw.Padding(
+                                padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                child: pw.Row(
+                                  children: [
+                                    pw.Container(
+                                      width: 30,
+                                      child: pw.Text('[${item.code}]', style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                                    ),
+                                    pw.Expanded(
+                                      child: pw.Text(item.nameAr, style: const pw.TextStyle(fontSize: 8)),
+                                    ),
+                                    pw.Container(
+                                      width: 40,
+                                      child: pw.Text(
+                                        item.calculationType == 'flat' ? 'قطعي' : (item.calculationType == 'reference' ? 'مرجعي' : 'مشتق'),
+                                        style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
+                                      ),
+                                    ),
+                                    pw.Text('${item.calculatedAmount.toStringAsFixed(2)} ج.م', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
                 ],
               ),
             ),
@@ -320,7 +417,7 @@ class CustomsConsultationPdfService {
 
             // 3. Checklist Table Header
             pw.Text(
-              '📋 قائمة فحص المستندات والاشتراطات الجمركية المعتمدة للشحنة:',
+              'قائمة فحص المستندات والاشتراطات الجمركية المعتمدة للشحنة:',
               style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10, color: PdfColor.fromHex('#2C3E50')),
             ),
             pw.SizedBox(height: 6),
@@ -437,7 +534,7 @@ class CustomsConsultationPdfService {
     required double totalFreightEgp,
     required double totalInsuranceEgp,
     required List<CustomsItemCalcRow> calcLines,
-    required NafezaFeeBreakdownResult nafezaResult,
+    required NafezaFeeBreakdownResult? nafezaResult,
     required List<CustomsBrokerQuoteItemModel> brokerQuoteItems,
     required List<CustomsChecklistItemModel> checklist,
   }) async {
@@ -448,14 +545,19 @@ class CustomsConsultationPdfService {
       brokerName: brokerName.isNotEmpty ? brokerName : 'Customs Broker',
       title: title.isNotEmpty ? title : 'Customs Tax & Tariff Assessment',
       overallStatus: 'Pending Review',
-      estimatedDutiesEgp: calcLines.fold(0.0, (s, l) => s + l.totalTaxesAndDutiesEgp),
+      estimatedDutiesEgp: nafezaResult?.grandTotal ??
+          calcLines.fold(0.0, (s, l) => s + l.totalTaxesAndDutiesEgp),
       totalBrokerFeesEgp: brokerQuoteItems.fold(0.0, (s, i) => s + (i.isApplicable ? i.totalAmount : 0.0)),
       checklistItems: checklist,
       brokerQuoteItems: brokerQuoteItems,
       createdAt: DateTime.now().toIso8601String(),
       updatedAt: DateTime.now().toIso8601String(),
     );
-    final pdfBytes = await generateConsultationPdf(session);
+    final pdfBytes = await generateConsultationPdf(
+      session,
+      nafezaBreakdownOverride: nafezaResult,
+      calcLinesOverride: calcLines,
+    );
     await Printing.layoutPdf(
       onLayout: (format) async => pdfBytes,
       name: 'Customs_Tax_Assessment_${DateTime.now().millisecondsSinceEpoch}',
