@@ -155,6 +155,8 @@ class CustomsDeclaration46Submit(BaseModel):
     revised_estimate_by: Optional[str] = Field(None, description="المسؤول عن تسجيل التقدير المحدّث")
     revised_estimate_notes: Optional[str] = Field(None, description="ملاحظات وتفاصيل التقدير المحدّث")
     duty_variance_reason: Optional[str] = Field(None, description="سبب الانحراف عن التقدير المبدئي إن وجد")
+    revised_is_local_estimate: Optional[bool] = Field(None, description="هل التقدير المعدّل ناتج عن حساب محلي احتياطي؟")
+    estimate_source: Optional[str] = Field(None, description="مصدر التقدير المعدّل من الواجهة (LOCAL_ESTIMATE أو ENGINE_ESTIMATE فقط)")
 
     # Optional Form 46 registration fields sent by UI (accepted when provided; omitted leaves stored rows untouched)
     customs_exchange_rate: Optional[float] = Field(None, gt=0, description="سعر الصرف الجمركي")
@@ -187,6 +189,8 @@ class RevisedEstimateSubmit(BaseModel):
     revised_estimate_by: Optional[str] = Field(None, description="المسؤول عن تسجيل التقدير المحدّث")
     revised_estimate_notes: Optional[str] = Field(None, description="ملاحظات وتفاصيل التقدير المحدّث")
     duty_variance_reason: Optional[str] = Field(None, description="سبب انحراف الرسوم التقديرية المحدّثة")
+    revised_is_local_estimate: Optional[bool] = Field(None, description="هل التقدير المعدّل ناتج عن حساب محلي احتياطي؟")
+    estimate_source: Optional[str] = Field(None, description="مصدر التقدير المعدّل من الواجهة (LOCAL_ESTIMATE أو ENGINE_ESTIMATE فقط)")
 
 
 # Approved Booking Freight Response Schema
@@ -573,6 +577,7 @@ class CustomsClearanceResponse(LegacyRowTolerantModel):
     total_duty_payable: Optional[float] = None
     estimated_duty_total: Optional[float] = 0.0
     actual_duty_total: Optional[float] = 0.0
+    actual_duty_source: Optional[str] = None
     duty_variance_amount: Optional[float] = 0.0
     duty_variance_percentage: Optional[float] = 0.0
     duty_variance_reason: Optional[str] = None

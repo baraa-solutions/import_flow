@@ -5008,6 +5008,14 @@
       "note"
     ]
   },
+  "SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY": {
+    "params": [
+      "declaration_46_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "SETTLEMENT_DUPLICATE_ACTIVE": {
     "params": [
       "settlement_code"

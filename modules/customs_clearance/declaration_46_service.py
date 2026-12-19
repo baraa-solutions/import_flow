@@ -29,6 +29,14 @@ from .schemas import (
     CustomsInspectionSamplingSubmit,
     RevisedEstimateSubmit,
 )
+from .validators import (
+    DUTY_SOURCE_ENGINE_ESTIMATE,
+    DUTY_SOURCE_LOCAL_ESTIMATE,
+    DUTY_SOURCE_NAFEZA_ACTUAL,
+    coded_error,
+    has_verified_actual_duty,
+)
+from modules.financial_settlement.validators import SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY
 
 SYSTEM_USER = "System"
 
@@ -108,6 +116,73 @@ REVISED_ESTIMATE_FIELDS = (
 )
 
 
+def _payload_is_local_estimate(payload: Any) -> bool:
+    if getattr(payload, "revised_is_local_estimate", None) is True:
+        return True
+    src = str(getattr(payload, "estimate_source", "") or "").strip().upper()
+    return src == DUTY_SOURCE_LOCAL_ESTIMATE
+
+
+def resolve_declaration_46_source_guard(
+    record: Optional[CustomsClearanceRecord],
+    payload: Any,
+    *,
+    import_file_id: int,
+) -> Optional[str]:
+    """Validate Form 46 / revised-estimate source transitions and return authoritative ``actual_duty_source``
+    (or None to leave the existing record source unchanged).
+
+    - Rejects mixing a LOCAL_ESTIMATE flag with actual duty fields (`409 SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY`).
+    - Rejects replacing an already verified NAFEZA_ACTUAL record with an estimate (`409`).
+    - Never downgrades NAFEZA_ACTUAL to an estimate source.
+    """
+    is_local = _payload_is_local_estimate(payload)
+    est_src_raw = str(getattr(payload, "estimate_source", "") or "").strip().upper()
+    has_actual_inputs = any(
+        getattr(payload, field, None) is not None
+        for field in ("actual_duty_total", "total_duty_payable", "import_duty_amount", "vat_amount")
+    )
+    has_claim_no = bool(str(getattr(payload, "nafeza_claim_number", "") or "").strip())
+    has_revised_totals = any(
+        getattr(payload, field, None) is not None
+        for field in ("revised_total_duties_egp", "revised_cif_egp", "revised_import_duty_egp", "revised_vat_egp")
+    )
+
+    if is_local and (has_actual_inputs or has_claim_no):
+        decl_label = str(getattr(payload, "declaration_46_no", None) or getattr(record, "declaration_46_no", None) or "").strip() or f"IMP-{import_file_id}"
+        raise coded_error(
+            status.HTTP_409_CONFLICT,
+            SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY,
+            f"لا يمكن تسجيل التقدير المحلي كرسوم جمركية فعلية للإقرار ({decl_label}). يُحفظ التقدير المحلي كمسودة فقط.",
+            message_en="Local fallback estimates cannot be saved into actual duty fields.",
+            declaration_46_no=decl_label,
+            import_file_id=import_file_id,
+        )
+
+    existing_verified = has_verified_actual_duty(record)
+    if existing_verified and not has_actual_inputs and not has_claim_no:
+        if is_local or est_src_raw in (DUTY_SOURCE_LOCAL_ESTIMATE, DUTY_SOURCE_ENGINE_ESTIMATE) or has_revised_totals:
+            decl_label = str(getattr(payload, "declaration_46_no", None) or getattr(record, "declaration_46_no", None) or "").strip() or f"IMP-{import_file_id}"
+            raise coded_error(
+                status.HTTP_409_CONFLICT,
+                SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY if is_local else "CC_ACTUAL_DUTY_ALREADY_VERIFIED",
+                f"لا يمكن استبدال القيم الجمركية الفعلية المعتمدة للإقرار ({decl_label}) بتقدير جديد.",
+                message_en=f"Cannot replace verified actual customs duties on Declaration 46 ({decl_label}) with a new estimate.",
+                declaration_46_no=decl_label,
+                import_file_id=import_file_id,
+            )
+
+    if getattr(payload, "actual_duty_total", None) is not None or has_claim_no:
+        return DUTY_SOURCE_NAFEZA_ACTUAL
+    if is_local:
+        return DUTY_SOURCE_LOCAL_ESTIMATE
+    if has_actual_inputs or has_revised_totals or est_src_raw == DUTY_SOURCE_ENGINE_ESTIMATE:
+        if record is not None and getattr(record, "actual_duty_source", None) == DUTY_SOURCE_NAFEZA_ACTUAL:
+            return DUTY_SOURCE_NAFEZA_ACTUAL
+        return DUTY_SOURCE_ENGINE_ESTIMATE
+    return None
+
+
 def apply_revised_estimate_fields(
     record: CustomsClearanceRecord,
     payload: Any,
@@ -160,28 +235,33 @@ def apply_revised_estimate_fields(
 def apply_optional_declaration_46_fields(
     record: CustomsClearanceRecord,
     payload: Any,
+    *,
+    resolved_source: Optional[str] = None,
 ) -> None:
-    """Applies optional Form 46 financial/claim fields ONLY when explicitly provided,
-    preserving existing stored values for legacy records and callers that omit them."""
-    if getattr(payload, "customs_exchange_rate", None) is not None:
-        record.customs_exchange_rate = float(payload.customs_exchange_rate)
-    if getattr(payload, "import_duty_amount", None) is not None:
-        record.import_duty_amount = float(payload.import_duty_amount)
-    if getattr(payload, "vat_amount", None) is not None:
-        record.vat_amount = float(payload.vat_amount)
-    if getattr(payload, "total_duty_payable", None) is not None:
-        record.total_duty_payable = float(payload.total_duty_payable)
-    if getattr(payload, "actual_duty_total", None) is not None:
-        record.actual_duty_total = float(payload.actual_duty_total)
-    if getattr(payload, "duty_variance_amount", None) is not None:
-        record.duty_variance_amount = float(payload.duty_variance_amount)
-    if getattr(payload, "duty_variance_percentage", None) is not None:
-        record.duty_variance_percentage = float(payload.duty_variance_percentage)
-    claim_no = getattr(payload, "nafeza_claim_number", None)
-    if claim_no is not None and str(claim_no).strip():
-        record.nafeza_claim_number = str(claim_no).strip()
-    if getattr(payload, "nafeza_claim_date", None) is not None:
-        record.nafeza_claim_date = payload.nafeza_claim_date
+    """Applies optional Form 46 financial/claim fields ONLY when explicitly provided (and never from
+    a LOCAL_ESTIMATE draft), preserving existing stored values when omitted."""
+    if resolved_source != DUTY_SOURCE_LOCAL_ESTIMATE:
+        if getattr(payload, "customs_exchange_rate", None) is not None:
+            record.customs_exchange_rate = float(payload.customs_exchange_rate)
+        if getattr(payload, "import_duty_amount", None) is not None:
+            record.import_duty_amount = float(payload.import_duty_amount)
+        if getattr(payload, "vat_amount", None) is not None:
+            record.vat_amount = float(payload.vat_amount)
+        if getattr(payload, "total_duty_payable", None) is not None:
+            record.total_duty_payable = float(payload.total_duty_payable)
+        if getattr(payload, "actual_duty_total", None) is not None:
+            record.actual_duty_total = float(payload.actual_duty_total)
+        if getattr(payload, "duty_variance_amount", None) is not None:
+            record.duty_variance_amount = float(payload.duty_variance_amount)
+        if getattr(payload, "duty_variance_percentage", None) is not None:
+            record.duty_variance_percentage = float(payload.duty_variance_percentage)
+        claim_no = getattr(payload, "nafeza_claim_number", None)
+        if claim_no is not None and str(claim_no).strip():
+            record.nafeza_claim_number = str(claim_no).strip()
+        if getattr(payload, "nafeza_claim_date", None) is not None:
+            record.nafeza_claim_date = payload.nafeza_claim_date
+    if resolved_source is not None:
+        record.actual_duty_source = resolved_source
 
 
 def register_customs_declaration_46_service(
@@ -206,6 +286,9 @@ def register_customs_declaration_46_service(
     def write():
         imp_file = svc._require_import_file(db, payload.import_file_id)
         record = svc._find_or_new_record(db, imp_file, user, status="Under Customs Clearance")
+        resolved_source = resolve_declaration_46_source_guard(
+            record, payload, import_file_id=payload.import_file_id
+        )
         record.declaration_46_no = dec_no
         record.declaration_46_date = dec_dt
         record.customs_office_name = office
@@ -219,7 +302,7 @@ def register_customs_declaration_46_service(
         if payload.estimated_duty_total is not None:
             record.estimated_duty_total = float(payload.estimated_duty_total)
         apply_revised_estimate_fields(record, payload, db=db)
-        apply_optional_declaration_46_fields(record, payload)
+        apply_optional_declaration_46_fields(record, payload, resolved_source=resolved_source)
 
         if payload.inspection_notes:
             record.inspection_notes = payload.inspection_notes
@@ -277,9 +360,14 @@ def save_revised_estimate_service(
 
     def write():
         record = repo.get_active_clearance_for_file(db, payload.import_file_id)
+        resolved_source = resolve_declaration_46_source_guard(
+            record, payload, import_file_id=payload.import_file_id
+        )
         if not record:
             record = svc._find_or_new_record(db, imp_file, user, status="Under Customs Clearance")
         apply_revised_estimate_fields(record, payload, db=db)
+        if resolved_source is not None:
+            record.actual_duty_source = resolved_source
         if not record.revised_estimate_by:
             record.revised_estimate_by = user
         svc._touch(record, user)

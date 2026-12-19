@@ -16,7 +16,13 @@ from .schemas import (
 )
 from modules.import_files.model import ImportFile
 from modules.common import enum_codes
-from .validators import JOURNAL_BALANCE_TOLERANCE_EGP, ensure_journal_balanced, ensure_settlement_approved
+from .validators import (
+    JOURNAL_BALANCE_TOLERANCE_EGP,
+    build_customs_local_estimate_error,
+    ensure_customs_not_local_estimate,
+    ensure_journal_balanced,
+    ensure_settlement_approved,
+)
 from .repository import get_settlement_by_id
 
 
@@ -107,6 +113,12 @@ def generate_odoo_journal_entry_service(
 
     if not settlement:
         raise HTTPException(status_code=404, detail="سجل التسوية المالية غير موجود.")
+
+    ensure_customs_not_local_estimate(db, settlement.import_file_id)
+    from modules.customs_clearance.validators import DUTY_SOURCE_LOCAL_ESTIMATE
+    for exp in (settlement.expense_invoices or []):
+        if isinstance(exp, dict) and exp.get("duty_source") == DUTY_SOURCE_LOCAL_ESTIMATE:
+            raise build_customs_local_estimate_error(exp.get("invoice_no"), settlement.import_file_id)
 
     imp_file = db.query(ImportFile).filter(
         ImportFile.import_file_id == settlement.import_file_id,
@@ -371,6 +383,12 @@ def export_odoo_csv_service(db: Session, settlement_id: int) -> str:
     settlement = get_settlement_by_id(db, settlement_id)
     if not settlement:
         raise HTTPException(status_code=404, detail="سجل التسوية المالية غير موجود.")
+
+    ensure_customs_not_local_estimate(db, settlement.import_file_id)
+    from modules.customs_clearance.validators import DUTY_SOURCE_LOCAL_ESTIMATE
+    for exp in (settlement.expense_invoices or []):
+        if isinstance(exp, dict) and exp.get("duty_source") == DUTY_SOURCE_LOCAL_ESTIMATE:
+            raise build_customs_local_estimate_error(exp.get("invoice_no"), settlement.import_file_id)
     ensure_settlement_approved(settlement)
 
     entry = generate_odoo_journal_entry_service(db, settlement_id)
@@ -426,6 +444,12 @@ def export_odoo_excel_service(db: Session, settlement_id: int) -> bytes:
     settlement = get_settlement_by_id(db, settlement_id)
     if not settlement:
         raise HTTPException(status_code=404, detail="سجل التسوية المالية غير موجود.")
+
+    ensure_customs_not_local_estimate(db, settlement.import_file_id)
+    from modules.customs_clearance.validators import DUTY_SOURCE_LOCAL_ESTIMATE
+    for exp in (settlement.expense_invoices or []):
+        if isinstance(exp, dict) and exp.get("duty_source") == DUTY_SOURCE_LOCAL_ESTIMATE:
+            raise build_customs_local_estimate_error(exp.get("invoice_no"), settlement.import_file_id)
     ensure_settlement_approved(settlement)
 
     entry = generate_odoo_journal_entry_service(db, settlement_id)
@@ -642,6 +666,12 @@ def odoo_export_filename(db: Session, settlement_id: int, kind: str) -> str:
     settlement = get_settlement_by_id(db, settlement_id)
     if not settlement:
         raise HTTPException(status_code=404, detail="سجل التسوية المالية غير موجود.")
+
+    ensure_customs_not_local_estimate(db, settlement.import_file_id)
+    from modules.customs_clearance.validators import DUTY_SOURCE_LOCAL_ESTIMATE
+    for exp in (settlement.expense_invoices or []):
+        if isinstance(exp, dict) and exp.get("duty_source") == DUTY_SOURCE_LOCAL_ESTIMATE:
+            raise build_customs_local_estimate_error(exp.get("invoice_no"), settlement.import_file_id)
     imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == settlement.import_file_id).first()
     code = (imp_file.import_file_code if imp_file and imp_file.import_file_code else settlement.settlement_code)
     safe_code = re.sub(r"[^A-Za-z0-9_.-]+", "_", code)

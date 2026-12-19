@@ -88,6 +88,8 @@ class CustomsClearanceRecord(Base):
     # Variance & Final Customs Duty Ledger for Landed Cost
     estimated_duty_total = Column(Float, default=0.0)
     actual_duty_total = Column(Float, default=0.0)
+    # Backend-controlled duty value source: NAFEZA_ACTUAL | ENGINE_ESTIMATE | LOCAL_ESTIMATE
+    actual_duty_source = Column(String(32), nullable=True)
     duty_variance_amount = Column(Float, default=0.0)
     duty_variance_percentage = Column(Float, default=0.0)
     duty_variance_reason = Column(Text, nullable=True)

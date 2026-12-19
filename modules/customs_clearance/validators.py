@@ -14,6 +14,15 @@ MONEY_TOLERANCE = 0.01
 PAID_PAYMENT_STATUSES = ("Paid & Verified", "Paid", "Duties Paid")
 FINAL_RELEASE_STATUS = "Final Release Granted"
 
+DUTY_SOURCE_NAFEZA_ACTUAL = "NAFEZA_ACTUAL"
+DUTY_SOURCE_ENGINE_ESTIMATE = "ENGINE_ESTIMATE"
+DUTY_SOURCE_LOCAL_ESTIMATE = "LOCAL_ESTIMATE"
+VALID_DUTY_SOURCES = (
+    DUTY_SOURCE_NAFEZA_ACTUAL,
+    DUTY_SOURCE_ENGINE_ESTIMATE,
+    DUTY_SOURCE_LOCAL_ESTIMATE,
+)
+
 # The seven itemised CL-02 components; their rounded sum is total_duty_payable (one formula for every path).
 DUTY_COMPONENT_FIELDS = (
     "import_duty_amount",
@@ -63,19 +72,42 @@ def normalize_lab_test_result(value: Any) -> str:
     return code
 
 
+def has_verified_actual_duty(record) -> bool:
+    """True when the record carries a verified backend actual duty (NAFEZA_ACTUAL or assessed CL-02 claim)."""
+    if record is None:
+        return False
+    source = getattr(record, "actual_duty_source", None)
+    if source == DUTY_SOURCE_LOCAL_ESTIMATE:
+        return False
+    if source == DUTY_SOURCE_NAFEZA_ACTUAL:
+        return True
+    return is_assessed(record)
+
+
 def assessed_duty_total(record) -> float:
-    """The assessed duty a payment must cover: ``actual_duty_total`` (CL-02), else ``total_duty_payable``."""
+    """The assessed duty a payment must cover: ``actual_duty_total`` (CL-02), else ``total_duty_payable``.
+    A LOCAL_ESTIMATE draft returns 0.0; explicit zero on NAFEZA_ACTUAL returns 0.0 directly."""
+    source = getattr(record, "actual_duty_source", None)
+    if source == DUTY_SOURCE_LOCAL_ESTIMATE:
+        return 0.0
+    if source == DUTY_SOURCE_NAFEZA_ACTUAL and record.actual_duty_total is not None:
+        return float(record.actual_duty_total)
     actual = float(record.actual_duty_total or 0.0)
     return actual if actual > 0 else float(record.total_duty_payable or 0.0)
 
 
 def is_assessed(record) -> bool:
-    """Assessed = ``assessment_status == "Assessed"``, assessed total > 0, AND nafeza_claim_number present
-    (proving CL-02 actually ran, since assessment_status defaulted to "Assessed")."""
+    """Assessed = ``assessment_status == "Assessed"``, assessed total > 0 (or explicit 0.0 on
+    NAFEZA_ACTUAL), AND nafeza_claim_number present (proving CL-02 actually ran)."""
+    if record is None or getattr(record, "actual_duty_source", None) == DUTY_SOURCE_LOCAL_ESTIMATE:
+        return False
+    has_amount = assessed_duty_total(record) > 0 or (
+        getattr(record, "actual_duty_source", None) == DUTY_SOURCE_NAFEZA_ACTUAL
+        and record.actual_duty_total is not None
+    )
     return (
-        record is not None
-        and record.assessment_status == "Assessed"
-        and assessed_duty_total(record) > 0
+        record.assessment_status == "Assessed"
+        and has_amount
         and bool((record.nafeza_claim_number or "").strip())
     )
 

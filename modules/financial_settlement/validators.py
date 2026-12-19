@@ -20,6 +20,7 @@ SETTLEMENT_RESERVED_INVOICE_NO = "SETTLEMENT_RESERVED_INVOICE_NO"
 SETTLEMENT_NOT_APPROVED = "SETTLEMENT_NOT_APPROVED"
 SETTLEMENT_ACTUAL_FOB_MISSING = "SETTLEMENT_ACTUAL_FOB_MISSING"
 SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE = "SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE"
+SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY = "SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY"
 RECALC_ADJUSTMENT_PREFIX = "RECALC-ADJ-"
 
 DUTY_COMPONENT_TOLERANCE_EGP = 0.01
@@ -309,6 +310,55 @@ def ensure_no_client_adjustment_rows(
                     f"رقم الفاتورة '{inv_no}' يبدأ بالبادئة المحجوزة '{RECALC_ADJUSTMENT_PREFIX}' ولا يمكن إنشاؤه أو تعديله إلا عبر محرك إعادة الاحتساب التلقائي.",
                     invoice_no=inv_no,
                 )
+
+
+def build_customs_local_estimate_error(
+    declaration_46_no: Optional[str],
+    import_file_id: int,
+    invoice_no: Optional[str] = None,
+) -> HTTPException:
+    """Build 409 Conflict HTTPException matching SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE shape."""
+    decl_label = (declaration_46_no or "").strip() or f"IMP-{import_file_id}"
+    msg_ar = (
+        f"لا يمكن اعتماد أو تجميع أو تصدير الرسوم الجمركية للإقرار ({decl_label}) لأنها مسجلة كـ «تقدير محلي» "
+        f"(مسودة) فقط ولا تحتوي على قيم جمركية فعلية معتمدة. يرجى إدخال مطالبة نافذة الفعلية أولاً."
+    )
+    msg_en = (
+        f"Cannot aggregate, approve, export, or close customs duties for Declaration 46 ({decl_label}): "
+        "recorded figures are a local fallback estimate draft only without verified customs actuals."
+    )
+    extra: Dict[str, Any] = {
+        "message_en": msg_en,
+        "declaration_46_no": decl_label,
+        "import_file_id": import_file_id,
+    }
+    if invoice_no:
+        extra["invoice_no"] = invoice_no
+    return coded_error(
+        status.HTTP_409_CONFLICT,
+        SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY,
+        msg_ar,
+        **extra,
+    )
+
+
+def ensure_customs_not_local_estimate(db: Any, import_file_id: int) -> None:
+    """Reject any settlement/export/closure operation if an active clearance is LOCAL_ESTIMATE only."""
+    from modules.customs_clearance.model import CustomsClearanceRecord
+    from modules.customs_clearance.validators import DUTY_SOURCE_LOCAL_ESTIMATE
+
+    local_recs = (
+        db.query(CustomsClearanceRecord)
+        .filter(
+            CustomsClearanceRecord.import_file_id == import_file_id,
+            CustomsClearanceRecord.is_active == True,
+            CustomsClearanceRecord.actual_duty_source == DUTY_SOURCE_LOCAL_ESTIMATE,
+        )
+        .all()
+    )
+    if local_recs:
+        first = local_recs[0]
+        raise build_customs_local_estimate_error(first.declaration_46_no, import_file_id)
 
 
 def ensure_invoices_settlement_ready(

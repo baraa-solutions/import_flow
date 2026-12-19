@@ -58,6 +58,8 @@ from .schemas import (
 )
 from .validators import (
     DUTY_COMPONENT_FIELDS,
+    DUTY_SOURCE_LOCAL_ESTIMATE,
+    DUTY_SOURCE_NAFEZA_ACTUAL,
     FINAL_RELEASE_STATUS,
     LAB_CONFORMING,
     acid_expiry_date,
@@ -550,7 +552,7 @@ def update_customs_clearance_service(
             target.is_valuation_uplifted = True
             if not target.valuation_uplift_amount_egp:
                 target.valuation_uplift_amount_egp = round((target.customs_assessed_cif_egp or 0.0) - (target.commercial_cif_base_amount or 0.0), 2)
-        if not is_assessed(target):
+        if not is_assessed(target) and getattr(target, "actual_duty_source", None) != DUTY_SOURCE_LOCAL_ESTIMATE:
             # Not assessed yet: the CL-03 component sum; the assessed totals are never written by a PUT.
             target.total_duty_payable = duty_components_total(target)
             if not target.actual_duty_total:
@@ -1836,6 +1838,13 @@ def register_customs_declaration_46_service(
     def write():
         imp_file = _require_import_file(db, payload.import_file_id)
         record = _find_or_new_record(db, imp_file, user, status="Under Customs Clearance")
+        from .declaration_46_service import (
+            apply_optional_declaration_46_fields,
+            resolve_declaration_46_source_guard,
+        )
+        resolved_source = resolve_declaration_46_source_guard(
+            record, payload, import_file_id=payload.import_file_id
+        )
         record.declaration_46_no = dec_no
         record.declaration_46_date = dec_dt
         record.customs_office_name = office
@@ -1864,8 +1873,7 @@ def register_customs_declaration_46_service(
         if payload.estimated_duty_total is not None:
             record.estimated_duty_total = float(payload.estimated_duty_total)
         apply_revised_estimate_fields(record, payload, db=db)
-        from .declaration_46_service import apply_optional_declaration_46_fields
-        apply_optional_declaration_46_fields(record, payload)
+        apply_optional_declaration_46_fields(record, payload, resolved_source=resolved_source)
 
 
         if payload.inspection_notes:
@@ -2095,6 +2103,7 @@ def assess_final_customs_duties_service(
             setattr(record, name, value)
         record.total_duty_payable = actual_total
         record.actual_duty_total = actual_total
+        record.actual_duty_source = DUTY_SOURCE_NAFEZA_ACTUAL
         record.duty_variance_amount = var_amount
         record.duty_variance_percentage = var_pct
         if payload.duty_variance_reason:

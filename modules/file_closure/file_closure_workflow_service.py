@@ -71,6 +71,7 @@ from modules.common.errors import best_effort
 from modules.common.file_tracking import set_file_tracking
 from modules.common.system_messages import msg, render_en
 from modules.import_files.model import ImportFile
+from modules.financial_settlement.validators import ensure_customs_not_local_estimate
 from modules.notifications.model import SystemNotification
 from modules.smart_tasks.model import SmartTask
 from modules.users.model import User
@@ -134,6 +135,7 @@ def close_import_file_service(
         checklist = {k: v for k, v in schema.closure_checklist.model_dump().items() if v is not None}
     else:
         # Payment pathway closure gate (e.g. Open Account: GRN + deferred supplier payment settled).
+        ensure_customs_not_local_estimate(db, imp_file.import_file_id)
         from modules.import_files.import_file_payment_pathway_service import enforce_payment_pathway_gate
         enforce_payment_pathway_gate(db, imp_file, closing=True)
         # FC-01: the server gate decides; Level 1 blocks, Level 2 allows Closed With Pending Items.
@@ -619,19 +621,27 @@ def get_comprehensive_shipment_dossier_service(
 
     # 3. Customs Clearance Record
     clearance = repo.latest_active_clearance(db, import_file_id)
+    is_local_est = (
+        clearance is not None
+        and getattr(clearance, "actual_duty_source", None) == "LOCAL_ESTIMATE"
+    )
 
     broker_name = (clearance.broker_name if clearance and clearance.broker_name else None) or imp.broker_name or None
 
     customs_declaration_no = (clearance.declaration_46_no if clearance else None) or imp.form46_no
     customs_channel = clearance.channel_type if clearance else None
     customs_office = (clearance.customs_office_name if clearance else None) or None
-    customs_duty_amount = float(clearance.import_duty_amount or 0.0) if clearance else 0.0
-    vat_amount = float(clearance.vat_amount or 0.0) if clearance else 0.0
-    schedule_tax_amount = float(clearance.schedule_tax_amount or 0.0) if clearance else 0.0
-    total_customs_paid = float(
-        ((clearance.duty_paid_amount or clearance.total_duty_payable) or 0.0)
-        if clearance
-        else (imp.customs_duty_paid_amount or 0.0)
+    customs_duty_amount = 0.0 if is_local_est else (float(clearance.import_duty_amount or 0.0) if clearance else 0.0)
+    vat_amount = 0.0 if is_local_est else (float(clearance.vat_amount or 0.0) if clearance else 0.0)
+    schedule_tax_amount = 0.0 if is_local_est else (float(clearance.schedule_tax_amount or 0.0) if clearance else 0.0)
+    total_customs_paid = (
+        float((clearance.duty_paid_amount or 0.0))
+        if is_local_est
+        else float(
+            ((clearance.duty_paid_amount or clearance.total_duty_payable) or 0.0)
+            if clearance
+            else (imp.customs_duty_paid_amount or 0.0)
+        )
     )
     customs_release_permit_no = (clearance.release_permit_no if clearance else None) or imp.customs_release_permit_no
     customs_released_at_str = (
@@ -1424,6 +1434,9 @@ def confirm_dossier_export_service(
     _require_any_permission(db, actor, "import_files.edit", "import_files.close", trusted=trusted)
     if imp.status in FILE_CLOSED_STATUSES:
         raise already_closed_error(imp.import_file_code)
+
+    # Local fallback Form 46 estimate drafts cannot be exported as official dossiers.
+    ensure_customs_not_local_estimate(db, imp.import_file_id)
 
     # BE810-T09 / F18: Check gate preconditions (customs, warehouse, landed cost).
     gate = evaluate_file_closure_gate(db, imp)

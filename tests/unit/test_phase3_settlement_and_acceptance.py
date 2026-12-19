@@ -486,49 +486,63 @@ def test_closed_audit_paths_match_reference_611546_07(db_session):
     assert clr.total_duty_payable == REF_EXPECTED_TOTAL
     assert clr.vat_amount == 426599.15
     assert clr.import_duty_amount == 145101.75
+    assert clr.actual_duty_source == "ENGINE_ESTIMATE"
 
 
 def test_clean_db_alembic_downgrade_then_upgrade(tmp_path):
-    """Verify 9f4c2a1b8e7d migration is single-head and cleanly downgrades and re-upgrades on a clean DB."""
+    """Verify a3c7e1b9d4f2 -> 9f4c2a1b8e7d linear migration chain cleanly downgrades and re-upgrades on a clean DB."""
     from sqlalchemy import text
 
     repo_root = Path(__file__).resolve().parents[2]
     db_file = tmp_path / "alembic_clean_cycle.db"
     db_url = f"sqlite:///{db_file.as_posix()}"
 
-    # Initialize baseline schema matching e9b4c2d1f0a3 (before 9f4c2a1b8e7d)
+    # Initialize baseline schema matching e9b4c2d1f0a3 (before 9f4c2a1b8e7d and a3c7e1b9d4f2)
     eng = create_engine(db_url)
     Base.metadata.create_all(bind=eng)
     with eng.begin() as conn:
         cols_init = {c["name"] for c in inspect(conn).get_columns("customs_consultation_sessions")}
         if "duty_breakdown_json" in cols_init:
             conn.execute(text("ALTER TABLE customs_consultation_sessions DROP COLUMN duty_breakdown_json"))
+        clr_cols_init = {c["name"] for c in inspect(conn).get_columns("customs_clearance_records")}
+        if "actual_duty_source" in clr_cols_init:
+            conn.execute(text("ALTER TABLE customs_clearance_records DROP COLUMN actual_duty_source"))
     eng.dispose()
 
     cfg = Config(str(repo_root / "alembic.ini"))
     cfg.attributes["url"] = db_url
     cfg.attributes["configure_logger"] = False
     sd = ScriptDirectory.from_config(cfg)
-    assert sd.get_heads() == ["9f4c2a1b8e7d"]
+    assert sd.get_heads() == ["a3c7e1b9d4f2"]
 
     command.stamp(cfg, "e9b4c2d1f0a3")
+    command.upgrade(cfg, "9f4c2a1b8e7d")
+    eng = create_engine(db_url)
+    cols_after_mid = {c["name"] for c in inspect(eng).get_columns("customs_consultation_sessions")}
+    eng.dispose()
+    assert "duty_breakdown_json" in cols_after_mid
+
     command.upgrade(cfg, "head")
     eng = create_engine(db_url)
-    cols_after_up = {c["name"] for c in inspect(eng).get_columns("customs_consultation_sessions")}
+    clr_cols_after_up = {c["name"] for c in inspect(eng).get_columns("customs_clearance_records")}
     eng.dispose()
-    assert "duty_breakdown_json" in cols_after_up
+    assert "actual_duty_source" in clr_cols_after_up
 
     command.downgrade(cfg, "e9b4c2d1f0a3")
     eng = create_engine(db_url)
     cols_after_down = {c["name"] for c in inspect(eng).get_columns("customs_consultation_sessions")}
+    clr_cols_after_down = {c["name"] for c in inspect(eng).get_columns("customs_clearance_records")}
     eng.dispose()
     assert "duty_breakdown_json" not in cols_after_down
+    assert "actual_duty_source" not in clr_cols_after_down
 
-    command.upgrade(cfg, "9f4c2a1b8e7d")
+    command.upgrade(cfg, "head")
     eng = create_engine(db_url)
     cols_after_reup = {c["name"] for c in inspect(eng).get_columns("customs_consultation_sessions")}
+    clr_cols_after_reup = {c["name"] for c in inspect(eng).get_columns("customs_clearance_records")}
     eng.dispose()
     assert "duty_breakdown_json" in cols_after_reup
+    assert "actual_duty_source" in clr_cols_after_reup
 
 
 def test_previously_approved_settlement_unaffected_and_001_rounding_no_false_409(db_session):

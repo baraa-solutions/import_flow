@@ -61,6 +61,7 @@ from .validators import (
     customs_components_mismatch_info,
     ensure_cost_not_approved,
     ensure_customs_components_reconciled,
+    ensure_customs_not_local_estimate,
     ensure_file_open,
     ensure_invoices_not_settled,
     ensure_invoices_settlement_ready,
@@ -1367,6 +1368,7 @@ def approve_actual_landed_cost_service(
             import_file_id=payload.import_file_id,
         )
     validate_items_allocation_readiness(calc.items_breakdown)
+    ensure_customs_not_local_estimate(db, payload.import_file_id)
     ensure_customs_components_reconciled(expense_invoices, DUTY_COMPONENT_CATEGORIES)
 
     now_utc = datetime.now(timezone.utc)

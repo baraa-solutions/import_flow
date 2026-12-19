@@ -21,7 +21,12 @@ from modules.import_files.model import ImportFile
 from . import repository as repo
 from .model import CustomsClearanceRecord
 from .schemas import FinalDutyAssessmentSubmit
-from .validators import DUTY_COMPONENT_FIELDS, coded_error, validate_settlement_open
+from .validators import (
+    DUTY_COMPONENT_FIELDS,
+    DUTY_SOURCE_NAFEZA_ACTUAL,
+    coded_error,
+    validate_settlement_open,
+)
 
 SYSTEM_USER = "System"
 
@@ -166,6 +171,7 @@ def assess_final_customs_duties_service(
             setattr(record, name, value)
         record.total_duty_payable = actual_total
         record.actual_duty_total = actual_total
+        record.actual_duty_source = DUTY_SOURCE_NAFEZA_ACTUAL
         record.duty_variance_amount = var_amount
         record.duty_variance_percentage = var_pct
         if payload.duty_variance_reason:

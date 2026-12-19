@@ -35,6 +35,10 @@ WHT_RATE_NOT_CONFIGURED = "WHT_RATE_NOT_CONFIGURED"
 from modules.common import enum_codes
 from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.customs_clearance.model import ClearanceExpenseInvoice, CustomsClearanceRecord
+from modules.customs_clearance.validators import (
+    DUTY_SOURCE_LOCAL_ESTIMATE,
+    DUTY_SOURCE_NAFEZA_ACTUAL,
+)
 from modules.demurrage_detention.model import DemurrageTracking
 from modules.financial_settlement.schemas import (
     AggregatedInvoiceItemSchema,
@@ -43,6 +47,7 @@ from modules.financial_settlement.schemas import (
 )
 from modules.financial_settlement.validators import (
     SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE,
+    build_customs_local_estimate_error,
     currency_missing_error,
     customs_components_mismatch_info,
 )
@@ -302,9 +307,19 @@ def aggregate_customs_invoices(
 
     has_customs_inv = False
     for cl in clearances:
-        assessed_total = float(cl.actual_duty_total or cl.total_duty_payable or 0.0)
+        source = getattr(cl, "actual_duty_source", None)
+        if source == DUTY_SOURCE_LOCAL_ESTIMATE:
+            raise build_customs_local_estimate_error(cl.declaration_46_no, import_file_id)
+        if source == DUTY_SOURCE_NAFEZA_ACTUAL and cl.actual_duty_total is not None:
+            assessed_total = float(cl.actual_duty_total)
+        else:
+            assessed_total = float(cl.actual_duty_total or cl.total_duty_payable or 0.0)
         paid = float(cl.duty_paid_amount or 0.0)
-        c_duty = round(assessed_total or paid, 2)
+        if source == DUTY_SOURCE_NAFEZA_ACTUAL and assessed_total == 0.0:
+            has_customs_inv = True
+            c_duty = 0.0
+        else:
+            c_duty = round(assessed_total or paid, 2)
         if c_duty > 0:
             has_customs_inv = True
             rem = max(0.0, c_duty - paid)
