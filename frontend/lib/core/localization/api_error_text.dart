@@ -14,6 +14,7 @@ class ApiErrorCode {
   static const scenarioItemsBooked = 'SCENARIO_ITEMS_BOOKED';
   static const consultationExists = 'CONSULTATION_EXISTS';
   static const ccSettlementLocked = 'CC_SETTLEMENT_LOCKED';
+  static const ccBankLinkMockDisabled = 'CC_BANK_LINK_MOCK_DISABLED';
   static const wrClaimCurrencyInvalid = 'WR_CLAIM_CURRENCY_INVALID';
   static const listSortFieldInvalid = 'LIST_SORT_FIELD_INVALID';
   static const currencyNotFound = 'CURRENCY_NOT_FOUND';

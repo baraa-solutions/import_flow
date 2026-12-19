@@ -102,6 +102,23 @@ def verify_nafeza_webhook(
             )
 
     # PRODUCTION MODE (MOCK OFF)
+    body_flagged_mock = False
+    if webhook_body:
+        try:
+            parsed = json.loads(webhook_body)
+            if isinstance(parsed, dict) and (parsed.get("mock") is True or parsed.get("is_mock") is True):
+                body_flagged_mock = True
+        except Exception:
+            pass
+    if is_mock_request or body_flagged_mock:
+        return NafezaWebhookVerificationResult(
+            valid=False,
+            status="REJECTED_MOCK_IN_PRODUCTION",
+            mock=False,
+            is_simulated=False,
+            message="Simulated Nafeza webhooks are strictly rejected in PRODUCTION mode.",
+        )
+
     secret = get_nafeza_webhook_secret()
     if not secret:
         return NafezaWebhookVerificationResult(

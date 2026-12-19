@@ -241,7 +241,8 @@ def test_material_exception_route_matrix(client, db_session, role_code, expected
         ("WAREHOUSE_KEEPER", 403),
     ],
 )
-def test_bank_link_override_route_matrix(client, db_session, role_code, expected_status):
+def test_bank_link_override_route_matrix(client, db_session, monkeypatch, role_code, expected_status):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp = _seed_file(db_session, f"IMP-W29-BL-{role_code}")
     caller = _create_user(db_session, f"bl_caller_{role_code}", role_code)
 
@@ -262,7 +263,8 @@ def test_bank_link_override_route_matrix(client, db_session, role_code, expected
         assert res.json()["manager_override_applied"] is True
 
 
-def test_operations_manager_denied_normal_bank_link_without_override(client, db_session):
+def test_operations_manager_denied_normal_bank_link_without_override(client, db_session, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_BANK_LINK", "true")
     imp = _seed_file(db_session, "IMP-W29-NO-OVR")
     op_mgr = _create_user(db_session, "op_mgr_no_ovr", "OPERATIONS_MANAGER")
     res = client.post(

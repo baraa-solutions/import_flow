@@ -1314,6 +1314,28 @@ def _finalize_bank_link_override_info(
         override_info["overridden_conditions"] = []
 
 
+def _is_simulated_source(source: Optional[str]) -> bool:
+    upper = (source or "").strip().upper()
+    return "MOCK" in upper or "SIMULAT" in upper
+
+
+def _tag_simulated_source(source: Optional[str], is_simulated: bool) -> str:
+    clean_source = (source or ("NAFEZA_MTS_MOCK" if is_simulated else "NAFEZA_MTS")).strip() or (
+        "NAFEZA_MTS_MOCK" if is_simulated else "NAFEZA_MTS"
+    )
+    if is_simulated and not _is_simulated_source(clean_source):
+        return f"{clean_source}_MOCK"
+    return clean_source
+
+
+def _raise_mock_bank_link_disabled() -> None:
+    raise coded_error(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "CC_BANK_LINK_MOCK_DISABLED",
+        "تأكيد الربط البنكي المحاكى من نافذة معطّل في هذه البيئة. يُرفض دائماً في الإنتاج، ويتطلب تفعيل ALLOW_MOCK_BANK_LINK=true صراحةً في بيئات غير الإنتاج.",
+    )
+
+
 def _apply_bank_link_confirmation(
     db: Session,
     *,
@@ -1328,16 +1350,23 @@ def _apply_bank_link_confirmation(
     notes: Optional[str],
     user: str,
     override_info: Optional[Dict[str, Any]] = None,
+    is_simulated: bool = False,
+    integration_mode: Optional[str] = None,
 ) -> Tuple[CustomsClearanceRecord, bool]:
     """
     Core bank-linkage event handler:
     - Idempotent when the same external_ref (or identical already-confirmed link) arrives again.
     - Records (date, source, reference) on CustomsClearanceRecord and ShipmentUpdateLog.
     - Unlocks downstream customs clearance procedures (`customs_procedures_unlocked = True`).
+    - When simulated (allowed only in non-production with ALLOW_MOCK_BANK_LINK=true), tags source
+      with MOCK, records is_simulated/integration_mode in AuditLog.new_values, and leaves
+      BankingDocumentSession untouched.
     """
     from modules.shipment_updates.model import ShipmentUpdateLog
 
-    clean_source = (source or "NAFEZA_MTS").strip() or "NAFEZA_MTS"
+    effective_mode = (integration_mode or ("MOCK" if is_simulated else "LIVE")).strip().upper()
+    effective_simulated = bool(is_simulated or effective_mode == "MOCK")
+    clean_source = _tag_simulated_source(source, effective_simulated)
     clean_ref = (external_ref or "").strip() or None
     file_code = _file_label(imp_file)
 
@@ -1400,6 +1429,7 @@ def _apply_bank_link_confirmation(
                     phase_status="Completed",
                     log_date=link_dt.strftime("%Y-%m-%d"),
                     note=(
+                        f"{'[SIMULATED / MOCK] ' if effective_simulated else ''}"
                         f"Bank linkage confirmed from {clean_source} (ref: {effective_ref}) "
                         f"at {link_dt.isoformat()}; customs procedures unlocked.{override_tag}"
                     ),
@@ -1433,27 +1463,28 @@ def _apply_bank_link_confirmation(
             allow_gate_override=override_applied,
         )
 
-        # Cross-module sync with BankingDocumentSession if present
-        try:
-            from modules.import_documentation.model import BankingDocumentSession
-            bdoc = db.query(BankingDocumentSession).filter(
-                BankingDocumentSession.import_file_id == imp_file.import_file_id,
-                BankingDocumentSession.is_active == True,
-            ).first()
-            if bdoc:
-                bdoc.nafeza_bank_link_status = "Linked & Verified"
-                bdoc.nafeza_bank_link_date = link_dt.date() if isinstance(link_dt, datetime) else link_dt
-                if linked_bank_id:
-                    bdoc.nafeza_linked_bank_id = linked_bank_id
-                if linked_bank_name and hasattr(bdoc, "nafeza_linked_bank_name"):
-                    bdoc.nafeza_linked_bank_name = linked_bank_name
-                _touch(bdoc, user)
-        except Exception as e:
-            logger.warning(
-                "Optional sync with BankingDocumentSession skipped for import_file_id=%s: %s",
-                imp_file.import_file_id,
-                e,
-            )
+        # Cross-module sync with BankingDocumentSession only for non-simulated confirmations
+        if not effective_simulated:
+            try:
+                from modules.import_documentation.model import BankingDocumentSession
+                bdoc = db.query(BankingDocumentSession).filter(
+                    BankingDocumentSession.import_file_id == imp_file.import_file_id,
+                    BankingDocumentSession.is_active == True,
+                ).first()
+                if bdoc:
+                    bdoc.nafeza_bank_link_status = "Linked & Verified"
+                    bdoc.nafeza_bank_link_date = link_dt.date() if isinstance(link_dt, datetime) else link_dt
+                    if linked_bank_id:
+                        bdoc.nafeza_linked_bank_id = linked_bank_id
+                    if linked_bank_name and hasattr(bdoc, "nafeza_linked_bank_name"):
+                        bdoc.nafeza_linked_bank_name = linked_bank_name
+                    _touch(bdoc, user)
+            except Exception as e:
+                logger.warning(
+                    "Optional sync with BankingDocumentSession skipped for import_file_id=%s: %s",
+                    imp_file.import_file_id,
+                    e,
+                )
 
         return record, file_code
 
@@ -1463,6 +1494,8 @@ def _apply_bank_link_confirmation(
         "source": clean_source,
         "external_ref": effective_ref,
         "customs_procedures_unlocked": True,
+        "is_simulated": effective_simulated,
+        "integration_mode": effective_mode,
         "notes": notes,
     }
     if override_info is not None:
@@ -1576,7 +1609,11 @@ def process_nafeza_bank_link_message_service(
     enforce file open/not-released and stage preconditions (or hold pending with 409 without creating a clearance record),
     and unlock customs procedures only once preconditions pass.
     """
-    from modules.integrations.nafeza_client import NafezaIntegrationClient
+    from modules.integrations.nafeza_client import (
+        NafezaIntegrationClient,
+        is_mock_bank_link_explicitly_allowed,
+        is_production_integration_mode,
+    )
     from modules.shipment_updates.model import ShipmentUpdateLog
 
     override_info = _authorize_bank_link_actor(
@@ -1587,19 +1624,53 @@ def process_nafeza_bank_link_message_service(
         user=user,
     )
 
+    is_prod = is_production_integration_mode(db=db)
+    mock_allowed = (not is_prod) and is_mock_bank_link_explicitly_allowed()
+
+    body_flagged_mock = False
+    if raw_body:
+        try:
+            parsed_body = json.loads(raw_body)
+            if isinstance(parsed_body, dict) and (parsed_body.get("mock") is True or parsed_body.get("is_mock") is True):
+                body_flagged_mock = True
+        except Exception:
+            pass
+    sig_clean_upper = (signature_header or "").strip().upper()
+    sig_flagged_mock = sig_clean_upper.startswith("MOCK") or sig_clean_upper.startswith("SIMULATED")
+    is_mock_request = bool(payload.is_mock or body_flagged_mock or sig_flagged_mock)
+
+    if is_mock_request and not mock_allowed:
+        _raise_mock_bank_link_disabled()
+
     verifier_client = NafezaIntegrationClient()
-    if verify_signature and (signature_header is not None or verifier_client.mode == "PRODUCTION"):
-        body_text = raw_body if raw_body is not None else json.dumps(payload.model_dump(mode="json"), sort_keys=True)
-        verification = verifier_client.verify_webhook_signature(
-            webhook_body=body_text,
-            signature_header=signature_header or "",
-            is_mock_request=payload.is_mock,
-        )
-        if not verification.valid:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=verification.message,
+    effective_is_simulated = is_mock_request
+    if verify_signature:
+        should_verify = is_prod or (signature_header is not None) or (not mock_allowed)
+        if should_verify:
+            body_text = raw_body if raw_body is not None else json.dumps(payload.model_dump(mode="json"), sort_keys=True)
+            verification = verifier_client.verify_webhook_signature(
+                webhook_body=body_text,
+                signature_header=signature_header or "",
+                is_mock_request=is_mock_request,
             )
+            if not verification.valid:
+                if getattr(verification, "status", None) == "REJECTED_MOCK_IN_PRODUCTION":
+                    _raise_mock_bank_link_disabled()
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=verification.message,
+                )
+            if getattr(verification, "is_simulated", False):
+                effective_is_simulated = True
+        else:
+            # Missing signature_header bypassed solely via ALLOW_MOCK_BANK_LINK=true in non-production
+            effective_is_simulated = True
+
+    if effective_is_simulated and not mock_allowed:
+        _raise_mock_bank_link_disabled()
+
+    effective_mode = "MOCK" if effective_is_simulated else "LIVE"
+    tagged_source = _tag_simulated_source(payload.source, effective_is_simulated)
 
     imp_file = None
     if payload.import_file_id is not None:
@@ -1640,6 +1711,7 @@ def process_nafeza_bank_link_message_service(
             or db.query(ShipmentUpdateLog).filter(ShipmentUpdateLog.update_code == confirmed_code).first() is not None
         )
         if already_confirmed:
+            existing_simulated = _is_simulated_source(existing_record.bank_link_message_source)
             return {
                 "customs_clearance_id": existing_record.customs_clearance_id,
                 "import_file_id": imp_file.import_file_id,
@@ -1650,6 +1722,8 @@ def process_nafeza_bank_link_message_service(
                 "customs_procedures_unlocked": bool(existing_record.customs_procedures_unlocked),
                 "customs_procedures_unlocked_at": existing_record.customs_procedures_unlocked_at,
                 "idempotent_replay": True,
+                "is_simulated": existing_simulated,
+                "integration_mode": "MOCK" if existing_simulated else "LIVE",
                 "status": existing_record.status,
             }
 
@@ -1660,7 +1734,7 @@ def process_nafeza_bank_link_message_service(
             db,
             imp_file=imp_file,
             link_dt=link_dt,
-            source=payload.source,
+            source=tagged_source,
             external_ref=payload.external_message_ref,
             linked_bank_id=payload.linked_bank_id,
             linked_bank_name=payload.linked_bank_name,
@@ -1691,7 +1765,7 @@ def process_nafeza_bank_link_message_service(
         imp_file=imp_file,
         record=record,
         link_dt=link_dt,
-        source=payload.source,
+        source=tagged_source,
         external_ref=payload.external_message_ref,
         linked_bank_id=payload.linked_bank_id,
         linked_bank_name=payload.linked_bank_name,
@@ -1699,6 +1773,8 @@ def process_nafeza_bank_link_message_service(
         notes=payload.notes,
         user=user,
         override_info=override_info,
+        is_simulated=effective_is_simulated,
+        integration_mode=effective_mode,
     )
     return {
         "customs_clearance_id": updated_record.customs_clearance_id,
@@ -1710,6 +1786,8 @@ def process_nafeza_bank_link_message_service(
         "customs_procedures_unlocked": bool(updated_record.customs_procedures_unlocked),
         "customs_procedures_unlocked_at": updated_record.customs_procedures_unlocked_at,
         "idempotent_replay": idempotent_replay,
+        "is_simulated": effective_is_simulated,
+        "integration_mode": effective_mode,
         "status": updated_record.status,
         "manager_override_applied": bool(override_info and override_info.get("overridden_conditions")),
         "override_not_needed": bool(override_info and override_info.get("override_not_needed")),
@@ -1728,8 +1806,11 @@ def sync_nafeza_bank_link_from_external_service(
     override_reason: Optional[str] = None,
     actor: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    """Poll ExternalTrackingInterface (MOCK by default, LIVE when configured) for Nafeza bank link acceptance."""
-    from modules.integrations.nafeza_client import get_external_tracking_client
+    """Poll ExternalTrackingInterface (MOCK disallowed unless non-prod + ALLOW_MOCK_BANK_LINK=true)."""
+    from modules.integrations.nafeza_client import (
+        get_external_tracking_client,
+        is_mock_bank_link_allowed,
+    )
 
     _authorize_bank_link_actor(
         db,
@@ -1741,7 +1822,10 @@ def sync_nafeza_bank_link_from_external_service(
     imp_file = _require_import_file(db, import_file_id)
     existing_record = repo.get_active_clearance_for_file(db, imp_file.import_file_id)
     _validate_bank_link_file_eligible(existing_record, imp_file)
+    mock_allowed = is_mock_bank_link_allowed(db=db)
     resolved_client = client or get_external_tracking_client(db=db)
+    if str(getattr(resolved_client, "source_mode", "MOCK") or "MOCK").strip().upper() == "MOCK" and not mock_allowed:
+        _raise_mock_bank_link_disabled()
     message = resolved_client.fetch_nafeza_bank_link_confirmation(
         import_file_code=_file_label(imp_file),
         acid_number=acid_number or getattr(imp_file, "acid_number", None),
@@ -1754,6 +1838,10 @@ def sync_nafeza_bank_link_from_external_service(
             "customs_procedures_unlocked": False,
         }
 
+    msg_is_mock = bool(message.is_simulated or str(message.integration_mode or "").strip().upper() == "MOCK")
+    if msg_is_mock and not mock_allowed:
+        _raise_mock_bank_link_disabled()
+
     result = process_nafeza_bank_link_message_service(
         db,
         NafezaBankLinkWebhookPayload(
@@ -1764,7 +1852,7 @@ def sync_nafeza_bank_link_from_external_service(
             source=message.source,
             linked_bank_name=message.bank_name,
             mts_certificate_number=message.mts_certificate_number,
-            is_mock=message.is_simulated,
+            is_mock=msg_is_mock,
             manager_override=bool(manager_override),
             override_reason=override_reason,
         ),
