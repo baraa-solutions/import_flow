@@ -582,6 +582,14 @@ class MultiItemCustomsBreakdown(BaseModel):
     freight_exchange_rate_used: Optional[Decimal] = None
     freight_rate_source: Optional[str] = Field(None, description="مصدر سعر صرف النولون: invoice_currency أو table أو manual")
     additional_fees_egp: Decimal
+    additional_fees_nature: Literal["MANUAL", "REFERENCE"] = Field(
+        "REFERENCE",
+        description=(
+            "MANUAL means the request supplied a positive override, possibly echoed by a client. "
+            "It does not prove a user edit. Explicit zero and omission both select REFERENCE "
+            "from the fee catalog. Inspection fees are separate."
+        ),
+    )
     estimate_date: date
 
     lines: List[MultiItemCustomsLineBreakdown]
@@ -602,6 +610,8 @@ class MultiItemCustomsBreakdown(BaseModel):
     trade_remedy_notice_params: Optional[dict] = None
 
     items_taxes_total_egp: Decimal
+    statutory_taxes_total_egp: Decimal = Decimal("0.00")
+    reference_fees_total_egp: Decimal = Decimal("0.00")
     grand_total_payable_egp: Decimal
 
     fee_codes_breakdown: Optional[dict] = Field(None, description="تفاصيل جدول تحصيل رسوم نافذة والإقرارات الجمركية الرسمية")

@@ -195,11 +195,13 @@ def calc_collection_fees(
         groups.setdefault(group_name, Decimal("0.00"))
         groups[group_name] += val
 
+        fee_nature = "STATUTORY_TAX" if fc.calculation_type == "reference" else "REFERENCE"
         item_info = {
             "code": fc.code,
             "name_ar": fc.name_ar,
             "collection_group": fc.collection_group,
             "calculation_type": fc.calculation_type,
+            "fee_nature": fee_nature,
             "calculated_amount": float(val),
         }
         itemized.append(item_info)
@@ -693,11 +695,13 @@ def estimate_multi_item_customs_duty_service(
     # Extra Nafeza administrative & non-tax fees (Flat & Derived Fee Codes, non-tax)
     extra_nafeza_fees = _round(Decimal(str(fee_codes_result.get("non_tax_total", 0.0))))
 
+    is_manual_additional_fees = request.additional_fees_egp > Decimal("0.00")
     additional_fees_total_egp = (
         request.additional_fees_egp
-        if request.additional_fees_egp > Decimal("0.00")
+        if is_manual_additional_fees
         else extra_nafeza_fees
     )
+    additional_fees_nature = "MANUAL" if is_manual_additional_fees else "REFERENCE"
 
     multi_notice_code, multi_notice_params = trade_remedy_notice(flagged_hs_codes, applied_remedies)
 
@@ -711,6 +715,16 @@ def estimate_multi_item_customs_duty_service(
         + total_import_fee_egp
         + total_inspection_fees_egp
     )
+    statutory_taxes_total_egp = _round(
+        total_duty_egp
+        + total_trade_remedy_duty_egp
+        + total_schedule_tax_egp
+        + total_customs_service_fee_egp
+        + total_vat_egp
+        + total_development_fee_egp
+        + total_import_fee_egp
+    )
+    reference_fees_total_egp = _round(additional_fees_total_egp + total_inspection_fees_egp)
     grand_total_payable_egp = items_taxes_total_egp + _round(additional_fees_total_egp)
 
     return MultiItemCustomsBreakdown(
@@ -731,6 +745,7 @@ def estimate_multi_item_customs_duty_service(
         freight_exchange_rate_used=freight_rate_used,
         freight_rate_source=freight_rate_source,
         additional_fees_egp=additional_fees_total_egp,
+        additional_fees_nature=additional_fees_nature,
         estimate_date=on_date,
         lines=line_breakdowns,
         total_duty_egp=total_duty_egp,
@@ -743,6 +758,8 @@ def estimate_multi_item_customs_duty_service(
         total_import_fee_egp=total_import_fee_egp,
         total_inspection_fees_egp=total_inspection_fees_egp,
         items_taxes_total_egp=items_taxes_total_egp,
+        statutory_taxes_total_egp=statutory_taxes_total_egp,
+        reference_fees_total_egp=reference_fees_total_egp,
         grand_total_payable_egp=grand_total_payable_egp,
         total_trade_remedy_duty_egp=total_trade_remedy_duty_egp,
         has_anti_dumping_risk=bool(flagged_hs_codes or applied_remedies),
