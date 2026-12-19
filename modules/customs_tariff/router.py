@@ -12,6 +12,7 @@ from utils.cache_manager import memory_cache
 from utils.export_import_helper import MasterDataExportImportHelper
 
 from . import trade_remedy_service
+from .nafeza_comparison import NafezaComparison, NafezaComparisonRequest, compare_nafeza_service
 from .schemas import (
     TradeRemedyMeasureCreate,
     TradeRemedyMeasureResponse,
@@ -152,6 +153,12 @@ def estimate_multi_item_customs_duty(
     Estimates customs duties, VAT, schedule taxes, and grand totals for multi-item invoices based on official Nafeza specifications.
     """
     return estimate_multi_item_customs_duty_service(db, request)
+
+
+@customs_tariff_router.post("/compare-nafeza", response_model=NafezaComparison, dependencies=[can_view])
+def compare_nafeza(request: NafezaComparisonRequest, db: Session = Depends(get_db)):
+    """Read-only comparison of an estimate and extracted Nafeza assessment, without registration."""
+    return compare_nafeza_service(db, request)
 
 
 @customs_tariff_router.get("/export-csv", summary="Export all customs tariffs to CSV", dependencies=[can_view])
