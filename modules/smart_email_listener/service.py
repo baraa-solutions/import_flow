@@ -19,7 +19,11 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.application import MIMEApplication
 
-from .crypto import decrypt_email_password
+from .crypto import (
+    EmailCredentialDecryptionError,
+    decrypt_email_password,
+    decrypt_email_password_strict,
+)
 from .schemas import (
     InboundEmailCreate,
     InboundEmailParsePreviewRequest,
@@ -472,6 +476,16 @@ def test_email_connection_service(req: EmailConnectionTestRequest) -> EmailConne
         imap_client.logout()
         imap_ok = True
         imap_msg = f"تم الاتصال بنجاح بخادم الاستقبال ({req.imap_host}:{req.imap_port}) والمصادقة سليمة."
+    except EmailCredentialDecryptionError as e:
+        err_msg = str(e)
+        repository.update_email_settings_sync_status(db, "ERROR", sys_msg("EMAIL_SYNC_ERROR", error=err_msg))
+        return InboxFetchResult(
+            total_fetched=0,
+            matched_files_count=0,
+            tasks_created_count=0,
+            results=[],
+            message=err_msg,
+        )
     except (socket.timeout, TimeoutError) as e:
         imap_msg = (
             f"انتهت مهلة الاتصال بخادم IMAP ({req.imap_host}:{req.imap_port}) "
@@ -641,6 +655,8 @@ def fetch_and_process_inbox_service(
         return fetch_from_local_outlook_service(db, max_emails=max_emails, only_unseen=only_unseen)
 
     try:
+        raw_stored = settings._password if hasattr(settings, "_password") else settings.password
+        plain_pwd = decrypt_email_password_strict(raw_stored)
         if settings.imap_use_ssl:
             client = imaplib.IMAP4_SSL(
                 settings.imap_host, settings.imap_port, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
@@ -650,7 +666,6 @@ def fetch_and_process_inbox_service(
                 settings.imap_host, settings.imap_port, timeout=IMAP_CONNECTION_TIMEOUT_SECONDS
             )
 
-        plain_pwd = decrypt_email_password(settings.password)
         client.login(settings.username, plain_pwd)
         typ, _ = client.select(folder, readonly=True)
         if typ != "OK":
@@ -741,6 +756,16 @@ def fetch_and_process_inbox_service(
             tasks_created_count=tasks_count,
             results=parse_results,
             message=summary_msg,
+        )
+    except EmailCredentialDecryptionError as e:
+        err_msg = str(e)
+        repository.update_email_settings_sync_status(db, "ERROR", sys_msg("EMAIL_SYNC_ERROR", error=err_msg))
+        return InboxFetchResult(
+            total_fetched=0,
+            matched_files_count=0,
+            tasks_created_count=0,
+            results=[],
+            message=err_msg,
         )
     except (socket.timeout, TimeoutError) as e:
         err_msg = (
@@ -873,6 +898,8 @@ def send_outbound_email_service(
                     part["Content-Disposition"] = f'attachment; filename="{filename}"'
                     msg.attach(part)
 
+        raw_stored = settings._password if hasattr(settings, "_password") else settings.password
+        plain_pwd = decrypt_email_password_strict(raw_stored)
         if settings.smtp_use_ssl:
             smtp_client = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15)
         else:
@@ -880,7 +907,6 @@ def send_outbound_email_service(
             if settings.smtp_use_tls:
                 smtp_client.starttls()
 
-        plain_pwd = decrypt_email_password(settings.password)
         smtp_client.login(settings.username, plain_pwd)
         smtp_client.send_message(msg)
         smtp_client.quit()
