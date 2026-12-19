@@ -226,9 +226,20 @@ def customs_components_mismatch_info(
     c_duty: float,
     components: List[Any],
     duty_component_categories: Any,
+    *,
+    actual_duty_source: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Return discrepancy metadata when non-empty customs components do not match c_duty."""
-    if c_duty <= 0 or not components:
+    """Return discrepancy metadata when customs components do not match c_duty.
+
+    Legacy records without a verified duty source (``actual_duty_source is None``)
+    remain exempt when completely unsplit (``not components``), while partial
+    non-empty components are always validated. Any record carrying a non-``None``
+    source (e.g. ``NAFEZA_ACTUAL``) with ``c_duty > 0`` and empty components is
+    flagged as incomplete until reconciled via ``reconcile-duty-components``.
+    """
+    if c_duty <= 0:
+        return None
+    if not components and actual_duty_source is None:
         return None
     comp_sum = round(sum(float(getattr(c, "amount_egp", 0.0) or 0.0) for c in components), 2)
     diff = round(float(c_duty) - comp_sum, 2)
@@ -260,6 +271,7 @@ def ensure_customs_components_reconciled(
             float(getattr(inv, "amount_egp", 0.0) or 0.0),
             list(getattr(inv, "components", None) or []),
             duty_component_categories,
+            actual_duty_source=getattr(inv, "actual_duty_source", None),
         )
         if info is None:
             continue

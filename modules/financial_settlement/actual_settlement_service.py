@@ -893,6 +893,7 @@ def _calculate_actual_landed_cost(
                         float(inv.amount_egp or 0.0),
                         list(inv.components),
                         DUTY_COMPONENT_CATEGORIES,
+                        actual_duty_source=getattr(inv, "actual_duty_source", None),
                     )
                     if mismatch is not None:
                         messages.append(

@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -47,6 +47,8 @@ from .schemas import (
     CustomsFinalReleaseSubmit,
     CustomsInspectionSamplingSubmit,
     DeliveryOrderPaymentSubmit,
+    DutyComponentsReconcileResponse,
+    DutyComponentsReconcileSubmit,
     DutyPaymentRequestSubmit,
     DutyPaymentSubmit,
     FinalDutyAssessmentSubmit,
@@ -66,6 +68,7 @@ from .validators import (
     coded_error,
     is_assessed,
     is_duty_fully_paid,
+    reconcile_duty_target_total,
     validate_acid_not_expired_for_release,
     validate_bank_receipt_no,
     validate_delete_allowed,
@@ -73,6 +76,8 @@ from .validators import (
     validate_lab_result_open,
     validate_not_paid,
     validate_not_released,
+    validate_reconcile_components_sum,
+    validate_reconcile_source_policy,
     validate_release_not_quarantined,
     validate_release_payment,
     validate_release_permit_no,
@@ -2231,6 +2236,243 @@ def assess_final_customs_duties_service(
     )
     db.refresh(record)
     return record
+
+
+def _normalize_utc_naive(dt: Optional[datetime]) -> Optional[datetime]:
+    """Normalize tz-aware/naive datetimes to UTC-naive for reliable SQLite CAS comparison."""
+    if dt is None:
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def _col_equals(column: Any, value: Any) -> Any:
+    return column.is_(None) if value is None else column == value
+
+
+def reconcile_duty_components_service(
+    db: Session,
+    record_id: int,
+    payload: DutyComponentsReconcileSubmit,
+    user: str = SYSTEM_USER,
+) -> DutyComponentsReconcileResponse:
+    """Narrow post-payment/post-release reconciliation of the seven CL-02 duty components.
+
+    - Never alters ``actual_duty_total``, ``total_duty_payable``, ``duty_paid_amount``,
+      ``payment_status``, ``release_date``, or ``status``.
+    - Uses conditional SQL ``UPDATE ... WHERE`` (CAS on ``updated_at`` and all 7 prior
+      component values plus ``actual_duty_source`` and ``actual_duty_total``); ``rowcount == 0``
+      raises 409 ``RECORD_VERSION_CONFLICT``.
+    - Inserts a full ``before``/``after`` ``AuditLog`` entry in the SAME transaction.
+    - Never mutates locked settlements (``SKIPPED_LOCKED``).
+    """
+    from modules.audit_logs.model import AuditLog
+    from modules.financial_settlement.model import LandedCostSettlementRecord
+
+    record = repo.get_customs_clearance_by_id(db, record_id, include_inactive=False)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_RECORD_NOT_FOUND)
+
+    imp_file = (
+        db.query(ImportFile)
+        .filter(ImportFile.import_file_id == record.import_file_id, ImportFile.is_active == True)  # noqa: E712
+        .first()
+    )
+    if imp_file:
+        ensure_file_open(imp_file)
+
+    idem_key = (payload.idempotency_key or "").strip() or None
+    if idem_key:
+        existing_audit = (
+            db.query(AuditLog.log_id, AuditLog.new_values)
+            .filter(
+                AuditLog.entity_type == "CustomsClearanceRecord",
+                AuditLog.entity_id == record_id,
+                AuditLog.action == "DUTY_COMPONENTS_RECONCILED",
+            )
+            .all()
+        )
+        for _log_id, raw_new in existing_audit:
+            if not raw_new:
+                continue
+            try:
+                parsed = json.loads(raw_new)
+            except (TypeError, ValueError):
+                continue
+            if parsed.get("idempotency_key") == idem_key:
+                raise coded_error(
+                    status.HTTP_409_CONFLICT,
+                    "CC_RECONCILE_DUPLICATE_REQUEST",
+                    f"تم تنفيذ طلب تسوية مكونات الرسوم بهذا المفتاح ({idem_key}) مسبقًا.",
+                    idempotency_key=idem_key,
+                )
+
+    new_source, review_mode, claim_to_set, sadad_to_set = validate_reconcile_source_policy(
+        record,
+        confirm_nafeza_source=payload.confirm_nafeza_source,
+        confirm_legacy_null_review=payload.confirm_legacy_null_review,
+        nafeza_claim_number=payload.nafeza_claim_number,
+        sadad_number=payload.sadad_number,
+    )
+
+    target_total = reconcile_duty_target_total(record)
+    new_components: Dict[str, float] = {
+        field: round(float(getattr(payload, field) or 0.0), 2)
+        for field in DUTY_COMPONENT_FIELDS
+    }
+    comp_sum = validate_reconcile_components_sum(target_total, new_components)
+
+    # Optimistic concurrency check against caller's expected_updated_at (when supplied).
+    old_updated_at = record.updated_at
+    if payload.expected_updated_at is not None:
+        if _normalize_utc_naive(payload.expected_updated_at) != _normalize_utc_naive(old_updated_at):
+            raise coded_error(
+                status.HTTP_409_CONFLICT,
+                "RECORD_VERSION_CONFLICT",
+                "تم تعديل سجل التخليص الجمركي بواسطة مستخدم آخر. يرجى تحديث الصفحة قبل إعادة التسوية.",
+            )
+
+    old_components: Dict[str, Optional[float]] = {
+        field: (None if getattr(record, field) is None else float(getattr(record, field)))
+        for field in DUTY_COMPONENT_FIELDS
+    }
+    old_source = getattr(record, "actual_duty_source", None)
+    old_actual_total = record.actual_duty_total
+    old_claim = getattr(record, "nafeza_claim_number", None)
+    old_sadad = getattr(record, "sadad_number", None)
+
+    settlement = (
+        db.query(LandedCostSettlementRecord)
+        .filter(
+            LandedCostSettlementRecord.import_file_id == record.import_file_id,
+            LandedCostSettlementRecord.is_active == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not settlement:
+        settlement_sync_status = "NO_SETTLEMENT"
+    elif settlement.status in SETTLEMENT_LOCKED_STATUSES:
+        settlement_sync_status = "SKIPPED_LOCKED"
+    else:
+        settlement_sync_status = "DRAFT_READY_FOR_REPREVIEW"
+
+    reconciled_at = _now()
+    update_values: Dict[str, Any] = {
+        **new_components,
+        "actual_duty_source": new_source,
+        "updated_at": reconciled_at,
+        "updated_by": user,
+    }
+    if claim_to_set is not None:
+        update_values["nafeza_claim_number"] = claim_to_set
+    if sadad_to_set is not None:
+        update_values["sadad_number"] = sadad_to_set
+
+    where_clauses = [
+        CustomsClearanceRecord.customs_clearance_id == record_id,
+        CustomsClearanceRecord.is_active == True,  # noqa: E712
+        _col_equals(CustomsClearanceRecord.updated_at, old_updated_at),
+        _col_equals(CustomsClearanceRecord.actual_duty_source, old_source),
+        _col_equals(CustomsClearanceRecord.actual_duty_total, old_actual_total),
+        *[
+            _col_equals(getattr(CustomsClearanceRecord, field), old_components[field])
+            for field in DUTY_COMPONENT_FIELDS
+        ],
+    ]
+
+    before_snapshot = {
+        "components": old_components,
+        "actual_duty_total": old_actual_total,
+        "total_duty_payable": record.total_duty_payable,
+        "duty_paid_amount": record.duty_paid_amount,
+        "actual_duty_source": old_source,
+        "nafeza_claim_number": old_claim,
+        "sadad_number": old_sadad,
+        "updated_at": old_updated_at.isoformat() if old_updated_at else None,
+    }
+    after_snapshot = {
+        "components": new_components,
+        "components_sum": comp_sum,
+        "actual_duty_total": old_actual_total,
+        "target_total": target_total,
+        "total_duty_payable": record.total_duty_payable,
+        "duty_paid_amount": record.duty_paid_amount,
+        "actual_duty_source": new_source,
+        "source_review_mode": review_mode,
+        "nafeza_claim_number": claim_to_set or old_claim,
+        "sadad_number": sadad_to_set or old_sadad,
+        "reason": payload.reason.strip(),
+        "supporting_ref": (payload.supporting_ref or "").strip() or None,
+        "settlement_sync_status": settlement_sync_status,
+        "idempotency_key": idem_key,
+        "updated_at": reconciled_at.isoformat(),
+    }
+
+    try:
+        res = db.execute(
+            update(CustomsClearanceRecord)
+            .where(*where_clauses)
+            .values(**update_values)
+        )
+        if res.rowcount == 0:
+            db.rollback()
+            raise coded_error(
+                status.HTTP_409_CONFLICT,
+                "RECORD_VERSION_CONFLICT",
+                "تم تعديل سجل التخليص الجمركي بواسطة مستخدم آخر. يرجى تحديث الصفحة قبل إعادة التسوية.",
+            )
+
+        summary = (
+            f"Reconciled duty components for {record.clearance_code} "
+            f"(mode={review_mode}, sum={comp_sum:.2f}, settlement={settlement_sync_status}): "
+            f"{payload.reason.strip()}"
+        )
+        db.add(
+            AuditLog(
+                entity_type="CustomsClearanceRecord",
+                entity_id=record_id,
+                entity_code=record.clearance_code,
+                action="DUTY_COMPONENTS_RECONCILED",
+                changes_summary=summary,
+                old_values=json.dumps(before_snapshot, ensure_ascii=False, default=str),
+                new_values=json.dumps(after_snapshot, ensure_ascii=False, default=str),
+                performed_by=user,
+            )
+        )
+        db.commit()
+    except HTTPException:
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+    if settlement_sync_status == "SKIPPED_LOCKED" and settlement is not None:
+        logger.warning(
+            "Duty components reconciled on %s while settlement %s is locked (%s); settlement snapshot not modified.",
+            record.clearance_code,
+            settlement.settlement_code,
+            settlement.status,
+        )
+
+    db.expire_all()
+    refreshed = repo.get_customs_clearance_by_id(db, record_id, include_inactive=False)
+    return DutyComponentsReconcileResponse(
+        customs_clearance_id=record_id,
+        clearance_code=refreshed.clearance_code,
+        import_file_id=refreshed.import_file_id,
+        actual_duty_total=target_total,
+        components_sum=comp_sum,
+        actual_duty_source=refreshed.actual_duty_source,
+        source_review_mode=review_mode,
+        components_before=old_components,
+        components_after=new_components,
+        settlement_sync_status=settlement_sync_status,
+        reconciled_by=user,
+        reconciled_at=reconciled_at,
+        updated_at=refreshed.updated_at,
+        idempotency_key=idem_key,
+    )
 
 
 # ── CL-03: duty payment (main route + legacy /{id}/pay-duty adapter) ─────────

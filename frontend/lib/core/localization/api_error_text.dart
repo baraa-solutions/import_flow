@@ -15,6 +15,10 @@ class ApiErrorCode {
   static const consultationExists = 'CONSULTATION_EXISTS';
   static const ccSettlementLocked = 'CC_SETTLEMENT_LOCKED';
   static const ccBankLinkMockDisabled = 'CC_BANK_LINK_MOCK_DISABLED';
+  static const ccReconcileLocalEstimateForbidden = 'CC_RECONCILE_LOCAL_ESTIMATE_FORBIDDEN';
+  static const ccReconcileNullSourceNeedsReview = 'CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW';
+  static const ccReconcileTotalMismatch = 'CC_RECONCILE_TOTAL_MISMATCH';
+  static const ccReconcileDuplicateRequest = 'CC_RECONCILE_DUPLICATE_REQUEST';
   static const wrClaimCurrencyInvalid = 'WR_CLAIM_CURRENCY_INVALID';
   static const listSortFieldInvalid = 'LIST_SORT_FIELD_INVALID';
   static const currencyNotFound = 'CURRENCY_NOT_FOUND';

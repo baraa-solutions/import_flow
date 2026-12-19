@@ -336,7 +336,12 @@ def aggregate_customs_invoices(
                         )
                     )
             inv_no = cl.sadad_number or cl.declaration_46_no or cl.bank_receipt_no or f"DECL46-{imp.import_file_code}"
-            mismatch = customs_components_mismatch_info(c_duty, customs_components, DUTY_COMPONENT_CATEGORIES)
+            mismatch = customs_components_mismatch_info(
+                c_duty,
+                customs_components,
+                DUTY_COMPONENT_CATEGORIES,
+                actual_duty_source=source,
+            )
             if mismatch is not None and messages is not None:
                 messages.append(
                     SettlementMessage(
@@ -375,6 +380,7 @@ def aggregate_customs_invoices(
                     components=customs_components,
                     missing_components=mismatch["missing_components"] if mismatch else [],
                     components_difference_egp=mismatch["difference_egp"] if mismatch else 0.0,
+                    actual_duty_source=source,
                 )
             )
 

@@ -301,6 +301,59 @@ class FinalDutyAssessmentSubmit(BaseModel):
     nafeza_assessment_json: Optional[Dict[str, Any]] = Field(None, description="البيانات التفصيلية للمطالبة الإلكترونية من نافذة")
     assessment_notes: Optional[str] = Field(None, description="ملاحظات وتوجيهات التثمين والاحتساب النهائي")
 
+
+class DutyComponentsReconcileSubmit(BaseModel):
+    """Narrow post-payment/post-release reconciliation of the seven CL-02 duty components.
+    Totals, payment status, and release fields are strictly forbidden (extra='forbid')."""
+    model_config = ConfigDict(extra="forbid")
+
+    import_duty_amount: float = Field(0.0, ge=0.0, description="ضريبة الوارد الجمركية (Import Duty)")
+    vat_amount: float = Field(0.0, ge=0.0, description="ضريبة القيمة المضافة (VAT)")
+    schedule_tax_amount: float = Field(0.0, ge=0.0, description="ضريبة الجدول (Schedule Tax)")
+    development_fee_amount: float = Field(0.0, ge=0.0, description="رسم التنمية (Development Fee)")
+    customs_service_fees: float = Field(0.0, ge=0.0, description="رسوم الخدمات الجمركية وأ.ت.ص")
+    wht_amount: float = Field(0.0, ge=0.0, description="ضريبة الأرباح التجارية والصناعية (WHT)")
+    lab_service_fees: float = Field(0.0, ge=0.0, description="رسوم ومصاريف الفحص والتحاليل المعملية")
+    reason: str = Field(..., min_length=5, max_length=1000, description="سبب استكمال أو تسوية مكونات الرسوم")
+    supporting_ref: Optional[str] = Field(None, max_length=150, description="المرجع المستندي المؤيد للتسوية")
+    nafeza_claim_number: Optional[str] = Field(None, max_length=100, description="رقم المطالبة الجمركية من نافذة عند التحقق")
+    sadad_number: Optional[str] = Field(None, max_length=100, description="رقم السداد الإلكتروني من نافذة عند التحقق")
+    confirm_nafeza_source: bool = Field(
+        False,
+        description="تأكيد صريح بأن القيم مطابقة لاستمارة سداد/مطالبة نافذة الفعلية (يرقّي NULL إلى NAFEZA_ACTUAL عند وجود مرجع نافذة)",
+    )
+    confirm_legacy_null_review: bool = Field(
+        False,
+        description="تأكيد مراجعة إدارية/تاريخية لسجل قديم مصدره NULL دون مستند نافذة (يبقي المصدر NULL ويوثقه في AuditLog)",
+    )
+    expected_updated_at: Optional[datetime] = Field(
+        None,
+        description="تاريخ آخر تحديث قرأه العميل لفحص التزامن (CAS)",
+    )
+    idempotency_key: Optional[str] = Field(
+        None,
+        min_length=4,
+        max_length=128,
+        description="مفتاح اختياري لمنع تكرار عملية التسوية",
+    )
+
+
+class DutyComponentsReconcileResponse(BaseModel):
+    customs_clearance_id: int
+    clearance_code: str
+    import_file_id: int
+    actual_duty_total: float
+    components_sum: float
+    actual_duty_source: Optional[str] = None
+    source_review_mode: str
+    components_before: Dict[str, Optional[float]]
+    components_after: Dict[str, float]
+    settlement_sync_status: str
+    reconciled_by: str
+    reconciled_at: datetime
+    updated_at: Optional[datetime] = None
+    idempotency_key: Optional[str] = None
+
 # CL-03: Customs Duty Payment Receipt Schema
 class CustomsDutyPaymentSubmit(BaseModel):
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")

@@ -1849,6 +1849,18 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'CC_BANK_LINK_REQUIRES_TARIFF_CODING': {
     'note': 'Nafeza bank linkage cannot be accepted before completing item tariff coding (tariff_coding_date).',
   },
+  'CC_RECONCILE_DUPLICATE_REQUEST': {
+    'note': 'A duty component reconciliation request with idempotency key \'{idempotency_key}\' was already processed.',
+  },
+  'CC_RECONCILE_LOCAL_ESTIMATE_FORBIDDEN': {
+    'note': 'Cannot reconcile duty components for a record whose actual_duty_source is LOCAL_ESTIMATE.',
+  },
+  'CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW': {
+    'note': 'Duty source is not verified as NAFEZA_ACTUAL. Confirm a Nafeza claim/Sadad reference to upgrade, or confirm administrative review for legacy NULL records.',
+  },
+  'CC_RECONCILE_TOTAL_MISMATCH': {
+    'note': 'Sum of the seven customs duty components does not match the approved customs total within ±0.01 EGP.',
+  },
   'CHECKLIST_GATE_BLOCKED': {
     'note': 'Gatekeeper blocked: {blocking_count} mandatory checklist item(s) pending for phase {target_phase}.',
   },

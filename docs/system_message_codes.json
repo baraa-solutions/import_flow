@@ -439,6 +439,32 @@
       "note"
     ]
   },
+  "CC_RECONCILE_DUPLICATE_REQUEST": {
+    "params": [
+      "idempotency_key"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_RECONCILE_LOCAL_ESTIMATE_FORBIDDEN": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_RECONCILE_TOTAL_MISMATCH": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_RECORD_OPENED": {
     "params": [
       "clearance_code"

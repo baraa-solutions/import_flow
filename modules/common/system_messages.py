@@ -1526,6 +1526,18 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "CC_BANK_LINK_MOCK_DISABLED": {
         "note": "Simulated Nafeza bank linkage is disabled in this environment. It is always rejected in production and requires ALLOW_MOCK_BANK_LINK=true in non-production environments.",
     },
+    "CC_RECONCILE_LOCAL_ESTIMATE_FORBIDDEN": {
+        "note": "Cannot reconcile duty components for a record whose actual_duty_source is LOCAL_ESTIMATE.",
+    },
+    "CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW": {
+        "note": "Duty source is not verified as NAFEZA_ACTUAL. Confirm a Nafeza claim/Sadad reference to upgrade, or confirm administrative review for legacy NULL records.",
+    },
+    "CC_RECONCILE_TOTAL_MISMATCH": {
+        "note": "Sum of the seven customs duty components does not match the approved customs total within ±0.01 EGP.",
+    },
+    "CC_RECONCILE_DUPLICATE_REQUEST": {
+        "note": "A duty component reconciliation request with idempotency key '{idempotency_key}' was already processed.",
+    },
     "CCQ_RFQ_STATUS_INVALID": {
         "note": "RFQ status '{status}' is not allowed; awarding is done through the award action only.",
     },

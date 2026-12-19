@@ -315,6 +315,7 @@ class AggregatedInvoiceItemSchema(BaseModel):
     components: List[CustomsDutyComponentSchema] = Field(default_factory=list, description="Customs components breakdown")
     missing_components: List[str] = Field(default_factory=list, description="Zero/unset customs component field names when components do not sum to amount_egp")
     components_difference_egp: float = Field(0.0, description="c_duty minus sum of entered customs components")
+    actual_duty_source: Optional[str] = Field(None, description="Backend duty source on the underlying CustomsClearanceRecord (None for legacy unverified rows)")
     is_estimated: bool = Field(False, description="Whether this invoice line is an estimated accrual")
 
 

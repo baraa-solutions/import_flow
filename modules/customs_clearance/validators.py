@@ -158,6 +158,88 @@ def validate_delete_allowed(record, imp_file=None) -> None:
         )
 
 
+def reconcile_duty_target_total(record) -> float:
+    """Authoritative approved/paid customs total that reconciled components must equal (never mutated)."""
+    source = getattr(record, "actual_duty_source", None)
+    if source == DUTY_SOURCE_NAFEZA_ACTUAL and record.actual_duty_total is not None:
+        return round(float(record.actual_duty_total), 2)
+    assessed_total = float(record.actual_duty_total or record.total_duty_payable or 0.0)
+    paid = float(record.duty_paid_amount or 0.0)
+    return round(assessed_total or paid, 2)
+
+
+def validate_reconcile_source_policy(
+    record,
+    *,
+    confirm_nafeza_source: bool = False,
+    confirm_legacy_null_review: bool = False,
+    nafeza_claim_number: Optional[str] = None,
+    sadad_number: Optional[str] = None,
+) -> tuple[Optional[str], str, Optional[str], Optional[str]]:
+    """Enforce source integrity during component reconciliation.
+
+    - ``LOCAL_ESTIMATE`` is always rejected with 409.
+    - ``NAFEZA_ACTUAL`` stays ``NAFEZA_ACTUAL``.
+    - ``None`` (legacy) or other non-``NAFEZA_ACTUAL`` sources are NEVER auto-upgraded:
+      * Upgraded to ``NAFEZA_ACTUAL`` ONLY when ``confirm_nafeza_source=True`` AND a Nafeza
+        claim or Sadad reference exists (on the payload or the record).
+      * Kept ``None`` and documented in ``AuditLog`` when ``confirm_legacy_null_review=True``
+        (without ``confirm_nafeza_source``) for legacy ``None`` records only.
+      * Otherwise rejected with 409 ``CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW``.
+
+    Returns ``(new_source, review_mode, claim_to_set, sadad_to_set)``.
+    """
+    source = getattr(record, "actual_duty_source", None)
+    if source == DUTY_SOURCE_LOCAL_ESTIMATE:
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "CC_RECONCILE_LOCAL_ESTIMATE_FORBIDDEN",
+            "لا يمكن تسوية مكونات الرسوم الجمركية لسجل مصدره تقدير محلي (LOCAL_ESTIMATE).",
+        )
+
+    clean_claim = (nafeza_claim_number or "").strip() or None
+    clean_sadad = (sadad_number or "").strip() or None
+    existing_claim = (getattr(record, "nafeza_claim_number", None) or "").strip() or None
+    existing_sadad = (getattr(record, "sadad_number", None) or "").strip() or None
+    claim_to_set = clean_claim if (clean_claim and not existing_claim) else None
+    sadad_to_set = clean_sadad if (clean_sadad and not existing_sadad) else None
+
+    if source == DUTY_SOURCE_NAFEZA_ACTUAL:
+        return DUTY_SOURCE_NAFEZA_ACTUAL, "NAFEZA_ALREADY_VERIFIED", claim_to_set, sadad_to_set
+
+    has_nafeza_ref = bool(existing_claim or existing_sadad or clean_claim or clean_sadad)
+    if confirm_nafeza_source:
+        if not has_nafeza_ref:
+            raise CodedHTTPException(
+                status.HTTP_409_CONFLICT,
+                "CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW",
+                "لترقية مصدر الرسوم إلى NAFEZA_ACTUAL يلزم إرفاق أو وجود رقم مطالبة نافذة أو رقم السداد الإلكتروني (سداد).",
+            )
+        return DUTY_SOURCE_NAFEZA_ACTUAL, "NAFEZA_CONFIRMED_UPGRADE", claim_to_set, sadad_to_set
+
+    if source is None and confirm_legacy_null_review:
+        return None, "LEGACY_NULL_ADMIN_REVIEW", None, None
+
+    raise CodedHTTPException(
+        status.HTTP_409_CONFLICT,
+        "CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW",
+        "السجل غير موثق بمصدر NAFEZA_ACTUAL. أكّد مطابقة مستند نافذة (confirm_nafeza_source مع رقم المطالبة أو السداد) أو أكّد المراجعة الإدارية التاريخية (confirm_legacy_null_review).",
+    )
+
+
+def validate_reconcile_components_sum(target_total: float, components: dict[str, float]) -> float:
+    """Require sum of the seven components to match the approved total within ±0.01 EGP."""
+    comp_sum = round(sum(float(v or 0.0) for v in components.values()), 2)
+    diff = round(float(target_total) - comp_sum, 2)
+    if abs(diff) > MONEY_TOLERANCE:
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "CC_RECONCILE_TOTAL_MISMATCH",
+            f"مجموع مكونات الرسوم ({comp_sum:,.2f} ج.م) لا يطابق إجمالي الجمارك المعتمد ({float(target_total):,.2f} ج.م) — الفرق {diff:+,.2f} ج.م.",
+        )
+    return comp_sum
+
+
 def validate_bank_receipt_no(receipt_no: str) -> None:
     """Validates bank receipt number is non-empty and has proper format."""
     if not receipt_no or not receipt_no.strip():

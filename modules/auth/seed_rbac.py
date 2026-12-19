@@ -58,6 +58,7 @@ PERMISSIONS_CATALOG = [
     {"code": "customs_clearance.view", "module": "customs_clearance", "action": "view", "en": "View Customs Files", "ar": "عرض ملفات التخليص الجمركي", "desc": "Can view customs clearance records, 46 forms, and declarations"},
     {"code": "customs_clearance.update", "module": "customs_clearance", "action": "update", "en": "Update Customs Status", "ar": "تحديث الكشف ونموذج 46", "desc": "Can record inspection dates, tariff reviews, and clearance stages"},
     {"code": "customs_clearance.release", "module": "customs_clearance", "action": "release", "en": "Issue Customs Release", "ar": "إصدار الإفراج الجمركي النهائي", "desc": "Can finalize clearance and register formal release certificate"},
+    {"code": "customs_clearance.reconcile_components", "module": "customs_clearance", "action": "reconcile_components", "en": "Reconcile Customs Duty Components", "ar": "تسوية وتفصيل مكونات الرسوم الجمركية", "desc": "Can reconcile the seven customs duty components after payment/release without changing the approved total"},
 
     # 7. Customs Tariff & HS Codes
     {"code": "customs_tariff.view", "module": "customs_tariff", "action": "view", "en": "View Customs Tariff", "ar": "استعراض جدول التعريفة الجمركية", "desc": "Can browse Egyptian HS codes, duties, and taxes schedule"},
@@ -208,7 +209,7 @@ ROLES_CONFIG = [
             "freight_booking.view", "freight_booking.confirm",
             "cargo_insurance.view",
             "cargo_shipping.view", "cargo_shipping.approve",
-            "customs_clearance.view", "customs_clearance.release",
+            "customs_clearance.view", "customs_clearance.release", "customs_clearance.reconcile_components",
             "customs_tariff.view",
             "cargox_nafeza.view",
             "import_documentation.view", "import_documentation.approve",
@@ -358,6 +359,7 @@ ROLES_CONFIG = [
             "purchase_orders.view",
             "financial_approval.view", "financial_approval.approve", "financial_approval.manage", "budget.sync_variance",
             "financial_settlement.view", "financial_settlement.calculate",
+            "customs_clearance.reconcile_components",
             "quotations.view",
             "master_data.view",
             "reports.view", "reports.export",

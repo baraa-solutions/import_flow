@@ -1849,6 +1849,18 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'CC_BANK_LINK_REQUIRES_TARIFF_CODING': {
     'note': 'لا يمكن قبول ربط البنك على نافذة قبل استكمال التكويد الجمركي للأصناف (tariff_coding_date).',
   },
+  'CC_RECONCILE_DUPLICATE_REQUEST': {
+    'note': 'تم تنفيذ طلب تسوية مكونات الرسوم بهذا المفتاح ({idempotency_key}) مسبقًا.',
+  },
+  'CC_RECONCILE_LOCAL_ESTIMATE_FORBIDDEN': {
+    'note': 'لا يمكن تسوية مكونات الرسوم الجمركية لسجل مصدره تقدير محلي (LOCAL_ESTIMATE).',
+  },
+  'CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW': {
+    'note': 'السجل غير موثق بمصدر NAFEZA_ACTUAL. أكّد مطابقة مستند نافذة مع رقم المطالبة أو السداد للترقية، أو أكّد المراجعة الإدارية التاريخية للسجلات القديمة.',
+  },
+  'CC_RECONCILE_TOTAL_MISMATCH': {
+    'note': 'مجموع مكونات الرسوم الجمركية السبعة لا يطابق إجمالي الجمارك المعتمد ضمن هامش 0.01 ج.م.',
+  },
   'CHECKLIST_GATE_BLOCKED': {
     'note': 'تم إيقاف الانتقال: يوجد {blocking_count} بند إلزامي معلق في قائمة التحقق للمرحلة {target_phase}.',
   },

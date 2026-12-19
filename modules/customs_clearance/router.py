@@ -26,6 +26,8 @@ from .schemas import (
     FinalDutyAssessmentSubmit,
     CustomsDutyPaymentSubmit,
     DutyPaymentRequestSubmit,
+    DutyComponentsReconcileResponse,
+    DutyComponentsReconcileSubmit,
     DutyPaymentSubmit,
     CompleteReleaseSubmit,
     CustomsFinalReleaseSubmit,
@@ -49,6 +51,7 @@ from .service import (
     register_customs_declaration_46_service,
     record_customs_inspection_sampling_service,
     assess_final_customs_duties_service,
+    reconcile_duty_components_service,
     record_customs_duty_payment_service,
     record_duty_payment_request_service,
     record_bank_link_accepted_service,
@@ -81,6 +84,7 @@ router = APIRouter(prefix="/api/v1/customs-clearance", tags=["Phase 7 - Customs 
 can_view = require_permission("customs_clearance.view")
 can_update = require_permission("customs_clearance.update")
 can_release = require_permission("customs_clearance.release")
+can_reconcile = require_permission("customs_clearance.reconcile_components")
 
 
 def require_bank_link_actor(
@@ -395,6 +399,20 @@ def submit_duty_payment(
     current_user: User = Depends(can_update),
 ):
     return submit_duty_payment_service(db, record_id, payload, user=current_user.username)
+
+
+@router.post(
+    "/{record_id}/reconcile-duty-components",
+    response_model=DutyComponentsReconcileResponse,
+    summary="تسوية وتفصيل مكونات الرسوم الجمركية السبعة بعد السداد/الإفراج دون تغيير الإجمالي المعتمد",
+)
+def reconcile_duty_components(
+    record_id: int,
+    payload: DutyComponentsReconcileSubmit,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_reconcile),
+):
+    return reconcile_duty_components_service(db, record_id, payload, user=current_user.username)
 
 
 @router.post("/{record_id}/complete-release", response_model=CustomsClearanceResponse)
