@@ -1840,6 +1840,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'ALLOCATION_BASIS_INCOMPLETE': {
     'note': 'Allocation basis \'{rule}\' for {bucket} is incomplete (missing values on {item_codes}); fell back to Value-Based.',
   },
+  'CC_ACTUAL_DUTY_ZERO_CONFLICT': {
+    'note': 'Conflicting actual customs duty: source is NAFEZA_ACTUAL with zero or missing actual total while payable, paid, or component amounts are positive.',
+  },
   'CC_BANK_LINK_MOCK_DISABLED': {
     'note': 'Simulated Nafeza bank linkage is disabled in this environment. It is always rejected in production and requires ALLOW_MOCK_BANK_LINK=true in non-production environments.',
   },

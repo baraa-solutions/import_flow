@@ -38,6 +38,8 @@ from modules.customs_clearance.model import ClearanceExpenseInvoice, CustomsClea
 from modules.customs_clearance.validators import (
     DUTY_SOURCE_LOCAL_ESTIMATE,
     DUTY_SOURCE_NAFEZA_ACTUAL,
+    build_actual_duty_zero_conflict_error,
+    has_conflicting_zero_actual_duty,
 )
 from modules.demurrage_detention.model import DemurrageTracking
 from modules.financial_settlement.schemas import (
@@ -310,6 +312,8 @@ def aggregate_customs_invoices(
         source = getattr(cl, "actual_duty_source", None)
         if source == DUTY_SOURCE_LOCAL_ESTIMATE:
             raise build_customs_local_estimate_error(cl.declaration_46_no, import_file_id)
+        if has_conflicting_zero_actual_duty(cl):
+            raise build_actual_duty_zero_conflict_error(cl, import_file_id=import_file_id)
         if source == DUTY_SOURCE_NAFEZA_ACTUAL and cl.actual_duty_total is not None:
             assessed_total = float(cl.actual_duty_total)
         else:

@@ -15,6 +15,7 @@ class ApiErrorCode {
   static const consultationExists = 'CONSULTATION_EXISTS';
   static const ccSettlementLocked = 'CC_SETTLEMENT_LOCKED';
   static const ccBankLinkMockDisabled = 'CC_BANK_LINK_MOCK_DISABLED';
+  static const ccActualDutyZeroConflict = 'CC_ACTUAL_DUTY_ZERO_CONFLICT';
   static const ccReconcileLocalEstimateForbidden = 'CC_RECONCILE_LOCAL_ESTIMATE_FORBIDDEN';
   static const ccReconcileNullSourceNeedsReview = 'CC_RECONCILE_NULL_SOURCE_NEEDS_REVIEW';
   static const ccReconcileTotalMismatch = 'CC_RECONCILE_TOTAL_MISMATCH';

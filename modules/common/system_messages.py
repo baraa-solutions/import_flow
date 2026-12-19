@@ -1523,6 +1523,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "CC_BANK_LINK_PRECONDITIONS_FAILED": {
         "note": "Bank linkage accepted message received, but customs clearance unlock is blocked awaiting missing lifecycle preconditions (saved as Received - Pending).",
     },
+    "CC_ACTUAL_DUTY_ZERO_CONFLICT": {
+        "note": "Conflicting actual customs duty: source is NAFEZA_ACTUAL with zero or missing actual total while payable, paid, or component amounts are positive.",
+    },
     "CC_BANK_LINK_MOCK_DISABLED": {
         "note": "Simulated Nafeza bank linkage is disabled in this environment. It is always rejected in production and requires ALLOW_MOCK_BANK_LINK=true in non-production environments.",
     },

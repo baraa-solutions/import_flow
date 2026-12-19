@@ -64,8 +64,11 @@ from .validators import (
     DUTY_SOURCE_NAFEZA_ACTUAL,
     FINAL_RELEASE_STATUS,
     LAB_CONFORMING,
+    MONEY_TOLERANCE,
     acid_expiry_date,
+    build_actual_duty_zero_conflict_error,
     coded_error,
+    has_conflicting_zero_actual_duty,
     is_assessed,
     is_duty_fully_paid,
     reconcile_duty_target_total,
@@ -1887,6 +1890,8 @@ def record_duty_payment_request_service(
             record.nafeza_claim_number = payload.nafeza_claim_number
         if payload.total_duty_payable is not None:
             record.total_duty_payable = payload.total_duty_payable
+        if has_conflicting_zero_actual_duty(record):
+            raise build_actual_duty_zero_conflict_error(record)
         if record.payment_status in ("Unpaid", None):
             record.payment_status = "Payment Requested"
         if payload.notes:
@@ -2317,6 +2322,13 @@ def reconcile_duty_components_service(
     )
 
     target_total = reconcile_duty_target_total(record)
+    old_actual_total_check = getattr(record, "actual_duty_total", None)
+    if (
+        new_source == DUTY_SOURCE_NAFEZA_ACTUAL
+        and (old_actual_total_check is None or float(old_actual_total_check) <= MONEY_TOLERANCE)
+        and target_total > MONEY_TOLERANCE
+    ):
+        raise build_actual_duty_zero_conflict_error(record)
     new_components: Dict[str, float] = {
         field: round(float(getattr(payload, field) or 0.0), 2)
         for field in DUTY_COMPONENT_FIELDS
