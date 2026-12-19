@@ -1840,6 +1840,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'ALLOCATION_BASIS_INCOMPLETE': {
     'note': 'أساس التوزيع \'{rule}\' لبند {bucket} غير مكتمل (قيم ناقصة في {item_codes})؛ تم الرجوع للتوزيع حسب القيمة.',
   },
+  'CC_ACTUAL_DUTY_ZERO_CONFLICT': {
+    'note': 'تعارض في إجمالي الرسوم الجمركية الفعلية: المصدر نافذة فعلي والقيمة الفعلية صفر أو مفقودة بينما المستحق أو المدفوع أو مجموع المكونات أكبر من صفر.',
+  },
   'CC_BANK_LINK_MOCK_DISABLED': {
     'note': 'تأكيد الربط البنكي المحاكى من نافذة معطّل في هذه البيئة. يُرفض دائماً في الإنتاج، ويتطلب تفعيل ALLOW_MOCK_BANK_LINK=true صراحةً في بيئات غير الإنتاج.',
   },

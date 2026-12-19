@@ -17,6 +17,7 @@ FINAL_RELEASE_STATUS = "Final Release Granted"
 DUTY_SOURCE_NAFEZA_ACTUAL = "NAFEZA_ACTUAL"
 DUTY_SOURCE_ENGINE_ESTIMATE = "ENGINE_ESTIMATE"
 DUTY_SOURCE_LOCAL_ESTIMATE = "LOCAL_ESTIMATE"
+ACTUAL_DUTY_ZERO_CONFLICT = "CC_ACTUAL_DUTY_ZERO_CONFLICT"
 VALID_DUTY_SOURCES = (
     DUTY_SOURCE_NAFEZA_ACTUAL,
     DUTY_SOURCE_ENGINE_ESTIMATE,
@@ -70,6 +71,75 @@ def normalize_lab_test_result(value: Any) -> str:
     if code is None:
         raise ValueError("lab_test_result must be CONFORMING or NON_CONFORMING")
     return code
+
+
+def has_conflicting_zero_actual_duty(record) -> bool:
+    """True when ``NAFEZA_ACTUAL`` carries ``actual_duty_total`` equal to 0 (or None),
+    yet ``total_duty_payable``, ``duty_paid_amount``, or the sum of the 7 duty components
+    is strictly positive (> ``MONEY_TOLERANCE``).
+
+    True customs exemptions (all 0.0) return ``False`` and remain accepted.
+    """
+    if record is None:
+        return False
+    source = getattr(record, "actual_duty_source", None)
+    if source != DUTY_SOURCE_NAFEZA_ACTUAL:
+        return False
+    actual = getattr(record, "actual_duty_total", None)
+    if actual is not None and float(actual) > MONEY_TOLERANCE:
+        return False
+    payable = float(getattr(record, "total_duty_payable", 0.0) or 0.0)
+    paid = float(getattr(record, "duty_paid_amount", 0.0) or 0.0)
+    comp_sum = round(
+        sum(float(getattr(record, field, 0.0) or 0.0) for field in DUTY_COMPONENT_FIELDS),
+        2,
+    )
+    return (
+        payable > MONEY_TOLERANCE
+        or paid > MONEY_TOLERANCE
+        or comp_sum > MONEY_TOLERANCE
+    )
+
+
+def build_actual_duty_zero_conflict_error(
+    record,
+    *,
+    import_file_id: Optional[int] = None,
+):
+    """Build HTTP 409 ``CC_ACTUAL_DUTY_ZERO_CONFLICT`` detailing the conflicting totals."""
+    decl_label = (
+        str(getattr(record, "declaration_46_no", None) or "").strip()
+        or str(getattr(record, "clearance_code", None) or "").strip()
+        or f"IMP-{import_file_id or getattr(record, 'import_file_id', '')}"
+    )
+    actual_val = getattr(record, "actual_duty_total", None)
+    payable_val = round(float(getattr(record, "total_duty_payable", 0.0) or 0.0), 2)
+    paid_val = round(float(getattr(record, "duty_paid_amount", 0.0) or 0.0), 2)
+    comp_sum = round(
+        sum(float(getattr(record, field, 0.0) or 0.0) for field in DUTY_COMPONENT_FIELDS),
+        2,
+    )
+    return coded_error(
+        status.HTTP_409_CONFLICT,
+        ACTUAL_DUTY_ZERO_CONFLICT,
+        (
+            f"تعارض في إجمالي الرسوم الجمركية الفعلية للإقرار ({decl_label}): "
+            f"المصدر NAFEZA_ACTUAL والقيمة الفعلية {actual_val if actual_val is not None else 'NULL'} "
+            f"بينما المستحق ({payable_val:,.2f}) أو المدفوع ({paid_val:,.2f}) أو مجموع المكونات ({comp_sum:,.2f}) أكبر من صفر. "
+            "يرجى مراجعة المستند الفعلي من نافذة وتصحيح الإجمالي قبل المتابعة."
+        ),
+        message_en=(
+            f"Conflicting actual customs duty on {decl_label}: source is NAFEZA_ACTUAL with "
+            f"actual_duty_total={actual_val if actual_val is not None else 'NULL'}, while "
+            f"total_duty_payable={payable_val:.2f}, duty_paid_amount={paid_val:.2f}, "
+            f"components_sum={comp_sum:.2f}. Please reconcile against official Nafeza documents."
+        ),
+        declaration_46_no=decl_label,
+        actual_duty_total=actual_val,
+        total_duty_payable=payable_val,
+        duty_paid_amount=paid_val,
+        components_sum=comp_sum,
+    )
 
 
 def has_verified_actual_duty(record) -> bool:

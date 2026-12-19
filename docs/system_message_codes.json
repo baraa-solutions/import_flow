@@ -257,6 +257,12 @@
       "note"
     ]
   },
+  "CC_ACTUAL_DUTY_ZERO_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_BANK_LINK_MOCK_DISABLED": {
     "params": [],
     "parts": [

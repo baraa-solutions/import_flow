@@ -33,7 +33,9 @@ from .validators import (
     DUTY_SOURCE_ENGINE_ESTIMATE,
     DUTY_SOURCE_LOCAL_ESTIMATE,
     DUTY_SOURCE_NAFEZA_ACTUAL,
+    build_actual_duty_zero_conflict_error,
     coded_error,
+    has_conflicting_zero_actual_duty,
     has_verified_actual_duty,
 )
 from modules.financial_settlement.validators import SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY
@@ -172,7 +174,7 @@ def resolve_declaration_46_source_guard(
                 import_file_id=import_file_id,
             )
 
-    if getattr(payload, "actual_duty_total", None) is not None or has_claim_no:
+    if getattr(payload, "actual_duty_total", None) is not None:
         return DUTY_SOURCE_NAFEZA_ACTUAL
     if is_local:
         return DUTY_SOURCE_LOCAL_ESTIMATE
@@ -262,6 +264,8 @@ def apply_optional_declaration_46_fields(
             record.nafeza_claim_date = payload.nafeza_claim_date
     if resolved_source is not None:
         record.actual_duty_source = resolved_source
+    if has_conflicting_zero_actual_duty(record):
+        raise build_actual_duty_zero_conflict_error(record)
 
 
 def register_customs_declaration_46_service(
