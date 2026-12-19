@@ -414,6 +414,10 @@ def test_one_time_role_grants_only_grant_view_after_pre_w28_historical_batches()
         "2026-10-05-phase67-customs-quotation-grants",
         "2026-10-05-gm-purchase-order-grants",
     }
+    # Owner-approved non-view grants after W2.8 (RBAC-176, DECISIONS.md 2026-12-14 / 2026-12-19).
+    owner_approved_non_view_batches = {
+        "2026-12-19-rbac176-master-data-edit-grants": {"master_data.edit"},
+    }
     wave14_financial_perms = {"trade_finance.view", "broker_custody.view", "legal_claims.view"}
     wave14_non_view_perms = {
         "regulatory_matrix.manage",
@@ -432,8 +436,9 @@ def test_one_time_role_grants_only_grant_view_after_pre_w28_historical_batches()
     for batch_id, role_grants in ONE_TIME_ROLE_GRANTS.items():
         if batch_id in pre_w28_historical_batches:
             continue
+        allowed_non_view = owner_approved_non_view_batches.get(batch_id, set())
         for role_code, perms in role_grants.items():
-            non_view = [p for p in perms if not p.endswith(".view")]
+            non_view = [p for p in perms if not p.endswith(".view") and p not in allowed_non_view]
             assert not non_view, (
                 f"ONE_TIME_ROLE_GRANTS[{batch_id!r}][{role_code!r}] must grant .view only, found: {non_view}"
             )

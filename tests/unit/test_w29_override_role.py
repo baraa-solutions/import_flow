@@ -148,7 +148,10 @@ def test_operations_manager_role_config_and_seed_rbac(db_session):
     assert op_mgr["name_ar"] == "مدير العمليات"
     assert op_mgr.get("has_override") is True
     assert "smart_checklists.override" in op_mgr["permissions"]
-    assert set(op_mgr["permissions"]) == set(log_op["permissions"])
+    # RBAC-176 (owner decision 2026-12-14 / 2026-12-19): OPERATIONS_MANAGER intentionally differs
+    # from LOGISTICS_OPERATOR by holding master_data.edit (while both hold master_data.create).
+    assert set(op_mgr["permissions"]) - set(log_op["permissions"]) == {"master_data.edit"}
+    assert set(log_op["permissions"]) - set(op_mgr["permissions"]) == set()
 
     role_row = db_session.query(Role).filter(Role.role_code == "OPERATIONS_MANAGER").first()
     assert role_row is not None
@@ -161,10 +164,11 @@ def test_operations_manager_role_config_and_seed_rbac(db_session):
 
     u_op_mgr = _create_user(db_session, "w29_op_mgr", "OPERATIONS_MANAGER")
     u_log_op = _create_user(db_session, "w29_log_op", "LOGISTICS_OPERATOR")
-    assert get_user_effective_permissions(db_session, u_op_mgr.user_id) == get_user_effective_permissions(
-        db_session, u_log_op.user_id
-    )
-    assert "smart_checklists.override" in get_user_effective_permissions(db_session, u_op_mgr.user_id)
+    op_mgr_perms = get_user_effective_permissions(db_session, u_op_mgr.user_id)
+    log_op_perms = get_user_effective_permissions(db_session, u_log_op.user_id)
+    assert op_mgr_perms - log_op_perms == {"master_data.edit"}
+    assert log_op_perms - op_mgr_perms == set()
+    assert "smart_checklists.override" in op_mgr_perms
 
 
 def test_override_role_codes_single_source_of_truth():

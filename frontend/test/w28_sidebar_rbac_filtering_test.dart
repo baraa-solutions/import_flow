@@ -226,13 +226,13 @@ void main() {
     expect(find.text('Finance Approvals & Budget'), findsNothing);
     expect(find.text('Trade Finance & Letters of Credit'), findsNothing);
 
-    // Verify Screen 90 in Master Data
+    // Verify Screen 90 & master_data.view reference screens (32, 34) in Master Data (RBAC-176 alignment)
     await tester.tap(find.text('Master Data & Tables'));
     await tester.pumpAndSettle();
     expect(find.text('Unified Certificates Center'), findsOneWidget);
     expect(find.text('Customs Tariff & HS Explorer'), findsOneWidget);
-    expect(find.text('Import Companies'), findsNothing);
-    expect(find.text('Partners & Banks'), findsNothing);
+    expect(find.text('Import Companies'), findsOneWidget);
+    expect(find.text('Partners & Banks'), findsOneWidget);
 
     // Verify Port & Clearance items
     await tester.ensureVisible(find.text('5. Port & Clearance'));

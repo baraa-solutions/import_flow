@@ -164,7 +164,7 @@ class TestProjectsBackend:
         assert len(active_list) == 1
 
     def test_create_project_rbac_enforcement(self, db_session):
-        """Verify require_permission('master_data.edit') blocks unauthorized project creation (BEX-T06)."""
+        """Verify require_permission('master_data.create') blocks unauthorized project creation (BEX-T06, updated for RBAC-176)."""
         from fastapi.testclient import TestClient
         from main import app
         from database.database import get_db
@@ -174,7 +174,7 @@ class TestProjectsBackend:
         app.dependency_overrides[get_db] = lambda: db_session
         client = TestClient(app)
 
-        # 1. User without master_data.edit
+        # 1. User without master_data.create
         role_op = Role(role_code="OP_PROJ", name_en="Operator", name_ar="مشغل", is_active=True)
         db_session.add(role_op)
         db_session.flush()
@@ -203,15 +203,15 @@ class TestProjectsBackend:
         assert res_denied.status_code == 403
         assert "permission" in res_denied.text.lower() or "denied" in res_denied.text.lower() or "forbidden" in res_denied.text.lower()
 
-        # 2. User with master_data.edit
-        p_edit = Permission(permission_code="master_data.edit", module_name="master_data", action="edit", name_en="Edit Master Data", name_ar="تعديل البيانات المرجعية")
-        db_session.add(p_edit)
+        # 2. User with master_data.create (RBAC-176 separates create from edit)
+        p_create = Permission(permission_code="master_data.create", module_name="master_data", action="create", name_en="Create Master Data", name_ar="إضافة البيانات المرجعية")
+        db_session.add(p_create)
         db_session.flush()
 
-        role_editor = Role(role_code="PROJ_EDITOR", name_en="Project Editor", name_ar="محرر مشاريع", is_active=True)
+        role_editor = Role(role_code="PROJ_EDITOR", name_en="Project Creator", name_ar="منشئ مشاريع", is_active=True)
         db_session.add(role_editor)
         db_session.flush()
-        db_session.add(RolePermission(role_id=role_editor.role_id, permission_id=p_edit.permission_id))
+        db_session.add(RolePermission(role_id=role_editor.role_id, permission_id=p_create.permission_id))
 
         user_editor = User(
             username="proj_editor",
