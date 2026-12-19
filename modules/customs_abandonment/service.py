@@ -1,8 +1,14 @@
+import hashlib
+import json
+
 from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional, Tuple, Dict, Any, Union
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
+from modules.audit_logs.model import AuditLog
+from modules.common.safe_paths import resolve_inside
+from utils.db_safety import app_base_dir
 from .model import CustomsAbandonmentRadar
 from .schemas import (
     CustomsAbandonmentRadarCreate,
@@ -15,6 +21,10 @@ from .schemas import (
 )
 from .repository import CustomsAbandonmentRepository
 from .validators import (
+    NEEDS_REVIEW,
+    OPEN_STATUSES,
+    TRANSFERRED,
+    review_status,
     normalize_port_type,
     validate_risk_level,
     validate_abandonment_status,
@@ -30,7 +40,7 @@ def evaluate_abandonment_risk(
     extension_granted_until: Optional[Union[date, datetime, str]] = None,
 ) -> Tuple[int, int, int, str]:
     """
-    Evaluates statutory abandonment risk metrics under Egyptian Customs Law 207/2020 Art. 67:
+    Estimates internal review dates using the existing port-based defaults:
       - Seaports: 60 days
       - Dry ports & Airports: 30 days
     Returns:
@@ -47,7 +57,7 @@ def evaluate_abandonment_risk(
             detail="Valid arrival_date is required.",
         )
 
-    # Base statutory duration per Art. 67
+    # Operational estimates only, pending review of the applicable storage regime.
     base_max = 60 if norm_type == "SEAPORT" else 30
     
     # If official extension granted past the base limit
@@ -96,7 +106,7 @@ def create_radar_service(
         days_in_port=days_in,
         days_remaining=days_rem,
         risk_level=risk,
-        abandonment_status="ACTIVE_CLEARING",
+        abandonment_status=review_status(days_rem),
         importer_name=payload.importer_name,
         cargo_description=payload.cargo_description,
         customs_declaration_no=payload.customs_declaration_no,
@@ -157,8 +167,19 @@ def update_radar_service(
         updates["port_type"] = normalize_port_type(updates["port_type"])
     if "risk_level" in updates and updates["risk_level"]:
         updates["risk_level"] = validate_risk_level(updates["risk_level"])
-    if "abandonment_status" in updates and updates["abandonment_status"]:
-        updates["abandonment_status"] = validate_abandonment_status(updates["abandonment_status"])
+    if "abandonment_status" in updates:
+        requested = validate_abandonment_status(updates.pop("abandonment_status") or "")
+        current = get_radar_by_id_service(db, radar_id)
+        if requested != current.abandonment_status:
+            if requested == TRANSFERRED:
+                raise HTTPException(409, "يتطلب النقل مستند نقل مؤرشفًا عبر إجراء تسجيل النقل.")
+            if requested != "AUCTION_SCHEDULED" or current.abandonment_status != TRANSFERRED:
+                raise HTTPException(409, "استخدم الإجراء المخصص لتغيير حالة الشحنة.")
+            updates["abandonment_status"] = requested
+    if "official_letter_issued" in updates:
+        issued = updates.pop("official_letter_issued")
+        if issued is not None and issued != get_radar_by_id_service(db, radar_id).official_letter_issued:
+            raise HTTPException(409, "السند القانوني قيد المراجعة")
         
     updates["updated_by"] = user
     radar = CustomsAbandonmentRepository.update_radar(db, radar_id, updates)
@@ -199,9 +220,7 @@ def recalculate_open_files_service(db: Session, current_date: Optional[date] = N
         radar.days_remaining = days_rem
         radar.risk_level = risk
         
-        # If past deadline and not yet resolved/warehouse, escalate status
-        if days_rem <= 0 and radar.abandonment_status in ("ACTIVE_CLEARING", "EXTENSION_PENDING"):
-            radar.abandonment_status = "MOVED_TO_ABANDONED_WAREHOUSE"
+        radar.abandonment_status = review_status(days_rem, radar.abandonment_status)
 
         radar.updated_at = datetime.now(timezone.utc)
         updated_count += 1
@@ -222,7 +241,8 @@ def recalculate_open_files_service(db: Session, current_date: Optional[date] = N
         ImportFile.is_customs_released == False,
     ).all()
 
-    existing_file_ids = {r.import_file_id for r in active_radars if r.import_file_id is not None}
+    # Resolved rows are not recalculated and must not be rediscovered as new reviews.
+    existing_file_ids = CustomsAbandonmentRepository.tracked_file_ids(db)
 
     for f in open_files:
         if f.import_file_id not in existing_file_ids:
@@ -248,7 +268,7 @@ def recalculate_open_files_service(db: Session, current_date: Optional[date] = N
                 cargo_description=f.product_category,
                 bl_number=f.bl_number,
                 acid_number=f.acid_number,
-                abandonment_status="ACTIVE_CLEARING",
+                abandonment_status=review_status(days_rem),
                 created_by="RecalculateEngine",
                 updated_by="RecalculateEngine",
             )
@@ -276,6 +296,51 @@ def recalculate_open_files_service(db: Session, current_date: Optional[date] = N
     )
 
 
+def _require_open(radar: CustomsAbandonmentRadar) -> None:
+    if radar.abandonment_status not in OPEN_STATUSES:
+        raise HTTPException(409, "لا يمكن تنفيذ الإجراء في حالة الشحنة الحالية.")
+
+
+def record_warehouse_transfer(
+    db: Session, radar_id: int, document_number: str, user: str,
+) -> CustomsAbandonmentRadar:
+    radar = get_radar_by_id_service(db, radar_id)
+    _require_open(radar)
+    evidence = CustomsAbandonmentRepository.transfer_evidence(db, radar, document_number.strip())
+    if not evidence:
+        raise HTTPException(409, "يلزم أرشيف إصدارات متاح ومستند نقل واحد برقم مطابق ومرفق سارٍ لنفس الشحنة.")
+    document, version_id, file_path, file_size, expected_digest = evidence
+    try:
+        path = resolve_inside(app_base_dir() / "uploads" / "import_documents", file_path)
+        if not path.is_file() or not file_size or file_size != path.stat().st_size:
+            raise HTTPException(409, "تعذر التحقق من حجم مرفق مستند النقل.")
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    except (OSError, ValueError) as exc:
+        raise HTTPException(409, "تعذر قراءة مرفق مستند النقل.") from exc
+    if digest != expected_digest:
+        raise HTTPException(409, "تعذر التحقق من سلامة مرفق مستند النقل.")
+
+    old_status = radar.abandonment_status
+    changed = CustomsAbandonmentRepository.mark_transferred(db, radar, user)
+    if not changed:
+        raise HTTPException(409, "تغيرت حالة الشحنة. حدّث القائمة قبل المحاولة.")
+    # One transaction keeps the specific version and actor with the transition.
+    db.add(AuditLog(
+        entity_type="CustomsAbandonmentRadar", entity_id=radar_id,
+        entity_code=radar.import_file_code, action="WAREHOUSE_TRANSFER", performed_by=user,
+        old_values=json.dumps({"abandonment_status": old_status}),
+        new_values=json.dumps({
+            "abandonment_status": TRANSFERRED, "import_file_id": radar.import_file_id,
+            "document_id": document.document_id, "document_number": document.doc_number,
+            "version_id": version_id, "sha256": digest,
+        }),
+    ))
+    db.commit()
+    db.refresh(radar)
+    return radar
+
+
 def request_extension_service(
     db: Session,
     radar_id: int,
@@ -283,12 +348,14 @@ def request_extension_service(
     user: str = "System",
 ) -> CustomsAbandonmentRadar:
     radar = get_radar_by_id_service(db, radar_id)
+    _require_open(radar)
     radar.extension_requested = True
     radar.extension_request_date = date.today()
     radar.extension_reason = payload.reason
     radar.extension_request_ref = payload.extension_request_ref or f"EXT-REQ-{radar.import_file_code}-{int(datetime.now().timestamp())}"
     radar.action_plan = payload.action_plan
-    radar.abandonment_status = "EXTENSION_PENDING"
+    if radar.abandonment_status != NEEDS_REVIEW:
+        radar.abandonment_status = review_status(radar.days_remaining, "EXTENSION_PENDING")
     radar.updated_by = user
     radar.updated_at = datetime.now(timezone.utc)
     db.commit()
@@ -303,6 +370,7 @@ def grant_extension_service(
     user: str = "System",
 ) -> CustomsAbandonmentRadar:
     radar = get_radar_by_id_service(db, radar_id)
+    _require_open(radar)
     if payload.extension_granted_until <= radar.arrival_date:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -310,7 +378,6 @@ def grant_extension_service(
         )
 
     radar.extension_granted_until = payload.extension_granted_until
-    radar.abandonment_status = "ACTIVE_CLEARING"
     if payload.notes:
         radar.notes = f"{radar.notes}\n[Extension Approval]: {payload.notes}".strip() if radar.notes else payload.notes
 
@@ -324,6 +391,7 @@ def grant_extension_service(
     radar.days_in_port = days_in
     radar.days_remaining = days_rem
     radar.risk_level = risk
+    radar.abandonment_status = review_status(days_rem)
     radar.updated_by = user
     radar.updated_at = datetime.now(timezone.utc)
 
@@ -354,82 +422,11 @@ def generate_extension_letter_draft(
     reason: Optional[str] = None,
     current_date: Optional[date] = None,
 ) -> ExtensionLetterDraftResponse:
-    """
-    Generates official petition draft to the Egyptian Customs Central Administration / Director General
-    pursuant to Article 67 of Egyptian Customs Law No. 207 of 2020.
-    """
-    radar = get_radar_by_id_service(db, radar_id)
-    today_dt = current_date or date.today()
-    letter_ref = f"CUST-EXT/{radar.import_file_code}/{today_dt.strftime('%Y%m%d')}"
-    
-    port_title = radar.port_name or ("ميناء الإسكندرية البحري" if radar.port_type == "SEAPORT" else "قرية البضائع بمطار القاهرة")
-    importer = radar.importer_name or "الشركة المستوردة"
-    bl_no = radar.bl_number or "غير محدد"
-    dec_no = radar.customs_declaration_no or "تحت القيد"
-    acid = radar.acid_number or "غير متوفر"
-    op_reason = reason or radar.extension_reason or "استيفاء الموافقات والاشتراطات الرقابية وفحص العينات بالهيئة العامة للرقابة على الصادرات والواردات (GOIEC)"
-
-    recipient = f"السيد الأستاذ / رئيس الإدارة المركزية لجمارك {port_title}"
-    subject = f"طلب مد مهلة بقاء البضائع بالميناء (مهمل) طبقاً للمادة (67) من قانون الجمارك رقم 207 لسنة 2020 — ملف: {radar.import_file_code}"
-
-    formal_body_ar = f"""بسم الله الرحمن الرحيم
-
-التاريخ: {today_dt.strftime('%Y/%m/%d')}
-مرجع الخطاب: {letter_ref}
-
-{recipient}
-تحية طيبة وبعد،،،
-
-الموضوع: {subject}
-
-إيماءً إلى أحكام قانون الجمارك المصري رقم 207 لسنة 2020 ولائحته التنفيذية، ولا سيما المادة (67) المنظمة للمدد القانونية لبقاء البضائع في ساحات ومخازن الموانئ الجمركية وقواعد إحالتها إلى مستودعات المهمل؛
-
-نحيط سيادتكم علماً بأن الشحنة الواردة باسم السادة / {importer}، والمشمولة بالبيانات الجمركية الآتية:
-• رقم ملف العملية: {radar.import_file_code}
-• رقم بوليصة الشحن (B/L): {bl_no}
-• رقم القيد الجمركي / الشهادة (نموذج 46): {dec_no}
-• الرقم التعريفي المسبق للشحنة (ACID): {acid}
-• تاريخ الوصول والتفريغ: {radar.arrival_date.strftime('%Y/%m/%d')}
-• وصف المشمل والبضاعة: {radar.cargo_description or 'بضائع عامة / معدات صناعية'}
-• الأيام المنقضية بالدائرة الجمركية: {radar.days_in_port} يوماً (المهلة القانونية: {radar.max_legal_days} يوماً)
-
-وحيث أن إجراءات التخليص الجمركي واستكمال الإفراج النهائي جارية حالياً على قدم وساق، وحيث أن التأخير ناتج عن أسباب إجرائية خارجة عن إرادة المستورد تتمثل في:
-«{op_reason}»؛
-
-لذا، نلتمس من سيادتكم التفضل بالموافقة الكريمة على منحنا مهلة إضافية مدتها ({requested_days}) يوماً تبدأ من تاريخ انتهاء المهلة الحالية، وعدم إحالة مشمول الرسالة إلى قائمة جرد المهمل أو مستودعات البيع بالمزاد العلني، وذلك لتمكيننا من إنهاء الإجراءات وسداد الرسوم الجمركية والضريبية المستحقة لخزينة الدولة واستلام المشمول.
-
-مستعدون لتقديم كافة الضمانات والتعهدات اللازمة في هذا الشأن.
-
-وتفضلوا بقبول فائق الاحترام والتقدير،،،
-
-مقدمه لسيادتكم:
-السادة / {importer}
-عنهم / المستخلص الجمركي المعتمد
-التوقيع والختم: ........................................
-"""
-
-    radar.official_letter_issued = True
-    db.commit()
-
-    return ExtensionLetterDraftResponse(
-        letter_ref=letter_ref,
-        letter_date=today_dt,
-        recipient_title=recipient,
-        importer_name=importer,
-        import_file_code=radar.import_file_code,
-        port_name=port_title,
-        subject=subject,
-        formal_body_ar=formal_body_ar.strip(),
-        legal_basis="Egyptian Customs Law No. 207 of 2020, Article 67",
-        metadata={
-            "radar_id": radar.radar_id,
-            "days_in_port": radar.days_in_port,
-            "days_remaining": radar.days_remaining,
-            "risk_level": radar.risk_level,
-            "requested_days": requested_days,
-            "bl_number": bl_no,
-            "acid_number": acid,
-        },
+    """Suspend issuance without generating a document or marking it issued."""
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="السند القانوني قيد المراجعة",
+        headers={"Cache-Control": "no-store"},
     )
 
 

@@ -23,7 +23,7 @@ from .service import ReexportProtocolService
 
 router = APIRouter(
     prefix="/api/v1/reexport-protocol",
-    tags=["Egyptian Customs Law 207/2020 - Re-export Protocol & Statutory Destruction"],
+    tags=["Re-export Protocol"],
     dependencies=[Depends(get_current_user)],
 )
 
@@ -32,7 +32,7 @@ router = APIRouter(
     "",
     response_model=ReexportDossierResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="إنشاء ملف إعادة تصدير لبضاعة مرفوضة رقابياً طبقاً للقانون 207 لسنة 2020",
+    summary="إنشاء ملف إعادة تصدير لبضاعة مرفوضة رقابياً",
 )
 def create_reexport_dossier_endpoint(
     payload: ReexportDossierCreate,
@@ -45,7 +45,7 @@ def create_reexport_dossier_endpoint(
 @router.get(
     "/alerts/destruction-countdown",
     response_model=DestructionAlertOverviewResponse,
-    summary="لوحة إنذارات مهلة الـ 30 يوماً وتنازلي الإعدام الجمركي للبضائع المرفوضة",
+    summary="تنبيهات إعادة التصدير — المدة الافتراضية 30 يومًا — مدة تقديرية غير معتمدة قانونيًا",
 )
 def get_destruction_countdown_alerts_endpoint(
     db: Session = Depends(get_db),
@@ -180,7 +180,7 @@ def record_duty_drawback_endpoint(
 @router.patch(
     "/{reexport_id}/status",
     response_model=ReexportDossierResponse,
-    summary="تحديث حالة الدورة المستندية لإعادة التصدير وفق القواعد القانونية",
+    summary="تحديث حالة الدورة المستندية لإعادة التصدير",
 )
 def transition_status_endpoint(
     reexport_id: int,

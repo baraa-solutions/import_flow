@@ -1,12 +1,26 @@
+import hashlib
+import json
+
 import pytest
 from datetime import date, timedelta
-from fastapi import status
+from fastapi import HTTPException, status
 from fastapi.testclient import TestClient
 
 import main
-from database.database import Base, get_db
+from modules.audit_logs.model import AuditLog
+from sqlalchemy import Boolean, Column, Integer, String
+from sqlalchemy.orm import DeclarativeBase
+from modules.customs_abandonment import service as radar_service
+from modules.import_documentation.model import ShipmentDocumentItem
+from modules.import_files.model import ImportFile
+from database.database import engine, get_db
+from sqlalchemy.orm import Session
 from modules.customs_abandonment.service import (
     evaluate_abandonment_risk,
+    get_customs_abandonment_summary_service,
+    list_radars_service,
+    record_warehouse_transfer,
+    resolve_radar_service,
     create_radar_service,
     recalculate_open_files_service,
     generate_extension_letter_draft,
@@ -18,6 +32,19 @@ from modules.customs_abandonment.schemas import (
     ExtensionRequestCreate,
     ExtensionGrantCreate,
 )
+
+
+@pytest.fixture
+def db_session():
+    # The services commit internally. Roll the outer transaction back per case.
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            with Session(bind=connection, join_transaction_mode="rollback_only") as session:
+                yield session
+        finally:
+            if transaction.is_active:
+                transaction.rollback()
 
 
 @pytest.fixture(scope="function")
@@ -34,10 +61,206 @@ def client(db_session):
     main.app.dependency_overrides.clear()
 
 
-class TestCustomsAbandonmentRadar:
+class ArchiveFixture(DeclarativeBase):
+    """Model the separate shipment archive only inside the test transaction."""
 
-    def test_seaport_statutory_countdown_60_days(self):
-        """Under Art. 67 Law 207/2020, seaports have 60 statutory legal days."""
+
+class ShipmentDocumentVersion(ArchiveFixture):
+    __tablename__ = "shipment_document_versions"
+    __table_args__ = {"prefixes": ["TEMPORARY"]}
+    version_id = Column(Integer, primary_key=True)
+    document_id = Column(Integer, nullable=False)
+    version_number = Column(Integer, nullable=False)
+    file_name = Column(String, nullable=False)
+    file_path = Column(String, nullable=False)
+    file_size_bytes = Column(Integer, default=0)
+    sha256_hash = Column(String)
+    is_active = Column(Boolean, default=True)
+    is_current = Column(Boolean, default=True)
+
+
+@pytest.fixture
+def transfer_case(db_session, tmp_path, monkeypatch):
+    monkeypatch.setattr(radar_service, "app_base_dir", lambda: tmp_path)
+    archive = tmp_path / "uploads" / "import_documents"
+    archive.mkdir(parents=True)
+    shipment = ImportFile(import_file_code="IMP-TR", company_name="Example", supplier_name="Example")
+    db_session.add(shipment)
+    db_session.flush()
+    radar = create_radar_service(db_session, CustomsAbandonmentRadarCreate(
+        import_file_id=shipment.import_file_id, import_file_code="IMP-TR",
+        arrival_date=date.today() - timedelta(days=65),
+    ))
+    document = ShipmentDocumentItem(
+        document_code="DOC-TR", import_file_id=shipment.import_file_id,
+        doc_name="مستند نقل إلى مستودع المهمل", doc_number="MOVE-001", status="Approved",
+    )
+    db_session.add(document)
+    db_session.flush()
+    content = b"transfer record"
+    ArchiveFixture.metadata.create_all(db_session.connection())
+    (archive / "transfer.pdf").write_bytes(content)
+    version = ShipmentDocumentVersion(
+        document_id=document.document_id, version_number=1, file_name="transfer.pdf",
+        file_path="transfer.pdf", file_size_bytes=len(content), sha256_hash=hashlib.sha256(content).hexdigest(),
+    )
+    db_session.add(version)
+    db_session.commit()
+    return radar, document, version
+
+
+class TestCustomsAbandonmentRadar:
+    def test_no_archive_cannot_authorize_transfer(self, db_session):
+        radar = create_radar_service(db_session, CustomsAbandonmentRadarCreate(
+            import_file_code="NO-ARCHIVE", arrival_date=date.today() - timedelta(days=65),
+        ))
+        with pytest.raises(HTTPException) as error:
+            record_warehouse_transfer(db_session, radar.radar_id, "MOVE-001", "reviewer")
+        assert error.value.status_code == 409
+        db_session.refresh(radar)
+        assert radar.abandonment_status == "NEEDS_REVIEW"
+        assert not db_session.query(AuditLog).filter_by(action="WAREHOUSE_TRANSFER").count()
+
+    @pytest.mark.parametrize("pending", [False, True])
+    def test_expiry_requires_review_without_erasing_pending_request(self, db_session, pending):
+        arrival = date.today() - timedelta(days=59)
+        radar = create_radar_service(db_session, CustomsAbandonmentRadarCreate(
+            import_file_code="REVIEW", arrival_date=arrival,
+        ))
+        if pending:
+            request_extension_service(db_session, radar.radar_id, ExtensionRequestCreate(
+                reason="Pending inspection", extension_request_ref="REQ-1",
+            ))
+        assert get_customs_abandonment_summary_service(db_session).extension_pending_count == int(pending)
+        for elapsed in (60, 61):
+            recalculate_open_files_service(db_session, arrival + timedelta(days=elapsed))
+            db_session.refresh(radar)
+            assert radar.abandonment_status == "NEEDS_REVIEW"
+            assert radar.days_remaining == 60 - elapsed
+            assert radar.extension_requested is pending
+            if pending:
+                assert radar.extension_request_ref == "REQ-1"
+            rows, count = list_radars_service(db_session, abandonment_status="NEEDS_REVIEW")
+            assert count == 1 and rows == [radar]
+            summary = get_customs_abandonment_summary_service(db_session)
+            assert summary.moved_to_warehouse_count == 0
+            # Summary counts lifecycle states only. The request and reference remain on the file.
+            assert summary.extension_pending_count == 0
+            assert summary.under_inventory_count == 1
+        grant_extension_service(db_session, radar.radar_id, ExtensionGrantCreate(
+            extension_granted_until=arrival + timedelta(days=90),
+        ))
+        assert radar.abandonment_status == "ACTIVE_CLEARING"
+        assert radar.days_remaining == 31
+
+    def test_first_discovery_and_resolved_records(self, db_session):
+        db_session.add(ImportFile(
+            import_file_code="DISCOVER", company_name="Example", supplier_name="Example",
+            file_opening_date=date.today() - timedelta(days=70),
+        ))
+        db_session.commit()
+        recalculate_open_files_service(db_session)
+        rows, total = list_radars_service(db_session, search="DISCOVER")
+        assert total == 1 and rows[0].abandonment_status == "NEEDS_REVIEW"
+        resolve_radar_service(db_session, rows[0].radar_id)
+        recalculate_open_files_service(db_session)
+        assert rows[0].abandonment_status == "RESOLVED_RELEASED"
+        assert list_radars_service(db_session, search="DISCOVER")[1] == 1
+
+    @pytest.mark.parametrize("fault", [
+        "other_shipment", "draft", "wrong_kind", "archived", "inactive_version",
+        "superseded", "missing_file", "changed_file", "unknown_number", "ambiguous", "size_mismatch", "outside_archive",
+    ])
+    def test_transfer_requires_current_matching_evidence(self, db_session, transfer_case, fault):
+        radar, doc, version = transfer_case
+        if fault == "other_shipment":
+            other = ImportFile(import_file_code="OTHER", company_name="X", supplier_name="Y")
+            db_session.add(other)
+            db_session.flush()
+            doc.import_file_id = other.import_file_id
+        elif fault == "draft":
+            doc.status = "Draft"
+        elif fault == "wrong_kind":
+            doc.doc_name = "Invoice"
+        elif fault == "archived":
+            doc.is_active = False
+        elif fault == "inactive_version":
+            version.is_active = False
+        elif fault == "superseded":
+            version.is_current = False
+        elif fault == "missing_file":
+            version.file_path = "missing.pdf"
+        elif fault == "size_mismatch":
+            version.file_size_bytes += 1
+        elif fault == "outside_archive":
+            version.file_path = "../transfer.pdf"
+        elif fault == "changed_file":
+            version.sha256_hash = "0" * 64
+        elif fault == "ambiguous":
+            db_session.add(ShipmentDocumentVersion(
+                document_id=doc.document_id, version_number=2, file_name="v2.pdf",
+                file_path="v2.pdf", is_current=True,
+            ))
+        db_session.commit()
+        number = "MISSING" if fault == "unknown_number" else doc.doc_number
+        with pytest.raises(HTTPException) as error:
+            record_warehouse_transfer(db_session, radar.radar_id, number, "reviewer")
+        assert error.value.status_code in {404, 409}
+        db_session.refresh(radar)
+        assert radar.abandonment_status == "NEEDS_REVIEW"
+        assert not db_session.query(AuditLog).filter_by(action="WAREHOUSE_TRANSFER").count()
+
+    def test_unlinked_radar_cannot_borrow_evidence(self, db_session, transfer_case):
+        _, doc, _ = transfer_case
+        unlinked = create_radar_service(db_session, CustomsAbandonmentRadarCreate(
+            import_file_code="UNLINKED", arrival_date=date.today() - timedelta(days=61),
+        ))
+        with pytest.raises(HTTPException) as error:
+            record_warehouse_transfer(db_session, unlinked.radar_id, doc.doc_number, "reviewer")
+        assert error.value.status_code == 409
+        assert unlinked.abandonment_status == "NEEDS_REVIEW"
+
+    def test_transfer_is_audited_and_cannot_be_replayed(self, client, db_session, transfer_case):
+        radar, doc, version = transfer_case
+        url = f"/api/v1/customs-abandonment/radars/{radar.radar_id}"
+        for target in ("MOVED_TO_ABANDONED_WAREHOUSE", "AUCTION_SCHEDULED"):
+            response = client.put(url, json={"abandonment_status": target, "notes": doc.doc_number})
+            assert response.status_code == 409
+        assert client.put(url, json={"official_letter_issued": True}).status_code == 409
+        assert client.post(url + "/warehouse-transfer", json={"document_number": "  "}).status_code == 422
+        data = {"document_number": doc.doc_number}
+        recorded = client.post(url + "/warehouse-transfer", json=data)
+        assert recorded.status_code == 200, recorded.text
+        assert recorded.json()["abandonment_status"] == "MOVED_TO_ABANDONED_WAREHOUSE"
+        assert client.post(url + "/warehouse-transfer", json=data).status_code == 409
+        recalculate_open_files_service(db_session)
+        db_session.refresh(radar)
+        assert radar.abandonment_status == "MOVED_TO_ABANDONED_WAREHOUSE"
+        audit = db_session.query(AuditLog).filter_by(action="WAREHOUSE_TRANSFER").one()
+        assert audit.entity_id == radar.radar_id and audit.performed_by == radar.updated_by
+        assert json.loads(audit.old_values)["abandonment_status"] == "NEEDS_REVIEW"
+        assert json.loads(audit.new_values)["version_id"] == version.version_id
+        assert json.loads(audit.new_values)["sha256"] == version.sha256_hash
+        with pytest.raises(HTTPException):
+            request_extension_service(db_session, radar.radar_id, ExtensionRequestCreate(reason="late"))
+        with pytest.raises(HTTPException):
+            grant_extension_service(db_session, radar.radar_id, ExtensionGrantCreate(
+                extension_granted_until=date.today() + timedelta(days=10),
+            ))
+
+    def test_hold_preserves_previously_issued_history(self, db_session, transfer_case):
+        radar, _, _ = transfer_case
+        radar.official_letter_issued = True
+        db_session.commit()
+        with pytest.raises(HTTPException) as blocked:
+            generate_extension_letter_draft(db_session, radar.radar_id)
+        assert blocked.value.status_code == 409
+        db_session.refresh(radar)
+        assert radar.official_letter_issued is True
+
+
+    def test_seaport_countdown_60_days(self):
+        """Keep the existing seaport planning estimate."""
         arrival = date(2026, 5, 1)
         curr = date(2026, 5, 11)  # 10 days in port
 
@@ -52,8 +275,8 @@ class TestCustomsAbandonmentRadar:
         assert days_rem == 50
         assert risk == "NORMAL"
 
-    def test_dry_port_and_airport_statutory_countdown_30_days(self):
-        """Under Art. 67 Law 207/2020, dry ports & airports have 30 statutory legal days."""
+    def test_dry_port_and_airport_countdown_30_days(self):
+        """Keep the existing dry port and airport planning estimate."""
         arrival = date(2026, 5, 1)
         curr = date(2026, 5, 11)  # 10 days in port
 
@@ -163,8 +386,8 @@ class TestCustomsAbandonmentRadar:
         assert granted_radar.risk_level == "NORMAL"
         assert granted_radar.abandonment_status == "ACTIVE_CLEARING"
 
-    def test_official_extension_letter_draft(self, db_session):
-        """Official petition draft contains Egyptian Customs Law 207/2020 Art. 67 legal references."""
+    def test_extension_letter_hold_does_not_mark_issued(self, db_session):
+        """Block issuance even when a reason and duration are provided."""
         arrival = date.today() - timedelta(days=52)
 
         radar = create_radar_service(
@@ -182,22 +405,19 @@ class TestCustomsAbandonmentRadar:
             ),
         )
 
-        letter = generate_extension_letter_draft(
-            db_session,
-            radar_id=radar.radar_id,
-            requested_days=30,
-            reason="انتظار فحص معمل متبقيات المبيدات والمطابقة الفنية",
-        )
+        assert radar.official_letter_issued is False
+        with pytest.raises(HTTPException) as blocked:
+            generate_extension_letter_draft(
+                db_session,
+                radar_id=radar.radar_id,
+                requested_days=30,
+                reason="انتظار نتائج الفحص",
+            )
 
-        assert "قانون الجمارك" in letter.formal_body_ar
-        assert "207 لسنة 2020" in letter.formal_body_ar
-        assert "المادة (67)" in letter.formal_body_ar
-        assert "مهمل" in letter.formal_body_ar
-        assert "IMP-2026-LET01" in letter.formal_body_ar
-        assert "MEDU99887766" in letter.formal_body_ar
-        assert "46/2026/12345" in letter.formal_body_ar
-        assert "1987654321098765432" in letter.formal_body_ar
-        assert letter.legal_basis == "Egyptian Customs Law No. 207 of 2020, Article 67"
+        assert blocked.value.status_code == status.HTTP_409_CONFLICT
+        assert blocked.value.detail == "السند القانوني قيد المراجعة"
+        db_session.refresh(radar)
+        assert radar.official_letter_issued is False
 
     def test_recalculate_open_files(self, db_session):
         """Recalculation engine updates countdown and status across active records."""
@@ -256,10 +476,9 @@ class TestCustomsAbandonmentRadar:
 
         # 5. GET /radars/{radar_id}/extension-letter-draft
         res_let = client.get(f"/api/v1/customs-abandonment/radars/{radar_id}/extension-letter-draft")
-        assert res_let.status_code == status.HTTP_200_OK
-        let_data = res_let.json()
-        assert "المادة (67)" in let_data["formal_body_ar"]
-        assert "IMP-2026-API01" in let_data["formal_body_ar"]
+        assert res_let.status_code == status.HTTP_409_CONFLICT
+        assert res_let.headers["cache-control"] == "no-store"
+        assert res_let.json() == {"detail": "السند القانوني قيد المراجعة"}
 
         # 6. POST /radars/{radar_id}/grant-extension
         grant_date = str(date.today() + timedelta(days=25))

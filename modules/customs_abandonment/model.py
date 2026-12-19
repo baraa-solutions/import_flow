@@ -17,10 +17,7 @@ from database.database import Base
 class CustomsAbandonmentRadar(Base):
     """
     Egyptian Customs Abandonment Radar Model (مهمل الجمارك)
-    Statutory countdown per Egyptian Customs Law No. 207 of 2020, Article 67:
-      - 60 days for seaports (الموانئ البحرية)
-      - 30 days for dry ports and airports (الموانئ الجافة والمطارات)
-    Tracks elapsed yard days, remaining legal time, escalation tiers,
+    Tracks elapsed yard days, estimated time remaining, escalation tiers,
     extension requests, and transfer to customs auction warehouse.
     """
     __tablename__ = "customs_abandonment_radars"
@@ -34,7 +31,7 @@ class CustomsAbandonmentRadar(Base):
     port_name = Column(String(100), nullable=True)
     arrival_date = Column(Date, nullable=False, index=True)
     
-    # Statutory Countdown Metrics (Art. 67 Law 207/2020)
+    # Operational estimates. Existing column names are retained for compatibility.
     max_legal_days = Column(Integer, nullable=False)  # 60 for SEAPORT, 30 for DRY_PORT / AIRPORT
     days_in_port = Column(Integer, nullable=False)
     days_remaining = Column(Integer, nullable=False)
@@ -52,7 +49,7 @@ class CustomsAbandonmentRadar(Base):
     official_letter_issued = Column(Boolean, default=False, nullable=False)
     
     # Lifecycle Status:
-    # ACTIVE_CLEARING, EXTENSION_PENDING, MOVED_TO_ABANDONED_WAREHOUSE, AUCTION_SCHEDULED, RESOLVED_RELEASED
+    # ACTIVE_CLEARING, EXTENSION_PENDING, NEEDS_REVIEW, MOVED_TO_ABANDONED_WAREHOUSE, AUCTION_SCHEDULED, RESOLVED_RELEASED
     abandonment_status = Column(String(50), default="ACTIVE_CLEARING", nullable=False, index=True)
     
     # Operational Dossier Context

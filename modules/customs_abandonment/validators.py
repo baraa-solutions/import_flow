@@ -11,13 +11,22 @@ VALID_RISK_LEVELS = {
     "UNDER_ABANDONMENT_INVENTORY",
 }
 
+NEEDS_REVIEW = "NEEDS_REVIEW"
+TRANSFERRED = "MOVED_TO_ABANDONED_WAREHOUSE"
+OPEN_STATUSES = {"ACTIVE_CLEARING", "EXTENSION_PENDING", NEEDS_REVIEW}
+TRANSFER_NAMES = {"مستند نقل إلى مستودع المهمل", "Abandoned warehouse transfer"}
+
 VALID_ABANDONMENT_STATUSES = {
-    "ACTIVE_CLEARING",
-    "EXTENSION_PENDING",
-    "MOVED_TO_ABANDONED_WAREHOUSE",
+    *OPEN_STATUSES,
+    TRANSFERRED,
     "AUCTION_SCHEDULED",
     "RESOLVED_RELEASED",
 }
+
+
+def review_status(days_remaining: int, current: str = "ACTIVE_CLEARING") -> str:
+    """An estimate can flag a file for review, never prove a physical transfer."""
+    return NEEDS_REVIEW if days_remaining <= 0 and current in OPEN_STATUSES else current
 
 
 def normalize_port_type(raw_type: str) -> str:

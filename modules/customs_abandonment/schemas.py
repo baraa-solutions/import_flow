@@ -82,6 +82,11 @@ class CustomsAbandonmentRadarResponse(CustomsAbandonmentRadarBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class WarehouseTransferRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    document_number: str = Field(..., min_length=1, max_length=100)
+
+
 class ExtensionRequestCreate(BaseModel):
     reason: str = Field(..., description="Operational reason for customs delay (e.g. pending GOIEC test, food safety inspection, etc.)")
     requested_days: int = Field(default=30, ge=1, le=90, description="Additional days requested from Customs Authority")

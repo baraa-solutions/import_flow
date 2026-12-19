@@ -18,8 +18,7 @@ from database.database import Base
 class ReexportDossier(Base):
     """
     ReexportDossier Model (table: reexport_dossiers)
-    Full statutory workflow under Egyptian Customs Law 207/2020 (Article 37)
-    for rejected imported cargo undergoing mandatory re-export or destruction.
+    Tracks rejected cargo and subsequent re-export or destruction decisions.
     """
     __tablename__ = "reexport_dossiers"
 
@@ -31,7 +30,7 @@ class ReexportDossier(Base):
     rejection_authority = Column(String(150), nullable=False)  # GOIEC, NFSA, CAPQ, MOH, Atomic Energy
     rejection_decree_number = Column(String(100), nullable=False, index=True)
     rejection_date = Column(Date, nullable=False)
-    legal_reexport_deadline = Column(Date, nullable=False)  # 30 days statutory deadline from rejection_date
+    legal_reexport_deadline = Column(Date, nullable=False)  # Supplied date or planning estimate
     days_remaining_to_destruction = Column(Integer, nullable=False, default=30)
     reexport_reason = Column(Text, nullable=False)
 

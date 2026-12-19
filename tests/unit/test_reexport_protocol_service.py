@@ -95,9 +95,9 @@ def client(db_session):
 
 # ─── 1. Statutory Deadline & Validator Tests ─────────────────────────────────
 
-def test_statutory_reexport_deadline_30_days_rule():
+def test_reexport_deadline_30_day_default_and_override():
     rejection_date = date(2026, 8, 1)
-    # Law 207/2020: 30 days statutory default
+    # Existing planning default, pending legal review.
     deadline = validate_legal_deadline(rejection_date, None)
     assert deadline == rejection_date + timedelta(days=30)
     assert deadline == date(2026, 8, 31)

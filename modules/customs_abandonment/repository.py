@@ -1,9 +1,13 @@
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple, Dict, Any
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, desc
+from sqlalchemy import MetaData, Table, or_, desc
+from sqlalchemy.exc import NoSuchTableError
 
+from modules.import_documentation.model import ShipmentDocumentItem
+from modules.import_files.model import ImportFile
 from .model import CustomsAbandonmentRadar
+from .validators import TRANSFER_NAMES, TRANSFERRED
 
 
 class CustomsAbandonmentRepository:
@@ -61,11 +65,66 @@ class CustomsAbandonmentRepository:
         return radars, total
 
     @staticmethod
+    def tracked_file_ids(db: Session) -> set[int]:
+        model = CustomsAbandonmentRadar
+        return {file_id for (file_id,) in db.query(model.import_file_id).filter(
+            model.is_active.is_(True), model.import_file_id.isnot(None),
+        )}
+
+    @staticmethod
     def get_all_active_radars(db: Session) -> List[CustomsAbandonmentRadar]:
         return db.query(CustomsAbandonmentRadar).filter(
             CustomsAbandonmentRadar.is_active == True,
             CustomsAbandonmentRadar.abandonment_status != "RESOLVED_RELEASED",
         ).all()
+
+    @staticmethod
+    def mark_transferred(db: Session, radar: CustomsAbandonmentRadar, user: str) -> int:
+        model = CustomsAbandonmentRadar
+        return db.query(model).filter(
+            model.radar_id == radar.radar_id,
+            model.is_active.is_(True),
+            model.abandonment_status == radar.abandonment_status,
+            model.updated_at == radar.updated_at,
+        ).update({
+            model.abandonment_status: TRANSFERRED,
+            model.updated_by: user,
+            model.updated_at: datetime.now(timezone.utc),
+        }, synchronize_session=False)
+
+    @staticmethod
+    def transfer_evidence(db: Session, radar: CustomsAbandonmentRadar, number: str):
+        """Reject ambiguous numbers, missing attachments and cross-file references."""
+        # The versioned shipment archive is installed separately. Read its
+        # existing schema only, without registering or creating a second model.
+        try:
+            archive = Table(
+                "shipment_document_versions", MetaData(), autoload_with=db.connection(), resolve_fks=False,
+            )
+        except NoSuchTableError:
+            return None
+        required = {"document_id", "version_id", "file_path", "file_size_bytes", "sha256_hash", "is_current", "is_active"}
+        if not required.issubset(archive.c.keys()):
+            return None
+        doc, version = ShipmentDocumentItem, archive.c
+        matches = (
+            db.query(doc, version.version_id, version.file_path, version.file_size_bytes, version.sha256_hash)
+            .join(archive, version.document_id == doc.document_id)
+            .join(ImportFile, ImportFile.import_file_id == doc.import_file_id)
+            .filter(
+                ImportFile.import_file_id == radar.import_file_id,
+                ImportFile.import_file_code == radar.import_file_code,
+                ImportFile.is_active.is_(True),
+                doc.doc_number == number,
+                doc.doc_name.in_(TRANSFER_NAMES),
+                doc.status.in_(["Approved", "Received", "Endorsed"]),
+                doc.is_active.is_(True),
+                version.is_current.is_(True),
+                version.is_active.is_(True),
+            )
+            .limit(2).all()
+        )
+        return matches[0] if len(matches) == 1 else None
 
     @staticmethod
     def create_radar(db: Session, radar_obj: CustomsAbandonmentRadar) -> CustomsAbandonmentRadar:

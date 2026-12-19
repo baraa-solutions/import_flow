@@ -10,6 +10,7 @@ from modules.users.model import User
 from .schemas import (
     CustomsAbandonmentRadarCreate,
     CustomsAbandonmentRadarUpdate,
+    WarehouseTransferRequest,
     CustomsAbandonmentRadarResponse,
     ExtensionRequestCreate,
     ExtensionGrantCreate,
@@ -22,6 +23,7 @@ from .service import (
     list_radars_service,
     get_radar_by_id_service,
     update_radar_service,
+    record_warehouse_transfer,
     delete_radar_service,
     recalculate_open_files_service,
     request_extension_service,
@@ -33,7 +35,7 @@ from .service import (
 
 router = APIRouter(
     prefix="/api/v1/customs-abandonment",
-    tags=["Customs Abandonment Radar (Law 207/2020 Art. 67)"],
+    tags=["Customs Abandonment Radar"],
     dependencies=[Depends(get_current_user)],
 )
 
@@ -50,7 +52,7 @@ can_release = require_permission("customs_clearance.release")
 def list_radars_endpoint(
     response: Response,
     risk_level: Optional[str] = Query(None, description="Filter by risk level (NORMAL, WARNING_15_DAYS, CRITICAL_7_DAYS, UNDER_ABANDONMENT_INVENTORY)"),
-    abandonment_status: Optional[str] = Query(None, description="Filter by status (ACTIVE_CLEARING, EXTENSION_PENDING, MOVED_TO_ABANDONED_WAREHOUSE, AUCTION_SCHEDULED, RESOLVED_RELEASED)"),
+    abandonment_status: Optional[str] = Query(None, description="Filter by status (ACTIVE_CLEARING, EXTENSION_PENDING, NEEDS_REVIEW, MOVED_TO_ABANDONED_WAREHOUSE, AUCTION_SCHEDULED, RESOLVED_RELEASED)"),
     port_type: Optional[str] = Query(None, description="Filter by port type (SEAPORT, DRY_PORT, AIRPORT)"),
     search: Optional[str] = Query(None, description="Search by file code, BL, declaration, or importer"),
     is_active: bool = Query(True, description="Filter active records"),
@@ -76,7 +78,7 @@ def list_radars_endpoint(
 @router.get(
     "/radars/summary",
     response_model=CustomsAbandonmentSummaryResponse,
-    summary="Get aggregated statistics of abandonment radar risks and statutory statuses",
+    summary="Get aggregated abandonment risk estimates",
 )
 def get_summary_endpoint(
     db: Session = Depends(get_db),
@@ -138,6 +140,20 @@ def update_radar_endpoint(
     return update_radar_service(db, radar_id, req, user=current_user.username)
 
 
+@router.post(
+    "/radars/{radar_id}/warehouse-transfer",
+    response_model=CustomsAbandonmentRadarResponse,
+    summary="Record physical transfer against a verified shipment attachment",
+)
+def warehouse_transfer_endpoint(
+    radar_id: int,
+    req: WarehouseTransferRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("customs_clearance.update")),
+):
+    return record_warehouse_transfer(db, radar_id, req.document_number, current_user.username)
+
+
 @router.delete(
     "/radars/{radar_id}",
     status_code=status.HTTP_200_OK,
@@ -183,7 +199,8 @@ def grant_extension_endpoint(
 @router.get(
     "/radars/{radar_id}/extension-letter-draft",
     response_model=ExtensionLetterDraftResponse,
-    summary="Generate official extension request letter draft to Customs Director (Art. 67 Law 207/2020)",
+    summary="Extension letter issuance temporarily suspended",
+    responses={409: {"description": "السند القانوني قيد المراجعة"}},
 )
 def generate_extension_letter_endpoint(
     radar_id: int,

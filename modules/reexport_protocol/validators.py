@@ -22,8 +22,7 @@ STATUS_HIERARCHY = [
 
 def validate_legal_deadline(rejection_date: date, legal_deadline: Optional[date] = None) -> date:
     """
-    Under Article 37 of Egyptian Customs Law 207/2020, rejected cargo has a strict
-    statutory re-export deadline of 30 calendar days from the issuance of the rejection decree.
+    Keep the supplied date or use the existing 30-day planning estimate.
     """
     if legal_deadline is None:
         return rejection_date + timedelta(days=30)
@@ -31,7 +30,7 @@ def validate_legal_deadline(rejection_date: date, legal_deadline: Optional[date]
     if legal_deadline < rejection_date:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Legal re-export deadline cannot be earlier than rejection decree date.",
+            detail="Re-export deadline cannot be earlier than rejection decree date.",
         )
     return legal_deadline
 
@@ -69,7 +68,7 @@ def calculate_destruction_countdown(
     legal_deadline: date, as_of_date: Optional[date] = None
 ) -> Tuple[int, str]:
     """
-    Computes days remaining until statutory destruction under Law 207/2020.
+    Computes time to the tracked date. Expiry does not establish a destruction order.
     Returns (days_remaining, alert_level)
     """
     if as_of_date is None:
@@ -92,7 +91,7 @@ def validate_status_transition(
     current_status: str, target_status: str, dossier_data: Dict[str, Any]
 ) -> None:
     """
-    Validates state machine transitions for the statutory re-export process.
+    Validates state machine transitions for the re-export process.
     """
     if target_status not in ALLOWED_STATUSES:
         raise HTTPException(

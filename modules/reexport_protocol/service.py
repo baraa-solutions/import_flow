@@ -37,7 +37,7 @@ class ReexportProtocolService:
                 detail=f"Re-export dossier with decree number {payload.rejection_decree_number} already exists.",
             )
 
-        # Validate statutory deadline (30 days from decree)
+        # Use the supplied date or the existing 30-day planning estimate.
         deadline = validate_legal_deadline(payload.rejection_date, payload.legal_reexport_deadline)
         days_remaining, _ = calculate_destruction_countdown(deadline)
 
