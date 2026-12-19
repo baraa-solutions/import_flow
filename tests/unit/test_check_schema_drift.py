@@ -242,6 +242,9 @@ def test_fresh_database_passes_strict_check(tmp_path):
     ("data-backup_2026.db", r"\bbackup\b"),
     ("production/hold_device.db", None),
     ("sorour_logistics.db", None),
+    ("sorour_program/sorour_logistics.db", None),
+    ("F:/sorour_program/prod_data/sorour_logistics.db", None),
+    ("old_backup.db", r"\bold\b"),
 ])
 def test_stale_path_tokens_independent_of_system_temp_directory(path, expected):
     assert stale_path_pattern(Path(path)) == expected
