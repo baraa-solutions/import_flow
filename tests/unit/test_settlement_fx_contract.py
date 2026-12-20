@@ -159,9 +159,21 @@ class SnapshotGap(AssertionError):
     """Only successful approvals after a rate mutation qualify for deferred coverage."""
 
 
-@pytest.mark.xfail(strict=True, raises=SnapshotGap, reason="Deferred step 3: compare confirmed FX with live rates")
-@pytest.mark.parametrize("clear_cache", [False, True], ids=["warm", "cleared"])
-@pytest.mark.parametrize("change", ["disappear", "change"])
+@pytest.mark.parametrize(
+    "change,clear_cache",
+    [
+        pytest.param("disappear", False, id="disappear-warm",
+                     marks=pytest.mark.xfail(strict=True, raises=SnapshotGap,
+                                             reason="Deferred step 3: compare confirmed FX with live rates")),
+        pytest.param("disappear", True, id="disappear-cleared"),
+        pytest.param("change", False, id="change-warm",
+                     marks=pytest.mark.xfail(strict=True, raises=SnapshotGap,
+                                             reason="Deferred step 3: compare confirmed FX with live rates")),
+        pytest.param("change", True, id="change-cleared",
+                     marks=pytest.mark.xfail(strict=True, raises=SnapshotGap,
+                                             reason="Deferred step 3: compare confirmed FX with live rates")),
+    ],
+)
 def test_confirmation_rate_must_still_match_at_approval(db, shipment, api, clear_cache, change):
     award(db, shipment, 100)
     rate = add_rate(db)

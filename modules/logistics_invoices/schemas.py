@@ -436,7 +436,7 @@ class PrefillLineItem(BaseModel):
     unit_price_fx: float = 0.0
     currency: str = "EGP"
     amount_fx: float = 0.0
-    exchange_rate: float = 1.0
+    exchange_rate: Optional[float] = 1.0
     amount_egp: float = 0.0
     tax_type: str = "professional_fee"
     vat_rate: float = 0.0

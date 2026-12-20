@@ -156,9 +156,22 @@ def test_sync_exw_freight_accrual_auto_replaces_on_actual_invoice():
     """Test 2: Actual freight invoice posted -> auto-replaces/removes the estimated accrual."""
     db = MagicMock()
 
+    mock_rfq = MagicMock()
+    mock_rfq.selected_quotation_id = 99
+    mock_rfq.rfq_id = 15
+
+    mock_quote = MagicMock()
+    mock_quote.ocean_freight_cost = 1850.0
+    mock_quote.currency_code = "USD"
+    mock_quote.provider_name = "Global Freight Lines"
+
     def query_side_effect(model_cls):
         mock_query = MagicMock()
-        if "LogisticsServiceInvoice" in str(model_cls):
+        if "FreightRFQRequest" in str(model_cls):
+            mock_query.filter.return_value.order_by.return_value.first.return_value = mock_rfq
+        elif "FreightQuotationItem" in str(model_cls):
+            mock_query.filter.return_value.first.return_value = mock_quote
+        elif "LogisticsServiceInvoice" in str(model_cls):
             mock_query.filter.return_value.count.return_value = 0
         return mock_query
 
@@ -166,10 +179,12 @@ def test_sync_exw_freight_accrual_auto_replaces_on_actual_invoice():
 
     existing_expenses = [
         {"invoice_number": "EST-FRT-ACCRUAL", "category": "Freight", "amount": 1850.0, "currency": "USD", "is_estimated": True},
-        {"invoice_number": "ACT-FRT-9001", "category": "Ocean Freight", "amount": 1900.0, "currency": "USD", "is_estimated": False},
+        {"invoice_number": "ACT-FRT-9001", "category": "Ocean Freight", "amount": 1900.0, "currency": "USD", "exchange_rate": 50.0, "is_estimated": False},
     ]
 
-    updated = sync_exw_freight_accrual(db, import_file_id=200, incoterm="EXW", existing_expenses=existing_expenses)
+    mock_fx = MagicMock()
+    mock_fx.rate_or_none.return_value = 50.0
+    updated = sync_exw_freight_accrual(db, import_file_id=200, incoterm="EXW", existing_expenses=existing_expenses, fx=mock_fx)
 
     assert len(updated) == 1
     assert updated[0]["invoice_number"] == "ACT-FRT-9001"

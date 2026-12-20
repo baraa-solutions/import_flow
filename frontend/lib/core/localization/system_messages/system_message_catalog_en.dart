@@ -1760,7 +1760,7 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
     'note': 'Unknown or inactive currency code \'{currency_code}\'.',
   },
   'SETTLEMENT_FX_RATE_MISSING': {
-    'note': 'No exchange rate for {currency} on {on_date}. Register the rate before calculating the settlement.',
+    'note': 'No exchange rate registered for {currency} on {on_date}. Enter the exchange rate in the Currencies screen before calculating the settlement.',
   },
   'SETTLEMENT_NOT_EDITABLE': {
     'note': 'Settlement {settlement_code} is {status} and cannot be edited or recalculated.',

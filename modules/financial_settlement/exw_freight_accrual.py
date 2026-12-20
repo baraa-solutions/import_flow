@@ -82,9 +82,10 @@ def resolve_awarded_freight_estimate(
             if winning_q:
                 q_cost = float(winning_q.ocean_freight_cost or winning_q.total_cost or 0.0)
                 if q_cost > 0:
+                    raw_ccy = (winning_q.currency_code or "").strip().upper()
                     return {
                         "amount": q_cost,
-                        "currency": (winning_q.currency_code or "USD").strip().upper(),
+                        "currency": raw_ccy or None,
                         "source": "FreightRFQ",
                         "provider_name": winning_q.provider_name or "RFQ Winner",
                     }
@@ -247,9 +248,15 @@ def has_actual_freight_invoice(
 
 def get_actual_freight_invoiced_egp(
     existing_expenses: Optional[List[Union[Dict[str, Any], Any]]] = None,
-    default_fx: float = 1.0,
+    default_fx: Optional[float] = None,
+    default_fx_currency: Optional[str] = None,
 ) -> float:
-    """Returns the sum of actual (non-estimated) freight amounts in EGP from existing expenses."""
+    """Returns the sum of actual (non-estimated) freight amounts in EGP from existing expenses.
+    Never borrows an unrelated quote's FX rate for a foreign invoice without its own rate."""
+    from fastapi import HTTPException
+    from modules.financial_settlement.landed_cost_engine_service import _as_date, cairo_today
+    from modules.financial_settlement.validators import fx_rate_missing_error
+
     total = 0.0
     if not existing_expenses:
         return total
@@ -278,13 +285,45 @@ def get_actual_freight_invoiced_egp(
                 raw_amt = exp.get("amount") if isinstance(exp, dict) else getattr(exp, "amount", None)
                 if raw_amt is None:
                     raw_amt = exp.get("amount_fc") if isinstance(exp, dict) else getattr(exp, "amount_fc", 0.0)
-                curr = str(exp.get("currency") if isinstance(exp, dict) else getattr(exp, "currency", "")).upper()
+                curr = str((exp.get("currency") if isinstance(exp, dict) else getattr(exp, "currency", "")) or "").strip().upper()
                 if curr and curr != "EGP":
-                    amt_egp = float(raw_amt or 0.0) * (default_fx if default_fx > 0 else 1.0)
+                    own_rate = float(
+                        (exp.get("exchange_rate") if isinstance(exp, dict) else getattr(exp, "exchange_rate", None)) or 0.0
+                    )
+                    if own_rate > 0 and own_rate != 1.0:
+                        amt_egp = float(raw_amt or 0.0) * own_rate
+                    elif (
+                        default_fx is not None
+                        and default_fx > 0
+                        and default_fx_currency
+                        and default_fx_currency.strip().upper() == curr
+                    ):
+                        amt_egp = float(raw_amt or 0.0) * default_fx
+                    else:
+                        inv_no = (
+                            (exp.get("invoice_no") or exp.get("invoice_number"))
+                            if isinstance(exp, dict)
+                            else (getattr(exp, "invoice_no", None) or getattr(exp, "invoice_number", None))
+                        )
+                        inv_dt = exp.get("invoice_date") if isinstance(exp, dict) else getattr(exp, "invoice_date", None)
+                        raise fx_rate_missing_error(curr, _as_date(inv_dt) or cairo_today(), item_ref=inv_no)
                 else:
                     amt_egp = float(raw_amt or 0.0)
             total += amt_egp
     return round(total, 2)
+
+
+def _accrual_fx_warning(exc: Any) -> Optional[Any]:
+    from fastapi import HTTPException
+    from modules.financial_settlement.schemas import SettlementMessage
+    from modules.financial_settlement.validators import SETTLEMENT_CURRENCY_MISSING, SETTLEMENT_FX_RATE_MISSING
+
+    if isinstance(exc, HTTPException) and isinstance(exc.detail, dict):
+        code = exc.detail.get("code")
+        if code in (SETTLEMENT_FX_RATE_MISSING, SETTLEMENT_CURRENCY_MISSING):
+            params = {k: v for k, v in exc.detail.items() if k not in ("code", "message", "message_en")}
+            return SettlementMessage(code=code, params=params, severity="warning")
+    return None
 
 
 def sync_exw_freight_accrual(
@@ -294,6 +333,9 @@ def sync_exw_freight_accrual(
     existing_expenses: List[Any],
     fx: Optional[Any] = None,
     as_schema: Optional[bool] = None,
+    *,
+    preview: bool = False,
+    messages: Optional[List[Any]] = None,
 ) -> List[Any]:
     """
     Synchronizes estimated ocean freight accrual in existing_expenses.
@@ -303,12 +345,19 @@ def sync_exw_freight_accrual(
     - If incoterm is in IMPORTER_PAYS_FREIGHT:
         - Resolves awarded freight estimate strictly from awarded RFQs or confirmed bookings.
         - If no estimate found: does NOT create any estimated line (never invents figures).
+        - If currency is missing or FX rate is missing:
+            - preview=False: fails closed with HTTP 409 (no silent 1.0 fallback).
+            - preview=True: appends a warning message and returns an unpriced accrual line (None EGP/rate).
         - If an actual freight invoice exists:
             - If actual invoice covers full estimate: removes all estimated accrual lines.
             - If actual invoice is partial (uncovered remainder): keeps the uncovered remainder ESTIMATED.
         - If no actual invoice exists: adds/updates full estimated line labeled [ESTIMATED].
     - Idempotency: ensures calling aggregation repeatedly produces no duplicate accrual lines.
     """
+    from fastapi import HTTPException
+    from modules.financial_settlement.landed_cost_engine_service import SettlementFx, cairo_today
+    from modules.financial_settlement.validators import currency_missing_error, fx_rate_missing_error
+
     inco = normalize_incoterm(incoterm)
     actual_exists = has_actual_freight_invoice(db, import_file_id, existing_expenses)
 
@@ -324,50 +373,80 @@ def sync_exw_freight_accrual(
         return [item for item in existing_expenses if not _is_estimated_freight(item)]
 
     quote_amount = float(awarded["amount"])
-    quote_curr = (awarded.get("currency") or "USD").strip().upper()
+    quote_curr = (awarded.get("currency") or "").strip().upper() or None
+    accrual_id = "EST-FRT-ACCRUAL"
 
-    # Determine fx rate to convert quote to EGP
-    if quote_curr == "EGP":
+    # Determine fx rate to convert quote to EGP (fail closed — never invent 1.0 or borrow USD)
+    est_fx: Optional[float] = None
+    unpriced_warning: Optional[Any] = None
+
+    if not quote_curr:
+        err = currency_missing_error(awarded.get("source") or "Freight Quote", accrual_id)
+        if not preview:
+            raise err
+        unpriced_warning = _accrual_fx_warning(err)
+    elif quote_curr == "EGP":
         est_fx = 1.0
-    elif fx is not None and hasattr(fx, "rate_or_none"):
-        est_fx = fx.rate_or_none(quote_curr) or 1.0
-    elif fx is not None and hasattr(fx, "rate"):
-        try:
-            est_fx = fx.rate(quote_curr)
-        except Exception:
-            est_fx = 1.0
     else:
         try:
-            from modules.financial_settlement.service import SettlementFx
-            fx_inst = SettlementFx(db, "commercial")
-            est_fx = fx_inst.rate_or_none(quote_curr) or 1.0
-        except Exception:
-            est_fx = 1.0
+            fx_inst = fx if fx is not None else SettlementFx(db, "commercial")
+            if isinstance(fx_inst, SettlementFx):
+                est_fx = fx_inst.rate(quote_curr, item_ref=accrual_id)
+            elif hasattr(fx_inst, "rate_or_none"):
+                maybe_rate = fx_inst.rate_or_none(quote_curr)
+                if maybe_rate is None or maybe_rate <= 0:
+                    raise fx_rate_missing_error(quote_curr, cairo_today(), item_ref=accrual_id)
+                est_fx = float(maybe_rate)
+            elif hasattr(fx_inst, "rate"):
+                est_fx = fx_inst.rate(quote_curr)
+            else:
+                raise fx_rate_missing_error(quote_curr, cairo_today(), item_ref=accrual_id)
+        except HTTPException as exc:
+            warning = _accrual_fx_warning(exc) if preview else None
+            if warning is None:
+                raise
+            unpriced_warning = warning
+            est_fx = None
 
-    full_est_egp = round(quote_amount * est_fx, 2)
-    actual_invoiced_egp = get_actual_freight_invoiced_egp(existing_expenses, default_fx=est_fx)
+    if unpriced_warning is not None and messages is not None:
+        messages.append(unpriced_warning)
 
-    # If full actual freight invoice has arrived (covers or exceeds estimate), purge estimated lines
-    if actual_invoiced_egp >= full_est_egp and actual_exists:
-        return [item for item in existing_expenses if not _is_estimated_freight(item)]
-
-    # If partial actual invoice exists, keep uncovered remainder ESTIMATED
-    if actual_invoiced_egp > 0:
-        effective_est_egp = round(full_est_egp - actual_invoiced_egp, 2)
-        effective_amount_fc = round(effective_est_egp / est_fx, 2) if est_fx > 0 else effective_est_egp
-        accrual_id = "EST-FRT-REMAINDER"
-        if awarded.get("includes_port_charges"):
-            accrual_notes = f"[ESTIMATED REMAINDER - INCLUDES PORT CHARGES] نولون شحن تقديري متبقي (يشمل مصاريف الميناء) بعد فاتورة فعلية جزئية ({actual_invoiced_egp:.2f} ج.م)"
-        else:
-            accrual_notes = f"[ESTIMATED REMAINDER] نولون شحن تقديري متبقي بعد فاتورة فعلية جزئية ({actual_invoiced_egp:.2f} ج.م)"
-    else:
-        effective_est_egp = full_est_egp
+    if est_fx is None:
+        effective_est_egp: Optional[float] = None
         effective_amount_fc = quote_amount
-        accrual_id = "EST-FRT-ACCRUAL"
         if awarded.get("includes_port_charges"):
-            accrual_notes = "[ESTIMATED - INCLUDES PORT CHARGES] استحقاق نولون شحن تقديري من حجز الشحن (يشمل مصاريف الميناء وغير مفصل)"
+            accrual_notes = "[ESTIMATED - INCLUDES PORT CHARGES] استحقاق نولون شحن تقديري من حجز الشحن (سعر الصرف غير متاح)"
         else:
-            accrual_notes = "[ESTIMATED] استحقاق نولون شحن تقديري من عرض الأسعار المعتمد"
+            accrual_notes = "[ESTIMATED] استحقاق نولون شحن تقديري من عرض الأسعار المعتمد (سعر الصرف غير متاح)"
+    else:
+        full_est_egp = round(quote_amount * est_fx, 2)
+        actual_invoiced_egp = get_actual_freight_invoiced_egp(
+            existing_expenses,
+            default_fx=est_fx,
+            default_fx_currency=quote_curr,
+        )
+
+        # If full actual freight invoice has arrived (covers or exceeds estimate), purge estimated lines
+        if actual_invoiced_egp >= full_est_egp and actual_exists:
+            return [item for item in existing_expenses if not _is_estimated_freight(item)]
+
+        # If partial actual invoice exists, keep uncovered remainder ESTIMATED
+        if actual_invoiced_egp > 0:
+            effective_est_egp = round(full_est_egp - actual_invoiced_egp, 2)
+            effective_amount_fc = round(effective_est_egp / est_fx, 2) if est_fx > 0 else effective_est_egp
+            accrual_id = "EST-FRT-REMAINDER"
+            if awarded.get("includes_port_charges"):
+                accrual_notes = f"[ESTIMATED REMAINDER - INCLUDES PORT CHARGES] نولون شحن تقديري متبقي (يشمل مصاريف الميناء) بعد فاتورة فعلية جزئية ({actual_invoiced_egp:.2f} ج.م)"
+            else:
+                accrual_notes = f"[ESTIMATED REMAINDER] نولون شحن تقديري متبقي بعد فاتورة فعلية جزئية ({actual_invoiced_egp:.2f} ج.م)"
+        else:
+            effective_est_egp = full_est_egp
+            effective_amount_fc = quote_amount
+            accrual_id = "EST-FRT-ACCRUAL"
+            if awarded.get("includes_port_charges"):
+                accrual_notes = "[ESTIMATED - INCLUDES PORT CHARGES] استحقاق نولون شحن تقديري من حجز الشحن (يشمل مصاريف الميناء وغير مفصل)"
+            else:
+                accrual_notes = "[ESTIMATED] استحقاق نولون شحن تقديري من عرض الأسعار المعتمد"
 
     # Determine schema mode vs dict mode
     is_schema_mode = as_schema if as_schema is not None else any(not isinstance(x, dict) for x in existing_expenses)

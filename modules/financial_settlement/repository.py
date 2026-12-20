@@ -89,10 +89,27 @@ def list_settlements(
 
 def _with_amount_egp(expenses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Stored rows carry EGP cents: the header totals are sums of these rounded rows, so the Odoo journal built
-    from the same rows balances within its 0.01 tolerance (review 2 #9)."""
+    from the same rows balances within its 0.01 tolerance (review 2 #9).
+    Foreign rows with amount_fx != 0 and a missing, non-positive, or undocumented 1.0 rate fail closed."""
+    from .landed_cost_engine_service import _as_date, cairo_today
+    from .validators import fx_rate_missing_error
+
     for e in expenses:
         if not e.get("amount_egp") or e.get("amount_egp") == 0:
-            e["amount_egp"] = (e.get("amount_fx") or 0.0) * (e.get("exchange_rate") or 1.0)
+            fx_amt = float(e.get("amount_fx") or 0.0)
+            ccy = (e.get("currency") or "EGP").upper().strip()
+            rate = e.get("exchange_rate")
+            if ccy == "EGP":
+                use_rate = 1.0 if (rate is None or float(rate) <= 0.0) else float(rate)
+            elif fx_amt != 0.0 and (rate is None or float(rate) <= 0.0 or float(rate) == 1.0):
+                raise fx_rate_missing_error(
+                    ccy,
+                    _as_date(e.get("invoice_date")) or cairo_today(),
+                    item_ref=e.get("invoice_no"),
+                )
+            else:
+                use_rate = float(rate or 0.0)
+            e["amount_egp"] = fx_amt * use_rate
         e["amount_egp"] = round(float(e["amount_egp"]), 2)
     return expenses
 

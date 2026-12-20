@@ -1760,7 +1760,7 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'note': 'رمز العملة غير معروف أو غير نشط \'{currency_code}\'.',
   },
   'SETTLEMENT_FX_RATE_MISSING': {
-    'note': 'لا يوجد سعر صرف للعملة {currency} بتاريخ {on_date}. سجّل السعر قبل احتساب التسوية.',
+    'note': 'لا يوجد سعر صرف مسجل للعملة {currency} بتاريخ {on_date}. يرجى إدخال سعر الصرف في شاشة العملات قبل احتساب التسوية.',
   },
   'SETTLEMENT_NOT_EDITABLE': {
     'note': 'التسوية {settlement_code} في حالة {status} ولا يمكن تعديلها أو إعادة احتسابها.',

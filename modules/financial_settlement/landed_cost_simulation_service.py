@@ -133,6 +133,8 @@ def simulate_estimated_landed_cost_service(
     db: Session,
     import_file_id: int,
     request: Optional[EstimatedLandedCostSimulationRequest] = None,
+    *,
+    preview: bool = False,
 ) -> EstimatedLandedCostSimulationResponse:
     """
     محاكاة واحتساب تكلفة الوصول التقديرية للشحنة وللوحدة الواحدة (PL-08: Estimated Landed Cost Simulation).
@@ -321,6 +323,7 @@ def simulate_estimated_landed_cost_service(
     expenses_breakdown: List[EstimatedLandedCostExpenseItem] = []
     has_freight_doc = False
 
+    freight_egp: Optional[float]
     if req.freight_amount_egp_override is not None and req.freight_amount_egp_override >= 0:
         freight_egp = float(req.freight_amount_egp_override)
         freight_src = "تعديل يدوي (User Override)"
@@ -337,17 +340,43 @@ def simulate_estimated_landed_cost_service(
         awarded = resolve_awarded_freight_estimate(db, import_file_id)
         if awarded and float(awarded.get("amount") or 0.0) > 0:
             q_cost = float(awarded["amount"])
-            q_curr = (awarded.get("currency") or currency or "USD").strip().upper()
-            if q_curr == "EGP":
+            q_curr = (awarded.get("currency") or "").strip().upper()
+            p_name = awarded.get("provider_name") or "RFQ Winner"
+            if not q_curr:
+                err = currency_missing_error(awarded.get("source") or "Freight Quote", "EST-FRT-ACCRUAL")
+                if not preview:
+                    raise err
+                params = {k: v for k, v in err.detail.items() if k not in ("code", "message", "message_en")}
+                messages.append(SettlementMessage(code=err.detail["code"], params=params, severity="warning"))
+                freight_egp = None
+                freight_src = "نولون الشحن بدون عملة محددة (Missing Currency)"
+                freight_status = "MISSING"
+                has_freight_doc = False
+            elif q_curr == "EGP":
                 freight_egp = q_cost
+                freight_src = f"نولون الشحن البحري للعرض الفائز في المناقصة ({p_name}) [ESTIMATED]"
+                freight_status = "ESTIMATED"
+                has_freight_doc = True
             elif q_curr == (currency or "").upper():
                 freight_egp = q_cost * fx_rate
+                freight_src = f"نولون الشحن البحري للعرض الفائز في المناقصة ({p_name}) [ESTIMATED]"
+                freight_status = "ESTIMATED"
+                has_freight_doc = True
             else:  # quote in another currency than the goods: its own customs rate (review 2 #1)
-                freight_egp = q_cost * SettlementFx(db, "customs").rate(q_curr, calc_date)
-            p_name = awarded.get("provider_name") or "RFQ Winner"
-            freight_src = f"نولون الشحن البحري للعرض الفائز في المناقصة ({p_name}) [ESTIMATED]"
-            freight_status = "ESTIMATED"
-            has_freight_doc = True
+                try:
+                    freight_egp = q_cost * SettlementFx(db, "customs").rate(q_curr, calc_date, item_ref="EST-FRT-ACCRUAL")
+                    freight_src = f"نولون الشحن البحري للعرض الفائز في المناقصة ({p_name}) [ESTIMATED]"
+                    freight_status = "ESTIMATED"
+                    has_freight_doc = True
+                except HTTPException as exc:
+                    if not preview or not isinstance(exc.detail, dict) or exc.detail.get("code") != SETTLEMENT_FX_RATE_MISSING:
+                        raise
+                    params = {k: v for k, v in exc.detail.items() if k not in ("code", "message", "message_en")}
+                    messages.append(SettlementMessage(code=SETTLEMENT_FX_RATE_MISSING, params=params, severity="warning"))
+                    freight_egp = None
+                    freight_src = f"نولون الشحن البحري ({p_name}) [سعر الصرف غير متاح]"
+                    freight_status = "MISSING"
+                    has_freight_doc = False
         else:
             # REMOVED 2% DEEMED FREIGHT FALLBACK (WP-1.7):
             # When no awarded quote or booking exists, return an explicit "freight unknown" state (0.0 flagged MISSING)
@@ -358,11 +387,14 @@ def simulate_estimated_landed_cost_service(
             has_freight_doc = False
             messages.append(_message("XCHK_EXW_FREIGHT_BLANK", severity="warning", incoterm=incoterm_code))
 
+    freight_unpriced = freight_egp is None
+    freight_egp_calc = 0.0 if freight_egp is None else freight_egp
+
     ship_mode = (getattr(imp_file, "shipment_mode", None) or getattr(imp_file, "shipping_mode", None) or "").lower()
     is_air = "air" in ship_mode or "طيران" in ship_mode or "جوي" in ship_mode
     intended_freight_rule = "Weight-Based" if is_air else "Volume-Based"
     freight_ratios, actual_freight_rule, missing_freight = allocation_ratios(items_raw, intended_freight_rule)
-    if missing_freight and freight_egp > 0:
+    if missing_freight and freight_egp_calc > 0:
         messages.append(_message(
             ALLOCATION_BASIS_INCOMPLETE,
             bucket="Ocean/Air Freight",
@@ -373,9 +405,9 @@ def simulate_estimated_landed_cost_service(
     expenses_breakdown.append(EstimatedLandedCostExpenseItem(
         category="Ocean/Air Freight",
         description="النولون والشحن الدولي التقديري",
-        amount_fc=round(freight_egp / fx_rate, 2) if fx_rate > 0 else 0.0,
+        amount_fc=None if freight_unpriced else (round(freight_egp_calc / fx_rate, 2) if fx_rate > 0 else 0.0),
         currency=currency,
-        amount_egp=round(freight_egp, 2),
+        amount_egp=None if freight_unpriced else round(freight_egp_calc, 2),
         is_estimated=True,
         source=freight_src,
         allocation_rule=actual_freight_rule,
@@ -450,10 +482,10 @@ def simulate_estimated_landed_cost_service(
     included_fob_fc = sum(i["fob_total_fc"] for i in items_raw if not i["customs_excluded"])
     if included_fob_fc < total_fob_fc and total_fob_fc > 0:
         customs_share = included_fob_fc / total_fob_fc
-        customs_freight_egp = freight_egp * customs_share
+        customs_freight_egp = freight_egp_calc * customs_share
         customs_insurance_egp = insurance_egp * customs_share
     else:  # every line declared: the full amounts, exactly as before
-        customs_freight_egp = freight_egp
+        customs_freight_egp = freight_egp_calc
         customs_insurance_egp = insurance_egp
 
     if customs_lines:
@@ -607,7 +639,7 @@ def simulate_estimated_landed_cost_service(
         fob_unit_egp = fob_item_egp / qty
 
         # Allocation shares
-        alloc_freight = freight_egp * freight_ratios[idx]
+        alloc_freight = freight_egp_calc * freight_ratios[idx]
         alloc_ins = insurance_egp * val_ratios[idx]
 
         if excluded_from_customs:
@@ -674,7 +706,7 @@ def simulate_estimated_landed_cost_service(
     total_clearance_and_port = clearance_fee + port_handling
     total_other = bank_fees + other_fees
     total_expenses = (
-        freight_egp + insurance_egp + total_taxes_and_fees_egp +
+        freight_egp_calc + insurance_egp + total_taxes_and_fees_egp +
         total_clearance_and_port + inland_trucking + total_other
     )
     total_landed_cost_egp = total_fob_egp + total_expenses
@@ -684,15 +716,21 @@ def simulate_estimated_landed_cost_service(
 
     # Executive Summary in Arabic (deprecated: the client renders the numbers)
     customs_pct = round((total_taxes_and_fees_egp / total_expenses * 100.0), 1) if total_expenses > 0 else 0.0
-    freight_pct = round(((freight_egp + insurance_egp) / total_expenses * 100.0), 1) if total_expenses > 0 else 0.0
+    freight_pct = round(((freight_egp_calc + insurance_egp) / total_expenses * 100.0), 1) if total_expenses > 0 else 0.0
 
-    summary_ar = (
-        f"تبلغ تكلفة الوصول التقديرية الإجمالية للشحنة {total_landed_cost_egp:,.2f} جنيه مصري "
-        f"({total_landed_cost_fc:,.2f} {currency}) مقارنة بقيمة البضاعة FOB البالغة {total_fob_egp:,.2f} جنيه، "
-        f"بمتوسط معامل زيادة {avg_markup_factor:.3f} (أي بنسبة زيادة إجمالية قدرها {avg_markup_pct:.1f}%). "
-        f"تشكل الضرائب والرسوم الجمركية النسبة الأكبر من المصاريف المضافة ({customs_pct}%)، "
-        f"بينما يمثل النولون والتأمين البحري ({freight_pct}%)، والباقي موزع بين مصاريف الموانئ والتخليص والنقل الداخلي."
-    )
+    if freight_unpriced:
+        summary_ar = (
+            f"تعذّر احتساب إجمالي تكلفة الوصول التقديرية للشحنة {imp_file.import_file_code} "
+            "لعدم وجود سعر صرف مسجل لنولون الشحن الأجنبي. يرجى إدخال سعر الصرف في شاشة العملات."
+        )
+    else:
+        summary_ar = (
+            f"تبلغ تكلفة الوصول التقديرية الإجمالية للشحنة {total_landed_cost_egp:,.2f} جنيه مصري "
+            f"({total_landed_cost_fc:,.2f} {currency}) مقارنة بقيمة البضاعة FOB البالغة {total_fob_egp:,.2f} جنيه، "
+            f"بمتوسط معامل زيادة {avg_markup_factor:.3f} (أي بنسبة زيادة إجمالية قدرها {avg_markup_pct:.1f}%). "
+            f"تشكل الضرائب والرسوم الجمركية النسبة الأكبر من المصاريف المضافة ({customs_pct}%)، "
+            f"بينما يمثل النولون والتأمين البحري ({freight_pct}%)، والباقي موزع بين مصاريف الموانئ والتخليص والنقل الداخلي."
+        )
 
     total_customs_and_taxes_rounded = round(total_taxes_and_fees_egp, 2)
     total_customs_duty_rounded = round(total_customs_duty_egp, 2)
@@ -705,17 +743,17 @@ def simulate_estimated_landed_cost_service(
         incoterm=imp_file.incoterm_code or "FOB",
         total_fob_fc=round(total_fob_fc, 2),
         total_fob_egp=round(total_fob_egp, 2),
-        total_freight_egp=round(freight_egp, 2),
+        total_freight_egp=None if freight_unpriced else round(freight_egp_calc, 2),
         total_insurance_egp=float(_round_half_up_egp(insurance_egp)),
         total_customs_and_taxes_egp=total_customs_and_taxes_rounded,
         total_clearance_and_port_egp=round(total_clearance_and_port, 2),
         total_inland_transport_egp=round(inland_trucking, 2),
         total_other_expenses_egp=round(total_other, 2),
-        total_expenses_egp=round(total_expenses, 2),
-        total_landed_cost_egp=round(total_landed_cost_egp, 2),
-        total_landed_cost_fc=round(total_landed_cost_fc, 2),
-        average_markup_factor=round(avg_markup_factor, 4),
-        average_markup_percent=round(avg_markup_pct, 2),
+        total_expenses_egp=None if freight_unpriced else round(total_expenses, 2),
+        total_landed_cost_egp=None if freight_unpriced else round(total_landed_cost_egp, 2),
+        total_landed_cost_fc=None if freight_unpriced else round(total_landed_cost_fc, 2),
+        average_markup_factor=None if freight_unpriced else round(avg_markup_factor, 4),
+        average_markup_percent=None if freight_unpriced else round(avg_markup_pct, 2),
         expenses_breakdown=expenses_breakdown,
         items_breakdown=items_breakdown,
         executive_summary_ar=summary_ar,

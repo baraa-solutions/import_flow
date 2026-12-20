@@ -1867,8 +1867,12 @@ class TestFinancialSettlementModule(unittest.TestCase):
         self.assertEqual(row_amount_egp({"amount_egp": 0.0, "amount_fx": 50.0, "currency": "USD", "exchange_rate": 50.0}), 2500.0)
         # EGP with no exchange_rate defaults to rate 1.0
         self.assertEqual(row_amount_egp({"amount_egp": None, "amount_fx": 200.0, "currency": "EGP", "exchange_rate": None}), 200.0)
-        # Foreign currency with no exchange_rate returns 0.0
-        self.assertEqual(row_amount_egp({"amount_egp": None, "amount_fx": 200.0, "currency": "EUR", "exchange_rate": None}), 0.0)
+        # Foreign currency with no exchange_rate fails closed with 409 SETTLEMENT_FX_RATE_MISSING
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as ctx_fx:
+            row_amount_egp({"amount_egp": None, "amount_fx": 200.0, "currency": "EUR", "exchange_rate": None})
+        self.assertEqual(ctx_fx.exception.status_code, 409)
+        self.assertEqual(ctx_fx.exception.detail["code"], "SETTLEMENT_FX_RATE_MISSING")
 
         # 2. calculate_landed_cost_engine without items and None/zero amounts
         expenses = [

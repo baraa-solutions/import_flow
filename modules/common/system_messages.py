@@ -1675,7 +1675,7 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "FC_STATUS_INVALID": {"note": "A closure record can only be set back to Draft."},
     # ── 09 Financial settlement + recalculation (409 detail.code, messages[], recalc message_code) ──
     "SETTLEMENT_FX_RATE_MISSING": {
-        "note": "No exchange rate for {currency} on {on_date}. Register the rate before calculating the settlement.",
+        "note": "No exchange rate registered for {currency} on {on_date}. Enter the exchange rate in the Currencies screen before calculating the settlement.",
     },
     "SETTLEMENT_NOT_EDITABLE": {
         "note": "Settlement {settlement_code} is {status} and cannot be edited or recalculated.",

@@ -181,7 +181,7 @@ def simulate_estimated_landed_cost(
     """
     محاكاة واحتساب تكلفة الوصول التقديرية للشحنة وللوحدة الواحدة (PL-08: Estimated Landed Cost Simulation).
     """
-    return simulate_estimated_landed_cost_service(db, import_file_id, payload)
+    return simulate_estimated_landed_cost_service(db, import_file_id, payload, preview=True)
 
 
 @router.get("/invoices-aggregation/{import_file_id}", response_model=InvoicesAggregationResponse)
@@ -193,7 +193,7 @@ def get_invoices_aggregation(
     """
     CLO-01: تجميع فواتير ومصروفات الشحنة من كافة الموديولات (المورد، الشحن، الجمارك، التأمين، المخلص، النقل، غرامات التأخير).
     """
-    return aggregate_shipment_invoices_service(db, import_file_id)
+    return aggregate_shipment_invoices_service(db, import_file_id, preview=True)
 
 
 @router.post("/confirm-invoices-settlement", response_model=ConfirmInvoicesSettlementResponse)
@@ -218,7 +218,7 @@ def calculate_actual_landed_cost(
     """
     CLO-02: احتساب تكلفة الوصول الفعلية وتوزيع المصاريف على الأصناف ومقارنة الفعلي بالتقديري والانحراف.
     """
-    return calculate_actual_landed_cost_service(db, import_file_id, payload)
+    return calculate_actual_landed_cost_service(db, import_file_id, payload, preview=True)
 
 
 @router.post("/approve-actual-landed-cost", response_model=ApproveActualLandedCostResponse)
