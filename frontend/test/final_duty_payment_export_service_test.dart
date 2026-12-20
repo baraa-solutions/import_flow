@@ -116,5 +116,97 @@ void main() {
       );
       expect(dossier.contains('لا توجد مطالبات سداد'), isTrue);
     });
+
+    group('LOCAL_ESTIMATE export protection (all 4 formats)', () {
+      final localEstimateRecord = CustomsClearanceModel(
+        customsClearanceId: 999,
+        clearanceCode: 'CLR-LOCAL-999',
+        importFileId: 99,
+        declaration46No: 'DEC-46-LOCAL',
+        customsOfficeName: 'Alexandria Port Customs',
+        channelType: 'Yellow Channel',
+        actualDutySource: 'LOCAL_ESTIMATE',
+        actualDutyTotal: null,
+        totalDutyPayable: 88000.0,
+        estimatedDutyTotal: 88000.0,
+        paymentStatus: 'Pending Payment',
+        status: 'Under Customs Clearance',
+        createdAt: '2026-12-19T10:00:00Z',
+        updatedAt: '2026-12-19T10:00:00Z',
+      );
+
+      testWidgets('TSV export rejects LOCAL_ESTIMATE record with clear message', (tester) async {
+        await tester.pumpWidget(buildTestWidget());
+        final context = tester.element(find.byType(SizedBox));
+
+        expect(
+          () => FinalDutyPaymentExportService.exportFinalDutyToTsv(
+            context,
+            [...sampleRecords, localEstimateRecord],
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('CLR-LOCAL-999'), contains('DEC-46-LOCAL'), contains('تقدير محلي')),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('CSV export rejects LOCAL_ESTIMATE record with clear message (EN)', (tester) async {
+        await tester.pumpWidget(buildTestWidget(locale: const Locale('en')));
+        final context = tester.element(find.byType(SizedBox));
+
+        expect(
+          () => FinalDutyPaymentExportService.exportFinalDutyToCsv(
+            context,
+            [localEstimateRecord],
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('CLR-LOCAL-999'), contains('DEC-46-LOCAL'), contains('local estimate')),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('Text dossier export rejects LOCAL_ESTIMATE record with clear message', (tester) async {
+        await tester.pumpWidget(buildTestWidget());
+        final context = tester.element(find.byType(SizedBox));
+
+        expect(
+          () => FinalDutyPaymentExportService.buildFinalDutyDossier(
+            context: context,
+            records: [localEstimateRecord],
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('CLR-LOCAL-999'), contains('DEC-46-LOCAL'), contains('تقدير محلي')),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('PDF export blocks LOCAL_ESTIMATE record and shows SnackBar message', (tester) async {
+        await tester.pumpWidget(buildTestWidget());
+        final context = tester.element(find.byType(SizedBox));
+
+        await FinalDutyPaymentExportService.printOrSaveFinalDutyPdf(
+          context,
+          [localEstimateRecord],
+        );
+        await tester.pump();
+
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(find.textContaining('CLR-LOCAL-999'), findsOneWidget);
+        expect(find.textContaining('DEC-46-LOCAL'), findsOneWidget);
+        expect(find.textContaining('تقدير محلي'), findsOneWidget);
+      });
+    });
   });
 }

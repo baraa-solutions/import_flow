@@ -5,6 +5,7 @@ import 'package:printing/printing.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/file_save_helper.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../models/customs_clearance_model.dart';
 import '../widgets/customs_ui.dart';
@@ -24,8 +25,50 @@ class FinalDutyPaymentExportService {
     return cleaned;
   }
 
+  static String? localEstimateBlockedMessage(
+    BuildContext context,
+    List<CustomsClearanceModel> records,
+  ) {
+    final blocked = records.where((r) => r.isLocalEstimateOnly).toList();
+    if (blocked.isEmpty) return null;
+    final l = context.l10n;
+    final labels = blocked.map((r) {
+      final decl = r.declaration46No?.trim();
+      if (decl != null && decl.isNotEmpty) {
+        return '${r.clearanceCode} ($decl)';
+      }
+      return r.clearanceCode;
+    }).join(', ');
+    return l.isArabic
+        ? 'لا يمكن تصدير مستند رسمي لأن السجلات ($labels) محفوظة بتقدير محلي مؤقت فقط دون قيم فعلية معتمدة.'
+        : 'Cannot export official document: record(s) ($labels) contain a local estimate only without verified customs actuals.';
+  }
+
+  static void _assertNoLocalEstimate(
+    BuildContext context,
+    List<CustomsClearanceModel> records,
+  ) {
+    final msg = localEstimateBlockedMessage(context, records);
+    if (msg != null) {
+      throw StateError(msg);
+    }
+  }
+
+  static bool _rejectIfLocalEstimate(
+    BuildContext context,
+    List<CustomsClearanceModel> records,
+  ) {
+    final msg = localEstimateBlockedMessage(context, records);
+    if (msg == null) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      AppTheme.snackBar(context, msg, severity: AppSeverity.danger),
+    );
+    return true;
+  }
+
   /// Exports clearance duty payment ledger as TSV string with UTF-8 BOM
   static String exportFinalDutyToTsv(BuildContext context, List<CustomsClearanceModel> records) {
+    _assertNoLocalEstimate(context, records);
     final l = context.l10n;
     final buf = StringBuffer();
     buf.write('\uFEFF'); // UTF-8 BOM
@@ -73,6 +116,7 @@ class FinalDutyPaymentExportService {
 
   /// Exports clearance duty payment ledger as CSV string with UTF-8 BOM
   static String exportFinalDutyToCsv(BuildContext context, List<CustomsClearanceModel> records) {
+    _assertNoLocalEstimate(context, records);
     final l = context.l10n;
     final buf = StringBuffer();
     buf.write('\uFEFF'); // UTF-8 BOM
@@ -120,6 +164,7 @@ class FinalDutyPaymentExportService {
 
   /// Saves duty ledger TSV to file
   static Future<void> saveFinalDutyTsvToFile(BuildContext context, List<CustomsClearanceModel> records) async {
+    if (_rejectIfLocalEstimate(context, records)) return;
     final l = context.l10n;
     final tsvContent = exportFinalDutyToTsv(context, records);
     await CopyHelper.copy(context, tsvContent, customMessage: l.finalDutyCopiedTsvSuccess);
@@ -138,6 +183,7 @@ class FinalDutyPaymentExportService {
 
   /// Saves duty ledger CSV to file
   static Future<void> saveFinalDutyCsvToFile(BuildContext context, List<CustomsClearanceModel> records) async {
+    if (_rejectIfLocalEstimate(context, records)) return;
     final l = context.l10n;
     final csvContent = exportFinalDutyToCsv(context, records);
     await CopyHelper.copy(context, csvContent, customMessage: l.finalDutyCopiedExcelSuccess);
@@ -159,6 +205,7 @@ class FinalDutyPaymentExportService {
     required BuildContext context,
     required List<CustomsClearanceModel> records,
   }) {
+    _assertNoLocalEstimate(context, records);
     final l = context.l10n;
     final buf = StringBuffer();
 
@@ -227,6 +274,7 @@ class FinalDutyPaymentExportService {
     BuildContext context,
     List<CustomsClearanceModel> records,
   ) async {
+    if (_rejectIfLocalEstimate(context, records)) return;
     final l = context.l10n;
     final dossier = buildFinalDutyDossier(context: context, records: records);
     await CopyHelper.copy(context, dossier, customMessage: l.finalDutyCopiedDossierSuccess);
@@ -237,6 +285,7 @@ class FinalDutyPaymentExportService {
     BuildContext context,
     List<CustomsClearanceModel> records,
   ) async {
+    if (_rejectIfLocalEstimate(context, records)) return;
     final l = context.l10n;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
     final doc = pw.Document();
