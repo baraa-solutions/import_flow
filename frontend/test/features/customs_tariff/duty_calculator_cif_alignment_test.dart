@@ -93,6 +93,55 @@ void main() {
       state.dispose();
     });
 
+    test('additional_fees_egp echoed from backend is not resent as manual unless user edits it', () {
+      final state = DutyCalculatorState();
+      expect(state.additionalFeesFromBackend, isFalse);
+
+      DutyCalcPayloadHelper.applyEstimateResult(
+        state: state,
+        res: {
+          'currency_code': 'USD',
+          'exchange_rate': 50.0,
+          'total_other_fees_egp': 4610.0,
+          'additional_fees_egp': 4610.0,
+          'additional_fees_nature': 'REFERENCE',
+          'lines': [],
+        },
+      );
+
+      expect(state.additionalFeesCtrl.text, equals('4610.00'));
+      expect(state.additionalFeesFromBackend, isTrue);
+      // Helper must expose 0.0 when the displayed value came from backend, not manual user entry.
+      expect(state.manualAdditionalFeesInput, equals(0.0));
+
+      // Clear calculated preview must also clear backend-populated additional fees.
+      state.clearCalculatedPreview();
+      expect(state.additionalFeesCtrl.text, isEmpty);
+      expect(state.additionalFeesFromBackend, isFalse);
+
+      // Re-apply backend response, then simulate manual user edit.
+      DutyCalcPayloadHelper.applyEstimateResult(
+        state: state,
+        res: {
+          'currency_code': 'USD',
+          'exchange_rate': 50.0,
+          'total_other_fees_egp': 4610.0,
+          'lines': [],
+        },
+      );
+      expect(state.additionalFeesFromBackend, isTrue);
+
+      state.additionalFeesCtrl.text = '900.00';
+      state.additionalFeesFromBackend = false;
+      expect(state.manualAdditionalFeesInput, equals(900.0));
+
+      // Clearing inputs resets flag cleanly.
+      DutyCalcPayloadHelper.clearInputs(state);
+      expect(state.additionalFeesCtrl.text, isEmpty);
+      expect(state.additionalFeesFromBackend, isFalse);
+      state.dispose();
+    });
+
     testWidgets('DutyCalcFreightInsuranceCard shows pending calculation message before backend response and dynamic rate for display only', (tester) async {
       final state = DutyCalculatorState(deemedInsurancePct: 1.0);
       state.setInsuranceType('deemed');

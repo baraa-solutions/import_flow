@@ -126,6 +126,7 @@ class DutyCalcPayloadHelper {
     final addFees = res['total_other_fees_egp'] ?? res['additional_fees_egp'];
     if (addFees != null) {
       state.additionalFeesCtrl.text = numToDouble(addFees).toStringAsFixed(2);
+      state.additionalFeesFromBackend = true;
     }
 
     final unloading = res['unloading_egp'] ?? breakdown?['unloading_egp'];
@@ -169,6 +170,7 @@ class DutyCalcPayloadHelper {
     state.multiFreightCtrl.clear();
     state.deemedFreightCtrl.clear();
     state.additionalFeesCtrl.clear();
+    state.additionalFeesFromBackend = false;
     state.unloadingEgpCtrl.clear();
     state.declaredCifCtrl.clear();
     state.declaredCifFromBackend = false;
