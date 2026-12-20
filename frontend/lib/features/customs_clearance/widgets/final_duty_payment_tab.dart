@@ -36,7 +36,7 @@ class FinalDutyPaymentTab extends ConsumerStatefulWidget {
 
 class _FinalDutyPaymentTabState extends ConsumerState<FinalDutyPaymentTab> {
   final TextEditingController _searchController = TextEditingController();
-  String _statusFilter = 'ALL'; // ALL, PAID, PENDING, RELEASED
+  String _statusFilter = 'ALL'; // ALL, PAID, PENDING, RELEASED, VERIFIED_ONLY
   bool _isExporting = false;
 
   @override
@@ -54,6 +54,9 @@ class _FinalDutyPaymentTabState extends ConsumerState<FinalDutyPaymentTab> {
         return false;
       }
       if (_statusFilter == 'RELEASED' && !CcStatus.isReleased(r)) {
+        return false;
+      }
+      if (_statusFilter == 'VERIFIED_ONLY' && r.isLocalEstimateOnly) {
         return false;
       }
 
@@ -109,6 +112,9 @@ class _FinalDutyPaymentTabState extends ConsumerState<FinalDutyPaymentTab> {
         : DisplayDensityMode.comfortable;
     final records = widget.records;
     final filtered = _filteredRecords;
+    final excludedLocalEstimateCount = _statusFilter == 'VERIFIED_ONLY'
+        ? records.where((r) => r.isLocalEstimateOnly).length
+        : 0;
 
     final kpis = FinalDutyKpis.from(records);
 
@@ -276,8 +282,34 @@ class _FinalDutyPaymentTabState extends ConsumerState<FinalDutyPaymentTab> {
                           _buildFilterChip('PAID', l.finalDutyFilterPaid),
                           _buildFilterChip('PENDING', l.finalDutyFilterPending),
                           _buildFilterChip('RELEASED', l.finalDutyFilterReleased),
+                          _buildFilterChip(
+                            'VERIFIED_ONLY',
+                            l.isArabic ? 'المعتمدة فعليًا فقط' : 'Verified Only',
+                          ),
                         ],
                       ),
+                      if (excludedLocalEstimateCount > 0)
+                        Container(
+                          key: const Key('excluded_local_estimates_badge'),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppTheme.orange.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppTheme.orange.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Text(
+                            l.isArabic
+                                ? 'مستبعد (تقدير محلي): $excludedLocalEstimateCount'
+                                : 'Excluded (local estimate): $excludedLocalEstimateCount',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.orange,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 12),

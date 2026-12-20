@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
@@ -270,6 +271,94 @@ void main() {
       expect(find.text('Export Excel'), findsOneWidget);
       expect(find.text('Print PDF'), findsOneWidget);
       expect(find.text('Copy Dossier'), findsOneWidget);
+    });
+
+    testWidgets('VERIFIED_ONLY excludes LOCAL_ESTIMATE, shows badge 1, exports actual only; ALL rejects', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      String? copiedText;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall methodCall) async {
+          if (methodCall.method == 'Clipboard.setData') {
+            final args = methodCall.arguments as Map<dynamic, dynamic>;
+            copiedText = args['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
+
+      final mixedRecords = [
+        CustomsClearanceModel(
+          customsClearanceId: 201,
+          clearanceCode: 'CLR-ACTUAL-1',
+          importFileId: 21,
+          declaration46No: 'DEC-46-ACT1',
+          customsOfficeName: 'Alexandria Port Customs',
+          channelType: 'Green Channel',
+          actualDutySource: 'NAFEZA_ACTUAL',
+          actualDutyTotal: 120000.0,
+          estimatedDutyTotal: 118000.0,
+          paymentStatus: 'Paid & Verified',
+          status: 'Final Release Granted',
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-02T12:00:00Z',
+        ),
+        CustomsClearanceModel(
+          customsClearanceId: 202,
+          clearanceCode: 'CLR-LOCAL-2',
+          importFileId: 22,
+          declaration46No: 'DEC-46-LOC2',
+          customsOfficeName: 'Dekheila Port Customs',
+          channelType: 'Yellow Channel',
+          actualDutySource: 'LOCAL_ESTIMATE',
+          actualDutyTotal: null,
+          totalDutyPayable: 95000.0,
+          estimatedDutyTotal: 95000.0,
+          paymentStatus: 'Pending Payment',
+          status: 'Under Customs Clearance',
+          createdAt: '2026-12-03T10:00:00Z',
+          updatedAt: '2026-12-03T12:00:00Z',
+        ),
+      ];
+
+      await tester.pumpWidget(createTestWidget(records: mixedRecords));
+      await tester.pumpAndSettle();
+
+      // Without filter (ALL): both rows visible, badge absent, export rejected naming offending record.
+      expect(find.text('CLR-ACTUAL-1'), findsOneWidget);
+      expect(find.text('CLR-LOCAL-2'), findsOneWidget);
+      expect(find.byKey(const Key('excluded_local_estimates_badge')), findsNothing);
+
+      await tester.tap(find.text('نسخ الحافظة'));
+      await tester.pump();
+      expect(copiedText, isNull);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.textContaining('CLR-LOCAL-2'), findsWidgets);
+      expect(find.textContaining('DEC-46-LOC2'), findsWidgets);
+
+      // Select VERIFIED_ONLY chip: badge shows 1, only actual row remains, export succeeds with actual only.
+      await tester.tap(find.text('المعتمدة فعليًا فقط'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('CLR-ACTUAL-1'), findsOneWidget);
+      expect(find.text('CLR-LOCAL-2'), findsNothing);
+      final badge = find.byKey(const Key('excluded_local_estimates_badge'));
+      expect(badge, findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.textContaining('1')), findsOneWidget);
+
+      await tester.tap(find.text('نسخ الحافظة'));
+      await tester.pump();
+      expect(copiedText, isNotNull);
+      expect(copiedText!, contains('CLR-ACTUAL-1'));
+      expect(copiedText!, isNot(contains('CLR-LOCAL-2')));
     });
   });
 }
