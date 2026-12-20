@@ -129,42 +129,47 @@ def test_customs_clearance_response_serializes_null_actual_duty_for_local_estima
     CustomsClearanceResponse must serialize actual_duty_total as None (JSON null).
     NAFEZA_ACTUAL rows keep their numeric actual_duty_total.
     """
-    _, local_rec = _seed_local_estimate_record(
-        db_session,
-        code="IMP-LOCAL-NULL-SER",
-        clearance_code="CLR-LOCAL-NULL-SER",
-        decl_no="DEC-46-LOCAL-NULL",
-    )
-    # Simulate legacy/default DB row storing 0.0 instead of NULL
-    local_rec.actual_duty_total = 0.0
-    db_session.commit()
-    db_session.refresh(local_rec)
+    from sqlalchemy.orm import Session
 
-    local_resp = CustomsClearanceResponse.model_validate(local_rec)
-    assert local_resp.actual_duty_source == DUTY_SOURCE_LOCAL_ESTIMATE
-    assert local_resp.actual_duty_total is None
-    assert local_resp.model_dump()["actual_duty_total"] is None
-    assert '"actual_duty_total":null' in local_resp.model_dump_json()
+    # The seed helpers commit. Keep the outer transaction owned by the fixture
+    # so its rollback also restores the PO identifiers used by later tests.
+    with Session(bind=db_session.connection(), join_transaction_mode="rollback_only", autoflush=False) as isolated:
+        _, local_rec = _seed_local_estimate_record(
+            isolated,
+            code="IMP-LOCAL-NULL-SER",
+            clearance_code="CLR-LOCAL-NULL-SER",
+            decl_no="DEC-46-LOCAL-NULL",
+        )
+        # Simulate legacy/default DB row storing 0.0 instead of NULL
+        local_rec.actual_duty_total = 0.0
+        isolated.commit()
+        isolated.refresh(local_rec)
 
-    imp_actual, actual_rec = _seed_local_estimate_record(
-        db_session,
-        code="IMP-ACTUAL-SER",
-        clearance_code="CLR-ACTUAL-SER",
-        decl_no="DEC-46-ACTUAL-SER",
-    )
-    assess_final_customs_duties_service(
-        db_session,
-        FinalDutyAssessmentSubmit(
-            import_file_id=imp_actual.import_file_id,
-            nafeza_claim_number="CLM-NFZ-SER-01",
-            import_duty_amount=30000.0,
-            vat_amount=15000.0,
-            customs_service_fees=3000.0,
-            lab_service_fees=500.0,
-        ),
-        user="broker",
-    )
-    db_session.refresh(actual_rec)
-    actual_resp = CustomsClearanceResponse.model_validate(actual_rec)
-    assert actual_resp.actual_duty_source == DUTY_SOURCE_NAFEZA_ACTUAL
-    assert actual_resp.actual_duty_total == 48500.0
+        local_resp = CustomsClearanceResponse.model_validate(local_rec)
+        assert local_resp.actual_duty_source == DUTY_SOURCE_LOCAL_ESTIMATE
+        assert local_resp.actual_duty_total is None
+        assert local_resp.model_dump()["actual_duty_total"] is None
+        assert '"actual_duty_total":null' in local_resp.model_dump_json()
+
+        imp_actual, actual_rec = _seed_local_estimate_record(
+            isolated,
+            code="IMP-ACTUAL-SER",
+            clearance_code="CLR-ACTUAL-SER",
+            decl_no="DEC-46-ACTUAL-SER",
+        )
+        assess_final_customs_duties_service(
+            isolated,
+            FinalDutyAssessmentSubmit(
+                import_file_id=imp_actual.import_file_id,
+                nafeza_claim_number="CLM-NFZ-SER-01",
+                import_duty_amount=30000.0,
+                vat_amount=15000.0,
+                customs_service_fees=3000.0,
+                lab_service_fees=500.0,
+            ),
+            user="broker",
+        )
+        isolated.refresh(actual_rec)
+        actual_resp = CustomsClearanceResponse.model_validate(actual_rec)
+        assert actual_resp.actual_duty_source == DUTY_SOURCE_NAFEZA_ACTUAL
+        assert actual_resp.actual_duty_total == 48500.0

@@ -70,7 +70,7 @@ class ReportClearanceSection extends StatelessWidget {
                   _miniStat(l.compReportDutyVat, CcFormat.fixed(clr.vatAmount)),
                   _miniStat(l.compReportDutySchedule, CcFormat.fixed(clr.scheduleTaxAmount)),
                   _miniStat(l.compReportDutyInspection, CcFormat.fixed(clr.labServiceFees)),
-                  _miniStat(l.compReportDutyTotal, CcFormat.fixed(clr.totalDutyPayable)),
+                  _miniStat(l.compReportDutyTotal, CcFormat.fixed(clr.isLocalEstimateOnly ? null : clr.totalDutyPayable)),
                 ],
               ),
               const SizedBox(height: 8),

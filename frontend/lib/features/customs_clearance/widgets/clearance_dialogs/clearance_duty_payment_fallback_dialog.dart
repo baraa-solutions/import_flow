@@ -163,7 +163,9 @@ class _ClearanceDutyPaymentFallbackDialogState
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                l.customsClearanceNafezaDutyBoxLabel(CcFormat.money(act)),
+                                l.customsClearanceNafezaDutyBoxLabel(
+                                  CcFormat.money(widget.record.isLocalEstimateOnly ? null : act),
+                                ),
                                 textAlign: TextAlign.end,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold, color: AppTheme.successForeground),
