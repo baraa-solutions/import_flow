@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/features/comprehensive_report/models/comprehensive_dossier_model.dart';
 import 'package:frontend/features/comprehensive_report/services/comprehensive_report_export_service.dart';
+import 'package:frontend/features/customs_clearance/models/customs_clearance_model.dart';
 import 'package:frontend/features/import_files/models/import_file_model.dart';
 
 Future<String> _buildText(
@@ -194,6 +195,60 @@ void main() {
       expect(text, contains('• اسم وتصنيف الصنف: غير متاح'));
       expect(text, contains('• ميناء الشحن: غير متاح'));
       expect(text, isNot(contains('Unspecified')));
+    });
+
+    testWidgets('LOCAL_ESTIMATE rejection message includes actionable guidance (AR & EN)', (tester) async {
+      final file = _baseFile();
+      final localClearance = CustomsClearanceModel(
+        customsClearanceId: 501,
+        clearanceCode: 'CLR-GUIDE-1',
+        importFileId: file.importFileId,
+        declaration46No: 'DEC-46-GUIDE',
+        customsOfficeName: 'Alexandria Port Customs',
+        channelType: 'Yellow Channel',
+        actualDutySource: 'LOCAL_ESTIMATE',
+        status: 'Under Customs Clearance',
+        createdAt: '2026-12-20T10:00:00Z',
+        updatedAt: '2026-12-20T10:00:00Z',
+      );
+
+      for (final locale in const [Locale('ar'), Locale('en')]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AppLocalizationsProvider(
+                locale: locale,
+                child: const SizedBox(key: Key('export_ctx_anchor')),
+              ),
+            ),
+          ),
+        );
+        final ctx = tester.element(find.byKey(const Key('export_ctx_anchor')));
+        ScaffoldMessenger.of(ctx).clearSnackBars();
+        await ComprehensiveReportExportService.exportToExcel(
+          context: ctx,
+          file: file,
+          clearance: localClearance,
+        );
+        await tester.pump();
+
+        expect(find.byType(SnackBar), findsOneWidget);
+        if (locale.languageCode == 'ar') {
+          expect(
+            find.text(
+              'لا يمكن تصدير مستند رسمي للإقرار الجمركي 46 رقم (DEC-46-GUIDE) لأنه محفوظ بتقدير محلي مؤقت فقط دون قيم فعلية معتمدة. يرجى إدخال القيم الجمركية الفعلية في العمود C بنموذج 46 أو إتمام خطوة التقدير النهائي (CL-02) من بيان نافذة ثم إعادة التصدير.',
+            ),
+            findsOneWidget,
+          );
+        } else {
+          expect(
+            find.text(
+              'Cannot export official document: Declaration 46 (DEC-46-GUIDE) has a local fallback estimate only without verified customs actuals. Please enter the verified actual duties in Column C of Form 46 or complete final duty assessment (CL-02) from Nafeza, then export again.',
+            ),
+            findsOneWidget,
+          );
+        }
+      }
     });
   });
 }

@@ -26,8 +26,8 @@ class ComprehensiveReportExportService {
     final l = context.l10n;
     final declNo = clearance.declaration46No ?? '—';
     final msg = l.isArabic
-        ? 'لا يمكن تصدير مستند رسمي للإقرار الجمركي 46 رقم ($declNo) لأنه محفوظ بتقدير محلي مؤقت فقط دون قيم فعلية معتمدة.'
-        : 'Cannot export official document: Declaration 46 ($declNo) has a local fallback estimate only without verified customs actuals.';
+        ? 'لا يمكن تصدير مستند رسمي للإقرار الجمركي 46 رقم ($declNo) لأنه محفوظ بتقدير محلي مؤقت فقط دون قيم فعلية معتمدة. يرجى إدخال القيم الجمركية الفعلية في العمود C بنموذج 46 أو إتمام خطوة التقدير النهائي (CL-02) من بيان نافذة ثم إعادة التصدير.'
+        : 'Cannot export official document: Declaration 46 ($declNo) has a local fallback estimate only without verified customs actuals. Please enter the verified actual duties in Column C of Form 46 or complete final duty assessment (CL-02) from Nafeza, then export again.';
     ScaffoldMessenger.of(context).showSnackBar(
       AppTheme.snackBar(context, msg, severity: AppSeverity.danger),
     );
