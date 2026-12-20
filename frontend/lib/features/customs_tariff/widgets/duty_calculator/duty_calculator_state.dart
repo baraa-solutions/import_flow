@@ -41,6 +41,11 @@ class DutyCalculatorState extends ChangeNotifier {
   double? deemedInsurancePct;
   double? deemedFreightPct;
   bool declaredCifFromBackend = false;
+  bool additionalFeesFromBackend = false;
+
+  double get manualAdditionalFeesInput => additionalFeesFromBackend
+      ? 0.0
+      : (double.tryParse(additionalFeesCtrl.text.trim()) ?? 0.0);
 
   List<Map<String, dynamic>> multiLines = [];
   Map<String, dynamic>? multiResult;
@@ -99,6 +104,10 @@ class DutyCalculatorState extends ChangeNotifier {
     if (declaredCifFromBackend) {
       declaredCifCtrl.clear();
       declaredCifFromBackend = false;
+    }
+    if (additionalFeesFromBackend) {
+      additionalFeesCtrl.clear();
+      additionalFeesFromBackend = false;
     }
   }
 
@@ -291,6 +300,7 @@ class DutyCalculatorState extends ChangeNotifier {
     deemedFreightCtrl.clear();
     freightType = 'actual';
     additionalFeesCtrl.text = DutyCalcSampleData.additionalFeesAmount;
+    additionalFeesFromBackend = false;
     totalInvoiceFcCtrl.clear();
     declaredCifCtrl.clear();
     declaredCifFromBackend = false;
@@ -319,7 +329,7 @@ class DutyCalculatorState extends ChangeNotifier {
         : (selectedFreightCurrency == 'EGP'
             ? (double.tryParse(freightForeignCtrl.text.trim()) ?? 0)
             : (double.tryParse(multiFreightCtrl.text.trim()) ?? 0));
-    final add = double.tryParse(additionalFeesCtrl.text.trim()) ?? 0;
+    final add = manualAdditionalFeesInput;
     final unloading = double.tryParse(unloadingEgpCtrl.text.trim()) ?? 0;
     final decCif = declaredCifFromBackend
         ? null

@@ -1885,6 +1885,22 @@ def record_duty_payment_request_service(
     req_dt = payload.duty_payment_requested_date or _now()
 
     def write():
+        if getattr(record, "actual_duty_source", None) == DUTY_SOURCE_LOCAL_ESTIMATE:
+            from modules.financial_settlement.validators import SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY
+
+            decl_label = (
+                str(getattr(record, "declaration_46_no", None) or "").strip()
+                or getattr(record, "clearance_code", None)
+                or f"IMP-{payload.import_file_id}"
+            )
+            raise coded_error(
+                status.HTTP_409_CONFLICT,
+                SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY,
+                f"لا يمكن تسجيل طلب سداد رسوم على الإقرار ({decl_label}) لأنه محفوظ بتقدير محلي مؤقت فقط دون قيم جمركية فعلية معتمدة.",
+                message_en=f"Declaration 46 ({decl_label}) has a local fallback estimate only without verified customs actuals.",
+                declaration_46_no=decl_label,
+                import_file_id=payload.import_file_id,
+            )
         record.duty_payment_requested_date = req_dt
         if payload.nafeza_claim_number:
             record.nafeza_claim_number = payload.nafeza_claim_number

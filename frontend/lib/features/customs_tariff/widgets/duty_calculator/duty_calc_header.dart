@@ -227,6 +227,7 @@ class DutyCalcHeader extends StatelessWidget {
               child: TextField(
                 controller: state.additionalFeesCtrl,
                 keyboardType: TextInputType.number,
+                onChanged: (_) => state.additionalFeesFromBackend = false,
                 decoration: InputDecoration(
                   labelText: isArabic
                       ? 'رسوم أساسية أو إضافية (ج.م)'

@@ -249,6 +249,15 @@ def reset_currency_cache_each_test():
     clear_currency_cache()
 
 
+@pytest.fixture(autouse=True)
+def reset_memory_cache_each_test():
+    """Ensure global in-memory response cache (e.g. customs_tariff:list:*) never leaks between test cases."""
+    from utils.cache_manager import memory_cache
+    memory_cache.clear_all()
+    yield
+    memory_cache.clear_all()
+
+
 @pytest.fixture
 def db_session():
     """Provides a transactional database session for unit tests."""
