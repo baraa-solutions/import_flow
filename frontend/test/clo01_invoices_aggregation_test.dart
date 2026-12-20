@@ -299,6 +299,38 @@ void main() {
       );
     }
 
+    for (final (balance, percent, visible) in [
+      (100.0, 100.0, true),
+      (0.02, 100.0, true),
+      (0.01, 99.99, false),
+      (0.0, 100.0, false),
+    ]) {
+      testWidgets('acknowledgement uses EGP balance $balance at $percent%', (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        mockAggregation = InvoicesAggregationResponseModel.fromJson({
+          ...mockAggregation.toJson(),
+          'total_paid_egp': 1250000.0,
+          'total_amount_egp': 1250000.0 + balance,
+          'total_net_payable_egp': 1250000.0 + balance,
+          'total_remaining_egp': balance,
+          'settlement_readiness_percent': percent,
+        });
+
+        await tester.pumpWidget(createTestWidget());
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('openDialogBtn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('confirmInvoicesSettlementBtn')), findsOneWidget);
+        expect(
+          find.byKey(const Key('acknowledgeUnpaidCheckbox')),
+          visible ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+
     testWidgets('renders dialog header, KPI strip, and action button', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
