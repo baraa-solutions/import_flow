@@ -65,5 +65,47 @@ void main() {
       expect(json['payment_status'], 'Paid & Verified');
       expect(json['dispatch_authorized'], true);
     });
+
+    test('LOCAL_ESTIMATE keeps actualDutyTotal and effectiveDutyTotal null even if payable is 0.0', () {
+      for (final rawActual in [null, 0.0]) {
+        final model = CustomsClearanceModel.fromJson({
+          'customs_clearance_id': 201,
+          'clearance_code': 'CLR-LOCAL-01',
+          'import_file_id': 20,
+          'actual_duty_source': 'LOCAL_ESTIMATE',
+          'actual_duty_total': rawActual,
+          'total_duty_payable': 0.0,
+          'estimated_duty_total': 95000.0,
+          'payment_status': 'Unpaid',
+          'status': 'Under Customs Clearance',
+          'created_at': '2026-12-20T00:00:00Z',
+          'updated_at': '2026-12-20T00:00:00Z',
+        });
+
+        expect(model.isLocalEstimateOnly, isTrue);
+        expect(model.actualDutyTotal, isNull);
+        expect(model.effectiveDutyTotal, isNull);
+      }
+    });
+
+    test('NAFEZA_ACTUAL preserves numeric actualDutyTotal and effectiveDutyTotal', () {
+      final model = CustomsClearanceModel.fromJson({
+        'customs_clearance_id': 202,
+        'clearance_code': 'CLR-ACTUAL-01',
+        'import_file_id': 21,
+        'actual_duty_source': 'NAFEZA_ACTUAL',
+        'actual_duty_total': 154200.0,
+        'total_duty_payable': 154200.0,
+        'estimated_duty_total': 150000.0,
+        'payment_status': 'Paid & Verified',
+        'status': 'Final Release Granted',
+        'created_at': '2026-12-20T00:00:00Z',
+        'updated_at': '2026-12-20T00:00:00Z',
+      });
+
+      expect(model.isLocalEstimateOnly, isFalse);
+      expect(model.actualDutyTotal, 154200.0);
+      expect(model.effectiveDutyTotal, 154200.0);
+    });
   });
 }

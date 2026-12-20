@@ -4,6 +4,7 @@ class CustomsClearanceModel {
   /// Assessed duty: the actual total when positive, else the payable total.
   /// Null when the backend reports both as unknown.
   double? get effectiveDutyTotal {
+    if (isLocalEstimateOnly) return null;
     final actual = actualDutyTotal;
     if (actual != null && actual > 0) return actual;
     return totalDutyPayable ?? actual;
@@ -286,8 +287,10 @@ class CustomsClearanceModel {
       labServiceFees: (json['lab_service_fees'] as num?)?.toDouble(),
       totalDutyPayable: (json['total_duty_payable'] as num?)?.toDouble(),
       estimatedDutyTotal: (json['estimated_duty_total'] as num?)?.toDouble(),
-      actualDutyTotal: (json['actual_duty_total'] as num?)?.toDouble() ??
-          (json['total_duty_payable'] as num?)?.toDouble(),
+      actualDutyTotal: json['actual_duty_source']?.toString() == 'LOCAL_ESTIMATE'
+          ? null
+          : ((json['actual_duty_total'] as num?)?.toDouble() ??
+              (json['total_duty_payable'] as num?)?.toDouble()),
       actualDutySource: json['actual_duty_source']?.toString(),
       revisedExchangeRate: (json['revised_exchange_rate'] as num?)?.toDouble(),
       revisedFreightEgp: (json['revised_freight_egp'] as num?)?.toDouble(),

@@ -14,6 +14,7 @@ void main() {
     double? paidAmount,
     String paymentStatus = 'Unpaid',
     String status = 'Under Customs Clearance',
+    String? actualDutySource,
   }) {
     return CustomsClearanceModel(
       customsClearanceId: id,
@@ -21,6 +22,7 @@ void main() {
       importFileId: 10,
       nafezaClaimNumber: claimNo,
       actualDutyTotal: actualDuty,
+      actualDutySource: actualDutySource,
       totalDutyPayable: totalPayable,
       estimatedDutyTotal: estimatedDuty,
       dutyVarianceAmount: varianceAmount,
@@ -157,6 +159,25 @@ void main() {
       expect(kpis.outstanding, equals(3200.0));
       expect(kpis.pendingCount, equals(2));
       expect(kpis.netVariance, equals(700.0)); // 500 + 200 (id 3 ignored since est == 0)
+    });
+
+    test('LOCAL_ESTIMATE record with null actualDutyTotal is excluded from outstanding and netVariance', () {
+      final record = buildRecord(
+        id: 4,
+        claimNo: 'CLM-LOCAL-04',
+        actualDuty: null,
+        totalPayable: 0.0,
+        estimatedDuty: 95000.0,
+        varianceAmount: -95000.0,
+        paymentStatus: 'Unpaid',
+        actualDutySource: 'LOCAL_ESTIMATE',
+      );
+
+      final kpis = FinalDutyKpis.from([record]);
+      expect(kpis.outstanding, equals(0.0));
+      expect(kpis.totalPaid, equals(0.0));
+      expect(kpis.pendingCount, equals(1));
+      expect(kpis.netVariance, equals(0.0));
     });
   });
 }

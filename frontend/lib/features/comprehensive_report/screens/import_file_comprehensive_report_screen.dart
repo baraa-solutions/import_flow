@@ -54,6 +54,9 @@ class _ImportFileComprehensiveReportScreenState
   }
 
   void _onFileSelected(int? val, List<ImportFileModel> files) {
+    if (ref.read(selectedComprehensiveReportFileIdProvider) != val) {
+      ref.read(selectedComprehensiveReportFileIdProvider.notifier).state = val;
+    }
     if (val == null || files.isEmpty) {
       setState(() {
         _selectedFileId = null;

@@ -44,14 +44,14 @@ class DeclarationRegistryItem {
       }
       return Form46VarianceResult(
         baseline: estimatedDutyTotal ?? record.estimatedDutyTotal,
-        compared: actualDutyTotal ?? record.totalDutyPayable,
+        compared: record.isLocalEstimateOnly ? null : (actualDutyTotal ?? record.totalDutyPayable),
         diffAmount: dutyVarianceAmount,
         diffPercentage: dutyVariancePercentage,
         severity: sev,
       );
     }
     final est = estimatedDutyTotal ?? record.estimatedDutyTotal;
-    final act = actualDutyTotal ?? record.totalDutyPayable;
+    final act = record.isLocalEstimateOnly ? null : (actualDutyTotal ?? record.totalDutyPayable);
     return Form46VarianceResult.compute(est, act);
   }
 }
