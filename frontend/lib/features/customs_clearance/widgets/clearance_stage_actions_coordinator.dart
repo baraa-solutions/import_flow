@@ -168,6 +168,7 @@ class ClearanceStageActionsCoordinator {
 
   void cloneClearance(CustomsClearanceModel rec, void Function(CustomsClearanceModel clonedDraft) onCloned) {
     final isAr = l.isArabic;
+    final copiedPayable = rec.isLocalEstimateOnly ? null : rec.totalDutyPayable;
     final newDraftCode = 'CLR-DRAFT-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
 
     showDialog(
@@ -191,7 +192,7 @@ class ClearanceStageActionsCoordinator {
               l.ccCloneFieldScheduleTax: '${CcFormat.money(rec.scheduleTaxAmount)} ${l.egpCurrency}',
               l.ccCloneFieldWht: '${CcFormat.money(rec.whtAmount)} ${l.egpCurrency}',
               l.ccCloneFieldLabFees: '${CcFormat.money(rec.labServiceFees)} ${l.egpCurrency}',
-              l.ccCloneFieldTotalDuty: '${CcFormat.money(rec.totalDutyPayable)} ${l.egpCurrency}',
+              l.ccCloneFieldTotalDuty: '${CcFormat.money(copiedPayable)} ${l.egpCurrency}',
               l.ccCloneFieldFreeDays: l.ccCloneDaysValue(rec.freeDaysAllowed),
             },
             mandatorilyResetFields: [
@@ -227,7 +228,7 @@ class ClearanceStageActionsCoordinator {
                 scheduleTaxAmount: rec.scheduleTaxAmount,
                 whtAmount: rec.whtAmount,
                 labServiceFees: rec.labServiceFees,
-                totalDutyPayable: rec.totalDutyPayable,
+                totalDutyPayable: copiedPayable,
                 estimatedDutyTotal: rec.estimatedDutyTotal,
                 actualDutyTotal: 0.0,
                 dutyVarianceAmount: 0.0,

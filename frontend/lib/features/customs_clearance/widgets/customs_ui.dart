@@ -122,7 +122,7 @@ class FinalDutyKpis {
         }
       }
 
-      if ((r.estimatedDutyTotal ?? 0) > 0) {
+      if (!r.isLocalEstimateOnly && (r.estimatedDutyTotal ?? 0) > 0) {
         netVariance += r.dutyVarianceAmount ?? 0.0;
       }
     }

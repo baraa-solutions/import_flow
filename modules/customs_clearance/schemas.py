@@ -1,9 +1,9 @@
 from typing import Optional, List, Dict, Any
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
-from .validators import normalize_lab_test_result
+from .validators import DUTY_SOURCE_LOCAL_ESTIMATE, normalize_lab_test_result
 
 class CustomsClearanceCreate(BaseModel):
     import_file_id: int
@@ -713,6 +713,12 @@ class CustomsClearanceResponse(LegacyRowTolerantModel):
     updated_by: str
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def _null_actual_duty_for_local_estimate(self):
+        if self.actual_duty_source == DUTY_SOURCE_LOCAL_ESTIMATE:
+            self.actual_duty_total = None
+        return self
 
 
 class ClearanceFollowupLogCreate(BaseModel):
