@@ -927,11 +927,41 @@ def apply(
         action_taken = "revision_created"
         message_ar = f"تم إنشاء مراجعة جديدة ({new_entity_code}) بالتكاليف المحدّثة. الميزانية الأصلية أصبحت 'Superseded'."
     else:
-        # Draft / Pending / Needs Revalidation: update in-place
-        action_taken = _apply_in_place_to_entity(
-            db, entity, applied_changes, target_entity_type, performed_by, justification,
-            current_status=current_status,
-        )
+        # Draft / Pending / Needs Revalidation: update in-place (snapshot settlement attrs so
+        # a missing-FX failure restores only this entity without discarding unrelated session state).
+        _settlement_backup = None
+        if target_entity_type == "financial_settlement":
+            _settlement_backup = {
+                "expense_invoices": [dict(e) for e in (entity.expense_invoices or [])],
+                "item_landed_costs": [dict(i) for i in (entity.item_landed_costs or [])],
+                "total_fob_egp": entity.total_fob_egp,
+                "total_expenses_egp": entity.total_expenses_egp,
+                "total_landed_cost_egp": entity.total_landed_cost_egp,
+                "average_markup_factor": entity.average_markup_factor,
+                "status": entity.status,
+                "updated_by": entity.updated_by,
+                "updated_at": entity.updated_at,
+            }
+        try:
+            action_taken = _apply_in_place_to_entity(
+                db, entity, applied_changes, target_entity_type, performed_by, justification,
+                current_status=current_status,
+            )
+        except HTTPException as exc:
+            from modules.financial_settlement.validators import SETTLEMENT_FX_RATE_MISSING
+            if isinstance(exc.detail, dict) and exc.detail.get("code") == SETTLEMENT_FX_RATE_MISSING:
+                if _settlement_backup is not None:
+                    for _k, _v in _settlement_backup.items():
+                        setattr(entity, _k, _v)
+                else:
+                    db.rollback()
+                _log_refusal_and_raise(
+                    db, exc, **log_base,
+                    preview_data=applied_changes,
+                    result_status="blocked_fx_rate_missing",
+                    justification=justification,
+                )
+            raise
         if target_entity_type == "financial_settlement":
             if current_status == "Approved":
                 log_action_taken = "recalculated_approved"  # RC-02 / Q1: kept, but visible in the audit trail

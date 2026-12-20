@@ -337,3 +337,73 @@ def test_approved_recalculation_skips_po_without_rate(db, shipment):
     db.refresh(rec)
     assert (rec.status, rec.total_expenses_egp, rec.total_landed_cost_egp) == ("Approved", 25000, 125000)
     assert result.action_taken == "no_op" and result.message_code == "RECALC_RATE_MISSING"
+
+
+def test_approved_recalculation_refusal_rolls_back_and_logs_audit(db):
+    from sqlalchemy.orm import sessionmaker
+    from modules.financial_settlement.model import LandedCostSettlementRecord
+    from modules.recalculation.model import RecalculationLog
+
+    _seed_deps(db)
+    rec = _settlement(db, status="Approved")
+    rec.expense_invoices = [dict(rec.expense_invoices[0], currency="EUR", amount_fx=200,
+                                 exchange_rate=None, amount_egp=None), *rec.expense_invoices[1:]]
+    user = User(username="fx-audit", full_name="Review", email="audit@example.org",
+                role="ADMIN", is_active=True, hashed_password="x")
+    db.add(user)
+    db.commit()
+    req = RecalculationApplyRequest(target_entity_type="financial_settlement",
+                                    target_entity_id=rec.settlement_id, source_page="test",
+                                    justification="Documented change to PO amount")
+    with patch.dict(rc._SOURCE_FETCHERS, purchase_orders=lambda *args: 106000.0), \
+            patch.object(rc, "has_user_permission", return_value=True):
+        with pytest.raises(HTTPException) as exc:
+            rc.apply(db, req, user)
+    assert exc.value.status_code == 409 and exc.value.detail["code"] == MISSING
+    # In-memory state restored cleanly without needing a caller rollback.
+    assert (rec.status, rec.total_fob_egp, rec.total_expenses_egp, rec.total_landed_cost_egp) == (
+        "Approved", 100000, 25000, 125000
+    )
+    # Verify both the untouched settlement and the refusal audit row from a fresh DB session.
+    fresh_session = sessionmaker(bind=db.get_bind())()
+    try:
+        fresh_rec = fresh_session.get(LandedCostSettlementRecord, rec.settlement_id)
+        assert (fresh_rec.status, fresh_rec.total_fob_egp, fresh_rec.total_expenses_egp, fresh_rec.total_landed_cost_egp) == (
+            "Approved", 100000, 25000, 125000
+        )
+        log = (
+            fresh_session.query(RecalculationLog)
+            .filter_by(target_entity_id=rec.settlement_id)
+            .order_by(RecalculationLog.id.desc())
+            .first()
+        )
+        assert log is not None and log.result_status == "blocked_fx_rate_missing"
+        assert log.justification == "Documented change to PO amount"
+    finally:
+        fresh_session.close()
+
+
+def test_approved_recalculation_with_justification_and_valid_rates_logs_change(db):
+    from modules.recalculation.model import RecalculationLog
+
+    _seed_deps(db)
+    rec = _settlement(db, status="Approved")
+    rec.item_landed_costs = [dict(rec.item_landed_costs[0], fob_total_egp=100000.0)]
+    user = User(username="fx-ok", full_name="Review", email="ok@example.org",
+                role="ADMIN", is_active=True, hashed_password="x")
+    db.add(user)
+    db.commit()
+    req = RecalculationApplyRequest(target_entity_type="financial_settlement",
+                                    target_entity_id=rec.settlement_id, source_page="test",
+                                    justification="Confirmed revised supplier invoice")
+    with patch.dict(rc._SOURCE_FETCHERS, purchase_orders=lambda *args: 106000.0), \
+            patch.object(rc, "has_user_permission", return_value=True):
+        result = rc.apply(db, req, user)
+    db.refresh(rec)
+    assert result.action_taken == "recalculated"
+    assert (rec.status, rec.total_fob_egp, rec.total_expenses_egp, rec.total_landed_cost_egp) == (
+        "Approved", 106000, 25000, 131000
+    )
+    log = db.query(RecalculationLog).filter_by(id=result.log_id).one()
+    assert log.result_status == "success" and log.action_taken == "recalculated_approved"
+    assert log.justification == "Confirmed revised supplier invoice"
