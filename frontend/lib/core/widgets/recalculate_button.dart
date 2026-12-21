@@ -27,6 +27,8 @@ library;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../localization/api_error_text.dart';
+import '../localization/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/recalculation/models/recalculation_model.dart';
 import '../../features/recalculation/providers/recalculation_provider.dart';
@@ -167,12 +169,15 @@ class _RecalculateButtonState extends ConsumerState<RecalculateButton> {
       widget.onSuccess?.call(result);
     } on DioException catch (e) {
       if (!mounted) return;
-      final detail = (e.response?.data as Map<String, dynamic>?)?['detail'];
-      final message = detail?.toString() ?? e.message ?? 'خطأ في الاتصال بالسيرفر';
+      final message = ApiErrorText.of(
+        context.l10n,
+        e,
+        fallback: e.message ?? 'خطأ في الاتصال بالسيرفر',
+      );
       _showErrorDialog(context, message);
     } catch (e) {
       if (!mounted) return;
-      _showErrorDialog(context, e.toString());
+      _showErrorDialog(context, ApiErrorText.of(context.l10n, e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
