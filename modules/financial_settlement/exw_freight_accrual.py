@@ -107,23 +107,65 @@ def resolve_awarded_freight_estimate(
             .first()
         )
         if booking:
-            # 2a. Check inside cost_charges_data first using explicit freight category/type charges
+            # 2a. Check inside cost_charges_data first using explicit freight category/type charges.
+            # Convert heterogeneous charge currencies via amount_usd (or SettlementFx) instead of
+            # tagging a USD/mixed total with the last item's currency.
+            freight_entries = []
+            if isinstance(booking.cost_charges_data, list) and booking.cost_charges_data:
+                for ch in booking.cost_charges_data:
+                    if not isinstance(ch, dict):
+                        continue
+                    cat = str(ch.get("charge_category") or "").strip().upper()
+                    ctype = str(ch.get("charge_type") or "").strip().upper()
+                    is_base = bool(ch.get("is_base_freight"))
+                    if cat == "FREIGHT" or ctype in ("OCEAN_FREIGHT", "AIR_FREIGHT", "FREIGHT") or is_base:
+                        ch_curr = str(ch.get("currency") or "USD").strip().upper() or "USD"
+                        native_amt = float(ch.get("amount") or ch.get("freight_amount") or ch.get("total") or 0.0)
+                        usd_amt = float(ch.get("amount_usd") or 0.0)
+                        if native_amt > 0 or usd_amt > 0:
+                            freight_entries.append((ch_curr, native_amt, usd_amt))
+
             freight_charges_sum = 0.0
             freight_charges_curr = "USD"
             found_freight_breakdown = False
+            if freight_entries:
+                distinct_currs = {curr for curr, _, _ in freight_entries}
+                if len(distinct_currs) == 1:
+                    only_curr = next(iter(distinct_currs))
+                    if all(native > 0 for _, native, _ in freight_entries):
+                        freight_charges_sum = sum(native for _, native, _ in freight_entries)
+                        freight_charges_curr = only_curr
+                        found_freight_breakdown = True
+                    elif only_curr == "USD" and all(usd > 0 for _, _, usd in freight_entries):
+                        freight_charges_sum = sum(usd for _, _, usd in freight_entries)
+                        freight_charges_curr = "USD"
+                        found_freight_breakdown = True
 
-            if isinstance(booking.cost_charges_data, list) and booking.cost_charges_data:
-                for ch in booking.cost_charges_data:
-                    if isinstance(ch, dict):
-                        cat = str(ch.get("charge_category") or "").strip().upper()
-                        ctype = str(ch.get("charge_type") or "").strip().upper()
-                        is_base = bool(ch.get("is_base_freight"))
-                        if cat == "FREIGHT" or ctype in ("OCEAN_FREIGHT", "AIR_FREIGHT", "FREIGHT") or is_base:
-                            amt = float(ch.get("amount") or ch.get("amount_usd") or ch.get("freight_amount") or 0.0)
-                            if amt > 0:
-                                freight_charges_sum += amt
-                                freight_charges_curr = (ch.get("currency") or freight_charges_curr).strip().upper()
+                if not found_freight_breakdown:
+                    fx = None
+                    usd_rate = None
+                    ref_date = getattr(booking, "booking_confirmation_date", None) or getattr(
+                        booking, "booking_request_date", None
+                    )
+                    if hasattr(ref_date, "date"):
+                        ref_date = ref_date.date()
+                    for ch_curr, native_amt, usd_amt in freight_entries:
+                        if usd_amt > 0:
+                            freight_charges_sum += usd_amt
+                            found_freight_breakdown = True
+                        elif ch_curr == "USD" and native_amt > 0:
+                            freight_charges_sum += native_amt
+                            found_freight_breakdown = True
+                        elif native_amt > 0:
+                            if fx is None:
+                                from modules.financial_settlement.fx_policy import SettlementFx
+                                fx = SettlementFx(db)
+                                usd_rate = fx.rate_or_none("USD", ref_date)
+                            ccy_rate = fx.rate_or_none(ch_curr, ref_date)
+                            if ccy_rate and usd_rate and usd_rate > 0:
+                                freight_charges_sum += native_amt * (ccy_rate / usd_rate)
                                 found_freight_breakdown = True
+                    freight_charges_curr = "USD"
 
             if found_freight_breakdown and freight_charges_sum > 0:
                 return {
