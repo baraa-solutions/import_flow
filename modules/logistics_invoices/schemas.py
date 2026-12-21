@@ -451,7 +451,7 @@ class PrefillLinesResponse(BaseModel):
     shipment_id: int
     partner_type: str
     currency: str
-    exchange_rate: float
+    exchange_rate: Optional[float] = None
     lines: List[PrefillLineItem] = []
 
 

@@ -767,3 +767,48 @@ def test_open_invoices_excludes_fully_paid(db_session):
     i2_refreshed = next(inv for inv in open_invs_after if inv.invoice_id == i2.invoice_id)
     assert i2_refreshed.payment_status == "PARTIALLY_PAID"
     assert i2_refreshed.remaining_amount_egp == 15000.0
+
+
+def test_freight_prefill_without_usd_rate_returns_null_exchange_rate(db_session):
+    """Freight prefill without an active USD rate returns exchange_rate=None (HTTP 200, no 422/500)."""
+    from fastapi.testclient import TestClient
+    from database.database import get_db
+    from main import app
+    from modules.auth.router import get_current_user
+    from modules.users.model import User
+
+    db_session.query(ExchangeRate).delete()
+    db_session.commit()
+
+    service = LogisticsInvoicesService(db_session)
+    res = service.get_prefill_lines(shipment_id=1, partner_type="freight")
+    assert res.currency == "USD"
+    assert res.exchange_rate is None
+    assert len(res.lines) == 21
+    assert all(line.exchange_rate is None for line in res.lines)
+
+    dummy_user = User(
+        user_id=1,
+        username="admin_tester",
+        email="admin@test.com",
+        hashed_password="mock_hashed_password",
+        full_name="Tester",
+        role="ADMIN",
+        is_active=True,
+    )
+    prev_overrides = dict(app.dependency_overrides)
+    try:
+        app.dependency_overrides[get_db] = lambda: db_session
+        app.dependency_overrides[get_current_user] = lambda: dummy_user
+        client = TestClient(app)
+        resp = client.get("/api/v1/logistics-invoices/prefill-lines?shipment_id=1&partner_type=freight")
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["currency"] == "USD"
+        assert body["exchange_rate"] is None
+        assert len(body["lines"]) == 21
+        assert all(line["exchange_rate"] is None for line in body["lines"])
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(prev_overrides)
+
