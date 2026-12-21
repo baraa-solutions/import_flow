@@ -9,10 +9,10 @@ class InvoiceFormTaxesTotals extends StatelessWidget {
   final bool whtDeducted;
   final ValueChanged<bool> onWhtChanged;
   final double subtotalFx;
-  final double subtotalEgp;
-  final double vatAmount;
-  final double whtAmount;
-  final double netPayableEgp;
+  final double? subtotalEgp;
+  final double? vatAmount;
+  final double? whtAmount;
+  final double? netPayableEgp;
   final String currency;
 
   const InvoiceFormTaxesTotals({
@@ -115,26 +115,34 @@ class InvoiceFormTaxesTotals extends StatelessWidget {
                   ),
                   _summaryRow(
                     isArabic ? 'المجموع الفرعي (بالجنيه):' : 'Subtotal (EGP):',
-                    '${subtotalEgp.toStringAsFixed(2)} EGP',
+                    subtotalEgp != null
+                        ? '${subtotalEgp!.toStringAsFixed(2)} EGP'
+                        : (isArabic ? 'غير متاح' : 'N/A'),
                   ),
                   if (vatIncluded)
                     _summaryRow(
                       isArabic ? 'قيمة ضريبة القيمة المضافة (+):' : 'VAT Amount (+):',
-                      '${vatAmount.toStringAsFixed(2)} EGP',
+                      vatAmount != null
+                          ? '${vatAmount!.toStringAsFixed(2)} EGP'
+                          : (isArabic ? 'غير متاح' : 'N/A'),
                       color: Colors.blue,
                     ),
                   if (whtDeducted)
                     _summaryRow(
                       isArabic ? 'خصم ضريبة المنبع (-):' : 'WHT Deducted (-):',
-                      '${whtAmount.toStringAsFixed(2)} EGP',
+                      whtAmount != null
+                          ? '${whtAmount!.toStringAsFixed(2)} EGP'
+                          : (isArabic ? 'غير متاح' : 'N/A'),
                       color: Colors.orange,
                     ),
                   const Divider(height: 14),
                   _summaryRow(
                     isArabic ? 'صافي المبلغ المستحق (بالجنيه):' : 'Net Payable (EGP):',
-                    '${netPayableEgp.toStringAsFixed(2)} EGP',
+                    netPayableEgp != null
+                        ? '${netPayableEgp!.toStringAsFixed(2)} EGP'
+                        : (isArabic ? 'غير متاح' : 'N/A'),
                     isBold: true,
-                    color: AppTheme.emerald,
+                    color: netPayableEgp != null ? AppTheme.emerald : AppTheme.crimson,
                   ),
                 ],
               ),

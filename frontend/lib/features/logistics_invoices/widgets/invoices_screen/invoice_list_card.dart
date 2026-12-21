@@ -45,6 +45,12 @@ class InvoiceListCard extends ConsumerWidget {
         partnerIcon = Icons.verified;
     }
 
+    final hasValidRate = inv.currency.toUpperCase() == 'EGP' ||
+        (inv.exchangeRate != null && inv.exchangeRate! > 0);
+    final rateLabel = inv.exchangeRate != null && inv.exchangeRate! > 0
+        ? inv.exchangeRate!.toStringAsFixed(2)
+        : (isArabic ? 'غير متاح' : 'N/A');
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -127,8 +133,11 @@ class InvoiceListCard extends ConsumerWidget {
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 Text(
-                  '${inv.totalAmountFx.toStringAsFixed(2)} ${inv.currency} @ ${inv.exchangeRate.toStringAsFixed(2)}',
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  '${inv.totalAmountFx.toStringAsFixed(2)} ${inv.currency} @ $rateLabel',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: hasValidRate ? Colors.grey : AppTheme.crimson,
+                  ),
                 ),
                 Text(
                   'Remaining: ${inv.remainingAmountEgp.toStringAsFixed(2)} EGP',
@@ -154,14 +163,28 @@ class InvoiceListCard extends ConsumerWidget {
                 children: [
                   if (inv.status == 'draft') ...[
                     Tooltip(
-                      message: isArabic ? 'ترحيل الفاتورة للمراجعة' : 'Submit Invoice',
+                      message: hasValidRate
+                          ? (isArabic ? 'ترحيل الفاتورة للمراجعة' : 'Submit Invoice')
+                          : (isArabic ? 'غير متاح — سعر الصرف غير متوفر' : 'Exchange rate unavailable'),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                        onTap: () async {
-                          final repo = ref.read(logisticsInvoicesRepositoryProvider);
-                          await repo.submitInvoice(inv.invoiceId);
-                          ref.invalidate(logisticsInvoicesListProvider);
-                        },
+                        onTap: hasValidRate
+                            ? () async {
+                                final repo = ref.read(logisticsInvoicesRepositoryProvider);
+                                await repo.submitInvoice(inv.invoiceId);
+                                ref.invalidate(logisticsInvoicesListProvider);
+                              }
+                            : () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  AppTheme.snackBar(
+                                    context,
+                                    isArabic
+                                        ? 'سعر الصرف غير متاح — لا يمكن ترحيل الفاتورة'
+                                        : 'Exchange rate unavailable — cannot submit invoice',
+                                    severity: AppSeverity.danger,
+                                  ),
+                                );
+                              },
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
                           decoration: BoxDecoration(
@@ -187,14 +210,28 @@ class InvoiceListCard extends ConsumerWidget {
                   ],
                   if (inv.status == 'submitted') ...[
                     Tooltip(
-                      message: isArabic ? 'اعتماد الفاتورة' : 'Approve Invoice',
+                      message: hasValidRate
+                          ? (isArabic ? 'اعتماد الفاتورة' : 'Approve Invoice')
+                          : (isArabic ? 'غير متاح — سعر الصرف غير متوفر' : 'Exchange rate unavailable'),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                        onTap: () async {
-                          final repo = ref.read(logisticsInvoicesRepositoryProvider);
-                          await repo.approveInvoice(inv.invoiceId);
-                          ref.invalidate(logisticsInvoicesListProvider);
-                        },
+                        onTap: hasValidRate
+                            ? () async {
+                                final repo = ref.read(logisticsInvoicesRepositoryProvider);
+                                await repo.approveInvoice(inv.invoiceId);
+                                ref.invalidate(logisticsInvoicesListProvider);
+                              }
+                            : () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  AppTheme.snackBar(
+                                    context,
+                                    isArabic
+                                        ? 'سعر الصرف غير متاح — لا يمكن اعتماد الفاتورة'
+                                        : 'Exchange rate unavailable — cannot approve invoice',
+                                    severity: AppSeverity.danger,
+                                  ),
+                                );
+                              },
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
                           decoration: BoxDecoration(

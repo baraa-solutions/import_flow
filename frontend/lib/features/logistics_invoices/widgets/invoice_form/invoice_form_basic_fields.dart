@@ -14,8 +14,8 @@ class InvoiceFormBasicFields extends StatelessWidget {
   final ValueChanged<String> onBlNumberChanged;
   final String currency;
   final ValueChanged<String?> onCurrencyChanged;
-  final double exchangeRate;
-  final ValueChanged<double> onExchangeRateChanged;
+  final double? exchangeRate;
+  final ValueChanged<double?> onExchangeRateChanged;
   final VoidCallback onFetchCbeRate;
 
   const InvoiceFormBasicFields({
@@ -154,10 +154,11 @@ class InvoiceFormBasicFields extends StatelessWidget {
             Expanded(
               flex: 1,
               child: TextFormField(
-                key: ValueKey('exchange_rate_$exchangeRate'),
-                initialValue: exchangeRate.toString(),
+                key: ValueKey('exchange_rate_${exchangeRate ?? "na"}'),
+                initialValue: exchangeRate?.toString() ?? '',
                 decoration: InputDecoration(
                   labelText: isArabic ? 'سعر الصرف' : 'Exchange Rate',
+                  hintText: isArabic ? 'غير متاح' : 'N/A',
                   isDense: true,
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
@@ -167,9 +168,16 @@ class InvoiceFormBasicFields extends StatelessWidget {
                   ),
                 ),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                validator: (v) {
+                  final r = double.tryParse((v ?? '').trim());
+                  if (r == null || r <= 0) {
+                    return isArabic ? 'غير متاح — أدخل سعر الصرف' : 'N/A — enter valid rate';
+                  }
+                  return null;
+                },
                 onChanged: (v) {
-                  final r = double.tryParse(v);
-                  if (r != null) onExchangeRateChanged(r);
+                  final r = double.tryParse(v.trim());
+                  onExchangeRateChanged(r != null && r > 0 ? r : null);
                 },
               ),
             ),

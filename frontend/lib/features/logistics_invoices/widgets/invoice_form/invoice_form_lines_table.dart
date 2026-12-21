@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../models/logistics_invoice_models.dart';
 
 class InvoiceFormLinesTable extends StatelessWidget {
   final List<LogisticsInvoiceLineModel> lines;
   final String currency;
-  final double exchangeRate;
+  final double? exchangeRate;
   final bool isDark;
   final bool isArabic;
   final void Function(int index, LogisticsInvoiceLineModel updatedLine) onLineChanged;
@@ -75,6 +76,7 @@ class InvoiceFormLinesTable extends StatelessWidget {
                           lineDescription: v,
                           currency: currency,
                           exchangeRate: exchangeRate,
+                          clearExchangeRate: exchangeRate == null,
                         ),
                       );
                     },
@@ -104,6 +106,7 @@ class InvoiceFormLinesTable extends StatelessWidget {
                             quantity: q,
                             currency: currency,
                             exchangeRate: exchangeRate,
+                            clearExchangeRate: exchangeRate == null,
                           ),
                         );
                       }
@@ -127,6 +130,7 @@ class InvoiceFormLinesTable extends StatelessWidget {
                             unitPriceFx: p,
                             currency: currency,
                             exchangeRate: exchangeRate,
+                            clearExchangeRate: exchangeRate == null,
                           ),
                         );
                       }
@@ -143,8 +147,18 @@ class InvoiceFormLinesTable extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                   child: Text(
-                    '${lines[i].amountEgp.toStringAsFixed(2)} EGP',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blueGrey),
+                    (lines[i].exchangeRate ?? exchangeRate) != null &&
+                            (lines[i].exchangeRate ?? exchangeRate)! > 0
+                        ? '${lines[i].amountEgp.toStringAsFixed(2)} EGP'
+                        : (isArabic ? 'غير متاح' : 'N/A'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: (lines[i].exchangeRate ?? exchangeRate) != null &&
+                              (lines[i].exchangeRate ?? exchangeRate)! > 0
+                          ? Colors.blueGrey
+                          : AppTheme.crimson,
+                    ),
                   ),
                 ),
                 IconButton(

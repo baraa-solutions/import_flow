@@ -93,14 +93,14 @@ class LogisticsInvoicesRepository {
     return ContainerLockStatusModel.fromJson(res.data as Map<String, dynamic>);
   }
 
-  Future<double> getCbeExchangeRate(String currency, [String? targetDate]) async {
+  Future<double?> getCbeExchangeRate(String currency, [String? targetDate]) async {
     final queryParams = {'currency': currency};
     if (targetDate != null) queryParams['target_date'] = targetDate;
     final res = await _dio.get(
       '/api/v1/logistics-invoices/exchange-rate/cbe',
       queryParameters: queryParams,
     );
-    return (res.data['rate'] as num?)?.toDouble() ?? 1.0;
+    return (res.data['rate'] as num?)?.toDouble();
   }
 
   Future<PartnerBalanceCardModel> getPartnerBalanceCard(int partnerId) async {

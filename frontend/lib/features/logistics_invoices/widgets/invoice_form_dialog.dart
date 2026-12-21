@@ -47,7 +47,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
   late String _invoiceNumber;
   late DateTime _invoiceDate;
   late String _currency;
-  late double _exchangeRate;
+  double? _exchangeRate;
   bool _vatIncluded = false;
   double _vatAmount = 0.0;
   bool _whtDeducted = false;
@@ -82,7 +82,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
     _partnerType = validPartnerTypes.contains(rawPartnerType) ? rawPartnerType : 'freight';
     _invoiceDate = inv?.invoiceDate ?? DateTime.now();
     _currency = inv?.currency ?? 'USD';
-    _exchangeRate = inv?.exchangeRate ?? 48.5;
+    _exchangeRate = inv?.exchangeRate ?? (_currency.toUpperCase() == 'EGP' ? 1.0 : null);
     _vatIncluded = inv?.vatIncluded ?? false;
     _vatAmount = inv?.vatAmount ?? 0.0;
     _whtDeducted = inv?.whtDeducted ?? false;
@@ -127,6 +127,11 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
         _recalculateTotals();
       });
     } catch (_) {
+      if (mounted && _currency.toUpperCase() != 'EGP') {
+        setState(() {
+          _exchangeRate = null;
+        });
+      }
       if (_lines.isEmpty) {
         _addEmptyLine();
       }
@@ -144,20 +149,37 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
         _recalculateTotals();
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          AppTheme.snackBar(
-            context,
-            'CBE Exchange Rate updated: $rate EGP',
-            severity: AppSeverity.info,
-          ),
-        );
+        final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+        if (rate == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            AppTheme.snackBar(
+              context,
+              isArabic
+                  ? 'سعر الصرف غير متاح للعملة $_currency؛ يرجى تسجيله أو إدخاله يدويًا'
+                  : 'Exchange rate unavailable for $_currency; please enter a valid rate',
+              severity: AppSeverity.danger,
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            AppTheme.snackBar(
+              context,
+              'CBE Exchange Rate updated: $rate EGP',
+              severity: AppSeverity.info,
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
+        setState(() {
+          _exchangeRate = null;
+          _recalculateTotals();
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(
             context,
-            'Failed to fetch CBE rate: $e',
+            ApiErrorText.of(context.l10n, e),
             severity: AppSeverity.danger,
           ),
         );
@@ -194,19 +216,22 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
   void _recalculateTotals() {
     double calculatedVat = 0.0;
     double calculatedWht = 0.0;
+    final rate = _exchangeRate;
+    final validRate = rate != null && rate > 0;
 
     for (int i = 0; i < _lines.length; i++) {
       final line = _lines[i];
       final amtFx = line.quantity * line.unitPriceFx;
-      final amtEgp = amtFx * _exchangeRate;
-      final lineVat = _vatIncluded && line.vatRate > 0 ? (amtEgp * line.vatRate / 100.0) : 0.0;
-      final lineWht = _whtDeducted && line.whtRate > 0 ? (amtEgp * line.whtRate / 100.0) : 0.0;
-      final netEgp = amtEgp + lineVat - lineWht;
+      final amtEgp = validRate ? amtFx * rate : 0.0;
+      final lineVat = validRate && _vatIncluded && line.vatRate > 0 ? (amtEgp * line.vatRate / 100.0) : 0.0;
+      final lineWht = validRate && _whtDeducted && line.whtRate > 0 ? (amtEgp * line.whtRate / 100.0) : 0.0;
+      final netEgp = validRate ? amtEgp + lineVat - lineWht : 0.0;
 
       _lines[i] = line.copyWith(
         currency: _currency,
         amountFx: amtFx,
-        exchangeRate: _exchangeRate,
+        exchangeRate: validRate ? rate : null,
+        clearExchangeRate: !validRate,
         amountEgp: amtEgp,
         vatAmount: lineVat,
         whtAmount: lineWht,
@@ -223,12 +248,28 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
     });
   }
 
+  bool get _hasValidExchangeRate => _exchangeRate != null && _exchangeRate! > 0;
   double get _subtotalFx => _lines.fold(0.0, (acc, item) => acc + item.amountFx);
-  double get _subtotalEgp => _subtotalFx * _exchangeRate;
-  double get _netPayableEgp => _subtotalEgp + (_vatIncluded ? _vatAmount : 0.0) - (_whtDeducted ? _whtAmount : 0.0);
+  double? get _subtotalEgp => _hasValidExchangeRate ? _subtotalFx * _exchangeRate! : null;
+  double? get _netPayableEgp => _subtotalEgp != null
+      ? _subtotalEgp! + (_vatIncluded ? _vatAmount : 0.0) - (_whtDeducted ? _whtAmount : 0.0)
+      : null;
 
   Future<void> _saveInvoice() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!_hasValidExchangeRate) {
+      final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(
+          context,
+          isArabic
+              ? 'سعر الصرف غير متاح — لا يمكن حفظ الفاتورة بدون سعر صرف صالح'
+              : 'Exchange rate unavailable — cannot save invoice without a valid rate',
+          severity: AppSeverity.danger,
+        ),
+      );
+      return;
+    }
     if (_lines.isEmpty) {
       final isArabic = Localizations.localeOf(context).languageCode == 'ar';
       ScaffoldMessenger.of(context).showSnackBar(
@@ -475,8 +516,8 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
                           },
                           subtotalFx: _subtotalFx,
                           subtotalEgp: _subtotalEgp,
-                          vatAmount: _vatAmount,
-                          whtAmount: _whtAmount,
+                          vatAmount: _hasValidExchangeRate ? _vatAmount : null,
+                          whtAmount: _hasValidExchangeRate ? _whtAmount : null,
                           netPayableEgp: _netPayableEgp,
                           currency: _currency,
                         ),
@@ -498,7 +539,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
                       variant: AppButtonVariant.primary,
                       icon: Icons.check,
                       isLoading: _isLoading,
-                      onPressed: _saveInvoice,
+                      onPressed: (_isLoading || !_hasValidExchangeRate) ? null : _saveInvoice,
                     ),
                   ],
                 ),

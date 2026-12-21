@@ -13,7 +13,7 @@ class LogisticsInvoiceModel {
   final DateTime invoiceDate;
   final String currency;
   final double totalAmountFx;
-  final double exchangeRate;
+  final double? exchangeRate;
   final double totalAmountEgp;
   final bool vatIncluded;
   final double vatAmount;
@@ -47,7 +47,7 @@ class LogisticsInvoiceModel {
     required this.invoiceDate,
     required this.currency,
     required this.totalAmountFx,
-    required this.exchangeRate,
+    this.exchangeRate,
     required this.totalAmountEgp,
     required this.vatIncluded,
     required this.vatAmount,
@@ -85,7 +85,7 @@ class LogisticsInvoiceModel {
           : DateTime.now(),
       currency: json['currency'] as String? ?? 'EGP',
       totalAmountFx: (json['total_amount_fx'] as num?)?.toDouble() ?? 0.0,
-      exchangeRate: (json['exchange_rate'] as num?)?.toDouble() ?? 1.0,
+      exchangeRate: (json['exchange_rate'] as num?)?.toDouble(),
       totalAmountEgp: (json['total_amount_egp'] as num?)?.toDouble() ?? 0.0,
       vatIncluded: json['vat_included'] as bool? ?? false,
       vatAmount: (json['vat_amount'] as num?)?.toDouble() ?? 0.0,
@@ -155,7 +155,7 @@ class LogisticsInvoiceLineModel {
   final double unitPriceFx;
   final String currency;
   final double amountFx;
-  final double exchangeRate;
+  final double? exchangeRate;
   final double amountEgp;
   final String taxType; // professional_fee, government_fee, insurance_fee, other
   final double vatRate;
@@ -175,7 +175,7 @@ class LogisticsInvoiceLineModel {
     this.unitPriceFx = 0.0,
     this.currency = 'EGP',
     this.amountFx = 0.0,
-    this.exchangeRate = 1.0,
+    this.exchangeRate,
     this.amountEgp = 0.0,
     this.taxType = 'professional_fee',
     this.vatRate = 0.0,
@@ -197,7 +197,7 @@ class LogisticsInvoiceLineModel {
       unitPriceFx: (json['unit_price_fx'] as num?)?.toDouble() ?? 0.0,
       currency: json['currency'] as String? ?? 'EGP',
       amountFx: (json['amount_fx'] as num?)?.toDouble() ?? 0.0,
-      exchangeRate: (json['exchange_rate'] as num?)?.toDouble() ?? 1.0,
+      exchangeRate: (json['exchange_rate'] as num?)?.toDouble(),
       amountEgp: (json['amount_egp'] as num?)?.toDouble() ?? 0.0,
       taxType: json['tax_type'] as String? ?? 'professional_fee',
       vatRate: (json['vat_rate'] as num?)?.toDouble() ?? 0.0,
@@ -241,6 +241,7 @@ class LogisticsInvoiceLineModel {
     String? currency,
     double? amountFx,
     double? exchangeRate,
+    bool clearExchangeRate = false,
     double? amountEgp,
     String? taxType,
     double? vatRate,
@@ -260,7 +261,7 @@ class LogisticsInvoiceLineModel {
       unitPriceFx: unitPriceFx ?? this.unitPriceFx,
       currency: currency ?? this.currency,
       amountFx: amountFx ?? this.amountFx,
-      exchangeRate: exchangeRate ?? this.exchangeRate,
+      exchangeRate: clearExchangeRate ? null : (exchangeRate ?? this.exchangeRate),
       amountEgp: amountEgp ?? this.amountEgp,
       taxType: taxType ?? this.taxType,
       vatRate: vatRate ?? this.vatRate,
@@ -899,14 +900,14 @@ class PrefillLinesModel {
   final int shipmentId;
   final String partnerType;
   final String currency;
-  final double exchangeRate;
+  final double? exchangeRate;
   final List<LogisticsInvoiceLineModel> lines;
 
   PrefillLinesModel({
     required this.shipmentId,
     required this.partnerType,
     required this.currency,
-    required this.exchangeRate,
+    this.exchangeRate,
     this.lines = const [],
   });
 
@@ -915,7 +916,7 @@ class PrefillLinesModel {
       shipmentId: json['shipment_id'] as int? ?? 0,
       partnerType: json['partner_type'] as String? ?? '',
       currency: json['currency'] as String? ?? 'EGP',
-      exchangeRate: (json['exchange_rate'] as num?)?.toDouble() ?? 1.0,
+      exchangeRate: (json['exchange_rate'] as num?)?.toDouble(),
       lines: (json['lines'] as List<dynamic>?)
               ?.map((e) => LogisticsInvoiceLineModel.fromJson(e as Map<String, dynamic>))
               .toList() ??
