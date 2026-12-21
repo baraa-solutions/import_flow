@@ -269,10 +269,10 @@ class ActualLandedCostCalculationResponseModel {
   final double fxRate;
   final String allocationPreference;
   final String fobBasis;
-  final double totalFobEgp;
-  final double totalActualExpensesEgp;
-  final double actualTotalLandedCostEgp;
-  final double actualMarkupFactor;
+  final double? totalFobEgp;
+  final double? totalActualExpensesEgp;
+  final double? actualTotalLandedCostEgp;
+  final double? actualMarkupFactor;
   final double? estimatedTotalLandedCostEgp;
   final double? landedVarianceEgp;
   final double? landedVariancePct;
@@ -293,10 +293,10 @@ class ActualLandedCostCalculationResponseModel {
     required this.fxRate,
     required this.allocationPreference,
     this.fobBasis = 'INVOICE',
-    required this.totalFobEgp,
-    required this.totalActualExpensesEgp,
-    required this.actualTotalLandedCostEgp,
-    required this.actualMarkupFactor,
+    this.totalFobEgp,
+    this.totalActualExpensesEgp,
+    this.actualTotalLandedCostEgp,
+    this.actualMarkupFactor,
     this.estimatedTotalLandedCostEgp,
     this.landedVarianceEgp,
     this.landedVariancePct,
@@ -322,10 +322,10 @@ class ActualLandedCostCalculationResponseModel {
       fxRate: _numOf(json, ['exchange_rate', 'fx_rate'], 0.0),
       allocationPreference: json['allocation_preference'] ?? 'Value-Based',
       fobBasis: json['fob_basis'] as String? ?? 'INVOICE',
-      totalFobEgp: _numOf(json, ['actual_total_fob_egp', 'total_fob_egp'], 0.0),
-      totalActualExpensesEgp: _numOf(json, ['actual_total_expenses_egp', 'total_actual_expenses_egp'], 0.0),
-      actualTotalLandedCostEgp: (json['actual_total_landed_cost_egp'] as num?)?.toDouble() ?? 0.0,
-      actualMarkupFactor: (json['actual_markup_factor'] as num?)?.toDouble() ?? 1.0,
+      totalFobEgp: _optNumOf(json, ['actual_total_fob_egp', 'total_fob_egp']),
+      totalActualExpensesEgp: _optNumOf(json, ['actual_total_expenses_egp', 'total_actual_expenses_egp']),
+      actualTotalLandedCostEgp: (json['actual_total_landed_cost_egp'] as num?)?.toDouble(),
+      actualMarkupFactor: (json['actual_markup_factor'] as num?)?.toDouble(),
       estimatedTotalLandedCostEgp: (json['estimated_total_landed_cost_egp'] as num?)?.toDouble(),
       landedVarianceEgp: (json['landed_variance_egp'] as num?)?.toDouble(),
       landedVariancePct: (json['landed_variance_pct'] as num?)?.toDouble(),

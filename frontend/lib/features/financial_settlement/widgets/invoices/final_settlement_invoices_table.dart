@@ -77,7 +77,8 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
               DataColumn(label: settlementHeadCell(l10n.settlementClo01ColSource)),
             ],
             rows: invoices.map((inv) {
-              final isPaid = inv.paymentStatus == 'PAID' || inv.remainingAmountEgp == 0;
+              final isPaid = inv.paymentStatus == 'PAID' ||
+                  (inv.remainingAmountEgp != null && inv.remainingAmountEgp == 0);
               final isPartial = inv.paymentStatus == 'PARTIAL';
               final statusColor = isPaid
                   ? AppTheme.emerald
@@ -153,14 +154,18 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
                   DataCell(
                     SettlementMoneyText(
                       inv.currency == 'EGP'
-                          ? '${formatSettlementMoney(inv.amountEgp)} $egp'
-                          : '${formatSettlementMoney(inv.amountFc)} ${inv.currency}',
+                          ? (inv.amountEgp != null
+                              ? '${formatSettlementMoney(inv.amountEgp!)} $egp'
+                              : l10n.settlementNotAvailable)
+                          : '${formatSettlementMoney(inv.amountFc)} ${inv.currency ?? l10n.settlementNotAvailable}',
                       style: const TextStyle(fontSize: 12),
                     ),
                   ),
                   DataCell(
                     SettlementMoneyText(
-                      '${formatSettlementMoney(inv.amountEgp)} $egp',
+                      inv.amountEgp != null
+                          ? '${formatSettlementMoney(inv.amountEgp!)} $egp'
+                          : l10n.settlementNotAvailable,
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -176,11 +181,15 @@ class FinalSettlementInvoicesTable extends StatelessWidget {
                   ),
                   DataCell(
                     SettlementMoneyText(
-                      '${formatSettlementMoney(inv.remainingAmountEgp)} $egp',
+                      inv.remainingAmountEgp != null
+                          ? '${formatSettlementMoney(inv.remainingAmountEgp!)} $egp'
+                          : l10n.settlementNotAvailable,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: inv.remainingAmountEgp > 0 ? AppTheme.crimson : AppTheme.textMuted,
+                        color: (inv.remainingAmountEgp == null || inv.remainingAmountEgp! > 0)
+                            ? AppTheme.crimson
+                            : AppTheme.textMuted,
                       ),
                     ),
                   ),

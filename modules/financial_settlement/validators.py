@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Dict, Any, Optional
 
 from fastapi import HTTPException, status
@@ -169,16 +170,46 @@ def ensure_invoices_not_settled(imp: Any) -> None:
         )
 
 
-def fx_rate_missing_error(currency: Optional[str], on_date: date) -> HTTPException:
+def fx_rate_missing_error(
+    currency: Optional[str],
+    on_date: date,
+    item_ref: Optional[str] = None,
+) -> HTTPException:
+    ccy_label = currency or "-"
+    date_str = on_date.isoformat()
+    if item_ref:
+        msg_ar = (
+            f"لا يوجد سعر صرف مسجل للبند ({item_ref}) بعملة {ccy_label} بتاريخ {date_str}. "
+            "يرجى إدخال سعر الصرف في شاشة العملات قبل احتساب التسوية."
+        )
+        msg_en = (
+            f"No exchange rate registered for item ({item_ref}) in {ccy_label} on {date_str}. "
+            "Please enter the exchange rate in the Currencies screen before calculating the settlement."
+        )
+        return coded_error(
+            status.HTTP_409_CONFLICT,
+            SETTLEMENT_FX_RATE_MISSING,
+            msg_ar,
+            message_en=msg_en,
+            currency=currency,
+            on_date=date_str,
+            item_ref=item_ref,
+        )
+    msg_ar = (
+        f"لا يوجد سعر صرف مسجل للعملة {ccy_label} بتاريخ {date_str}. "
+        "يرجى إدخال سعر الصرف في شاشة العملات قبل احتساب التسوية."
+    )
+    msg_en = (
+        f"No exchange rate registered for {ccy_label} on {date_str}. "
+        "Please enter the exchange rate in the Currencies screen before calculating the settlement."
+    )
     return coded_error(
         status.HTTP_409_CONFLICT,
         SETTLEMENT_FX_RATE_MISSING,
-        (
-            f"لا يوجد سعر صرف مسجل للعملة {currency or '-'} بتاريخ {on_date.isoformat()}. "
-            "يرجى تسجيل سعر الصرف قبل احتساب التسوية."
-        ),
+        msg_ar,
+        message_en=msg_en,
         currency=currency,
-        on_date=on_date.isoformat(),
+        on_date=date_str,
     )
 
 
@@ -195,17 +226,20 @@ def ensure_journal_balanced(entry: Any) -> None:
 
 
 def currency_missing_error(source: str, invoice_no: Optional[str] = None) -> HTTPException:
-    msg = f"العملة غير محددة لفاتورة {source}"
+    msg_ar = f"العملة غير محددة لفاتورة {source}"
+    msg_en = f"Currency is missing for {source}"
     if invoice_no:
-        msg += f" رقم {invoice_no}"
-    msg += "؛ يرجى تحديد عملة صالحة."
-    params: Dict[str, Any] = {"source": source}
+        msg_ar += f" رقم {invoice_no}"
+        msg_en += f" invoice {invoice_no}"
+    msg_ar += "؛ يرجى تحديد عملة صالحة وإدخال سعر الصرف عند الحاجة."
+    msg_en += "; please specify a valid currency and enter its exchange rate if applicable."
+    params: Dict[str, Any] = {"source": source, "message_en": msg_en}
     if invoice_no is not None:
         params["invoice_no"] = invoice_no
     return coded_error(
         status.HTTP_409_CONFLICT,
         SETTLEMENT_CURRENCY_MISSING,
-        msg,
+        msg_ar,
         **params,
     )
 
@@ -373,18 +407,37 @@ def ensure_customs_not_local_estimate(db: Any, import_file_id: int) -> None:
         raise build_customs_local_estimate_error(first.declaration_46_no, import_file_id)
 
 
+READINESS_BALANCE_TOLERANCE_EGP = Decimal("0.01")
+
+
 def ensure_invoices_settlement_ready(
-    readiness: float,
+    readiness: Optional[float],
     unpaid_count: int,
     acknowledge_unpaid: bool,
+    *,
+    total_remaining_egp: Optional[float] = None,
 ) -> None:
-    """CLO-01 confirm requires 100% readiness or explicit acknowledgement of unpaid invoices (BE09-T13)."""
-    if readiness < 100.0 and not acknowledge_unpaid:
+    """CLO-01 confirm gates on the remaining EGP balance (> 0.01), never on a rounded percentage.
+    If ``total_remaining_egp`` is unavailable (None), fail closed and require acknowledgement."""
+    if total_remaining_egp is None:
+        needs_ack = True
+        rem_display = "غير متاح"
+    else:
+        rem_dec = Decimal(str(total_remaining_egp)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        needs_ack = rem_dec > READINESS_BALANCE_TOLERANCE_EGP
+        rem_display = f"{rem_dec:,.2f} ج.م"
+    if needs_ack and not acknowledge_unpaid:
+        pct_label = f"{readiness:.2f}%" if readiness is not None else "غير متاحة"
         raise coded_error(
             status.HTTP_409_CONFLICT,
             INVOICES_NOT_READY,
-            f"نسبة جاهزية تسوية الفواتير ({readiness}%) أقل من 100% لوجود فواتير غير مسددة ({unpaid_count}). يرجى سداد الفواتير أو تأكيد التسوية مع الإقرار بوجود مبالغ غير مسددة.",
+            (
+                f"المتبقي غير المسدد ({rem_display}) يتجاوز الحد المسموح (0.01 ج.م) "
+                f"— نسبة الجاهزية ({pct_label})، عدد الفواتير غير المسددة ({unpaid_count}). "
+                "يرجى سداد الفواتير أو تأكيد التسوية مع الإقرار بوجود مبالغ غير مسددة."
+            ),
             readiness=readiness,
+            total_remaining_egp=total_remaining_egp,
             unpaid_count=unpaid_count,
         )
 

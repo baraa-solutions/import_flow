@@ -324,19 +324,28 @@ def allocation_ratios(items: List[Dict[str, Any]], rule: str) -> Tuple[List[floa
 
 def row_amount_egp(exp: Dict[str, Any]) -> float:
     """Returns the EGP amount for an expense row (ACC2-T15, F19):
-    uses amount_egp when not None and != 0.0, else amount_fx * (exchange_rate or 1.0 if EGP else 0.0),
-    rounded to 2 decimal places."""
+    uses amount_egp when not None and != 0.0, else amount_fx * exchange_rate,
+    rounded to 2 decimal places. Foreign rows with amount_fx != 0 and a missing,
+    non-positive, or undocumented 1.0 rate fail closed with 409 SETTLEMENT_FX_RATE_MISSING."""
     amt = exp.get("amount_egp")
     if amt is not None and float(amt) != 0.0:
         return round(float(amt), 2)
     fx = float(exp.get("amount_fx") or 0.0)
     ccy = (exp.get("currency") or "EGP").upper().strip()
     rate = exp.get("exchange_rate")
-    if rate is None or float(rate) <= 0.0:
-        rate = 1.0 if ccy == "EGP" else 0.0
+    if ccy == "EGP":
+        use_rate = 1.0 if (rate is None or float(rate) <= 0.0) else float(rate)
+    elif fx != 0.0 and (rate is None or float(rate) <= 0.0 or float(rate) == 1.0):
+        raise fx_rate_missing_error(
+            ccy,
+            _as_date(exp.get("invoice_date")) or cairo_today(),
+            item_ref=exp.get("invoice_no"),
+        )
+    elif rate is None or float(rate) <= 0.0:
+        use_rate = 0.0
     else:
-        rate = float(rate)
-    return round(fx * rate, 2)
+        use_rate = float(rate)
+    return round(fx * use_rate, 2)
 
 
 def calculate_landed_cost_engine(
@@ -483,7 +492,13 @@ class SettlementFx:
         self.rate_type = rate_type
         self._cache: Dict[Tuple[str, str, date], float] = {}
 
-    def rate(self, currency: Optional[str], on_date: Optional[date] = None, rate_type: Optional[str] = None) -> float:
+    def rate(
+        self,
+        currency: Optional[str],
+        on_date: Optional[date] = None,
+        rate_type: Optional[str] = None,
+        item_ref: Optional[str] = None,
+    ) -> float:
         from modules.currencies.service import CurrencyService
 
         code = (currency or "").upper().strip()
@@ -502,14 +517,19 @@ class SettlementFx:
                 if exc.status_code not in (404, 409):  # unregistered currency or missing rate -> coded 409 below
                     raise
         if rate_id is None or not rate_val or float(rate_val) <= 0:
-            raise fx_rate_missing_error(code or None, day)
+            raise fx_rate_missing_error(code or None, day, item_ref=item_ref)
         self._cache[key] = float(rate_val)
         return float(rate_val)
 
-    def rate_or_none(self, currency: Optional[str], on_date: Optional[date] = None) -> Optional[float]:
+    def rate_or_none(
+        self,
+        currency: Optional[str],
+        on_date: Optional[date] = None,
+        item_ref: Optional[str] = None,
+    ) -> Optional[float]:
         """``rate`` for display-only values: a missing rate gives None instead of the 409."""
         try:
-            return self.rate(currency, on_date)
+            return self.rate(currency, on_date, item_ref=item_ref)
         except HTTPException as exc:
             if isinstance(exc.detail, dict) and exc.detail.get("code") == SETTLEMENT_FX_RATE_MISSING:
                 return None
@@ -539,7 +559,8 @@ def purchase_order_rate_to_egp(po: Any, fx: SettlementFx) -> float:
     stored = float(po.exchange_rate or 0.0)
     if stored > 0 and stored != 1.0:
         return stored
-    return fx.rate(code or None, cairo_date(po.order_date))
+    item_ref = getattr(po, "po_number", None) or (f"PO-{getattr(po, 'po_id', '')}" if getattr(po, "po_id", None) else None)
+    return fx.rate(code or None, cairo_date(po.order_date), item_ref=item_ref)
 
 
 def _purchase_orders_of_file(db: Session, imp_file: ImportFile) -> List[Any]:
@@ -705,7 +726,11 @@ def _resolve_client_expense_rates(expenses: List[Dict[str, Any]], fx: "Settlemen
         stored = float(e.get("exchange_rate") or 0.0)
         if stored > 0 and (currency == "EGP" or stored != 1.0):  # 1.0 on a foreign row = not set (review 2 #5)
             continue
-        e["exchange_rate"] = 1.0 if currency == "EGP" else fx.rate(currency, _as_date(e.get("invoice_date")))
+        e["exchange_rate"] = (
+            1.0
+            if currency == "EGP"
+            else fx.rate(currency, _as_date(e.get("invoice_date")), item_ref=e.get("invoice_no"))
+        )
 
 
 def _derive_expense_egp(expenses: List[Dict[str, Any]]) -> None:

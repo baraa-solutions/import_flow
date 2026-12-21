@@ -48,7 +48,9 @@ from modules.financial_settlement.schemas import (
     SettlementMessage,
 )
 from modules.financial_settlement.validators import (
+    SETTLEMENT_CURRENCY_MISSING,
     SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE,
+    SETTLEMENT_FX_RATE_MISSING,
     build_customs_local_estimate_error,
     currency_missing_error,
     customs_components_mismatch_info,
@@ -76,11 +78,44 @@ def _calc_wht_amount(amount_egp: float, rate_percent: float) -> float:
     return round(amount_egp * (rate_percent / 100.0), 2)
 
 
+def _fx_warning_from_exc(exc: HTTPException) -> Optional[SettlementMessage]:
+    if not isinstance(exc.detail, dict):
+        return None
+    code = exc.detail.get("code")
+    if code not in (SETTLEMENT_FX_RATE_MISSING, SETTLEMENT_CURRENCY_MISSING):
+        return None
+    params = {k: v for k, v in exc.detail.items() if k not in ("code", "message", "message_en")}
+    return SettlementMessage(code=code, params=params, severity="warning")
+
+
+def _resolve_rate(
+    fx: SettlementFx,
+    currency: str,
+    on_date: Optional[date],
+    item_ref: str,
+    *,
+    preview: bool = False,
+    messages: Optional[List[SettlementMessage]] = None,
+) -> Optional[float]:
+    try:
+        return fx.rate(currency, on_date, item_ref=item_ref)
+    except HTTPException as exc:
+        warning = _fx_warning_from_exc(exc) if preview else None
+        if warning is None:
+            raise
+        if messages is not None:
+            messages.append(warning)
+        return None
+
+
 def aggregate_freight_invoices(
     db: Session,
     import_file_id: int,
     fx: SettlementFx,
     imp: Any,
+    *,
+    preview: bool = False,
+    messages: Optional[List[SettlementMessage]] = None,
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans ShipmentBooking records and extracts freight, CFS stripping, and specialized storage invoices."""
     invoices: List[AggregatedInvoiceItemSchema] = []
@@ -96,12 +131,16 @@ def aggregate_freight_invoices(
     for b in bookings:
         amt_usd = float(b.total_freight_cost_usd or 0.0)
         if amt_usd > 0:
-            frt_rate = fx.rate("USD", cairo_date(b.booking_confirmation_date))
-            amt_egp = round(amt_usd * frt_rate, 2)
+            inv_no = b.booking_confirmation_no or f"FRT-{b.booking_code}"
+            frt_rate = _resolve_rate(
+                fx, "USD", cairo_date(b.booking_confirmation_date), inv_no,
+                preview=preview, messages=messages,
+            )
+            amt_egp = round(amt_usd * frt_rate, 2) if frt_rate is not None else None
             invoices.append(
                 AggregatedInvoiceItemSchema(
                     invoice_id=f"FRT-{b.booking_id}",
-                    invoice_no=b.booking_confirmation_no or f"FRT-{b.booking_code}",
+                    invoice_no=inv_no,
                     invoice_date=(
                         str(b.booking_confirmation_date.date())
                         if b.booking_confirmation_date
@@ -116,9 +155,9 @@ def aggregate_freight_invoices(
                     exchange_rate=frt_rate,
                     amount_fc=amt_usd,
                     amount_egp=amt_egp,
-                    paid_amount_egp=amt_egp,
-                    remaining_amount_egp=0.0,
-                    payment_status="PAID",
+                    paid_amount_egp=amt_egp if amt_egp is not None else 0.0,
+                    remaining_amount_egp=0.0 if amt_egp is not None else None,
+                    payment_status="PAID" if amt_egp is not None else "UNPAID",
                     payment_reference=b.bill_of_lading_no or b.booking_code,
                     withholding_tax_rate=0.0,
                     withholding_tax_amount_egp=0.0,
@@ -174,20 +213,26 @@ def aggregate_freight_invoices(
                     ch_amt_usd = float(c_dict.get("amount_usd") or 0.0)
                     ch_total = float(c_dict.get("total") or 0.0)
                     ch_ccy = str(c_dict.get("currency") or "USD").upper()
+                    stor_inv_no = f"STOR-{b.booking_confirmation_no or b.booking_code}-{ch_idx+1}"
                     if ch_amt_usd > 0 or ch_total > 0:
-                        frt_rate = fx.rate("USD", cairo_date(b.booking_confirmation_date))
                         if ch_ccy == "USD":
-                            ch_egp = round(ch_amt_usd * frt_rate, 2)
+                            ch_rate = _resolve_rate(
+                                fx, "USD", cairo_date(b.booking_confirmation_date), stor_inv_no,
+                                preview=preview, messages=messages,
+                            )
                             ch_fc = ch_amt_usd
-                            ch_rate = frt_rate
+                            ch_egp: Optional[float] = round(ch_amt_usd * ch_rate, 2) if ch_rate is not None else None
                         elif ch_ccy == "EGP":
                             ch_egp = round(ch_total, 2)
                             ch_fc = ch_total
                             ch_rate = 1.0
                         else:
-                            ch_rate = fx.rate(ch_ccy, cairo_date(b.booking_confirmation_date))
-                            ch_egp = round(ch_total * ch_rate, 2)
+                            ch_rate = _resolve_rate(
+                                fx, ch_ccy, cairo_date(b.booking_confirmation_date), stor_inv_no,
+                                preview=preview, messages=messages,
+                            )
                             ch_fc = ch_total
+                            ch_egp = round(ch_total * ch_rate, 2) if ch_rate is not None else None
 
                         ship_mode = (getattr(imp, "shipment_mode", None) or getattr(imp, "shipping_mode", None) or "").lower()
                         if any(w in c_type_lower for w in ["airport", "مطار", "قرية البضائع"]) or "air" in ship_mode:
@@ -202,7 +247,7 @@ def aggregate_freight_invoices(
                         invoices.append(
                             AggregatedInvoiceItemSchema(
                                 invoice_id=f"FRT-STOR-{b.booking_id}-{ch_idx+1}",
-                                invoice_no=f"STOR-{b.booking_confirmation_no or b.booking_code}-{ch_idx+1}",
+                                invoice_no=stor_inv_no,
                                 invoice_date=(
                                     str(b.booking_confirmation_date.date())
                                     if b.booking_confirmation_date
@@ -218,9 +263,9 @@ def aggregate_freight_invoices(
                                 exchange_rate=ch_rate,
                                 amount_fc=ch_fc,
                                 amount_egp=ch_egp,
-                                paid_amount_egp=ch_egp,
-                                remaining_amount_egp=0.0,
-                                payment_status="PAID",
+                                paid_amount_egp=ch_egp if ch_egp is not None else 0.0,
+                                remaining_amount_egp=0.0 if ch_egp is not None else None,
+                                payment_status="PAID" if ch_egp is not None else "UNPAID",
                                 payment_reference=b.bill_of_lading_no or b.booking_code,
                                 withholding_tax_rate=0.0,
                                 withholding_tax_amount_egp=0.0,
@@ -237,6 +282,9 @@ def aggregate_insurance_invoices(
     db: Session,
     import_file_id: int,
     fx: SettlementFx,
+    *,
+    preview: bool = False,
+    messages: Optional[List[SettlementMessage]] = None,
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans CargoInsuranceCertificate records and builds insurance ledger rows."""
     invoices: List[AggregatedInvoiceItemSchema] = []
@@ -252,18 +300,22 @@ def aggregate_insurance_invoices(
     for c in certs:
         prem = float(c.total_payable_premium or 0.0)
         if prem > 0:
+            inv_no = c.policy_number or c.certificate_code
             ins_ccy = (c.currency or "EGP").upper()
             if ins_ccy == "EGP":
-                c_rate = 1.0
+                c_rate: Optional[float] = 1.0
             elif c.exchange_rate and float(c.exchange_rate) != 1.0:
                 c_rate = float(c.exchange_rate)
             else:
-                c_rate = fx.rate(ins_ccy, cairo_date(c.created_at))
-            amt_egp = round(prem * c_rate, 2)
+                c_rate = _resolve_rate(
+                    fx, ins_ccy, cairo_date(c.created_at), inv_no,
+                    preview=preview, messages=messages,
+                )
+            amt_egp: Optional[float] = round(prem * c_rate, 2) if c_rate is not None else None
             invoices.append(
                 AggregatedInvoiceItemSchema(
                     invoice_id=f"INS-{c.certificate_id}",
-                    invoice_no=c.policy_number or c.certificate_code,
+                    invoice_no=inv_no,
                     invoice_date=str(c.created_at.date()),
                     party_type="INSURANCE",
                     party_type_ar="شركة التأمين البحري",
@@ -274,10 +326,10 @@ def aggregate_insurance_invoices(
                     exchange_rate=c_rate,
                     amount_fc=prem,
                     amount_egp=amt_egp,
-                    paid_amount_egp=amt_egp,
-                    remaining_amount_egp=0.0,
-                    payment_status="PAID",
-                    payment_reference=c.policy_number or c.certificate_code,
+                    paid_amount_egp=amt_egp if amt_egp is not None else 0.0,
+                    remaining_amount_egp=0.0 if amt_egp is not None else None,
+                    payment_status="PAID" if amt_egp is not None else "UNPAID",
+                    payment_reference=inv_no,
                     withholding_tax_rate=0.0,
                     withholding_tax_amount_egp=0.0,
                     net_payable_egp=amt_egp,
@@ -295,6 +347,8 @@ def aggregate_customs_invoices(
     fx: SettlementFx,
     imp: Any,
     messages: Optional[List[SettlementMessage]] = None,
+    *,
+    preview: bool = False,
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans CustomsClearanceRecord and fallback import file records for duties and delivery order fees."""
     invoices: List[AggregatedInvoiceItemSchema] = []
@@ -392,16 +446,24 @@ def aggregate_customs_invoices(
         if cl.delivery_order_fees and cl.delivery_order_fees > 0:
             do_fees = float(cl.delivery_order_fees)
             do_ccy = (cl.delivery_order_currency or "EGP").upper()
-            do_rate = fx.rate(do_ccy, cairo_date(cl.delivery_order_date)) if do_ccy != "EGP" else 1.0
-            do_egp = round(do_fees * do_rate, 2) if do_ccy != "EGP" else do_fees
+            do_inv_no = cl.delivery_order_number or f"DO-{imp.import_file_code}"
+            if do_ccy != "EGP":
+                do_rate: Optional[float] = _resolve_rate(
+                    fx, do_ccy, cairo_date(cl.delivery_order_date), do_inv_no,
+                    preview=preview, messages=messages,
+                )
+                do_egp: Optional[float] = round(do_fees * do_rate, 2) if do_rate is not None else None
+            else:
+                do_rate = 1.0
+                do_egp = do_fees
             is_do_paid = (cl.delivery_order_status or "").lower() in ("paid and received", "paid & received", "paid", "مسدد")
-            do_paid = do_egp if is_do_paid else 0.0
-            do_rem = max(0.0, do_egp - do_paid)
-            do_stat = "PAID" if do_rem == 0 else "UNPAID"
+            do_paid = (do_egp if is_do_paid else 0.0) if do_egp is not None else 0.0
+            do_rem: Optional[float] = max(0.0, do_egp - do_paid) if do_egp is not None else None
+            do_stat = "PAID" if (do_rem is not None and do_rem == 0) else "UNPAID"
             invoices.append(
                 AggregatedInvoiceItemSchema(
                     invoice_id=f"DO-{cl.customs_clearance_id}",
-                    invoice_no=cl.delivery_order_number or f"DO-{imp.import_file_code}",
+                    invoice_no=do_inv_no,
                     invoice_date=str(cl.delivery_order_date.date()) if cl.delivery_order_date else None,
                     party_type="CARRIER",
                     party_type_ar="التوكيل الملاحي",
@@ -415,7 +477,7 @@ def aggregate_customs_invoices(
                     paid_amount_egp=do_paid,
                     remaining_amount_egp=do_rem,
                     payment_status=do_stat,
-                    payment_reference=cl.delivery_order_payment_ref or cl.delivery_order_number or "إيصال التوكيل",
+                    payment_reference=cl.delivery_order_payment_ref or do_inv_no,
                     withholding_tax_rate=0.0,
                     withholding_tax_amount_egp=0.0,
                     net_payable_egp=do_egp,
@@ -462,6 +524,8 @@ def aggregate_clearance_invoices(
     imp: Any,
     messages: List[SettlementMessage],
     wht_warnings: List[str],
+    *,
+    preview: bool = False,
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans ClearanceExpenseInvoice (CL-05) and fallback broker expenses."""
     invoices: List[AggregatedInvoiceItemSchema] = []
@@ -478,57 +542,87 @@ def aggregate_clearance_invoices(
     for cl_inv in cl_invoices:
         has_broker_inv = True
         inv_ref = cl_inv.invoice_number or cl_inv.invoice_code
-        inv_ccy = (cl_inv.currency or "EGP").upper()
-        reported_rate = float(cl_inv.exchange_rate or 1.0)
-        if cl_inv.amount_egp:
-            amt = round(float(cl_inv.amount_egp), 2)
+        raw_ccy = (cl_inv.currency or "").strip().upper()
+        stored_rate = float(cl_inv.exchange_rate or 0.0)
+        unpriced = False
+        reported_rate: Optional[float]
+        amt: Optional[float]
+
+        if float(cl_inv.amount_fx or 0.0) > 0 and not raw_ccy:
+            err = currency_missing_error("Clearance Invoice", inv_ref)
+            if not preview:
+                raise err
+            warning = _fx_warning_from_exc(err)
+            if warning is not None:
+                messages.append(warning)
+            reported_rate, amt, unpriced = None, None, True
+            inv_ccy: Optional[str] = None
         else:
-            stored_rate = float(cl_inv.exchange_rate or 0.0)
+            inv_ccy = raw_ccy or "EGP"
             if inv_ccy == "EGP":
-                inv_rate = stored_rate or 1.0
+                reported_rate = stored_rate or 1.0
+                amt = round(float(cl_inv.amount_egp), 2) if cl_inv.amount_egp else round(float((cl_inv.amount_fx or 0.0) * reported_rate), 2)
             elif stored_rate > 0 and stored_rate != 1.0:
-                inv_rate = stored_rate
+                reported_rate = stored_rate
+                amt = round(float(cl_inv.amount_egp), 2) if cl_inv.amount_egp else round(float((cl_inv.amount_fx or 0.0) * stored_rate), 2)
             else:
-                inv_rate = fx.rate(inv_ccy, cairo_date(cl_inv.invoice_date))
-            reported_rate = inv_rate
-            amt = round(float(cl_inv.amount_fx * inv_rate), 2)
+                # Undocumented 1.0 or missing rate on a foreign clearance invoice: never trust stored amount_egp blindly.
+                resolved = _resolve_rate(
+                    fx, inv_ccy, cairo_date(cl_inv.invoice_date), inv_ref,
+                    preview=preview, messages=messages,
+                )
+                if resolved is None:
+                    reported_rate, amt, unpriced = None, None, True
+                else:
+                    reported_rate = resolved
+                    amt = round(float((cl_inv.amount_fx or 0.0) * resolved), 2)
 
         is_p = (cl_inv.payment_status or "").lower() in ("paid", "مسدد")
         is_part = "part" in (cl_inv.payment_status or "").lower()
 
         wht_rate = 0.0
-        if cl_inv.wht_deducted:
-            wht_date = cairo_date(cl_inv.invoice_date) or cairo_today()
-            configured = get_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, wht_date)
-            if configured is None and not cl_inv.wht_amount:
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "code": WHT_RATE_NOT_CONFIGURED,
-                        "message": (
-                            f"لا توجد نسبة خصم من المنبع سارية بتاريخ {wht_date.isoformat()} لفاتورة التخليص "
-                            f"{cl_inv.invoice_number or cl_inv.invoice_code}. يرجى ضبط النسبة ({WHT_CLEARANCE_SERVICES}) "
-                            "أو إدخال قيمة الخصم على الفاتورة."
-                        ),
-                        "tax_code": WHT_CLEARANCE_SERVICES,
-                        "on_date": wht_date.isoformat(),
-                        "invoice_code": cl_inv.invoice_code,
-                    },
-                )
-            wht_rate = configured or 0.0
+        wht_amt = 0.0
+        net: Optional[float]
+        paid: float
+        rem: Optional[float]
 
-        wht_amt = float(cl_inv.wht_amount or (_calc_wht_amount(amt, wht_rate) if cl_inv.wht_deducted else 0.0))
-        net = float(cl_inv.net_payable_egp or (amt - wht_amt))
+        if unpriced or amt is None:
+            net, paid, rem = None, 0.0, None
+        else:
+            if cl_inv.wht_deducted:
+                wht_date = cairo_date(cl_inv.invoice_date) or cairo_today()
+                configured = get_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, wht_date)
+                if configured is None and not cl_inv.wht_amount:
+                    raise HTTPException(
+                        status_code=409,
+                        detail={
+                            "code": WHT_RATE_NOT_CONFIGURED,
+                            "message": (
+                                f"لا توجد نسبة خصم من المنبع سارية بتاريخ {wht_date.isoformat()} لفاتورة التخليص "
+                                f"{cl_inv.invoice_number or cl_inv.invoice_code}. يرجى ضبط النسبة ({WHT_CLEARANCE_SERVICES}) "
+                                "أو إدخال قيمة الخصم على الفاتورة."
+                            ),
+                            "tax_code": WHT_CLEARANCE_SERVICES,
+                            "on_date": wht_date.isoformat(),
+                            "invoice_code": cl_inv.invoice_code,
+                        },
+                    )
+                wht_rate = configured or 0.0
 
-        paid = net if is_p else 0.0
-        if is_part:
-            messages.append(
-                SettlementMessage(
-                    code=PAYMENT_STATUS_UNKNOWN,
-                    message=f"فاتورة {inv_ref} للجهة {cl_inv.provider_name or '-'} مسددة جزئياً بدون تحديد للمبلغ المسدد بدقة",
+            wht_amt = float(cl_inv.wht_amount or (_calc_wht_amount(amt, wht_rate) if cl_inv.wht_deducted else 0.0))
+            net = float(cl_inv.net_payable_egp or (amt - wht_amt))
+            if inv_ccy != "EGP" and (stored_rate <= 0 or stored_rate == 1.0):
+                net = round(amt - wht_amt, 2)
+
+            paid = net if is_p else 0.0
+            if is_part:
+                messages.append(
+                    SettlementMessage(
+                        code=PAYMENT_STATUS_UNKNOWN,
+                        message=f"فاتورة {inv_ref} للجهة {cl_inv.provider_name or '-'} مسددة جزئياً بدون تحديد للمبلغ المسدد بدقة",
+                    )
                 )
-            )
-        rem = max(0.0, net - paid)
+            rem = max(0.0, net - paid)
 
         invoices.append(
             AggregatedInvoiceItemSchema(
@@ -551,13 +645,13 @@ def aggregate_clearance_invoices(
                     if enum_codes.is_code(enum_codes.CLEARANCE_EXPENSE_CATEGORY, cl_inv.expense_category)
                     else None
                 ),
-                currency=cl_inv.currency or "EGP",
+                currency=inv_ccy,
                 exchange_rate=reported_rate,
-                amount_fc=float(cl_inv.amount_fx or amt),
+                amount_fc=float(cl_inv.amount_fx or (amt or 0.0)),
                 amount_egp=amt,
                 paid_amount_egp=paid,
                 remaining_amount_egp=rem,
-                payment_status="PAID" if is_p else ("PARTIAL" if is_part else "UNPAID"),
+                payment_status="UNPAID" if unpriced else ("PAID" if is_p else ("PARTIAL" if is_part else "UNPAID")),
                 payment_reference=cl_inv.payment_ref or cl_inv.invoice_code,
                 withholding_tax_rate=wht_rate,
                 withholding_tax_amount_egp=wht_amt,
@@ -628,6 +722,10 @@ def aggregate_clearance_invoices(
 def aggregate_logistics_service_invoices(
     db: Session,
     import_file_id: int,
+    fx: Optional[SettlementFx] = None,
+    *,
+    preview: bool = False,
+    messages: Optional[List[SettlementMessage]] = None,
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans LogisticsServiceInvoice records."""
     invoices: List[AggregatedInvoiceItemSchema] = []
@@ -640,7 +738,51 @@ def aggregate_logistics_service_invoices(
         .all()
     )
 
+    fx_inst = fx or SettlementFx(db, "commercial")
     for lsi in lsi_invoices:
+        inv_ref = lsi.invoice_number or lsi.invoice_code
+        raw_ccy = (lsi.currency or "").strip().upper()
+        lsi_ccy: Optional[str] = raw_ccy or None
+        stored_rate = float(lsi.exchange_rate or 0.0)
+        unpriced = False
+        amt_fx = float(lsi.total_amount_fx or 0.0)
+        lsi_rate: Optional[float]
+        amt_egp: Optional[float]
+        rem_egp: Optional[float]
+        net_egp: Optional[float]
+
+        if not lsi_ccy:
+            err = currency_missing_error("Logistics Service Invoice", inv_ref)
+            if not preview:
+                raise err
+            warning = _fx_warning_from_exc(err)
+            if warning is not None and messages is not None:
+                messages.append(warning)
+            lsi_rate, amt_egp, rem_egp, net_egp, unpriced = None, None, None, None, True
+        elif lsi_ccy == "EGP":
+            lsi_rate = 1.0
+            amt_egp = float(lsi.total_amount_egp or 0.0)
+            rem_egp = float(lsi.remaining_amount_egp or 0.0)
+            net_egp = float(lsi.net_payable_egp or 0.0)
+        elif stored_rate > 0 and stored_rate != 1.0:
+            lsi_rate = stored_rate
+            amt_egp = float(lsi.total_amount_egp or 0.0) or round(amt_fx * stored_rate, 2)
+            rem_egp = float(lsi.remaining_amount_egp or 0.0)
+            net_egp = float(lsi.net_payable_egp or 0.0)
+        else:
+            resolved = _resolve_rate(
+                fx_inst, lsi_ccy, _as_date(lsi.invoice_date), inv_ref,
+                preview=preview, messages=messages,
+            )
+            if resolved is None:
+                lsi_rate, amt_egp, rem_egp, net_egp, unpriced = None, None, None, None, True
+            else:
+                lsi_rate = resolved
+                amt_egp = round(amt_fx * resolved, 2)
+                wht_amt = float(lsi.wht_amount or 0.0)
+                net_egp = round(amt_egp - wht_amt, 2)
+                rem_egp = max(0.0, round(net_egp - float(lsi.paid_amount_egp or 0.0), 2))
+
         pt_map = {
             "freight": ("SHIPPING_LINE", "خط الشحن / وكيل النولون", "Freight Forwarding"),
             "clearance": ("BROKER", "مخلص جمركي", "Customs Clearance"),
@@ -651,24 +793,24 @@ def aggregate_logistics_service_invoices(
         invoices.append(
             AggregatedInvoiceItemSchema(
                 invoice_id=f"LSI-{lsi.invoice_id}",
-                invoice_no=lsi.invoice_number or lsi.invoice_code,
+                invoice_no=inv_ref,
                 invoice_date=str(lsi.invoice_date.date() if hasattr(lsi.invoice_date, "date") else lsi.invoice_date),
                 party_type=pt_code,
                 party_type_ar=pt_ar,
                 party_name=lsi.partner_name,
                 category=cat_desc,
                 category_ar=cat_desc,
-                currency=lsi.currency,
-                exchange_rate=float(lsi.exchange_rate or 1.0),
-                amount_fc=float(lsi.total_amount_fx or 0.0),
-                amount_egp=float(lsi.total_amount_egp or 0.0),
-                paid_amount_egp=float(lsi.paid_amount_egp or 0.0),
-                remaining_amount_egp=float(lsi.remaining_amount_egp or 0.0),
-                payment_status=lsi.payment_status.upper(),
+                currency=lsi_ccy,
+                exchange_rate=lsi_rate,
+                amount_fc=amt_fx,
+                amount_egp=amt_egp,
+                paid_amount_egp=0.0 if unpriced else float(lsi.paid_amount_egp or 0.0),
+                remaining_amount_egp=rem_egp,
+                payment_status="UNPAID" if unpriced else lsi.payment_status.upper(),
                 payment_reference=lsi.invoice_code,
                 withholding_tax_rate=0.0,
                 withholding_tax_amount_egp=float(lsi.wht_amount or 0.0),
-                net_payable_egp=float(lsi.net_payable_egp or 0.0),
+                net_payable_egp=net_egp,
                 source_module="Logistics Service Invoice LSI",
                 notes=lsi.notes or f"فاتورة خدمات لوجستية {lsi.partner_type} رقم {lsi.invoice_number}",
             )
@@ -794,6 +936,9 @@ def aggregate_demurrage_invoices(
     db: Session,
     import_file_id: int,
     fx: SettlementFx,
+    *,
+    preview: bool = False,
+    messages: Optional[List[SettlementMessage]] = None,
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans DemurrageTracking (TR-02 & TR-05) records."""
     invoices: List[AggregatedInvoiceItemSchema] = []
@@ -810,36 +955,60 @@ def aggregate_demurrage_invoices(
         cost = float(d.total_cost_egp or 0.0)
         tot_fx = float(d.total_demurrage_fx or 0.0) + float(d.total_detention_fx or 0.0)
         if cost > 0 or tot_fx > 0:
+            inv_no = f"DND-{d.tracking_code}"
+            unpriced = False
+            d_rate: Optional[float]
+            amt_egp: Optional[float]
+            d_ccy: Optional[str]
+
             if tot_fx > 0 and (not d.currency or not str(d.currency).strip()):
-                raise currency_missing_error("Demurrage Tracking", d.tracking_code or str(d.tracking_id))
-            d_ccy = (d.currency or "EGP").upper()
-            if d.exchange_rate:
-                d_rate = float(d.exchange_rate)
-            elif d_ccy == "EGP":
-                d_rate = 1.0
-            elif cost <= 0:
-                d_rate = fx.rate(d_ccy, _as_date(d.discharge_date))
+                err = currency_missing_error("Demurrage Tracking", d.tracking_code or str(d.tracking_id))
+                if not preview:
+                    raise err
+                warning = _fx_warning_from_exc(err)
+                if warning is not None and messages is not None:
+                    messages.append(warning)
+                d_ccy, d_rate, amt_egp, unpriced = None, None, None, True
             else:
-                d_rate = 0.0
-            amt_egp = round(cost if cost > 0 else (tot_fx * d_rate + float(d.total_storage_egp or 0.0)), 2)
-            is_p = bool(d.is_pushed_to_settlement or d.status in ("Closed", "Settled"))
+                d_ccy = (d.currency or "EGP").strip().upper()
+                stored_rate = float(d.exchange_rate or 0.0)
+                if d_ccy == "EGP":
+                    d_rate = 1.0
+                    amt_egp = round(cost if cost > 0 else (tot_fx + float(d.total_storage_egp or 0.0)), 2)
+                elif stored_rate > 0 and stored_rate != 1.0:
+                    d_rate = stored_rate
+                    amt_egp = round(cost if cost > 0 else (tot_fx * d_rate + float(d.total_storage_egp or 0.0)), 2)
+                else:
+                    resolved = _resolve_rate(
+                        fx, d_ccy, _as_date(d.discharge_date), inv_no,
+                        preview=preview, messages=messages,
+                    )
+                    if resolved is None:
+                        d_rate, amt_egp, unpriced = None, None, True
+                    else:
+                        d_rate = resolved
+                        amt_egp = round(
+                            (tot_fx * d_rate + float(d.total_storage_egp or 0.0)) if tot_fx > 0 else cost,
+                            2,
+                        )
+            is_p = (not unpriced) and bool(d.is_pushed_to_settlement or d.status in ("Closed", "Settled"))
             invoices.append(
                 AggregatedInvoiceItemSchema(
                     invoice_id=f"DND-{d.tracking_id}",
-                    invoice_no=f"DND-{d.tracking_code}",
+                    invoice_no=inv_no,
                     invoice_date=str(d.empty_return_date or d.discharge_date or d.created_at.date()),
                     party_type="DEMURRAGE",
                     party_type_ar="غرامات وأرضيات الحاويات",
                     party_name=d.carrier_name or "الخط الملاحي",
                     category="Demurrage & Detention",
                     category_ar="غرامات تأخير الحاويات ورسوم الأرضيات",
-                    currency=d.currency or "EGP",
+                    currency=d_ccy,
                     exchange_rate=d_rate,
                     amount_fc=tot_fx,
                     amount_egp=amt_egp,
-                    paid_amount_egp=amt_egp if is_p else 0.0,
-                    remaining_amount_egp=0.0 if is_p else amt_egp,
-                    payment_status="PAID" if is_p else "UNPAID",
+                    paid_amount_egp=(amt_egp if is_p else 0.0) if amt_egp is not None else 0.0,
+                    remaining_amount_egp=(0.0 if is_p else amt_egp) if amt_egp is not None else None,
+                    payment_status="UNPAID" if unpriced else ("PAID" if is_p else "UNPAID"),
                     payment_reference=d.bill_of_lading_no or d.tracking_code,
                     withholding_tax_rate=0.0,
                     withholding_tax_amount_egp=0.0,

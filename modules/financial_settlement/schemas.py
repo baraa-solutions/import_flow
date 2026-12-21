@@ -228,9 +228,9 @@ class EstimatedLandedCostItemBreakdown(BaseModel):
 class EstimatedLandedCostExpenseItem(BaseModel):
     category: str
     description: str
-    amount_fc: float = 0.0
+    amount_fc: Optional[float] = 0.0
     currency: Optional[str] = None
-    amount_egp: float = 0.0
+    amount_egp: Optional[float] = 0.0
     is_estimated: bool = True
     source: str = "Standard Estimate"
     allocation_rule: str = "Value-Based"
@@ -255,17 +255,17 @@ class EstimatedLandedCostSimulationResponse(BaseModel):
     incoterm: str = "FOB"
     total_fob_fc: float
     total_fob_egp: float
-    total_freight_egp: float
+    total_freight_egp: Optional[float] = None
     total_insurance_egp: float
     total_customs_and_taxes_egp: float
     total_clearance_and_port_egp: float
     total_inland_transport_egp: float
     total_other_expenses_egp: float
-    total_expenses_egp: float
-    total_landed_cost_egp: float
-    total_landed_cost_fc: float
-    average_markup_factor: float
-    average_markup_percent: float
+    total_expenses_egp: Optional[float] = None
+    total_landed_cost_egp: Optional[float] = None
+    total_landed_cost_fc: Optional[float] = None
+    average_markup_factor: Optional[float] = None
+    average_markup_percent: Optional[float] = None
     expenses_breakdown: List[EstimatedLandedCostExpenseItem] = []
     items_breakdown: List[EstimatedLandedCostItemBreakdown] = []
     executive_summary_ar: str
@@ -298,17 +298,17 @@ class AggregatedInvoiceItemSchema(BaseModel):
     category: str
     category_ar: str
     category_code: Optional[str] = None  # enum code when the source stores one (CLEARANCE_EXPENSE_CATEGORY)
-    currency: str = "EGP"
-    exchange_rate: float = 1.0
+    currency: Optional[str] = "EGP"
+    exchange_rate: Optional[float] = 1.0
     amount_fc: float = 0.0
-    amount_egp: float = 0.0
+    amount_egp: Optional[float] = 0.0
     paid_amount_egp: float = 0.0
-    remaining_amount_egp: float = 0.0
+    remaining_amount_egp: Optional[float] = 0.0
     payment_status: str = Field("PAID", description="PAID, PARTIAL, UNPAID")
     payment_reference: Optional[str] = None
     withholding_tax_rate: float = 0.0
     withholding_tax_amount_egp: float = 0.0
-    net_payable_egp: float = 0.0
+    net_payable_egp: Optional[float] = 0.0
     source_module: str = Field("Manual", description="Source module or table name")
     notes: Optional[str] = None
     # ACC2-T03: Additive customs components breakdown
@@ -337,12 +337,12 @@ class InvoicesAggregationResponse(BaseModel):
     currency: Optional[str] = None
     exchange_rate: float = 0.0
     total_invoices_count: int = 0
-    total_amount_egp: float = 0.0
+    total_amount_egp: Optional[float] = 0.0
     total_paid_egp: float = 0.0
-    total_remaining_egp: float = 0.0
-    total_net_payable_egp: float = 0.0
+    total_remaining_egp: Optional[float] = 0.0
+    total_net_payable_egp: Optional[float] = 0.0
     total_withholding_tax_egp: float = 0.0
-    settlement_readiness_percent: float = 0.0
+    settlement_readiness_percent: Optional[float] = 0.0
     fx_difference_egp: Optional[float] = None
     financial_settlement_status: str = "PENDING_SETTLEMENT"
     parties_summary: List[InvoicesPartySummary] = []
@@ -443,19 +443,19 @@ class ActualLandedCostCalculationResponse(BaseModel):
     total_items_count: int = 0
     total_invoices_count: int = 0
     estimated_total_fob_egp: Optional[float] = None
-    actual_total_fob_egp: float = 0.0
+    actual_total_fob_egp: Optional[float] = 0.0
     fob_variance_egp: Optional[float] = None
     fob_variance_pct: Optional[float] = None
     estimated_total_expenses_egp: Optional[float] = None
-    actual_total_expenses_egp: float = 0.0
+    actual_total_expenses_egp: Optional[float] = 0.0
     expenses_variance_egp: Optional[float] = None
     expenses_variance_pct: Optional[float] = None
     estimated_total_landed_cost_egp: Optional[float] = None
-    actual_total_landed_cost_egp: float = 0.0
+    actual_total_landed_cost_egp: Optional[float] = 0.0
     landed_variance_egp: Optional[float] = None
     landed_variance_pct: Optional[float] = None
     estimated_markup_factor: Optional[float] = None
-    actual_markup_factor: float = 1.0
+    actual_markup_factor: Optional[float] = 1.0
     variance_status: str = "ON_BUDGET" # "UNDER_BUDGET", "ON_BUDGET", "OVER_BUDGET", "NO_ESTIMATE"
     variance_status_ar: str = "مطابق للميزانية التقديرية"
     categories_breakdown: List[ActualLandedCostCategoryBreakdown] = []

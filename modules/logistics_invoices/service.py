@@ -63,7 +63,7 @@ class LogisticsInvoicesService:
     # CBE Exchange Rate Helper
     # ========================================================================
 
-    def get_cbe_exchange_rate(self, currency_code: str, target_date: Optional[date] = None) -> float:
+    def get_cbe_exchange_rate(self, currency_code: str, target_date: Optional[date] = None) -> Optional[float]:
         if currency_code.upper() in ["EGP", "LE"]:
             return 1.0
 
@@ -83,7 +83,7 @@ class LogisticsInvoicesService:
         rate_record = q.first()
         if rate_record and rate_record.commercial_rate:
             return float(rate_record.commercial_rate)
-        return 1.0
+        return None
 
     # ========================================================================
     # Invoices Workflow
@@ -492,6 +492,9 @@ class LogisticsInvoicesService:
         cif_fx = shipment.estimated_cost or 25000.0
         currency = shipment.estimated_cost_currency or "USD"
         rate = self.get_cbe_exchange_rate(currency)
+        if rate is None:
+            from modules.financial_settlement.validators import fx_rate_missing_error
+            raise fx_rate_missing_error(currency.upper(), date.today(), item_ref="INSURANCE-PREVIEW")
 
         insured_value_fx = cif_fx * 1.10  # Standard Egyptian Marine Insurance rule: CIF + 10%
         premium_fx = insured_value_fx * (premium_rate / 100.0)

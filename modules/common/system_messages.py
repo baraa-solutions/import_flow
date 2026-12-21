@@ -1526,6 +1526,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "CC_ACTUAL_DUTY_ZERO_CONFLICT": {
         "note": "Conflicting actual customs duty: source is NAFEZA_ACTUAL with zero or missing actual total while payable, paid, or component amounts are positive.",
     },
+    "CC_ACTUAL_DUTY_ALREADY_VERIFIED": {
+        "note": "Cannot replace verified actual customs duties on Declaration 46 ({declaration_46_no}) with a new estimate.",
+    },
     "CC_BANK_LINK_MOCK_DISABLED": {
         "note": "Simulated Nafeza bank linkage is disabled in this environment. It is always rejected in production and requires ALLOW_MOCK_BANK_LINK=true in non-production environments.",
     },
@@ -1675,7 +1678,7 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "FC_STATUS_INVALID": {"note": "A closure record can only be set back to Draft."},
     # ── 09 Financial settlement + recalculation (409 detail.code, messages[], recalc message_code) ──
     "SETTLEMENT_FX_RATE_MISSING": {
-        "note": "No exchange rate for {currency} on {on_date}. Register the rate before calculating the settlement.",
+        "note": "No exchange rate registered for {currency} on {on_date}. Enter the exchange rate in the Currencies screen before calculating the settlement.",
     },
     "SETTLEMENT_NOT_EDITABLE": {
         "note": "Settlement {settlement_code} is {status} and cannot be edited or recalculated.",
@@ -1726,6 +1729,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     },
     "SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY": {
         "note": "Declaration 46 ({declaration_46_no}) has a local fallback estimate only without verified customs actuals.",
+    },
+    "SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE": {
+        "note": "Customs components mismatch on {invoice_no}: recorded total {c_duty} EGP vs entered components {components_sum} EGP (difference {difference_egp} EGP).",
     },
     "SETTLEMENT_CURRENCY_MISSING": {
         "note": "Currency is missing for {source} invoice {invoice_no}; please provide a valid currency.",

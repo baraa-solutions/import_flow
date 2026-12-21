@@ -3,7 +3,7 @@ from modules.purchase_orders.display import display_description
 import logging
 import math
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from typing import List, Optional, Dict, Any, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.orm import Session
@@ -189,15 +189,19 @@ def _supplier_row(
     category: str,
     category_ar: str,
     amount_fc: float,
-    amount_egp: float,
+    amount_egp: Optional[float],
     paid_egp: float,
     row_date: Optional[str],
     pay_ref: str,
     notes: str,
 ) -> AggregatedInvoiceItemSchema:
     """A supplier ledger row of one valued invoice (goods or financing markup)."""
-    rem_egp = max(0.0, round(amount_egp - paid_egp, 2))
-    status = "PAID" if rem_egp == 0 and amount_egp > 0 else ("PARTIAL" if paid_egp > 0 else "UNPAID")
+    if amount_egp is None:
+        rem_egp: Optional[float] = None
+        status = "UNPAID"
+    else:
+        rem_egp = max(0.0, round(amount_egp - paid_egp, 2))
+        status = "PAID" if rem_egp == 0 and amount_egp > 0 else ("PARTIAL" if paid_egp > 0 else "UNPAID")
     return AggregatedInvoiceItemSchema(
         invoice_id=row_id,
         invoice_no=line.invoice_no,
@@ -226,6 +230,8 @@ def _supplier_row(
 def aggregate_shipment_invoices_service(
     db: Session,
     import_file_id: int,
+    *,
+    preview: bool = False,
 ) -> InvoicesAggregationResponse:
     """
     CLO-01: Multi-Source Invoice Aggregation Engine.
@@ -287,7 +293,7 @@ def aggregate_shipment_invoices_service(
     unallocated_paid_fc = dict(paid_fc_by_curr)
     allocated_goods_egp_at_inv_rate = 0.0
 
-    valuation = resolve_fob_valuation(db, import_file_id, fx=fx)
+    valuation = resolve_fob_valuation(db, import_file_id, fx=fx, preview=preview)
     messages.extend(valuation.messages)
     is_estimate = valuation.basis == BASIS_ESTIMATE
     swift_refs = [r.swift_reference_no for r in paid_supplier_reqs if r.swift_reference_no]
@@ -301,32 +307,34 @@ def aggregate_shipment_invoices_service(
 
     for idx, line in enumerate(valuation.lines):
         c_curr = line.currency
-        if line.payable_foreign > 0 and not currency:
+        if line.payable_foreign > 0 and not currency and c_curr:
             currency = c_curr
-        if goods_rate is None and line.payable_foreign > 0:
+        if goods_rate is None and line.payable_foreign > 0 and line.applied_rate is not None:
             goods_rate = line.applied_rate
         raw = raw_by_no.get(line.invoice_no, {})
         payable_fc = line.payable_foreign
 
-        # Sourcing paid amounts (ACC2-T07): when PaymentRequestSession rows exist for the file,
-        # allocate transferred FC from Paid requests only (imp.swift_no does NOT decide).
-        # When no payment requests exist in the system for this file, legacy swift_no / paid flag applies.
-        if file_has_supplier_reqs:
-            avail_fc = unallocated_paid_fc.get(c_curr, 0.0)
+        if line.net_fob_egp is None or line.payable_egp is None:
+            goods_paid = 0.0
+            markup_paid = 0.0
+        elif file_has_supplier_reqs:
+            avail_fc = unallocated_paid_fc.get(c_curr, 0.0) if c_curr else 0.0
             inv_paid_fc = min(avail_fc, payable_fc) if payable_fc > 0 else 0.0
-            unallocated_paid_fc[c_curr] = max(0.0, avail_fc - inv_paid_fc)
-            paid_payable_egp = line.egp_for_foreign(inv_paid_fc)
+            if c_curr:
+                unallocated_paid_fc[c_curr] = max(0.0, avail_fc - inv_paid_fc)
+            paid_payable_egp = line.egp_for_foreign(inv_paid_fc) or 0.0
             # Reported FX difference basis (ACC2-T07): the paid FC at the invoice (fallback) rate.
-            allocated_goods_egp_at_inv_rate += round(
-                inv_paid_fc * line.fallback_rate if c_curr != "EGP" else inv_paid_fc, 2
-            )
+            if line.fallback_rate is not None:
+                allocated_goods_egp_at_inv_rate += round(
+                    inv_paid_fc * line.fallback_rate if c_curr != "EGP" else inv_paid_fc, 2
+                )
+            goods_paid = min(paid_payable_egp, line.net_fob_egp)
+            markup_paid = round(max(0.0, paid_payable_egp - goods_paid), 2)
         else:
             is_paid = bool(imp.swift_no or (not is_estimate and (raw.get("payment_status") == "PAID" or raw.get("paid"))))
             paid_payable_egp = line.payable_egp if is_paid else 0.0
-
-        # The paid EGP settles the goods row first, then the financing markup row.
-        goods_paid = min(paid_payable_egp, line.net_fob_egp)
-        markup_paid = round(max(0.0, paid_payable_egp - goods_paid), 2)
+            goods_paid = min(paid_payable_egp, line.net_fob_egp)
+            markup_paid = round(max(0.0, paid_payable_egp - goods_paid), 2)
         if swift_refs:
             pay_ref = ", ".join(swift_refs)
         elif is_estimate:
@@ -366,13 +374,13 @@ def aggregate_shipment_invoices_service(
         aggregate_demurrage_invoices,
     )
 
-    invoices.extend(aggregate_freight_invoices(db, import_file_id, fx, imp))
-    invoices.extend(aggregate_insurance_invoices(db, import_file_id, fx))
-    invoices.extend(aggregate_customs_invoices(db, import_file_id, fx, imp, messages=messages))
-    invoices.extend(aggregate_clearance_invoices(db, import_file_id, fx, imp, messages, wht_warnings))
-    invoices.extend(aggregate_logistics_service_invoices(db, import_file_id))
+    invoices.extend(aggregate_freight_invoices(db, import_file_id, fx, imp, preview=preview, messages=messages))
+    invoices.extend(aggregate_insurance_invoices(db, import_file_id, fx, preview=preview, messages=messages))
+    invoices.extend(aggregate_customs_invoices(db, import_file_id, fx, imp, messages=messages, preview=preview))
+    invoices.extend(aggregate_clearance_invoices(db, import_file_id, fx, imp, messages, wht_warnings, preview=preview))
+    invoices.extend(aggregate_logistics_service_invoices(db, import_file_id, fx=fx, preview=preview, messages=messages))
     invoices.extend(aggregate_inland_transport_invoices(db, import_file_id, imp, messages, wht_warnings))
-    invoices.extend(aggregate_demurrage_invoices(db, import_file_id, fx))
+    invoices.extend(aggregate_demurrage_invoices(db, import_file_id, fx, preview=preview, messages=messages))
 
     # Trade-finance costs (Pillar 3): bank charges of the file's financing instruments and realized FX
     # variance are part of the actual landed cost, allocated like other overheads (Value-Based).
@@ -396,6 +404,8 @@ def aggregate_shipment_invoices_service(
         existing_expenses=invoices,
         fx=fx,
         as_schema=True,
+        preview=preview,
+        messages=messages,
     )
 
     freight_status = determine_freight_status(
@@ -421,20 +431,36 @@ def aggregate_shipment_invoices_service(
                 "net_payable_egp": 0.0,
             }
         parties_map[pkey]["invoices_count"] += 1
-        parties_map[pkey]["total_egp"] = round(parties_map[pkey]["total_egp"] + inv.amount_egp, 2)
-        parties_map[pkey]["paid_egp"] = round(parties_map[pkey]["paid_egp"] + inv.paid_amount_egp, 2)
-        parties_map[pkey]["remaining_egp"] = round(parties_map[pkey]["remaining_egp"] + inv.remaining_amount_egp, 2)
+        if inv.amount_egp is not None:
+            parties_map[pkey]["total_egp"] = round(parties_map[pkey]["total_egp"] + inv.amount_egp, 2)
+        parties_map[pkey]["paid_egp"] = round(parties_map[pkey]["paid_egp"] + (inv.paid_amount_egp or 0.0), 2)
+        if inv.remaining_amount_egp is not None:
+            parties_map[pkey]["remaining_egp"] = round(parties_map[pkey]["remaining_egp"] + inv.remaining_amount_egp, 2)
         net_egp = inv.net_payable_egp if inv.net_payable_egp is not None else inv.amount_egp
-        parties_map[pkey]["net_payable_egp"] = round(parties_map[pkey].get("net_payable_egp", 0.0) + net_egp, 2)
+        if net_egp is not None:
+            parties_map[pkey]["net_payable_egp"] = round(parties_map[pkey].get("net_payable_egp", 0.0) + net_egp, 2)
 
     parties_summary = [InvoicesPartySummary(**pdata) for pdata in parties_map.values()]
 
-    total_amt = round(sum(inv.amount_egp for inv in invoices), 2)
-    total_paid = round(sum(inv.paid_amount_egp for inv in invoices), 2)
-    total_rem = round(sum(inv.remaining_amount_egp for inv in invoices), 2)
-    total_wht = round(sum(inv.withholding_tax_amount_egp for inv in invoices), 2)
-    total_net = round(sum((inv.net_payable_egp if inv.net_payable_egp is not None else inv.amount_egp) for inv in invoices), 2)
-    readiness = min(100.0, round((total_paid / total_net * 100.0), 1)) if total_net > 0 else 100.0
+    has_unpriced = any(inv.amount_egp is None for inv in invoices)
+    total_paid = round(sum(inv.paid_amount_egp or 0.0 for inv in invoices), 2)
+    total_wht = round(sum(inv.withholding_tax_amount_egp or 0.0 for inv in invoices), 2)
+    if has_unpriced:
+        total_amt: Optional[float] = None
+        total_rem: Optional[float] = None
+        total_net: Optional[float] = None
+        readiness: Optional[float] = None
+    else:
+        total_amt = round(sum(inv.amount_egp for inv in invoices), 2)
+        total_rem = round(sum(inv.remaining_amount_egp for inv in invoices), 2)
+        total_net = round(sum((inv.net_payable_egp if inv.net_payable_egp is not None else inv.amount_egp) for inv in invoices), 2)
+        rem_dec = Decimal(str(total_rem)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if total_net <= 0 or rem_dec <= Decimal("0.01"):
+            readiness = 100.0
+        else:
+            raw_pct = (Decimal(str(total_paid)) / Decimal(str(total_net))) * Decimal("100")
+            trunc_pct = raw_pct.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            readiness = float(min(Decimal("99.99"), max(Decimal("0.00"), trunc_pct)))
 
     warnings: List[str] = list(wht_warnings)
     if freight_status == "MISSING":
@@ -445,7 +471,7 @@ def aggregate_shipment_invoices_service(
         )
 
     for inv in invoices:
-        if inv.remaining_amount_egp > 0:
+        if inv.remaining_amount_egp is not None and inv.remaining_amount_egp > 0:
             warnings.append(
                 f"مستحق غير مسدد لصالح [{inv.party_name}]: {inv.remaining_amount_egp:,.2f} جنيه (فاتورة {inv.invoice_no})"
             )
@@ -620,6 +646,7 @@ def confirm_invoices_settlement_service(
         agg.settlement_readiness_percent,
         unpaid_count,
         payload.acknowledge_unpaid,
+        total_remaining_egp=agg.total_remaining_egp,
     )
 
     total_settled_egp = round(sum(inv.amount_egp for inv in invoices), 2)
@@ -813,6 +840,8 @@ def calculate_actual_landed_cost_service(
     db: Session,
     import_file_id: int,
     request: Optional[ActualLandedCostCalculationRequest] = None,
+    *,
+    preview: bool = False,
 ) -> ActualLandedCostCalculationResponse:
     """
     CLO-02: Actual Landed Cost Calculation & Variance Engine.
@@ -820,7 +849,7 @@ def calculate_actual_landed_cost_service(
     compares actual landed cost per item and category against estimated simulation (PL-08),
     and computes absolute (EGP) and percentage variance and markup factor.
     """
-    response, _ = _calculate_actual_landed_cost(db, import_file_id, request)
+    response, _ = _calculate_actual_landed_cost(db, import_file_id, request, preview=preview)
     return response
 
 
@@ -828,6 +857,8 @@ def _calculate_actual_landed_cost(
     db: Session,
     import_file_id: int,
     request: Optional[ActualLandedCostCalculationRequest] = None,
+    *,
+    preview: bool = False,
 ) -> Tuple[ActualLandedCostCalculationResponse, List[AggregatedInvoiceItemSchema]]:
     """The CLO-02 calculation plus the aggregated expense invoices it allocated (approve stores them)."""
     imp = require_active(db, ImportFile, import_file_id, IMPORT_FILE_LABEL_AR, status_code=404)
@@ -850,11 +881,13 @@ def _calculate_actual_landed_cost(
         sim = None
 
     # 2. Fetch all aggregated actual invoices
-    agg = aggregate_shipment_invoices_service(db, import_file_id)
+    agg = aggregate_shipment_invoices_service(db, import_file_id, preview=preview)
     messages.extend(agg.messages)
     all_invoices = agg.invoices
     currency = agg.currency
     exchange_rate = agg.exchange_rate
+    has_unpriced_invoice = any(inv.amount_egp is None for inv in all_invoices)
+    has_unpriced_po = False
 
     # Separate FOB Goods from other Expenses
     goods_invoices = [inv for inv in all_invoices if _is_goods_invoice(inv)]
@@ -979,15 +1012,26 @@ def _calculate_actual_landed_cost(
         sim_map = {s.item_code: s for s in sim.items_breakdown}
 
     if line_shares:
-        po_rates: Dict[int, float] = {}
+        po_rates: Dict[int, Optional[float]] = {}
         for idx, (pl, share_qty, ratio) in enumerate(line_shares):
             if share_qty <= 0.0:
                 continue
             if pl.po_id not in po_rates:
-                po_rates[pl.po_id] = purchase_order_rate_to_egp(pl.purchase_order, fx)
+                try:
+                    po_rates[pl.po_id] = purchase_order_rate_to_egp(pl.purchase_order, fx)
+                except HTTPException as exc:
+                    if not preview or not isinstance(exc.detail, dict) or exc.detail.get("code") not in (SETTLEMENT_FX_RATE_MISSING, "SETTLEMENT_CURRENCY_MISSING"):
+                        raise
+                    params = {k: v for k, v in exc.detail.items() if k not in ("code", "message", "message_en")}
+                    messages.append(SettlementMessage(code=exc.detail["code"], params=params, severity="warning"))
+                    po_rates[pl.po_id] = None
+                    has_unpriced_po = True
+            po_rate = po_rates[pl.po_id]
+            if po_rate is None:
+                continue
             qty = share_qty
             u_p = float(pl.unit_price or 0.0)
-            fob_tot_egp = round(u_p * qty * po_rates[pl.po_id], 2)  # unit_price x qty_share x rate (ACC2-T01)
+            fob_tot_egp = round(u_p * qty * po_rate, 2)  # unit_price x qty_share x rate (ACC2-T01)
             fob_u_egp = fob_tot_egp / qty if qty > 0 else 0.0
 
             s_match = sim_map.get(pl.item_code)
@@ -1009,12 +1053,12 @@ def _calculate_actual_landed_cost(
     total_items_fob = sum(i["fob_total_egp"] for i in items_raw)
 
     # 4. Single FOB basis determination and scaling (ACC2-T06, F08, F09)
-    if goods_invoices:
+    if goods_invoices and not any(inv.amount_egp is None for inv in goods_invoices):
         fob_basis = "INVOICE"
         actual_total_fob_egp = sum(inv.amount_egp for inv in goods_invoices)
         if total_items_fob > 0:
             scale_item_fobs_to_header(items_raw, actual_total_fob_egp)
-    elif items_raw:
+    elif items_raw and not has_unpriced_po:
         fob_basis = "PO"
         actual_total_fob_egp = total_items_fob
     elif sim and sim.total_fob_egp > 0:
@@ -1022,7 +1066,11 @@ def _calculate_actual_landed_cost(
         actual_total_fob_egp = sim.total_fob_egp
     elif (imp.estimated_cost or 0) > 0:
         fob_basis = "ESTIMATE"
-        actual_total_fob_egp = float(imp.estimated_cost) * (fx.rate(currency, _as_date(imp.file_opening_date)) if currency else 1.0)
+        est_inv_no = f"COMM-{imp.import_file_code}"
+        if currency:
+            actual_total_fob_egp = float(imp.estimated_cost) * fx.rate(currency, _as_date(imp.file_opening_date), item_ref=est_inv_no)
+        else:
+            actual_total_fob_egp = 0.0
     else:
         fob_basis = "ESTIMATE"
         actual_total_fob_egp = 0.0
@@ -1239,6 +1287,30 @@ def _calculate_actual_landed_cost(
         round(actual_total_landed_cost_egp, 2) - sum(i.actual_total_landed_cost_egp for i in items_breakdown), 2
     )
 
+    if has_unpriced_invoice or has_unpriced_po:
+        res_actual_fob: Optional[float] = None if has_unpriced_po or any(inv.amount_egp is None for inv in goods_invoices) else round(actual_total_fob_egp, 2)
+        res_actual_exp: Optional[float] = None if any(inv.amount_egp is None for inv in expense_invoices) else round(actual_total_expenses_egp, 2)
+        res_actual_landed: Optional[float] = None
+        res_actual_markup: Optional[float] = None
+        fob_var_egp = None
+        fob_var_pct = None
+        exp_var_egp = None
+        exp_var_pct = None
+        landed_var_egp = None
+        landed_var_pct = None
+        overall_status = "NO_ESTIMATE"
+        overall_status_ar = "تعذّر احتساب الإجمالي لوجود بنود بلا سعر صرف"
+        exec_summary = (
+            f"تعذّر احتساب تكلفة الوصول الفعلية الإجمالية للشحنة {imp.import_file_code} "
+            "لوجود بنود بعملة أجنبية بدون سعر صرف مسجل. يرجى إدخال أسعار الصرف في شاشة العملات."
+        )
+        reconciliation_difference = 0.0
+    else:
+        res_actual_fob = round(actual_total_fob_egp, 2)
+        res_actual_exp = round(actual_total_expenses_egp, 2)
+        res_actual_landed = round(actual_total_landed_cost_egp, 2)
+        res_actual_markup = round(actual_markup_factor, 4)
+
     response = ActualLandedCostCalculationResponse(
         import_file_id=imp.import_file_id,
         import_file_code=imp.import_file_code or f"IMP-{imp.import_file_id}",
@@ -1251,19 +1323,19 @@ def _calculate_actual_landed_cost(
         total_items_count=len(items_breakdown),
         total_invoices_count=len(all_invoices),
         estimated_total_fob_egp=res_est_fob,
-        actual_total_fob_egp=round(actual_total_fob_egp, 2),
+        actual_total_fob_egp=res_actual_fob,
         fob_variance_egp=fob_var_egp,
         fob_variance_pct=fob_var_pct,
         estimated_total_expenses_egp=res_est_exp,
-        actual_total_expenses_egp=round(actual_total_expenses_egp, 2),
+        actual_total_expenses_egp=res_actual_exp,
         expenses_variance_egp=exp_var_egp,
         expenses_variance_pct=exp_var_pct,
         estimated_total_landed_cost_egp=res_est_landed,
-        actual_total_landed_cost_egp=round(actual_total_landed_cost_egp, 2),
+        actual_total_landed_cost_egp=res_actual_landed,
         landed_variance_egp=landed_var_egp,
         landed_variance_pct=landed_var_pct,
         estimated_markup_factor=res_est_markup,
-        actual_markup_factor=round(actual_markup_factor, 4),
+        actual_markup_factor=res_actual_markup,
         variance_status=overall_status,
         variance_status_ar=overall_status_ar,
         categories_breakdown=categories_breakdown,
@@ -1278,7 +1350,21 @@ def _calculate_actual_landed_cost(
 
 def settlement_expense_row(inv: AggregatedInvoiceItemSchema, allocation_rule: str) -> Dict[str, Any]:
     """An aggregated expense invoice stored on the settlement in the ``ExpenseInvoiceSchema`` shape (FS-01),
-    plus the additive ``bucket`` (actual landed-cost bucket) and its source fields."""
+    plus the additive ``bucket`` (actual landed-cost bucket) and its source fields.
+    Fails closed when currency or foreign exchange rate is missing (never substitutes 1.0)."""
+    inv_ccy = (inv.currency or "").strip().upper()
+    if not inv_ccy:
+        raise currency_missing_error(inv.source_module or "Settlement", inv.invoice_no)
+    if inv_ccy == "EGP":
+        rate = 1.0
+    else:
+        if inv.exchange_rate is None or float(inv.exchange_rate) <= 0.0:
+            raise fx_rate_missing_error(
+                inv_ccy,
+                _as_date(inv.invoice_date) or cairo_today(),
+                item_ref=inv.invoice_no,
+            )
+        rate = float(inv.exchange_rate)
     cat_code = getattr(inv, "category_code", None)
     if cat_code and cat_code in CLEARANCE_CATEGORY_BUCKET:
         bucket = CLEARANCE_CATEGORY_BUCKET[cat_code]
@@ -1288,9 +1374,9 @@ def settlement_expense_row(inv: AggregatedInvoiceItemSchema, allocation_rule: st
         "invoice_no": inv.invoice_no,
         "category": BUCKET_ENGINE_CATEGORY[bucket],
         "provider_name": inv.party_name,
-        "currency": inv.currency or "EGP",
+        "currency": inv_ccy,
         "amount_fx": float(inv.amount_fc or 0.0),
-        "exchange_rate": float(inv.exchange_rate or 1.0),
+        "exchange_rate": rate,
         "amount_egp": round(float(inv.amount_egp or 0.0), 2),
         "allocation_rule": allocation_rule,
         "bucket": bucket,
@@ -1629,8 +1715,14 @@ def get_shipment_fx_reconciliation(db: Session, import_file_id: int) -> Dict[str
     total_egp = sum(p.requested_amount_egp for p in payments if p.currency_code != "EGP")
     weighted_bank_rate = round(total_egp / total_fx, 4) if total_fx > 0 else None
 
-    fx_variance_rate = round(weighted_bank_rate - customs_rate, 4) if (weighted_bank_rate and customs_rate) else 0.0
-    fx_variance_total_egp = round(fx_variance_rate * total_fx, 2) if total_fx > 0 else 0.0
+    if total_fx > 0 and (weighted_bank_rate is None or customs_rate is None):
+        fx_variance_rate: Optional[float] = None
+        fx_variance_total_egp: Optional[float] = None
+        has_variance: Optional[bool] = None
+    else:
+        fx_variance_rate = round(weighted_bank_rate - customs_rate, 4) if (weighted_bank_rate is not None and customs_rate is not None) else 0.0
+        fx_variance_total_egp = round(fx_variance_rate * total_fx, 2) if total_fx > 0 else 0.0
+        has_variance = abs(fx_variance_total_egp) > 0.01
 
     return {
         "import_file_id": import_file_id,
@@ -1638,7 +1730,7 @@ def get_shipment_fx_reconciliation(db: Session, import_file_id: int) -> Dict[str
         "commercial_bank_exchange_rate": weighted_bank_rate,
         "fx_variance_rate": fx_variance_rate,
         "fx_variance_total_egp": fx_variance_total_egp,
-        "has_variance": abs(fx_variance_total_egp) > 0.01,
+        "has_variance": has_variance,
         "total_foreign_currency_paid": total_fx,
     }
 

@@ -203,7 +203,23 @@ def calculate_cargo_insurance_engine(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"لا يوجد سعر صرف مسجل للعملة {target_ccy}. سجّل سعر الصرف في شاشة العملات.",
         )
-    frt_rate = input_data.freight_exchange_rate if (input_data.freight_exchange_rate is not None and input_data.freight_exchange_rate > 0) else inv_rate
+    frt_ccy = (input_data.freight_currency or target_ccy).upper().strip()
+    if input_data.freight_exchange_rate is not None and input_data.freight_exchange_rate > 0:
+        frt_rate = float(input_data.freight_exchange_rate)
+    elif frt_ccy == "EGP":
+        frt_rate = 1.0
+    elif frt_ccy == target_ccy:
+        frt_rate = inv_rate
+    elif input_data.freight_cost and input_data.freight_cost > 0:
+        if fx is not None:
+            frt_rate = float(fx(frt_ccy, "EGP", rate_date))
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"لا يوجد سعر صرف مسجل لعملة النولون {frt_ccy}. سجّل سعر الصرف في شاشة العملات.",
+            )
+    else:
+        frt_rate = inv_rate
     invoice_egp = round(input_data.invoice_value * inv_rate, 2)
     freight_egp = round(input_data.freight_cost * frt_rate, 2)
     cif_value_egp = round(invoice_egp + freight_egp, 2)

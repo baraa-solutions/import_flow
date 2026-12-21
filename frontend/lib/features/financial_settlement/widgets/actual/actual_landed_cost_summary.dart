@@ -49,21 +49,27 @@ class ActualLandedCostSummary extends StatelessWidget {
             metrics: [
               MetricCardData(
                 title: l10n.settlementClo02KpiFob,
-                value: '${formatSettlementMoney(calc.totalFobEgp)} $egp',
+                value: calc.totalFobEgp != null
+                    ? '${formatSettlementMoney(calc.totalFobEgp!)} $egp'
+                    : l10n.settlementNotAvailable,
                 icon: Icons.inventory_2_outlined,
                 color: AppTheme.flatCobalt,
                 tooltip: l10n.settlementClo02KpiFobSub(calc.currency ?? '', calc.fxRate.toStringAsFixed(2)),
               ),
               MetricCardData(
                 title: l10n.settlementClo02KpiExpenses,
-                value: '${formatSettlementMoney(calc.totalActualExpensesEgp)} $egp',
+                value: calc.totalActualExpensesEgp != null
+                    ? '${formatSettlementMoney(calc.totalActualExpensesEgp!)} $egp'
+                    : l10n.settlementNotAvailable,
                 icon: Icons.receipt_long_outlined,
                 color: AppTheme.flatOrange,
                 tooltip: l10n.settlementClo02KpiExpensesSub,
               ),
               MetricCardData(
                 title: l10n.settlementClo02KpiLanded,
-                value: '${formatSettlementMoney(calc.actualTotalLandedCostEgp)} $egp',
+                value: calc.actualTotalLandedCostEgp != null
+                    ? '${formatSettlementMoney(calc.actualTotalLandedCostEgp!)} $egp'
+                    : l10n.settlementNotAvailable,
                 icon: Icons.account_balance_wallet_outlined,
                 color: AppTheme.flatCharcoal,
                 tooltip: calc.estimatedTotalLandedCostEgp != null
@@ -73,7 +79,9 @@ class ActualLandedCostSummary extends StatelessWidget {
               ),
               MetricCardData(
                 title: l10n.settlementClo02KpiMarkup,
-                value: '${calc.actualMarkupFactor.toStringAsFixed(3)}x',
+                value: calc.actualMarkupFactor != null
+                    ? '${calc.actualMarkupFactor!.toStringAsFixed(3)}x'
+                    : l10n.settlementNotAvailable,
                 icon: Icons.trending_up,
                 color: AppTheme.flatCobalt,
                 tooltip: l10n.settlementClo02KpiMarkupSub,

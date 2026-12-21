@@ -169,8 +169,8 @@ void main() {
 
       expect(parsed.importFileId, equals(44));
       expect(parsed.importFileCode, equals('IMP-2026-0044'));
-      expect(parsed.totalFobEgp + parsed.totalActualExpensesEgp, equals(parsed.actualTotalLandedCostEgp));
-      expect(parsed.actualTotalLandedCostEgp / parsed.totalFobEgp, closeTo(parsed.actualMarkupFactor, 0.001));
+      expect(parsed.totalFobEgp! + parsed.totalActualExpensesEgp!, equals(parsed.actualTotalLandedCostEgp!));
+      expect(parsed.actualTotalLandedCostEgp! / parsed.totalFobEgp!, closeTo(parsed.actualMarkupFactor!, 0.001));
       expect(parsed.categoriesBreakdown.length, equals(1));
       expect(parsed.itemsBreakdown.length, equals(1));
     });

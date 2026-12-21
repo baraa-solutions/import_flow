@@ -469,7 +469,7 @@ class TestCLO01InvoicesAggregation:
         db_session.commit()
 
         agg3 = aggregate_shipment_invoices_service(db_session, imp3.import_file_id)
-        assert agg3.settlement_readiness_percent == 95.2
+        assert agg3.settlement_readiness_percent == 95.23
 
     def test_be09_t13_confirm_readiness_gate_and_cairo_date(self, db_session, client, monkeypatch):
         """BE09-T13: CLO-01 confirm readiness gate (< 100% requires acknowledge_unpaid) and Cairo date."""
@@ -530,7 +530,7 @@ class TestCLO01InvoicesAggregation:
         assert exc_info.value.status_code == 409
         detail = exc_info.value.detail
         assert detail["code"] == "INVOICES_NOT_READY"
-        assert detail["readiness"] == 95.2
+        assert detail["readiness"] == 95.23
         assert detail["unpaid_count"] == 1
 
         # Also verify HTTP 409 endpoint response

@@ -53,7 +53,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from fastapi import status
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common.validators import ensure_file_open, require_active
@@ -66,7 +66,12 @@ from .schemas import (
     MarkToMarketExposureSchema,
     SettlementMessage,
 )
-from .validators import coded_error, currency_missing_error
+from .validators import (
+    SETTLEMENT_CURRENCY_MISSING,
+    SETTLEMENT_FX_RATE_MISSING,
+    coded_error,
+    currency_missing_error,
+)
 
 IMPORT_FILE_LABEL_AR = "ملف الشحنة"
 
@@ -141,9 +146,9 @@ class FobInvoiceInput:
     """A commercial invoice as recorded. ``fallback_rate`` values the part no anchor event covers."""
 
     invoice_no: str
-    currency: str
+    currency: Optional[str]
     gross_amount: float
-    fallback_rate: float
+    fallback_rate: Optional[float]
     fallback_source: str = FX_SOURCE_INVOICE_RATE
     invoice_date: Optional[date] = None
     discount_amount: float = 0.0
@@ -154,7 +159,7 @@ class FobInvoiceInput:
 class FobInvoiceValuation:
     invoice_no: str
     invoice_date: Optional[date]
-    currency: str
+    currency: Optional[str]
     gross_amount: float
     discount_amount: float
     financing_markup_amount: float
@@ -162,23 +167,25 @@ class FobInvoiceValuation:
     payable_foreign: float
     anchored_foreign: float
     anchor_rate: Optional[float]
-    fallback_rate: float
-    applied_rate: float
-    payable_egp: float
-    net_fob_egp: float
-    financing_markup_egp: float
+    fallback_rate: Optional[float]
+    applied_rate: Optional[float]
+    payable_egp: Optional[float]
+    net_fob_egp: Optional[float]
+    financing_markup_egp: Optional[float]
     rate_source: str
     rate_date: Optional[date]
     customs_rate: Optional[float] = None
     customs_value_egp: Optional[float] = None
 
-    def egp_for_foreign(self, foreign_amount: float) -> float:
+    def egp_for_foreign(self, foreign_amount: float) -> Optional[float]:
         """EGP value of ``foreign_amount`` of this invoice's payable: anchored first, then the fallback rate."""
+        if self.payable_egp is None or (self.currency != "EGP" and self.fallback_rate is None and self.anchor_rate is None):
+            return None
         amount = max(0.0, min(float(foreign_amount or 0.0), self.payable_foreign))
         if self.currency == "EGP":
             return round(amount, 2)
         anchored = min(amount, self.anchored_foreign)
-        egp = anchored * (self.anchor_rate or 0.0) + (amount - anchored) * self.fallback_rate
+        egp = anchored * (self.anchor_rate or 0.0) + (amount - anchored) * (self.fallback_rate or 0.0)
         return min(round(egp, 2), self.payable_egp)
 
 
@@ -228,11 +235,11 @@ class FobValuation:
 
     @property
     def fob_total_egp(self) -> float:
-        return round(sum(ln.net_fob_egp for ln in self.lines), 2)
+        return round(sum(ln.net_fob_egp for ln in self.lines if ln.net_fob_egp is not None), 2)
 
     @property
     def financing_markup_egp(self) -> float:
-        return round(sum(ln.financing_markup_egp for ln in self.lines), 2)
+        return round(sum(ln.financing_markup_egp for ln in self.lines if ln.financing_markup_egp is not None), 2)
 
     @property
     def payable_total_egp(self) -> float:
@@ -356,15 +363,24 @@ def build_anchor_pools(events: Iterable[FxAnchorEvent]) -> Dict[str, _AnchorPool
 
 def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoiceValuation:
     """Values one invoice; consumes the covered foreign amount from ``pool``."""
-    ccy = (inv.currency or "EGP").strip().upper()
+    raw_ccy = (inv.currency or "").strip().upper()
+    ccy: Optional[str] = raw_ccy or None
     net = net_fob_foreign(inv.gross_amount, inv.discount_amount, inv.financing_markup_amount, inv.invoice_no)
     markup = round(float(inv.financing_markup_amount or 0.0), 2)
     payable = round(net + markup, 2)
 
     if ccy == "EGP":
         anchored, anchor_rate, fallback, applied = 0.0, None, 1.0, 1.0
-        payable_egp = payable
+        payable_egp: Optional[float] = payable
+        net_fob_egp: Optional[float] = round(payable - markup, 2)
+        markup_egp: Optional[float] = markup
         source, rate_date = FX_SOURCE_LOCAL_CURRENCY, inv.invoice_date
+    elif ccy is None or inv.fallback_rate is None:
+        anchored, anchor_rate, fallback, applied = 0.0, None, None, None
+        payable_egp = None
+        net_fob_egp = None
+        markup_egp = None
+        source, rate_date = inv.fallback_source, inv.invoice_date
     else:
         fallback = float(inv.fallback_rate)
         anchored = round(min(pool.remaining, payable), 2) if (pool and pool.remaining > 0) else 0.0
@@ -383,8 +399,9 @@ def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoi
             payable_egp = round(anchored * anchor_rate + (payable - anchored) * fallback, 2)
             applied = payable_egp / payable
             source, rate_date = FX_SOURCE_MIXED, pool.last_date
+        markup_egp = round(payable_egp * markup / payable, 2) if payable > 0 and markup > 0 else 0.0
+        net_fob_egp = round(payable_egp - markup_egp, 2)
 
-    markup_egp = round(payable_egp * markup / payable, 2) if payable > 0 and markup > 0 else 0.0
     return FobInvoiceValuation(
         invoice_no=inv.invoice_no,
         invoice_date=inv.invoice_date,
@@ -397,9 +414,9 @@ def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoi
         anchored_foreign=anchored,
         anchor_rate=round(anchor_rate, 6) if anchor_rate else None,
         fallback_rate=fallback,
-        applied_rate=round(applied, 6),
+        applied_rate=round(applied, 6) if applied is not None else None,
         payable_egp=payable_egp,
-        net_fob_egp=round(payable_egp - markup_egp, 2),
+        net_fob_egp=net_fob_egp,
         financing_markup_egp=markup_egp,
         rate_source=source,
         rate_date=rate_date,
@@ -431,7 +448,7 @@ def mark_to_market(
     """Unrealized revaluation of the open (not anchored) payable per currency: open x (current - booked)."""
     open_by_ccy: Dict[str, Tuple[float, float]] = {}
     for ln in lines:
-        if ln.currency == "EGP":
+        if not ln.currency or ln.currency == "EGP" or ln.fallback_rate is None:
             continue
         open_fc = round(ln.payable_foreign - ln.anchored_foreign, 2)
         if open_fc <= 0:
@@ -461,6 +478,19 @@ def ensure_no_fob_double_count(ledger_rows: Sequence[Any], valuation: FobValuati
     goods = [r for r in ledger_rows if getattr(r, "category", None) == GOODS_CATEGORY]
     markup = [r for r in ledger_rows if getattr(r, "category", None) == FINANCING_MARKUP_CATEGORY]
     goods_keys = [(r.invoice_no, r.currency) for r in goods]
+    if any(getattr(r, "amount_egp", None) is None for r in goods + markup):
+        if len(goods_keys) != len(set(goods_keys)):
+            raise coded_error(
+                status.HTTP_409_CONFLICT,
+                FOB_DOUBLE_COUNT_DETECTED,
+                "تم رصد تكرار في احتساب قيمة البضاعة (FOB) في تسوية الملف: قيمة الفوب يجب أن تُحتسب مرة واحدة فقط.",
+                import_file_id=valuation.import_file_id,
+                ledger_goods_egp=0.0,
+                valuation_fob_egp=valuation.fob_total_egp,
+                ledger_markup_egp=0.0,
+                valuation_markup_egp=valuation.financing_markup_egp,
+            )
+        return
     goods_total = round(sum(float(r.amount_egp or 0.0) for r in goods), 2)
     markup_total = round(sum(float(r.amount_egp or 0.0) for r in markup), 2)
     if (
@@ -489,7 +519,22 @@ def _float(value: Any) -> float:
         return 0.0
 
 
-def invoice_fallback_rate(inv: Dict[str, Any], currency: str, fx: SettlementFx) -> Tuple[float, str]:
+def _fx_error_message(exc: HTTPException) -> Optional[SettlementMessage]:
+    if not isinstance(exc.detail, dict):
+        return None
+    code = exc.detail.get("code")
+    if code not in (SETTLEMENT_FX_RATE_MISSING, SETTLEMENT_CURRENCY_MISSING):
+        return None
+    params = {k: v for k, v in exc.detail.items() if k not in ("code", "message", "message_en")}
+    return SettlementMessage(code=code, params=params, severity="warning")
+
+
+def invoice_fallback_rate(
+    inv: Dict[str, Any],
+    currency: str,
+    fx: SettlementFx,
+    item_ref: Optional[str] = None,
+) -> Tuple[float, str]:
     """Stored invoice rate (1.0 on a foreign currency means "not set"), else the commercial rate on the invoice
     date (409 SETTLEMENT_FX_RATE_MISSING when none)."""
     if currency == "EGP":
@@ -497,10 +542,16 @@ def invoice_fallback_rate(inv: Dict[str, Any], currency: str, fx: SettlementFx) 
     stored = _float(inv.get("exchange_rate"))
     if stored > 0 and stored != 1.0:
         return stored, FX_SOURCE_INVOICE_RATE
-    return fx.rate(currency, _as_date(inv.get("invoice_date"))), FX_SOURCE_COMMERCIAL_RATE
+    return fx.rate(currency, _as_date(inv.get("invoice_date")), item_ref=item_ref), FX_SOURCE_COMMERCIAL_RATE
 
 
-def fob_invoice_inputs(imp: ImportFile, fx: SettlementFx) -> Tuple[List[FobInvoiceInput], str]:
+def fob_invoice_inputs(
+    imp: ImportFile,
+    fx: SettlementFx,
+    *,
+    preview: bool = False,
+    messages: Optional[List[SettlementMessage]] = None,
+) -> Tuple[List[FobInvoiceInput], str]:
     """Commercial invoices of the file (``invoices_data``), else the estimated cost as one provisional line."""
     inputs: List[FobInvoiceInput] = []
     invoices = imp.invoices_data if isinstance(imp.invoices_data, list) else []
@@ -511,17 +562,43 @@ def fob_invoice_inputs(imp: ImportFile, fx: SettlementFx) -> Tuple[List[FobInvoi
         inv_no = str(inv.get("invoice_no") or inv.get("invoice_number") or f"COMM-{imp.import_file_code}-{idx+1}")
         gross = _float(inv.get("amount") or inv.get("total_amount") or inv.get("total_fob"))
         raw_ccy = inv.get("currency")
+        ccy: Optional[str]
         if gross > 0:
             if not raw_ccy or not str(raw_ccy).strip():
-                raise currency_missing_error("Commercial Invoice", inv_no)
+                err = currency_missing_error("Commercial Invoice", inv_no)
+                if not preview:
+                    raise err
+                m = _fx_error_message(err)
+                if m is not None and messages is not None:
+                    messages.append(m)
+                inputs.append(FobInvoiceInput(
+                    invoice_no=inv_no,
+                    currency=None,
+                    gross_amount=gross,
+                    fallback_rate=None,
+                    fallback_source=FX_SOURCE_COMMERCIAL_RATE,
+                    invoice_date=_as_date(inv.get("invoice_date")),
+                    discount_amount=_float(inv.get("discount_amount")),
+                    financing_markup_amount=_float(inv.get("financing_markup_amount")),
+                ))
+                continue
             ccy = str(raw_ccy).strip().upper()
             default_ccy = default_ccy or ccy
         else:
             ccy = str(raw_ccy).strip().upper() if raw_ccy else (default_ccy or "EGP")
         if ccy == "EGP":
-            rate, source = _float(inv.get("exchange_rate")) or 1.0, FX_SOURCE_LOCAL_CURRENCY
+            rate: Optional[float] = _float(inv.get("exchange_rate")) or 1.0
+            source = FX_SOURCE_LOCAL_CURRENCY
         else:
-            rate, source = invoice_fallback_rate(inv, ccy, fx)
+            try:
+                rate, source = invoice_fallback_rate(inv, ccy, fx, item_ref=inv_no)
+            except HTTPException as exc:
+                m = _fx_error_message(exc) if preview else None
+                if m is None:
+                    raise
+                if messages is not None:
+                    messages.append(m)
+                rate, source = None, FX_SOURCE_COMMERCIAL_RATE
         inputs.append(FobInvoiceInput(
             invoice_no=inv_no,
             currency=ccy,
@@ -536,13 +613,39 @@ def fob_invoice_inputs(imp: ImportFile, fx: SettlementFx) -> Tuple[List[FobInvoi
         return inputs, BASIS_INVOICE
 
     if (imp.estimated_cost or 0) > 0:
+        est_inv_no = f"COMM-{imp.import_file_code}"
         if not imp.estimated_cost_currency or not str(imp.estimated_cost_currency).strip():
-            raise currency_missing_error("Import File Estimated Cost", imp.import_file_code)
+            err = currency_missing_error("Import File Estimated Cost", imp.import_file_code)
+            if not preview:
+                raise err
+            m = _fx_error_message(err)
+            if m is not None and messages is not None:
+                messages.append(m)
+            inputs.append(FobInvoiceInput(
+                invoice_no=est_inv_no,
+                currency=None,
+                gross_amount=float(imp.estimated_cost),
+                fallback_rate=None,
+                fallback_source=FX_SOURCE_COMMERCIAL_RATE,
+                invoice_date=_as_date(imp.file_opening_date),
+            ))
+            return inputs, BASIS_ESTIMATE
         ccy = str(imp.estimated_cost_currency).strip().upper()
         opening = _as_date(imp.file_opening_date)
-        rate = 1.0 if ccy == "EGP" else fx.rate(ccy, opening)
+        if ccy == "EGP":
+            rate = 1.0
+        else:
+            try:
+                rate = fx.rate(ccy, opening, item_ref=est_inv_no)
+            except HTTPException as exc:
+                m = _fx_error_message(exc) if preview else None
+                if m is None:
+                    raise
+                if messages is not None:
+                    messages.append(m)
+                rate = None
         inputs.append(FobInvoiceInput(
-            invoice_no=f"COMM-{imp.import_file_code}",
+            invoice_no=est_inv_no,
             currency=ccy,
             gross_amount=float(imp.estimated_cost),
             fallback_rate=rate,
@@ -635,11 +738,14 @@ def resolve_fob_valuation(
     import_file_id: int,
     fx: Optional[SettlementFx] = None,
     as_of: Optional[date] = None,
+    *,
+    preview: bool = False,
 ) -> FobValuation:
     """The single net FOB valuation of an import file (goods value, FX anchor, customs base, Open Account MTM)."""
     imp = require_active(db, ImportFile, import_file_id, IMPORT_FILE_LABEL_AR, status_code=404)
     fx = fx or SettlementFx(db, "commercial")
-    inputs, basis = fob_invoice_inputs(imp, fx)
+    preview_msgs: List[SettlementMessage] = []
+    inputs, basis = fob_invoice_inputs(imp, fx, preview=preview, messages=preview_msgs)
     events = collect_fx_anchor_events(db, imp) if inputs else []
     lines, duplicates = value_fob_invoices(inputs, events)
     valuation = FobValuation(
@@ -648,6 +754,7 @@ def resolve_fob_valuation(
         payment_term=imp.payment_term,
         lines=lines,
         duplicates_ignored=duplicates,
+        messages=preview_msgs,
     )
     for inv_no in duplicates:
         valuation.messages.append(_message(FOB_DUPLICATE_INVOICE_IGNORED, invoice_no=inv_no))
@@ -655,7 +762,7 @@ def resolve_fob_valuation(
     # Customs base: customs rate in force on the declaration date (never today's rate for a past declaration).
     decl_date = declaration_date_of(db, imp)
     valuation.declaration_date = decl_date
-    foreign_ccys = sorted({ln.currency for ln in lines if ln.currency != "EGP" and ln.net_fob_foreign > 0})
+    foreign_ccys = sorted({ln.currency for ln in lines if ln.currency and ln.currency != "EGP" and ln.net_fob_foreign > 0})
     if decl_date is None:
         if foreign_ccys:
             valuation.messages.append(_message(FOB_CUSTOMS_DATE_PENDING, severity="info"))
@@ -674,7 +781,7 @@ def resolve_fob_valuation(
     if (imp.payment_term or "").upper() == "OPEN_ACCOUNT":
         day = as_of or cairo_today()
         current: Dict[str, Optional[float]] = {}
-        for ccy in sorted({ln.currency for ln in lines if ln.currency != "EGP"}):
+        for ccy in sorted({ln.currency for ln in lines if ln.currency and ln.currency != "EGP"}):
             current[ccy] = fx.rate_or_none(ccy, day)
             if current[ccy] is None:
                 valuation.messages.append(_message(FOB_MTM_RATE_MISSING, currency=ccy, on_date=day.isoformat()))
