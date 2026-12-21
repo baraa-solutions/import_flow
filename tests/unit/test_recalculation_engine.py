@@ -930,4 +930,28 @@ def test_upsert_dependency_invalid_aggregation(db: Session):
     assert "Invalid aggregation function 'median'" in str(exc.value)
 
 
+def test_apply_field_to_entity_rescales_fob_unit_egp_when_fob_total_missing():
+    """When item_landed_costs lacks fob_total_egp, _apply_field_to_entity derives it from fob_unit_egp * qty before rescaling."""
+    from types import SimpleNamespace
+    from modules.recalculation.service import _apply_field_to_entity
+
+    entity = SimpleNamespace(
+        total_fob_egp=100_000.0,
+        expense_invoices=[],
+        item_landed_costs=[
+            {"item_code": "A", "qty": 10.0, "fob_unit_egp": 5000.0},
+            {"item_code": "B", "qty": 5.0, "fob_unit_egp": 10000.0, "fob_total_egp": 0.0},
+        ],
+    )
+
+    _apply_field_to_entity(entity, "total_fob_egp", 120_000.0, "financial_settlement")
+
+    assert entity.total_fob_egp == 120_000.0
+    assert entity.item_landed_costs[0]["fob_total_egp"] == pytest.approx(60_000.0)
+    assert entity.item_landed_costs[0]["fob_unit_egp"] == pytest.approx(6_000.0)
+    assert entity.item_landed_costs[1]["fob_total_egp"] == pytest.approx(60_000.0)
+    assert entity.item_landed_costs[1]["fob_unit_egp"] == pytest.approx(12_000.0)
+
+
+
 
