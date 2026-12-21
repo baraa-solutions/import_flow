@@ -1843,6 +1843,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'CC_ACTUAL_DUTY_ZERO_CONFLICT': {
     'note': 'تعارض في إجمالي الرسوم الجمركية الفعلية: المصدر نافذة فعلي والقيمة الفعلية صفر أو مفقودة بينما المستحق أو المدفوع أو مجموع المكونات أكبر من صفر.',
   },
+  'CC_ACTUAL_DUTY_ALREADY_VERIFIED': {
+    'note': 'لا يمكن استبدال القيم الجمركية الفعلية المعتمدة للإقرار ({declaration_46_no}) بتقدير جديد.',
+  },
   'CC_BANK_LINK_MOCK_DISABLED': {
     'note': 'تأكيد الربط البنكي المحاكى من نافذة معطّل في هذه البيئة. يُرفض دائماً في الإنتاج، ويتطلب تفعيل ALLOW_MOCK_BANK_LINK=true صراحةً في بيئات غير الإنتاج.',
   },
@@ -1915,6 +1918,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   },
   'SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY': {
     'note': 'الإقرار الجمركي 46 رقم ({declaration_46_no}) محفوظ بتقدير محلي مؤقت دون قيم جمركية فعلية معتمدة.',
+  },
+  'SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE': {
+    'note': 'عدم تطابق مكونات البيان الجمركي ({invoice_no}): إجمالي الجمارك المسجل {c_duty} ج.م ومجموع المكونات المدخلة {components_sum} ج.م — الفرق {difference_egp} ج.م.',
   },
   'SETTLEMENT_CURRENCY_MISSING': {
     'note': 'العملة غير محددة لفاتورة {source} رقم {invoice_no}؛ يرجى إدخال عملة صحيحة.',

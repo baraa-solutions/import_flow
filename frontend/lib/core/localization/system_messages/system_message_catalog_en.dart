@@ -1843,6 +1843,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'CC_ACTUAL_DUTY_ZERO_CONFLICT': {
     'note': 'Conflicting actual customs duty: source is NAFEZA_ACTUAL with zero or missing actual total while payable, paid, or component amounts are positive.',
   },
+  'CC_ACTUAL_DUTY_ALREADY_VERIFIED': {
+    'note': 'Cannot replace verified actual customs duties on Declaration 46 ({declaration_46_no}) with a new estimate.',
+  },
   'CC_BANK_LINK_MOCK_DISABLED': {
     'note': 'Simulated Nafeza bank linkage is disabled in this environment. It is always rejected in production and requires ALLOW_MOCK_BANK_LINK=true in non-production environments.',
   },
@@ -1915,6 +1918,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   },
   'SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY': {
     'note': 'Declaration 46 ({declaration_46_no}) has a local fallback estimate only without verified customs actuals.',
+  },
+  'SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE': {
+    'note': 'Customs components mismatch on {invoice_no}: recorded total {c_duty} EGP vs entered components {components_sum} EGP (difference {difference_egp} EGP).',
   },
   'SETTLEMENT_CURRENCY_MISSING': {
     'note': 'Currency is missing for {source} invoice {invoice_no}; please provide a valid currency.',

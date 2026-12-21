@@ -231,6 +231,20 @@
       "note"
     ]
   },
+  "CC_ACTUAL_DUTY_ALREADY_VERIFIED": {
+    "params": [
+      "declaration_46_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_ACTUAL_DUTY_ZERO_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_ALREADY_PAID": {
     "params": [],
     "parts": [
@@ -252,12 +266,6 @@
     ]
   },
   "CC_ASSESS_REQUIRES_DECLARATION_46": {
-    "params": [],
-    "parts": [
-      "note"
-    ]
-  },
-  "CC_ACTUAL_DUTY_ZERO_CONFLICT": {
     "params": [],
     "parts": [
       "note"
@@ -5041,6 +5049,17 @@
     "params": [
       "invoice_no",
       "source"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE": {
+    "params": [
+      "c_duty",
+      "components_sum",
+      "difference_egp",
+      "invoice_no"
     ],
     "parts": [
       "note"
