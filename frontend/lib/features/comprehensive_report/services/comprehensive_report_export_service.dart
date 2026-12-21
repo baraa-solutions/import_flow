@@ -21,6 +21,39 @@ import '../../../core/utils/container_requirement_engine.dart';
 class ComprehensiveReportExportService {
   static const String _notAvailable = 'غير متاح';
 
+  @visibleForTesting
+  static List<MapEntry<String, String>> buildClearanceDutyEntries(
+    AppLocalizations l,
+    CustomsClearanceModel clearance,
+  ) {
+    String fmt(double? amount) =>
+        CcFormat.fixed(clearance.isLocalEstimateOnly ? null : amount);
+    return [
+      MapEntry(l.compReportDutyImport, fmt(clearance.importDutyAmount)),
+      MapEntry(l.compReportDutyVat, fmt(clearance.vatAmount)),
+      MapEntry(l.compReportDutySchedule, fmt(clearance.scheduleTaxAmount)),
+      MapEntry(l.compReportDutyTotal, fmt(clearance.totalDutyPayable)),
+    ];
+  }
+
+  @visibleForTesting
+  static List<List<String>> buildDossierRowsForTest(
+    BuildContext context,
+    ImportFileModel file, {
+    ComprehensiveShipmentDossierModel? dossier,
+    List<ShipmentUpdateLogModel>? logs,
+    CustomsClearanceModel? clearance,
+    WarehouseReceivingModel? warehouse,
+  }) =>
+      _buildDossierRows(
+        context,
+        file,
+        dossier: dossier,
+        logs: logs,
+        clearance: clearance,
+        warehouse: warehouse,
+      );
+
   static bool _rejectIfLocalEstimateOnly(BuildContext context, CustomsClearanceModel? clearance) {
     if (clearance == null || !clearance.isLocalEstimateOnly) return false;
     final l = context.l10n;
@@ -1005,8 +1038,13 @@ class ComprehensiveReportExportService {
                     children: [
                       _pdfTableRow('Customs 46', clearance.declaration46No ?? '—', 'Channel / Office', '${clearance.channelType} / ${clearance.customsOfficeName}'),
                       _pdfTableRow('Release Permit', clearance.releasePermitNo ?? '—', 'Release Date', clearance.releaseDate != null ? clearance.releaseDate!.split('T').first : '—'),
-                      _pdfTableRow(l.compReportDutyImport, CcFormat.fixed(clearance.importDutyAmount), l.compReportDutyVat, CcFormat.fixed(clearance.vatAmount)),
-                      _pdfTableRow(l.compReportDutySchedule, CcFormat.fixed(clearance.scheduleTaxAmount), l.compReportDutyTotal, CcFormat.fixed(clearance.totalDutyPayable)),
+                      ...() {
+                        final duties = buildClearanceDutyEntries(l, clearance);
+                        return [
+                          _pdfTableRow(duties[0].key, duties[0].value, duties[1].key, duties[1].value),
+                          _pdfTableRow(duties[2].key, duties[2].value, duties[3].key, duties[3].value),
+                        ];
+                      }(),
                     ],
                   ),
                   pw.SizedBox(height: 12),
@@ -1447,10 +1485,9 @@ class ComprehensiveReportExportService {
       if (clearance.declaration46No != null) addRow(sClr, l.compReportForm46Number, clearance.declaration46No!);
       addRow(sClr, 'Channel', clearance.channelType, clearance.customsOfficeName);
       if (clearance.releasePermitNo != null) addRow(sClr, 'Release Permit', clearance.releasePermitNo!);
-      addRow(sClr, l.compReportDutyImport, CcFormat.fixed(clearance.importDutyAmount));
-      addRow(sClr, l.compReportDutyVat, CcFormat.fixed(clearance.vatAmount));
-      addRow(sClr, l.compReportDutySchedule, CcFormat.fixed(clearance.scheduleTaxAmount));
-      addRow(sClr, l.compReportDutyTotal, CcFormat.fixed(clearance.totalDutyPayable));
+      for (final entry in buildClearanceDutyEntries(l, clearance)) {
+        addRow(sClr, entry.key, entry.value);
+      }
     }
 
     // Warehouse

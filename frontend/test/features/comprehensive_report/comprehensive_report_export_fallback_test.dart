@@ -250,5 +250,76 @@ void main() {
         }
       }
     });
+
+    testWidgets('export duty entries and dossier rows render — instead of 0.00 for LOCAL_ESTIMATE', (tester) async {
+      final file = _baseFile();
+      final localClearance = CustomsClearanceModel(
+        customsClearanceId: 502,
+        clearanceCode: 'CLR-LOCAL-02',
+        importFileId: file.importFileId,
+        declaration46No: 'DEC-46-LOCAL-02',
+        customsOfficeName: 'Alexandria Port Customs',
+        channelType: 'Yellow Channel',
+        importDutyAmount: 0.0,
+        vatAmount: 0.0,
+        scheduleTaxAmount: 0.0,
+        totalDutyPayable: 0.0,
+        actualDutySource: 'LOCAL_ESTIMATE',
+        status: 'Under Customs Clearance',
+        createdAt: '2026-12-20T10:00:00Z',
+        updatedAt: '2026-12-20T10:00:00Z',
+      );
+      final actualClearance = CustomsClearanceModel(
+        customsClearanceId: 503,
+        clearanceCode: 'CLR-ACTUAL-01',
+        importFileId: file.importFileId,
+        declaration46No: 'DEC-46-ACTUAL-01',
+        customsOfficeName: 'Alexandria Port Customs',
+        channelType: 'Green Channel',
+        importDutyAmount: 100000.0,
+        vatAmount: 42000.0,
+        scheduleTaxAmount: 12200.0,
+        totalDutyPayable: 154200.0,
+        actualDutySource: 'NAFEZA_ACTUAL',
+        status: 'Released',
+        createdAt: '2026-12-20T10:00:00Z',
+        updatedAt: '2026-12-20T10:00:00Z',
+      );
+
+      late List<MapEntry<String, String>> localPdfEntries;
+      late List<List<String>> localRows;
+      late List<MapEntry<String, String>> actualPdfEntries;
+      late List<List<String>> actualRows;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AppLocalizationsProvider(
+              locale: const Locale('ar'),
+              child: Builder(
+                builder: (ctx) {
+                  final l = ctx.l10n;
+                  localPdfEntries = ComprehensiveReportExportService.buildClearanceDutyEntries(l, localClearance);
+                  localRows = ComprehensiveReportExportService.buildDossierRowsForTest(ctx, file, clearance: localClearance);
+                  actualPdfEntries = ComprehensiveReportExportService.buildClearanceDutyEntries(l, actualClearance);
+                  actualRows = ComprehensiveReportExportService.buildDossierRowsForTest(ctx, file, clearance: actualClearance);
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(localPdfEntries.map((e) => e.value).toList(), ['—', '—', '—', '—']);
+      final localClrRows = localRows.where((r) => localPdfEntries.any((d) => d.key == r[1])).toList();
+      expect(localClrRows.length, 4);
+      expect(localClrRows.every((r) => r[2] == '—'), isTrue);
+
+      expect(actualPdfEntries.map((e) => e.value).toList(), ['100000.00', '42000.00', '12200.00', '154200.00']);
+      final actualClrRows = actualRows.where((r) => actualPdfEntries.any((d) => d.key == r[1])).toList();
+      expect(actualClrRows.map((r) => r[2]).toList(), ['100000.00', '42000.00', '12200.00', '154200.00']);
+    });
   });
 }
