@@ -2473,7 +2473,7 @@ class TestFinancialSettlementModule(unittest.TestCase):
 
         self.assertEqual(agg.fx_difference_egp, 30000.0)
         self.assertLess(agg.settlement_readiness_percent, 100.0)
-        self.assertEqual(agg.settlement_readiness_percent, 60.5)
+        self.assertEqual(agg.settlement_readiness_percent, 60.47)
 
 
 if __name__ == "__main__":

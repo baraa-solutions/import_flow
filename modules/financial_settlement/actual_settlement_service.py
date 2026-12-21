@@ -3,7 +3,7 @@ from modules.purchase_orders.display import display_description
 import logging
 import math
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from typing import List, Optional, Dict, Any, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.orm import Session
@@ -454,7 +454,13 @@ def aggregate_shipment_invoices_service(
         total_amt = round(sum(inv.amount_egp for inv in invoices), 2)
         total_rem = round(sum(inv.remaining_amount_egp for inv in invoices), 2)
         total_net = round(sum((inv.net_payable_egp if inv.net_payable_egp is not None else inv.amount_egp) for inv in invoices), 2)
-        readiness = min(100.0, round((total_paid / total_net * 100.0), 1)) if total_net > 0 else 100.0
+        rem_dec = Decimal(str(total_rem)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if total_net <= 0 or rem_dec <= Decimal("0.01"):
+            readiness = 100.0
+        else:
+            raw_pct = (Decimal(str(total_paid)) / Decimal(str(total_net))) * Decimal("100")
+            trunc_pct = raw_pct.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            readiness = float(min(Decimal("99.99"), max(Decimal("0.00"), trunc_pct)))
 
     warnings: List[str] = list(wht_warnings)
     if freight_status == "MISSING":
@@ -640,6 +646,7 @@ def confirm_invoices_settlement_service(
         agg.settlement_readiness_percent,
         unpaid_count,
         payload.acknowledge_unpaid,
+        total_remaining_egp=agg.total_remaining_egp,
     )
 
     total_settled_egp = round(sum(inv.amount_egp for inv in invoices), 2)

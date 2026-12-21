@@ -54,7 +54,7 @@ class FinalSettlementKpis extends StatelessWidget {
         ),
         MetricCardData(
           title: l10n.settlementClo01KpiReady,
-          value: '${data.settlementReadinessPercent.toStringAsFixed(1)}%',
+          value: '${data.settlementReadinessPercent.toStringAsFixed(2)}%',
           icon: Icons.speed_rounded,
           color: AppTheme.cobalt,
           tooltip: l10n.settlementClo01KpiReadySub,

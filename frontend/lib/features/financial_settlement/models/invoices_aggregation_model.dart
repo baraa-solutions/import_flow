@@ -158,6 +158,7 @@ class InvoicesAggregationResponseModel {
   final double totalAmountEgp;
   final double totalPaidEgp;
   final double totalRemainingEgp;
+  final bool totalRemainingEgpKnown;
   final double totalNetPayableEgp;
   final double totalWithholdingTaxEgp;
   final double settlementReadinessPercent;
@@ -180,6 +181,7 @@ class InvoicesAggregationResponseModel {
     this.totalAmountEgp = 0.0,
     this.totalPaidEgp = 0.0,
     this.totalRemainingEgp = 0.0,
+    this.totalRemainingEgpKnown = true,
     this.totalNetPayableEgp = 0.0,
     this.totalWithholdingTaxEgp = 0.0,
     this.settlementReadinessPercent = 0.0,
@@ -204,6 +206,7 @@ class InvoicesAggregationResponseModel {
       totalAmountEgp: (json['total_amount_egp'] as num?)?.toDouble() ?? 0.0,
       totalPaidEgp: (json['total_paid_egp'] as num?)?.toDouble() ?? 0.0,
       totalRemainingEgp: (json['total_remaining_egp'] as num?)?.toDouble() ?? 0.0,
+      totalRemainingEgpKnown: json['total_remaining_egp'] is num,
       totalNetPayableEgp: (json['total_net_payable_egp'] as num?)?.toDouble() ?? 0.0,
       totalWithholdingTaxEgp: (json['total_withholding_tax_egp'] as num?)?.toDouble() ?? 0.0,
       settlementReadinessPercent: (json['settlement_readiness_percent'] as num?)?.toDouble() ?? 0.0,

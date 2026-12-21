@@ -331,6 +331,24 @@ void main() {
       });
     }
 
+    testWidgets('missing or null remaining balance keeps acknowledgement visible', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final raw = mockAggregation.toJson();
+      raw['total_remaining_egp'] = null;
+      raw['settlement_readiness_percent'] = 100.0;
+      mockAggregation = InvoicesAggregationResponseModel.fromJson(raw);
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('openDialogBtn')));
+      await tester.pumpAndSettle();
+      expect(mockAggregation.totalRemainingEgpKnown, isFalse);
+      expect(find.byKey(const Key('acknowledgeUnpaidCheckbox')), findsOneWidget);
+    });
+
     testWidgets('renders dialog header, KPI strip, and action button', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;

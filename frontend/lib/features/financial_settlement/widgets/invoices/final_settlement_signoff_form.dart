@@ -8,6 +8,7 @@ class FinalSettlementSignoffForm extends StatelessWidget {
   final TextEditingController settledByController;
   final TextEditingController notesController;
   final double settlementReadinessPercent;
+  final double? totalRemainingEgp;
   final bool acknowledgeUnpaid;
   final ValueChanged<bool> onAcknowledgeChanged;
 
@@ -16,6 +17,7 @@ class FinalSettlementSignoffForm extends StatelessWidget {
     required this.settledByController,
     required this.notesController,
     required this.settlementReadinessPercent,
+    this.totalRemainingEgp,
     required this.acknowledgeUnpaid,
     required this.onAcknowledgeChanged,
   });
@@ -69,7 +71,7 @@ class FinalSettlementSignoffForm extends StatelessWidget {
               ),
             ],
           ),
-          if (settlementReadinessPercent < 100.0) ...[
+          if (totalRemainingEgp == null || totalRemainingEgp! > 0.01) ...[
             const SizedBox(height: 12),
             InkWell(
               onTap: () => onAcknowledgeChanged(!acknowledgeUnpaid),
@@ -83,7 +85,9 @@ class FinalSettlementSignoffForm extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'إقرار بوجود فواتير ومصروفات غير مسددة (${settlementReadinessPercent.toStringAsFixed(1)}% جاهزية) والمتابعة في اعتماد التسوية',
+                      totalRemainingEgp == null
+                          ? 'إقرار: قيمة المتبقي غير متاحة من الخادم، يلزم تأكيد المراجعة والمتابعة في اعتماد التسوية'
+                          : 'إقرار بوجود فواتير ومصروفات غير مسددة (متبقٍ ${totalRemainingEgp!.toStringAsFixed(2)} ج.م — ${settlementReadinessPercent.toStringAsFixed(2)}% جاهزية) والمتابعة في اعتماد التسوية',
                       style: const TextStyle(fontSize: 12, color: AppTheme.orange, fontWeight: FontWeight.w600),
                     ),
                   ),

@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Dict, Any, Optional
 
 from fastapi import HTTPException, status
@@ -406,18 +407,37 @@ def ensure_customs_not_local_estimate(db: Any, import_file_id: int) -> None:
         raise build_customs_local_estimate_error(first.declaration_46_no, import_file_id)
 
 
+READINESS_BALANCE_TOLERANCE_EGP = Decimal("0.01")
+
+
 def ensure_invoices_settlement_ready(
-    readiness: float,
+    readiness: Optional[float],
     unpaid_count: int,
     acknowledge_unpaid: bool,
+    *,
+    total_remaining_egp: Optional[float] = None,
 ) -> None:
-    """CLO-01 confirm requires 100% readiness or explicit acknowledgement of unpaid invoices (BE09-T13)."""
-    if readiness < 100.0 and not acknowledge_unpaid:
+    """CLO-01 confirm gates on the remaining EGP balance (> 0.01), never on a rounded percentage.
+    If ``total_remaining_egp`` is unavailable (None), fail closed and require acknowledgement."""
+    if total_remaining_egp is None:
+        needs_ack = True
+        rem_display = "غير متاح"
+    else:
+        rem_dec = Decimal(str(total_remaining_egp)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        needs_ack = rem_dec > READINESS_BALANCE_TOLERANCE_EGP
+        rem_display = f"{rem_dec:,.2f} ج.م"
+    if needs_ack and not acknowledge_unpaid:
+        pct_label = f"{readiness:.2f}%" if readiness is not None else "غير متاحة"
         raise coded_error(
             status.HTTP_409_CONFLICT,
             INVOICES_NOT_READY,
-            f"نسبة جاهزية تسوية الفواتير ({readiness}%) أقل من 100% لوجود فواتير غير مسددة ({unpaid_count}). يرجى سداد الفواتير أو تأكيد التسوية مع الإقرار بوجود مبالغ غير مسددة.",
+            (
+                f"المتبقي غير المسدد ({rem_display}) يتجاوز الحد المسموح (0.01 ج.م) "
+                f"— نسبة الجاهزية ({pct_label})، عدد الفواتير غير المسددة ({unpaid_count}). "
+                "يرجى سداد الفواتير أو تأكيد التسوية مع الإقرار بوجود مبالغ غير مسددة."
+            ),
             readiness=readiness,
+            total_remaining_egp=total_remaining_egp,
             unpaid_count=unpaid_count,
         )
 

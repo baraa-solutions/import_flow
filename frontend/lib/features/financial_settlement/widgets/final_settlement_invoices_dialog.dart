@@ -244,6 +244,7 @@ class _FinalSettlementInvoicesDialogState
             settledByController: _settledByController,
             notesController: _notesController,
             settlementReadinessPercent: data.settlementReadinessPercent,
+            totalRemainingEgp: data.totalRemainingEgpKnown ? data.totalRemainingEgp : null,
             acknowledgeUnpaid: _acknowledgeUnpaid,
             onAcknowledgeChanged: (val) => setState(() => _acknowledgeUnpaid = val),
           ),
