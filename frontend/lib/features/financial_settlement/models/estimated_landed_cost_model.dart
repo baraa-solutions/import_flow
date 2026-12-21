@@ -107,9 +107,9 @@ class EstimatedLandedCostItemModel {
 class EstimatedLandedCostExpenseItemModel {
   final String category;
   final String description;
-  final double amountFc;
-  final String currency;
-  final double amountEgp;
+  final double? amountFc;
+  final String? currency;
+  final double? amountEgp;
   final bool isEstimated;
   final String source;
   final String allocationRule;
@@ -117,9 +117,9 @@ class EstimatedLandedCostExpenseItemModel {
   EstimatedLandedCostExpenseItemModel({
     required this.category,
     required this.description,
-    this.amountFc = 0.0,
-    this.currency = 'EGP',
-    this.amountEgp = 0.0,
+    this.amountFc,
+    this.currency,
+    this.amountEgp,
     this.isEstimated = true,
     this.source = 'Standard Estimate',
     this.allocationRule = 'Value-Based',
@@ -129,9 +129,9 @@ class EstimatedLandedCostExpenseItemModel {
     return EstimatedLandedCostExpenseItemModel(
       category: json['category'] ?? '',
       description: json['description'] ?? '',
-      amountFc: (json['amount_fc'] as num?)?.toDouble() ?? 0.0,
-      currency: json['currency'] ?? 'EGP',
-      amountEgp: (json['amount_egp'] as num?)?.toDouble() ?? 0.0,
+      amountFc: (json['amount_fc'] as num?)?.toDouble(),
+      currency: json['currency']?.toString(),
+      amountEgp: (json['amount_egp'] as num?)?.toDouble(),
       isEstimated: json['is_estimated'] ?? true,
       source: json['source'] ?? 'Standard Estimate',
       allocationRule: json['allocation_rule'] ?? 'Value-Based',
@@ -155,22 +155,22 @@ class EstimatedLandedCostExpenseItemModel {
 class EstimatedLandedCostSimulationModel {
   final int importFileId;
   final String importFileCode;
-  final String currency;
+  final String? currency;
   final double exchangeRate;
   final String incoterm;
   final double totalFobFc;
   final double totalFobEgp;
-  final double totalFreightEgp;
+  final double? totalFreightEgp;
   final double totalInsuranceEgp;
   final double totalCustomsAndTaxesEgp;
   final double totalClearanceAndPortEgp;
   final double totalInlandTransportEgp;
   final double totalOtherExpensesEgp;
-  final double totalExpensesEgp;
-  final double totalLandedCostEgp;
-  final double totalLandedCostFc;
-  final double averageMarkupFactor;
-  final double averageMarkupPercent;
+  final double? totalExpensesEgp;
+  final double? totalLandedCostEgp;
+  final double? totalLandedCostFc;
+  final double? averageMarkupFactor;
+  final double? averageMarkupPercent;
   final List<EstimatedLandedCostExpenseItemModel> expensesBreakdown;
   final List<EstimatedLandedCostItemModel> itemsBreakdown;
   final String executiveSummaryAr;
@@ -182,22 +182,22 @@ class EstimatedLandedCostSimulationModel {
   EstimatedLandedCostSimulationModel({
     required this.importFileId,
     required this.importFileCode,
-    required this.currency,
+    this.currency,
     required this.exchangeRate,
     required this.incoterm,
     required this.totalFobFc,
     required this.totalFobEgp,
-    required this.totalFreightEgp,
+    this.totalFreightEgp,
     required this.totalInsuranceEgp,
     required this.totalCustomsAndTaxesEgp,
     required this.totalClearanceAndPortEgp,
     required this.totalInlandTransportEgp,
     required this.totalOtherExpensesEgp,
-    required this.totalExpensesEgp,
-    required this.totalLandedCostEgp,
-    required this.totalLandedCostFc,
-    required this.averageMarkupFactor,
-    required this.averageMarkupPercent,
+    this.totalExpensesEgp,
+    this.totalLandedCostEgp,
+    this.totalLandedCostFc,
+    this.averageMarkupFactor,
+    this.averageMarkupPercent,
     this.expensesBreakdown = const [],
     this.itemsBreakdown = const [],
     required this.executiveSummaryAr,
@@ -211,22 +211,22 @@ class EstimatedLandedCostSimulationModel {
     return EstimatedLandedCostSimulationModel(
       importFileId: json['import_file_id'] ?? 0,
       importFileCode: json['import_file_code'] ?? '',
-      currency: json['currency'] ?? 'USD',
+      currency: json['currency']?.toString(),
       exchangeRate: (json['exchange_rate'] as num?)?.toDouble() ?? 0.0,
       incoterm: json['incoterm'] ?? 'FOB',
       totalFobFc: (json['total_fob_fc'] as num?)?.toDouble() ?? 0.0,
       totalFobEgp: (json['total_fob_egp'] as num?)?.toDouble() ?? 0.0,
-      totalFreightEgp: (json['total_freight_egp'] as num?)?.toDouble() ?? 0.0,
+      totalFreightEgp: (json['total_freight_egp'] as num?)?.toDouble(),
       totalInsuranceEgp: (json['total_insurance_egp'] as num?)?.toDouble() ?? 0.0,
       totalCustomsAndTaxesEgp: (json['total_customs_and_taxes_egp'] as num?)?.toDouble() ?? 0.0,
       totalClearanceAndPortEgp: (json['total_clearance_and_port_egp'] as num?)?.toDouble() ?? 0.0,
       totalInlandTransportEgp: (json['total_inland_transport_egp'] as num?)?.toDouble() ?? 0.0,
       totalOtherExpensesEgp: (json['total_other_expenses_egp'] as num?)?.toDouble() ?? 0.0,
-      totalExpensesEgp: (json['total_expenses_egp'] as num?)?.toDouble() ?? 0.0,
-      totalLandedCostEgp: (json['total_landed_cost_egp'] as num?)?.toDouble() ?? 0.0,
-      totalLandedCostFc: (json['total_landed_cost_fc'] as num?)?.toDouble() ?? 0.0,
-      averageMarkupFactor: (json['average_markup_factor'] as num?)?.toDouble() ?? 1.0,
-      averageMarkupPercent: (json['average_markup_percent'] as num?)?.toDouble() ?? 0.0,
+      totalExpensesEgp: (json['total_expenses_egp'] as num?)?.toDouble(),
+      totalLandedCostEgp: (json['total_landed_cost_egp'] as num?)?.toDouble(),
+      totalLandedCostFc: (json['total_landed_cost_fc'] as num?)?.toDouble(),
+      averageMarkupFactor: (json['average_markup_factor'] as num?)?.toDouble(),
+      averageMarkupPercent: (json['average_markup_percent'] as num?)?.toDouble(),
       expensesBreakdown: (json['expenses_breakdown'] as List<dynamic>?)
               ?.map((e) => EstimatedLandedCostExpenseItemModel.fromJson(e as Map<String, dynamic>))
               .toList() ??

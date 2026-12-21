@@ -89,20 +89,24 @@ class EstLandedCostSummary extends StatelessWidget {
             MetricCardData(
               title: l10n.settlementEstKpiFob,
               value: '${whole(d.totalFobEgp)} $egp',
-              tooltip: '${whole(d.totalFobFc)} ${d.currency}',
+              tooltip: '${whole(d.totalFobFc)} ${d.currency ?? l10n.settlementNotAvailable}',
               icon: Icons.inventory_2,
               color: AppTheme.cobalt,
             ),
             MetricCardData(
               title: l10n.settlementEstKpiFreightIns,
-              value: (d.freightStatus == 'MISSING' && d.totalFreightEgp == 0.0)
+              value: (d.freightStatus == 'MISSING' && (d.totalFreightEgp == null || d.totalFreightEgp == 0.0))
                   ? 'freight not set'
-                  : '${whole(d.totalFreightEgp + d.totalInsuranceEgp)} $egp',
+                  : (d.totalFreightEgp != null
+                      ? '${whole(d.totalFreightEgp! + d.totalInsuranceEgp)} $egp'
+                      : l10n.settlementNotAvailable),
               icon: Icons.sailing,
               color: AppTheme.wcagEmerald,
-              tooltip: (d.freightStatus == 'MISSING' && d.totalFreightEgp == 0.0)
+              tooltip: (d.freightStatus == 'MISSING' && (d.totalFreightEgp == null || d.totalFreightEgp == 0.0))
                   ? 'freight not set'
-                  : l10n.settlementEstKpiFreightSub(whole(d.totalFreightEgp)),
+                  : (d.totalFreightEgp != null
+                      ? l10n.settlementEstKpiFreightSub(whole(d.totalFreightEgp!))
+                      : l10n.settlementNotAvailable),
             ),
             MetricCardData(
               title: l10n.settlementEstKpiCustoms,
@@ -122,15 +126,23 @@ class EstLandedCostSummary extends StatelessWidget {
             ),
             MetricCardData(
               title: l10n.settlementEstKpiLanded,
-              value: '${whole(d.totalLandedCostEgp)} $egp',
-              tooltip: '${whole(d.totalLandedCostFc)} ${d.currency}',
+              value: d.totalLandedCostEgp != null
+                  ? '${whole(d.totalLandedCostEgp!)} $egp'
+                  : l10n.settlementNotAvailable,
+              tooltip: d.totalLandedCostFc != null
+                  ? '${whole(d.totalLandedCostFc!)} ${d.currency ?? l10n.settlementNotAvailable}'
+                  : l10n.settlementNotAvailable,
               icon: Icons.monetization_on,
               color: AppTheme.emerald,
             ),
             MetricCardData(
               title: l10n.settlementEstKpiMarkup,
-              value: '×${d.averageMarkupFactor.toStringAsFixed(3)}',
-              tooltip: '+${d.averageMarkupPercent.toStringAsFixed(1)}%',
+              value: d.averageMarkupFactor != null
+                  ? '×${d.averageMarkupFactor!.toStringAsFixed(3)}'
+                  : l10n.settlementNotAvailable,
+              tooltip: d.averageMarkupPercent != null
+                  ? '+${d.averageMarkupPercent!.toStringAsFixed(1)}%'
+                  : l10n.settlementNotAvailable,
               icon: Icons.trending_up,
               color: AppTheme.crimson,
             ),

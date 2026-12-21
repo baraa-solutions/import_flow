@@ -18,13 +18,15 @@ class FinalSettlementKpis extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final egp = l10n.financialSettlementCurrencyEgp;
-    final hasRemaining = data.totalRemainingEgp > 0;
+    final hasRemaining = data.totalRemainingEgp == null || data.totalRemainingEgp! > 0;
 
     return SettlementMetricStrips(
       metrics: [
         MetricCardData(
           title: l10n.settlementClo01KpiTotal,
-          value: '${formatSettlementMoney(data.totalAmountEgp)} $egp',
+          value: data.totalAmountEgp != null
+              ? '${formatSettlementMoney(data.totalAmountEgp!)} $egp'
+              : l10n.settlementNotAvailable,
           icon: Icons.account_balance_wallet_outlined,
           color: AppTheme.charcoal,
           tooltip: l10n.settlementClo01KpiTotalSub(data.totalInvoicesCount),
@@ -38,7 +40,9 @@ class FinalSettlementKpis extends StatelessWidget {
         ),
         MetricCardData(
           title: l10n.settlementClo01KpiRemaining,
-          value: '${formatSettlementMoney(data.totalRemainingEgp)} $egp',
+          value: data.totalRemainingEgp != null
+              ? '${formatSettlementMoney(data.totalRemainingEgp!)} $egp'
+              : l10n.settlementNotAvailable,
           icon: Icons.pending_actions_rounded,
           color: hasRemaining ? AppTheme.crimson : AppTheme.emerald,
           tooltip: hasRemaining
@@ -54,7 +58,9 @@ class FinalSettlementKpis extends StatelessWidget {
         ),
         MetricCardData(
           title: l10n.settlementClo01KpiReady,
-          value: '${data.settlementReadinessPercent.toStringAsFixed(2)}%',
+          value: data.settlementReadinessPercent != null
+              ? '${data.settlementReadinessPercent!.toStringAsFixed(2)}%'
+              : l10n.settlementNotAvailable,
           icon: Icons.speed_rounded,
           color: AppTheme.cobalt,
           tooltip: l10n.settlementClo01KpiReadySub,

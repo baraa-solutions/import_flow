@@ -93,7 +93,8 @@ class EstLandedCostTables {
             DataCell(Text(itm.itemName)),
             DataCell(LtrText(itm.hsCode, style: const TextStyle(fontFamily: 'monospace'))),
             DataCell(SettlementMoneyText('${itm.qty}')),
-            DataCell(SettlementMoneyText('${itm.unitPriceFc.toStringAsFixed(2)} ${data.currency}')),
+            DataCell(SettlementMoneyText(
+                '${itm.unitPriceFc.toStringAsFixed(2)} ${data.currency ?? l10n.settlementNotAvailable}')),
             DataCell(SettlementMoneyText(formatSettlementMoney(itm.fobTotalEgp))),
             DataCell(SettlementMoneyText(formatSettlementMoney(itm.allocatedCustomsDutyEgp))),
             DataCell(SettlementMoneyText(formatSettlementMoney(itm.allocatedVatEgp))),
@@ -108,7 +109,7 @@ class EstLandedCostTables {
               style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.cobalt),
             )),
             DataCell(SettlementMoneyText(
-              '${itm.unitLandedCostFc.toStringAsFixed(2)} ${data.currency}',
+              '${itm.unitLandedCostFc.toStringAsFixed(2)} ${data.currency ?? l10n.settlementNotAvailable}',
               style: const TextStyle(fontWeight: FontWeight.bold),
             )),
             DataCell(SettlementMoneyText(
@@ -162,10 +163,16 @@ class EstLandedCostTables {
             DataCell(Text(exp.category, style: const TextStyle(fontWeight: FontWeight.w600))),
             DataCell(Text(exp.description)),
             DataCell(SettlementMoneyText(
-              formatSettlementMoney(exp.amountEgp),
+              exp.amountEgp != null
+                  ? formatSettlementMoney(exp.amountEgp!)
+                  : l10n.settlementNotAvailable,
               style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.charcoal),
             )),
-            DataCell(SettlementMoneyText('${exp.amountFc.toStringAsFixed(2)} ${exp.currency}')),
+            DataCell(SettlementMoneyText(
+              exp.amountFc != null
+                  ? '${exp.amountFc!.toStringAsFixed(2)} ${exp.currency ?? l10n.settlementNotAvailable}'
+                  : l10n.settlementNotAvailable,
+            )),
             DataCell(Text(exp.source)),
             DataCell(Text(exp.allocationRule)),
           ]);

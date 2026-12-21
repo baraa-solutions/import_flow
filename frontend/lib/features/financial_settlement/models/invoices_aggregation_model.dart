@@ -9,17 +9,17 @@ class AggregatedInvoiceItemModel {
   final String partyName;
   final String category;
   final String categoryAr;
-  final String currency;
-  final double exchangeRate;
+  final String? currency;
+  final double? exchangeRate;
   final double amountFc;
-  final double amountEgp;
+  final double? amountEgp;
   final double paidAmountEgp;
-  final double remainingAmountEgp;
+  final double? remainingAmountEgp;
   final String paymentStatus;
   final String? paymentReference;
   final double withholdingTaxRate;
   final double withholdingTaxAmountEgp;
-  final double netPayableEgp;
+  final double? netPayableEgp;
   final String sourceModule;
   final String? notes;
 
@@ -32,17 +32,17 @@ class AggregatedInvoiceItemModel {
     required this.partyName,
     required this.category,
     required this.categoryAr,
-    this.currency = 'EGP',
-    this.exchangeRate = 1.0,
+    this.currency,
+    this.exchangeRate,
     this.amountFc = 0.0,
-    this.amountEgp = 0.0,
+    this.amountEgp,
     this.paidAmountEgp = 0.0,
-    this.remainingAmountEgp = 0.0,
+    this.remainingAmountEgp,
     this.paymentStatus = 'PAID',
     this.paymentReference,
     this.withholdingTaxRate = 0.0,
     this.withholdingTaxAmountEgp = 0.0,
-    this.netPayableEgp = 0.0,
+    this.netPayableEgp,
     this.sourceModule = 'Manual',
     this.notes,
   });
@@ -57,17 +57,17 @@ class AggregatedInvoiceItemModel {
       partyName: json['party_name'] ?? '',
       category: json['category'] ?? '',
       categoryAr: json['category_ar'] ?? '',
-      currency: json['currency'] ?? 'EGP',
-      exchangeRate: (json['exchange_rate'] as num?)?.toDouble() ?? 1.0,
+      currency: json['currency']?.toString(),
+      exchangeRate: (json['exchange_rate'] as num?)?.toDouble(),
       amountFc: (json['amount_fc'] as num?)?.toDouble() ?? 0.0,
-      amountEgp: (json['amount_egp'] as num?)?.toDouble() ?? 0.0,
+      amountEgp: (json['amount_egp'] as num?)?.toDouble(),
       paidAmountEgp: (json['paid_amount_egp'] as num?)?.toDouble() ?? 0.0,
-      remainingAmountEgp: (json['remaining_amount_egp'] as num?)?.toDouble() ?? 0.0,
+      remainingAmountEgp: (json['remaining_amount_egp'] as num?)?.toDouble(),
       paymentStatus: json['payment_status'] ?? 'PAID',
       paymentReference: json['payment_reference'],
       withholdingTaxRate: (json['withholding_tax_rate'] as num?)?.toDouble() ?? 0.0,
       withholdingTaxAmountEgp: (json['withholding_tax_amount_egp'] as num?)?.toDouble() ?? 0.0,
-      netPayableEgp: (json['net_payable_egp'] as num?)?.toDouble() ?? 0.0,
+      netPayableEgp: (json['net_payable_egp'] as num?)?.toDouble(),
       sourceModule: json['source_module'] ?? 'Manual',
       notes: json['notes'],
     );
@@ -155,13 +155,13 @@ class InvoicesAggregationResponseModel {
   final String? currency;
   final double exchangeRate;
   final int totalInvoicesCount;
-  final double totalAmountEgp;
+  final double? totalAmountEgp;
   final double totalPaidEgp;
-  final double totalRemainingEgp;
+  final double? totalRemainingEgp;
   final bool totalRemainingEgpKnown;
-  final double totalNetPayableEgp;
+  final double? totalNetPayableEgp;
   final double totalWithholdingTaxEgp;
-  final double settlementReadinessPercent;
+  final double? settlementReadinessPercent;
   final double? fxDifferenceEgp;
   final String financialSettlementStatus;
   final List<InvoicesPartySummaryModel> partiesSummary;
@@ -178,13 +178,13 @@ class InvoicesAggregationResponseModel {
     this.currency,
     this.exchangeRate = 0.0,
     this.totalInvoicesCount = 0,
-    this.totalAmountEgp = 0.0,
+    this.totalAmountEgp,
     this.totalPaidEgp = 0.0,
-    this.totalRemainingEgp = 0.0,
-    this.totalRemainingEgpKnown = true,
-    this.totalNetPayableEgp = 0.0,
+    this.totalRemainingEgp,
+    bool? totalRemainingEgpKnown,
+    this.totalNetPayableEgp,
     this.totalWithholdingTaxEgp = 0.0,
-    this.settlementReadinessPercent = 0.0,
+    this.settlementReadinessPercent,
     this.fxDifferenceEgp,
     this.financialSettlementStatus = 'PENDING_SETTLEMENT',
     this.partiesSummary = const [],
@@ -193,9 +193,10 @@ class InvoicesAggregationResponseModel {
     this.messages = const [],
     this.supplierRefundsOpenCount = 0,
     this.supplierRefundsSummary,
-  });
+  }) : totalRemainingEgpKnown = totalRemainingEgpKnown ?? (totalRemainingEgp != null);
 
   factory InvoicesAggregationResponseModel.fromJson(Map<String, dynamic> json) {
+    final totalRemaining = (json['total_remaining_egp'] as num?)?.toDouble();
     return InvoicesAggregationResponseModel(
       importFileId: json['import_file_id'] as int? ?? 0,
       importFileCode: json['import_file_code'] ?? '',
@@ -203,13 +204,13 @@ class InvoicesAggregationResponseModel {
       currency: json['currency']?.toString(),
       exchangeRate: (json['exchange_rate'] as num?)?.toDouble() ?? 0.0,
       totalInvoicesCount: json['total_invoices_count'] as int? ?? 0,
-      totalAmountEgp: (json['total_amount_egp'] as num?)?.toDouble() ?? 0.0,
+      totalAmountEgp: (json['total_amount_egp'] as num?)?.toDouble(),
       totalPaidEgp: (json['total_paid_egp'] as num?)?.toDouble() ?? 0.0,
-      totalRemainingEgp: (json['total_remaining_egp'] as num?)?.toDouble() ?? 0.0,
+      totalRemainingEgp: totalRemaining,
       totalRemainingEgpKnown: json['total_remaining_egp'] is num,
-      totalNetPayableEgp: (json['total_net_payable_egp'] as num?)?.toDouble() ?? 0.0,
+      totalNetPayableEgp: (json['total_net_payable_egp'] as num?)?.toDouble(),
       totalWithholdingTaxEgp: (json['total_withholding_tax_egp'] as num?)?.toDouble() ?? 0.0,
-      settlementReadinessPercent: (json['settlement_readiness_percent'] as num?)?.toDouble() ?? 0.0,
+      settlementReadinessPercent: (json['settlement_readiness_percent'] as num?)?.toDouble(),
       fxDifferenceEgp: (json['fx_difference_egp'] as num?)?.toDouble(),
       financialSettlementStatus: json['financial_settlement_status'] ?? 'PENDING_SETTLEMENT',
       partiesSummary: (json['parties_summary'] as List<dynamic>?)

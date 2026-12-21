@@ -269,7 +269,7 @@ class _EstimatedLandedCostDialogState
       subtitle: data != null
           ? l10n.settlementEstSubtitle(
               data.importFileCode,
-              data.currency,
+              data.currency ?? l10n.settlementNotAvailable,
               '${data.exchangeRate}',
               data.incoterm,
             )
