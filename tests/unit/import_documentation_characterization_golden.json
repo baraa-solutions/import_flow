@@ -8509,7 +8509,7 @@
   "customer_name": "Nile Star Trading Company",
   "consignee_name": "Nile Star Trading Company",
   "total_gross_weight_kg": 1500.5,
-  "total_net_weight_kg": 1.4,
+  "total_net_weight_kg": 1400.0,
   "total_packages": 12,
   "total_cbm": 8.5,
   "items": []

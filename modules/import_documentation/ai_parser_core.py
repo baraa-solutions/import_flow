@@ -144,7 +144,37 @@ def _numeric_tolerance_match(v1: Any, v2: Any, tolerance_pct: float = 1.0) -> Tu
     return pct <= tolerance_pct, pct, diff
 
 
-def _parse_flexible_number(val: Any) -> float:
+def detect_document_number_format(text: str) -> str:
+    """
+    Detect dominant numeric locale across a full document:
+    - "EU": dot thousands / comma decimal (e.g. 1.234,56 or 536,25)
+    - "US": comma thousands / dot decimal (e.g. 1,234.56 or 536.25)
+    - "AMBIGUOUS": no decisive signal or evenly conflicting signals.
+    """
+    if not text:
+        return "AMBIGUOUS"
+    eu_hits = len(re.findall(r"(?<!\d)\d{1,3}(?:\.\d{3})+,\d{1,5}(?!\d)", text))
+    eu_hits += len(re.findall(r"(?<!\d)\d+,\d{1,2}(?!\d)", text))
+    eu_hits += len(re.findall(r"(?<!\d)0,\d{3,5}(?!\d)", text))
+    us_hits = len(re.findall(r"(?<!\d)\d{1,3}(?:,\d{3})+\.\d{1,5}(?!\d)", text))
+    us_hits += len(re.findall(r"(?<!\d)\d+\.\d{1,2}(?!\d)", text))
+    us_hits += len(re.findall(r"(?<!\d)0\.\d{3,5}(?!\d)", text))
+    if eu_hits > 0 and eu_hits >= us_hits * 2:
+        return "EU"
+    if us_hits > 0 and us_hits >= eu_hits * 2:
+        return "US"
+    if eu_hits > 0 and us_hits == 0:
+        return "EU"
+    if us_hits > 0 and eu_hits == 0:
+        return "US"
+    return "AMBIGUOUS"
+
+
+def _parse_flexible_number(
+    val: Any,
+    doc_format: Optional[str] = None,
+    ambiguities: Optional[List[str]] = None,
+) -> float:
     if val is None:
         return 0.0
     s = str(val).strip()
@@ -158,7 +188,7 @@ def _parse_flexible_number(val: Any) -> float:
     s = s.replace(' ', '')
     if not s:
         return 0.0
-    
+
     if '.' in s and ',' in s:
         if s.rfind(',') > s.rfind('.'):
             # European format: 37.741,00 or 18.602,37500 -> 37741.00, 18602.375
@@ -169,15 +199,31 @@ def _parse_flexible_number(val: Any) -> float:
     elif ',' in s and '.' not in s:
         parts = s.split(',')
         if len(parts) == 2:
-            # European decimal comma e.g. "268,12500" -> "268.12500", "536,25" -> "536.25", "2,000" -> "2.000"
-            s = parts[0] + '.' + parts[1]
+            if parts[0] == "0" or len(parts[1]) in (1, 2) or len(parts[1]) > 3:
+                # Clearly decimal comma (e.g. "0,400", "536,25", "268,12500")
+                s = parts[0] + '.' + parts[1]
+            else:
+                # Exactly 3 digits after comma with non-zero prefix (e.g. "2,000") -> locale-dependent!
+                if doc_format == "EU":
+                    s = parts[0] + '.' + parts[1]
+                elif doc_format == "US":
+                    s = parts[0] + parts[1]
+                else:
+                    if ambiguities is not None:
+                        ambiguities.append(s)
+                    # Safe fallback: keep prior numeric interpretation? Wait — flag ambiguity explicitly!
+                    s = parts[0] + parts[1]
         else:
             s = s.replace(',', '')
     elif '.' in s and ',' not in s:
         parts = s.split('.')
-        # If e.g. "2.274" (European thousand without decimals), convert if context indicates thousands
-        if len(parts) == 2 and len(parts[0]) <= 3 and len(parts[1]) == 3 and int(parts[0]) < 100:
-            pass
+        if len(parts) == 2 and parts[0] != "0" and len(parts[0]) <= 3 and len(parts[1]) == 3:
+            if doc_format == "EU":
+                s = parts[0] + parts[1]
+            elif doc_format == "US":
+                pass
+            elif ambiguities is not None:
+                ambiguities.append(s)
     try:
         return float(s)
     except (ValueError, TypeError):

@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from modules.import_documentation.ai_parser_core import (
     _parse_flexible_number,
+    detect_document_number_format,
     _normalize_text,
     _fuzzy_match_strings,
 )
@@ -82,6 +83,12 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     """
     if not raw_text or not raw_text.strip():
         return {}
+
+    doc_format = detect_document_number_format(raw_text)
+    num_ambiguities: List[str] = []
+
+    def _pnum(v: Any) -> float:
+        return _parse_flexible_number(v, doc_format=doc_format, ambiguities=num_ambiguities)
 
     parsed: Dict[str, Any] = {
         "document_type": "Commercial Invoice",
@@ -198,11 +205,11 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     if not m_tot:
         m_tot_table = re.search(r'(?:^|\n)\s*TOTAL\s+(?:[\d.,]+\s+)*([\d.,]+)\s*(?:\n|$)', raw_text, re.IGNORECASE)
         if m_tot_table:
-            val = _parse_flexible_number(m_tot_table.group(1))
+            val = _pnum(m_tot_table.group(1))
             if val > 0:
                 parsed["total_amount"] = val
     else:
-        parsed["total_amount"] = _parse_flexible_number(m_tot.group(1))
+        parsed["total_amount"] = _pnum(m_tot.group(1))
 
     # 7b. Amount in Words (e.g. "SAY TOTAL USD FORTY-THREE THOUSAND SEVEN HUNDRED AND FOUR ONLY.")
     m_words = re.search(
@@ -291,14 +298,14 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     # 12. Weights & Packages (often on Page 2 or summary section)
     gw_matches = re.findall(r'(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم|الإجمالي)|Gross\s+weight|Gros\s+weight|TOTAL\s+GROSS\s+WEIGHT)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg|kg)?[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
     for m in gw_matches:
-        val = _parse_flexible_number(m)
+        val = _pnum(m)
         if val > 0:
             parsed["total_gross_weight_kg"] = val
             break
 
     nw_matches = re.findall(r'(?:الوزن\s*الصافي|Net\s+weight|Ndt\s+weighk|TOTAL\s+NET\s+WEIGHT)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg|kg)?[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
     for m in nw_matches:
-        val = _parse_flexible_number(m)
+        val = _pnum(m)
         if val > 0:
             parsed["total_net_weight_kg"] = val
             break
@@ -352,19 +359,19 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
             hs = m_hs.group(1).strip() if m_hs else ''
 
             m_qty = re.search(r'(?:الكمية|Quantity|Qty)[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            qty = _parse_flexible_number(m_qty.group(1)) if m_qty else 1.0
+            qty = _pnum(m_qty.group(1)) if m_qty else 1.0
 
             m_price = re.search(r'(?:سعر\s*الوحدة|Unit\s*Price)[:\s]*[$€£]?\s*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            price = _parse_flexible_number(m_price.group(1)) if m_price else 0.0
+            price = _pnum(m_price.group(1)) if m_price else 0.0
 
             m_tot = re.search(r'(?:الإجمالي\s*للبند|Total\s*Price|Line\s*Total|الإجمالي)[:\s]*[$€£]?\s*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            tot = _parse_flexible_number(m_tot.group(1)) if m_tot else (qty * price)
+            tot = _pnum(m_tot.group(1)) if m_tot else (qty * price)
 
             m_nw = re.search(r'(?:الوزن\s*الصافي|Net\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            nw = _parse_flexible_number(m_nw.group(1)) if m_nw else None
+            nw = _pnum(m_nw.group(1)) if m_nw else None
 
             m_gw = re.search(r'(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم)|Gross\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            gw = _parse_flexible_number(m_gw.group(1)) if m_gw else None
+            gw = _pnum(m_gw.group(1)) if m_gw else None
 
             m_cty = re.search(r'(?:بلد\s*المنشأ|Origin|Country)[:\s]*([^\n\r(.]+)', block, re.IGNORECASE)
             cty = m_cty.group(1).strip() if m_cty else ''
@@ -487,9 +494,9 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
             desc = " ".join(desc_parts).strip()
             desc = re.sub(r'\s+', ' ', desc)
 
-            qty = _parse_flexible_number(qty_str)
-            u_price = _parse_flexible_number(unit_price_str)
-            t_price = _parse_flexible_number(total_price_str)
+            qty = _pnum(qty_str)
+            u_price = _pnum(unit_price_str)
+            t_price = _pnum(total_price_str)
 
             # Validation check to prevent noise lines
             if qty > 0 and (u_price > 0 or t_price > 0):
@@ -510,9 +517,9 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
             m_s = std_inv_re.search(line)
             if m_s:
                 c_code, c_desc, c_qty, c_uom, c_uprice, c_tprice = m_s.groups()
-                q_val = _parse_flexible_number(c_qty)
-                up_val = _parse_flexible_number(c_uprice)
-                tp_val = _parse_flexible_number(c_tprice)
+                q_val = _pnum(c_qty)
+                up_val = _pnum(c_uprice)
+                tp_val = _pnum(c_tprice)
                 if q_val > 0 and (up_val > 0 or tp_val > 0):
                     items.append({
                         "item_code": c_code.strip(),
@@ -537,10 +544,10 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
                     "item_code": code.strip(),
                     "description": desc.strip(),
                     "hs_code": hs.strip() if hs else "",
-                    "quantity": _parse_flexible_number(qty_s),
+                    "quantity": _pnum(qty_s),
                     "unit": "PCS",
-                    "unit_price": _parse_flexible_number(price_s),
-                    "total_price": _parse_flexible_number(tot_s),
+                    "unit_price": _pnum(price_s),
+                    "total_price": _pnum(tot_s),
                 })
 
     parsed["items"] = items
@@ -561,6 +568,18 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     if unique_hs:
         parsed["hs_code"] = unique_hs[0]
 
+    if num_ambiguities:
+        parsed["number_format_ambiguous"] = True
+        parsed["ambiguous_numbers"] = sorted(set(num_ambiguities))
+        parsed["requires_review"] = True
+        warns = list(parsed.get("extraction_warnings") or [])
+        warns.append({
+            "code": "NUMBER_FORMAT_AMBIGUOUS",
+            "tokens": sorted(set(num_ambiguities)),
+            "message": f"Ambiguous numeric separator(s) detected ({', '.join(sorted(set(num_ambiguities))[:5])}); please confirm EU vs US format.",
+        })
+        parsed["extraction_warnings"] = warns
+
     return parsed
 
 
@@ -571,6 +590,12 @@ def extract_packing_list_data(raw_text: str) -> dict:
     """
     if not raw_text or not raw_text.strip():
         return {}
+
+    doc_format = detect_document_number_format(raw_text)
+    num_ambiguities: List[str] = []
+
+    def _pnum(v: Any) -> float:
+        return _parse_flexible_number(v, doc_format=doc_format, ambiguities=num_ambiguities)
 
     parsed: Dict[str, Any] = {
         "document_type": "Packing and Weight List",
@@ -647,24 +672,24 @@ def extract_packing_list_data(raw_text: str) -> dict:
     # 5. Total Weights & Packages
     m_tot_5 = re.search(r'(?:^|\n)\s*TOTALS?[:\s]+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)', raw_text, re.IGNORECASE)
     if m_tot_5:
-        parsed["total_packages"] = int(_parse_flexible_number(m_tot_5.group(1)))
-        parsed["total_quantity"] = _parse_flexible_number(m_tot_5.group(2))
-        parsed["total_gross_weight_kg"] = _parse_flexible_number(m_tot_5.group(3))
-        parsed["total_net_weight_kg"] = _parse_flexible_number(m_tot_5.group(4))
-        parsed["total_cbm"] = _parse_flexible_number(m_tot_5.group(5))
+        parsed["total_packages"] = int(_pnum(m_tot_5.group(1)))
+        parsed["total_quantity"] = _pnum(m_tot_5.group(2))
+        parsed["total_gross_weight_kg"] = _pnum(m_tot_5.group(3))
+        parsed["total_net_weight_kg"] = _pnum(m_tot_5.group(4))
+        parsed["total_cbm"] = _pnum(m_tot_5.group(5))
     else:
         m_tot_colli = re.search(r'(?:KG\s*/\s*COLLI)[:\s]*([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s*(?:TOTAL)?', raw_text, re.IGNORECASE)
         if m_tot_colli:
-            parsed["total_net_weight_kg"] = _parse_flexible_number(m_tot_colli.group(1))
-            parsed["total_gross_weight_kg"] = _parse_flexible_number(m_tot_colli.group(2))
-            parsed["total_packages"] = int(_parse_flexible_number(m_tot_colli.group(3)))
+            parsed["total_net_weight_kg"] = _pnum(m_tot_colli.group(1))
+            parsed["total_gross_weight_kg"] = _pnum(m_tot_colli.group(2))
+            parsed["total_packages"] = int(_pnum(m_tot_colli.group(3)))
         else:
             m_gw = re.search(r'(?:GROSS\s+(?:CARGO\s+)?WEIGHT|TOTAL\s+GROSS(?:\s+WEIGHT)?|GROSS\s*(?:\(KGS?\))?|GROSS)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
             if m_gw:
-                parsed["total_gross_weight_kg"] = _parse_flexible_number(m_gw.group(1))
+                parsed["total_gross_weight_kg"] = _pnum(m_gw.group(1))
             m_nw = re.search(r'(?:NET\s+WEIGHT|TOTAL\s+NET(?:\s+WEIGHT)?|NET\s*(?:\(KGS?\))?|NET)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
             if m_nw:
-                parsed["total_net_weight_kg"] = _parse_flexible_number(m_nw.group(1))
+                parsed["total_net_weight_kg"] = _pnum(m_nw.group(1))
             m_pk = re.search(r'(?:TOTAL\s+(?:PACKAGES|ITEMS|PALLETS|BOXES|COLLI)|PACKAGES|TOTAL\s+COLLI)[:\s]*(\d+)', raw_text, re.IGNORECASE)
             if not m_pk:
                 m_pk = re.search(r'(\d+)\s*(?:TOTAL|COLLI|PACKAGES|BOXES|PALLETS)', raw_text, re.IGNORECASE)
@@ -674,7 +699,7 @@ def extract_packing_list_data(raw_text: str) -> dict:
     if "total_cbm" not in parsed:
         m_cbm = re.search(r'(?:MEASUREMENT|TOTAL\s+CBM|VOLUME|CBM)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
         if m_cbm:
-            parsed["total_cbm"] = _parse_flexible_number(m_cbm.group(1))
+            parsed["total_cbm"] = _pnum(m_cbm.group(1))
     m_pl_hs = re.search(r'(?:HS\s*CODE|TARIFF\s*CODE|COMMODITY\s*CODE|H\.S\.\s*CODE)[:\s]*([0-9.]{4,12})', raw_text, re.IGNORECASE)
     if m_pl_hs:
         parsed["hs_code"] = m_pl_hs.group(1).replace('.', '').strip()
@@ -708,8 +733,8 @@ def extract_packing_list_data(raw_text: str) -> dict:
             "length_mm": l_mm,
             "width_mm": w_mm,
             "height_mm": h_mm,
-            "net_weight_kg": _parse_flexible_number(net_s),
-            "gross_weight_kg": _parse_flexible_number(gross_s),
+            "net_weight_kg": _pnum(net_s),
+            "gross_weight_kg": _pnum(gross_s),
             "packages_count": float(pkg_cnt),
             "package_type": pkg_type.capitalize(),
             "calculated_cbm": round(item_cbm, 4),
@@ -724,8 +749,8 @@ def extract_packing_list_data(raw_text: str) -> dict:
             w_mm = float(dim_m.group(2))
             h_mm = float(dim_m.group(3))
             pkgs = float(totals_m.group(1)) if totals_m else 1.0
-            gw = _parse_flexible_number(totals_m.group(2)) if totals_m else (parsed.get("total_gross_weight_kg") or 498.0)
-            nw = _parse_flexible_number(totals_m.group(3)) if totals_m else (parsed.get("total_net_weight_kg") or 208.0)
+            gw = _pnum(totals_m.group(2)) if totals_m else (parsed.get("total_gross_weight_kg") or 498.0)
+            nw = _pnum(totals_m.group(3)) if totals_m else (parsed.get("total_net_weight_kg") or 208.0)
             item_cbm = ((l_mm * w_mm * h_mm) / 1_000_000_000.0) * pkgs
             pkg_type = "Crate" if ("gabbia legno" in raw_text.lower() or "wooden cage" in raw_text.lower()) else "Pallet"
 
@@ -788,9 +813,9 @@ def extract_packing_list_data(raw_text: str) -> dict:
             if m_std:
                 code_s, desc_s, pkgs_s, p_type, gw_s, nw_s, cbm_s = m_std.groups()
                 pkgs_cnt = int(pkgs_s)
-                gw = _parse_flexible_number(gw_s)
-                nw = _parse_flexible_number(nw_s)
-                cbm_val = _parse_flexible_number(cbm_s) if cbm_s else 0.0
+                gw = _pnum(gw_s)
+                nw = _pnum(nw_s)
+                cbm_val = _pnum(cbm_s) if cbm_s else 0.0
                 if pkgs_cnt > 0 and (gw > 0 or nw > 0):
                     total_calc_cbm += cbm_val
                     items.append({
@@ -807,6 +832,18 @@ def extract_packing_list_data(raw_text: str) -> dict:
     parsed["items"] = items
     if total_calc_cbm > 0:
         parsed["total_cbm"] = round(total_calc_cbm, 3)
+
+    if num_ambiguities:
+        parsed["number_format_ambiguous"] = True
+        parsed["ambiguous_numbers"] = sorted(set(num_ambiguities))
+        parsed["requires_review"] = True
+        warns = list(parsed.get("extraction_warnings") or [])
+        warns.append({
+            "code": "NUMBER_FORMAT_AMBIGUOUS",
+            "tokens": sorted(set(num_ambiguities)),
+            "message": f"Ambiguous numeric separator(s) detected ({', '.join(sorted(set(num_ambiguities))[:5])}); please confirm EU vs US format.",
+        })
+        parsed["extraction_warnings"] = warns
 
     return parsed
 
