@@ -405,6 +405,7 @@ def parse_uploaded_document(
             warns = list(extracted_fields.get("extraction_warnings") or [])
             warns.append(mismatch)
             extracted_fields["extraction_warnings"] = warns
+        BaseExtractor.detect_non_preferential_origin(raw_text, extracted_fields)
 
     # Step 4 — Compute quality metrics
     confidence = extractor.compute_confidence(extracted_fields)
@@ -516,6 +517,7 @@ def parse_multiple_uploaded_documents(
             warns = list(extracted_fields.get("extraction_warnings") or [])
             warns.append(mismatch)
             extracted_fields["extraction_warnings"] = warns
+        BaseExtractor.detect_non_preferential_origin(full_text, extracted_fields)
 
     confidence = extractor.compute_confidence(extracted_fields)
     missing = extractor.missing_required(extracted_fields)
@@ -601,6 +603,7 @@ def parse_raw_text_directly(
             warns = list(extracted_fields.get("extraction_warnings") or [])
             warns.append(mismatch)
             extracted_fields["extraction_warnings"] = warns
+        BaseExtractor.detect_non_preferential_origin(raw_text, extracted_fields)
 
     confidence = extractor.compute_confidence(extracted_fields)
     missing = extractor.missing_required(extracted_fields)

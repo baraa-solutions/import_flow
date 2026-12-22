@@ -234,6 +234,7 @@ class PurchaseOrderExtractor(BaseExtractor):
         except Exception:
             pass
 
+        self.detect_non_preferential_origin(text, result)
         return result
 
     # ─── Two-Pass Document Segmentation & Item Deduplication ────────────────
@@ -1464,7 +1465,8 @@ class PurchaseOrderExtractor(BaseExtractor):
                 cbm = float(v_m.group(1).replace(",", "."))
 
             if qty > 0 and (unit_price > 0 or net_price > 0):
-                items.append({
+                is_non_pref = bool(re.search(r"\bnon[\s\-]+preferential(?:\s+origin)?\b", block, re.IGNORECASE))
+                item_row = {
                     "item_code": code,
                     "description": desc,
                     "hs_code": hs_code,
@@ -1477,7 +1479,11 @@ class PurchaseOrderExtractor(BaseExtractor):
                     "gross_weight_kg": gw,
                     "net_weight_kg": nw,
                     "cbm_per_unit": round(cbm / qty, 3) if qty > 0 else cbm,
-                })
+                }
+                if is_non_pref:
+                    item_row["non_preferential_origin"] = True
+                    item_row["is_preferential_eligible"] = False
+                items.append(item_row)
         return items
 
     def _extract_steelcase_footer_totals(self, text: str) -> Optional[Dict[str, float]]:

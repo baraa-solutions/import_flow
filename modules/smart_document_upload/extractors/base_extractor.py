@@ -138,6 +138,48 @@ class BaseExtractor(ABC):
             ),
         }
 
+    @staticmethod
+    def detect_non_preferential_origin(raw_text: str, extracted: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Detects 'Non preferential origin' declarations at document or line level and emits a
+        blocking warning so no automatic preferential customs exemption is applied.
+        """
+        if not isinstance(extracted, dict):
+            return None
+        pat = re.compile(r"\bnon[\s\-]+preferential(?:\s+origin)?\b", re.IGNORECASE)
+        text_hit = bool(raw_text and pat.search(raw_text))
+        flagged_codes: List[str] = []
+        for it in extracted.get("items") or []:
+            if not isinstance(it, dict):
+                continue
+            if it.get("non_preferential_origin") is True or it.get("is_preferential_eligible") is False:
+                flagged_codes.append(str(it.get("item_code") or "UNKNOWN"))
+            elif pat.search(str(it.get("description") or "")) or pat.search(str(it.get("country_of_origin") or "")):
+                it["non_preferential_origin"] = True
+                it["is_preferential_eligible"] = False
+                flagged_codes.append(str(it.get("item_code") or "UNKNOWN"))
+        if not text_hit and not flagged_codes:
+            return None
+        warn = {
+            "code": "NON_PREFERENTIAL_ORIGIN_DETECTED",
+            "line_codes": flagged_codes,
+            "preferential_exemption_blocked": True,
+            "message": (
+                "Non-preferential origin statement detected"
+                + (f" on line(s): {', '.join(flagged_codes)}" if flagged_codes else "")
+                + ". Automatic preferential customs exemption MUST NOT be applied without manual verification."
+            ),
+        }
+        extracted["has_non_preferential_origin"] = True
+        extracted["preferential_exemption_blocked"] = True
+        extracted["non_preferential_origin_warning"] = warn
+        extracted["requires_review"] = True
+        warns = list(extracted.get("extraction_warnings") or [])
+        if not any(w.get("code") == "NON_PREFERENTIAL_ORIGIN_DETECTED" for w in warns if isinstance(w, dict)):
+            warns.append(warn)
+            extracted["extraction_warnings"] = warns
+        return warn
+
     def missing_required(self, extracted: Dict[str, Any]) -> List[str]:
         return [
             f for f in self.required_fields()
