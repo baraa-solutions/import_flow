@@ -76,27 +76,28 @@ class PurchaseOrderExtractor(BaseExtractor):
         total_nw_detected = BaseExtractor.parse_numeric_str(cn_pl.group(4)) if cn_pl else None
         total_cbm_detected = BaseExtractor.parse_numeric_str(cn_pl.group(5)) if cn_pl else None
 
-        result_cbm = self.find_float([
+        steelcase_footer = self._extract_steelcase_footer_totals(text)
+        result_cbm = (steelcase_footer or {}).get("cbm") or self.find_float([
             r"Gross\s+volume\s*[:\s]*([0-9.,]+)\s*M3",
             r"Loading\s+volume\s*[:\s]*([0-9.,]+)\s*m3",
             r"Parcel-Volume\s*[:\s]*([0-9.,]+)\s*m3",
         ], text) or total_cbm_detected or (sum(p.get("total_cbm", 0.0) for p in packing_items if p.get("total_cbm")) or None)
 
-        result_gw = self.find_float([
+        result_gw = (steelcase_footer or {}).get("gross_kg") or self.find_float([
             r"Gross\s+weight\s*[:\s]*([0-9.,]+)\s*(?:KG|kg)",
         ], text) or total_gw_detected or (
             packing_items[0].get("total_gross_weight_kg") if len(packing_items) == 1
             else (sum(p.get("total_gross_weight_kg", 0.0) for p in packing_items if p.get("total_gross_weight_kg")) or None)
         )
 
-        result_nw = self.find_float([
+        result_nw = (steelcase_footer or {}).get("net_kg") or self.find_float([
             r"Net\s+weight\s*[:\s]*([0-9.,]+)\s*(?:KG|kg)",
         ], text) or total_nw_detected or (
             packing_items[0].get("total_net_weight_kg") if len(packing_items) == 1
             else (sum(p.get("total_net_weight_kg", 0.0) for p in packing_items if p.get("total_net_weight_kg")) or None)
         )
 
-        result_pkgs = self.find_float([
+        result_pkgs = (steelcase_footer or {}).get("packages") or self.find_float([
             r"(?:Total\s+packages|Total\s+colli|Packages)[:\s]*(\d+)",
         ], text) or total_pkgs_detected or (
             packing_items[0].get("qty_pkg") if len(packing_items) == 1
@@ -1454,13 +1455,35 @@ class PurchaseOrderExtractor(BaseExtractor):
                 })
         return items
 
+    def _extract_steelcase_footer_totals(self, text: str) -> Optional[Dict[str, float]]:
+        """Totals printed in the invoice footer, e.g.
+        'Nb of parcel : 250  Gross weight : 4.036,500  Net Weight : 3.720,827 KG  Gross volume : 62,026 M3'.
+        Always European number format (dot = thousands, comma = decimal)."""
+        m = re.search(
+            r"Nb\s+of\s+parcels?\s*:\s*(\d+)\s+Gross\s+weight\s*:\s*([0-9.,]+)\s+Net\s+weight\s*:\s*([0-9.,]+)\s*KG\s+Gross\s+volume\s*:\s*([0-9.,]+)\s*M3",
+            text,
+            re.IGNORECASE,
+        )
+        if not m:
+            return None
+
+        def _eu(raw: str) -> float:
+            return float(raw.replace(".", "").replace(",", "."))
+
+        return {
+            "packages": float(m.group(1)),
+            "gross_kg": _eu(m.group(2)),
+            "net_kg": _eu(m.group(3)),
+            "cbm": _eu(m.group(4)),
+        }
+
     def _extract_steelcase_packing_list(self, text: str) -> List[Dict[str, Any]]:
         packing = []
         lines = [l.strip() for l in text.splitlines() if l.strip()]
         i = 0
         while i < len(lines):
             line1 = lines[i]
-            m1 = re.match(r"^(\d{10})\s+([0-9.,]+)\s+([0-9.,]+)(?:\s+\d+)?(?:\s+\d+)?", line1)
+            m1 = re.match(r"^(\d{10})\s+(?!\d{8,}\b)([0-9.,]+)\s+(?!\d{8,}\b)([0-9.,]+)(?:\s+\d+)?(?:\s+\d+)?", line1)
             if m1:
                 parcel_no = m1.group(1)
                 vol = float(m1.group(2).replace(".", "").replace(",", ".")) if "." in m1.group(2) and "," in m1.group(2) else float(m1.group(2).replace(",", "."))
