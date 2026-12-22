@@ -9074,8 +9074,8 @@
   ],
   "reconciled_packing_items": [
    {
-    "po_item_id": "<PACK:cyk4r6018210001 >",
-    "packing_item_id": 1,
+    "po_item_id": "<LINE:CYK4R6018210001>",
+    "packing_item_id": "<PACK:cyk4r6018210001 >",
     "item_code": "cyk4r6018210001 ",
     "description": "Roof top package",
     "hs_code": "84158200",
@@ -9102,7 +9102,7 @@
    },
    {
     "po_item_id": null,
-    "packing_item_id": 2,
+    "packing_item_id": "<PACK:QCR-PL>",
     "item_code": "QCR-PL",
     "description": "QCR-PL",
     "hs_code": "40169300",
@@ -9524,8 +9524,8 @@
   ],
   "reconciled_packing_items": [
    {
-    "po_item_id": "<PACK:cyk4r6018210001 >",
-    "packing_item_id": 1,
+    "po_item_id": "<LINE:CYK4R6018210001>",
+    "packing_item_id": "<PACK:cyk4r6018210001 >",
     "item_code": "cyk4r6018210001 ",
     "description": "Roof top package",
     "hs_code": "84158200",
@@ -9552,7 +9552,7 @@
    },
    {
     "po_item_id": null,
-    "packing_item_id": 2,
+    "packing_item_id": "<PACK:QCR-PL>",
     "item_code": "QCR-PL",
     "description": "QCR-PL",
     "hs_code": "40169300",
@@ -9986,8 +9986,8 @@
   ],
   "reconciled_packing_items": [
    {
-    "po_item_id": "<PACK:ZX-1>",
-    "packing_item_id": 3,
+    "po_item_id": "<LINE:ZX-1>",
+    "packing_item_id": "<PACK:ZX-1>",
     "item_code": "ZX-1",
     "description": "Desk",
     "hs_code": "94036000",
