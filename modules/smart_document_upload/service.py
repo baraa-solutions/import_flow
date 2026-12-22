@@ -396,6 +396,16 @@ def parse_uploaded_document(
         logger.error(f"Extractor error for '{module_name}': {e}")
         extracted_fields = {}
 
+    # Step 3b — Universal safety checks (no auto-correction)
+    if isinstance(extracted_fields, dict):
+        mismatch = BaseExtractor.evaluate_items_sum_consistency(extracted_fields)
+        if mismatch:
+            extracted_fields["sum_mismatch_warning"] = mismatch
+            extracted_fields["requires_review"] = True
+            warns = list(extracted_fields.get("extraction_warnings") or [])
+            warns.append(mismatch)
+            extracted_fields["extraction_warnings"] = warns
+
     # Step 4 — Compute quality metrics
     confidence = extractor.compute_confidence(extracted_fields)
     missing = extractor.missing_required(extracted_fields)
@@ -412,6 +422,8 @@ def parse_uploaded_document(
         f"Confidence: {confidence:.0%}. "
         + (f"Missing: {', '.join(missing)}." if missing else "All required fields found.")
     )
+    if isinstance(extracted_fields, dict) and extracted_fields.get("sum_mismatch_warning"):
+        notes += f" WARNING: {extracted_fields['sum_mismatch_warning']['message']}"
 
     # Step 5 — Verify extracted entities against DB (supplier + importer)
     entity_verification = verify_extracted_entities(db, extracted_fields)
@@ -496,6 +508,15 @@ def parse_multiple_uploaded_documents(
         logger.error(f"Multi-document extractor error for '{module_name}': {e}")
         extracted_fields = {}
 
+    if isinstance(extracted_fields, dict):
+        mismatch = BaseExtractor.evaluate_items_sum_consistency(extracted_fields)
+        if mismatch:
+            extracted_fields["sum_mismatch_warning"] = mismatch
+            extracted_fields["requires_review"] = True
+            warns = list(extracted_fields.get("extraction_warnings") or [])
+            warns.append(mismatch)
+            extracted_fields["extraction_warnings"] = warns
+
     confidence = extractor.compute_confidence(extracted_fields)
     missing = extractor.missing_required(extracted_fields)
 
@@ -505,6 +526,8 @@ def parse_multiple_uploaded_documents(
         f"Confidence: {confidence:.0%}. "
         + (f"Missing: {', '.join(missing)}." if missing else "All required fields found.")
     )
+    if isinstance(extracted_fields, dict) and extracted_fields.get("sum_mismatch_warning"):
+        notes += f" WARNING: {extracted_fields['sum_mismatch_warning']['message']}"
 
     # Verify extracted entities against DB (supplier + importer)
     entity_verification = verify_extracted_entities(db, extracted_fields)
@@ -570,6 +593,15 @@ def parse_raw_text_directly(
         logger.error(f"Direct raw text extractor error for '{module_name}': {e}")
         extracted_fields = {}
 
+    if isinstance(extracted_fields, dict):
+        mismatch = BaseExtractor.evaluate_items_sum_consistency(extracted_fields)
+        if mismatch:
+            extracted_fields["sum_mismatch_warning"] = mismatch
+            extracted_fields["requires_review"] = True
+            warns = list(extracted_fields.get("extraction_warnings") or [])
+            warns.append(mismatch)
+            extracted_fields["extraction_warnings"] = warns
+
     confidence = extractor.compute_confidence(extracted_fields)
     missing = extractor.missing_required(extracted_fields)
     status = "SUCCESS" if confidence >= 0.8 else ("PARTIAL" if confidence >= 0.4 else "FAILED")
@@ -579,6 +611,8 @@ def parse_raw_text_directly(
         f"Confidence: {confidence:.0%}. "
         + (f"Missing: {', '.join(missing)}." if missing else "All required fields found.")
     )
+    if isinstance(extracted_fields, dict) and extracted_fields.get("sum_mismatch_warning"):
+        notes += f" WARNING: {extracted_fields['sum_mismatch_warning']['message']}"
 
     # Verify extracted entities against DB (supplier + importer)
     entity_verification = verify_extracted_entities(db, extracted_fields)
