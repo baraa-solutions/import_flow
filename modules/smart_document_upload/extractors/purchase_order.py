@@ -174,10 +174,33 @@ class PurchaseOrderExtractor(BaseExtractor):
             if not result.get("items") and unified_inv.get("items"):
                 result["items"] = unified_inv.get("items")
 
-            # 2. Packing list items: fallback only, for the same reason.
+            # 2. Packing list items: fallback only, rejecting implausible parcel-number rows.
             pl_itms = unified_pl.get("packing_items") or unified_pl.get("items")
             if not result.get("packing_list_items") and pl_itms:
-                result["packing_list_items"] = pl_itms
+                safe_pl = []
+                rejected_pl = 0
+                for row in pl_itms:
+                    if not isinstance(row, dict):
+                        continue
+                    qty_v = float(row.get("quantity") or row.get("qty_pcs") or 0)
+                    gw_v = float(row.get("gross_weight_kg") or row.get("total_gross_weight_kg") or 0)
+                    nw_v = float(row.get("net_weight_kg") or row.get("total_net_weight_kg") or 0)
+                    pkg_v = float(row.get("packages_count") or row.get("qty_pkg") or 0)
+                    if qty_v >= 1e7 or gw_v >= 1e6 or nw_v >= 1e6 or pkg_v >= 1e6:
+                        rejected_pl += 1
+                        continue
+                    safe_pl.append(row)
+                if safe_pl:
+                    result["packing_list_items"] = safe_pl
+                if rejected_pl:
+                    warns = list(result.get("extraction_warnings") or [])
+                    warns.append({
+                        "code": "FALLBACK_PACKING_ROWS_SUPPRESSED",
+                        "rejected_count": rejected_pl,
+                        "message": f"Suppressed {rejected_pl} implausible generic fallback packing row(s) containing parcel-number-magnitude values.",
+                    })
+                    result["extraction_warnings"] = warns
+                    result["requires_review"] = True
 
             # 3. Document numbers and date
             if not result.get("po_number"):
@@ -1396,9 +1419,11 @@ class PurchaseOrderExtractor(BaseExtractor):
 
     def _extract_steelcase_invoice_items(self, text: str) -> List[Dict[str, Any]]:
         items = []
-        item_blocks = re.split(r"\n(?=\s*\d{1,2}\s+[A-Z0-9\-_]{4,25}\b)", text)
+        # Use horizontal whitespace only ([ \t]) so a spec line ending in "04\n" followed by a
+        # description line does not prematurely split an item block in half.
+        item_blocks = re.split(r"\n(?=[ \t]*\d{1,2}[ \t]+[A-Z0-9\-_]{4,25}\b)", text)
         for block in item_blocks:
-            m_head = re.match(r"^\s*(\d{1,2})\s+([A-Z0-9\-_]{4,25})", block)
+            m_head = re.match(r"^[ \t]*(\d{1,2})[ \t]+([A-Z0-9\-_]{4,25})", block)
             if not m_head:
                 continue
             code = m_head.group(2).strip()
