@@ -228,8 +228,8 @@ def _fallback_text_extraction(filename: str, content_bytes: bytes) -> str:
             parts = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
             for tbl in doc.tables:
                 for row in tbl.rows:
-                    row_vals = [cell.text.strip().replace("\n", " ") for cell in row.cells if cell.text.strip()]
-                    if row_vals:
+                    row_vals = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+                    if any(row_vals):
                         parts.append(" | ".join(row_vals))
             return "\n".join(parts)
         elif lower.endswith((".xlsx", ".xls")):
@@ -239,8 +239,8 @@ def _fallback_text_extraction(filename: str, content_bytes: bytes) -> str:
             for sheet in wb.sheetnames:
                 ws = wb[sheet]
                 for row in ws.iter_rows(values_only=True):
-                    row_vals = [str(v).strip() for v in row if v is not None and str(v).strip()]
-                    if row_vals:
+                    row_vals = [str(v).strip().replace("\n", " ") if v is not None else "" for v in row]
+                    if any(row_vals):
                         parts.append(" | ".join(row_vals))
             return "\n".join(parts)
         elif lower.endswith((".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp")):

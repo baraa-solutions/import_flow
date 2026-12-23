@@ -57,8 +57,9 @@ Packages 4
     extractor = PurchaseOrderExtractor()
     result = extractor.extract(italian_ocr_text, {})
 
-    # Supplier (G.I. Industrial from www.gind.it / Latisana)
-    assert result["supplier_name"] == "G.I. INDUSTRIAL HOLDING SPA"
+    # A website and a city cannot establish the missing legal name.
+    assert result["supplier_name"] is None
+    assert result["requires_review"] is True
     assert "Via G. Agnelli" in result["supplier_address"] or "Latisana" in result["supplier_address"]
 
     # Importer
@@ -148,7 +149,9 @@ SAY TOTAL USD FORTY-THREE THOUSAND SEVEN HUNDRED AND FOUR ONLY.
     assert len(result["items"]) == 7
     assert result["items"][0]["item_code"] == "YH-652"
     assert result["items"][0]["quantity"] == 100.0
-    assert result["items"][0]["unit_price"] == 60.70
+    # The original shows an overall total but no unit price against any variant.
+    assert all(i["unit_price"] is None and i["total_price"] is None for i in result["items"])
+    assert result["requires_review"] is True
 
     # Packing Metrics
     assert len(result["packing_list_items"]) == 1

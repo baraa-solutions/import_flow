@@ -10,6 +10,9 @@ import re
 from typing import Any, Dict, List, Optional
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+from modules.import_documentation.document_blocks import numbered_invoice_blocks, parcel_pairs
+from modules.import_documentation.document_tables import packing_for_order, printed_supplier, read_document_tables
+from modules.import_documentation.ai_parser_core import _parse_flexible_number, detect_document_number_format
 
 _CURRENCY_TOKEN = r"(USD|EUR|GBP|EGP|CNY|JPY|AED|SAR|CHF|€|\$|£|¥)"
 _AMOUNT_TOKEN = r"(\d[\d.,]*\d|\d)"
@@ -17,7 +20,7 @@ _CURRENCY_SYMBOLS = {"€": "EUR", "$": "USD", "£": "GBP", "¥": "CNY"}
 # Lines whose amounts are not the invoice amount (company capital, stamp duty, bank coordinates).
 _CURRENCY_NOISE = ("capital", "cap. soc", "share", "bollo", "stamp", "iban", "swift", "bank", "conai", "cciaa")
 _TOTAL_LABEL_RE = re.compile(r"total|amount\s+due|net\s+to\s+pay|importo", re.IGNORECASE)
-# Footer / column header words that end an item description (G.I. layouts print them between rows).
+# Footer / column header words that end an item description (Stacked layouts print them between rows).
 _DESC_STOP_RE = re.compile(
     r"(?<!\w)(?:net\s+weight|weight\s+kg|gross\s+weight|volume\s+mc|packages\b|peso\s+netto|peso\s+lordo|colli\b|"
     r"total\s+goods|total\s+invoice|totale\s+(?:merce|fattura|documento)|v\.a\.t\.\s+exemption|due\s+date|"
@@ -34,31 +37,36 @@ class PurchaseOrderExtractor(BaseExtractor):
         return ["po_number", "supplier_name", "currency", "total_amount"]
 
     def extract(self, raw_text: str, spatial_boxes: dict) -> Dict[str, Any]:
-        text = raw_text or ""
-        self._european_numbers = self._uses_european_numbers(text)
+        tables = read_document_tables(raw_text or "")
+        text = tables.outside if tables.kinds else (raw_text or "")
+        self._european_numbers = self._uses_european_numbers(raw_text or "")
 
         # 1. Two-Pass Segmentation: Isolate Commercial Invoice vs Packing List sections
         pi_text, pl_text = self._segment_document(text)
 
         top_hs = self._extract_hs_code(text)
+        item_codes = {row["hs_code"] for row in tables.invoice if row.get("hs_code")}
+        if not top_hs and len(item_codes) == 1:
+            top_hs = next(iter(item_codes))
         top_cty = self._extract_country(text)
 
-        # 2. Pass 1 (PI Pass): Extract financial line items
-        extracted_items = self._extract_line_items(pi_text, default_hs=top_hs, default_cty=top_cty)
-        if not extracted_items and pi_text != text:
-            extracted_items = self._extract_line_items(text, default_hs=top_hs, default_cty=top_cty)
-        extracted_items = self._deduplicate_items(extracted_items)
-
         total_amount = self._extract_total_amount(pi_text) or self._extract_total_amount(text)
-
-        # 3. Pass 2 (PL Pass): Extract packaging and weight metrics
-        raw_packing_items = self._extract_packing_list_items(pl_text)
-        if not raw_packing_items and pl_text != text:
-            raw_packing_items = self._extract_packing_list_items(text)
-        packing_items = self._finalize_packing_items(raw_packing_items, extracted_items, top_hs)
-
-        # 4. Item Deduplication & Reconciliation: Inject packaging specs into financial items
-        self._reconcile_items_with_packing(extracted_items, packing_items)
+        if tables.kinds:
+            # Separate declared rows. Position, equal SKU or equal price do not prove identity.
+            extracted_items = tables.invoice if "invoice" in tables.kinds else numbered_invoice_blocks(pi_text)
+            packing_items = [packing_for_order(row) for row in tables.packing]
+            total_amount = tables.totals.get("total_amount", total_amount)
+            if "invoice" in tables.kinds and "packing" not in tables.kinds and re.search(r"(?i)\b(?:packages|colli|parcel[ .-]*no)\b", text):
+                # Some invoices print a separate weight/parcel summary outside the item grid.
+                packing_items = self._extract_packing_list_items(text)
+        else:
+            extracted_items = self._extract_line_items(pi_text, default_hs=top_hs, default_cty=top_cty)
+            if pi_text == pl_text and any("customs_value" in it for it in extracted_items):
+                raw_packing_items = []
+            else:
+                raw_packing_items = self._extract_packing_list_items(pl_text)
+            packing_items = self._finalize_packing_items(raw_packing_items, extracted_items)
+            self._reconcile_items_with_packing(extracted_items, packing_items)
 
         # Evaluate if any line item has missing or unregistered HS codes
         unregistered_hs_items_count = sum(
@@ -76,28 +84,28 @@ class PurchaseOrderExtractor(BaseExtractor):
         total_nw_detected = BaseExtractor.parse_numeric_str(cn_pl.group(4)) if cn_pl else None
         total_cbm_detected = BaseExtractor.parse_numeric_str(cn_pl.group(5)) if cn_pl else None
 
-        steelcase_footer = self._extract_steelcase_footer_totals(text)
-        result_cbm = (steelcase_footer or {}).get("cbm") or self.find_float([
+        shipment_footer = self._extract_shipment_footer_totals(text)
+        result_cbm = (shipment_footer or {}).get("cbm") or self.find_float([
             r"Gross\s+volume\s*[:\s]*([0-9.,]+)\s*M3",
             r"Loading\s+volume\s*[:\s]*([0-9.,]+)\s*m3",
             r"Parcel-Volume\s*[:\s]*([0-9.,]+)\s*m3",
         ], text) or total_cbm_detected or (sum(p.get("total_cbm", 0.0) for p in packing_items if p.get("total_cbm")) or None)
 
-        result_gw = (steelcase_footer or {}).get("gross_kg") or self.find_float([
+        result_gw = (shipment_footer or {}).get("gross_kg") or self.find_float([
             r"Gross\s+weight\s*[:\s]*([0-9.,]+)\s*(?:KG|kg)",
         ], text) or total_gw_detected or (
             packing_items[0].get("total_gross_weight_kg") if len(packing_items) == 1
             else (sum(p.get("total_gross_weight_kg", 0.0) for p in packing_items if p.get("total_gross_weight_kg")) or None)
         )
 
-        result_nw = (steelcase_footer or {}).get("net_kg") or self.find_float([
+        result_nw = (shipment_footer or {}).get("net_kg") or self.find_float([
             r"Net\s+weight\s*[:\s]*([0-9.,]+)\s*(?:KG|kg)",
         ], text) or total_nw_detected or (
             packing_items[0].get("total_net_weight_kg") if len(packing_items) == 1
             else (sum(p.get("total_net_weight_kg", 0.0) for p in packing_items if p.get("total_net_weight_kg")) or None)
         )
 
-        result_pkgs = (steelcase_footer or {}).get("packages") or self.find_float([
+        result_pkgs = (shipment_footer or {}).get("packages") or self.find_float([
             r"(?:Total\s+packages|Total\s+colli|Packages)[:\s]*(\d+)",
         ], text) or total_pkgs_detected or (
             packing_items[0].get("qty_pkg") if len(packing_items) == 1
@@ -115,7 +123,7 @@ class PurchaseOrderExtractor(BaseExtractor):
             "supplier_phone": self._extract_supplier_phone(text),
             "supplier_email": self._extract_supplier_email(text),
             "supplier_tax_id": self._extract_supplier_tax_id(text),
-            "supplier_country": top_cty,
+            "supplier_country": None,
             "importer_name": self._extract_importer_name(text),
             "importer_address": self._extract_importer_address(text),
             "importer_phone": self._extract_importer_phone(text),
@@ -155,8 +163,8 @@ class PurchaseOrderExtractor(BaseExtractor):
                 if unregistered_hs_items_count > 0 else None
             ),
             "pallet_count": self._extract_pallet_count(text),
-            "pallet_type": "Euro Pallet (120x80)",
-            "is_pallet_stackable": False,
+            "pallet_type": None,
+            "is_pallet_stackable": None,
             "packing_list_items": packing_items,
         }
 
@@ -166,17 +174,18 @@ class PurchaseOrderExtractor(BaseExtractor):
                 extract_commercial_invoice_data,
                 extract_packing_list_data,
             )
-            unified_inv = extract_commercial_invoice_data(text) or {}
-            unified_pl = extract_packing_list_data(text) or {}
+            unified_inv = extract_commercial_invoice_data(pi_text) or {}
+            unified_pl = extract_packing_list_data(pl_text) or {}
 
             # 1. Commercial items: fallback only. A longer generic list is not a better one (it picks up
             #    header, address and bank lines as items), so items this extractor found are kept.
-            if not result.get("items") and unified_inv.get("items"):
+            if not tables.kinds and not result.get("items") and unified_inv.get("items"):
                 result["items"] = unified_inv.get("items")
 
             # 2. Packing list items: fallback only, rejecting implausible parcel-number rows.
             pl_itms = unified_pl.get("packing_items") or unified_pl.get("items")
-            if not result.get("packing_list_items") and pl_itms:
+            if (not tables.kinds and not result.get("packing_list_items") and pl_itms
+                    and not any("customs_value" in it for it in extracted_items)):
                 safe_pl = []
                 rejected_pl = 0
                 for row in pl_itms:
@@ -209,7 +218,7 @@ class PurchaseOrderExtractor(BaseExtractor):
                 result["order_date"] = unified_inv.get("invoice_date") or unified_pl.get("date")
 
             # 4. Currency and financial totals
-            if not result.get("currency") and unified_inv.get("currency"):
+            if not tables.kinds and not result.get("currency") and unified_inv.get("currency"):
                 result["currency"] = unified_inv["currency"]
             if not result.get("total_amount") and unified_inv.get("total_amount"):
                 result["total_amount"] = unified_inv["total_amount"]
@@ -231,10 +240,20 @@ class PurchaseOrderExtractor(BaseExtractor):
                 result["acid_number"] = unified_inv.get("acid_number") or unified_pl.get("acid_number")
             if not result.get("importer_tax_id") and (unified_inv.get("importer_tax_id") or unified_pl.get("importer_tax_id")):
                 result["importer_tax_id"] = unified_inv.get("importer_tax_id") or unified_pl.get("importer_tax_id")
-        except Exception:
-            pass
+        except (ValueError, TypeError, IndexError, KeyError):
+            result.setdefault("extraction_warnings", []).append({"code": "DOCUMENT_FIELDS_INCOMPLETE"})
+            result["requires_review"] = True
 
-        self.detect_non_preferential_origin(text, result)
+        if tables.kinds:
+            result["currency"] = self._extract_currency(raw_text, total_amount)
+            for key, value in tables.totals.items():
+                result["gross_volume_cbm" if key == "total_cbm" else key] = value
+            tables.apply_warnings(result)
+        if (not extracted_items and not packing_items) or not result.get("supplier_name") or any(
+            it.get("unit_price") is None and it.get("total_price") is None for it in extracted_items
+        ):
+            result["requires_review"] = True
+        self.detect_non_preferential_origin(raw_text or "", result)
         return result
 
     # ─── Two-Pass Document Segmentation & Item Deduplication ────────────────
@@ -254,7 +273,7 @@ class PurchaseOrderExtractor(BaseExtractor):
             re.IGNORECASE,
         )
         pi_pattern = re.compile(
-            r"(?:^|\n)[ \t]*(?:COMMERCIAL\s+INVOICE|PROFORMA\s+INVOICE|PRO-FORMA\s+INVOICE|FAKTURA|FATTURA\s+COMMERCIALE|FACTURE\s+COMMERCIALE|FACTURE\s+PRO\s*FORMA|FACTURA\s+COMERCIAL|FACTURA\s+PROFORMA|HANDELSRECHNUNG|TİCARİ\s+FATURA|TICARI\s+FATURA|فاتورة\s*(?:تجارية|مبدئية|أولية|نهائية|شراء|استيرادية))\b",
+            r"(?:^|\n)[ \t]*(?:INVOICE[ \t]+(?:No|Number|#)|COMMERCIAL\s+INVOICE|PROFORMA\s+INVOICE|PRO-FORMA\s+INVOICE|FAKTURA|FATTURA\s+COMMERCIALE|FACTURE\s+COMMERCIALE|FACTURE\s+PRO\s*FORMA|FACTURA\s+COMERCIAL|FACTURA\s+PROFORMA|HANDELSRECHNUNG|TİCARİ\s+FATURA|TICARI\s+FATURA|فاتورة\s*(?:تجارية|مبدئية|أولية|نهائية|شراء|استيرادية))\b",
             re.IGNORECASE,
         )
 
@@ -324,102 +343,28 @@ class PurchaseOrderExtractor(BaseExtractor):
         line_items: List[Dict[str, Any]],
         packing_items: List[Dict[str, Any]],
     ) -> None:
-        """
-        Reconciles the packing list pass with the commercial invoice items.
-        Injects packages_count, package_type, gross_weight_kg, net_weight_kg, cbm,
-        and cbm_per_unit into each line item using canonical item_code matching,
-        alphanumeric normalized matching, positional fallback, or proportional summary distribution.
-        """
-        if not line_items or not packing_items:
-            return
+        """Only attach packing measurements for an unambiguous identifier match."""
+        def unique(rows):
+            index = {}
+            for row in rows:
+                code = str(row.get("item_code") or "").strip().upper()
+                key = "".join(c for c in code if c.isalnum())
+                if key and not code.startswith("ITEM-"):
+                    index[key] = row if key not in index else None
+            return index
 
-        # 1. Direct & Alphanumeric Normalized match by canonical item_code
-        matched_packing_indices: set[int] = set()
-        unmatched_items: List[Dict[str, Any]] = []
-
-        for item in line_items:
-            code = str(item.get("item_code", "")).strip().upper()
-            clean_code = re.sub(r"[^A-Z0-9]", "", code)
-            pack = None
-            if code and not code.startswith("ITEM-"):
-                for idx, p in enumerate(packing_items):
-                    if idx in matched_packing_indices:
-                        continue
-                    p_code = str(p.get("item_code", "")).strip().upper()
-                    clean_p_code = re.sub(r"[^A-Z0-9]", "", p_code)
-                    if p_code == code or (clean_code and clean_code == clean_p_code):
-                        pack = p
-                        matched_packing_indices.add(idx)
-                        break
-
-            if pack:
-                pkgs = pack.get("qty_pkg") or item.get("packages_count") or 1.0
-                pkg_type = pack.get("package_type") or item.get("package_type") or "Carton"
-                gw = pack.get("total_gross_weight_kg") or 0.0
-                nw = pack.get("total_net_weight_kg") or 0.0
-                cbm = pack.get("total_cbm") or 0.0
-                qty = item.get("quantity") or 0.0
-                item["packages_count"] = pkgs
-                item["package_type"] = pkg_type
-                item["gross_weight_kg"] = gw
-                item["net_weight_kg"] = nw
-                item["cbm"] = cbm
-                item["cbm_per_unit"] = round(cbm / qty, 4) if qty > 0 else 0.0
-            else:
-                unmatched_items.append(item)
-
-        if not unmatched_items:
-            return
-
-        # 2. If 1 consolidated packing item exists, apportion to unmatched items
-        if len(packing_items) == 1:
-            pack = packing_items[0]
-            tot_pkgs = pack.get("qty_pkg") or 0.0
-            tot_gw = pack.get("total_gross_weight_kg") or 0.0
-            tot_nw = pack.get("total_net_weight_kg") or 0.0
-            tot_cbm = pack.get("total_cbm") or 0.0
-            pkg_type = pack.get("package_type") or "Carton"
-
-            sum_item_pkgs = sum(it.get("packages_count", 0.0) for it in unmatched_items)
-            sum_item_qty = sum(it.get("quantity", 0.0) for it in unmatched_items)
-
-            for it in unmatched_items:
-                if sum_item_pkgs > 0 and tot_pkgs > 0:
-                    ratio = (it.get("packages_count") or 0.0) / sum_item_pkgs
-                elif sum_item_qty > 0:
-                    ratio = (it.get("quantity") or 0.0) / sum_item_qty
-                else:
-                    ratio = 1.0 / len(unmatched_items)
-
-                gw = round(tot_gw * ratio, 2)
-                nw = round(tot_nw * ratio, 2)
-                cbm = round(tot_cbm * ratio, 3)
-                qty = it.get("quantity") or 0.0
-
-                it["package_type"] = it.get("package_type") or pkg_type
-                if not it.get("packages_count"):
-                    it["packages_count"] = round(tot_pkgs * ratio) if tot_pkgs > 0 else 1.0
-                it["gross_weight_kg"] = gw
-                it["net_weight_kg"] = nw
-                it["cbm"] = cbm
-                it["cbm_per_unit"] = round(cbm / qty, 4) if qty > 0 else 0.0
-            return
-
-        # 3. Positional 1-to-1 match for remaining items
-        unmatched_packings = [p for idx, p in enumerate(packing_items) if idx not in matched_packing_indices]
-        for it, pack in zip(unmatched_items, unmatched_packings):
-            pkgs = pack.get("qty_pkg") or it.get("packages_count") or 1.0
-            pkg_type = pack.get("package_type") or it.get("package_type") or "Carton"
-            gw = pack.get("total_gross_weight_kg") or 0.0
-            nw = pack.get("total_net_weight_kg") or 0.0
-            cbm = pack.get("total_cbm") or 0.0
-            qty = it.get("quantity") or 0.0
-            it["packages_count"] = pkgs
-            it["package_type"] = pkg_type
-            it["gross_weight_kg"] = gw
-            it["net_weight_kg"] = nw
-            it["cbm"] = cbm
-            it["cbm_per_unit"] = round(cbm / qty, 4) if qty > 0 else 0.0
+        packages = unique(packing_items)
+        for key, item in unique(line_items).items():
+            pack = packages.get(key)
+            if not pack or not item:
+                continue
+            for source, dest in (("qty_pkg", "packages_count"), ("package_type", "package_type"),
+                                 ("total_gross_weight_kg", "gross_weight_kg"),
+                                 ("total_net_weight_kg", "net_weight_kg"), ("total_cbm", "cbm")):
+                if pack.get(source) is not None and item.get(dest) is None:
+                    item[dest] = pack[source]
+            if item.get("cbm") is not None and (item.get("quantity") or 0) > 0:
+                item["cbm_per_unit"] = round(item["cbm"] / item["quantity"], 4)
 
     # ─── Number format & currency ────────────────────────────────────────────
 
@@ -483,28 +428,21 @@ class PurchaseOrderExtractor(BaseExtractor):
             return _CURRENCY_SYMBOLS.get(code, code)
         return self.normalize_currency("\n".join(clean_lines))
 
-    def _finalize_packing_items(self, packing_items: List[Dict[str, Any]], line_items: List[Dict[str, Any]], default_hs: Optional[str]) -> List[Dict[str, Any]]:
-        for idx, p in enumerate(packing_items):
-            matching = next((it for it in line_items if it.get("item_code") and it.get("item_code") == p.get("item_code")), None)
-            if not matching and idx < len(line_items):
-                matching = line_items[idx]
-
-            if matching and not p.get("hs_code") and matching.get("hs_code"):
-                p["hs_code"] = matching.get("hs_code")
-            elif not p.get("hs_code") and default_hs:
-                p["hs_code"] = default_hs
-
-            if matching and matching.get("item_code") and (not p.get("item_code") or "ITEM-" in str(p.get("item_code"))):
-                p["item_code"] = matching.get("item_code")
-
-            if not p.get("description") or p.get("description") in ("Package", "Carton", "Pallet", "Crate", "Industrial Unit"):
-                if matching and matching.get("description"):
-                    p["description"] = matching.get("description")
-
+    @staticmethod
+    def _finalize_packing_items(packing_items: list[dict], line_items: list[dict]) -> list[dict]:
+        index = {}
+        for item in line_items:
+            code = item.get("item_code")
+            if code:
+                index[code] = item if code not in index else None
+        for row in packing_items:
+            match = index.get(row.get("item_code"))
+            if match and not row.get("hs_code") and match.get("hs_code"):
+                row["hs_code"] = match["hs_code"]
         return packing_items
 
     def _extract_total_amount(self, text: str) -> Optional[float]:
-        # 1. Net to pay EUR 42.472,35 / Total net incl. surcharge (French/Steelcase/EU multi-page invoices)
+        # 1. Net to pay EUR 42.472,35 / Total net incl. surcharge (European multi-page invoices)
         net_to_pay_matches = re.findall(r"Net\s+to\s+pay\s+(?:[A-Z]{3}\s*|\$\s*|€\s*)?([0-9.,]+)(?:\s+([0-9.,]+))?", text, re.IGNORECASE)
         if net_to_pay_matches:
             last_m = net_to_pay_matches[-1]
@@ -566,7 +504,7 @@ class PurchaseOrderExtractor(BaseExtractor):
 
         # 3. Standard invoice patterns
         return self.find_first([
-            r"(?:COMMERCIAL\s+INVOICE|PROFORMA\s+INVOICE)\s+([VvPp]\d+/\s*\d+)",
+            r"(?:INVOICE[ \t]+(?:No|Number|#)|COMMERCIAL\s+INVOICE|PROFORMA\s+INVOICE)\s+([VvPp]\d+/\s*\d+)",
             r"INVOICE\s+Nr\.?\s*([A-Z0-9/\-]+)",
             r"INV\.?\s*NO\.?[:\s]*([A-Z0-9/\-]+)",
             r"Invoice\s+(?:No\.?|Number|#|Nr\.?)[:\s]*([A-Z0-9/\-]+)",
@@ -594,69 +532,7 @@ class PurchaseOrderExtractor(BaseExtractor):
         return 0
 
     def _extract_supplier(self, text: str) -> Optional[str]:
-        # Filter out common disclaimers & footer text
-        lines = [line.strip() for line in text.splitlines() if line.strip()]
-
-        # 1. Known company names
-        for line in lines[:25]:
-            upper = line.upper()
-            if "STEELCASE" in upper:
-                return "Steelcase S.A.S."
-            if "SUZHOU YUHENG TEXTILE" in upper or "YUHENG TEXTILE" in upper:
-                return "Suzhou Yuheng Textile Co., Ltd."
-            if "G.I. INDUSTRIAL" in upper or "G.I.INDUSTRIAL" in upper:
-                return "G.I. INDUSTRIAL HOLDING SPA"
-            if "NARBUTAS" in upper:
-                if "INTERNATIONAL" in upper:
-                    return "UAB Narbutas International"
-                return "UAB Narbutas"
-
-        # 2. Check for Italian G.I. Industrial when logo text is missing from text
-        if "info@gind.it" in text.lower() or "www.gind.it" in text.lower() or "latisana" in text.lower():
-            return "G.I. INDUSTRIAL HOLDING SPA"
-
-        # 3. Multi-line top header extraction
-        for i in range(min(12, len(lines))):
-            curr = lines[i]
-            upper = curr.upper()
-            if "STEELCASE" in upper:
-                return "Steelcase S.A.S."
-            if "NARBUTAS" in upper:
-                if i + 1 < len(lines) and "INTERNATIONAL" in lines[i + 1].upper():
-                    return f"{curr} {lines[i + 1]}".strip()
-                return curr
-
-        # 4. Labeled seller pattern
-        labeled = self.find_first([
-            r"(?:Supplier|Vendor|Seller|Exporter|Shipper|Sold By|Beneficiary|Shipped By)[:\s]+([A-Za-z0-9\s&,.'-]{3,60}?)(?:\n|,|\|)",
-            r"(?:Company|Messrs|M/S|Messers)[:\s]+([A-Za-z0-9\s&,.'-]{3,60}?)(?:\n|,|\|)",
-        ], text)
-        if labeled:
-            clean = labeled.strip()
-            if not any(disclaimer in clean.lower() for disclaimer in ["buyer", "processed", "suspended", "payment", "via ", "archi brands", "scas", "eco asso"]):
-                return clean
-
-        # 5. Generic company line in top 20 lines (excluding addresses and importers)
-        disallowed_keywords = [
-            "COMMERCIAL INVOICE", "PACKING LIST", "PURCHASE ORDER", "ORDER DATE",
-            "BILL TO", "SHIP TO", "TAX ID", "VAT NUMBER", "PLEASE PROVIDE",
-            "BUYER", "SUSPENDED", "PROCESSED", "TERMS", "INVOICE NR",
-            "VIA ", "NO.", "STREET", "ROAD", "POSTCODE", "ARCHI BRANDS",
-            "SCAS", "ECO ASSOCIATES", "CLIENT/DEALER", "PARTNER", "SHIPMENT NUMBER",
-            "CARPET", "CORPET", "CONSIGNEE",
-        ]
-        for line in lines[:20]:
-            upper = line.upper()
-            if any(kw in upper for kw in ["CO., LTD", "LTD", "INC", "CORP", "GMBH", "S.P.A", "LLC", "INTERNATIONAL", "HOLDING", "S.A.S", "SAS"]):
-                if not any(dis in upper for dis in disallowed_keywords):
-                    return line
-
-        for line in lines[:10]:
-            upper = line.upper()
-            if len(line) >= 4 and not any(dis in upper for dis in disallowed_keywords) and not re.search(r"^\+?\d", line):
-                return line
-
-        return None
+        return printed_supplier(text)
 
     def _extract_supplier_phone(self, text: str) -> Optional[str]:
         return self.find_first([
@@ -667,12 +543,19 @@ class PurchaseOrderExtractor(BaseExtractor):
             r"(\+44\s*1\d{3}\s*\d{5})",
         ], text)
 
+    _buyer_label = re.compile(
+        r"^[ \t]*(?:cliente\s*/\s*customer|customer(?: delivery address)?|sold to|bill to|buyer|consignee|"
+        r"importer|messers|messrs|client/dealer(?:[ \t]+\d+)?|المستورد|المشتري)"
+        r"[ \t]*(?:[:|][ \t]*|\r?$)[ \t]*", re.I | re.M,
+    )
+    _email = re.compile(r"[\w.%+-]+@[\w.-]+\.[a-zA-Z]{2,}")
+    _address = re.compile(
+        r"(?im)^(?:address:[ \t]*)?([^\r\n]*(?:\b(?:via|road|street|st|rd|avenue|strasse|شارع)\b|\bg\.\s*\d+)[^\r\n]*)"
+    )
+
     def _extract_supplier_email(self, text: str) -> Optional[str]:
-        m = re.search(r"\b([a-zA-Z0-9._%+-]+@(?!archi-brands|ecoasso|scas)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b", text)
-        if m:
-            return m.group(1)
-        web = re.search(r"\b(www\.[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b", text)
-        return web.group(1) if web else None
+        m = self._email.search(self._buyer_label.split(text, maxsplit=1)[0])
+        return m[0] if m else None
 
     def _extract_supplier_tax_id(self, text: str) -> Optional[str]:
         return self.find_first([
@@ -682,67 +565,36 @@ class PurchaseOrderExtractor(BaseExtractor):
         ], text)
 
     def _extract_supplier_address(self, text: str) -> Optional[str]:
-        # Exclude Bank address section and extract address from top supplier header
-        top_text = text
-        bank_split = re.split(r"(?:Bank\s+address|OUR\s+BANK\s+INFORMATION)", text, flags=re.IGNORECASE)
-        if bank_split:
-            top_text = bank_split[0]
+        block = self._buyer_label.split(text, maxsplit=1)[0]
+        block = re.split(r"Bank\s+address|OUR\s+BANK\s+INFORMATION", block, flags=re.I)[0]
+        match = self._address.search(block)
+        return match[1].strip() if match else None
 
-        match = re.search(r"(?:No\.\s*16\s+Kangsheng\s+Road[^\n]*|Eitmin[ųu]\s+g\.\s*\d+[^\n]*|Via\s+G\.\s*Agnelli[^\n]*|Via[^\n]*|Road[^\n]*|Street[^\n]*)", top_text, re.IGNORECASE)
-        if match:
-            clean = match.group(0).strip()
-            clean = re.sub(r"\s*VAT\s+[A-Z0-9]+", "", clean, flags=re.IGNORECASE)
-            return clean
-
-        return None
+    def _buyer_block(self, text: str) -> str:
+        parts = self._buyer_label.split(text, maxsplit=1)
+        if len(parts) != 2:
+            return ""
+        return re.split(r"(?im)^[ \t]*(?:supplier|shipper|seller|exporter|item number|description|payment terms)\b", parts[1], maxsplit=1)[0].strip()
 
     def _extract_importer_name(self, text: str) -> Optional[str]:
-        # 1. Match known Egyptian importer entities
-        known_match = re.search(
-            r"\b(Archi\s*Brands\s+(?:for\s+Corpet\s+and\s+Floor\s+Trading|for\s+Carpet\s+and\s+Floor\s+Trading)?|SCAS\s+Construction\s+&Finishing|SCAS\s+Construction\s+&\s*Finishing|ECO\s+ASSOCIATES)\b",
-            text,
-            re.IGNORECASE,
-        )
-        if known_match:
-            return known_match.group(1).strip()
-
-        # 2. Multi-line under Customer / Sold to / Messers header
-        customer_block = re.search(r"(?:Customer|Sold\s+To|Bill\s+To|Consignee|Messers|Messrs)\s*\n\s*([A-Za-z0-9\s&,.'-]{3,60})", text, re.IGNORECASE)
-        if customer_block:
-            name = customer_block.group(1).strip()
-            if not any(stop in name.lower() for stop in ["requisition", "order", "ref", "informa", "invoice", "date"]):
-                return name
-
-        # 3. Labeled pattern excluding requisition
-        labeled = self.find_first([
-            r"(?:SOLD\s+TO|Bill\s+To|Ship\s+To|Customer|Messrs|To)[:\s]+([A-Za-z0-9\s&,.'-]{3,60}?)(?:\n|,|\|)",
-            r"(?:NOTIFY)[:\s]+([A-Za-z0-9\s&,.'-]{3,60}?)(?:\n|,|\|)",
-        ], text)
-        if labeled:
-            clean = labeled.strip()
-            if not any(stop in clean.lower() for stop in ["requisition", "informa", "order", "date", "slip", "shanghai"]):
-                return clean
-
-        return None
+        block = self._buyer_block(text)
+        if not block:
+            return None
+        name = re.sub(r"^To:\s*", "", block.splitlines()[0], flags=re.I)
+        return re.split(r"\s+[-–—]\s+|\s{2,}|\|", name)[0].strip() or None
 
     def _extract_importer_address(self, text: str) -> Optional[str]:
-        match = re.search(r"(?:42,\s*RD\s*17[^\n]*|7\s+HOSN[IY]\s+OSMAN[^\n]*|Maadi,\s*Street\s*18[^\n]*|Maadi[^\n]*Cairo[^\n]*|44\s+Street|42,\s*RD|7\s+HOSN[IY])[^\n]{5,80}", text, re.IGNORECASE)
-        if match:
-            clean = match.group(0).strip()
-            clean = re.sub(r"\s+Maadi\s*$", "", clean, flags=re.IGNORECASE)
-            return clean
-        return None
+        block = self._buyer_block(text)
+        match = self._address.search(block)
+        return re.split(r"\s+[-–—]\s+", match[1])[-1].strip() if match else None
 
     def _extract_importer_phone(self, text: str) -> Optional[str]:
-        match = re.search(r"(\+20\s*[0-9\s\-]{8,15})", text)
-        if match:
-            return match.group(1).strip()
-        match2 = re.search(r"(?:Hana\s+Bayoumi|Tel\.:?\s*\+20|0020\s*22)[^\n]*?(\+?[0-9\s\-]{10,18})", text)
-        return match2.group(1).strip() if match2 else None
+        match = re.search(r"(\+\d[\d \t()-]{8,20})", self._buyer_block(text))
+        return match[1].strip() if match else None
 
     def _extract_importer_email(self, text: str) -> Optional[str]:
-        m = re.search(r"\b([a-zA-Z0-9._%+-]+@(archi-brands\.com|ecoasso\.com|scas\.com))\b", text, re.IGNORECASE)
-        return m.group(1) if m else None
+        match = self._email.search(self._buyer_block(text))
+        return match[0] if match else None
 
     def _extract_importer_tax_id(self, text: str) -> Optional[str]:
         return self.find_first([
@@ -809,7 +661,6 @@ class PurchaseOrderExtractor(BaseExtractor):
             "LTU": "Lithuania",
             "LT": "Lithuania",
             "ITALY": "Italy",
-            "EUROPEAN UNION": "Italy",
             "IT": "Italy",
             "CHINA": "China",
             "SHANGHAI": "China",
@@ -913,17 +764,10 @@ class PurchaseOrderExtractor(BaseExtractor):
         return None
 
     def _extract_line_items(self, text: str, default_hs: Optional[str] = None, default_cty: Optional[str] = None) -> List[Dict[str, Any]]:
-        # 0. Steelcase & Multi-Line European Invoice pattern
-        steelcase_items = self._extract_steelcase_invoice_items(text)
-        if steelcase_items:
-            for idx, item in enumerate(steelcase_items):
-                if not item.get("item_code") or str(item.get("item_code")).strip() == "":
-                    item["item_code"] = f"ITEM-{idx+1:03d}"
-                if not item.get("hs_code") and default_hs:
-                    item["hs_code"] = default_hs
-                if not item.get("country_of_origin") and default_cty:
-                    item["country_of_origin"] = default_cty
-
+        # 0. Numbered multi-line invoice blocks
+        block_items = numbered_invoice_blocks(text)
+        if block_items:
+            for item in block_items:
                 curr_hs = item.get("hs_code")
                 if not curr_hs or str(curr_hs).strip() == "":
                     item["hs_code_status"] = "missing"
@@ -931,7 +775,7 @@ class PurchaseOrderExtractor(BaseExtractor):
                 else:
                     item["hs_code_status"] = "registered"
                     item["hs_code_warning"] = None
-            return steelcase_items[:50]
+            return block_items
 
         items: List[Dict[str, Any]] = []
         lines = [l.strip() for l in text.splitlines() if l.strip()]
@@ -1027,48 +871,40 @@ class PurchaseOrderExtractor(BaseExtractor):
                                 "total_price": total,
                             })
 
-        # 2. Italian G.I. Industrial invoice format (Multi-item & Multi-line)
+        # 2. Stacked commodity invoice format (Multi-item & Multi-line)
         if not items:
-            gi_items = self._extract_gi_industrial_items(text, default_hs=default_hs, default_cty=default_cty)
-            if gi_items:
-                items.extend(gi_items)
+            commodity_items = self._extract_commodity_rows(text, default_hs=default_hs, default_cty=default_cty)
+            if commodity_items:
+                items.extend(commodity_items)
 
-        # 3. Chinese Suzhou Yuheng Color-code format (YH-652, YH-644...)
-        if not items:
-            global_unit_price = self.find_float([r"\b60\.7\b", r"Unit\s+price[^\n]*?(\d+(?:\.\d+)?)"], text)
-            color_item_pattern = re.compile(
-                r"^\s*(YH-\d{3,4}|[A-Z]{2,4}-\d{3,5})\s+(?:(\d+)\s+)?(\d+)\b",
-                re.MULTILINE | re.IGNORECASE,
-            )
-            seen_color_codes: set[str] = set()
-            for m in color_item_pattern.finditer(text):
-                code = m.group(1).strip().upper()
-                if code in seen_color_codes:
+        # Variant rows can share a printed price. Never infer it from a product or supplier.
+        if not items and re.search(r"\bcolou?r\s+(?:numbers?|codes?)\b", text, re.I):
+            global_unit_price = self.find_float([
+                r"Unit\s+price[ \t]*(?:\([A-Z]{3}\))?[ \t]*:?[ \t]*([0-9.,]+)",
+            ], text)
+            for m in re.finditer(r"^[ \t]*([\w./-]+)[ \t]+(?:(\d+)[ \t]+)?(\d+)[ \t]*$", text, re.M):
+                code, cartons, quantity = m.groups()
+                if not re.search(r"[A-Za-z]", code) or not re.search(r"\d", code):
                     continue
-                seen_color_codes.add(code)
-                ctns = float(m.group(2)) if m.group(2) else 20.0
-                qty = float(m.group(3)) if m.group(3) else 100.0
-                price = global_unit_price if global_unit_price and global_unit_price > 0 else 60.70
                 items.append({
                     "item_code": code,
-                    "description": f"PET Acoustic Panels ({code})",
-                    "hs_code": "5602290000" if not default_hs else default_hs,
-                    "quantity": qty,
-                    "unit": "PCS",
-                    "unit_price": price,
-                    "total_price": qty * price,
-                    "packages_count": ctns,
-                    "package_type": "Carton",
+                    "description": None,
+                    "hs_code": default_hs,
+                    "quantity": float(quantity),
+                    "unit": "PCS" if re.search(r"\bPCS\b", text, re.I) else None,
+                    "unit_price": global_unit_price,
+                    "total_price": float(quantity) * global_unit_price if global_unit_price is not None else None,
+                    "packages_count": float(cartons) if cartons else None,
                 })
 
-        # 4. Narbutas / European Standard Invoice space-separated row pattern
+        # 4. Delivery Standard Invoice space-separated row pattern
         # Matches: PSHD041 [.PA01.MA03] Mobile table with metal base... 4.00 Pcs 124.00 496.00
         if not items:
-            narbutas_pattern = re.compile(
+            unit_price_pattern = re.compile(
                 r"^\s*([A-Z0-9\-]{3,25})\s+(\.[A-Z0-9\.]+)?\s+([^\n\r]+?)\s+(\d+(?:[\.,]\d+)?)\s+(?:Pcs|PCS|vnt|UNT|Box|BOX|CTN|Set|SET)\s+([0-9.,]+)\s+([0-9.,]+)",
                 re.MULTILINE | re.IGNORECASE,
             )
-            for m in narbutas_pattern.finditer(text):
+            for m in unit_price_pattern.finditer(text):
                 try:
                     code = m.group(1).strip()
                     desc = m.group(3).strip()
@@ -1131,13 +967,7 @@ class PurchaseOrderExtractor(BaseExtractor):
                 except (ValueError, IndexError):
                     continue
 
-        # 5. Steelcase & Multi-Line European Invoice pattern
-        if not items:
-            steelcase_items = self._extract_steelcase_invoice_items(text)
-            if steelcase_items:
-                items.extend(steelcase_items)
-
-        # 6. Fallback: Invoice Items Summary table (e.g. Steelcase Summary by HTS / Country)
+        # 6. Fallback: Invoice Items Summary table (e.g. Summary by HTS / Country)
         if not items and "Invoice items summary" in text:
             summary_pattern = re.compile(
                 r"^\s*(\d{8,10})\s+([A-Za-z]+)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s*KG\s+([0-9.,]+)\s*KG",
@@ -1181,10 +1011,9 @@ class PurchaseOrderExtractor(BaseExtractor):
                 item["hs_code_status"] = "registered"
                 item["hs_code_warning"] = None
 
-        items = self._deduplicate_items(items)
-        return items[:50]
+        return items
 
-    def _clean_gi_item_desc(self, raw_desc: str) -> str:
+    def _clean_commodity_description(self, raw_desc: str) -> str:
         lines = [l.strip() for l in raw_desc.splitlines() if l.strip()]
         cleaned = []
         disallowed = [
@@ -1226,23 +1055,23 @@ class PurchaseOrderExtractor(BaseExtractor):
             cleaned.append(line_clean.replace('""', '"'))
         return " ".join(cleaned) if cleaned else "Industrial Unit"
 
-    def _extract_gi_industrial_items(self, text: str, default_hs: Optional[str] = None, default_cty: Optional[str] = None) -> List[Dict[str, Any]]:
+    def _extract_commodity_rows(self, text: str, default_hs: Optional[str] = None, default_cty: Optional[str] = None) -> List[Dict[str, Any]]:
         items = []
 
-        is_gi_doc = any(k in text.lower() for k in ("g.i. industrial", "g.i.industrial", "gind.it", "latisana", "bappit", "deutitm", "commessa", "operazione non soggetta")) or bool(re.search(r"\b(CYK|QCR|RTAX)\d+", text))
+        has_unit_rows = bool(re.search(r"\b\d+(?:[.,]\d+)?[ \t]+NR[ \t]+[\d.,]+[ \t]+[\d.,]+", text, re.I))
         table_m = re.search(r"(?:Code\s+Description\s+Commodity|Code\s+Description[^\n]*|Commodity\s+code\s+Q\.?ty[^\n]*)", text, re.IGNORECASE)
 
-        if not is_gi_doc and not table_m:
+        if not has_unit_rows and not table_m:
             return []
 
         search_scope = text[table_m.end():] if table_m else text
 
-        # 1. Single-line pattern: CYK4R6018210001 DOUBLE SKIN PACKAGED... 84158200 2,000 NR 18.602,37500 37.204,75 NI
-        gi_single_line = re.compile(
-            r"^\s*(CYK[A-Z0-9]+|QCR[A-Z0-9]+|RTAX[A-Z0-9]+|[A-Z]{3,6}\d{4,14}[A-Z0-9]*)\s+([A-Za-z0-9\s&,.'\-_/()xX*#]+?)\s+(?:(\d{8})\s+)?(\d+(?:[\.,]\d+)?)\s+NR\s+([0-9.,]+)\s+([0-9.,]+)",
+        # A single row with the commodity code, quantity, unit and amounts.
+        single_line = re.compile(
+            r"^\s*([A-Z0-9][A-Z0-9./_-]{2,30})[ \t]+([^\n\r]+?)[ \t]+(?:(\d{8})\s+)?(\d+(?:[\.,]\d+)?)\s+NR\s+([0-9.,]+)\s+([0-9.,]+)",
             re.MULTILINE | re.IGNORECASE,
         )
-        for m in gi_single_line.finditer(search_scope):
+        for m in single_line.finditer(search_scope):
             try:
                 code = m.group(1).strip()
                 desc = m.group(2).strip()
@@ -1255,7 +1084,7 @@ class PurchaseOrderExtractor(BaseExtractor):
                         "item_code": code,
                         "description": desc if desc and len(desc) > 3 else f"Industrial Unit ({code})",
                         "hs_code": hs,
-                        "country_of_origin": default_cty or "Italy",
+                        "country_of_origin": default_cty,
                         "quantity": qty,
                         "unit": "PCS",
                         "unit_price": price,
@@ -1267,13 +1096,13 @@ class PurchaseOrderExtractor(BaseExtractor):
         if items:
             return items
 
-        # 2. Multi-line pattern: Item code (e.g. 334441, CYK...), multiline description + bank details, numbers row at bottom
-        if table_m or is_gi_doc:
-            gi_multiline = re.compile(
+        # An identifier, description and a separate quantity/price line.
+        if table_m or has_unit_rows:
+            multi_line = re.compile(
                 r"^\s*([A-Z0-9\-_]{4,25})\s*\n([\s\S]*?)(?:(\d{8})\s+)?(\d+(?:[\.,]\d+)?)\s+(?:NR|Pcs|PCS|UNT)\s+([0-9.,]+)\s+([0-9.,]+)(?:\s+NI)?",
                 re.MULTILINE | re.IGNORECASE
             )
-            for m in gi_multiline.finditer(search_scope):
+            for m in multi_line.finditer(search_scope):
                 try:
                     code = m.group(1).strip()
                     if code.lower() in ("proforma", "commercial", "invoice", "messers", "agent", "client", "total", "net", "international"):
@@ -1284,12 +1113,12 @@ class PurchaseOrderExtractor(BaseExtractor):
                     price = BaseExtractor.parse_numeric_str(m.group(5))
                     total = BaseExtractor.parse_numeric_str(m.group(6))
 
-                    cty = default_cty or "Italy"
+                    cty = default_cty
                     cty_m = re.search(r"Country\s+of\s+Origin\s*:\s*([A-Za-z\s]+)", raw_desc, re.I)
                     if cty_m:
                         cty = cty_m.group(1).strip().title()
 
-                    clean_desc = self._clean_gi_item_desc(raw_desc)
+                    clean_desc = self._clean_commodity_description(raw_desc)
                     if qty > 0 and price > 0:
                         items.append({
                             "item_code": code,
@@ -1348,11 +1177,11 @@ class PurchaseOrderExtractor(BaseExtractor):
                             valid_lines.append(l)
                         desc = " ".join(valid_lines).strip()
                         descriptions.append(desc if desc else "Industrial Component")
-                        origins.append(origin if origin else "Italy")
+                        origins.append(origin)
 
                     while len(descriptions) < num_items:
                         descriptions.append("Industrial Component")
-                        origins.append("Italy")
+                        origins.append(None)
 
                     after_hs = table_text[table_text.find(hs_matches[-1]) + 8:] if hs_matches else table_text
                     num_matches = re.findall(r"\b(\d+(?:[.,]\d+)?)\b", after_hs)
@@ -1383,7 +1212,7 @@ class PurchaseOrderExtractor(BaseExtractor):
                             "item_code": codes[i],
                             "description": descriptions[i],
                             "hs_code": hs_codes[i] if hs_codes[i] else (default_hs or ""),
-                            "country_of_origin": origins[i] if origins[i] else (default_cty or "Italy"),
+                            "country_of_origin": origins[i] if origins[i] else (default_cty),
                             "quantity": quantities[i],
                             "unit": "PCS",
                             "unit_price": unit_prices[i],
@@ -1394,178 +1223,26 @@ class PurchaseOrderExtractor(BaseExtractor):
 
         return items
 
-    def _clean_steelcase_item_desc(self, block: str, code: str) -> str:
-        lines = [l.strip() for l in block.splitlines() if l.strip()]
-        desc_candidates = []
-        start_collecting = False
-        for line in lines:
-            if line.startswith(("Total net", "Net to pay", "Surcharge", "VAT", "Your ref", "...")):
-                continue
-            if any(stop in line.lower() for stop in ["gross weight", "net weight", "v=", "parcels", "hts ", "country of origin", "item n°"]):
-                break
-            if re.match(r"^\d{1,2}\s+" + re.escape(code), line):
-                start_collecting = True
-                continue
-            if start_collecting:
-                is_noise = (
-                    re.match(r"^[0-9A-Z\s\._\-]{1,6}$", line) or
-                    re.match(r"^[\d\.\s,]+mm[\s\S]*", line, re.I) or
-                    (re.match(r"^[0-9A-Z\s]{10,}$", line) and not any(w in line.lower() for w in ["chair", "bench", "desk", "table", "laress", "spine", "task", "meeting", "top", "leg", "plus", "air", "headrest"]))
-                )
-                if not is_noise:
-                    desc_candidates.append(line)
-        if desc_candidates:
-            return " - ".join(desc_candidates)
-        return f"Steelcase {code}"
-
-    def _extract_steelcase_invoice_items(self, text: str) -> List[Dict[str, Any]]:
-        items = []
-        # Use horizontal whitespace only ([ \t]) so a spec line ending in "04\n" followed by a
-        # description line does not prematurely split an item block in half.
-        item_blocks = re.split(r"\n(?=[ \t]*\d{1,2}[ \t]+[A-Z0-9\-_]{4,25}\b)", text)
-        for block in item_blocks:
-            m_head = re.match(r"^[ \t]*(\d{1,2})[ \t]+([A-Z0-9\-_]{4,25})", block)
-            if not m_head:
-                continue
-            code = m_head.group(2).strip()
-
-            m_hts = re.search(r"HTS\s*(\d{4,10})\s+Country\s+of\s+Origin\s+([A-Za-z\s]+?)(?:\n|Item|$)", block, re.IGNORECASE)
-            hs_code = m_hts.group(1).strip() if m_hts else None
-            origin = m_hts.group(2).strip() if m_hts else None
-
-            # Must have Item N°: or HTS to be a genuine invoice line item block
-            has_item_no = "item n°:" in block.lower() or "item no:" in block.lower() or "item nr:" in block.lower()
-            if not m_hts and not has_item_no:
-                continue
-
-            m_nums = re.search(r"Item\s+N°:\s*\d+\s*\n\s*(\d+(?:[\.,]\d+)?)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)", block, re.IGNORECASE)
-            if not m_nums:
-                m_nums = re.search(r"(\d+(?:[\.,]\d+)?)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s*(?:\n|$)", block)
-            if not m_nums:
-                continue
-
-            qty = float(m_nums.group(1).replace(".", "").replace(",", "."))
-            unit_price = float(m_nums.group(2).replace(".", "").replace(",", "."))
-            net_price = float(m_nums.group(3).replace(".", "").replace(",", "."))
-            customs_val = float(m_nums.group(4).replace(".", "").replace(",", "."))
-
-            desc = self._clean_steelcase_item_desc(block, code)
-
-            gw = 0.0
-            nw = 0.0
-            cbm = 0.0
-            gw_m = re.search(r"Gross\s+weight\s*=\s*([0-9.,]+)", block, re.IGNORECASE)
-            if gw_m:
-                gw = float(gw_m.group(1).replace(".", "").replace(",", "."))
-            nw_m = re.search(r"Net\s+weight\s*=\s*([0-9.,]+)", block, re.IGNORECASE)
-            if nw_m:
-                nw = float(nw_m.group(1).replace(".", "").replace(",", "."))
-            v_m = re.search(r"V\s*=\s*([0-9.,]+)\s*M3", block, re.IGNORECASE)
-            if v_m:
-                cbm = float(v_m.group(1).replace(",", "."))
-
-            if qty > 0 and (unit_price > 0 or net_price > 0):
-                is_non_pref = bool(re.search(r"\bnon[\s\-]+preferential(?:\s+origin)?\b", block, re.IGNORECASE))
-                item_row = {
-                    "item_code": code,
-                    "description": desc,
-                    "hs_code": hs_code,
-                    "country_of_origin": origin,
-                    "quantity": qty,
-                    "unit": "PCS",
-                    "unit_price": unit_price,
-                    "total_price": net_price,
-                    "customs_value": customs_val,
-                    "gross_weight_kg": gw,
-                    "net_weight_kg": nw,
-                    "cbm_per_unit": round(cbm / qty, 3) if qty > 0 else cbm,
-                }
-                if is_non_pref:
-                    item_row["non_preferential_origin"] = True
-                    item_row["is_preferential_eligible"] = False
-                items.append(item_row)
-        return items
-
-    def _extract_steelcase_footer_totals(self, text: str) -> Optional[Dict[str, float]]:
-        """Totals printed in the invoice footer, e.g.
-        'Nb of parcel : 250  Gross weight : 4.036,500  Net Weight : 3.720,827 KG  Gross volume : 62,026 M3'.
-        Always European number format (dot = thousands, comma = decimal)."""
-        m = re.search(
-            r"Nb\s+of\s+parcels?\s*:\s*(\d+)\s+Gross\s+weight\s*:\s*([0-9.,]+)\s+Net\s+weight\s*:\s*([0-9.,]+)\s*KG\s+Gross\s+volume\s*:\s*([0-9.,]+)\s*M3",
-            text,
-            re.IGNORECASE,
-        )
-        if not m:
-            return None
-
-        def _eu(raw: str) -> float:
-            return float(raw.replace(".", "").replace(",", "."))
-
-        return {
-            "packages": float(m.group(1)),
-            "gross_kg": _eu(m.group(2)),
-            "net_kg": _eu(m.group(3)),
-            "cbm": _eu(m.group(4)),
+    def _extract_shipment_footer_totals(self, text: str) -> Optional[Dict[str, float]]:
+        """Read labelled shipment totals in any order, independently of item weights."""
+        fields = {
+            "packages": r"(?:Nb|No|Number)\.?\s+of\s+(?:parcels?|packages?)|Total\s+packages",
+            "gross_kg": r"(?:Total\s+)?Gross\s+weight",
+            "net_kg": r"(?:Total\s+)?Net\s+weight",
+            "cbm": r"(?:Gross|Total)\s+volume",
         }
-
-    def _extract_steelcase_packing_list(self, text: str) -> List[Dict[str, Any]]:
-        packing = []
-        lines = [l.strip() for l in text.splitlines() if l.strip()]
-        i = 0
-        while i < len(lines):
-            line1 = lines[i]
-            m1 = re.match(r"^(\d{10})\s+(?!\d{8,}\b)([0-9.,]+)\s+(?!\d{8,}\b)([0-9.,]+)(?:\s+\d+)?(?:\s+\d+)?", line1)
-            if m1:
-                parcel_no = m1.group(1)
-                vol = float(m1.group(2).replace(".", "").replace(",", ".")) if "." in m1.group(2) and "," in m1.group(2) else float(m1.group(2).replace(",", "."))
-                gw = float(m1.group(3).replace(".", "").replace(",", ".")) if "." in m1.group(3) and "," in m1.group(3) else float(m1.group(3).replace(",", "."))
-
-                if i + 1 < len(lines):
-                    line2 = lines[i + 1]
-                    m2 = re.match(r"^(\d+(?:[\.,]\d+)?)\s+([A-Z0-9\-_.]+)\s+([\s\S]+?)(?:\s+\d+)?(?:\s+\d+)?\s+([A-Z0-9\-_]{4,25})$", line2, re.IGNORECASE)
-                    if m2:
-                        qty = float(m2.group(1).replace(",", "."))
-                        desc = m2.group(3).strip()
-                        item_code = m2.group(4).strip()
-                        packing.append({
-                            "item_code": item_code,
-                            "description": f"{desc} (Parcel #{parcel_no})",
-                            "package_type": "Carton",
-                            "qty_pkg": 1.0,
-                            "qty_pcs": qty,
-                            "weight_unit": "KGM",
-                            "gross_weight_unit_kg": gw,
-                            "total_gross_weight_kg": gw,
-                            "total_cbm": vol,
-                            "is_stackable": True,
-                        })
-                        i += 2
-                        continue
-                    else:
-                        parts = line2.split()
-                        if len(parts) >= 3:
-                            try:
-                                qty = float(parts[0].replace(",", "."))
-                                item_code = parts[-1] if len(parts[-1]) >= 4 else parts[1]
-                                desc = " ".join(parts[1:-1])
-                                packing.append({
-                                    "item_code": item_code,
-                                    "description": f"{desc} (Parcel #{parcel_no})",
-                                    "package_type": "Carton",
-                                    "qty_pkg": 1.0,
-                                    "qty_pcs": qty,
-                                    "weight_unit": "KGM",
-                                    "gross_weight_unit_kg": gw,
-                                    "total_gross_weight_kg": gw,
-                                    "total_cbm": vol,
-                                    "is_stackable": True,
-                                })
-                                i += 2
-                                continue
-                            except ValueError:
-                                pass
-            i += 1
-        return packing
+        locale = detect_document_number_format(text)
+        for line in reversed(text.splitlines()):
+            if not re.search(fields["packages"], line, re.I):
+                continue
+            values = {}
+            for key, label in fields.items():
+                match = re.search(rf"(?:{label})\s*[:=]?\s*(\d[\d.,]*)", line, re.I)
+                if match:
+                    values[key] = _parse_flexible_number(match[1], doc_format=locale)
+            if len(values) > 1:
+                return values
+        return None
 
     def _extract_invoice_footer_weights(self, text: str) -> Optional[Dict[str, Any]]:
         """Net / gross weight, volume and package count from an invoice footer. Returns None unless net, gross and
@@ -1628,10 +1305,10 @@ class PurchaseOrderExtractor(BaseExtractor):
         return values
 
     def _extract_packing_list_items(self, text: str) -> List[Dict[str, Any]]:
-        # 0. Steelcase 2-Line Multi-Page Packing List format
-        steelcase_packing = self._extract_steelcase_packing_list(text)
-        if steelcase_packing:
-            return steelcase_packing
+        # 0. Two-line parcel and contents records
+        parcel_rows = parcel_pairs(text)
+        if parcel_rows:
+            return [dict(packing_for_order(row), qty_pcs=row["quantity"]) for row in parcel_rows]
 
         packing: List[Dict[str, Any]] = []
         lines = [l.strip() for l in text.splitlines() if l.strip()]
@@ -1674,7 +1351,6 @@ class PurchaseOrderExtractor(BaseExtractor):
 
                     num_cells = []
                     pkg_type = 'Carton'
-                    unit = 'PCS'
                     for c in cells[data_start_idx:]:
                         c_clean = c.replace('KGS', '').replace('KG', '').replace('KGM', '').replace('CBM', '').replace('M3', '').replace('m³', '').strip()
                         dim_m = re.search(r'^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)$', c.strip(), re.IGNORECASE)
@@ -1685,8 +1361,6 @@ class PurchaseOrderExtractor(BaseExtractor):
                             val = float(c_clean.replace(',', '.'))
                             num_cells.append(val)
                         except ValueError:
-                            if c.upper().rstrip('.') in ('PCS', 'VNT', 'UNT', 'BOX', 'CTN', 'SET', 'KGM', 'MTR', 'TON'):
-                                unit = c.upper().rstrip('.')
                             if 'PALLET' in c.upper():
                                 pkg_type = 'Pallet'
                             elif 'BOX' in c.upper():
@@ -1713,7 +1387,6 @@ class PurchaseOrderExtractor(BaseExtractor):
                                 "total_net_weight_kg": nw,
                                 "total_gross_weight_kg": gw,
                                 "total_cbm": cbm,
-                                "is_stackable": True,
                             })
                     # If format: [Qty] [Length] [Width] [Height] [Net Wt] [Gross Wt]
                     elif len(num_cells) >= 6:
@@ -1753,19 +1426,18 @@ class PurchaseOrderExtractor(BaseExtractor):
                                 "total_net_weight_kg": nw,
                                 "total_gross_weight_kg": gw,
                                 "total_cbm": total_cbm,
-                                "is_stackable": True,
                             })
 
         if packing:
             return packing
 
-        # 2. Narbutas / European Table space-separated (Item number | Configuration | Item name | Delivered | Unit | Weight netto | Weight brutto | Volume)
+        # 2. Delivery Table space-separated (Item number | Configuration | Item name | Delivered | Unit | Weight netto | Weight brutto | Volume)
         # Example: PSHD041 .PA01.MA03 Mobile table with metal base, W=400, D=500, H=620 MOBI 4.00 Pcs 46.000 51.950 0.086
-        narbutas_pl_pattern = re.compile(
+        delivery_pattern = re.compile(
             r"^\s*([A-Z0-9\-]{3,25})\s+(\.[A-Z0-9\.]+)?\s+([^\n\r%]+?)\s+(\d+(?:[\.,]\d+)?)\s+(Pcs|PCS|vnt|UNT|Box|BOX|CTN|Set|SET)\s+([0-9.,]+)\s+([0-9.,]+)\s+([0-9.,]+)\s*$",
             re.MULTILINE | re.IGNORECASE,
         )
-        for m in narbutas_pl_pattern.finditer(text):
+        for m in delivery_pattern.finditer(text):
             line_str = m.group(0)
             if "%" in line_str or "VAT" in line_str or "Sales" in line_str:
                 continue
@@ -1773,7 +1445,6 @@ class PurchaseOrderExtractor(BaseExtractor):
                 code = m.group(1).strip()
                 desc = m.group(3).strip()
                 qty = BaseExtractor.parse_numeric_str(m.group(4))
-                unit_str = m.group(5).strip()
                 nw = BaseExtractor.parse_numeric_str(m.group(6))
                 gw = BaseExtractor.parse_numeric_str(m.group(7))
                 cbm = BaseExtractor.parse_numeric_str(m.group(8))
@@ -1790,7 +1461,6 @@ class PurchaseOrderExtractor(BaseExtractor):
                         "total_net_weight_kg": nw,
                         "total_gross_weight_kg": gw,
                         "total_cbm": cbm,
-                        "is_stackable": True,
                     })
             except (ValueError, IndexError):
                 continue
@@ -1798,15 +1468,15 @@ class PurchaseOrderExtractor(BaseExtractor):
         if packing:
             return packing
 
-        # 3. Italian G.I. Industrial & European Packing List table row format (Multi-row)
+        # 3. Stacked commodity & European Packing List table row format (Multi-row)
         # Pattern: [Item Code / Description] [Qty Pcs] [L] [W] [H] [Net Wt] [Gross Wt] [Qty Pkg] [Pkg Type]
         # Example: RTAXT/K/EC/MS 182 IM/RFM/RFL/PF/NS 2 3950 2250 2250 2250 2270 2 PACKAGE
         # Example: QCR12026802R 1 275 265 160 4 4 2 BOX
-        it_gi_row_pattern = re.compile(
+        dimension_row_pattern = re.compile(
             r"^\s*([A-Z0-9\-/._\s]{3,60}?)\s+(\d+(?:[\.,]\d+)?)\s+(\d+(?:[\.,]\d+)?)\s+(\d+(?:[\.,]\d+)?)\s+(\d+(?:[\.,]\d+)?)\s+([0-9.,]+)\s+([0-9.,]+)\s+(\d+(?:[\.,]\d+)?)\s+(PACKAGE|BOX|CARTON|PALLET|CRATE|CONTAINER|COLLI|PKG|CTN|BOXES|PACKAGES|CASE|BAG|DRUM)\b",
             re.MULTILINE | re.IGNORECASE,
         )
-        for m in it_gi_row_pattern.finditer(text):
+        for m in dimension_row_pattern.finditer(text):
             try:
                 code = m.group(1).strip()
                 pcs = BaseExtractor.parse_numeric_str(m.group(2))
@@ -1851,7 +1521,6 @@ class PurchaseOrderExtractor(BaseExtractor):
                         "total_gross_weight_kg": gw,
                         "total_net_weight_kg": nw,
                         "total_cbm": total_cbm,
-                        "is_stackable": True,
                     })
             except (ValueError, IndexError):
                 continue
@@ -1859,7 +1528,7 @@ class PurchaseOrderExtractor(BaseExtractor):
         if packing:
             return packing
 
-        # 4. Italian G.I. Industrial "LISTA DEI COLLI E DEI PESI" / PACKING AND WEIGHT LIST format (Single Block)
+        # 4. Stacked commodity "LISTA DEI COLLI E DEI PESI" / PACKING AND WEIGHT LIST format (Single Block)
         is_italian_pl = any(k in text.lower() for k in ("lista dei colli", "packing and weight list", "imballo gabbia legno", "pallet nr", "dimensioni (mm)", "dimensioni / dimensions"))
         if is_italian_pl:
             dim_matches = re.findall(r"(\d{3,5})\s*[xX*]\s*(\d{3,5})\s*[xX*]\s*(\d{3,5})", text)
@@ -1904,7 +1573,6 @@ class PurchaseOrderExtractor(BaseExtractor):
                 "total_gross_weight_kg": gw,
                 "total_net_weight_kg": nw,
                 "total_cbm": total_cbm,
-                "is_stackable": False,
             })
             return packing
 
@@ -1938,7 +1606,6 @@ class PurchaseOrderExtractor(BaseExtractor):
                         "total_gross_weight_kg": gw,
                         "total_net_weight_kg": nw,
                         "total_cbm": cbm if cbm > 0 else round((l_cm * w_cm * h_cm * pkgs) / 1000000.0, 3),
-                        "is_stackable": True,
                     })
             except (ValueError, IndexError):
                 continue
@@ -1946,32 +1613,27 @@ class PurchaseOrderExtractor(BaseExtractor):
         if packing:
             return packing
 
-        # 2. Chinese Yuheng Packing List format
+        # 2. Variant Packing List format
         is_pl = bool(re.search(r"PACKING\s+(?:&\s*WEIGHT\s+|AND\s+WEIGHT\s+)?LIST", text, re.IGNORECASE))
         cn_pl = re.search(
             r"TOTAL:?\s*(\d+)\s*(?:CTNS?|PKGS?|COLLI)?\s+(\d+)\s*(?:PCS|UNITS?|SETS?)?\s+([0-9.,]+)\s*(?:KGS?|KG)?\s+([0-9.,]+)\s*(?:KGS?|KG)?\s+([0-9.,]+)(?:\s*CBM|\s*M3)?",
             text,
             re.IGNORECASE,
         )
-        yh_matches = list(re.finditer(
-            r"^\s*(YH-\d{3,4}|[A-Z]{2,4}-\d{3,5})\s+(\d+)\s+(\d+)(?:\s+([0-9.,]+))?(?:\s+([0-9.,]+))?(?:\s+([0-9.,]+))?",
+        variant_matches = list(re.finditer(
+            r"^\s*([A-Z]{2,4}-\d{3,5})\s+(\d+)\s+(\d+)(?:\s+([0-9.,]+))?(?:\s+([0-9.,]+))?(?:\s+([0-9.,]+))?",
             text,
             re.MULTILINE | re.IGNORECASE,
         ))
 
-        if is_pl and yh_matches:
-            total_pkgs = float(cn_pl.group(1)) if cn_pl else sum(float(m.group(2)) for m in yh_matches)
-            total_pcs = float(cn_pl.group(2)) if cn_pl else sum(float(m.group(3)) for m in yh_matches)
+        if is_pl and variant_matches:
+            total_pkgs = float(cn_pl.group(1)) if cn_pl else sum(float(m.group(2)) for m in variant_matches)
             total_gw = BaseExtractor.parse_numeric_str(cn_pl.group(3)) if cn_pl else 0.0
             total_nw = BaseExtractor.parse_numeric_str(cn_pl.group(4)) if cn_pl else 0.0
             total_cbm = BaseExtractor.parse_numeric_str(cn_pl.group(5)) if cn_pl else 0.0
 
-            seen_pl_codes = set()
-            for m in yh_matches:
+            for m in variant_matches:
                 code = m.group(1).strip().upper()
-                if code in seen_pl_codes:
-                    continue
-                seen_pl_codes.add(code)
                 ctns = float(m.group(2))
                 pcs = float(m.group(3))
                 col4 = BaseExtractor.parse_numeric_str(m.group(4)) if m.group(4) else None
@@ -1994,19 +1656,15 @@ class PurchaseOrderExtractor(BaseExtractor):
 
                 packing.append({
                     "item_code": code,
-                    "description": f"PET Acoustic Panels ({code})",
+                    "description": None,
                     "package_type": "Carton",
                     "qty_pkg": ctns,
                     "qty_pcs": pcs,
-                    "length_cm": 284.0,
-                    "width_cm": 122.0,
-                    "height_cm": 2.4,
                     "gross_weight_unit_kg": round(gw / ctns, 3) if ctns > 0 else gw,
                     "net_weight_unit_kg": round(nw / ctns, 3) if ctns > 0 else nw,
                     "total_gross_weight_kg": gw,
                     "total_net_weight_kg": nw,
                     "total_cbm": cbm,
-                    "is_stackable": True,
                 })
             if packing:
                 return packing
@@ -2022,21 +1680,17 @@ class PurchaseOrderExtractor(BaseExtractor):
                     "package_type": "Carton",
                     "qty_pkg": ctns,
                     "qty_pcs": pcs,
-                    "length_cm": 284.0,
-                    "width_cm": 122.0,
-                    "height_cm": 2.4,
                     "gross_weight_unit_kg": (gw / ctns) if ctns > 0 else gw,
                     "net_weight_unit_kg": (nw / ctns) if ctns > 0 else nw,
                     "total_gross_weight_kg": gw,
                     "total_net_weight_kg": nw,
                     "total_cbm": cbm,
-                    "is_stackable": True,
                 })
                 return packing
             except (ValueError, IndexError):
                 pass
 
-        # 3. Invoice footer totals (G.I. Industrial / Italian): "Net weight kg 2.254,000 ... Packages 4", the stacked
+        # 3. Invoice footer totals (stacked or tabular): "Net weight kg 2.254,000 ... Packages 4", the stacked
         # "Net weight kg\n820,600\nGross weight kg\n848,600\nVolume mc Packages\n2", or a header row followed by a
         # numbers row. Totals keep their decimals; per-package weights are total / packages. Dimensions and volume
         # are only returned when printed.
@@ -2052,14 +1706,13 @@ class PurchaseOrderExtractor(BaseExtractor):
                 "net_weight_unit_kg": round(nw / pkgs, 3),
                 "total_gross_weight_kg": gw,
                 "total_net_weight_kg": nw,
-                "is_stackable": False,
             }
             if vol:
                 row["total_cbm"] = vol
             packing.append(row)
             return packing
 
-        # 4. Lithuanian Narbutas format
+        # 4. Delivery summary format
         vol_m = re.search(r"Volume\s*([0-9.,]+)", text, re.IGNORECASE)
         net_m = re.search(r"Weight\s+netto\s*([0-9.,]+)", text, re.IGNORECASE)
         gross_m = re.search(r"Weight\s+brutto\s*([0-9.,]+)", text, re.IGNORECASE)
@@ -2088,7 +1741,6 @@ class PurchaseOrderExtractor(BaseExtractor):
                     "total_gross_weight_kg": gross_val,
                     "total_net_weight_kg": net_val,
                     "total_cbm": cbm_val,
-                    "is_stackable": True,
                 })
                 return packing
             except ValueError:

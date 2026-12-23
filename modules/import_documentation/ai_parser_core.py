@@ -10,7 +10,7 @@ import logging
 import urllib.request
 import urllib.error
 import difflib
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 

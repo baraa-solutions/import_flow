@@ -103,11 +103,16 @@ TOTAL: 144 720 10510 10080 66
     total_qty = sum(it["quantity"] for it in items)
     assert total_qty == 720.0, f"Expected 720 PCS, got {total_qty}"
 
-    total_amount = sum(it["total_price"] for it in items)
-    assert total_amount == 43704.0, f"Expected 43,704.0 USD, got {total_amount}"
+    # A document total cannot prove a single price for every variant.
+    assert all(it["unit_price"] is None and it["total_price"] is None for it in items)
+    assert result["requires_review"] is True
+    # The same calculation is supported when the common unit price is explicitly printed.
+    priced = extractor.extract(combined_ocr_text.replace("Color numbers", "Unit price: 60.70\nColor numbers", 1), {})
+    assert len(priced["items"]) == 7
+    assert sum(it["total_price"] for it in priced["items"]) == 43704.0
     assert result["total_amount"] == 43704.0
 
-    for it in items:
+    for it in priced["items"]:
         assert it["unit_price"] == 60.70
         assert it["total_price"] == it["quantity"] * 60.70
         assert it["unit"] == "PCS"

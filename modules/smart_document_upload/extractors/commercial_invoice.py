@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+from modules.import_documentation.document_tables import read_document_tables
 
 logger = logging.getLogger(__name__)
+
 
 
 class CommercialInvoiceExtractor(BaseExtractor):
@@ -28,21 +30,21 @@ class CommercialInvoiceExtractor(BaseExtractor):
     def extract(self, raw_text: str, spatial_boxes: dict) -> Dict[str, Any]:
         text = (raw_text or "").replace("\r", "\n")
 
-        # 1. Delegate to the comprehensive ai_document_parser invoice engine
+        tables = read_document_tables(text)
         try:
-            from modules.import_documentation.ai_document_parser import (
-                extract_commercial_invoice_data,
-            )
-            parsed = extract_commercial_invoice_data(text)
-        except Exception as exc:
-            logger.exception("AI commercial invoice extraction failed: %s", exc)
-            parsed = {"extraction_warning": f"AI extraction failed: {exc}"}
+            from modules.import_documentation.ai_document_parser import extract_commercial_invoice_data
+            parsed = extract_commercial_invoice_data(text, tables=tables)
+        except Exception:
+            logger.exception("Could not parse invoice fields")
+            parsed = {"requires_review": True, "extraction_warning": "Document extraction failed"}
+        if tables.kinds:
+            text = tables.outside
 
         # 2. Extract or supplement fields with robust regex fallbacks
         invoice_number = parsed.get("invoice_number") or self.find_first([
             r"(?:رقم\s*الفاتورة|رقم\s*فاتورة)[:\s]*([A-Za-z0-9/\- ]{3,30})",
             r"(?:Invoice\s+No\.?|Invoice\s+#|INV\s*#|INV\s+NO)[:\s]*([A-Z0-9/\-]{3,30})",
-            r"(?:Commercial\s+Invoice)[:\s#]*([A-Z0-9/\-]{3,30})",
+            r"(?:Commercial\s+Invoice)[: \t#]+(?=[A-Z0-9/-]*\d)([A-Z0-9/\-]{3,30})",
             r"Invoice\s*:\s*([A-Z0-9/\-]{3,30})",
         ], text)
         if invoice_number:
@@ -100,7 +102,7 @@ class CommercialInvoiceExtractor(BaseExtractor):
         ], text)
 
         incoterms = parsed.get("incoterms") or self.normalize_incoterms(text)
-        currency = parsed.get("currency") or self.normalize_currency(text)
+        currency = parsed.get("currency") if tables.kinds else parsed.get("currency") or self.normalize_currency(text)
 
         invoice_value = parsed.get("invoice_value") or parsed.get("total_amount") or self.find_float([
             r"(?:القيمة\s*الإجمالية(?:\s*للفاتورة)?|إجمالي\s*الفاتورة|الإجمالي|المبلغ\s*الإجمالي)[:\s]+(?:[A-Z]{3}\s*)?([0-9,]+\.?\d*)",
@@ -118,7 +120,7 @@ class CommercialInvoiceExtractor(BaseExtractor):
 
         # 3. Line Items Extraction
         items = parsed.get("items") or []
-        if not items:
+        if not items and not tables.kinds:
             items = self._fallback_extract_line_items(text)
 
         # 4. Total Gross and Net Weight if specified on invoice
@@ -144,11 +146,11 @@ class CommercialInvoiceExtractor(BaseExtractor):
             "loading_port": loading_port.strip() if loading_port else None,
             "discharge_port": discharge_port.strip() if discharge_port else None,
             "incoterms": incoterms,
-            "currency": currency or "USD",
-            "invoice_value": invoice_value or 0.0,
-            "subtotal": parsed.get("subtotal") or invoice_value or 0.0,
-            "freight_amount": freight_amount or 0.0,
-            "insurance_amount": insurance_amount or 0.0,
+            "currency": currency,
+            "invoice_value": parsed.get("total_amount", invoice_value),
+            "subtotal": parsed.get("subtotal"),
+            "freight_amount": freight_amount,
+            "insurance_amount": insurance_amount,
             "total_gross_weight_kg": total_gross_weight_kg,
             "total_net_weight_kg": total_net_weight_kg,
             "payment_terms": parsed.get("payment_terms") or self.find_first([
@@ -161,6 +163,14 @@ class CommercialInvoiceExtractor(BaseExtractor):
         if "extraction_warning" in parsed:
             result["extraction_warning"] = parsed["extraction_warning"]
 
+        for key in ("requires_review", "extraction_warnings", "number_format_ambiguous", "ambiguous_numbers"):
+            if key in parsed:
+                result[key] = parsed[key]
+        if not items or any(i.get("quantity") is None or (
+            i.get("total_price") is None and i.get("unit_price") is None
+        ) for i in items):
+            result["requires_review"] = True
+            result.setdefault("extraction_warnings", []).append({"code": "INCOMPLETE_INVOICE_LINES"})
         return result
 
     def _fallback_extract_line_items(self, text: str) -> List[Dict[str, Any]]:
@@ -183,13 +193,13 @@ class CommercialInvoiceExtractor(BaseExtractor):
                 hs = m_hs.group(1).strip() if m_hs else None
 
                 m_qty = re.search(r'(?:الكمية|Quantity|Qty)[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-                qty = float(m_qty.group(1).replace(',', '')) if m_qty else 1.0
+                qty = float(m_qty.group(1).replace(',', '')) if m_qty else None
 
                 m_price = re.search(r'(?:سعر\s*الوحدة|Unit\s*Price)[:\s]*[$€£]?\s*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-                price = float(m_price.group(1).replace(',', '')) if m_price else 0.0
+                price = float(m_price.group(1).replace(',', '')) if m_price else None
 
                 m_tot = re.search(r'(?:الإجمالي\s*للبند|Total\s*Price|Line\s*Total|الإجمالي)[:\s]*[$€£]?\s*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-                tot = float(m_tot.group(1).replace(',', '')) if m_tot else (qty * price)
+                tot = float(m_tot.group(1).replace(',', '')) if m_tot else None
 
                 m_nw = re.search(r'(?:الوزن\s*الصافي|Net\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
                 nw = float(m_nw.group(1).replace(',', '')) if m_nw else None

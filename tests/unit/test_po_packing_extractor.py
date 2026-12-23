@@ -245,7 +245,9 @@ def test_purchase_order_extractor_narbutas_packing_list():
     packing = result.get("packing_list_items", [])
     assert len(packing) == 3
     assert packing[0]["item_code"] == "PSHD041"
-    assert packing[0]["qty_pkg"] == 4.0
+    # Delivered pieces are not a declared package count.
+    assert packing[0]["qty_pcs"] == 4.0
+    assert "qty_pkg" not in packing[0]
     assert packing[0]["total_gross_weight_kg"] == 51.95
     assert packing[0]["total_cbm"] == 0.086
     assert packing[1]["item_code"] == "G2A0913"
