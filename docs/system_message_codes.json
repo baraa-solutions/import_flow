@@ -737,6 +737,12 @@
       "note"
     ]
   },
+  "CONFLICTING_TABLE_TOTALS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CONSULTATION_EXISTS": {
     "params": [
       "consultation_code"
@@ -1144,6 +1150,12 @@
       "company_id",
       "hs_code"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOCUMENT_FIELDS_INCOMPLETE": {
+    "params": [],
     "parts": [
       "note"
     ]
@@ -2120,6 +2132,18 @@
       "note"
     ]
   },
+  "DUPLICATE_DIMENSION": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DUPLICATE_TABLE_COLUMN": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "DYNAMIC_WH_ESTIMATE": {
     "params": [],
     "parts": [
@@ -2254,6 +2278,12 @@
     ]
   },
   "FACTORY_NOT_SPECIFIED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FALLBACK_PACKING_ROWS_SUPPRESSED": {
     "params": [],
     "parts": [
       "note"
@@ -3060,6 +3090,18 @@
       "note"
     ]
   },
+  "INCOMPLETE_INVOICE_LINES": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INCOMPLETE_PACKING_LINES": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "INS_CIF_ZERO_OR_INVALID": {
     "params": [],
     "parts": [
@@ -3184,6 +3226,12 @@
     ]
   },
   "ISO_EXPIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "ITEMS_TOTAL_MISMATCH": {
     "params": [],
     "parts": [
       "note"
@@ -3663,6 +3711,12 @@
     "parts": [
       "title",
       "body",
+      "note"
+    ]
+  },
+  "MIXED_TABLE_NUMBER_FORMAT": {
+    "params": [],
+    "parts": [
       "note"
     ]
   },
@@ -4199,6 +4253,12 @@
       "action"
     ]
   },
+  "NON_PREFERENTIAL_ORIGIN_DETECTED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "NOTIF_ACID_REQUEST_EXPIRY": {
     "params": [
       "acid_number",
@@ -4437,6 +4497,12 @@
     "parts": [
       "title",
       "body"
+    ]
+  },
+  "NUMBER_FORMAT_AMBIGUOUS": {
+    "params": [],
+    "parts": [
+      "note"
     ]
   },
   "ODC_COURIER_NOT_FOUND": {
@@ -5252,6 +5318,48 @@
       "note"
     ]
   },
+  "TABLE_DOCUMENT_TYPE_UNCLEAR": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "TABLE_MISSING_PRICE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "TABLE_MISSING_QUANTITY": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "TABLE_ROW_UNREADABLE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "TABLE_ROW_WIDTH": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "TABLE_ROW_WITHOUT_IDENTITY": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "TABLE_WITHOUT_ROWS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "TARIFF_NOT_FOUND": {
     "params": [],
     "parts": [
@@ -5347,6 +5455,24 @@
     "params": [],
     "parts": [
       "title"
+    ]
+  },
+  "UNASSIGNED_PACKING_VARIANTS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "UNRESOLVED_TABLE_NUMBER": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "UNRESOLVED_VARIANTS": {
+    "params": [],
+    "parts": [
+      "note"
     ]
   },
   "VERSION_REQUIRED": {

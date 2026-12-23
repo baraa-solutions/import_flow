@@ -2236,4 +2236,67 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
     'title': 'Deferred Insurance Due on Arrival: {import_file_code}',
     'body': 'Shipment {import_file_code} arrived on {arrival_date}. Deferred insurance {certificate_code} requires activation.',
   },
+  'DOCUMENT_FIELDS_INCOMPLETE': {
+    'note': 'Some extracted document fields are incomplete and require manual review.',
+  },
+  'FALLBACK_PACKING_ROWS_SUPPRESSED': {
+    'note': 'Implausible fallback packing rows were suppressed and require manual review.',
+  },
+  'INCOMPLETE_INVOICE_LINES': {
+    'note': 'Invoice line items are missing or incomplete and require manual review.',
+  },
+  'INCOMPLETE_PACKING_LINES': {
+    'note': 'Packing list rows are missing or incomplete and require manual review.',
+  },
+  'ITEMS_TOTAL_MISMATCH': {
+    'note': 'Sum of extracted line items does not match the document total; manual review required.',
+  },
+  'NON_PREFERENTIAL_ORIGIN_DETECTED': {
+    'note': 'Non-preferential origin statement detected; automatic preferential customs exemption is blocked.',
+  },
+  'NUMBER_FORMAT_AMBIGUOUS': {
+    'note': 'Extracted numeric formatting is ambiguous and requires manual review.',
+  },
+  'UNASSIGNED_PACKING_VARIANTS': {
+    'note': 'Color or size variants could not be unambiguously assigned to packing lines.',
+  },
+  'UNRESOLVED_VARIANTS': {
+    'note': 'Extracted product variants are unresolved and require manual review.',
+  },
+  'TABLE_DOCUMENT_TYPE_UNCLEAR': {
+    'note': 'Detected table could not be classified as invoice or packing list.',
+  },
+  'DUPLICATE_TABLE_COLUMN': {
+    'note': 'Detected table contains duplicate column headers and was skipped for manual review.',
+  },
+  'TABLE_WITHOUT_ROWS': {
+    'note': 'Detected table header has no data rows.',
+  },
+  'MIXED_TABLE_NUMBER_FORMAT': {
+    'note': 'Detected table mixes incompatible number formats across rows.',
+  },
+  'TABLE_ROW_WIDTH': {
+    'note': 'Table row column count does not match the header and was skipped.',
+  },
+  'UNRESOLVED_TABLE_NUMBER': {
+    'note': 'A numeric cell in the extracted table could not be parsed unambiguously.',
+  },
+  'CONFLICTING_TABLE_TOTALS': {
+    'note': 'Conflicting totals were found across extracted table sections.',
+  },
+  'TABLE_ROW_WITHOUT_IDENTITY': {
+    'note': 'Table row has no item code, description, parcel number, or pallet number.',
+  },
+  'DUPLICATE_DIMENSION': {
+    'note': 'Table row specifies duplicate dimension columns for the same axis.',
+  },
+  'TABLE_MISSING_QUANTITY': {
+    'note': 'Table row is missing a quantity value.',
+  },
+  'TABLE_MISSING_PRICE': {
+    'note': 'Invoice table row is missing both unit price and total price.',
+  },
+  'TABLE_ROW_UNREADABLE': {
+    'note': 'Table row could not be parsed and was skipped for manual review.',
+  },
 };

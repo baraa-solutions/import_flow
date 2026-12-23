@@ -2236,4 +2236,67 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'تنبيه تأمين مؤجل مستحق عند الوصول: {import_file_code}',
     'body': 'وصلت الشحنة {import_file_code} بتاريخ {arrival_date}. الوثيقة المؤجلة {certificate_code} تستوجب التفعيل الآن.',
   },
+  'DOCUMENT_FIELDS_INCOMPLETE': {
+    'note': 'بعض حقول المستند المستخرجة غير مكتملة وتستلزم مراجعة يدوية.',
+  },
+  'FALLBACK_PACKING_ROWS_SUPPRESSED': {
+    'note': 'تم استبعاد صفوف تعبئة احتياطية غير منطقية وتستلزم مراجعة يدوية.',
+  },
+  'INCOMPLETE_INVOICE_LINES': {
+    'note': 'بنود الفاتورة مفقودة أو غير مكتملة وتستلزم مراجعة يدوية.',
+  },
+  'INCOMPLETE_PACKING_LINES': {
+    'note': 'صفوف قائمة التعبئة مفقودة أو غير مكتملة وتستلزم مراجعة يدوية.',
+  },
+  'ITEMS_TOTAL_MISMATCH': {
+    'note': 'مجموع بنود الأصناف لا يطابق إجمالي المستند؛ يلزم المراجعة اليدوية.',
+  },
+  'NON_PREFERENTIAL_ORIGIN_DETECTED': {
+    'note': 'تم رصد إقرار منشأ غير تفضيلي؛ يُحظر تطبيق الإعفاء الجمركي التفضيلي تلقائياً.',
+  },
+  'NUMBER_FORMAT_AMBIGUOUS': {
+    'note': 'تنسيق الأرقام المستخرجة ملتبس ويستلزم مراجعة يدوية.',
+  },
+  'UNASSIGNED_PACKING_VARIANTS': {
+    'note': 'تعذر ربط الألوان أو المقاسات بصفوف التعبئة بشكل قاطع.',
+  },
+  'UNRESOLVED_VARIANTS': {
+    'note': 'متغيرات الأصناف المستخرجة غير محسومة وتستلزم مراجعة يدوية.',
+  },
+  'TABLE_DOCUMENT_TYPE_UNCLEAR': {
+    'note': 'تعذر تصنيف الجدول المكتشف كفاتورة أو قائمة تعبئة.',
+  },
+  'DUPLICATE_TABLE_COLUMN': {
+    'note': 'الجدول المكتشف يحتوي على عناوين أعمدة مكررة وتم تخطيه للمراجعة اليدوية.',
+  },
+  'TABLE_WITHOUT_ROWS': {
+    'note': 'رأس الجدول المكتشف لا يحتوي على صفوف بيانات.',
+  },
+  'MIXED_TABLE_NUMBER_FORMAT': {
+    'note': 'الجدول المكتشف يخلط بين تنسيقات أرقام غير متوافقة عبر الصفوف.',
+  },
+  'TABLE_ROW_WIDTH': {
+    'note': 'عدد أعمدة صف الجدول لا يطابق الرأس وتم تخطيه.',
+  },
+  'UNRESOLVED_TABLE_NUMBER': {
+    'note': 'تعذر قراءة خلية رقمية في الجدول المستخرج بشكل قاطع.',
+  },
+  'CONFLICTING_TABLE_TOTALS': {
+    'note': 'تم رصد إجماليات متعارضة عبر أقسام الجدول المستخرجة.',
+  },
+  'TABLE_ROW_WITHOUT_IDENTITY': {
+    'note': 'صف الجدول لا يحتوي على كود صنف أو وصف أو رقم طرد أو رقم بالتة.',
+  },
+  'DUPLICATE_DIMENSION': {
+    'note': 'صف الجدول يحدد أعمدة أبعاد مكررة لنفس المحور.',
+  },
+  'TABLE_MISSING_QUANTITY': {
+    'note': 'صف الجدول ينقصه قيمة الكمية.',
+  },
+  'TABLE_MISSING_PRICE': {
+    'note': 'صف جدول الفاتورة ينقصه سعر الوحدة والسعر الإجمالي.',
+  },
+  'TABLE_ROW_UNREADABLE': {
+    'note': 'تعذر تحليل صف الجدول وتم تخطيه للمراجعة اليدوية.',
+  },
 };
