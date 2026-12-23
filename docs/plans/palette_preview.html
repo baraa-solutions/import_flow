@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ImportFlow ERP — Palette Comparison</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      letter-spacing: 0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #E8EDF2;
+      color: #1E293B;
+    }
+    button, input, select { font: inherit; letter-spacing: 0; }
+    button { cursor: pointer; }
+    .page { max-width: 1920px; margin: 0 auto; padding: 22px; }
+    .page-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .page-header h1 { margin: 0 0 4px; font-size: 24px; line-height: 1.35; }
+    .page-header p { margin: 0; color: #475569; font-size: 13px; line-height: 1.7; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .control-button {
+      border: 1px solid #CBD5E1;
+      background: #FFFFFF;
+      color: #0A192F;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .control-button:hover { background: #F1F5F9; }
+    .control-button:focus-visible, .preview button:focus-visible, .preview input:focus-visible, .preview select:focus-visible {
+      outline: 2px solid #1D4ED8;
+      outline-offset: 2px;
+    }
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(430px, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+    .preview {
+      --canvas: #ECF0F1;
+      --surface: #FFFFFF;
+      --row: #FFFFFF;
+      --zebra: #FFFFFF;
+      --header: #F1F5F9;
+      --topbar: #2C3E50;
+      --topbar-text: #ECF0F1;
+      --text: #2C3E50;
+      --secondary: #64748B;
+      --muted: #9E9E9E;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --primary: #3498DB;
+      --on-primary: #FFFFFF;
+      --secondary-bg: #FFFFFF;
+      --secondary-text: #2C3E50;
+      --secondary-border: #CBD5E1;
+      --danger: #C0392B;
+      --on-danger: #FFFFFF;
+      --danger-border: #C0392B;
+      --success-bg: #E8F6EE;
+      --success-fg: #1E8449;
+      --warning-bg: #FDF1E4;
+      --warning-fg: #B45309;
+      --danger-bg: #FBEAE8;
+      --danger-fg: #C0392B;
+      --info-bg: #E8F3FB;
+      --info-fg: #2563EB;
+      --control-radius: 8px;
+      --card-radius: 12px;
+      --badge-radius: 6px;
+      --card-shadow: 0 4px 12px #1E293B0F, 0 1px 2px #1E293B0A;
+      min-width: 0;
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .preview-heading {
+      padding: 13px 15px;
+      background: #FFFFFF;
+      border-bottom: 1px solid #E2E8F0;
+    }
+    .preview-heading h2 { margin: 0 0 4px; font-size: 16px; color: #0F172A; }
+    .preview-heading p { margin: 0; font-size: 11.5px; color: #64748B; overflow-wrap: anywhere; line-height: 1.55; }
+    .screen {
+      direction: inherit;
+      background: var(--canvas);
+      color: var(--text);
+      padding: 10px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .app-bar {
+      min-height: 48px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--topbar);
+      color: var(--topbar-text);
+      border-radius: var(--control-radius) var(--control-radius) 0 0;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      flex: 0 0 26px;
+      display: grid;
+      place-items: center;
+      border: 1px solid currentColor;
+      border-radius: var(--badge-radius);
+      font-weight: 800;
+      font-size: 11px;
+    }
+    .brand-title { font-weight: 700; font-size: 13px; white-space: nowrap; }
+    .english-line { display: block; font-size: 10px; opacity: .78; font-weight: 400; margin-top: 1px; }
+    .icon-button {
+      width: 28px;
+      height: 28px;
+      flex: 0 0 28px;
+      display: grid;
+      place-items: center;
+      border: 1px solid currentColor;
+      border-radius: var(--control-radius);
+      background: transparent;
+      color: inherit;
+      font-size: 14px;
+    }
+    .workspace { padding-top: 10px; }
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--card-radius);
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-heading strong { font-size: 12px; }
+    .section-heading small { color: var(--secondary); font-size: 10px; }
+    .table-scroll { overflow-x: auto; }
+    table.data-table { width: 100%; border-collapse: collapse; min-width: 560px; }
+    .data-table th {
+      background: var(--header);
+      color: var(--text);
+      font-size: 10.5px;
+      text-align: start;
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .data-table th .english-line { font-size: 9px; opacity: 1; color: var(--secondary); }
+    .data-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .data-table tbody tr:nth-child(odd) { background: var(--row); }
+    .data-table tbody tr:nth-child(even) { background: var(--zebra); }
+    .data-table tbody tr:last-child td { border-bottom: 0; }
+    .code, .number, input[type="date"] {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-family: Consolas, "Courier New", monospace;
+      letter-spacing: 0;
+    }
+    .number { text-align: end; font-variant-numeric: tabular-nums; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: var(--badge-radius);
+      border: 1px solid currentColor;
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--success-bg);
+      color: var(--success-fg);
+    }
+    .status.warning { background: var(--warning-bg); color: var(--warning-fg); }
+    .status.danger { background: var(--danger-bg); color: var(--danger-fg); }
+    .status.info { background: var(--info-bg); color: var(--info-fg); }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 1fr;
+      gap: 8px;
+      padding: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .field label { color: var(--secondary); font-size: 10.5px; font-weight: 600; }
+    .field input, .field select {
+      width: 100%;
+      min-height: 32px;
+      border: 1px solid var(--border);
+      border-radius: var(--control-radius);
+      background: var(--header);
+      color: var(--text);
+      padding: 5px 8px;
+      font-size: 11px;
+    }
+    .button-row { display: flex; gap: 7px; flex-wrap: wrap; padding: 0 10px 10px; }
+    .button {
+      min-height: 30px;
+      border-radius: var(--control-radius);
+      padding: 5px 11px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .button.primary { background: var(--primary); color: var(--on-primary); }
+    .button.secondary { background: var(--secondary-bg); color: var(--secondary-text); border-color: var(--secondary-border); }
+    .button.danger { background: var(--danger); color: var(--on-danger); border-color: var(--danger-border); }
+    .alerts { display: grid; gap: 6px; padding: 10px; }
+    .alert {
+      display: grid;
+      grid-template-columns: 18px minmax(0, 1fr);
+      gap: 7px;
+      align-items: start;
+      padding: 7px 8px;
+      border-radius: var(--control-radius);
+      border: 1px solid currentColor;
+      background: var(--success-bg);
+      color: var(--success-fg);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .alert.warning { background: var(--warning-bg); color: var(--warning-fg); }
+    .alert.danger { background: var(--danger-bg); color: var(--danger-fg); }
+    .alert.info { background: var(--info-bg); color: var(--info-fg); }
+    .alert-symbol { font-weight: 800; text-align: center; }
+    .alert .english-line { font-weight: 400; opacity: .9; }
+    .token-panel { border-top: 1px solid #E2E8F0; background: #FFFFFF; }
+    .token-panel summary { cursor: pointer; padding: 10px 14px; font-weight: 700; font-size: 12px; color: #1E293B; }
+    .token-panel summary span { color: #64748B; font-weight: 400; }
+    .token-table-wrap { overflow-x: auto; padding: 0 10px 10px; }
+    .token-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+    .token-table th, .token-table td { text-align: start; padding: 6px 7px; border-bottom: 1px solid #E2E8F0; vertical-align: top; }
+    .token-table th { color: #475569; background: #F8FAFC; }
+    .token-table td:first-child { font-family: Consolas, monospace; direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+    .token-table td:nth-child(2) { direction: ltr; unicode-bidi: isolate; font-family: Consolas, monospace; overflow-wrap: anywhere; }
+    .diff-chip {
+      display: inline-block;
+      margin-top: 3px;
+      padding: 1px 5px;
+      border: 1px solid #B45309;
+      border-radius: 3px;
+      background: #FFFBEB;
+      color: #92400E;
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      font-size: 9.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .comparison {
+      margin-top: 18px;
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .comparison h2 { margin: 0; padding: 14px 16px 4px; font-size: 17px; }
+    .comparison > p { margin: 0; padding: 0 16px 12px; color: #475569; font-size: 12px; line-height: 1.8; }
+    .comparison .token-table-wrap { padding: 0 14px 14px; }
+    .comparison .token-table { font-size: 11.5px; }
+    .comparison .token-table td:nth-child(2), .comparison .token-table td:nth-child(3) { font-family: Consolas, monospace; direction: ltr; unicode-bidi: isolate; }
+    .different { background: #FFFBEB; color: #92400E; font-weight: 700; }
+    .unspecified { color: #64748B; font-style: italic; }
+    .notes { margin: 12px 0 0; padding: 0 16px 16px; color: #475569; font-size: 12px; line-height: 1.9; }
+    @media (max-width: 1450px) {
+      .preview-grid { grid-template-columns: repeat(3, minmax(400px, 1fr)); overflow-x: auto; padding-bottom: 6px; }
+    }
+    @media (max-width: 900px) {
+      .page { padding: 12px; }
+      .preview-grid { grid-template-columns: minmax(360px, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div>
+        <h1>مقارنة لوحة الألوان — ImportFlow ERP</h1>
+        <p>Palette comparison: current AppTheme vs Precision Ledger v2 specifications. بيانات الشاشة توضيحية، والملف يعمل محلياً دون مكتبات خارجية.</p>
+      </div>
+      <div class="controls" aria-label="أدوات المعاينة">
+        <button class="control-button" id="mode-toggle" type="button" aria-pressed="false">الوضع: فاتح / Light</button>
+        <button class="control-button" id="direction-toggle" type="button" aria-pressed="true">الاتجاه: RTL / عربي</button>
+      </div>
+    </header>
+
+    <section class="preview-grid" id="preview-grid" aria-label="الصيغ الثلاث"></section>
+
+    <section class="comparison" aria-labelledby="comparison-title">
+      <h2 id="comparison-title">الفروق المباشرة بين ملفي Precision Ledger v2</h2>
+      <p>الخلايا المظللة بالعنبري هي اختلافات فعلية في القيم أو الرموز بين <b>palette_tokens.md</b> و<b>token_map_v2.md</b>. لم تُستكمل أي قيمة غير موجودة.</p>
+      <div class="token-table-wrap">
+        <table class="token-table">
+          <thead>
+            <tr><th>الرمز / النطاق</th><th>palette_tokens.md</th><th>token_map_v2.md</th><th>الحالة</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Light card surface</td><td>#FFFFFF</td><td>#FAFCFA (Paper White)</td><td class="different">مختلف</td></tr>
+            <tr><td>Light ledger tint</td><td>#F3EFE6</td><td>#F4F8F5</td><td class="different">مختلف</td></tr>
+            <tr><td>Secondary navy ink</td><td>#1E293B (Deep Harbor Soft)</td><td>#0F223D (Harbor Navy Secondary)</td><td class="different">مختلف</td></tr>
+            <tr><td>Neutral action tint</td><td class="unspecified">غير محدد في المواصفات</td><td>#F1F5F9 + نص #334155</td><td class="different">إضافة في token_map</td></tr>
+            <tr><td>Destructive action tint</td><td class="unspecified">غير محدد في المواصفات</td><td>#FEF2F2 + نص/حدود #B91C1C</td><td class="different">إضافة في token_map</td></tr>
+            <tr><td>Dark card / elevated surface</td><td>#13233A (Dark Card)</td><td>#162438 (Dark Elevated Surface)</td><td class="different">مختلف</td></tr>
+            <tr><td>Dark border</td><td>#1F3554</td><td>#1E3A5F</td><td class="different">مختلف</td></tr>
+            <tr><td>Dark focused border</td><td>#334E68</td><td>#2D5584</td><td class="different">مختلف</td></tr>
+            <tr><td>Dark text primary</td><td>#F8FAFC</td><td>#F1F5F9</td><td class="different">مختلف</td></tr>
+            <tr><td>Dark secondary button background</td><td class="unspecified">غير محدد في المواصفات</td><td class="unspecified">غير محدد في المواصفات</td><td>استُخدم سطح داكن محدد للمعاينة فقط</td></tr>
+            <tr><td>Dark alert background tints</td><td class="unspecified">غير محدد في المواصفات</td><td class="unspecified">غير محدد في المواصفات</td><td>استُخدم سطح البطاقة الداكن المحدد</td></tr>
+            <tr><td>Radius / elevation</td><td>0px–2px؛ ultraCompact = 0px؛ الظلال ملغاة</td><td>2px لكل المستويات؛ الظلال [] وcardElevation = 0</td><td>اتفاق مع فرق في طريقة الصياغة</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="notes">
+        <li>القيم المشتركة في الملفين: الأساس <code>#0A192F</code>، الأرضية <code>#FBF9F5</code>، الحدود <code>#CBD5E1</code>، الإشارات <code>#047857</code> و<code>#B45309</code> و<code>#C2410C</code> و<code>#B91C1C</code> و<code>#1D4ED8</code>، والإشارات الداكنة الأربع.</li>
+        <li>في المعاينة الداكنة للصيغتين v2، زر الإلغاء يستخدم لون النص الإشاري الداكن مع سطح البطاقة لأن خلفية زر خطر داكنة غير محددة في المواصفات.</li>
+        <li>مصدر الظلال الحالية: <code>shadowSoft</code> في الوضع الفاتح و<code>darkCardDecoration</code> في الوضع الداكن. باقي قيم الظلال والزوايا موضحة في جدول كل صيغة.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const state = { mode: 'light', dir: 'rtl' };
+      const unspecified = 'غير محدد في المواصفات';
+
+      const commonRadiiV2 = { controlRadius: '2px', cardRadius: '2px', badgeRadius: '2px', shadow: 'none' };
+
+      const previews = [
+        {
+          id: 'current',
+          title: 'الثيم الحالي — AppTheme',
+          source: 'frontend/lib/core/theme/app_theme.dart',
+          light: {
+            canvas: '#ECF0F1', surface: '#FFFFFF', row: '#FFFFFF', zebra: '#FFFFFF', header: '#F1F5F9',
+            topbar: '#2C3E50', topbarText: '#ECF0F1', text: '#2C3E50', secondary: '#64748B', muted: '#9E9E9E',
+            border: '#E2E8F0', borderStrong: '#CBD5E1', primary: '#3498DB', onPrimary: '#FFFFFF',
+            secondaryBg: '#FFFFFF', secondaryText: '#2C3E50', secondaryBorder: '#CBD5E1',
+            danger: '#C0392B', onDanger: '#FFFFFF', dangerBorder: '#C0392B',
+            successBg: '#E8F6EE', successFg: '#1E8449', warningBg: '#FDF1E4', warningFg: '#B45309',
+            dangerBg: '#FBEAE8', dangerFg: '#C0392B', infoBg: '#E8F3FB', infoFg: '#2563EB',
+            controlRadius: '8px', cardRadius: '12px', badgeRadius: '6px',
+            shadow: '0 4px 12px #1E293B0F, 0 1px 2px #1E293B0A'
+          },
+          dark: {
+            canvas: '#182029', surface: '#253140', row: '#253140', zebra: '#253140', header: '#1E2631',
+            topbar: '#141A22', topbarText: '#ECF0F1', text: '#ECF0F1', secondary: '#94A3B8', muted: '#8DA2BA',
+            border: '#334155', borderStrong: '#3E4E63', primary: '#3498DB', onPrimary: '#FFFFFF',
+            secondaryBg: '#253140', secondaryText: '#ECF0F1', secondaryBorder: '#3E4E63',
+            danger: '#C0392B', onDanger: '#FFFFFF', dangerBorder: '#C0392B',
+            successBg: '#16352A', successFg: '#27AE60', warningBg: '#3A2A18', warningFg: '#E67E22',
+            dangerBg: '#3B1F20', dangerFg: '#E5655A', infoBg: '#17304A', infoFg: '#3498DB',
+            controlRadius: '8px', cardRadius: '12px', badgeRadius: '6px',
+            shadow: '0 2px 8px #00000033'
+          },
+          tokens: {
+            light: [
+              ['canvas / cloudWhite', '#ECF0F1', 'scaffoldBackgroundColor'],
+              ['surface', '#FFFFFF', 'cardColor'],
+              ['surfaceAlt / header', '#F7F9FB / #F1F5F9', 'inputFill / headingRowColor'],
+              ['border / borderStrong', '#E2E8F0 / #CBD5E1', '1px structural strokes'],
+              ['text / caption', '#2C3E50 / #64748B', 'charcoal / textCaption'],
+              ['primary / error', '#3498DB / #C0392B', 'cobalt / crimson'],
+              ['success / warning / info', '#1E8449 / #B45309 / #2563EB', 'wcagEmerald / wcagOrange / wcagCobalt'],
+              ['radiusSm / Md / Lg / Xl', '6 / 8 / 12 / 16 px', 'app_theme.dart:148–153'],
+              ['shadowSoft', '0 4px 12px #1E293B0F; 0 1px 2px #1E293B0A', 'طبقة ظل مزدوجة'],
+              ['shadowFloating', '0 8px 24px #1E293B1F; 0 2px 4px #1E293B0F', 'للأسطح العائمة']
+            ],
+            dark: [
+              ['scaffold', '#182029', 'darkScaffoldBackground'],
+              ['card / surface', '#253140 / #242E3D', 'darkCardBackground / darkSurface'],
+              ['input / heading', '#1E2631', 'darkInputBackground'],
+              ['border / strong', '#334155 / #3E4E63', 'darkBorder / darkBorderLight'],
+              ['text / secondary / muted', '#ECF0F1 / #94A3B8 / #8DA2BA', 'dark text tokens'],
+              ['severity fg: success / warning', '#27AE60 / #E67E22', 'severityColor(dark: true)'],
+              ['severity fg: danger / info', '#E5655A / #3498DB', 'severityColor(dark: true)'],
+              ['severity bg: S / W / D / I', '#16352A / #3A2A18 / #3B1F20 / #17304A', 'dark severity backgrounds'],
+              ['radiusSm / Md / Lg / Xl', '6 / 8 / 12 / 16 px', 'نفس قيم الوضع الفاتح'],
+              ['darkCardDecoration shadow', '0 2px 8px #00000033', 'darkCardDecoration']
+            ]
+          }
+        },
+        {
+          id: 'palette',
+          title: 'v2 — حسب palette_tokens.md',
+          source: 'design_review/draft_2_warm_executive/v2/palette_tokens.md',
+          light: {
+            canvas: '#FBF9F5', surface: '#FFFFFF', row: '#FFFFFF', zebra: '#F3EFE6', header: '#F3EFE6',
+            topbar: '#0A192F', topbarText: '#FFFFFF', text: '#0A192F', secondary: '#475569', muted: '#64748B',
+            border: '#CBD5E1', borderStrong: '#94A3B8', primary: '#0A192F', onPrimary: '#FFFFFF',
+            secondaryBg: '#FFFFFF', secondaryText: '#0A192F', secondaryBorder: '#CBD5E1',
+            danger: '#B91C1C', onDanger: '#FFFFFF', dangerBorder: '#B91C1C',
+            successBg: '#ECFDF5', successFg: '#047857', warningBg: '#FFFBEB', warningFg: '#B45309',
+            dangerBg: '#FEF2F2', dangerFg: '#B91C1C', infoBg: '#EFF6FF', infoFg: '#1D4ED8',
+            ...commonRadiiV2
+          },
+          dark: {
+            canvas: '#07101E', surface: '#0C1A2E', row: '#0C1A2E', zebra: '#1A2F4C', header: '#1A2F4C',
+            topbar: '#13233A', topbarText: '#F8FAFC', text: '#F8FAFC', secondary: '#94A3B8', muted: '#64748B',
+            border: '#1F3554', borderStrong: '#334E68', primary: '#1A2F4C', onPrimary: '#F8FAFC',
+            secondaryBg: '#13233A', secondaryText: '#F8FAFC', secondaryBorder: '#334E68',
+            danger: '#13233A', onDanger: '#F87171', dangerBorder: '#F87171',
+            successBg: '#13233A', successFg: '#34D399', warningBg: '#13233A', warningFg: '#FB923C',
+            dangerBg: '#13233A', dangerFg: '#F87171', infoBg: '#13233A', infoFg: '#60A5FA',
+            ...commonRadiiV2
+          },
+          tokens: {
+            light: [
+              ['sandGround', '#FBF9F5', 'Main canvas', false],
+              ['cardSurface', '#FFFFFF', '≠ token_map: #FAFCFA', true],
+              ['ledgerTint', '#F3EFE6', '≠ token_map: #F4F8F5', true],
+              ['navyBase / navySoft', '#0A192F / #1E293B', '≠ token_map secondary: #0F223D', true],
+              ['borderLight / borderHeavy', '#CBD5E1 / #94A3B8', '1px hairline grid', false],
+              ['signals', '#047857 / #B45309 / #B91C1C / #1D4ED8', 'Approved / Alert / Danger / Info', false],
+              ['status backgrounds', '#ECFDF5 / #FFFBEB / #FEF2F2 / #EFF6FF', 'من مصفوفة إثبات المكونات', false],
+              ['radii', '0px–2px (ultraCompact: 0px)', 'radiusNone = 0؛ radiusTight = 2', false],
+              ['elevation / shadows', '0 / const []', 'بدون ظلال', false],
+              ['neutral / destructive tint', unspecified, 'غير موجود في هذا الملف', false]
+            ],
+            dark: [
+              ['darkBgGround / darkSurface', '#07101E / #0C1A2E', 'Archival Night', false],
+              ['darkCard', '#13233A', '≠ token_map elevated: #162438', true],
+              ['darkLedgerTint', '#1A2F4C', 'zebra rows / resting inputs', false],
+              ['darkBorder / focused', '#1F3554 / #334E68', '≠ token_map: #1E3A5F / #2D5584', true],
+              ['darkTextPrimary', '#F8FAFC', '≠ token_map: #F1F5F9', true],
+              ['darkTextSecondary / muted', '#94A3B8 / #64748B', 'metadata / hints', false],
+              ['dark signals', '#34D399 / #FB923C / #F87171 / #60A5FA', 'Emerald / Amber / Crimson / Cobalt', false],
+              ['dark alert backgrounds', unspecified, 'سطح #13233A مستخدم للعرض فقط', false],
+              ['radii / shadows', '0px–2px / none', 'flat elevation', false],
+              ['dark secondary / danger button bg', unspecified, 'أسطح #1A2F4C و#13233A للعرض فقط', false]
+            ]
+          }
+        },
+        {
+          id: 'map',
+          title: 'v2 — حسب token_map_v2.md',
+          source: 'design_review/draft_2_warm_executive/v2/token_map_v2.md',
+          light: {
+            canvas: '#FBF9F5', surface: '#FAFCFA', row: '#FAFCFA', zebra: '#F4F8F5', header: '#F4F8F5',
+            topbar: '#0A192F', topbarText: '#FFFFFF', text: '#0A192F', secondary: '#334155', muted: '#64748B',
+            border: '#CBD5E1', borderStrong: '#94A3B8', primary: '#0A192F', onPrimary: '#FFFFFF',
+            secondaryBg: '#F1F5F9', secondaryText: '#334155', secondaryBorder: '#CBD5E1',
+            danger: '#FEF2F2', onDanger: '#B91C1C', dangerBorder: '#B91C1C',
+            successBg: '#FAFCFA', successFg: '#047857', warningBg: '#FAFCFA', warningFg: '#B45309',
+            dangerBg: '#FEF2F2', dangerFg: '#B91C1C', infoBg: '#FAFCFA', infoFg: '#1D4ED8',
+            ...commonRadiiV2
+          },
+          dark: {
+            canvas: '#07101E', surface: '#0C1A2E', row: '#0C1A2E', zebra: '#162438', header: '#162438',
+            topbar: '#07101E', topbarText: '#F1F5F9', text: '#F1F5F9', secondary: '#94A3B8', muted: '#64748B',
+            border: '#1E3A5F', borderStrong: '#2D5584', primary: '#162438', onPrimary: '#F1F5F9',
+            secondaryBg: '#162438', secondaryText: '#F1F5F9', secondaryBorder: '#2D5584',
+            danger: '#162438', onDanger: '#F87171', dangerBorder: '#F87171',
+            successBg: '#0C1A2E', successFg: '#34D399', warningBg: '#0C1A2E', warningFg: '#FB923C',
+            dangerBg: '#0C1A2E', dangerFg: '#F87171', infoBg: '#0C1A2E', infoFg: '#60A5FA',
+            ...commonRadiiV2
+          },
+          tokens: {
+            light: [
+              ['sandPaperGround', '#FBF9F5', 'Primary canvas', false],
+              ['paperWhite', '#FAFCFA', '≠ palette_tokens: #FFFFFF', true],
+              ['ledgerTint', '#F4F8F5', '≠ palette_tokens: #F3EFE6', true],
+              ['deepHarborNavy / harborNavySec', '#0A192F / #0F223D', '≠ palette soft: #1E293B', true],
+              ['actionNeutralBg / Ink', '#F1F5F9 / #334155', 'رمزان غير موجودين بنفس الصيغة في palette', false],
+              ['actionDestructBg / Ink', '#FEF2F2 / #B91C1C', 'Destructive variant', false],
+              ['signals', '#047857 / #B45309 / #B91C1C / #1D4ED8', 'Approved / Alert / Danger / Info', false],
+              ['alert backgrounds', 'destructive: #FEF2F2؛ الباقي غير محدد', 'سطح #FAFCFA مستخدم للعرض فقط', false],
+              ['radiusSm / Md / Lg / Xl', '2 / 2 / 2 / 2 px', 'borderWidth = 1px', false],
+              ['shadowSoft / shadowFloating / cardElevation', '[] / [] / 0.0', 'بدون ظلال', false]
+            ],
+            dark: [
+              ['Dark Harbor Canvas / Surface', '#07101E / #0C1A2E', 'Archival Night', false],
+              ['Dark Elevated Surface', '#162438', '≠ palette dark card: #13233A', true],
+              ['Dark Border / Heavy', '#1E3A5F / #2D5584', '≠ palette: #1F3554 / #334E68', true],
+              ['Dark Text Primary', '#F1F5F9', '≠ palette: #F8FAFC', true],
+              ['Dark Text Secondary / Muted', '#94A3B8 / #64748B', 'metadata / hints', false],
+              ['Dark signals', '#34D399 / #FB923C / #F87171 / #60A5FA', 'Emerald / Amber / Crimson / Cobalt', false],
+              ['dark alert backgrounds', unspecified, 'سطح #0C1A2E مستخدم للعرض فقط', false],
+              ['dark destructive button bg', unspecified, 'سطح #162438 مستخدم للعرض فقط', false],
+              ['radii / borderWidth', '2px / 1px', 'جميع مستويات الزوايا', false],
+              ['shadows / cardElevation', '[] / 0.0', 'flat surfaces', false]
+            ]
+          }
+        }
+      ];
+
+      const rows = [
+        ['IMP-2026-041', 'شركة النيل للتجارة', 'الإسكندرية', '48,250.00', '2026-12-18', 'مفرج عنه', 'Cleared', 'success'],
+        ['IMP-2026-042', 'المصرية للأجهزة', 'السخنة', '31,800.50', '2026-12-19', 'قيد المراجعة', 'In review', 'info'],
+        ['IMP-2026-043', 'دلتا للمستلزمات', 'الإسكندرية', '19,420.00', '2026-12-20', 'تحذير ACID', 'ACID warning', 'warning'],
+        ['IMP-2026-044', 'العربية للتعبئة', 'الدخيلة', '12,975.25', '2026-12-21', 'مرفوض', 'Rejected', 'danger'],
+        ['IMP-2026-045', 'النور للإلكترونيات', 'الإسكندرية', '74,100.00', '2026-12-22', 'قيد التخليص', 'Clearing', 'info'],
+        ['IMP-2026-046', 'سيناء للتجارة', 'السخنة', '8,640.75', '2026-12-23', 'مستند ناقص', 'Missing doc', 'warning'],
+        ['IMP-2026-047', 'الرواد للاستيراد', 'الإسكندرية', '52,310.00', '2026-12-24', 'مكتمل', 'Completed', 'success'],
+        ['IMP-2026-048', 'القناة للمعدات', 'الدخيلة', '27,880.40', '2026-12-25', 'متوقف', 'On hold', 'danger']
+      ];
+
+      const screenMarkup = () => `
+        <div class="app-bar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">IF</span>
+            <div>
+              <span class="brand-title">سجل التخليص الجمركي</span>
+              <span class="english-line">Customs Clearance Ledger</span>
+            </div>
+          </div>
+          <button class="icon-button" type="button" data-action="mode" aria-label="تبديل الفاتح والداكن لكل الصيغ" title="تبديل الفاتح والداكن لكل الصيغ">◐</button>
+        </div>
+        <div class="workspace">
+          <section class="section" aria-label="جدول ملفات الاستيراد">
+            <div class="section-heading">
+              <div><strong>ملفات الاستيراد</strong><span class="english-line">Import files · 8 records</span></div>
+              <small>بيانات عرض توضيحية</small>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>رقم الملف<span class="english-line">File no.</span></th>
+                    <th>المورد<span class="english-line">Supplier</span></th>
+                    <th>الميناء<span class="english-line">Port</span></th>
+                    <th>القيمة USD<span class="english-line">Amount</span></th>
+                    <th>الوصول<span class="english-line">ETA</span></th>
+                    <th>الحالة<span class="english-line">Status</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows.map(row => `
+                    <tr>
+                      <td class="code">${row[0]}</td>
+                      <td>${row[1]}</td>
+                      <td>${row[2]}</td>
+                      <td class="number">${row[3]}</td>
+                      <td class="code">${row[4]}</td>
+                      <td><span class="status ${row[8] === 'info' ? 'info' : row[8] === 'success' ? '' : row[8]}">● ${row[5]}<span class="english-line">${row[6]}</span></span></td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section" aria-label="نموذج بيانات الملف">
+            <div class="section-heading">
+              <div><strong>بيانات الملف</strong><span class="english-line">File details form</span></div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>اسم المورد / Supplier name</label>
+                <input type="text" value="شركة النيل للتجارة" aria-label="اسم المورد">
+              </div>
+              <div class="field">
+                <label>الميناء / Port</label>
+                <select aria-label="الميناء">
+                  <option selected>الإسكندرية</option>
+                  <option>السخنة</option>
+                  <option>الدخيلة</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>تاريخ الوصول / Arrival date</label>
+                <input type="date" value="2026-12-18" aria-label="تاريخ الوصول">
+              </div>
+            </div>
+            <div class="button-row">
+              <button class="button primary" type="button">حفظ الملف<span class="english-line">Save file</span></button>
+              <button class="button secondary" type="button">تصدير البيانات<span class="english-line">Export data</span></button>
+              <button class="button danger" type="button">إلغاء الملف<span class="english-line">Cancel file</span></button>
+            </div>
+          </section>
+
+          <section class="section" aria-label="التنبيهات">
+            <div class="section-heading">
+              <div><strong>التنبيهات والإشعارات</strong><span class="english-line">Alerts &amp; system messages</span></div>
+            </div>
+            <div class="alerts">
+              <div class="alert"><span class="alert-symbol">✓</span><div>تم اعتماد بوليصة الشحن بنجاح<span class="english-line">Bill of lading approved successfully</span></div></div>
+              <div class="alert warning"><span class="alert-symbol">▲</span><div>تنبيه: تنتهي صلاحية ACID خلال 5 أيام<span class="english-line">Warning: ACID expires in 5 days</span></div></div>
+              <div class="alert danger"><span class="alert-symbol">×</span><div>خطأ: تعذر مطابقة القيمة مع الفاتورة<span class="english-line">Error: Value does not match the invoice</span></div></div>
+              <div class="alert info"><span class="alert-symbol">i</span><div>معلومة: تم استلام مستندات CargoX<span class="english-line">Info: CargoX documents received</span></div></div>
+            </div>
+          </section>
+        </div>`;
+
+      const tokenMarkup = preview => {
+        const rowsForMode = preview.tokens[state.mode];
+        return `
+          <summary>قيم الألوان والزوايا والظلال <span>(${state.mode === 'light' ? 'فاتح / Light' : 'داكن / Dark'})</span></summary>
+          <div class="token-table-wrap">
+            <table class="token-table">
+              <thead><tr><th>Token</th><th>القيمة</th><th>الملاحظة</th></tr></thead>
+              <tbody>
+                ${rowsForMode.map(row => `
+                  <tr>
+                    <td>${row[0]}</td>
+                    <td>${row[1]}${row[3] ? '<br><span class="diff-chip">≠ فرق بين ملفي v2</span>' : ''}</td>
+                    <td>${row[2]}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      };
+
+      const applyVariables = (element, values) => {
+        const cssNames = {
+          canvas: '--canvas', surface: '--surface', row: '--row', zebra: '--zebra', header: '--header',
+          topbar: '--topbar', topbarText: '--topbar-text', text: '--text', secondary: '--secondary', muted: '--muted',
+          border: '--border', borderStrong: '--border-strong', primary: '--primary', onPrimary: '--on-primary',
+          secondaryBg: '--secondary-bg', secondaryText: '--secondary-text', secondaryBorder: '--secondary-border',
+          danger: '--danger', onDanger: '--on-danger', dangerBorder: '--danger-border',
+          successBg: '--success-bg', successFg: '--success-fg', warningBg: '--warning-bg', warningFg: '--warning-fg',
+          dangerBg: '--danger-bg', dangerFg: '--danger-fg', infoBg: '--info-bg', infoFg: '--info-fg',
+          controlRadius: '--control-radius', cardRadius: '--card-radius', badgeRadius: '--badge-radius', shadow: '--card-shadow'
+        };
+        Object.entries(values).forEach(([key, value]) => element.style.setProperty(cssNames[key], value));
+      };
+
+      const render = () => {
+        document.documentElement.dir = state.dir;
+        document.querySelectorAll('.preview').forEach(previewElement => {
+          const preview = previews.find(item => item.id === previewElement.id);
+          applyVariables(previewElement, preview[state.mode]);
+          const screen = previewElement.querySelector('.screen');
+          screen.setAttribute('dir', state.dir);
+          screen.innerHTML = screenMarkup();
+          previewElement.querySelector('.token-panel').innerHTML = tokenMarkup(preview);
+        });
+
+        const modeToggle = document.getElementById('mode-toggle');
+        const directionToggle = document.getElementById('direction-toggle');
+        const dark = state.mode === 'dark';
+        const rtl = state.dir === 'rtl';
+        modeToggle.textContent = dark ? 'الوضع: داكن / Dark' : 'الوضع: فاتح / Light';
+        modeToggle.setAttribute('aria-pressed', String(dark));
+        directionToggle.textContent = rtl ? 'الاتجاه: RTL / عربي' : 'الاتجاه: LTR / English';
+        directionToggle.setAttribute('aria-pressed', String(rtl));
+      };
+
+      document.getElementById('preview-grid').innerHTML = previews.map(preview => `
+        <article class="preview" id="${preview.id}" aria-label="${preview.title}">
+          <header class="preview-heading">
+            <h2>${preview.title}</h2>
+            <p dir="ltr">${preview.source}</p>
+          </header>
+          <div class="screen" dir="rtl"></div>
+          <details class="token-panel" open></details>
+        </article>`).join('');
+
+      document.addEventListener('click', event => {
+        const actionElement = event.target.closest('[data-action]');
+        const isTopModeButton = actionElement && actionElement.dataset.action === 'mode';
+        if (event.target.id === 'mode-toggle' || isTopModeButton) {
+          state.mode = state.mode === 'light' ? 'dark' : 'light';
+          render();
+        } else if (event.target.id === 'direction-toggle') {
+          state.dir = state.dir === 'rtl' ? 'ltr' : 'rtl';
+          render();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
