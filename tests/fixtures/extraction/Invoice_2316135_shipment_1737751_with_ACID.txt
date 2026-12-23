@@ -1,0 +1,515 @@
+ SUPPLIER_A - SUPPLIER_A - Société par Actions Simplifiée au capital de 10.000.000 EUR
+ 1 Example Street - 00000 EXAMPLE CITY - France
+ B.P. 00000 - 00000 Example Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+ TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+[REDACTED LINE]
+                                                    Invoice            No 2316135
+                                                                                                   of 19.08.2026
+                                                         Sales document         No 62850737
+ ACID: 1234567890123456789
+[REDACTED LINE]
+[REDACTED LINE]
+ Foreign Exporter ID: FR00000000000                      IMPORTER_B                                                             1 Example Street, Example City
+ Foreign Exporter Country: FRANCE                                                   11728 CAIRO
+ Foreign Exporter Country Code: FR                  EGYPT
+
+
+
+
+
+                                                  Payment and invoicing currency  EUR
+
+
+Shipment number 1737751 / CUSTOMER PICK UP
+
+
+ Your order reference :               0000059                                             of: 25.06.2026
+ Our order reference :                1704609                                             of: 25.06.2026
+ Sales order :                        0000034
+ Customer order reference :           _ INFORMA
+
+ Delivery address :                       IMPORTER_A For IMPORTER_C and
+                                             IMPORTER_B
+                                            1 Example Street, Example City
+                                     11728 CAIRO
+                              EGYPT
+ Delivery date :                        19.08.2026
+ dealer contact:                    Hana Bayoumi
+
+ Order content
+  Item                    Product                    Qty        Unit price         Net price      Customs value
+
+ SUPPLIER_A - SUPPLIER_A - Société par Actions Simplifiée au capital de 10.000.000 EUR
+ 1 Example Street - 00000 EXAMPLE CITY - France
+ B.P. 00000 - 00000 Example Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+ TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+[REDACTED LINE]
+                                                          Invoice              No 2316135
+
+
+
+... Your ref   0000059                        of: 25.06.2026
+
+   1    466160MTC 5E S7 01 B7 00 05 01 00 73            73         203,10          14.826,30         15.078,35
+                   91 01
+          Reply Task Chair Reply Air Color (Mesh version)
+         Gross weight=1262,569 KG Net
+          weight=1043,754 KG Unit net weight=14,298 KG
+         V=18,980 M3 Parcels : 2019765652 2019765730
+         2019765748 2019765751 2019765754
+         2019765782 2019765786 2019765816
+         2019765830 2019765836 2019765879
+         2019765882
+         2019765887 2019765894 2019765896
+         2019765943 2019765959 2019765964
+         2019765970
+         2019765975 2019765996 2019766018
+         2019766025 2019766029 2019766034
+         2019766042
+         2019766045 2019766052 2019766054
+         2019766056 2019766081 2019766097
+         2019766111
+         2019766119 2019766140 2019766143
+         2019766147 2019766149 2019766218
+         2019766220
+         2019766232 2019766234 2019766239
+         2019766246 2019766251 2019766256
+         2019766260
+         2019766268 2019766270 2019766273
+         2019766302 2019766449 2019766451
+         2019766453
+         2019766454 2019766487 2019766490
+         2019766531 2019766534 2019766537
+         2019766593
+         2019766612 2019766616 2019766623
+         2019766640 2019766661 2019766665
+         2019766673
+         2019766677 2019766678 2019766685
+         2019766701 2019766753
+        HTS 94013900 Country of Origin France
+         Item N°: 000100
+
+
+
+
+                                                                                   Net price    Customs value
+ Total net                                                                                14.826,30          15.078,35
+[REDACTED LINE]
+ Surcharge                                     1.7%                                252,05
+[REDACTED LINE]
+                                                                            ____________     ____________
+                                             Net to pay   EUR             15.078,35        15.078,35
+
+
+
+ Your order reference :               0000060                                             of: 25.06.2026
+ Our order reference :                1704611                                             of: 25.06.2026
+ Sales order :                        0000034
+ Customer order reference :           _ INFORMA
+
+ Delivery address :                       IMPORTER_A For IMPORTER_C and
+                                             IMPORTER_B
+                                            1 Example Street, Example City
+                                     11728 CAIRO
+                              EGYPT
+ Delivery date :                        19.08.2026
+ dealer contact:                    Hana Bayoumi
+
+ Order content
+
+SUPPLIER_A - SUPPLIER_A - Société par Actions Simplifiée au capital de 10.000.000 EUR
+ 1 Example Street - 00000 EXAMPLE CITY - France
+ B.P. 00000 - 00000 Example Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+[REDACTED LINE]
+                                                         Invoice              No 2316135
+
+
+
+  Item                    Product                    Qty        Unit price         Net price      Customs value
+   1    LARSPINE80                                  77          26,20           2.017,40           2.051,70
+                   01
+         Lares Desk Cable Management Vertical Cable
+         Spine H800
+         Gross weight=79,253 KG Net weight=76,923 KG
+           Unit net weight=0,999 KG V=1,155 M3
+          Parcels : 1733676639 1733678640
+       HTS 39263000 Country of Origin Germany
+         Item N°: 000100
+
+
+
+
+   2    LARWBPL 01 1.400 mm 1.600 mm                11         642,07           7.062,77           7.182,84
+                   740 mm 01 WY 00 00 N1 00
+                   05 ZW H8 ZW
+         Lares Benches Wood Leg Straight Bench
+         Gross weight=746,865 KG Net weight=725,109
+       KG Unit net weight=65,919 KG V=9,537
+       M3 Parcels : 1812366735 1812366736
+        1812366737 1812366738 1812366739
+        1812366740
+        1812366801 1812366802 1812366803
+        1812366804 1812366805 1812366806
+        1812366807
+        1812366808 1812366809 1812366810
+        1812366811 1812366812 1812366813
+        1812366814
+        1812367149 1812367630 2317156875
+        2317156876 2317156877 2317156878
+        2317156879
+        2317156880 2317156881 2317156882
+        2317156883 2317156884 2317156885
+        2317160029
+        2317160170 2317160207 2317160208
+        2317160209 2317160227 2317160228
+        2317160238
+        2317160249 2317160275 2317160283
+        2317160286 2317160287 2317160291
+        2317160316
+        2317160353 2317160355 2317160374
+        2317160381 2317160414 2317160455
+        2317160464
+       HTS 94031051 Country of Origin Spain
+         Item N°: 000300
+
+ SUPPLIER_A - SUPPLIER_A - Société par Actions Simplifiée au capital de 10.000.000 EUR
+ 1 Example Street - 00000 EXAMPLE CITY - France
+ B.P. 00000 - 00000 Example Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+ TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+[REDACTED LINE]
+                                                          Invoice              No 2316135
+
+
+
+... Your ref   0000060                        of: 25.06.2026
+
+  Item                    Product                    Qty        Unit price         Net price      Customs value
+   3    LARWBPLE01 1.400 mm 1.600 mm                25         568,16          14.204,00         14.445,47
+                   740 mm 01 WY 00 00 N1 00
+                   05 ZW H8 ZW
+          Lares Benches Wood Leg Straight Extension
+         Gross weight=1521,596 KG Net
+          weight=1477,275 KG Unit net weight=59,091 KG
+         V=26,525 M3 Parcels : 1812366815 1812366816
+         1812366817 1812366818 1812366819
+         1812366820 1812366861 1812366862
+         1812366915 1812366916 1812366917
+         1812366918
+         1812366919 1812366920 1812367141
+         1812367142 1812367143 1812367144
+         1812367145
+         1812367146 1812367150 1812367151
+         1812367152 1812367153 1812367154
+         1812367155
+         1812367156 1812367157 1812367158
+         1812367159 1812367160 1812367201
+         1812367202
+         1812367203 1812367204 1812367205
+         1812367206 1812367207 1812367208
+         1812367209
+         1812367210 1812367211 1812367212
+         1812367213 1812367214 1812367215
+         1812367216
+         1812367217 1812367218 1812367219
+         2317156886 2317156887 2317156888
+         2317156889
+         2317156890 2317156891 2317156912
+         2317156913 2317156914 2317156915
+         2317156916
+         2317156917 2317156918 2317156919
+         2317156920 2317157495 2317157496
+         2317157497
+         2317157498 2317157499 2317157500
+         2317157501 2317157502 2317157503
+         2317157504
+         2317161490 2317161594 2317161597
+         2317161601 2317161637 2317161643
+         2317161645
+         2317161696 2317161720 2317161738
+         2317161763 2317161796 2317161802
+         2317161810
+         2317161814 2317161820 2317161826
+         2317161855 2317161859 2317161864
+         2317161871
+         2317161872 2317161955 2317161975
+         2317162016
+        HTS 94031051 Country of Origin Spain
+         Item N°: 000700
+
+
+
+
+   4   LARWMESQ     01 1.800 mm 1.200 mm           1         512,40            512,40            521,11
+                   740 mm 01 WY 00 00 KKM ZW
+                   04 ZW H8 ZW
+          Lares Meeting Wood Leg Square-Rectangular
+         Gross weight=61,748 KG Net weight=59,951 KG
+           Unit net weight=59,951 KG V=0,863 M3
+           Parcels : 1812366649 2317164081 2317164090
+        HTS 94031051 Country of Origin Spain
+         Item N°: 001100
+
+ SUPPLIER_A - SUPPLIER_A - Société par Actions Simplifiée au capital de 10.000.000 EUR
+ 1 Example Street - 00000 EXAMPLE CITY - France
+ B.P. 00000 - 00000 Example Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+ TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+[REDACTED LINE]
+                                                          Invoice              No 2316135
+
+
+
+... Your ref   0000060                        of: 25.06.2026
+
+  Item                    Product                    Qty        Unit price         Net price      Customs value
+   5   LARWMESQE    01 1.800 mm 1.200 mm           1         478,80            478,80            486,94
+                   740 mm 01 WY 00 00 KKM ZW
+                   04 ZW H8 ZW
+          Lares Meeting Wood Leg Square-Rectangular
+          Extension
+         Gross weight=57,014 KG Net weight=55,354 KG
+           Unit net weight=55,354 KG V=0,542 M3
+           Parcels : 1812366650 2317162167
+        HTS 94031051 Country of Origin Spain
+         Item N°: 001500
+
+
+
+
+   6   LARWMESQ     01 2.400 mm 1.200 mm           1         613,20            613,20            623,62
+                   740 mm 01 WY 00 00 KKM ZW
+                   04 ZW H8 ZW
+          Lares Meeting Wood Leg Square-Rectangular
+         Gross weight=79,036 KG Net weight=76,734 KG
+           Unit net weight=76,734 KG V=0,863 M3
+           Parcels : 1812366724 2317163901 2317164104
+        HTS 94031051 Country of Origin Spain
+         Item N°: 001800
+
+
+
+
+   7   LARWMESQ     01 1.600 mm 1.200 mm           2         478,80            957,60            973,88
+                   740 mm 01 WY 00 00 KKM ZW
+                   04 ZW H8 ZW
+          Lares Meeting Wood Leg Square-Rectangular
+         Gross weight=111,973 KG Net weight=108,712
+       KG Unit net weight=54,356 KG V=1,726
+       M3 Parcels : 1812366651 1812366652
+         2317163994 2317164018 2317164127
+         2317164146
+        HTS 94031051 Country of Origin Spain
+         Item N°: 002200
+
+
+
+
+                                                                                   Net price    Customs value
+ Total net                                                                                25.846,17          26.285,56
+[REDACTED LINE]
+ Surcharge                                     1.7%                                439,39
+[REDACTED LINE]
+                                                                            ____________     ____________
+                                             Net to pay   EUR             26.285,56        26.285,56
+
+
+
+ Your order reference :               0000065                                             of: 26.06.2026
+ Our order reference :                1705124                                             of: 26.06.2026
+ Sales order :                        0000036
+ Customer order reference :           _ Archibrands
+
+ Delivery address :                       IMPORTER_A For IMPORTER_C and
+                                             IMPORTER_B
+                                            1 Example Street, Example City
+                                     11728 CAIRO
+                              EGYPT
+ Delivery date :                        19.08.2026
+ dealer contact:                    Hana Bayoumi
+
+ Order content
+
+SUPPLIER_A - SUPPLIER_A - Société par Actions Simplifiée au capital de 10.000.000 EUR
+ 1 Example Street - 00000 EXAMPLE CITY - France
+ B.P. 00000 - 00000 Example Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+[REDACTED LINE]
+                                                         Invoice              No 2316135
+
+
+
+  Item                    Product                    Qty        Unit price         Net price      Customs value
+   1    465A000QEM                                  1         214,24            214,24            217,88
+                AT AT36 AT AT43 00 HORZ 03
+              MONOCHROM NA 6205 6205
+               PLAPBASE 6205 10 6205 65H
+                 H01 01 00 01 6205 SC 04
+          Think Task chair Quilted upholstered back & seat
+         Gross weight=21,363 KG Net weight=17,429 KG
+           Unit net weight=17,429 KG V=0,281 M3
+          Parcels : 2019761015 2019762740
+       HTS 94013900 Country of Origin France
+         Item N°: 000100
+
+
+
+
+   2    435A00EM 3DMICRKNIT 5T21 01 6205             1         126,23            126,23            128,38
+                   6205 5E 5EU6 6205 HWPDARM
+               STDRNG PLASBASE 6205
+               HARDCST SEWN 00 00 01 SC
+                   04
+        CHAIR-SERIES 1, WEIGHT-ACTIVATED MECH
+       TASK CHAIR, MESH BACK
+         Gross weight=17,834 KG Net weight=13,928 KG
+           Unit net weight=13,928 KG V=0,260 M3
+          Parcels : 2019764576
+       HTS 94013900 Country of Origin France
+         Item N°: 000400
+
+
+
+
+   3    436AIR3DEM                                   1         157,30            157,30            159,97
+               CONTRAST 3DMICRKNIT 5T25
+                 PLASTIC1 6205 5E 5ER9 SEWN
+                   6205 PLASBASE 6205 00 00
+                   01 5E 5ER9 SC ADJLUMBAR
+              HWPDARM STDRNG HARDCST
+         04
+          SUPPLIER_A Series 2 Task Chair Task Chair, Air
+        Back & 3D Microknit,
+          Weight-Activated Mech
+         Gross weight=20,820 KG Net weight=16,914 KG
+           Unit net weight=16,914 KG V=0,260 M3
+          Parcels : 2019760864
+       HTS 94013900 Country of Origin France
+         Item N°: 000600
+
+
+
+
+   4    442A50EM ALT 06 ALT 06 21 01 ALT 06            1         309,53            309,53            314,79
+              BB AP 40 65H H01 00 01 05
+                   05 05 05
+       GESTURE TASK CHAIR STANDARD WITH
+       HEADREST
+         Gross weight=32,666 KG Net weight=28,339 KG
+           Unit net weight=28,339 KG V=0,517 M3
+          Parcels : 2019764664
+       HTS 94013900 Country of Origin France
+         Item N°: 000800
+
+ SUPPLIER_A - SUPPLIER_A - Société par Actions Simplifiée au capital de 10.000.000 EUR
+ 1 Example Street - 00000 EXAMPLE CITY - France
+ B.P. 00000 - 00000 Example Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+ TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+[REDACTED LINE]
+                                                          Invoice              No 2316135
+
+
+
+... Your ref   0000065                        of: 26.06.2026
+
+  Item                    Product                    Qty        Unit price         Net price      Customs value
+   5    468210MPL ALT 07 07 07 11 05 ALU                1         282,62            282,62            287,42
+                  4B23 05 11 31 01
+          Please Task chair Standard with headrest Lux
+          Plus
+         Gross weight=23,763 KG Net weight=20,405 KG
+           Unit net weight=20,405 KG V=0,517 M3
+           Parcels : 2019764252
+        HTS 94013900 Country of Origin France
+         Item N°: 001000
+
+
+
+
+                                                                                   Net price    Customs value
+ Total net                                                                                  1.089,92           1.108,44
+[REDACTED LINE]
+ Surcharge                                     1.7%                                  18,52
+[REDACTED LINE]
+                                                                            ____________     ____________
+                                             Net to pay   EUR               1.108,44          1.108,44
+
+            Invoice items summary
+
+    HTS code      Country of Origin       Net price       Customs value      Gross weight        Net Weight
+     39263000         Germany              2.017,40             2.051,70            79,253 KG          76,923 KG
+     94013900           France              15.916,22           16.186,79          1.379,015 KG        1.140,769 KG
+     94031051           Spain              23.828,77           24.233,86          2.578,232 KG        2.503,135 KG
+
+
+Delivery terms :               FCA     Free Carrier
+Payment terms :               100% on order
+Payment due date :                19.08.2026
+                                 Without discount.
+In the event of late payment, the rate applied to penalties will be 12%. Any payment delay triggers a due lump sum of 40
+Euros for collection charges
+
+
+                                                                                   Net price    Customs value
+ Total net                                                                                41.762,39          42.472,35
+[REDACTED LINE]
+ Surcharge                                     1.70%                               709,96
+[REDACTED LINE]
+[REDACTED LINE]
+                                                                            ____________     ____________
+                                             Net to pay   EUR             42.472,35        42.472,35
+
+
+
+[REDACTED LINE]
+stating the exemption of the exports.
+(exportation exonérée de la TVA conformément à l'art . 146 directive TVA 2006/ 112 / CE , à l'article 262 I du Code général des impôts français ou toute
+autre mention indiquant l'exonération des exportations.)
+
+
+The exporter of the products covered by this document (customs authorization no. FR000431/0102) declares that, except where otherwise clearly
+indicated, these products are of E.C. preferential origin according to revised rules.
+
+
+
+Nb of parcel : 250         Gross weight : 4.036,500   Net Weight : 3.720,827 KG  Gross volume : 62,026 M3
+                   KG
+N°of container :       CSNU 5954505 / R114238
+80% PEFC certified FCBA-PEFC-COC-0600787 for SUPPLIER_A, Coalesse, Viccarbe, Orangebox, Bolia and Vanerum branded products.
+
+SUPPLIER_A - SUPPLIER_A - Société par Actions Simplifiée au capital de 10.000.000 EUR
+ 1 Example Street - 00000 EXAMPLE CITY - France
+ B.P. 00000 - 00000 Example Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+[REDACTED LINE]

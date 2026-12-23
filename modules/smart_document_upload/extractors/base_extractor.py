@@ -35,16 +35,150 @@ class BaseExtractor(ABC):
 
     def compute_confidence(self, extracted: Dict[str, Any]) -> float:
         """
-        Computes a 0.0–1.0 confidence score based on required fields found.
+        Computes a 0.0–1.0 confidence score based on required fields found,
+        capped below 0.80 (never 1.0 / SUCCESS) when sum mismatch, ambiguous
+        number format, or non-preferential origin warnings require human review.
         """
         required = self.required_fields()
         if not required:
-            return 1.0
-        found = sum(
-            1 for f in required
-            if extracted.get(f) is not None and str(extracted.get(f, "")).strip() != ""
-        )
-        return round(found / len(required), 2)
+            score = 1.0
+        else:
+            found = sum(
+                1 for f in required
+                if extracted.get(f) is not None and str(extracted.get(f, "")).strip() != ""
+            )
+            score = round(found / len(required), 2)
+
+        if (
+            extracted.get("sum_mismatch_warning")
+            or extracted.get("number_format_ambiguous")
+            or extracted.get("has_non_preferential_origin")
+            or extracted.get("requires_review")
+        ):
+            score = min(score, 0.75)
+        return score
+
+    @staticmethod
+    def evaluate_items_sum_consistency(extracted: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Checks whether the sum of extracted line item totals matches the document header total
+        without auto-correcting any value.
+
+        Returns a structured warning dict when a mismatch is detected, or None when consistent
+        or insufficient data exists to verify.
+        """
+        if not isinstance(extracted, dict):
+            return None
+        items = extracted.get("items") or []
+        if not isinstance(items, list) or not items:
+            return None
+
+        header_total = None
+        for key in ("total_amount", "invoice_value", "subtotal"):
+            raw = extracted.get(key)
+            if raw is not None:
+                try:
+                    val = float(raw)
+                except (TypeError, ValueError):
+                    continue
+                if val > 0:
+                    header_total = val
+                    header_key = key
+                    break
+        if header_total is None:
+            return None
+
+        sum_net = 0.0
+        sum_customs = 0.0
+        has_any_line_total = False
+        has_any_customs = False
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            tp = it.get("total_price")
+            if tp is None:
+                tp = it.get("net_price")
+            if tp is None:
+                tp = it.get("amount")
+            if tp is not None:
+                try:
+                    sum_net += float(tp)
+                    has_any_line_total = True
+                except (TypeError, ValueError):
+                    pass
+            cv = it.get("customs_value")
+            if cv is not None:
+                try:
+                    sum_customs += float(cv)
+                    has_any_customs = True
+                except (TypeError, ValueError):
+                    pass
+
+        if not has_any_line_total and not has_any_customs:
+            return None
+
+        tol = max(0.05, 0.005 * header_total)
+        net_ok = has_any_line_total and abs(sum_net - header_total) <= tol
+        cv_ok = has_any_customs and abs(sum_customs - header_total) <= tol
+        if net_ok or cv_ok:
+            return None
+
+        diff = round(header_total - (sum_customs if has_any_customs else sum_net), 2)
+        return {
+            "code": "ITEMS_TOTAL_MISMATCH",
+            "header_field": header_key,
+            "header_total": round(header_total, 2),
+            "items_total": round(sum_net, 2),
+            "items_customs_total": round(sum_customs, 2) if has_any_customs else None,
+            "difference": diff,
+            "tolerance": round(tol, 2),
+            "message": (
+                f"Items sum ({round(sum_net, 2)}) does not match {header_key} "
+                f"({round(header_total, 2)}); diff={diff}. Manual review required — no auto-correction applied."
+            ),
+        }
+
+    @staticmethod
+    def detect_non_preferential_origin(raw_text: str, extracted: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Detects 'Non preferential origin' declarations at document or line level and emits a
+        blocking warning so no automatic preferential customs exemption is applied.
+        """
+        if not isinstance(extracted, dict):
+            return None
+        pat = re.compile(r"\bnon[\s\-]+preferential(?:\s+origin)?\b", re.IGNORECASE)
+        text_hit = bool(raw_text and pat.search(raw_text))
+        flagged_codes: List[str] = []
+        for it in extracted.get("items") or []:
+            if not isinstance(it, dict):
+                continue
+            if it.get("non_preferential_origin") is True or it.get("is_preferential_eligible") is False:
+                flagged_codes.append(str(it.get("item_code") or "UNKNOWN"))
+            elif pat.search(str(it.get("description") or "")) or pat.search(str(it.get("country_of_origin") or "")):
+                it["non_preferential_origin"] = True
+                it["is_preferential_eligible"] = False
+                flagged_codes.append(str(it.get("item_code") or "UNKNOWN"))
+        if not text_hit and not flagged_codes:
+            return None
+        warn = {
+            "code": "NON_PREFERENTIAL_ORIGIN_DETECTED",
+            "line_codes": flagged_codes,
+            "preferential_exemption_blocked": True,
+            "message": (
+                "Non-preferential origin statement detected"
+                + (f" on line(s): {', '.join(flagged_codes)}" if flagged_codes else "")
+                + ". Automatic preferential customs exemption MUST NOT be applied without manual verification."
+            ),
+        }
+        extracted["has_non_preferential_origin"] = True
+        extracted["preferential_exemption_blocked"] = True
+        extracted["non_preferential_origin_warning"] = warn
+        extracted["requires_review"] = True
+        warns = list(extracted.get("extraction_warnings") or [])
+        if not any(w.get("code") == "NON_PREFERENTIAL_ORIGIN_DETECTED" for w in warns if isinstance(w, dict)):
+            warns.append(warn)
+            extracted["extraction_warnings"] = warns
+        return warn
 
     def missing_required(self, extracted: Dict[str, Any]) -> List[str]:
         return [

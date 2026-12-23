@@ -176,7 +176,9 @@ def extract_text_from_uploaded_file(filename: str, content_bytes: bytes) -> str:
             parts = [p.text for p in doc.paragraphs if p.text]
             for tbl in doc.tables:
                 for row in tbl.rows:
-                    parts.append(" | ".join([cell.text.strip() for cell in row.cells if cell.text.strip()]))
+                    row_vals = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+                    if any(row_vals):
+                        parts.append(" | ".join(row_vals))
             text_content = "\n".join(parts)
         except Exception as e:
             text_content = f"Word Document Extraction Note: {str(e)}"
@@ -189,8 +191,8 @@ def extract_text_from_uploaded_file(filename: str, content_bytes: bytes) -> str:
             for sheet in wb.sheetnames:
                 ws = wb[sheet]
                 for row in ws.iter_rows(values_only=True):
-                    row_vals = [str(v).strip() for v in row if v is not None and str(v).strip() != ""]
-                    if row_vals:
+                    row_vals = [str(v).strip().replace("\n", " ") if v is not None else "" for v in row]
+                    if any(row_vals):
                         parts.append(" | ".join(row_vals))
             text_content = "\n".join(parts)
         except Exception as e:

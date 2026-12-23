@@ -31,6 +31,8 @@ SUPPORTED_MODULES = {
     "commercial_invoice",
     "packing-list",
     "packing_list",
+    "packing",
+    "packing-and-weight-list",
     "coo-certificate",
     "inspection-certificate",
 }

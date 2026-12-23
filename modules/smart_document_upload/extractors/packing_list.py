@@ -8,21 +8,17 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+from modules.import_documentation.document_tables import read_document_tables
 
 logger = logging.getLogger(__name__)
 
 
+
 class PackingListExtractor(BaseExtractor):
-    """
-    Enhanced Packing List Extractor.
-    Extracts structured fields from international Packing Lists & Weight Lists
-    (Viccarbe Spanish dual-tier, Narbutas Lithuanian hierarchical BOM,
-     Impact Acoustic inline dimensions & pallets manifest, G.I. Industrial bilingual blocks,
-     and Asian/Chinese multi-row tables).
-    """
+    """Read packing and weight lists independently of the issuing party."""
 
     def required_fields(self) -> List[str]:
         return ["packing_list_number", "total_gross_weight_kg", "total_packages"]
@@ -30,15 +26,15 @@ class PackingListExtractor(BaseExtractor):
     def extract(self, raw_text: str, spatial_boxes: dict) -> Dict[str, Any]:
         text = (raw_text or "").replace("\r", "\n")
 
-        # 1. Delegate to the comprehensive ai_document_parser engine
+        tables = read_document_tables(text)
         try:
-            from modules.import_documentation.ai_document_parser import (
-                extract_packing_list_data,
-            )
-            parsed = extract_packing_list_data(text)
-        except Exception as exc:
-            logger.exception("AI packing list extraction failed: %s", exc)
-            parsed = {"extraction_warning": f"AI extraction failed: {exc}"}
+            from modules.import_documentation.ai_document_parser import extract_packing_list_data
+            parsed = extract_packing_list_data(text, tables=tables)
+        except Exception:
+            logger.exception("Could not parse packing fields")
+            parsed = {"requires_review": True, "extraction_warning": "Document extraction failed"}
+        if tables.kinds:
+            text = tables.outside
 
         # 2. Extract or supplement fields with robust regex fallbacks
         packing_list_number = parsed.get("packing_list_number") or self.find_first([
@@ -71,17 +67,15 @@ class PackingListExtractor(BaseExtractor):
 
         supplier_name = parsed.get("supplier_name") or parsed.get("shipper") or self.find_first([
             r"(?:SHIPPER|EXPORTER|SUPPLIER)[:\s]*([^\n\r]+)",
-            r"\b(UAB\s+Narbutas\s+International|Viccarbe|IMPACT\s+ACOUSTIC\s+S\.R\.L\.|G\.I\.\s*INDUSTRIAL\s+HOLDING\s+SPA|Suzhou\s+Yuheng\s+Textile\s+Co\.?,?\s*Ltd\.?)\b",
         ], text)
 
         consignee_name = parsed.get("consignee_name") or parsed.get("importer_name") or self.find_first([
             r"(?:CONSIGNEE|IMPORTER|BUYER|CUSTOMER)[:\s]*([^\n\r]+)",
-            r"\b(SCAS|Archi\s+Brands\s+for\s+Corpet\s+and\s+Floor\s+Trading|ECO\s+ASSOCIATES)\b",
         ], text)
 
         date_val = parsed.get("date")
 
-        total_packages = parsed.get("total_packages") or parsed.get("packages_count")
+        total_packages = parsed.get("total_packages", parsed.get("packages_count"))
         pallets_count = parsed.get("pallets_count")
         total_gross_weight = parsed.get("total_gross_weight_kg")
         total_net_weight = parsed.get("total_net_weight_kg")
@@ -97,29 +91,32 @@ class PackingListExtractor(BaseExtractor):
             )
             variants = extract_variant_rows_from_text(text)
             if variants:
-                if items:
-                    attached = False
-                    for item in items:
-                        item_code = str(item.get("item_code") or "").strip().lower()
-                        if item_code and any(item_code in str(v.get("color") or "").lower() for v in variants):
-                            item["variants"] = variants
-                            attached = True
-                            break
-                    if not attached:
-                        items[0]["variants"] = variants
-                else:
-                    # If parser didn't extract items, synthesize parent line with variants
-                    total_var_ctns = sum(v.get("cartons", 0) for v in variants)
-                    total_var_pcs = sum(v.get("pcs", 0) for v in variants)
-                    items.append({
-                        "item_code": "AGGREGATE_LINE",
-                        "description": "Declared Packing List Items",
-                        "quantity": total_var_pcs,
-                        "packages_count": total_var_ctns,
+                codes = [v["variant_code"] for v in variants]
+                marker = re.search(r"(?im)^[ \t]*(?:colou?r\s+numbers?|variants?|breakdown)\s*:?\s*$", text)
+                preceding = text[:marker.start()].strip().splitlines() if marker else []
+                if (not tables.kinds and preceding and [row.get("item_code") for row in items] == codes
+                        and re.search(r"\b(?:size|thickness|dimensions|model)\b", preceding[-1], re.I)):
+                    # One printed product description followed by variants, not three parent items.
+                    items = [{
+                        "description": preceding[-1].strip(),
+                        "quantity": sum(v["pcs"] for v in variants),
+                        "packages_count": sum(v["cartons"] for v in variants),
                         "variants": variants,
+                    }]
+                elif len(items) == 1 and items[0].get("item_code") not in codes:
+                    items[0]["variants"] = variants
+                else:
+                    # Preserve the evidence without attributing it to a guessed item.
+                    parsed["requires_review"] = True
+                    parsed.setdefault("extraction_warnings", []).append({
+                        "code": "UNASSIGNED_PACKING_VARIANTS", "variants": variants,
                     })
-        except Exception:
-            pass
+        except (ValueError, TypeError, KeyError):
+            parsed["requires_review"] = True
+            parsed.setdefault("extraction_warnings", []).append({"code": "UNRESOLVED_VARIANTS"})
+        if not items:
+            parsed["requires_review"] = True
+            parsed.setdefault("extraction_warnings", []).append({"code": "INCOMPLETE_PACKING_LINES"})
 
         return {
             "document_type": "Packing and Weight List",
@@ -149,5 +146,6 @@ class PackingListExtractor(BaseExtractor):
             "items_count": len(items),
             "pallets": pallets,
             "pallets_manifest_count": len(pallets),
+            **{key: parsed[key] for key in ("requires_review", "extraction_warnings", "number_format_ambiguous", "ambiguous_numbers") if key in parsed},
             **({"extraction_warning": parsed["extraction_warning"]} if "extraction_warning" in parsed else {}),
         }

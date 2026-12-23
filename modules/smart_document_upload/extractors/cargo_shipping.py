@@ -46,7 +46,7 @@ class CargoShippingExtractor(BaseExtractor):
             extraction_warn = f"Heuristic extraction failed: {exc}"
             bl_fields = {"extraction_warning": extraction_warn}
 
-        if not bl_fields or not bl_fields.get("bl_number"):
+        if not bl_fields or not (bl_fields.get("bl_number") or bl_fields.get("draft_bl_number")):
             fallback = self._fallback_extract(text, is_air=is_air)
             if extraction_warn:
                 fallback["extraction_warning"] = extraction_warn
@@ -110,12 +110,16 @@ class CargoShippingExtractor(BaseExtractor):
                 r"(?:Voyage\s+No\.?|Voyage|Voy\.?)[:\s]*([A-Z0-9/_-]{2,15})",
             ], text),
             "flight_number": flight_number,
-            "loading_port": bl_fields.get("port_of_loading") or bl_fields.get("loading_port") or self.find_first([
+            "loading_port": bl_fields.get("pol") or bl_fields.get("port_of_loading") or bl_fields.get("loading_port") or self.find_first([
                 r"(?:Port\s+of\s+Loading|POL|Airport\s+of\s+Departure)[:\s]+([A-Za-z\s,]{3,50}?)(?:\n|,|\|)",
             ], text),
-            "discharge_port": bl_fields.get("port_of_discharge") or bl_fields.get("discharge_port") or self.find_first([
+            "discharge_port": bl_fields.get("pod") or bl_fields.get("port_of_discharge") or bl_fields.get("discharge_port") or self.find_first([
                 r"(?:Port\s+of\s+Discharge|POD|Airport\s+of\s+Destination)[:\s]+([A-Za-z\s,]{3,50}?)(?:\n|,|\|)",
             ], text),
+            "booking_no": bl_fields.get("booking_no") or self.find_first([
+                r"(?:Booking\s*(?:No\.?|Number|#))[:\s]*([A-Z0-9\-/]{4,25})",
+            ], text),
+            "importer_tax_id": bl_fields.get("importer_tax_id"),
             "place_of_delivery": bl_fields.get("place_of_delivery") or self.find_first([
                 r"(?:Place\s+of\s+Delivery|Final\s+Destination)[:\s]+([A-Za-z\s,]{3,50}?)(?:\n|,|\|)",
             ], text),
@@ -128,13 +132,13 @@ class CargoShippingExtractor(BaseExtractor):
             "issue_date": bl_fields.get("issue_date") or bl_fields.get("bl_date") or self.find_first([
                 r"(?:Date\s+of\s+Issue|B/?L\s+Date|Issued\s+on)[:\s]+(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})",
             ], text),
-            "total_gross_weight_kg": self._parse_float(bl_fields.get("gross_weight")) or self.find_float([
+            "total_gross_weight_kg": self._parse_float(bl_fields.get("total_gross_weight_kg") or bl_fields.get("gross_weight")) or self.find_float([
                 r"(?:Total\s+Gross\s+Weight|Gross\s+Weight|G\.W\.)[:\s]+([0-9,]+\.?\d*)\s*(?:KGS?|KG)?",
             ], text),
-            "total_net_weight_kg": self._parse_float(bl_fields.get("net_weight")) or self.find_float([
+            "total_net_weight_kg": self._parse_float(bl_fields.get("total_net_weight_kg") or bl_fields.get("net_weight")) or self.find_float([
                 r"(?:Total\s+Net\s+Weight|Net\s+Weight|N\.W\.)[:\s]+([0-9,]+\.?\d*)\s*(?:KGS?|KG)?",
             ], text),
-            "total_cbm": self._parse_float(bl_fields.get("cbm") or bl_fields.get("measurement")) or self.find_float([
+            "total_cbm": self._parse_float(bl_fields.get("total_cbm") or bl_fields.get("measurement_cbm") or bl_fields.get("cbm") or bl_fields.get("measurement")) or self.find_float([
                 r"(?:Total\s+Measurement|Total\s+CBM|Volume|CBM)[:\s]+([0-9,]+\.?\d*)",
             ], text),
             "total_packages_count": int(packages_count) if packages_count else None,

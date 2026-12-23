@@ -5,12 +5,13 @@ Specialized for Egyptian Import Operations & European/Asian/American Formats.
 
 import re
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from .document_blocks import numbered_invoice_blocks, parcel_pairs
+from .document_tables import DocumentTables, printed_supplier, read_document_tables
+from typing import Any, Dict, List, Tuple
 
 from modules.import_documentation.ai_parser_core import (
     _parse_flexible_number,
-    _normalize_text,
-    _fuzzy_match_strings,
+    detect_document_number_format,
 )
 
 logger = logging.getLogger(__name__)
@@ -38,10 +39,6 @@ def _is_valid_item_code(token: str) -> bool:
 
 
 # Party (shipper / consignee) heuristics shared by the invoice and packing-list extractors
-_FOREIGN_ENTITY_RE = re.compile(
-    r'(?:G\.I\.\s*INDUSTRIAL\s+HOLDING\s+SPA|Shaw\s+Europe\s+Limited|ShawContract|[A-Za-z0-9\s.,&-]+(?:Co\.?,?\s*Ltd\.?|Limited|Ltd\.?|S\.p\.A|SPA|LLC|GmbH|GMBH|Inc\.?|Corp\.?))',
-    re.IGNORECASE,
-)
 _SOLD_TO_PARTY_RE = re.compile(
     r'(?:SOLD\s+TO|BILL\s+TO|SHIP\s+TO|BUYER|CONSIGNEE|IMPORTER|CUSTOMER|MESSERS|MESSRS|NOTIFY)[\s:]*\n?(?:To:?\s*)?([A-Za-z0-9\u0600-\u06FF\s.,&-]{3,100})',
     re.IGNORECASE,
@@ -70,18 +67,65 @@ def _first_non_header_line(text: str, marker_re: re.Pattern, excluded_kws: Tuple
     lines = [ln.strip() for ln in text.split('\n') if ln.strip() and len(ln.strip()) > 3]
     for candidate in lines[:max_lines]:
         cand_clean = marker_re.sub('', candidate).strip()
+        if re.search(r"[:|@]|\d{1,2}/\d{1,2}/\d{4}|^\d+\s|^via\s|^www\.", cand_clean, re.I):
+            continue
         if cand_clean and not any(kw in cand_clean.upper() for kw in excluded_kws):
             return cand_clean
     return ""
 
 
-def extract_commercial_invoice_data(raw_text: str) -> dict:
+def extract_commercial_invoice_data(raw_text: str, *, tables: DocumentTables | None = None) -> dict:
+    return _parse_commercial_document(raw_text, "invoice", tables)
+
+
+def extract_packing_list_data(raw_text: str, *, tables: DocumentTables | None = None) -> dict:
+    return _parse_commercial_document(raw_text, "packing", tables)
+
+
+def _parse_commercial_document(raw_text: str, kind: str, tables: DocumentTables | None = None) -> dict:
+    parse = _invoice_fields if kind == "invoice" else _packing_fields
+    tables = tables or read_document_tables(raw_text or "")
+    if not tables.kinds:
+        parsed = parse(raw_text)
+        if not raw_text:
+            return parsed
+        records = numbered_invoice_blocks(raw_text) if kind == "invoice" else parcel_pairs(raw_text)
+        if records:
+            parsed["items"] = records
+        return parsed
+    # Do not allow positional heuristics to re-interpret table rows or fill empty cells.
+    parsed = parse(tables.outside)
+    parsed["document_type"] = "Commercial Invoice" if kind == "invoice" else "Packing List"
+    parsed["items"] = getattr(tables, kind)
+    if kind not in tables.kinds:
+        parsed["items"] = numbered_invoice_blocks(tables.outside) if kind == "invoice" else parcel_pairs(tables.outside)
+    parsed.update({k: v for k, v in tables.totals.items() if (k == "total_amount") == (kind == "invoice")})
+    if kind == "invoice":
+        currency = re.findall(r"\b(?:USD|EUR|GBP|EGP|CNY|SAR|AED|CHF|JPY)\b", raw_text.upper())
+        if len(set(currency)) == 1:
+            parsed["currency"] = currency[0]
+        elif len(set(currency)) > 1:
+            parsed.pop("currency", None)
+            tables.warn("MULTIPLE_CURRENCIES", 0)
+    if kind not in tables.kinds and not parsed["items"]:
+        tables.warn("TABLE_DOCUMENT_TYPE_MISMATCH", 0)
+    tables.apply_warnings(parsed)
+    return parsed
+
+
+def _invoice_fields(raw_text: str) -> dict:
     """
     Extracts structured fields and line items from Commercial Invoices & Final Packing Lists.
     Supports Multi-Page European (Italian, German, French), American, Asian, and Egyptian trade invoices.
     """
     if not raw_text or not raw_text.strip():
         return {}
+
+    doc_format = detect_document_number_format(raw_text)
+    num_ambiguities: List[str] = []
+
+    def _pnum(v: Any) -> float:
+        return _parse_flexible_number(v, doc_format=doc_format, ambiguities=num_ambiguities)
 
     parsed: Dict[str, Any] = {
         "document_type": "Commercial Invoice",
@@ -124,7 +168,7 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
 
     # 4. Invoice Number / Order Number
     m_inv = re.search(
-        r'(?:INV\.?\s*NO\.?|INVOICE\s+NO\.?|INVOICE\s+NUMBER|COMMERCIAL\s+INVOICE\s+NO\.?|INV\s*#|BILL\s+NO\.?|رقم\s*الفاتورة|رقم\s*فاتورة)[:\s]*([A-Z0-9/_\- ]+)',
+        r'(?:INV\.?\s*NO\.?|INVOICE[ \t]+NO\b\.?|INVOICE\s+NUMBER|COMMERCIAL\s+INVOICE[ \t]+NO\b\.?|INV\s*#|BILL\s+NO\.?|رقم\s*الفاتورة|رقم\s*فاتورة)[:\s]*([A-Z0-9/_\- ]+)',
         raw_text,
         re.IGNORECASE,
     )
@@ -135,7 +179,7 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     if not m_inv:
         lines_after_ci = re.findall(r'(?:COMMERCIAL\s+INVOICE[^\n]*\n+)(?:[^\n]*\n+){0,3}\s*([A-Z0-9/_-]{3,25})', raw_text, re.IGNORECASE)
         for cand_inv in lines_after_ci:
-            if cand_inv.upper() not in ["ACID", "DATE", "PAGE", "CLIENT", "DELIVERY", "TERMS", "ORDER", "SOLD", "TOTAL"]:
+            if any(c.isdigit() for c in cand_inv) and cand_inv.upper() not in ["ACID", "DATE", "PAGE", "CLIENT", "DELIVERY", "TERMS", "ORDER", "SOLD", "TOTAL"]:
                 m_inv = re.match(r'([A-Z0-9/_-]+)', cand_inv)
                 if m_inv:
                     break
@@ -187,8 +231,6 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
                 parsed["currency"] = "EGP"
             else:
                 parsed["currency"] = c_val[:3]
-        else:
-            parsed["currency"] = "USD"
 
     m_tot = re.search(
         r'(?:TOTAL\s+INVOICE\s+AMOUNT|Total\s+goods|Order\s+Total|Total\s+Amount|Invoice\s+Total|Line\s+Total|القيمة\s*الإجمالية(?:\s*للفاتورة)?|إجمالي\s*الفاتورة|الإجمالي|المبلغ\s*الإجمالي)[:\s]*[$€£]?\s*([\d.,\s]+(?:\s*[A-Z]{3})?)',
@@ -198,11 +240,11 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     if not m_tot:
         m_tot_table = re.search(r'(?:^|\n)\s*TOTAL\s+(?:[\d.,]+\s+)*([\d.,]+)\s*(?:\n|$)', raw_text, re.IGNORECASE)
         if m_tot_table:
-            val = _parse_flexible_number(m_tot_table.group(1))
+            val = _pnum(m_tot_table.group(1))
             if val > 0:
                 parsed["total_amount"] = val
     else:
-        parsed["total_amount"] = _parse_flexible_number(m_tot.group(1))
+        parsed["total_amount"] = _pnum(m_tot.group(1))
 
     # 7b. Amount in Words (e.g. "SAY TOTAL USD FORTY-THREE THOUSAND SEVEN HUNDRED AND FOUR ONLY.")
     m_words = re.search(
@@ -227,10 +269,7 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
         parsed["incoterm_location"] = m_inco_loc.group(1).strip()
 
     # 9. Shipper / Exporter / Foreign Supplier
-    m_shp = _FOREIGN_ENTITY_RE.search(raw_text)
-    clean_shp = ""
-    if m_shp:
-        clean_shp = _INVOICE_PAGE_MARKER_RE.sub('', m_shp.group(0).strip()).strip()
+    clean_shp = printed_supplier(raw_text)
     if not clean_shp:
         m_shp_ar = re.search(
             r'(?:المُصدِّر\s*(?:\(البائع\))?|البائع|المصدر|المورد)[:\s]+(?:شركة\s+)?([^\n\r,(]+)',
@@ -291,14 +330,14 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     # 12. Weights & Packages (often on Page 2 or summary section)
     gw_matches = re.findall(r'(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم|الإجمالي)|Gross\s+weight|Gros\s+weight|TOTAL\s+GROSS\s+WEIGHT)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg|kg)?[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
     for m in gw_matches:
-        val = _parse_flexible_number(m)
+        val = _pnum(m)
         if val > 0:
             parsed["total_gross_weight_kg"] = val
             break
 
     nw_matches = re.findall(r'(?:الوزن\s*الصافي|Net\s+weight|Ndt\s+weighk|TOTAL\s+NET\s+WEIGHT)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg|kg)?[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
     for m in nw_matches:
-        val = _parse_flexible_number(m)
+        val = _pnum(m)
         if val > 0:
             parsed["total_net_weight_kg"] = val
             break
@@ -346,25 +385,25 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
             code = m.group(1).strip().rstrip('.')
 
             m_desc = re.search(r'(?:الوصف|Description)[:\s]+([^\n\r]+)', block, re.IGNORECASE)
-            desc = m_desc.group(1).strip().rstrip('.') if m_desc else f"Product Item {len(items) + 1}"
+            desc = m_desc.group(1).strip().rstrip('.') if m_desc else None
 
             m_hs = re.search(r'(?:البند\s*الجمركي|HS\s*Code)(?:\s*\([^\)]*\))?[:\s]*([0-9]{4,10})', block, re.IGNORECASE)
             hs = m_hs.group(1).strip() if m_hs else ''
 
             m_qty = re.search(r'(?:الكمية|Quantity|Qty)[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            qty = _parse_flexible_number(m_qty.group(1)) if m_qty else 1.0
+            qty = _pnum(m_qty.group(1)) if m_qty else None
 
             m_price = re.search(r'(?:سعر\s*الوحدة|Unit\s*Price)[:\s]*[$€£]?\s*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            price = _parse_flexible_number(m_price.group(1)) if m_price else 0.0
+            price = _pnum(m_price.group(1)) if m_price else None
 
             m_tot = re.search(r'(?:الإجمالي\s*للبند|Total\s*Price|Line\s*Total|الإجمالي)[:\s]*[$€£]?\s*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            tot = _parse_flexible_number(m_tot.group(1)) if m_tot else (qty * price)
+            tot = _pnum(m_tot.group(1)) if m_tot else None
 
             m_nw = re.search(r'(?:الوزن\s*الصافي|Net\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            nw = _parse_flexible_number(m_nw.group(1)) if m_nw else None
+            nw = _pnum(m_nw.group(1)) if m_nw else None
 
             m_gw = re.search(r'(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم)|Gross\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-            gw = _parse_flexible_number(m_gw.group(1)) if m_gw else None
+            gw = _pnum(m_gw.group(1)) if m_gw else None
 
             m_cty = re.search(r'(?:بلد\s*المنشأ|Origin|Country)[:\s]*([^\n\r(.]+)', block, re.IGNORECASE)
             cty = m_cty.group(1).strip() if m_cty else ''
@@ -373,7 +412,7 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
                 "item_code": code or f"ITEM-{len(items) + 1}",
                 "description": desc,
                 "hs_code": hs,
-                "quantity": qty if qty > 0 else 1.0,
+                "quantity": qty,
                 "unit": "PCS",
                 "unit_price": price,
                 "total_price": tot,
@@ -487,9 +526,9 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
             desc = " ".join(desc_parts).strip()
             desc = re.sub(r'\s+', ' ', desc)
 
-            qty = _parse_flexible_number(qty_str)
-            u_price = _parse_flexible_number(unit_price_str)
-            t_price = _parse_flexible_number(total_price_str)
+            qty = _pnum(qty_str)
+            u_price = _pnum(unit_price_str)
+            t_price = _pnum(total_price_str)
 
             # Validation check to prevent noise lines
             if qty > 0 and (u_price > 0 or t_price > 0):
@@ -510,9 +549,9 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
             m_s = std_inv_re.search(line)
             if m_s:
                 c_code, c_desc, c_qty, c_uom, c_uprice, c_tprice = m_s.groups()
-                q_val = _parse_flexible_number(c_qty)
-                up_val = _parse_flexible_number(c_uprice)
-                tp_val = _parse_flexible_number(c_tprice)
+                q_val = _pnum(c_qty)
+                up_val = _pnum(c_uprice)
+                tp_val = _pnum(c_tprice)
                 if q_val > 0 and (up_val > 0 or tp_val > 0):
                     items.append({
                         "item_code": c_code.strip(),
@@ -537,10 +576,10 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
                     "item_code": code.strip(),
                     "description": desc.strip(),
                     "hs_code": hs.strip() if hs else "",
-                    "quantity": _parse_flexible_number(qty_s),
+                    "quantity": _pnum(qty_s),
                     "unit": "PCS",
-                    "unit_price": _parse_flexible_number(price_s),
-                    "total_price": _parse_flexible_number(tot_s),
+                    "unit_price": _pnum(price_s),
+                    "total_price": _pnum(tot_s),
                 })
 
     parsed["items"] = items
@@ -561,16 +600,33 @@ def extract_commercial_invoice_data(raw_text: str) -> dict:
     if unique_hs:
         parsed["hs_code"] = unique_hs[0]
 
+    if num_ambiguities:
+        parsed["number_format_ambiguous"] = True
+        parsed["ambiguous_numbers"] = sorted(set(num_ambiguities))
+        parsed["requires_review"] = True
+        warns = list(parsed.get("extraction_warnings") or [])
+        warns.append({
+            "code": "NUMBER_FORMAT_AMBIGUOUS",
+            "tokens": sorted(set(num_ambiguities)),
+            "message": f"Ambiguous numeric separator(s) detected ({', '.join(sorted(set(num_ambiguities))[:5])}); please confirm EU vs US format.",
+        })
+        parsed["extraction_warnings"] = warns
+
     return parsed
 
 
-def extract_packing_list_data(raw_text: str) -> dict:
+def _packing_fields(raw_text: str) -> dict:
     """
     Extracts structured dimensions, weights, package types, and line items from Final Packing Lists.
-    (e.g., G.I. Industrial, Shaw, international freight packing sheets).
     """
     if not raw_text or not raw_text.strip():
         return {}
+
+    doc_format = detect_document_number_format(raw_text)
+    num_ambiguities: List[str] = []
+
+    def _pnum(v: Any) -> float:
+        return _parse_flexible_number(v, doc_format=doc_format, ambiguities=num_ambiguities)
 
     parsed: Dict[str, Any] = {
         "document_type": "Packing and Weight List",
@@ -589,14 +645,7 @@ def extract_packing_list_data(raw_text: str) -> dict:
         parsed["importer_tax_id"] = m_tax.group(1).strip()
 
     # Shipper / Foreign Supplier
-    clean_pl_shp = ""
-    m_shp = re.search(r'(?:SHIPPER|EXPORTER|SUPPLIER)[:\s]*([^\n\r]+)', raw_text, re.IGNORECASE)
-    if m_shp:
-        clean_pl_shp = m_shp.group(1).strip()
-    else:
-        m_shp_auto = _FOREIGN_ENTITY_RE.search(raw_text)
-        if m_shp_auto:
-            clean_pl_shp = m_shp_auto.group(0).strip()
+    clean_pl_shp = printed_supplier(raw_text)
     if not clean_pl_shp:
         clean_pl_shp = _first_non_header_line(
             raw_text,
@@ -615,10 +664,17 @@ def extract_packing_list_data(raw_text: str) -> dict:
         m_csg = re.search(r'(?:CONSIGNEE|IMPORTER|BUYER|CUSTOMER)[:\s]*([^\n\r]+)', raw_text, re.IGNORECASE)
         if m_csg:
             clean_pl_csg = m_csg.group(1).strip()
-        else:
-            m_csg_auto = re.search(r'(?:SCAS|ECO\s+ASSOCIATES|ARCHI\s+BRANDS|[A-Za-z0-9\s.,-]+(?:LIMITED|LTD|LLC|ASSOCIATES|TRADING))', raw_text, re.IGNORECASE)
-            if m_csg_auto:
-                clean_pl_csg = m_csg_auto.group(0).strip()
+    if not clean_pl_csg:
+        # A dated letterhead followed by a recipient and street address, without a role label.
+        address_block = re.search(
+            r"(?im)^[^\n,]+,\s*\d{1,2}/\d{1,2}/\d{4}[ \t]*\n([^\n]+)\n(?=\s*\d+\s+\w+)", raw_text,
+        )
+        if address_block:
+            clean_pl_csg = address_block[1].strip()
+            if clean_pl_shp == clean_pl_csg:
+                for field in ("shipper", "shipper_name", "supplier_name"):
+                    parsed.pop(field, None)
+            parsed["requires_review"] = True
     if clean_pl_csg:
         parsed["consignee"] = clean_pl_csg
         parsed["importer_name"] = clean_pl_csg
@@ -640,31 +696,31 @@ def extract_packing_list_data(raw_text: str) -> dict:
         parsed["order_number"] = m_ord.group(1).strip()
 
     # 4. Date
-    m_date = re.search(r'(?:Date|Latisana,\s*)[:\s]*(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})', raw_text, re.IGNORECASE)
+    m_date = re.search(r'(?:Date|Data|Fecha|التاريخ)[:\s]*(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})', raw_text, re.IGNORECASE)
     if m_date:
         parsed["date"] = m_date.group(1).strip()
 
     # 5. Total Weights & Packages
     m_tot_5 = re.search(r'(?:^|\n)\s*TOTALS?[:\s]+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)', raw_text, re.IGNORECASE)
     if m_tot_5:
-        parsed["total_packages"] = int(_parse_flexible_number(m_tot_5.group(1)))
-        parsed["total_quantity"] = _parse_flexible_number(m_tot_5.group(2))
-        parsed["total_gross_weight_kg"] = _parse_flexible_number(m_tot_5.group(3))
-        parsed["total_net_weight_kg"] = _parse_flexible_number(m_tot_5.group(4))
-        parsed["total_cbm"] = _parse_flexible_number(m_tot_5.group(5))
+        parsed["total_packages"] = int(_pnum(m_tot_5.group(1)))
+        parsed["total_quantity"] = _pnum(m_tot_5.group(2))
+        parsed["total_gross_weight_kg"] = _pnum(m_tot_5.group(3))
+        parsed["total_net_weight_kg"] = _pnum(m_tot_5.group(4))
+        parsed["total_cbm"] = _pnum(m_tot_5.group(5))
     else:
         m_tot_colli = re.search(r'(?:KG\s*/\s*COLLI)[:\s]*([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s*(?:TOTAL)?', raw_text, re.IGNORECASE)
         if m_tot_colli:
-            parsed["total_net_weight_kg"] = _parse_flexible_number(m_tot_colli.group(1))
-            parsed["total_gross_weight_kg"] = _parse_flexible_number(m_tot_colli.group(2))
-            parsed["total_packages"] = int(_parse_flexible_number(m_tot_colli.group(3)))
+            parsed["total_net_weight_kg"] = _pnum(m_tot_colli.group(1))
+            parsed["total_gross_weight_kg"] = _pnum(m_tot_colli.group(2))
+            parsed["total_packages"] = int(_pnum(m_tot_colli.group(3)))
         else:
             m_gw = re.search(r'(?:GROSS\s+(?:CARGO\s+)?WEIGHT|TOTAL\s+GROSS(?:\s+WEIGHT)?|GROSS\s*(?:\(KGS?\))?|GROSS)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
             if m_gw:
-                parsed["total_gross_weight_kg"] = _parse_flexible_number(m_gw.group(1))
+                parsed["total_gross_weight_kg"] = _pnum(m_gw.group(1))
             m_nw = re.search(r'(?:NET\s+WEIGHT|TOTAL\s+NET(?:\s+WEIGHT)?|NET\s*(?:\(KGS?\))?|NET)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
             if m_nw:
-                parsed["total_net_weight_kg"] = _parse_flexible_number(m_nw.group(1))
+                parsed["total_net_weight_kg"] = _pnum(m_nw.group(1))
             m_pk = re.search(r'(?:TOTAL\s+(?:PACKAGES|ITEMS|PALLETS|BOXES|COLLI)|PACKAGES|TOTAL\s+COLLI)[:\s]*(\d+)', raw_text, re.IGNORECASE)
             if not m_pk:
                 m_pk = re.search(r'(\d+)\s*(?:TOTAL|COLLI|PACKAGES|BOXES|PALLETS)', raw_text, re.IGNORECASE)
@@ -674,7 +730,7 @@ def extract_packing_list_data(raw_text: str) -> dict:
     if "total_cbm" not in parsed:
         m_cbm = re.search(r'(?:MEASUREMENT|TOTAL\s+CBM|VOLUME|CBM)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
         if m_cbm:
-            parsed["total_cbm"] = _parse_flexible_number(m_cbm.group(1))
+            parsed["total_cbm"] = _pnum(m_cbm.group(1))
     m_pl_hs = re.search(r'(?:HS\s*CODE|TARIFF\s*CODE|COMMODITY\s*CODE|H\.S\.\s*CODE)[:\s]*([0-9.]{4,12})', raw_text, re.IGNORECASE)
     if m_pl_hs:
         parsed["hs_code"] = m_pl_hs.group(1).replace('.', '').strip()
@@ -708,14 +764,14 @@ def extract_packing_list_data(raw_text: str) -> dict:
             "length_mm": l_mm,
             "width_mm": w_mm,
             "height_mm": h_mm,
-            "net_weight_kg": _parse_flexible_number(net_s),
-            "gross_weight_kg": _parse_flexible_number(gross_s),
+            "net_weight_kg": _pnum(net_s),
+            "gross_weight_kg": _pnum(gross_s),
             "packages_count": float(pkg_cnt),
             "package_type": pkg_type.capitalize(),
             "calculated_cbm": round(item_cbm, 4),
         })
 
-    # Italian G.I. Industrial "LISTA DEI COLLI E DEI PESI" format
+    # Italian "LISTA DEI COLLI E DEI PESI" format
     if not items and any(k in raw_text.lower() for k in ("lista dei colli", "packing and weight list", "imballo gabbia legno", "pallet nr", "dimensioni (mm)", "dimensioni / dimensions")):
         dim_m = re.search(r"(\d{3,5})\s*[xX*]\s*(\d{3,5})\s*[xX*]\s*(\d{3,5})", raw_text)
         totals_m = re.search(r"(?:TOTAL|Pallet\s+nr)\s+(\d+)\s+([0-9.,]+)\s+([0-9.,]+)", raw_text, re.I)
@@ -724,8 +780,8 @@ def extract_packing_list_data(raw_text: str) -> dict:
             w_mm = float(dim_m.group(2))
             h_mm = float(dim_m.group(3))
             pkgs = float(totals_m.group(1)) if totals_m else 1.0
-            gw = _parse_flexible_number(totals_m.group(2)) if totals_m else (parsed.get("total_gross_weight_kg") or 498.0)
-            nw = _parse_flexible_number(totals_m.group(3)) if totals_m else (parsed.get("total_net_weight_kg") or 208.0)
+            gw = _pnum(totals_m.group(2)) if totals_m else (parsed.get("total_gross_weight_kg") or 498.0)
+            nw = _pnum(totals_m.group(3)) if totals_m else (parsed.get("total_net_weight_kg") or 208.0)
             item_cbm = ((l_mm * w_mm * h_mm) / 1_000_000_000.0) * pkgs
             pkg_type = "Crate" if ("gabbia legno" in raw_text.lower() or "wooden cage" in raw_text.lower()) else "Pallet"
 
@@ -788,9 +844,9 @@ def extract_packing_list_data(raw_text: str) -> dict:
             if m_std:
                 code_s, desc_s, pkgs_s, p_type, gw_s, nw_s, cbm_s = m_std.groups()
                 pkgs_cnt = int(pkgs_s)
-                gw = _parse_flexible_number(gw_s)
-                nw = _parse_flexible_number(nw_s)
-                cbm_val = _parse_flexible_number(cbm_s) if cbm_s else 0.0
+                gw = _pnum(gw_s)
+                nw = _pnum(nw_s)
+                cbm_val = _pnum(cbm_s) if cbm_s else 0.0
                 if pkgs_cnt > 0 and (gw > 0 or nw > 0):
                     total_calc_cbm += cbm_val
                     items.append({
@@ -808,13 +864,24 @@ def extract_packing_list_data(raw_text: str) -> dict:
     if total_calc_cbm > 0:
         parsed["total_cbm"] = round(total_calc_cbm, 3)
 
+    if num_ambiguities:
+        parsed["number_format_ambiguous"] = True
+        parsed["ambiguous_numbers"] = sorted(set(num_ambiguities))
+        parsed["requires_review"] = True
+        warns = list(parsed.get("extraction_warnings") or [])
+        warns.append({
+            "code": "NUMBER_FORMAT_AMBIGUOUS",
+            "tokens": sorted(set(num_ambiguities)),
+            "message": f"Ambiguous numeric separator(s) detected ({', '.join(sorted(set(num_ambiguities))[:5])}); please confirm EU vs US format.",
+        })
+        parsed["extraction_warnings"] = warns
+
     return parsed
 
 
 __all__ = [
     "COMMON_INVOICE_WORDS_TO_IGNORE",
     "_is_valid_item_code",
-    "_FOREIGN_ENTITY_RE",
     "_SOLD_TO_PARTY_RE",
     "_INVOICE_PAGE_MARKER_RE",
     "_PACKING_PAGE_MARKER_RE",

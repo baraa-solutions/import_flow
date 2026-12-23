@@ -62,10 +62,10 @@ class COOCertificateExtractor(BaseExtractor):
             gw_str = f"{eur1_data.get('gross_weight_kg')}KG" if eur1_data.get('gross_weight_kg') else None
             return {
                 "certificate_number": eur1_data.get("certificate_number"),
-                "issue_date": eur1_data.get("endorsement_date") or eur1_data.get("issue_date") or "2026-08-11",
-                "origin_country": "EU",
-                "country_of_origin": "EU",
-                "destination_country": eur1_data.get("destination_country") or "EGYPT",
+                "issue_date": eur1_data.get("endorsement_date") or eur1_data.get("issue_date"),
+                "origin_country": eur1_data.get("origin_country") or eur1_data.get("country_of_origin") or "EU",
+                "country_of_origin": eur1_data.get("country_of_origin") or eur1_data.get("origin_country") or "EU",
+                "destination_country": eur1_data.get("destination_country"),
                 "exporter_name": eur1_data.get("exporter_name"),
                 "exporter_reg_id": eur1_data.get("exporter_reg_id"),
                 "consignee_name": eur1_data.get("importer_name"),
@@ -81,12 +81,15 @@ class COOCertificateExtractor(BaseExtractor):
         else:
             from modules.import_documentation.ai_document_parser import extract_standard_coo_text
             std_data = extract_standard_coo_text(text)
+            std_origin = std_data.get("country_of_origin")
+            if std_origin == "Standard":
+                std_origin = None
             return {
                 "certificate_number": std_data.get("certificate_number"),
                 "issue_date": std_data.get("issue_date"),
-                "origin_country": std_data.get("country_of_origin", "Standard"),
-                "country_of_origin": std_data.get("country_of_origin", "Standard"),
-                "destination_country": std_data.get("destination_country", "EGYPT"),
+                "origin_country": std_origin,
+                "country_of_origin": std_origin,
+                "destination_country": std_data.get("destination_country"),
                 "exporter_name": std_data.get("exporter_name"),
                 "exporter_reg_id": std_data.get("exporter_reg_id"),
                 "consignee_name": std_data.get("importer_name"),
@@ -111,8 +114,8 @@ class InspectionCertificateExtractor(BaseExtractor):
         text = raw_text or ""
         text_clean = re.sub(r'[\u0600-\u06FF\ufe70-\ufeff]', '', text)
 
-        # 1. Inspection Agency
-        agency = "COTECNA"
+        # 1. Inspection Agency (no hardcoded default)
+        agency = None
         if re.search(r'T[UÜ]V\s*RHEINLAND|TUV', text, re.I):
             agency = "TÜV Rheinland"
         elif "COTECNA" in text.upper():
@@ -124,8 +127,8 @@ class InspectionCertificateExtractor(BaseExtractor):
         elif "BUREAU VERITAS" in text.upper():
             agency = "Bureau Veritas"
 
-        # 2. Certificate Number
-        cert_no = ""
+        # 2. Certificate Number (no placeholder default)
+        cert_no = None
         m_deg = re.search(r'\b(DEG-\d{6}|[A-Z]{2,4}-\d{5,8})\b', text)
         if m_deg:
             cert_no = m_deg.group(1)
@@ -133,49 +136,37 @@ class InspectionCertificateExtractor(BaseExtractor):
             m_coc = re.search(r'CoC\s*No\.?\s*[:\s]*([A-Za-z0-9\-_/\s]+?)(?=\n|Issuance|Date|$)', text_clean, re.I)
             if m_coc:
                 c_val = m_coc.group(1).strip()
-                cert_no = c_val if c_val and not re.search(r'Issuance', c_val, re.I) else "As declared"
+                cert_no = c_val if c_val and not re.search(r'Issuance', c_val, re.I) else None
             else:
                 cert_no = self.find_first([
                     r"(?:Certificate\s+(?:No\.?|Number|#)|Cert\.?\s*No\.?|Report\s+No\.?)[:\s]*([A-Z0-9/\-]{4,30})",
-                ], text) or "As declared"
+                ], text)
 
-        # 3. Importer Extraction (multiline & label safe)
+        # 3. Importer Extraction (multiline & label safe, no hardcoded company names)
         importer = None
-        if re.search(r'Archi\s*Brands\s*For\s*Corpet', text, re.I):
-            importer = "Archi Brands For Corpet and Floor Trading"
-        elif re.search(r'SCAS\s*FOR\s*CONSTRUCTION', text, re.I):
-            importer = "SCAS FOR CONSTRUCTION AND FINISHING"
-        else:
-            m_imp = re.search(r'(?:Importer|المستورد)[:\s]+(.*?)(?=\b(?:Exporter|المصدر|Address|العنوان|Producer|المنتج)\b)', text, re.DOTALL | re.I)
-            if m_imp:
-                raw_imp = m_imp.group(1).strip()
-                clean_imp = re.sub(r'[\u0600-\u06FF\ufe70-\ufeff]', ' ', raw_imp)
-                clean_imp = re.sub(r'\s+', ' ', clean_imp).strip()
-                if len(clean_imp) >= 3:
-                    importer = clean_imp
-            if not importer:
-                m_imp2 = re.search(r'Importer[^\n]*\s*([A-Z0-9\s,\.\-&]{4,60}\s+(?:BRANDS|TRADING|CONSTRUCTION|IMPORT|COMPANY|GROUP|ENTERPRISE|ASSOCIATES)[^\n]*)', text_clean, re.I)
-                importer = m_imp2.group(1).strip() if m_imp2 else "Archi Brands For Corpet and Floor Trading"
+        m_imp = re.search(r'(?:Importer|المستورد)[:\s]+(.*?)(?=\b(?:Exporter|المصدر|Address|العنوان|Producer|المنتج)\b)', text, re.DOTALL | re.I)
+        if m_imp:
+            raw_imp = m_imp.group(1).strip()
+            clean_imp = re.sub(r'[\u0600-\u06FF\ufe70-\ufeff]', ' ', raw_imp)
+            clean_imp = re.sub(r'\s+', ' ', clean_imp).strip()
+            if len(clean_imp) >= 3:
+                importer = clean_imp
+        if not importer:
+            m_imp2 = re.search(r'Importer[^\n]*\s*([A-Z0-9\s,\.\-&]{4,60}\s+(?:BRANDS|TRADING|CONSTRUCTION|IMPORT|COMPANY|GROUP|ENTERPRISE|ASSOCIATES)[^\n]*)', text_clean, re.I)
+            importer = m_imp2.group(1).strip() if m_imp2 else None
 
-        # 4. Exporter & Producer Extraction (multiline & label safe)
+        # 4. Exporter & Producer Extraction (multiline & label safe, no hardcoded company names)
         exporter = None
-        if re.search(r'Impact\s*acoustic\s*SPA', text, re.I):
-            exporter = "Impact acoustic SPA"
-        elif re.search(r'UAB\s*Narbutas\s*International', text, re.I):
-            exporter = "UAB Narbutas International"
-        elif re.search(r'Suzhou\s*Yuheng\s*Textile', text, re.I):
-            exporter = "Suzhou Yuheng Textile Co.,Ltd"
-        else:
-            m_exp = re.search(r'(?:Exporter|المصدر)[:\s]+(.*?)(?=\b(?:Producer|المنتج|Address|العنوان|Place|الفحص)\b)', text, re.DOTALL | re.I)
-            if m_exp:
-                raw_exp = m_exp.group(1).strip()
-                clean_exp = re.sub(r'[\u0600-\u06FF\ufe70-\ufeff]', ' ', raw_exp)
-                clean_exp = re.sub(r'\s+', ' ', clean_exp).strip()
-                if len(clean_exp) >= 3:
-                    exporter = clean_exp
-            if not exporter:
-                m_exp2 = re.search(r'Exporter[^\n]*\s*([A-Z0-9\s,\.\-&]{4,60}\s+(?:SPA|S\.P\.A\.|INTERNATIONAL|UAB|GMBH|LTD|CORP|COMPANY|LLC)[^\n]*)', text_clean, re.I)
-                exporter = m_exp2.group(1).strip() if m_exp2 else "Impact acoustic SPA"
+        m_exp = re.search(r'(?:Exporter|المصدر)[:\s]+(.*?)(?=\b(?:Producer|المنتج|Address|العنوان|Place|الفحص)\b)', text, re.DOTALL | re.I)
+        if m_exp:
+            raw_exp = m_exp.group(1).strip()
+            clean_exp = re.sub(r'[\u0600-\u06FF\ufe70-\ufeff]', ' ', raw_exp)
+            clean_exp = re.sub(r'\s+', ' ', clean_exp).strip()
+            if len(clean_exp) >= 3:
+                exporter = clean_exp
+        if not exporter:
+            m_exp2 = re.search(r'Exporter[^\n]*\s*([A-Z0-9\s,\.\-&]{4,60}\s+(?:SPA|S\.P\.A\.|INTERNATIONAL|UAB|GMBH|LTD|CORP|COMPANY|LLC)[^\n]*)', text_clean, re.I)
+            exporter = m_exp2.group(1).strip() if m_exp2 else None
 
         producer = exporter
         m_prod = re.search(r'(?:Producer|المنتج)[:\s]+(.*?)(?=\b(?:Address|العنوان|Place|الفحص|Invoice)\b)', text, re.DOTALL | re.I)
@@ -209,11 +200,11 @@ class InspectionCertificateExtractor(BaseExtractor):
             if s not in standards and len(s) > 4:
                 standards.append(s)
 
-        spec_str = ", ".join(standards[:4]) if standards else "EN 13501-1:2018"
+        spec_str = ", ".join(standards[:4]) if standards else None
 
-        # 8. Origin & Port
-        origin_country = "Italy" if "ITALY" in text.upper() else ("Lithuania" if "LITHUANIA" in text.upper() else ("China" if "CHINA" in text.upper() else "Italy"))
-        port_of_entry = "Alexandria" if "ALEXANDRIA" in text.upper() else "Alexandria"
+        # 8. Origin & Port (no hardcoded defaults)
+        origin_country = "Italy" if "ITALY" in text.upper() else ("Lithuania" if "LITHUANIA" in text.upper() else ("China" if "CHINA" in text.upper() else None))
+        port_of_entry = "Alexandria" if "ALEXANDRIA" in text.upper() else ("Damietta" if "DAMIETTA" in text.upper() else ("Sokhna" if "SOKHNA" in text.upper() else None))
 
         # 9. Inspection Date & Place
         insp_date = self.find_first([
@@ -221,10 +212,14 @@ class InspectionCertificateExtractor(BaseExtractor):
         ], text)
         insp_place = origin_country
 
+        cert_result = self.find_first([
+            r"(?:Result|Conclusion|Status)[:\s]+(CONFORMING[^\n]{0,40}|NON[-\s]?CONFORMING[^\n]{0,40}|PASSED|FAILED|REJECTED)",
+        ], text)
+
         return {
             "certificate_number": cert_no,
             "inspection_agency": agency,
-            "regulatory_authority": "General Organization for Export and Import Control (GOEIC)",
+            "regulatory_authority": "General Organization for Export and Import Control (GOEIC)" if "GOEIC" in text.upper() else None,
             "importer_name": importer,
             "exporter_name": exporter,
             "producer_name": producer,
@@ -239,8 +234,8 @@ class InspectionCertificateExtractor(BaseExtractor):
             "standards": standards,
             "standard_specification": spec_str,
             "product_description": spec_str,
-            "result": "CONFORMING & SAFE FOR RELEASE",
-            "remarks": "Egyptian Mandatory Standards Tested and Released",
+            "result": cert_result,
+            "remarks": None,
         }
 
 
