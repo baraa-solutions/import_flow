@@ -1,0 +1,2428 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>قرار لوحة الألوان v2 — ImportFlow ERP (F-PALETTE-DECISION)</title>
+  <style>
+    :root {
+      --font-ui: 'Cairo', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+
+      /* Page shell tokens */
+      --shell-bg: #EEF2F6;
+      --shell-card: #FFFFFF;
+      --shell-border: #CBD5E1;
+      --shell-ink: #0F172A;
+      --shell-muted: #475569;
+      --shell-accent: #0A192F;
+      --shell-cobalt: #1D4ED8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 18px 20px 44px;
+      background: var(--shell-bg);
+      color: var(--shell-ink);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.5;
+      letter-spacing: 0;
+    }
+
+    .ltr {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-family: var(--font-mono);
+      letter-spacing: 0;
+    }
+
+    .ltr-ui {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-family: var(--font-ui);
+      letter-spacing: 0;
+    }
+
+    .container {
+      max-width: 1840px;
+      margin: 0 auto;
+    }
+
+    /* =====================================================================
+       TOP HEADER & CONTROLS
+       ===================================================================== */
+    .top-header {
+      background: var(--shell-card);
+      border: 1px solid var(--shell-border);
+      border-radius: 4px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .top-header h1 {
+      margin: 0 0 4px 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--shell-accent);
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--shell-muted);
+    }
+
+    .meta-pill {
+      background: #F1F5F9;
+      border: 1px solid #CBD5E1;
+      color: #0F172A;
+      padding: 2px 8px;
+      border-radius: 2px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .controls-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--shell-border);
+      border-radius: 3px;
+      overflow: hidden;
+      background: #F8FAFC;
+    }
+
+    .seg-btn {
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border: none;
+      border-left: 1px solid var(--shell-border);
+      background: transparent;
+      color: #1E293B;
+      cursor: pointer;
+      letter-spacing: 0;
+    }
+
+    .seg-btn:last-child {
+      border-left: none;
+    }
+
+    .seg-btn.active {
+      background: var(--shell-accent);
+      color: #FFFFFF;
+    }
+
+    /* Section Headings */
+    .section-banner {
+      margin: 22px 0 10px;
+      padding: 9px 14px;
+      background: #0A192F;
+      color: #FFFFFF;
+      border-radius: 3px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .section-banner.dark-banner {
+      background: #07101E;
+      border: 1px solid #1E3A5F;
+    }
+
+    .section-banner .sub {
+      font-size: 11.5px;
+      font-weight: 500;
+      opacity: 0.88;
+    }
+
+    body[data-view="light"] .dark-section { display: none; }
+    body[data-view="dark"] .light-section { display: none; }
+
+    /* =====================================================================
+       3-COLUMN COMPARISON GRID
+       ===================================================================== */
+    .comparison-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(390px, 1fr));
+      gap: 14px;
+      align-items: start;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 1280px) {
+      .comparison-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .variant-card {
+      background: #FFFFFF;
+      border: 1px solid var(--shell-border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .variant-head {
+      padding: 9px 12px;
+      background: #F8FAFC;
+      border-bottom: 1px solid var(--shell-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .variant-head h2 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .variant-tag {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 2px;
+      background: #E2E8F0;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    .variant-footer-meta {
+      padding: 8px 12px;
+      background: #F8FAFC;
+      border-top: 1px solid #E2E8F0;
+      font-size: 11.5px;
+      color: #334155;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+    }
+
+    /* =====================================================================
+       SIMULATED ERP SCREEN (100% CSS VARIABLES)
+       ===================================================================== */
+    .sim-shell {
+      background: var(--bg-scaffold);
+      color: var(--text-primary);
+      display: grid;
+      grid-template-columns: 134px 1fr;
+      min-height: 540px;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      letter-spacing: 0;
+    }
+
+    .sim-shell.is-ltr-full {
+      direction: ltr;
+    }
+
+    /* Sidebar with Role Colors */
+    .sim-sidebar {
+      background: var(--bg-sidebar);
+      color: var(--fg-sidebar);
+      border-inline-end: 1px solid var(--border-sidebar);
+      padding: 8px 7px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sim-brand {
+      padding: 4px 5px 7px;
+      border-bottom: 1px solid var(--sidebar-divider);
+    }
+
+    .sim-brand-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fg-sidebar);
+      line-height: 1.25;
+    }
+
+    .sim-brand-sub {
+      font-size: 11px;
+      color: var(--fg-sidebar-muted);
+    }
+
+    .sim-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .sim-nav-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 6px;
+      border-radius: var(--r-sm);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--fg-sidebar-muted);
+      border-inline-start: 2px solid transparent;
+    }
+
+    .sim-nav-item.active {
+      background: var(--sidebar-active-bg);
+      color: var(--fg-sidebar);
+      border-inline-start-color: var(--sidebar-active-indicator);
+    }
+
+    .sim-roles-box {
+      border-top: 1px solid var(--sidebar-divider);
+      padding-top: 7px;
+    }
+
+    .sim-roles-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--fg-sidebar-muted);
+      margin-bottom: 5px;
+    }
+
+    .role-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .role-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 2px 5px;
+      border-radius: var(--r-sm);
+      background: rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+    }
+
+    .role-name-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .role-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .role-label {
+      color: var(--fg-sidebar);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .role-code {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      opacity: 0.9;
+    }
+
+    /* Main Content Area inside Screen */
+    .sim-main {
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    /* Top Header Bar */
+    .sim-header {
+      background: var(--bg-appbar);
+      color: var(--fg-appbar);
+      border: 1px solid var(--border-appbar);
+      border-radius: var(--r-md);
+      padding: 6px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .sim-header-title {
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sim-acid-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: var(--r-sm);
+      background: var(--pill-bg);
+      color: var(--pill-fg);
+      border: 1px solid var(--pill-border);
+      direction: ltr;
+    }
+
+    /* Card */
+    .sim-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-main);
+      border-radius: var(--r-lg);
+      padding: 8px 9px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .sim-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--border-main);
+    }
+
+    .sim-card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-head);
+    }
+
+    .sim-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 7px;
+    }
+
+    .sim-kpi {
+      background: var(--bg-zebra);
+      border: 1px solid var(--border-main);
+      border-radius: var(--r-sm);
+      padding: 4px 6px;
+    }
+
+    .sim-kpi-lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .sim-kpi-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      direction: ltr;
+      text-align: start;
+    }
+
+    /* Buttons (Primary / Secondary / Danger / Disabled) */
+    .sim-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .sim-btn {
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      font-weight: 700;
+      height: var(--btn-h);
+      padding: 0 9px;
+      border-radius: var(--r-md);
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: default;
+      letter-spacing: 0;
+    }
+
+    .sim-btn-primary {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-fg);
+      border-color: var(--btn-primary-border);
+      box-shadow: var(--shadow-btn);
+    }
+
+    .sim-btn-secondary {
+      background: var(--btn-sec-bg);
+      color: var(--btn-sec-fg);
+      border-color: var(--btn-sec-border);
+    }
+
+    .sim-btn-danger {
+      background: var(--btn-danger-bg);
+      color: var(--btn-danger-fg);
+      border-color: var(--btn-danger-border);
+    }
+
+    .sim-btn-disabled {
+      background: var(--btn-dis-bg);
+      color: var(--btn-dis-fg);
+      border-color: var(--btn-dis-border);
+      opacity: 0.78;
+      cursor: not-allowed;
+    }
+
+    /* Status Chips */
+    .sim-chips-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: var(--r-sm);
+      border: 1px solid transparent;
+      white-space: nowrap;
+      line-height: 1.3;
+    }
+
+    .chip-ok   { background: var(--ok-bg);   color: var(--ok-fg);   border-color: var(--ok-border); }
+    .chip-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
+    .chip-err  { background: var(--err-bg);  color: var(--err-fg);  border-color: var(--err-border); }
+    .chip-info { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-border); }
+    .chip-neu  { background: var(--bg-zebra); color: var(--text-muted); border-color: var(--border-strong); }
+
+    /* 4 Alerts Grid */
+    .sim-alerts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+
+    .sim-alert {
+      border-radius: var(--r-md);
+      padding: 5px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: flex-start;
+      gap: 5px;
+      line-height: 1.35;
+    }
+
+    .sim-alert-ok   { background: var(--ok-bg);   color: var(--ok-fg);   border-color: var(--ok-border); }
+    .sim-alert-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
+    .sim-alert-err  { background: var(--err-bg);  color: var(--err-fg);  border-color: var(--err-border); }
+    .sim-alert-info { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-border); }
+
+    /* Form */
+    .sim-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .sim-field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .sim-input {
+      width: 100%;
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      padding: 4px 7px;
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-main);
+      border-radius: var(--r-md);
+      outline: none;
+      letter-spacing: 0;
+    }
+
+    .sim-input.is-focused {
+      border: 1.5px solid var(--border-focus);
+      background: var(--bg-card);
+    }
+
+    .sim-input.is-hint {
+      color: var(--text-hint);
+    }
+
+    /* Table with Zebra Rows */
+    .sim-table-wrap {
+      background: var(--bg-card);
+      border: 1px solid var(--border-main);
+      border-radius: var(--r-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .sim-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+    }
+
+    .sim-table th {
+      background: var(--bg-table-head);
+      color: var(--fg-table-head);
+      font-weight: 700;
+      font-size: 11px;
+      text-align: start;
+      padding: 5px 7px;
+      border-bottom: 1px solid var(--border-strong);
+    }
+
+    .sim-table td {
+      padding: 5px 7px;
+      border-bottom: 1px solid var(--border-main);
+      color: var(--text-primary);
+    }
+
+    .sim-table tbody tr:nth-child(even) td {
+      background: var(--bg-zebra);
+    }
+
+    .sim-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Embedded English LTR Block + Floating Popover */
+    .sim-ltr-strip {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--r-xl);
+      padding: 6px 8px;
+      box-shadow: var(--shadow-floating);
+      direction: ltr;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+    }
+
+    .sim-ltr-strip .meta {
+      color: var(--text-muted);
+      font-family: var(--font-ui);
+    }
+
+    /* =====================================================================
+       THEME 1: CURRENT APP_THEME.DART (LIGHT & DARK)
+       ===================================================================== */
+    .theme-current-light {
+      --bg-scaffold: #ECF0F1;
+      --bg-sidebar: #2C3E50;
+      --fg-sidebar: #ECF0F1;
+      --fg-sidebar-muted: #CBD5E1;
+      --border-sidebar: #1E293B;
+      --sidebar-divider: rgba(255,255,255,0.16);
+      --sidebar-active-bg: rgba(52,152,219,0.22);
+      --sidebar-active-indicator: #3498DB;
+
+      --bg-appbar: #2C3E50;
+      --fg-appbar: #ECF0F1;
+      --border-appbar: #2C3E50;
+      --pill-bg: rgba(52,152,219,0.25);
+      --pill-fg: #FFFFFF;
+      --pill-border: rgba(255,255,255,0.25);
+
+      --bg-card: #FFFFFF;
+      --bg-input: #F7F9FB;
+      --bg-table-head: #F1F5F9;
+      --fg-table-head: #2C3E50;
+      --bg-zebra: #F7F9FB;
+
+      --border-main: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --border-focus: #3498DB;
+
+      --text-primary: #2C3E50;
+      --text-head: #2C3E50;
+      --text-muted: #64748B;
+      --text-hint: #9E9E9E;
+
+      --btn-h: 30px;
+      --btn-primary-bg: #3498DB;
+      --btn-primary-fg: #FFFFFF;
+      --btn-primary-border: #3498DB;
+      --btn-sec-bg: #FFFFFF;
+      --btn-sec-fg: #2C3E50;
+      --btn-sec-border: #CBD5E1;
+      --btn-danger-bg: #C0392B;
+      --btn-danger-fg: #FFFFFF;
+      --btn-danger-border: #C0392B;
+      --btn-dis-bg: #E2E8F0;
+      --btn-dis-fg: #9E9E9E;
+      --btn-dis-border: #CBD5E1;
+
+      --ok-bg: #E8F6EE;   --ok-fg: #1E8449;   --ok-border: rgba(39,174,96,0.45);
+      --warn-bg: #FDF1E4; --warn-fg: #B45309; --warn-border: rgba(230,126,34,0.50);
+      --err-bg: #FBEAE8;  --err-fg: #C0392B;  --err-border: rgba(192,57,43,0.45);
+      --info-bg: #E8F3FB; --info-fg: #2563EB; --info-border: rgba(52,152,219,0.45);
+
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-lg: 12px;
+      --r-xl: 16px;
+      --shadow-soft: 0 4px 12px rgba(30,41,59,0.06), 0 1px 2px rgba(30,41,59,0.04);
+      --shadow-floating: 0 8px 24px rgba(30,41,59,0.12), 0 2px 4px rgba(30,41,59,0.06);
+      --shadow-btn: 0 1px 3px rgba(30,41,59,0.22);
+    }
+
+    .theme-current-dark {
+      --bg-scaffold: #182029;
+      --bg-sidebar: #141A22;
+      --fg-sidebar: #ECF0F1;
+      --fg-sidebar-muted: #94A3B8;
+      --border-sidebar: #334155;
+      --sidebar-divider: #334155;
+      --sidebar-active-bg: rgba(52,152,219,0.20);
+      --sidebar-active-indicator: #3498DB;
+
+      --bg-appbar: #141A22;
+      --fg-appbar: #ECF0F1;
+      --border-appbar: #334155;
+      --pill-bg: rgba(52,152,219,0.18);
+      --pill-fg: #38BDF8;
+      --pill-border: #334155;
+
+      --bg-card: #253140;
+      --bg-input: #1E2631;
+      --bg-table-head: #1E2631;
+      --fg-table-head: #ECF0F1;
+      --bg-zebra: #242E3D;
+
+      --border-main: #334155;
+      --border-strong: #3E4E63;
+      --border-focus: #3498DB;
+
+      --text-primary: #ECF0F1;
+      --text-head: #ECF0F1;
+      --text-muted: #94A3B8;
+      --text-hint: #8DA2BA;
+
+      --btn-h: 30px;
+      --btn-primary-bg: #3498DB;
+      --btn-primary-fg: #FFFFFF;
+      --btn-primary-border: #3498DB;
+      --btn-sec-bg: #242E3D;
+      --btn-sec-fg: #ECF0F1;
+      --btn-sec-border: #3E4E63;
+      --btn-danger-bg: #C0392B;
+      --btn-danger-fg: #FFFFFF;
+      --btn-danger-border: #C0392B;
+      --btn-dis-bg: #1E2631;
+      --btn-dis-fg: #8DA2BA;
+      --btn-dis-border: #334155;
+
+      --ok-bg: #16352A;   --ok-fg: #27AE60;   --ok-border: #27AE60;
+      --warn-bg: #3A2A18; --warn-fg: #E67E22; --warn-border: #E67E22;
+      --err-bg: #3B1F20;  --err-fg: #E5655A;  --err-border: #E5655A;
+      --info-bg: #17304A; --info-fg: #3498DB; --info-border: #3498DB;
+
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-lg: 12px;
+      --r-xl: 16px;
+      --shadow-soft: 0 2px 8px rgba(0,0,0,0.22);
+      --shadow-floating: 0 8px 24px rgba(0,0,0,0.38);
+      --shadow-btn: 0 1px 3px rgba(0,0,0,0.35);
+    }
+
+    /* =====================================================================
+       THEME 2: V2 PALETTE_TOKENS.MD (LIGHT & DARK)
+       ===================================================================== */
+    .theme-pt-light {
+      --bg-scaffold: #FBF9F5;
+      --bg-sidebar: #0A192F;
+      --fg-sidebar: #FFFFFF;
+      --fg-sidebar-muted: #CBD5E1;
+      --border-sidebar: #1E293B;
+      --sidebar-divider: rgba(255,255,255,0.14);
+      --sidebar-active-bg: #1E293B;
+      --sidebar-active-indicator: #60A5FA;
+
+      --bg-appbar: #0A192F;
+      --fg-appbar: #FFFFFF;
+      --border-appbar: #0A192F;
+      --pill-bg: #1E293B;
+      --pill-fg: #FFFFFF;
+      --pill-border: #475569;
+
+      --bg-card: #FFFFFF;
+      --bg-input: #F3EFE6;
+      --bg-table-head: #F3EFE6;
+      --fg-table-head: #0A192F;
+      --bg-zebra: #F3EFE6;
+
+      --border-main: #CBD5E1;
+      --border-strong: #94A3B8;
+      --border-focus: #1D4ED8;
+
+      --text-primary: #0A192F;
+      --text-head: #1E293B;
+      --text-muted: #475569;
+      --text-hint: #64748B;
+
+      --btn-h: 28px;
+      --btn-primary-bg: #0A192F;
+      --btn-primary-fg: #FFFFFF;
+      --btn-primary-border: #0A192F;
+      --btn-sec-bg: #FFFFFF;
+      --btn-sec-fg: #0A192F;
+      --btn-sec-border: #CBD5E1;
+      --btn-danger-bg: #B91C1C;
+      --btn-danger-fg: #FFFFFF;
+      --btn-danger-border: #B91C1C;
+      --btn-dis-bg: #F3EFE6;
+      --btn-dis-fg: #64748B;
+      --btn-dis-border: #CBD5E1;
+
+      --ok-bg: #ECFDF5;   --ok-fg: #047857;   --ok-border: #047857;
+      --warn-bg: #FFFBEB; --warn-fg: #B45309; --warn-border: #B45309;
+      --err-bg: #FEF2F2;  --err-fg: #B91C1C;  --err-border: #B91C1C;
+      --info-bg: #EFF6FF; --info-fg: #1D4ED8; --info-border: #1D4ED8;
+
+      --r-sm: 0px;
+      --r-md: 0px;
+      --r-lg: 2px;
+      --r-xl: 2px;
+      --shadow-soft: none;
+      --shadow-floating: none;
+      --shadow-btn: none;
+    }
+
+    .theme-pt-dark {
+      --bg-scaffold: #07101E;
+      --bg-sidebar: #0C1A2E;
+      --fg-sidebar: #F8FAFC;
+      --fg-sidebar-muted: #94A3B8;
+      --border-sidebar: #1F3554;
+      --sidebar-divider: #1F3554;
+      --sidebar-active-bg: #1A2F4C;
+      --sidebar-active-indicator: #60A5FA;
+
+      --bg-appbar: #13233A;
+      --fg-appbar: #F8FAFC;
+      --border-appbar: #1F3554;
+      --pill-bg: #1A2F4C;
+      --pill-fg: #60A5FA;
+      --pill-border: #334E68;
+
+      --bg-card: #13233A;
+      --bg-input: #1A2F4C;
+      --bg-table-head: #0C1A2E;
+      --fg-table-head: #94A3B8;
+      --bg-zebra: #1A2F4C;
+
+      --border-main: #1F3554;
+      --border-strong: #334E68;
+      --border-focus: #60A5FA;
+
+      --text-primary: #F8FAFC;
+      --text-head: #F8FAFC;
+      --text-muted: #94A3B8;
+      --text-hint: #64748B;
+
+      --btn-h: 28px;
+      --btn-primary-bg: #60A5FA;
+      --btn-primary-fg: #07101E;
+      --btn-primary-border: #60A5FA;
+      --btn-sec-bg: #0C1A2E;
+      --btn-sec-fg: #F8FAFC;
+      --btn-sec-border: #1F3554;
+      --btn-danger-bg: rgba(248,113,113,0.14);
+      --btn-danger-fg: #F87171;
+      --btn-danger-border: #F87171;
+      --btn-dis-bg: #0C1A2E;
+      --btn-dis-fg: #64748B;
+      --btn-dis-border: #1F3554;
+
+      --ok-bg: rgba(52,211,153,0.12);   --ok-fg: #34D399;   --ok-border: #34D399;
+      --warn-bg: rgba(251,146,60,0.12);  --warn-fg: #FB923C; --warn-border: #FB923C;
+      --err-bg: rgba(248,113,113,0.14);  --err-fg: #F87171;  --err-border: #F87171;
+      --info-bg: rgba(96,165,250,0.14);  --info-fg: #60A5FA; --info-border: #60A5FA;
+
+      --r-sm: 0px;
+      --r-md: 0px;
+      --r-lg: 2px;
+      --r-xl: 2px;
+      --shadow-soft: none;
+      --shadow-floating: none;
+      --shadow-btn: none;
+    }
+
+    /* =====================================================================
+       THEME 3: V2 TOKEN_MAP_V2.MD (LIGHT & DARK)
+       ===================================================================== */
+    .theme-tm-light {
+      --bg-scaffold: #FBF9F5;
+      --bg-sidebar: #0A192F;
+      --fg-sidebar: #FAFCFA;
+      --fg-sidebar-muted: #CBD5E1;
+      --border-sidebar: #0F223D;
+      --sidebar-divider: rgba(255,255,255,0.14);
+      --sidebar-active-bg: #0F223D;
+      --sidebar-active-indicator: #1D4ED8;
+
+      --bg-appbar: #0A192F;
+      --fg-appbar: #FFFFFF;
+      --border-appbar: #0F223D;
+      --pill-bg: #0F223D;
+      --pill-fg: #FAFCFA;
+      --pill-border: #475569;
+
+      --bg-card: #FAFCFA;
+      --bg-input: #F4F8F5;
+      --bg-table-head: #0F223D;
+      --fg-table-head: #FAFCFA;
+      --bg-zebra: #F4F8F5;
+
+      --border-main: #CBD5E1;
+      --border-strong: #94A3B8;
+      --border-focus: #1D4ED8;
+
+      --text-primary: #0A192F;
+      --text-head: #0F223D;
+      --text-muted: #475569;
+      --text-hint: #64748B;
+
+      --btn-h: 28px;
+      --btn-primary-bg: #0A192F;
+      --btn-primary-fg: #FFFFFF;
+      --btn-primary-border: #0A192F;
+      --btn-sec-bg: #F1F5F9;
+      --btn-sec-fg: #334155;
+      --btn-sec-border: #CBD5E1;
+      --btn-danger-bg: #FEF2F2;
+      --btn-danger-fg: #B91C1C;
+      --btn-danger-border: #B91C1C;
+      --btn-dis-bg: #F1F5F9;
+      --btn-dis-fg: #64748B;
+      --btn-dis-border: #CBD5E1;
+
+      --ok-bg: #ECFDF5;   --ok-fg: #047857;   --ok-border: #047857;
+      --warn-bg: #FFFBEB; --warn-fg: #B45309; --warn-border: #C2410C;
+      --err-bg: #FEF2F2;  --err-fg: #B91C1C;  --err-border: #B91C1C;
+      --info-bg: #EFF6FF; --info-fg: #1D4ED8; --info-border: #1D4ED8;
+
+      --r-sm: 2px;
+      --r-md: 2px;
+      --r-lg: 2px;
+      --r-xl: 2px;
+      --shadow-soft: none;
+      --shadow-floating: none;
+      --shadow-btn: none;
+    }
+
+    .theme-tm-dark {
+      --bg-scaffold: #07101E;
+      --bg-sidebar: #0C1A2E;
+      --fg-sidebar: #F1F5F9;
+      --fg-sidebar-muted: #94A3B8;
+      --border-sidebar: #1E3A5F;
+      --sidebar-divider: #1E3A5F;
+      --sidebar-active-bg: #162438;
+      --sidebar-active-indicator: #60A5FA;
+
+      --bg-appbar: #0C1A2E;
+      --fg-appbar: #F1F5F9;
+      --border-appbar: #1E3A5F;
+      --pill-bg: #162438;
+      --pill-fg: #60A5FA;
+      --pill-border: #2D5584;
+
+      --bg-card: #0C1A2E;
+      --bg-input: #162438;
+      --bg-table-head: #162438;
+      --fg-table-head: #F1F5F9;
+      --bg-zebra: #162438;
+
+      --border-main: #1E3A5F;
+      --border-strong: #2D5584;
+      --border-focus: #60A5FA;
+
+      --text-primary: #F1F5F9;
+      --text-head: #F1F5F9;
+      --text-muted: #94A3B8;
+      --text-hint: #64748B;
+
+      --btn-h: 28px;
+      --btn-primary-bg: #60A5FA;
+      --btn-primary-fg: #07101E;
+      --btn-primary-border: #60A5FA;
+      --btn-sec-bg: #162438;
+      --btn-sec-fg: #F1F5F9;
+      --btn-sec-border: #1E3A5F;
+      --btn-danger-bg: rgba(248,113,113,0.14);
+      --btn-danger-fg: #F87171;
+      --btn-danger-border: #F87171;
+      --btn-dis-bg: #0C1A2E;
+      --btn-dis-fg: #64748B;
+      --btn-dis-border: #1E3A5F;
+
+      --ok-bg: rgba(52,211,153,0.12);   --ok-fg: #34D399;   --ok-border: #34D399;
+      --warn-bg: rgba(251,146,60,0.12);  --warn-fg: #FB923C; --warn-border: #FB923C;
+      --err-bg: rgba(248,113,113,0.14);  --err-fg: #F87171;  --err-border: #F87171;
+      --info-bg: rgba(96,165,250,0.14);  --info-fg: #60A5FA; --info-border: #60A5FA;
+
+      --r-sm: 2px;
+      --r-md: 2px;
+      --r-lg: 2px;
+      --r-xl: 2px;
+      --shadow-soft: none;
+      --shadow-floating: none;
+      --shadow-btn: none;
+    }
+
+    /* =====================================================================
+       DIFF TABLE WITH LIVE JS WCAG AUDIT
+       ===================================================================== */
+    .diff-panel {
+      background: #FFFFFF;
+      border: 1px solid var(--shell-border);
+      border-radius: 3px;
+      overflow-x: auto;
+      margin-bottom: 18px;
+    }
+
+    .diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      min-width: 980px;
+    }
+
+    .diff-table th {
+      background: #F1F5F9;
+      color: #0F172A;
+      font-weight: 700;
+      text-align: right;
+      padding: 9px 10px;
+      border-bottom: 2px solid #CBD5E1;
+      white-space: nowrap;
+    }
+
+    .diff-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #E2E8F0;
+      vertical-align: middle;
+    }
+
+    .diff-table tbody tr:nth-child(even) {
+      background: #F8FAFC;
+    }
+
+    .swatch-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      direction: ltr;
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      padding: 2px 6px;
+      border-radius: 2px;
+    }
+
+    .swatch-box {
+      width: 14px;
+      height: 14px;
+      border: 1px solid rgba(15, 23, 42, 0.3);
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .wcag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+
+    .wcag-aaa  { background: #ECFDF5; color: #047857; border: 1px solid #047857; }
+    .wcag-aa   { background: #EFF6FF; color: #1D4ED8; border: 1px solid #1D4ED8; }
+    .wcag-fail { background: #FEF2F2; color: #B91C1C; border: 1px solid #B91C1C; }
+    .wcag-ui   { background: #F8FAFC; color: #475569; border: 1px solid #CBD5E1; }
+
+    /* =====================================================================
+       DECISION STUDIO ("قسم اختيار" + LIVE PREVIEW + GENERATOR)
+       ===================================================================== */
+    .decision-layout {
+      display: grid;
+      grid-template-columns: minmax(420px, 1.05fr) minmax(420px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1180px) {
+      .decision-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .decision-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .preset-bar {
+      background: #FFFFFF;
+      border: 1px solid var(--shell-border);
+      border-radius: 3px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .preset-btn {
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 2px;
+      border: 1px solid #CBD5E1;
+      background: #F8FAFC;
+      color: #0F172A;
+      cursor: pointer;
+    }
+
+    .preset-btn:hover {
+      background: #E2E8F0;
+    }
+
+    .preset-btn.primary {
+      background: #0A192F;
+      color: #FFFFFF;
+      border-color: #0A192F;
+    }
+
+    .conflict-card {
+      background: #FFFFFF;
+      border: 1px solid var(--shell-border);
+      border-radius: 3px;
+      padding: 10px 12px;
+    }
+
+    .conflict-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .conflict-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0A192F;
+    }
+
+    .conflict-key {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #475569;
+      background: #F1F5F9;
+      padding: 1px 6px;
+      border-radius: 2px;
+      border: 1px solid #E2E8F0;
+    }
+
+    .radio-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .radio-grid.four-col {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .radio-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 7px 9px;
+      border: 1px solid #CBD5E1;
+      border-radius: 2px;
+      background: #F8FAFC;
+      cursor: pointer;
+      font-size: 12px;
+      transition: border-color 0.12s, background-color 0.12s;
+    }
+
+    .radio-option:has(input:checked) {
+      border-color: #1D4ED8;
+      background: #EFF6FF;
+    }
+
+    .radio-option input[type="radio"] {
+      margin-top: 3px;
+      accent-color: #1D4ED8;
+      cursor: pointer;
+    }
+
+    .radio-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .radio-label-main {
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .radio-label-sub {
+      font-size: 11px;
+      color: #475569;
+    }
+
+    .rec-box {
+      background: #FFFBEB;
+      border: 1px dashed #B45309;
+      border-radius: 2px;
+      padding: 6px 9px;
+      font-size: 11.5px;
+      color: #78350F;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .rec-badge {
+      background: #FEF3C7;
+      color: #B45309;
+      border: 1px solid #B45309;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 2px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Decision Output Generator Box */
+    .generator-card {
+      background: #FFFFFF;
+      border: 2px solid #0A192F;
+      border-radius: 3px;
+      padding: 12px 14px;
+    }
+
+    .generator-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .btn-generate {
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 7px 16px;
+      background: #1D4ED8;
+      color: #FFFFFF;
+      border: 1px solid #1D4ED8;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    .btn-generate:hover {
+      background: #1E40AF;
+    }
+
+    .gen-hint {
+      font-size: 11.5px;
+      color: #475569;
+    }
+
+    .decision-textarea {
+      width: 100%;
+      min-height: 78px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      padding: 8px 10px;
+      border: 1px solid #94A3B8;
+      border-radius: 2px;
+      background: #F8FAFC;
+      color: #0F172A;
+      resize: vertical;
+      direction: rtl;
+    }
+
+    /* Sticky Live Preview Panel */
+    .live-preview-sticky {
+      position: sticky;
+      top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .live-summary-bar {
+      background: #0A192F;
+      color: #FFFFFF;
+      padding: 8px 12px;
+      border-radius: 3px;
+      font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body data-view="both" data-lang="dual">
+  <div class="container">
+    <!-- TOP HEADER -->
+    <header class="top-header">
+      <div>
+        <h1>لوحة الحسم والاختيار — توحيد ألوان <span class="ltr">v2</span> لنظام <span class="ltr">ImportFlow ERP</span></h1>
+        <div class="meta-strip">
+          <span class="meta-pill ltr">Task-id: F-PALETTE-DECISION</span>
+          <span class="meta-pill">الجلسة: <span class="ltr">F-PALETTE-DECISION (docs/palette-decision)</span></span>
+          <span class="meta-pill">المخرج: <span class="ltr">docs/plans/palette_decision.html</span></span>
+          <span class="meta-pill">المرجعيات: <span class="ltr">app_theme.dart</span> · <span class="ltr">palette_tokens.md</span> · <span class="ltr">token_map_v2.md</span></span>
+        </div>
+      </div>
+
+      <div class="controls-group">
+        <div class="seg-group" aria-label="عرض الفاتح والداكن">
+          <button type="button" class="seg-btn active" onclick="setView('both', this)">الفاتح والداكن معاً</button>
+          <button type="button" class="seg-btn" onclick="setView('light', this)">الفاتح فقط</button>
+          <button type="button" class="seg-btn" onclick="setView('dark', this)">الداكن فقط</button>
+        </div>
+        <div class="seg-group" aria-label="اتجاه النص في الشاشات">
+          <button type="button" class="seg-btn active" onclick="setLangMode('dual', this)">عربي <span class="ltr">RTL</span> + إنجليزي <span class="ltr">LTR</span></button>
+          <button type="button" class="seg-btn" onclick="setLangMode('ltr', this)">معاينة <span class="ltr">LTR</span> كاملة</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===================================================================
+         1 & 2: LIGHT MODE 3-WAY COMPARISON
+         =================================================================== -->
+    <section class="light-section">
+      <div class="section-banner">
+        <span>1. مقارنة الخيارات الثلاثة جنباً إلى جنب — الوضع الفاتح (<span class="ltr">Light Mode</span>)</span>
+        <span class="sub">نفس الشاشة: شريط جانبي بألوان الأدوار · بطاقة · أزرار (أساسي/ثانوي/خطر/معطل) · شيبس حالات · 4 تنبيهات · نموذج · جدول بصفوف متبادلة · نص <span class="ltr">RTL + LTR</span></span>
+      </div>
+
+      <div class="comparison-grid">
+        <article class="variant-card">
+          <div class="variant-head">
+            <h2>1. الثيم الحالي (فاتح)</h2>
+            <span class="variant-tag ltr">app_theme.dart</span>
+          </div>
+          <div id="mount-current-light"></div>
+          <div class="variant-footer-meta">
+            <span>البطاقة: <span class="ltr">#FFFFFF</span> | الزيبرا: <span class="ltr">#F7F9FB</span></span>
+            <span>الزوايا: <span class="ltr">6–16px</span> | الظلال: <span class="ltr">shadowSoft + Floating</span></span>
+          </div>
+        </article>
+
+        <article class="variant-card">
+          <div class="variant-head">
+            <h2>2. <span class="ltr">v2</span> — <span class="ltr">palette_tokens</span> (فاتح)</h2>
+            <span class="variant-tag ltr">palette_tokens.md</span>
+          </div>
+          <div id="mount-pt-light"></div>
+          <div class="variant-footer-meta">
+            <span>البطاقة: <span class="ltr">#FFFFFF</span> | الزيبرا: <span class="ltr">#F3EFE6</span></span>
+            <span>الزوايا: <span class="ltr">0–2px</span> | الظلال: <span class="ltr">0px (بدون ظلال)</span></span>
+          </div>
+        </article>
+
+        <article class="variant-card">
+          <div class="variant-head">
+            <h2>3. <span class="ltr">v2</span> — <span class="ltr">token_map_v2</span> (فاتح)</h2>
+            <span class="variant-tag ltr">token_map_v2.md</span>
+          </div>
+          <div id="mount-tm-light"></div>
+          <div class="variant-footer-meta">
+            <span>البطاقة: <span class="ltr">#FAFCFA</span> | الزيبرا: <span class="ltr">#F4F8F5</span></span>
+            <span>الزوايا: <span class="ltr">2px موحّدة</span> | الظلال: <span class="ltr">[] (بدون ظلال)</span></span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         1 & 2: DARK MODE 3-WAY COMPARISON
+         =================================================================== -->
+    <section class="dark-section">
+      <div class="section-banner dark-banner">
+        <span>2. مقارنة الخيارات الثلاثة جنباً إلى جنب — الوضع الداكن (<span class="ltr">Dark Mode</span>)</span>
+        <span class="sub"><span class="ltr">Slate</span> الحالي مقابل <span class="ltr">Archival Night v2</span></span>
+      </div>
+
+      <div class="comparison-grid">
+        <article class="variant-card">
+          <div class="variant-head">
+            <h2>1. الثيم الحالي (داكن)</h2>
+            <span class="variant-tag ltr">app_theme.dart</span>
+          </div>
+          <div id="mount-current-dark"></div>
+          <div class="variant-footer-meta">
+            <span>البطاقة: <span class="ltr">#253140</span> | الحدود: <span class="ltr">#334155</span></span>
+            <span>النص: <span class="ltr">#ECF0F1 / #8DA2BA</span></span>
+          </div>
+        </article>
+
+        <article class="variant-card">
+          <div class="variant-head">
+            <h2>2. <span class="ltr">v2</span> — <span class="ltr">palette_tokens</span> (داكن)</h2>
+            <span class="variant-tag ltr">palette_tokens.md</span>
+          </div>
+          <div id="mount-pt-dark"></div>
+          <div class="variant-footer-meta">
+            <span>البطاقة: <span class="ltr">#13233A</span> | الحدود: <span class="ltr">#1F3554 / #334E68</span></span>
+            <span>النص: <span class="ltr">#F8FAFC / #64748B</span></span>
+          </div>
+        </article>
+
+        <article class="variant-card">
+          <div class="variant-head">
+            <h2>3. <span class="ltr">v2</span> — <span class="ltr">token_map_v2</span> (داكن)</h2>
+            <span class="variant-tag ltr">token_map_v2.md</span>
+          </div>
+          <div id="mount-tm-dark"></div>
+          <div class="variant-footer-meta">
+            <span>البطاقة: <span class="ltr">#0C1A2E</span> | الحدود: <span class="ltr">#1E3A5F / #2D5584</span></span>
+            <span>النص: <span class="ltr">#F1F5F9 / #64748B</span></span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         3: DIFFERENCES TABLE WITH JS WCAG CONTRAST AUDIT
+         =================================================================== -->
+    <section>
+      <div class="section-banner">
+        <span>3. جدول الفروق الشامل بين <span class="ltr">palette_tokens.md</span> و<span class="ltr">token_map_v2.md</span> (مع فحص <span class="ltr">WCAG 2.1</span> بالـ <span class="ltr">JS</span>)</span>
+        <span class="sub">يتم حساب نسب التباين <span class="ltr">(L1+0.05)/(L2+0.05)</span> آلياً من قيم الألوان الفعلية + تقييم <span class="ltr">WCAG AA (4.5:1)</span></span>
+      </div>
+
+      <div class="diff-panel">
+        <table class="diff-table">
+          <thead>
+            <tr>
+              <th>العنصر / <span class="ltr">Token</span></th>
+              <th>المرجع الحالي (<span class="ltr">app_theme.dart</span>)</th>
+              <th><span class="ltr">v2: palette_tokens.md</span></th>
+              <th><span class="ltr">v2: token_map_v2.md</span></th>
+              <th>زوج الاختبار (نص على خلفية)</th>
+              <th>تباين <span class="ltr">palette_tokens</span></th>
+              <th>تباين <span class="ltr">token_map_v2</span></th>
+              <th>ملاحظة التعارض</th>
+            </tr>
+          </thead>
+          <tbody id="diff-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         4, 5, 6: DECISION SECTION ("اختيار") + RECOMMENDATIONS + GENERATOR
+         =================================================================== -->
+    <section>
+      <div class="section-banner">
+        <span>4. قسم "اختيار" — حسم نقاط التعارض وتوليد سطر القرار</span>
+        <span class="sub">تغيير أي خيار <span class="ltr">radio</span> يُحدّث المعاينة الحية فوراً دون تعديل أي ملف كود</span>
+      </div>
+
+      <div class="decision-layout">
+        <!-- LEFT/START: RADIO MATRIX + RECOMMENDATIONS + GENERATOR -->
+        <div class="decision-controls">
+          <div class="preset-bar">
+            <div>
+              <strong>تعبئة سريعة لنقاط التعارض:</strong>
+              <span class="gen-hint">يمكنك البدء بتوصية المراجعة أو بأحد المستندين ثم تعديل أي نقطة.</span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="preset-btn primary" onclick="applyPreset('recommended')">تطبيق التوصيات المقترحة</button>
+              <button type="button" class="preset-btn" onclick="applyPreset('palette_tokens')">كلها <span class="ltr">palette_tokens</span></button>
+              <button type="button" class="preset-btn" onclick="applyPreset('token_map_v2')">كلها <span class="ltr">token_map_v2</span></button>
+            </div>
+          </div>
+
+          <!-- Base Option Selector -->
+          <div class="conflict-card">
+            <div class="conflict-header">
+              <span class="conflict-title">الإطار الأساسي للقرار (<span class="ltr">[الخيار]</span>)</span>
+              <span class="conflict-key ltr">baseChoice</span>
+            </div>
+            <div class="radio-grid four-col">
+              <label class="radio-option">
+                <input type="radio" name="baseChoice" value="v2 الموحّد" checked />
+                <span class="radio-meta">
+                  <span class="radio-label-main">v2 الموحّد (توليفة القرار)</span>
+                  <span class="radio-label-sub">يجمع أفضل القيم المحسومة من وثيقتي v2</span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="baseChoice" value="v2 (palette_tokens)" />
+                <span class="radio-meta">
+                  <span class="radio-label-main ltr">v2 (palette_tokens)</span>
+                  <span class="radio-label-sub">مرجعية <span class="ltr">palette_tokens.md</span></span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="baseChoice" value="v2 (token_map_v2)" />
+                <span class="radio-meta">
+                  <span class="radio-label-main ltr">v2 (token_map_v2)</span>
+                  <span class="radio-label-sub">مرجعية <span class="ltr">token_map_v2.md</span></span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="baseChoice" value="الثيم الحالي (app_theme)" />
+                <span class="radio-meta">
+                  <span class="radio-label-main">الإبقاء على الثيم الحالي</span>
+                  <span class="radio-label-sub">الوضع القائم في <span class="ltr">app_theme.dart</span></span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Conflict 1: Card Color -->
+          <div class="conflict-card">
+            <div class="conflict-header">
+              <span class="conflict-title">1) لون البطاقة (<span class="ltr">cardSurface / paperWhite</span>)</span>
+              <span class="conflict-key ltr">cardColor</span>
+            </div>
+            <div class="radio-grid">
+              <label class="radio-option">
+                <input type="radio" name="cardColor" value="pt" checked />
+                <span class="radio-meta">
+                  <span class="radio-label-main"><span class="swatch-box" style="display:inline-block;vertical-align:middle;background:#FFFFFF"></span> <span class="ltr">#FFFFFF</span> (<span class="ltr">palette_tokens</span>)</span>
+                  <span class="radio-label-sub">أبيض ناصع فوق الأرضية الرملية <span class="ltr">#FBF9F5</span></span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="cardColor" value="tm" />
+                <span class="radio-meta">
+                  <span class="radio-label-main"><span class="swatch-box" style="display:inline-block;vertical-align:middle;background:#FAFCFA"></span> <span class="ltr">#FAFCFA</span> (<span class="ltr">token_map_v2</span>)</span>
+                  <span class="radio-label-sub">أبيض ورقي مائل للأخضر الخفيف</span>
+                </span>
+              </label>
+            </div>
+            <div class="rec-box">
+              <span class="rec-badge">اقتراح غير ملزم</span>
+              <span>التوصية: <strong class="ltr">#FFFFFF</strong> — يعطي تبايناً أعلى قليلاً (<span class="ltr">17.60:1</span> مقابل <span class="ltr">17.07:1</span>) ويفصل البطاقة بوضوح عن الخلفية الرملية <span class="ltr">#FBF9F5</span>.</span>
+            </div>
+          </div>
+
+          <!-- Conflict 2: Zebra Rows -->
+          <div class="conflict-card">
+            <div class="conflict-header">
+              <span class="conflict-title">2) الصفوف المتبادلة والحقول (<span class="ltr">ledgerTint</span>)</span>
+              <span class="conflict-key ltr">zebraColor</span>
+            </div>
+            <div class="radio-grid">
+              <label class="radio-option">
+                <input type="radio" name="zebraColor" value="pt" />
+                <span class="radio-meta">
+                  <span class="radio-label-main"><span class="swatch-box" style="display:inline-block;vertical-align:middle;background:#F3EFE6"></span> <span class="ltr">#F3EFE6</span> (<span class="ltr">palette_tokens</span>)</span>
+                  <span class="radio-label-sub">بيج دافئ متناسق حرارياً مع <span class="ltr">#FBF9F5</span></span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="zebraColor" value="tm" checked />
+                <span class="radio-meta">
+                  <span class="radio-label-main"><span class="swatch-box" style="display:inline-block;vertical-align:middle;background:#F4F8F5"></span> <span class="ltr">#F4F8F5</span> (<span class="ltr">token_map_v2</span>)</span>
+                  <span class="radio-label-sub">أخضر رمادي خفيف بتباين أصفى للنصوص</span>
+                </span>
+              </label>
+            </div>
+            <div class="rec-box">
+              <span class="rec-badge">اقتراح غير ملزم</span>
+              <span>التوصية: <strong class="ltr">#F4F8F5</strong> — يجتاز معه الكهرمان <span class="ltr">#B45309</span> معيار <span class="ltr">WCAG AA (4.68:1)</span> بينما يفشل على <span class="ltr">#F3EFE6 (4.38:1)</span>.</span>
+            </div>
+          </div>
+
+          <!-- Conflict 3: Dark Borders -->
+          <div class="conflict-card">
+            <div class="conflict-header">
+              <span class="conflict-title">3) حدود الداكن (<span class="ltr">darkBorder / Focus</span>)</span>
+              <span class="conflict-key ltr">darkBorder</span>
+            </div>
+            <div class="radio-grid">
+              <label class="radio-option">
+                <input type="radio" name="darkBorder" value="pt" />
+                <span class="radio-meta">
+                  <span class="radio-label-main"><span class="swatch-box" style="display:inline-block;vertical-align:middle;background:#1F3554"></span> <span class="ltr">#1F3554 / #334E68</span> (<span class="ltr">palette_tokens</span>)</span>
+                  <span class="radio-label-sub">حدود أهدأ للبطاقة <span class="ltr">#13233A</span></span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="darkBorder" value="tm" checked />
+                <span class="radio-meta">
+                  <span class="radio-label-main"><span class="swatch-box" style="display:inline-block;vertical-align:middle;background:#1E3A5F"></span> <span class="ltr">#1E3A5F / #2D5584</span> (<span class="ltr">token_map_v2</span>)</span>
+                  <span class="radio-label-sub">حدود أوضح لفصل الشبكة بدون ظلال</span>
+                </span>
+              </label>
+            </div>
+            <div class="rec-box">
+              <span class="rec-badge">اقتراح غير ملزم</span>
+              <span>التوصية: <strong class="ltr">#1E3A5F / #2D5584</strong> — يرفع وضوح خطوط الشبكة والتركيز في الوضع الداكن (<span class="ltr">1.52:1</span> و<span class="ltr">2.28:1</span>) لتعويض غياب الظلال.</span>
+            </div>
+          </div>
+
+          <!-- Conflict 4: Dark Texts -->
+          <div class="conflict-card">
+            <div class="conflict-header">
+              <span class="conflict-title">4) نصوص الداكن (<span class="ltr">darkTextPrimary / Muted</span>)</span>
+              <span class="conflict-key ltr">darkText</span>
+            </div>
+            <div class="radio-grid">
+              <label class="radio-option">
+                <input type="radio" name="darkText" value="pt" />
+                <span class="radio-meta">
+                  <span class="radio-label-main"><span class="swatch-box" style="display:inline-block;vertical-align:middle;background:#F8FAFC"></span> <span class="ltr">#F8FAFC</span> (<span class="ltr">palette_tokens</span>)</span>
+                  <span class="radio-label-sub">أبيض ناصع + <span class="ltr">#94A3B8</span> ثانوي + <span class="ltr">#64748B</span> خافت</span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="darkText" value="tm" checked />
+                <span class="radio-meta">
+                  <span class="radio-label-main"><span class="swatch-box" style="display:inline-block;vertical-align:middle;background:#F1F5F9"></span> <span class="ltr">#F1F5F9</span> (<span class="ltr">token_map_v2</span>)</span>
+                  <span class="radio-label-sub">أبيض مريح أقل توهّجاً + <span class="ltr">#94A3B8</span> + <span class="ltr">#64748B</span></span>
+                </span>
+              </label>
+            </div>
+            <div class="rec-box">
+              <span class="rec-badge">اقتراح غير ملزم</span>
+              <span>التوصية: <strong class="ltr">#F1F5F9</strong> — يحقق <span class="ltr">AAA (15.94:1)</span> بتوهّج أقل في المناوبات الليلية (مع حصر <span class="ltr">#64748B</span> للتلميحات غير المقروءة لأنه <span class="ltr">&lt; 4.5:1</span>).</span>
+            </div>
+          </div>
+
+          <!-- Conflict 5: Shadows -->
+          <div class="conflict-card">
+            <div class="conflict-header">
+              <span class="conflict-title">5) الظلال والارتفاع (<span class="ltr">shadowSoft / Floating</span>)</span>
+              <span class="conflict-key ltr">shadows</span>
+            </div>
+            <div class="radio-grid">
+              <label class="radio-option">
+                <input type="radio" name="shadows" value="flat" />
+                <span class="radio-meta">
+                  <span class="radio-label-main">بدون ظلال <span class="ltr">0px ([])</span></span>
+                  <span class="radio-label-sub">المتفق عليه في <span class="ltr">v2</span> — حدود <span class="ltr">1px</span> فقط</span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="shadows" value="floatingOnly" checked />
+                <span class="radio-meta">
+                  <span class="radio-label-main">ظل خفيف للحوارات العائمة فقط</span>
+                  <span class="radio-label-sub">بطاقات مسطحة <span class="ltr">0px</span> + <span class="ltr">shadowFloating</span> للنوافذ</span>
+                </span>
+              </label>
+            </div>
+            <div class="rec-box">
+              <span class="rec-badge">اقتراح غير ملزم</span>
+              <span>التوصية: <strong>ظل خفيف للحوارات العائمة فقط</strong> (مع بطاقات <span class="ltr">0px</span>) — يمنع ضبابية الجداول الكثيفة ويميز النوافذ المنبثقة فوقها بوضوح.</span>
+            </div>
+          </div>
+
+          <!-- Conflict 6: Radii -->
+          <div class="conflict-card">
+            <div class="conflict-header">
+              <span class="conflict-title">6) الزوايا (<span class="ltr">radiusSm .. radiusXl</span>)</span>
+              <span class="conflict-key ltr">radii</span>
+            </div>
+            <div class="radio-grid">
+              <label class="radio-option">
+                <input type="radio" name="radii" value="zero" />
+                <span class="radio-meta">
+                  <span class="radio-label-main ltr">0px (0–2px حسب الكثافة)</span>
+                  <span class="radio-label-sub"><span class="ltr">palette_tokens</span>: زوايا مربعة حادة في <span class="ltr">ultraCompact</span></span>
+                </span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="radii" value="two" checked />
+                <span class="radio-meta">
+                  <span class="radio-label-main ltr">2.0px موحّدة لكل العناصر</span>
+                  <span class="radio-label-sub"><span class="ltr">token_map_v2</span>: <span class="ltr">radiusSm..Xl = 2.0px</span></span>
+                </span>
+              </label>
+            </div>
+            <div class="rec-box">
+              <span class="rec-badge">اقتراح غير ملزم</span>
+              <span>التوصية: <strong class="ltr">2.0px موحّدة</strong> — تحفظ حدة السجل المالي وتمنح الأزرار والحقول والشارات تمييزاً بصرياً مريحاً عن خطوط الجدول.</span>
+            </div>
+          </div>
+
+          <!-- 5. Decision Generator -->
+          <div class="generator-card">
+            <div class="generator-actions">
+              <button type="button" class="btn-generate" onclick="generateDecisionLine()">ولّد سطر القرار</button>
+              <span id="gen-status" class="gen-hint">اضغط الزر لتحديث السطر أدناه، ثم انسخه يدوياً (<span class="ltr">Ctrl+C</span>) دون نوافذ تنبيه.</span>
+            </div>
+            <textarea id="decision-output" class="decision-textarea" readonly aria-label="سطر القرار المولد"></textarea>
+          </div>
+        </div>
+
+        <!-- RIGHT/END: LIVE INTERACTIVE PREVIEW -->
+        <div class="live-preview-sticky">
+          <div class="live-summary-bar">
+            <strong>المعاينة الفورية للقرار المختار (تتحدث لحظياً)</strong>
+            <span id="live-summary-tokens" class="ltr" style="font-size:11px;"></span>
+          </div>
+
+          <div class="light-section">
+            <article class="variant-card">
+              <div class="variant-head">
+                <h2>معاينة القرار — الوضع الفاتح (<span class="ltr">Live Light</span>)</h2>
+                <span class="variant-tag ltr" id="live-light-badge">v2 الموحّد</span>
+              </div>
+              <div id="mount-live-light"></div>
+            </article>
+          </div>
+
+          <div class="dark-section">
+            <article class="variant-card">
+              <div class="variant-head">
+                <h2>معاينة القرار — الوضع الداكن (<span class="ltr">Live Dark</span>)</h2>
+                <span class="variant-tag ltr" id="live-dark-badge">Archival Night</span>
+              </div>
+              <div id="mount-live-dark"></div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    /* =====================================================================
+       1. SHARED SIMULATED SCREEN TEMPLATE (IDENTICAL ACROSS ALL OPTIONS)
+       ===================================================================== */
+    function buildScreenHTML(themeClass, isCurrentLegacy) {
+      var opsRoleColor = isCurrentLegacy ? '#E67E22' : '#60A5FA';
+      var adminRoleColor = isCurrentLegacy ? '#E74C3C' : '#F87171';
+      var mgrRoleColor = isCurrentLegacy ? '#3498DB' : '#38BDF8';
+      var opRoleColor = isCurrentLegacy ? '#27AE60' : '#34D399';
+      var brokerRoleColor = '#A78BFA';
+      var whRoleColor = '#2DD4BF';
+
+      return [
+        '<div class="sim-shell ' + themeClass + '">',
+        '  <aside class="sim-sidebar">',
+        '    <div>',
+        '      <div class="sim-brand">',
+        '        <div class="sim-brand-name">سرور لوجيستكس</div>',
+        '        <div class="sim-brand-sub ltr">ImportFlow ERP</div>',
+        '      </div>',
+        '      <nav class="sim-nav">',
+        '        <div class="sim-nav-item active"><span>■</span><span>ملفات الاستيراد</span></div>',
+        '        <div class="sim-nav-item"><span>◆</span><span>نافذة ACID</span></div>',
+        '        <div class="sim-nav-item"><span>●</span><span>التخليص الجمركي</span></div>',
+        '      </nav>',
+        '    </div>',
+        '    <div class="sim-roles-box">',
+        '      <div class="sim-roles-title">ألوان الأدوار (<span class="ltr">Roles</span>)</div>',
+        '      <div class="role-list">',
+        '        <div class="role-pill"><span class="role-name-wrap"><span class="role-dot" style="background:' + adminRoleColor + '"></span><span class="role-label">مدير نظام</span></span><span class="role-code" style="color:' + adminRoleColor + '">ADM</span></div>',
+        '        <div class="role-pill"><span class="role-name-wrap"><span class="role-dot" style="background:' + mgrRoleColor + '"></span><span class="role-label">مدير عام</span></span><span class="role-code" style="color:' + mgrRoleColor + '">MGR</span></div>',
+        '        <div class="role-pill"><span class="role-name-wrap"><span class="role-dot" style="background:' + opsRoleColor + '"></span><span class="role-label">تشغيل</span></span><span class="role-code" style="color:' + opsRoleColor + '">OPS</span></div>',
+        '        <div class="role-pill"><span class="role-name-wrap"><span class="role-dot" style="background:' + opRoleColor + '"></span><span class="role-label">منفذ</span></span><span class="role-code" style="color:' + opRoleColor + '">OPR</span></div>',
+        '        <div class="role-pill"><span class="role-name-wrap"><span class="role-dot" style="background:' + brokerRoleColor + '"></span><span class="role-label">مستخلص</span></span><span class="role-code" style="color:' + brokerRoleColor + '">BRK</span></div>',
+        '        <div class="role-pill"><span class="role-name-wrap"><span class="role-dot" style="background:' + whRoleColor + '"></span><span class="role-label">مخزن</span></span><span class="role-code" style="color:' + whRoleColor + '">WHS</span></div>',
+        '      </div>',
+        '    </div>',
+        '  </aside>',
+
+        '  <main class="sim-main">',
+        '    <div class="sim-header">',
+        '      <div class="sim-header-title"><span>شحنة استيرادية #IMP-2026-0418</span></div>',
+        '      <span class="sim-acid-tag">ACID: 2026-03-49201-01</span>',
+        '    </div>',
+
+        /* Card + KPIs + 4 Buttons + Status Chips */
+        '    <div class="sim-card">',
+        '      <div class="sim-card-head">',
+        '        <span class="sim-card-title">بطاقة ملخص الشحنة والإجراءات (<span class="ltr-ui">Shipment Card</span>)</span>',
+        '        <span class="chip chip-info">◆ قيد الإجراء</span>',
+        '      </div>',
+        '      <div class="sim-kpi-strip">',
+        '        <div class="sim-kpi"><div class="sim-kpi-lbl">القيمة <span class="ltr">CIF</span></div><div class="sim-kpi-val">$48,500</div></div>',
+        '        <div class="sim-kpi"><div class="sim-kpi-lbl">الرسوم الجمركية</div><div class="sim-kpi-val">142,800 EGP</div></div>',
+        '        <div class="sim-kpi"><div class="sim-kpi-lbl">صلاحية <span class="ltr">ACID</span></div><div class="sim-kpi-val">12 Days</div></div>',
+        '      </div>',
+        '      <div class="sim-btn-row" style="margin-bottom:7px;">',
+        '        <button type="button" class="sim-btn sim-btn-primary">حفظ (أساسي)</button>',
+        '        <button type="button" class="sim-btn sim-btn-secondary">تصدير (ثانوي)</button>',
+        '        <button type="button" class="sim-btn sim-btn-danger">إلغاء (خطر)</button>',
+        '        <button type="button" class="sim-btn sim-btn-disabled" disabled>مقفل (معطل)</button>',
+        '      </div>',
+        '      <div class="sim-chips-row">',
+        '        <span class="chip chip-ok">● معتمد | CLEARED</span>',
+        '        <span class="chip chip-warn">▲ تحذير | WARNING</span>',
+        '        <span class="chip chip-err">■ خطأ | HOLD</span>',
+        '        <span class="chip chip-info">◆ جاري | ACTIVE</span>',
+        '        <span class="chip chip-neu">○ مسودة | DRAFT</span>',
+        '      </div>',
+        '    </div>',
+
+        /* 4 Alerts: Success, Warning, Error, Info */
+        '    <div class="sim-alerts-grid">',
+        '      <div class="sim-alert sim-alert-ok"><span>●</span><span><strong>نجاح:</strong> تم مطابقة الفاتورة وبوليصة الشحن.</span></div>',
+        '      <div class="sim-alert sim-alert-warn"><span>▲</span><span><strong>تحذير:</strong> صلاحية ACID تنتهي خلال 12 يوماً.</span></div>',
+        '      <div class="sim-alert sim-alert-err"><span>■</span><span><strong>خطأ:</strong> تعارض في بند <span class="ltr">HS 8481.80.90</span>.</span></div>',
+        '      <div class="sim-alert sim-alert-info"><span>◆</span><span><strong>معلومة:</strong> تمت مزامنة <span class="ltr">CargoX</span> بنجاح.</span></div>',
+        '    </div>',
+
+        /* Form */
+        '    <div class="sim-card">',
+        '      <div class="sim-card-head">',
+        '        <span class="sim-card-title">نموذج بيانات الإفراج (<span class="ltr-ui">Customs Release Form</span>)</span>',
+        '        <span class="chip chip-neu ltr">Port: EGALX</span>',
+        '      </div>',
+        '      <div class="sim-form-grid">',
+        '        <div class="sim-field">',
+        '          <label>الميناء الجمركي (مركّز)</label>',
+        '          <input class="sim-input is-focused" type="text" readonly value="ميناء الإسكندرية (EGALX)" />',
+        '        </div>',
+        '        <div class="sim-field">',
+        '          <label>رقم البوليصة (<span class="ltr">B/L No</span>)</label>',
+        '          <input class="sim-input ltr" type="text" readonly value="MEDU-09876543" />',
+        '        </div>',
+        '        <div class="sim-field">',
+        '          <label>المستخلص (تلميح / <span class="ltr">Hint</span>)</label>',
+        '          <input class="sim-input is-hint" type="text" readonly value="اختر مكتب التخليص الجمركي..." />',
+        '        </div>',
+        '        <div class="sim-field" dir="ltr">',
+        '          <label class="ltr-ui">Vessel / ETD (English LTR)</label>',
+        '          <input class="sim-input ltr-ui" type="text" readonly value="MSC Gülsün · 2026-12-20" />',
+        '        </div>',
+        '      </div>',
+        '    </div>',
+
+        /* Zebra Table */
+        '    <div class="sim-table-wrap">',
+        '      <table class="sim-table">',
+        '        <thead>',
+        '          <tr><th>البوليصة (<span class="ltr">B/L</span>)</th><th>المورّد</th><th>الحالة</th><th>الإجمالي</th></tr>',
+        '        </thead>',
+        '        <tbody>',
+        '          <tr><td class="ltr">MEDU-098765</td><td>شركة المتوسط</td><td><span class="chip chip-ok">معتمد</span></td><td class="ltr">$48,500</td></tr>',
+        '          <tr><td class="ltr">MSKU-112233</td><td>المورد الأوروبي</td><td><span class="chip chip-warn">تحذير</span></td><td class="ltr">Pending</td></tr>',
+        '          <tr><td class="ltr">COSU-778899</td><td>الخط الملاحي</td><td><span class="chip chip-err">مرفوض</span></td><td class="ltr">$12,300</td></tr>',
+        '          <tr><td class="ltr">HLCU-445566</td><td>مجموعة الشرق</td><td><span class="chip chip-info">جاري</span></td><td class="ltr">$31,200</td></tr>',
+        '        </tbody>',
+        '      </table>',
+        '    </div>',
+
+        /* Floating / LTR English Strip */
+        '    <div class="sim-ltr-strip">',
+        '      <span class="ltr-ui"><strong>LTR Preview:</strong> CargoX Envelope #CX-9082 · Status: <span class="chip chip-ok">CLEARED</span></span>',
+        '      <span class="meta">Elevated / Border Preview</span>',
+        '    </div>',
+        '  </main>',
+        '</div>'
+      ].join('\n');
+    }
+
+    document.getElementById('mount-current-light').innerHTML = buildScreenHTML('theme-current-light', true);
+    document.getElementById('mount-pt-light').innerHTML = buildScreenHTML('theme-pt-light', false);
+    document.getElementById('mount-tm-light').innerHTML = buildScreenHTML('theme-tm-light', false);
+    document.getElementById('mount-current-dark').innerHTML = buildScreenHTML('theme-current-dark', true);
+    document.getElementById('mount-pt-dark').innerHTML = buildScreenHTML('theme-pt-dark', false);
+    document.getElementById('mount-tm-dark').innerHTML = buildScreenHTML('theme-tm-dark', false);
+    document.getElementById('mount-live-light').innerHTML = buildScreenHTML('live-light-vars', false);
+    document.getElementById('mount-live-dark').innerHTML = buildScreenHTML('live-dark-vars', false);
+
+    /* =====================================================================
+       2. WCAG 2.1 CONTRAST CALCULATOR & DIFFERENCES TABLE
+       ===================================================================== */
+    function parseHex(hex) {
+      var clean = hex.replace('#', '').trim();
+      if (clean.length === 3) {
+        clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+      }
+      var r = parseInt(clean.slice(0, 2), 16) / 255;
+      var g = parseInt(clean.slice(2, 4), 16) / 255;
+      var b = parseInt(clean.slice(4, 6), 16) / 255;
+      return [r, g, b];
+    }
+
+    function relativeLuminance(hex) {
+      var rgb = parseHex(hex).map(function (c) {
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    }
+
+    function contrastRatio(hexA, hexB) {
+      var l1 = relativeLuminance(hexA);
+      var l2 = relativeLuminance(hexB);
+      var lighter = Math.max(l1, l2);
+      var darker = Math.min(l1, l2);
+      return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    function wcagBadge(ratio, isNonText) {
+      var txt = ratio.toFixed(2) + ' : 1';
+      if (isNonText) {
+        if (ratio >= 3.0) {
+          return '<span class="wcag-pill wcag-aa">' + txt + ' · ✔ حد UI</span>';
+        }
+        return '<span class="wcag-pill wcag-ui">' + txt + ' · خط فصل ' + (ratio >= 1.4 ? 'واضح' : 'خافت') + '</span>';
+      }
+      if (ratio >= 7.0) {
+        return '<span class="wcag-pill wcag-aaa">' + txt + ' · ✔ AAA / AA</span>';
+      }
+      if (ratio >= 4.5) {
+        return '<span class="wcag-pill wcag-aa">' + txt + ' · ✔ نجاح AA</span>';
+      }
+      return '<span class="wcag-pill wcag-fail">' + txt + ' · ✘ فشل AA (&lt;4.5)</span>';
+    }
+
+    var diffRows = [
+      {
+        token: 'الكحلي الثانوي (navySoft / harborNavySec)',
+        current: '#074E8C / #2C3E50',
+        ptVal: '#1E293B',
+        tmVal: '#0F223D',
+        pairLabel: 'نص أبيض #FFFFFF على الكحلي الثانوي',
+        ptPair: ['#FFFFFF', '#1E293B'],
+        tmPair: ['#FFFFFF', '#0F223D'],
+        nonText: false,
+        note: 'اختلاف تسمية ودرجة؛ #0F223D أقرب إلى #0A192F.'
+      },
+      {
+        token: 'لون البطاقة (cardSurface / paperWhite)',
+        current: '#FFFFFF',
+        ptVal: '#FFFFFF',
+        tmVal: '#FAFCFA',
+        pairLabel: 'النص الأساسي #0A192F على سطح البطاقة',
+        ptPair: ['#0A192F', '#FFFFFF'],
+        tmPair: ['#0A192F', '#FAFCFA'],
+        nonText: false,
+        note: 'تضارب مباشر: أبيض ناصع مقابل أبيض ورقي مائل للأخضر.'
+      },
+      {
+        token: 'نص التلميح على البطاقة (slateGhost)',
+        current: '#9E9E9E (يفشل AA)',
+        ptVal: '#64748B',
+        tmVal: '#64748B',
+        pairLabel: 'تلميح #64748B على البطاقة (#FFFFFF مقابل #FAFCFA)',
+        ptPair: ['#64748B', '#FFFFFF'],
+        tmPair: ['#64748B', '#FAFCFA'],
+        nonText: false,
+        note: 'كلاهما يجتاز AA؛ هامش الأمان أعلى على #FFFFFF.'
+      },
+      {
+        token: 'الصفوف المتبادلة / الإدخال (ledgerTint)',
+        current: '#F7F9FB',
+        ptVal: '#F3EFE6',
+        tmVal: '#F4F8F5',
+        pairLabel: 'النص الأساسي #0A192F على خلفية الصف البديل',
+        ptPair: ['#0A192F', '#F3EFE6'],
+        tmPair: ['#0A192F', '#F4F8F5'],
+        nonText: false,
+        note: 'بيج دافئ (#F3EFE6) مقابل أخضر رمادي خفيف (#F4F8F5).'
+      },
+      {
+        token: 'نص التحذير الكهرماني على الصف البديل',
+        current: '#B45309 على #F7F9FB',
+        ptVal: '#B45309 على #F3EFE6',
+        tmVal: '#B45309 على #F4F8F5',
+        pairLabel: 'تحذير #B45309 على ledgerTint',
+        ptPair: ['#B45309', '#F3EFE6'],
+        tmPair: ['#B45309', '#F4F8F5'],
+        ptSwatch: '#F3EFE6',
+        tmSwatch: '#F4F8F5',
+        nonText: false,
+        note: 'فارق حاسم: #B45309 يفشل AA على #F3EFE6 ويجتازه على #F4F8F5!'
+      },
+      {
+        token: 'خلفية ترويسة الجدول (tableHeader)',
+        current: '#F1F5F9 (نص #2C3E50)',
+        ptVal: '#F3EFE6',
+        tmVal: '#0F223D',
+        pairLabel: 'نص الترويسة (#0A192F مقابل #FAFCFA)',
+        ptPair: ['#0A192F', '#F3EFE6'],
+        tmPair: ['#FAFCFA', '#0F223D'],
+        nonText: false,
+        note: 'ترويسة فاتحة في palette_tokens مقابل خيار داكن #0F223D في token_map_v2.'
+      },
+      {
+        token: 'زر ثانوي محايد (actionNeutral)',
+        current: '#FFFFFF (نص #2C3E50)',
+        ptVal: '#FFFFFF',
+        tmVal: '#F1F5F9',
+        pairLabel: 'نص الزر (#0A192F مقابل #334155) على خلفيته',
+        ptPair: ['#0A192F', '#FFFFFF'],
+        tmPair: ['#334155', '#F1F5F9'],
+        nonText: false,
+        note: 'token_map_v2 يضيف تعبئة #F1F5F9 لتمييز الزر عن البطاقة.'
+      },
+      {
+        token: 'زر الخطر في الفاتح (actionDestruct)',
+        current: '#C0392B (نص أبيض)',
+        ptVal: '#B91C1C',
+        tmVal: '#FEF2F2',
+        pairLabel: 'نص الزر (#FFFFFF مقابل #B91C1C) على الخلفية',
+        ptPair: ['#FFFFFF', '#B91C1C'],
+        tmPair: ['#B91C1C', '#FEF2F2'],
+        nonText: false,
+        note: 'زر صلب في palette_tokens مقابل زر ملوّن هادئ #FEF2F2 في token_map_v2.'
+      },
+      {
+        token: 'سطح البطاقة في الداكن (darkCard)',
+        current: '#253140',
+        ptVal: '#13233A',
+        tmVal: '#0C1A2E',
+        pairLabel: 'النص الأساسي الداكن على سطح البطاقة',
+        ptPair: ['#F8FAFC', '#13233A'],
+        tmPair: ['#F1F5F9', '#0C1A2E'],
+        nonText: false,
+        note: 'طبقة ثالثة أفتح #13233A مقابل دمج السطح والبطاقة في #0C1A2E.'
+      },
+      {
+        token: 'الصفوف المتبادلة في الداكن (darkLedgerTint)',
+        current: '#242E3D / #1E2631',
+        ptVal: '#1A2F4C',
+        tmVal: '#162438',
+        pairLabel: 'النص الثانوي #94A3B8 على الصف الداكن',
+        ptPair: ['#94A3B8', '#1A2F4C'],
+        tmPair: ['#94A3B8', '#162438'],
+        nonText: false,
+        note: 'كلاهما يجتاز AA؛ #162438 يوفر تبايناً أعلى للنص الثانوي.'
+      },
+      {
+        token: 'حدود الداكن العادية (darkBorder)',
+        current: '#334155',
+        ptVal: '#1F3554',
+        tmVal: '#1E3A5F',
+        pairLabel: 'الحد على سطح البطاقة الداكن (عنصر غير نصي)',
+        ptPair: ['#1F3554', '#13233A'],
+        tmPair: ['#1E3A5F', '#0C1A2E'],
+        nonText: true,
+        note: '#1E3A5F على #0C1A2E يعطي فصلاً أوضح للشبكة بدون ظلال.'
+      },
+      {
+        token: 'حدود التركيز في الداكن (darkBorderFocus)',
+        current: '#3E4E63',
+        ptVal: '#334E68',
+        tmVal: '#2D5584',
+        pairLabel: 'حد التركيز على سطح البطاقة الداكن (عنصر غير نصي)',
+        ptPair: ['#334E68', '#13233A'],
+        tmPair: ['#2D5584', '#0C1A2E'],
+        nonText: true,
+        note: '#2D5584 أكثر إشباعاً وتمييزاً لحالات التركيز على #0C1A2E.'
+      },
+      {
+        token: 'النص الأساسي في الداكن (darkTextPrimary)',
+        current: '#ECF0F1',
+        ptVal: '#F8FAFC',
+        tmVal: '#F1F5F9',
+        pairLabel: 'النص الأساسي على #0C1A2E (سطح العمل)',
+        ptPair: ['#F8FAFC', '#0C1A2E'],
+        tmPair: ['#F1F5F9', '#0C1A2E'],
+        nonText: false,
+        note: 'كلاهما AAA؛ #F1F5F9 أقل توهجاً في الاستخدام الطويل.'
+      },
+      {
+        token: 'النص الخافت في الداكن (darkTextMuted)',
+        current: '#8DA2BA (يجتاز AA)',
+        ptVal: '#64748B',
+        tmVal: '#64748B',
+        pairLabel: 'تلميح #64748B على البطاقة الداكنة',
+        ptPair: ['#64748B', '#13233A'],
+        tmPair: ['#64748B', '#0C1A2E'],
+        nonText: false,
+        note: 'تحذير مهم: #64748B يفشل AA في الوثيقتين؛ يُحصر في المعطّل أو يُستبدل.'
+      },
+      {
+        token: 'الزوايا (radiusSm .. radiusXl)',
+        current: '6 / 8 / 12 / 16 px',
+        ptVal: '0px .. 2px',
+        tmVal: '2.0px موحّدة',
+        pairLabel: 'هندسة الحواف (لا ينطبق تباين لوني)',
+        ptPair: null,
+        tmPair: null,
+        nonText: true,
+        note: '0px في ultraCompact لدى palette_tokens مقابل 2px موحّدة في token_map_v2.'
+      }
+    ];
+
+    function renderDiffTable() {
+      var tbody = document.getElementById('diff-table-body');
+      tbody.innerHTML = diffRows.map(function (row) {
+        var ptHex = row.ptSwatch || (row.ptVal.startsWith('#') ? row.ptVal : null);
+        var tmHex = row.tmSwatch || (row.tmVal.startsWith('#') ? row.tmVal : null);
+
+        var ptBadge = row.ptPair
+          ? wcagBadge(contrastRatio(row.ptPair[0], row.ptPair[1]), row.nonText)
+          : '<span class="wcag-pill wcag-ui">هندسي (0–2px)</span>';
+
+        var tmBadge = row.tmPair
+          ? wcagBadge(contrastRatio(row.tmPair[0], row.tmPair[1]), row.nonText)
+          : '<span class="wcag-pill wcag-ui">هندسي (2.0px)</span>';
+
+        var ptCell = ptHex
+          ? '<span class="swatch-chip"><span class="swatch-box" style="background:' + ptHex + '"></span>' + row.ptVal + '</span>'
+          : '<span class="ltr">' + row.ptVal + '</span>';
+
+        var tmCell = tmHex
+          ? '<span class="swatch-chip"><span class="swatch-box" style="background:' + tmHex + '"></span>' + row.tmVal + '</span>'
+          : '<span class="ltr">' + row.tmVal + '</span>';
+
+        return [
+          '<tr>',
+          '  <td><strong>' + row.token + '</strong></td>',
+          '  <td class="ltr" style="color:#475569;">' + row.current + '</td>',
+          '  <td>' + ptCell + '</td>',
+          '  <td>' + tmCell + '</td>',
+          '  <td style="font-size:11.5px;color:#334155;">' + row.pairLabel + '</td>',
+          '  <td>' + ptBadge + '</td>',
+          '  <td>' + tmBadge + '</td>',
+          '  <td style="font-size:11.5px;">' + row.note + '</td>',
+          '</tr>'
+        ].join('');
+      }).join('');
+    }
+    renderDiffTable();
+
+    /* =====================================================================
+       3. VIEW & LANGUAGE SWITCHERS
+       ===================================================================== */
+    function setView(mode, btn) {
+      document.body.setAttribute('data-view', mode);
+      var group = btn.parentElement;
+      group.querySelectorAll('.seg-btn').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+    }
+
+    function setLangMode(mode, btn) {
+      document.body.setAttribute('data-lang', mode);
+      var group = btn.parentElement;
+      group.querySelectorAll('.seg-btn').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      document.querySelectorAll('.sim-shell').forEach(function (el) {
+        if (mode === 'ltr') {
+          el.classList.add('is-ltr-full');
+        } else {
+          el.classList.remove('is-ltr-full');
+        }
+      });
+    }
+
+    /* =====================================================================
+       4. INTERACTIVE CONFLICT STUDIO + LIVE PREVIEW + DECISION LINE GENERATOR
+       ===================================================================== */
+    function getRadio(name) {
+      var checked = document.querySelector('input[name="' + name + '"]:checked');
+      return checked ? checked.value : '';
+    }
+
+    function setRadio(name, val) {
+      var el = document.querySelector('input[name="' + name + '"][value="' + val + '"]');
+      if (el) el.checked = true;
+    }
+
+    function applyPreset(preset) {
+      if (preset === 'recommended') {
+        setRadio('baseChoice', 'v2 الموحّد');
+        setRadio('cardColor', 'pt');
+        setRadio('zebraColor', 'tm');
+        setRadio('darkBorder', 'tm');
+        setRadio('darkText', 'tm');
+        setRadio('shadows', 'floatingOnly');
+        setRadio('radii', 'two');
+      } else if (preset === 'palette_tokens') {
+        setRadio('baseChoice', 'v2 (palette_tokens)');
+        setRadio('cardColor', 'pt');
+        setRadio('zebraColor', 'pt');
+        setRadio('darkBorder', 'pt');
+        setRadio('darkText', 'pt');
+        setRadio('shadows', 'flat');
+        setRadio('radii', 'zero');
+      } else if (preset === 'token_map_v2') {
+        setRadio('baseChoice', 'v2 (token_map_v2)');
+        setRadio('cardColor', 'tm');
+        setRadio('zebraColor', 'tm');
+        setRadio('darkBorder', 'tm');
+        setRadio('darkText', 'tm');
+        setRadio('shadows', 'flat');
+        setRadio('radii', 'two');
+      }
+      updateLivePreview();
+    }
+
+    function applyVars(el, vars) {
+      Object.keys(vars).forEach(function (k) {
+        el.style.setProperty(k, vars[k]);
+      });
+    }
+
+    function updateLivePreview() {
+      var base = getRadio('baseChoice');
+      var cardColor = getRadio('cardColor');
+      var zebraColor = getRadio('zebraColor');
+      var darkBorder = getRadio('darkBorder');
+      var darkText = getRadio('darkText');
+      var shadows = getRadio('shadows');
+      var radii = getRadio('radii');
+
+      var isCurrentBase = base === 'الثيم الحالي (app_theme)';
+
+      var lightCard = cardColor === 'pt' ? '#FFFFFF' : '#FAFCFA';
+      var lightZebra = zebraColor === 'pt' ? '#F3EFE6' : '#F4F8F5';
+      var rSm = radii === 'zero' ? '0px' : '2px';
+      var rMd = radii === 'zero' ? '0px' : '2px';
+      var rLg = radii === 'zero' ? '2px' : '2px';
+      var rXl = radii === 'zero' ? '2px' : '2px';
+
+      var lightShadowSoft = 'none';
+      var lightShadowFloat = shadows === 'floatingOnly'
+        ? '0 6px 18px rgba(10,25,47,0.14), 0 2px 4px rgba(10,25,47,0.08)'
+        : 'none';
+      var darkShadowFloat = shadows === 'floatingOnly'
+        ? '0 8px 22px rgba(0,0,0,0.45)'
+        : 'none';
+
+      var dBorderMain = darkBorder === 'pt' ? '#1F3554' : '#1E3A5F';
+      var dBorderStrong = darkBorder === 'pt' ? '#334E68' : '#2D5584';
+      var dTextPrimary = darkText === 'pt' ? '#F8FAFC' : '#F1F5F9';
+      var dCard = darkBorder === 'pt' ? '#13233A' : '#0C1A2E';
+      var dZebra = darkBorder === 'pt' ? '#1A2F4C' : '#162438';
+
+      var liveLightEl = document.querySelector('#mount-live-light .sim-shell');
+      var liveDarkEl = document.querySelector('#mount-live-dark .sim-shell');
+
+      if (isCurrentBase) {
+        liveLightEl.className = 'sim-shell theme-current-light';
+        liveDarkEl.className = 'sim-shell theme-current-dark';
+        liveLightEl.removeAttribute('style');
+        liveDarkEl.removeAttribute('style');
+      } else {
+        liveLightEl.className = 'sim-shell live-light-vars';
+        liveDarkEl.className = 'sim-shell live-dark-vars';
+      }
+
+      if (document.body.getAttribute('data-lang') === 'ltr') {
+        liveLightEl.classList.add('is-ltr-full');
+        liveDarkEl.classList.add('is-ltr-full');
+      }
+
+      var isPtBase = base === 'v2 (palette_tokens)';
+
+      if (!isCurrentBase) {
+        applyVars(liveLightEl, {
+          '--bg-scaffold': '#FBF9F5',
+          '--bg-sidebar': '#0A192F',
+          '--fg-sidebar': '#FFFFFF',
+          '--fg-sidebar-muted': '#CBD5E1',
+          '--border-sidebar': '#0F223D',
+          '--sidebar-divider': 'rgba(255,255,255,0.14)',
+          '--sidebar-active-bg': cardColor === 'pt' ? '#1E293B' : '#0F223D',
+          '--sidebar-active-indicator': '#1D4ED8',
+
+          '--bg-appbar': '#0A192F',
+          '--fg-appbar': '#FFFFFF',
+          '--border-appbar': '#0F223D',
+          '--pill-bg': '#0F223D',
+          '--pill-fg': '#FFFFFF',
+          '--pill-border': '#475569',
+
+          '--bg-card': lightCard,
+          '--bg-input': lightZebra,
+          '--bg-table-head': zebraColor === 'pt' ? '#F3EFE6' : '#0F223D',
+          '--fg-table-head': zebraColor === 'pt' ? '#0A192F' : '#FAFCFA',
+          '--bg-zebra': lightZebra,
+
+          '--border-main': '#CBD5E1',
+          '--border-strong': '#94A3B8',
+          '--border-focus': '#1D4ED8',
+
+          '--text-primary': '#0A192F',
+          '--text-head': '#0F223D',
+          '--text-muted': '#475569',
+          '--text-hint': '#64748B',
+
+          '--btn-h': '28px',
+          '--btn-primary-bg': '#0A192F',
+          '--btn-primary-fg': '#FFFFFF',
+          '--btn-primary-border': '#0A192F',
+          '--btn-sec-bg': isPtBase ? '#FFFFFF' : '#F1F5F9',
+          '--btn-sec-fg': isPtBase ? '#0A192F' : '#334155',
+          '--btn-sec-border': '#CBD5E1',
+          '--btn-danger-bg': isPtBase ? '#B91C1C' : '#FEF2F2',
+          '--btn-danger-fg': isPtBase ? '#FFFFFF' : '#B91C1C',
+          '--btn-danger-border': '#B91C1C',
+          '--btn-dis-bg': '#F1F5F9',
+          '--btn-dis-fg': '#64748B',
+          '--btn-dis-border': '#CBD5E1',
+
+          '--ok-bg': '#ECFDF5', '--ok-fg': '#047857', '--ok-border': '#047857',
+          '--warn-bg': '#FFFBEB', '--warn-fg': '#B45309', '--warn-border': '#B45309',
+          '--err-bg': '#FEF2F2', '--err-fg': '#B91C1C', '--err-border': '#B91C1C',
+          '--info-bg': '#EFF6FF', '--info-fg': '#1D4ED8', '--info-border': '#1D4ED8',
+
+          '--r-sm': rSm,
+          '--r-md': rMd,
+          '--r-lg': rLg,
+          '--r-xl': rXl,
+          '--shadow-soft': lightShadowSoft,
+          '--shadow-floating': lightShadowFloat,
+          '--shadow-btn': 'none'
+        });
+
+        applyVars(liveDarkEl, {
+          '--bg-scaffold': '#07101E',
+          '--bg-sidebar': '#0C1A2E',
+          '--fg-sidebar': dTextPrimary,
+          '--fg-sidebar-muted': '#94A3B8',
+          '--border-sidebar': dBorderMain,
+          '--sidebar-divider': dBorderMain,
+          '--sidebar-active-bg': dZebra,
+          '--sidebar-active-indicator': '#60A5FA',
+
+          '--bg-appbar': dCard,
+          '--fg-appbar': dTextPrimary,
+          '--border-appbar': dBorderMain,
+          '--pill-bg': dZebra,
+          '--pill-fg': '#60A5FA',
+          '--pill-border': dBorderStrong,
+
+          '--bg-card': dCard,
+          '--bg-input': dZebra,
+          '--bg-table-head': dZebra,
+          '--fg-table-head': dTextPrimary,
+          '--bg-zebra': dZebra,
+
+          '--border-main': dBorderMain,
+          '--border-strong': dBorderStrong,
+          '--border-focus': '#60A5FA',
+
+          '--text-primary': dTextPrimary,
+          '--text-head': dTextPrimary,
+          '--text-muted': '#94A3B8',
+          '--text-hint': '#64748B',
+
+          '--btn-h': '28px',
+          '--btn-primary-bg': '#60A5FA',
+          '--btn-primary-fg': '#07101E',
+          '--btn-primary-border': '#60A5FA',
+          '--btn-sec-bg': dZebra,
+          '--btn-sec-fg': dTextPrimary,
+          '--btn-sec-border': dBorderMain,
+          '--btn-danger-bg': 'rgba(248,113,113,0.14)',
+          '--btn-danger-fg': '#F87171',
+          '--btn-danger-border': '#F87171',
+          '--btn-dis-bg': '#0C1A2E',
+          '--btn-dis-fg': '#64748B',
+          '--btn-dis-border': dBorderMain,
+
+          '--ok-bg': 'rgba(52,211,153,0.12)', '--ok-fg': '#34D399', '--ok-border': '#34D399',
+          '--warn-bg': 'rgba(251,146,60,0.12)', '--warn-fg': '#FB923C', '--warn-border': '#FB923C',
+          '--err-bg': 'rgba(248,113,113,0.14)', '--err-fg': '#F87171', '--err-border': '#F87171',
+          '--info-bg': 'rgba(96,165,250,0.14)', '--info-fg': '#60A5FA', '--info-border': '#60A5FA',
+
+          '--r-sm': rSm,
+          '--r-md': rMd,
+          '--r-lg': rLg,
+          '--r-xl': rXl,
+          '--shadow-soft': 'none',
+          '--shadow-floating': darkShadowFloat,
+          '--shadow-btn': 'none'
+        });
+      }
+
+      document.getElementById('live-light-badge').textContent = base;
+      document.getElementById('live-dark-badge').textContent = isCurrentBase ? 'Slate الحالي' : 'Archival Night';
+      document.getElementById('live-summary-tokens').textContent =
+        isCurrentBase
+          ? 'app_theme.dart (legacy)'
+          : ('Card ' + lightCard + ' | Zebra ' + lightZebra + ' | DarkBorder ' + dBorderMain + ' | DarkText ' + dTextPrimary + ' | Radius ' + (radii === 'zero' ? '0-2px' : '2px') + ' | Shadows ' + (shadows === 'flat' ? '0px' : 'Floating-only'));
+    }
+
+    function buildDecisionLine() {
+      var base = getRadio('baseChoice');
+      var cardColor = getRadio('cardColor') === 'pt' ? 'لون البطاقة #FFFFFF' : 'لون البطاقة #FAFCFA';
+      var zebraColor = getRadio('zebraColor') === 'pt' ? 'الصفوف المتبادلة #F3EFE6' : 'الصفوف المتبادلة #F4F8F5';
+      var darkBorder = getRadio('darkBorder') === 'pt' ? 'حدود الداكن #1F3554/#334E68' : 'حدود الداكن #1E3A5F/#2D5584';
+      var darkText = getRadio('darkText') === 'pt' ? 'نصوص الداكن #F8FAFC/#94A3B8' : 'نصوص الداكن #F1F5F9/#94A3B8';
+      var shadows = getRadio('shadows') === 'flat' ? 'الظلال بدون ظلال 0px' : 'الظلال خفيفة للحوارات العائمة فقط';
+      var radii = getRadio('radii') === 'zero' ? 'الزوايا 0px فائق الكثافة (0–2px)' : 'الزوايا 2px موحّدة';
+
+      var details = [cardColor, zebraColor, darkBorder, darkText, shadows, radii].join('، ');
+      return '- 2026-12-14 GO F-PALETTE: اعتماد ' + base + ' مع ' + details + '. المرجع: palette_decision.html.';
+    }
+
+    function generateDecisionLine() {
+      var ta = document.getElementById('decision-output');
+      ta.value = buildDecisionLine();
+      ta.focus();
+      ta.select();
+      document.getElementById('gen-status').textContent = 'تم توليد سطر القرار وتحديده داخل المربع — انسخه بـ Ctrl+C.';
+    }
+
+    document.querySelectorAll('.decision-controls input[type="radio"]').forEach(function (radio) {
+      radio.addEventListener('change', updateLivePreview);
+    });
+
+    updateLivePreview();
+    document.getElementById('decision-output').value = buildDecisionLine();
+  </script>
+</body>
+</html>
