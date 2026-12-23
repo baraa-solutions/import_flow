@@ -91,7 +91,7 @@ def _create_user(db, username: str, permission_codes: list, is_admin: bool = Fal
 
 
 def test_transport_locations_pagination(client, db_session):
-    _, token = _create_user(db_session, "operator", ["import_files.view"])
+    _, token = _create_user(db_session, "operator", ["master_data.view"])
     headers = {"Authorization": f"Bearer {token}"}
 
     locations = [
@@ -130,7 +130,7 @@ def test_transport_locations_pagination(client, db_session):
 
 
 def test_suppliers_pagination(client, db_session):
-    _, token = _create_user(db_session, "operator", ["import_files.view"])
+    _, token = _create_user(db_session, "operator", ["master_data.view"])
     headers = {"Authorization": f"Bearer {token}"}
 
     suppliers = [
@@ -163,7 +163,7 @@ def test_suppliers_pagination(client, db_session):
 
 
 def test_import_companies_pagination(client, db_session):
-    _, token = _create_user(db_session, "operator", ["import_files.view"])
+    _, token = _create_user(db_session, "operator", ["master_data.view"])
     headers = {"Authorization": f"Bearer {token}"}
 
     companies = [
@@ -197,7 +197,7 @@ def test_import_companies_pagination(client, db_session):
 
 
 def test_external_service_providers_pagination(client, db_session):
-    _, token = _create_user(db_session, "operator", ["import_files.view"])
+    _, token = _create_user(db_session, "operator", ["master_data.view"])
     headers = {"Authorization": f"Bearer {token}"}
 
     partners = [
@@ -222,6 +222,23 @@ def test_external_service_providers_pagination(client, db_session):
     res_bad = client.get("/api/v1/external-service-providers/paginated?sort=invalid_field", headers=headers)
     assert res_bad.status_code == 400
     assert "LIST_SORT_FIELD_INVALID" in res_bad.text
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/api/v1/transport-locations/paginated?page=1&page_size=10",
+        "/api/v1/suppliers/paginated?page=1&page_size=10",
+        "/api/v1/import-companies/paginated?page=1&page_size=10",
+        "/api/v1/external-service-providers/paginated?page=1&page_size=10",
+    ],
+)
+def test_master_data_pagination_rejects_import_files_view_only(client, db_session, url):
+    _, token = _create_user(db_session, "operator", ["import_files.view"])
+    headers = {"Authorization": f"Bearer {token}"}
+    res = client.get(url, headers=headers)
+    assert res.status_code == 403, res.text
+    assert "master_data.view" in res.text
 
 
 def test_audit_logs_pagination(client, db_session):

@@ -26,7 +26,6 @@ from scripts.ci.guardrails import (
     alembic_heads,
     run_pytest,
 )
-from scripts.ci.run_pip_audit import load_active_exceptions
 from utils.logging_security import execute_logging_masking_verification
 
 
@@ -571,9 +570,6 @@ class BackendGateChecker:
         name = "Dependency Vulnerabilities (pip-audit) & Stage 2 Auth Rules"
         start_time = time.monotonic()
 
-        exceptions_file = self.project_dir / ".pip-audit-exceptions.json"
-        active_exceptions = load_active_exceptions(exceptions_file)
-
         req_file = self.project_dir / "requirements.txt"
         if not req_file.exists():
             duration = time.monotonic() - start_time
@@ -695,24 +691,25 @@ class BackendGateChecker:
                 reused_from="core-engineering-rules: R-01",
             )
 
-        # Run pip-audit for real against requirements.txt
-        audit_cmd = [sys.executable, "-m", "pip_audit", "-r", str(req_file)]
-        for vuln_id in active_exceptions:
-            audit_cmd.extend(["--ignore-vuln", vuln_id])
-
+        # Run the same blocking audit and exception policy as both CI workflows.
+        script = Path(__file__).resolve().parents[1] / "run_pip_audit.py"
+        audit_cmd = [sys.executable, str(script), "--project-dir", str(self.project_dir.resolve())]
         cmd_str = " ".join(audit_cmd)
         try:
-            audit_res = self.runner(audit_cmd, cwd=self.project_dir, capture_output=True, text=True, timeout=180)
+            audit_res = self.runner(audit_cmd, cwd=self.project_dir, capture_output=True, text=True, timeout=190)
             duration = time.monotonic() - start_time
             output = (audit_res.stdout or "") + ("\n" + audit_res.stderr if audit_res.stderr else "")
 
-            if audit_res.returncode != 0:
+            summary = output.strip().splitlines()[0] if output.strip() else "Missing audit summary"
+            if audit_res.returncode != 0 or not output.strip():
+                problem = ("pip-audit found unexempted dependency vulnerabilities"
+                           if audit_res.returncode == 1 else "pip-audit could not complete")
                 return CheckResult(
                     item_id=item_id, target=self.target, name=name, status=Status.FAIL,
-                    details=f"pip-audit found unexempted dependency vulnerabilities:\n{output[:500]}",
-                    evidence=f"pip-audit exit {audit_res.returncode}",
+                    details=f"{problem}:\n{output[:500]}",
+                    evidence=summary,
                     command=cmd_str,
-                    exit_code=audit_res.returncode,
+                    exit_code=audit_res.returncode or 2,
                     output_excerpt=output[:400],
                     duration_seconds=duration,
                     reused_from="scripts.ci.run_pip_audit",
@@ -733,11 +730,11 @@ class BackendGateChecker:
         duration = time.monotonic() - start_time
         return CheckResult(
             item_id=item_id, target=self.target, name=name, status=Status.PASS,
-            details=f"Zero dependency vulnerabilities (pip-audit clean); Stage 2 RFC 7519 PyJWT, HS256, and TTL ({token_exp_default}s) verified.",
-            evidence=f"PyJWT verified; HS256 enforced; TTL={token_exp_default}s; pip-audit 0 vulns",
+            details=f"{summary}; Stage 2 RFC 7519 PyJWT, HS256, and TTL ({token_exp_default}s) verified.",
+            evidence=f"PyJWT verified; HS256 enforced; TTL={token_exp_default}s; {summary}",
             command=cmd_str,
             exit_code=0,
-            output_excerpt=output[:200] if output else "No known vulnerabilities found",
+            output_excerpt=output[:500],
             duration_seconds=duration,
             reused_from="core-engineering-rules: R-02, R-03",
         )

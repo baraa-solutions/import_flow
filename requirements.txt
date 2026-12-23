@@ -21,7 +21,7 @@ email-validator==2.3.0
 
 # Document Parsing — PDF
 pdfplumber==0.11.10
-pypdf==7.0.1
+pypdf==7.2.0
 pymupdf==2.0
 
 # Arabic OCR & PDF Text Shaping

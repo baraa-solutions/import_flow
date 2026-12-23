@@ -36,3 +36,5 @@ d8196916f17f36a9329750e8f111220c267d817d:tests/unit/test_rotate_secret_key.py:ge
 50679a18895b47bea6b30bf82350ac1e48f4a526:tests/unit/app_update_testkit.py:generic-api-key:181
 9f0471e0cc363026bcae5ae61913888a31c36f3d:docs/plans/cto_first_release_checklist.md:private-key:96
 9f0471e0cc363026bcae5ae61913888a31c36f3d:tests/unit/test_release_manifest_tools.py:generic-api-key:336
+# False positive in tests/unit/test_ai_assistant.py:329 (test placeholder string secret_prompt for safe logging test)
+bbafb150bfe26146e6e7a07db17a8d49e027d423:tests/unit/test_ai_assistant.py:generic-api-key:329

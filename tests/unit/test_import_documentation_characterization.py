@@ -715,7 +715,8 @@ def _normalize_po_response(resp, ids) -> Dict[str, Any]:
     for row in data["reconciled_invoice_items"]:
         row["po_item_id"] = ids["lines"].get(row["po_item_id"], row["po_item_id"])
     for row in data["reconciled_packing_items"]:
-        row["po_item_id"] = ids["packs"].get(row["po_item_id"], row["po_item_id"])
+        row["po_item_id"] = ids["lines"].get(row["po_item_id"], row["po_item_id"])
+        row["packing_item_id"] = ids["packs"].get(row["packing_item_id"], row["packing_item_id"])
     return data
 
 

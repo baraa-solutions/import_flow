@@ -1,5 +1,14 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "description": "R-03 Dependency Audit Exceptions Registry. Any ignored vulnerability must have an ID, package, justification reason, and expiration date (YYYY-MM-DD). Expired exceptions will be rejected by run_pip_audit.py.",
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "CVE-2026-137940",
+      "package": "pillow",
+      "version": "13.0.0",
+      "advisory_url": "https://www.cve.org/CVERecord?id=CVE-2026-137940",
+      "reason": "Patched version 13.1.0 is not yet published on PyPI as of 2026-12-22 (latest is 13.0.0). Vulnerability affects ImageMath DIV_I/MOD_I in _imagingmath.c; neither this codebase nor installed Pillow-dependent libraries call ImageMath. Re-evaluate and remove once Pillow 13.1.0 is released.",
+      "expires_at": "2027-01-31"
+    }
+  ]
 }
