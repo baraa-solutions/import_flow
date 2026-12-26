@@ -857,7 +857,23 @@ class TestApplyExtractedInvoiceIdempotent:
             db.commit()
             db.refresh(import_file)
 
-            # Apply invoice "inv-77" with 10000 USD
+            # Phase 1B-01: final apply with empty items (unverifiable total) must raise 422
+            payload_unverifiable = ApplyInvoiceRequest(
+                import_file_id=import_file.import_file_id,
+                invoice_data=InvoiceApplyData(
+                    invoice_number="inv-77",
+                    invoice_date="2026-10-01",
+                    invoice_value=10000.0,
+                    currency="USD",
+                ),
+            )
+            with pytest.raises(HTTPException) as exc_unverifiable:
+                apply_extracted_invoice_service(db=db, payload=payload_unverifiable, user="tester")
+            assert exc_unverifiable.value.status_code == 422
+            assert exc_unverifiable.value.detail["code"] == "SDU_EXTRACTION_REVIEW_REQUIRED"
+            assert exc_unverifiable.value.detail["verification_status"] == "unverifiable"
+
+            # Apply invoice "inv-77" with matching line items totaling 10000 USD
             payload = ApplyInvoiceRequest(
                 import_file_id=import_file.import_file_id,
                 invoice_data=InvoiceApplyData(
@@ -865,6 +881,7 @@ class TestApplyExtractedInvoiceIdempotent:
                     invoice_date="2026-10-01",
                     invoice_value=10000.0,
                     currency="USD",
+                    items=[{"description": "Widget A", "total_price": 10000.0}],
                 ),
             )
             res1 = apply_extracted_invoice_service(db=db, payload=payload, user="tester")
@@ -887,6 +904,7 @@ class TestApplyExtractedInvoiceIdempotent:
                     invoice_date="2026-10-02",
                     invoice_value=10000.0,
                     currency="USD",
+                    items=[{"description": "Widget A", "total_price": 10000.0}],
                 ),
             )
             res2 = apply_extracted_invoice_service(db=db, payload=payload2, user="tester")
@@ -910,6 +928,7 @@ class TestApplyExtractedInvoiceIdempotent:
                     invoice_date="2026-10-03",
                     invoice_value=12000.0,
                     currency="USD",
+                    items=[{"description": "Widget A", "total_price": 12000.0}],
                 ),
             )
             res3 = apply_extracted_invoice_service(db=db, payload=payload3, user="tester")

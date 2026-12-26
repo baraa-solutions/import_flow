@@ -46,28 +46,30 @@ void main() {
         existingItems: [],
       );
 
-      // Must deduplicate to EXACTLY 7 items
-      expect(result.items?.length, 7);
+      // Phase 1B-02 / DEC-EXT-02: preserve all 13 declared rows (no silent collapse by item_code alone)
+      expect(result.items?.length, 13);
 
       final totalQty = result.items!.fold<double>(0.0, (acc, it) => acc + it.quantity);
-      expect(totalQty, 720.0);
+      expect(totalQty, 1340.0);
 
       final totalAmount = result.items!.fold<double>(0.0, (acc, it) => acc + it.totalPrice);
-      expect(totalAmount, 43704.0);
+      expect(totalAmount, 81338.0);
 
-      // Reconciled metrics check on YH-610
-      final yh610 = result.items!.firstWhere((it) => it.itemCode == 'YH-610');
-      expect(yh610.grossWeightKg, 1751.7);
-      expect(yh610.netWeightKg, 1680.0);
-      expect(yh610.totalCbm, 11.0);
-      expect(yh610.cbmPerUnit, closeTo(11.0 / 120.0, 1e-4));
+      // Ambiguous duplicate codes (baseCounts == 2) are NOT auto-attached packing metrics
+      final yh610Rows = result.items!.where((it) => it.itemCode == 'YH-610').toList();
+      expect(yh610Rows.length, 2);
+      expect(yh610Rows.every((it) => it.grossWeightKg == 0.0 && it.totalCbm == 0.0), isTrue);
 
-      // Reconciled metrics check on YH-652
-      final yh652 = result.items!.firstWhere((it) => it.itemCode == 'YH-652');
-      expect(yh652.grossWeightKg, 1459.7);
-      expect(yh652.netWeightKg, 1400.0);
-      expect(yh652.totalCbm, 9.17);
-      expect(yh652.cbmPerUnit, closeTo(9.17 / 100.0, 1e-4));
+      final yh652Rows = result.items!.where((it) => it.itemCode == 'YH-652').toList();
+      expect(yh652Rows.length, 2);
+      expect(yh652Rows.every((it) => it.grossWeightKg == 0.0 && it.totalCbm == 0.0), isTrue);
+
+      // Unambiguous unique code (YH-658, 1:1 match) still reconciles packing metrics accurately
+      final yh658 = result.items!.firstWhere((it) => it.itemCode == 'YH-658');
+      expect(yh658.grossWeightKg, 1459.7);
+      expect(yh658.netWeightKg, 1400.0);
+      expect(yh658.totalCbm, 9.17);
+      expect(yh658.cbmPerUnit, closeTo(9.17 / 100.0, 1e-4));
     });
 
     test('reconcileLineItems updates existing items by itemCode without duplicate appending', () {

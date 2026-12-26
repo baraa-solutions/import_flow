@@ -221,8 +221,19 @@ class CommercialInvoiceExtractor(BaseExtractor):
                 m_qty = re.search(r'(?:الكمية|Quantity|Qty)[:\s]*([0-9.,]+)', block, re.IGNORECASE)
                 qty = _parse_num(m_qty.group(1)) if m_qty else None
 
-                m_uom = re.search(r'(?:الوحدة|UOM|Unit)[:\s]*([A-Za-z]{1,10})\b', block, re.IGNORECASE)
+                m_uom = re.search(
+                    r'(?:(?<!سعر\s)الوحدة|\b(?:UOM|Unit(?:\s+of\s+Measure)?)\b)(?![ \t]+(?:Price|Cost|Value|Weight|Total|Amount|Rate|Size|Type|Code|Number|No\b|Qty|Quantity|Desc|Description|Date|Measure|Tax|Discount))[: \t]+([A-Za-z]{1,10})\b',
+                    block,
+                    re.IGNORECASE,
+                )
                 uom = m_uom.group(1).upper() if m_uom else None
+                if uom in {
+                    "PRICE", "COST", "VALUE", "WEIGHT", "TOTAL", "AMOUNT",
+                    "RATE", "QTY", "QUANTITY", "CODE", "NUMBER", "DESC",
+                    "DESCRIPTION", "DATE", "MEASURE", "OF", "NET", "GROSS",
+                    "HS", "TAX", "DISCOUNT", "CURRENCY",
+                }:
+                    uom = None
 
                 m_price = re.search(r'(?:سعر\s*الوحدة|Unit\s*Price)[:\s]*[$€£]?\s*([0-9.,]+)', block, re.IGNORECASE)
                 price = _parse_num(m_price.group(1)) if m_price else None

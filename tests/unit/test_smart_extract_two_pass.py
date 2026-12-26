@@ -164,7 +164,7 @@ def test_segment_document_isolation():
 
 
 def test_deduplicate_items_by_canonical_code():
-    """Verifies _deduplicate_items drops subsequent entries with identical code."""
+    """Verifies _deduplicate_items normalizes codes while preserving duplicate lines (1B-02 / DEC-EXT-02)."""
     items = [
         {"item_code": "yh-652", "quantity": 100.0, "unit_price": 60.7},
         {"item_code": "YH-652", "quantity": 100.0, "unit_price": 60.7},
@@ -174,7 +174,7 @@ def test_deduplicate_items_by_canonical_code():
     ]
     deduped = PurchaseOrderExtractor._deduplicate_items(items)
     codes = [it["item_code"] for it in deduped]
-    assert codes == ["YH-652", "YH-644", "item-001", "item-002"]
+    assert codes == ["YH-652", "YH-652", "YH-644", "item-001", "item-002"]
 
 
 def test_arabic_and_multilingual_segment_document_isolation():
@@ -243,7 +243,7 @@ def test_reconcile_alphanumeric_normalized_code_match():
 
 
 def test_deduplicate_suppresses_non_priced_duplicates():
-    """Verifies that non-priced duplicates of an existing item code are dropped."""
+    """Verifies non-priced and duplicate rows are preserved without silent dropping (1B-02 / DEC-EXT-02)."""
     items = [
         {"item_code": "YH-652", "quantity": 100.0, "unit_price": 60.70, "total_price": 6070.0},
         {"item_code": "YH-652", "quantity": 100.0, "unit_price": 0.0, "total_price": 0.0},
@@ -252,8 +252,13 @@ def test_deduplicate_suppresses_non_priced_duplicates():
         {"item_code": "ITEM-001", "description": "Desk", "quantity": 5.0, "unit_price": 50.0},
     ]
     deduped = PurchaseOrderExtractor._deduplicate_items(items)
-    assert len(deduped) == 2
+    assert len(deduped) == 5
     assert deduped[0]["item_code"] == "YH-652"
     assert deduped[0]["unit_price"] == 60.70
-    assert deduped[1]["item_code"] == "ITEM-001"
+    assert deduped[1]["item_code"] == "YH-652"
+    assert deduped[1]["unit_price"] == 0.0
+    assert deduped[2]["item_code"] == "YH 652"
+    assert deduped[2]["unit_price"] is None
+    assert deduped[3]["item_code"] == "ITEM-001"
+    assert deduped[4]["item_code"] == "ITEM-001"
 

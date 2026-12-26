@@ -1,4 +1,5 @@
 import pytest
+from fastapi import HTTPException
 from modules.smart_document_upload.extractors.commercial_invoice import CommercialInvoiceExtractor
 from modules.smart_document_upload.service import (
     extract_commercial_invoice_service,
@@ -114,11 +115,25 @@ class TestCommercialInvoiceExtractor:
             assert import_file.estimated_cost_currency == "EUR"  # BE03-T03: currency unchanged
             assert import_file.invoices_count == 1
 
-            # Second apply with updated amount is idempotent: updates in place, does not duplicate
+            # Second apply with mismatched total (60000 vs items summing to 50000) is blocked on final apply (1B-01)
             data["invoice_value"] = 60000.0
+            with pytest.raises(HTTPException) as exc_mismatch:
+                apply_extracted_invoice_service(
+                    db=db,
+                    payload=ApplyInvoiceRequest(import_file_id=import_file.import_file_id, invoice_data=data),
+                    user="tester",
+                )
+            assert exc_mismatch.value.status_code == 422
+            assert exc_mismatch.value.detail["code"] == "SDU_EXTRACTION_REVIEW_REQUIRED"
+            assert exc_mismatch.value.detail["verification_status"] == "mismatch"
+
+            # Explicit draft save remains allowed and updates in place without duplicating
             apply_res_2 = apply_extracted_invoice_service(
                 db=db,
-                payload=ApplyInvoiceRequest(import_file_id=import_file.import_file_id, invoice_data=data),
+                payload=ApplyInvoiceRequest(
+                    import_file_id=import_file.import_file_id,
+                    invoice_data={**data, "save_as_draft": True},
+                ),
                 user="tester",
             )
             assert apply_res_2["applied"] is True
@@ -127,6 +142,8 @@ class TestCommercialInvoiceExtractor:
             assert import_file.invoices_count == 1
             assert len(import_file.invoices_data) == 1
             assert import_file.invoices_data[0]["amount"] == 60000.0
+            assert import_file.invoices_data[0]["approval_status"] == "DRAFT"
+            assert import_file.invoices_data[0]["verification_status"] == "mismatch"
             assert import_file.estimated_cost == 25000.0
         finally:
             db.close()

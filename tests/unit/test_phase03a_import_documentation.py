@@ -658,7 +658,7 @@ def test_acid_create_placeholder_number_is_requested_even_with_generated_date(db
         row = repo.create_acid_session(db, _acid_schema(acid_number=number, generated_date=gen))
         assert row.status == "Requested", number
     issued = repo.create_acid_session(db, _acid_schema(acid_number=ACID_19, generated_date=gen))
-    assert issued.status == "Verified"
+    assert issued.status == "Generated"
 
 
 def test_acid_create_without_expiry_defaults_to_issue_plus_90_days(db):

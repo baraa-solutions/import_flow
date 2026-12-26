@@ -94,6 +94,7 @@ def test_origin_duty_check_blocks_preferential_exemption_on_conflict():
 
 def test_customs_line_schema_preserves_non_preferential_block_flags():
     line = MultiItemCustomsEstimateLine(
+        line_no=1,
         hs_code="84158200",
         value_fc=Decimal("1000.00"),
         origin_country="DE",

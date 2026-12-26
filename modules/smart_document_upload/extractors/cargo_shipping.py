@@ -201,6 +201,12 @@ class CargoShippingExtractor(BaseExtractor):
         raw = str(val).strip()
         if not raw:
             return None
+        cleaned_check = re.sub(r'[$€£¥a-zA-Z]', '', raw)
+        cleaned_check = re.sub(r'([.,])\s+(\d+)', r'\1\2', cleaned_check)
+        cleaned_check = re.sub(r'(\d+)\s+([.,])', r'\1\2', cleaned_check)
+        cleaned_check = cleaned_check.replace(' ', '')
+        if not re.fullmatch(r'[+-]?(?:\d+(?:[.,]\d+)*|\.\d+)', cleaned_check):
+            return None
         doc_fmt = getattr(self, "_doc_number_format", "AMBIGUOUS")
         amb_list = getattr(self, "_ambiguous_numbers", None)
         if amb_list is None:
