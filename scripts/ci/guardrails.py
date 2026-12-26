@@ -45,7 +45,10 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, TextIO, T
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 COMPANY_REPO = "ahmedsalahsorour88/Sorour_Logistics"
+COMPANY_REPOS = ("baraa-solutions/import_flow", COMPANY_REPO)
 ALLOW_PROTECTED_ENV = "IMPORTFLOW_ALLOW_PROTECTED"
+PYTEST_WORKERS_ENV = "IMPORTFLOW_PYTEST_WORKERS"
+DEFAULT_PYTEST_WORKERS = "6"
 
 DATABASE_SUFFIXES = (".db", ".db-wal", ".db-shm", ".db-journal", ".sqlite", ".sqlite3")
 RELEASE_FILES = ("version.json", "package_production.py")
@@ -110,13 +113,58 @@ def _git(project_dir: Path, *args: str) -> str:
     return result.stdout
 
 
-def default_base_ref(project_dir: Path) -> str:
-    """`<remote>/main` of the company repo (named `company` on some machines, `origin` on a fresh clone)."""
+def _company_remote(project_dir: Path) -> Optional[str]:
+    """Remote name pointing at the company repository (prefers baraa-solutions/import_flow)."""
+    remotes = []
     for line in _git(project_dir, "remote", "-v").splitlines():
         parts = line.split()
-        if len(parts) >= 2 and COMPANY_REPO in parts[1].lower():
-            return f"{parts[0]}/main"
-    return "origin/main"
+        if len(parts) >= 2:
+            remotes.append((parts[0], parts[1].lower()))
+    for repo_slug in COMPANY_REPOS:
+        for name, url in remotes:
+            if repo_slug in url:
+                return name
+    return None
+
+
+def default_base_ref(project_dir: Path) -> str:
+    """`<remote>/main` of the company repo (named `company` on some machines, `origin` on a fresh clone)."""
+    return f"{_company_remote(project_dir) or 'origin'}/main"
+
+
+def _ref_exists(project_dir: Path, ref: str) -> bool:
+    try:
+        _git(project_dir, "rev-parse", "--verify", f"{ref}^{{commit}}")
+        return True
+    except GuardError:
+        return False
+
+
+def flutter_tests_for_change(paths: Iterable[str], project_dir: Path) -> List[str]:
+    """Return existing Flutter test files matching changed `frontend/lib/features/<f>/...` or `frontend/test/...`."""
+    selected = set()
+    features = set()
+    for path in paths:
+        if path.startswith("frontend/test/") and path.endswith("_test.dart"):
+            if (project_dir / path).is_file():
+                selected.add(path[len("frontend/"):])
+        elif path.startswith("frontend/lib/features/"):
+            parts = path.split("/")
+            if len(parts) >= 4:
+                features.add(parts[3])
+    test_root = project_dir / "frontend" / "test"
+    if test_root.is_dir():
+        for feature in features:
+            stem = feature.rstrip("s")
+            feature_dir = test_root / "features" / feature
+            if feature_dir.is_dir():
+                selected.update(
+                    f.relative_to(project_dir / "frontend").as_posix()
+                    for f in feature_dir.rglob("*_test.dart")
+                )
+            for f in test_root.rglob(f"*{stem}*_test.dart"):
+                selected.add(f.relative_to(project_dir / "frontend").as_posix())
+    return sorted(selected)
 
 
 def _lines(output: str) -> List[str]:
@@ -304,9 +352,21 @@ def project_path(*parts: str) -> Path:
     return PROJECT_DIR.joinpath(*parts)
 
 
+def pytest_xdist_args(env: Optional[Dict[str, str]] = None) -> List[str]:
+    """Return `pytest-xdist` flags when installed and enabled (default 6 workers, loadfile distribution)."""
+    environ = os.environ if env is None else env
+    raw = str(environ.get(PYTEST_WORKERS_ENV, DEFAULT_PYTEST_WORKERS)).strip()
+    if raw.lower() in ("0", "1", "off", "false", "none", ""):
+        return []
+    if importlib.util.find_spec("xdist") is None:
+        return []
+    return ["-n", raw, "--dist", "loadfile"]
+
+
 def run_pytest(project_dir: Path, test_files: Sequence[str], scratch: Path, run: Runner) -> Dict[str, int]:
     junit = scratch / "guard_junit.xml"
-    result = run([sys.executable, "-m", "pytest", *test_files, "-q", "-p", "no:cacheprovider",
+    xdist = pytest_xdist_args() if len(test_files) > 1 else []
+    result = run([sys.executable, "-m", "pytest", *xdist, *test_files, "-q", "-p", "no:cacheprovider",
                   f"--junitxml={junit}"], cwd=project_dir, env=scratch_env(scratch), timeout=3600)
     counts = _parse_junit(junit) if junit.exists() else {"total": 0, "passed": 0, "failed": 0, "errors": 1,
                                                          "skipped": 0}
@@ -438,7 +498,12 @@ def cmd_pre_push(project_dir: Path, ref_lines: TextIO, run: Runner = subprocess.
         head_ref = "detached HEAD"
     if any(ref != head_ref for ref in refs):
         print(f"pre-push: the gate checks the checked-out branch ({head_ref}); pushing {', '.join(refs)}.")
-    return cmd_pr_gate(project_dir, None, skip_tests=False, run=run)
+    base: Optional[str] = None
+    if refs == ["refs/heads/dev"] or (head_ref == "refs/heads/dev" and all(r == "refs/heads/dev" for r in refs)):
+        dev_base = f"{_company_remote(project_dir) or 'origin'}/dev"
+        if _ref_exists(project_dir, dev_base):
+            base = dev_base
+    return cmd_pr_gate(project_dir, base, skip_tests=False, run=run)
 
 
 def main(argv: Optional[Sequence[str]] = None, project_dir: Path = PROJECT_DIR) -> int:

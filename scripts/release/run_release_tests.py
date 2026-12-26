@@ -20,6 +20,7 @@ skipped, exit_code}, finished_at}.  Exit code: 0 = all green, 1 = a suite failed
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import shutil
@@ -34,8 +35,10 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 RESULT_DIR = ".release"
 ALLOWED_DIRTY_PREFIXES = (".claude/",)
-# 2 workers: -j 4 exhausted commit memory on this machine and the runner hung (2026-09-29).
-FLUTTER_CONCURRENCY = os.environ.get("FLUTTER_CONCURRENCY", "2")
+# 4 workers on 31.8 GB RAM machines (override via FLUTTER_CONCURRENCY=2 on lower-memory hosts).
+FLUTTER_CONCURRENCY = os.environ.get("FLUTTER_CONCURRENCY", "4")
+# Parallel pytest workers via pytest-xdist when installed (set PYTEST_WORKERS=1 for serial).
+PYTEST_WORKERS = os.environ.get("PYTEST_WORKERS", "6")
 # A hung test fails fast with its name instead of stalling the gate.
 FLUTTER_TEST_TIMEOUT = os.environ.get("FLUTTER_TEST_TIMEOUT", "120s")
 
@@ -111,14 +114,26 @@ def parse_flutter_json(lines: Iterable[str]) -> Dict[str, int]:
 
 # ─── suites ───────────────────────────────────────────────────────────────────
 
+def pytest_xdist_args(env: Optional[Dict[str, str]] = None) -> List[str]:
+    environ = os.environ if env is None else env
+    raw = str(environ.get("PYTEST_WORKERS", PYTEST_WORKERS)).strip()
+    if raw.lower() in ("0", "1", "off", "false", "none", ""):
+        return []
+    if importlib.util.find_spec("xdist") is None:
+        return []
+    return ["-n", raw, "--dist", "loadfile"]
+
+
 def run_backend(project_dir: Path, scratch: Path, run: Runner) -> Dict[str, int]:
     junit = scratch / "backend-junit.xml"
     env = dict(os.environ)
     env["DATABASE_PATH"] = str(scratch / "release_tests.db")  # never the repo DB
     env.setdefault("UPDATE_DATA_DIR", str(scratch / "updates"))
-    print("== Backend: python -m pytest (this takes a while) ==", flush=True)
+    xdist = pytest_xdist_args(env)
+    mode = f"({' '.join(xdist)})" if xdist else "(serial)"
+    print(f"== Backend: python -m pytest {mode} ==", flush=True)
     result = run(
-        [sys.executable, "-m", "pytest", "-q", "-W", "ignore", "-p", "no:cacheprovider", f"--junitxml={junit}"],
+        [sys.executable, "-m", "pytest", *xdist, "-q", "-W", "ignore", "-p", "no:cacheprovider", f"--junitxml={junit}"],
         cwd=project_dir, env=env,
     )
     if not junit.is_file():

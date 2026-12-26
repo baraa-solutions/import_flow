@@ -361,3 +361,45 @@ def test_pre_push_skips_tags_and_deletions(repo):
 
 def test_pr_gate_unknown_base_is_exit_2(repo):
     assert guard.main(["pr-gate", "--base", "no-such-ref", "--skip-tests"], project_dir=repo) == 2
+
+
+def test_pytest_xdist_args_respects_worker_env(monkeypatch):
+    assert guard.pytest_xdist_args({"IMPORTFLOW_PYTEST_WORKERS": "1"}) == []
+    assert guard.pytest_xdist_args({"IMPORTFLOW_PYTEST_WORKERS": "0"}) == []
+    monkeypatch.setattr(guard.importlib.util, "find_spec", lambda name: object() if name == "xdist" else None)
+    assert guard.pytest_xdist_args({"IMPORTFLOW_PYTEST_WORKERS": "6"}) == ["-n", "6", "--dist", "loadfile"]
+    monkeypatch.setattr(guard.importlib.util, "find_spec", lambda name: None)
+    assert guard.pytest_xdist_args({"IMPORTFLOW_PYTEST_WORKERS": "6"}) == []
+
+
+def test_flutter_tests_for_change_maps_feature_and_direct_tests(repo):
+    (repo / "frontend" / "test" / "features" / "suppliers").mkdir(parents=True)
+    (repo / "frontend" / "test" / "features" / "suppliers" / "suppliers_screen_test.dart").write_text("", encoding="utf-8")
+    (repo / "frontend" / "test" / "supplier_model_test.dart").write_text("", encoding="utf-8")
+    (repo / "frontend" / "test" / "other_test.dart").write_text("", encoding="utf-8")
+    selected = guard.flutter_tests_for_change(
+        [
+            "frontend/lib/features/suppliers/widgets/card.dart",
+            "frontend/test/other_test.dart",
+            "frontend/test/missing_test.dart",
+        ],
+        repo,
+    )
+    assert selected == [
+        "test/features/suppliers/suppliers_screen_test.dart",
+        "test/other_test.dart",
+        "test/supplier_model_test.dart",
+    ]
+
+
+def test_pre_push_to_dev_uses_remote_dev_base_when_available(repo):
+    _git(repo, "remote", "add", "origin", "https://github.com/baraa-solutions/import_flow.git")
+    _git(repo, "update-ref", "refs/remotes/origin/dev", _git(repo, "rev-parse", "HEAD"))
+    _git(repo, "switch", "-q", "-c", "dev")
+    (repo / "modules" / "suppliers" / "service.py").write_text("x = 9\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "dev task")
+    runner = FakeRunner()
+    lines = [f"refs/heads/dev {'a' * 40} refs/heads/dev {'b' * 40}\n"]
+    assert guard.cmd_pre_push(repo, iter(lines), run=runner) == 0
+    pytest_call = next(c for c in runner.calls if c[1:3] == ["-m", "pytest"])
+    assert "tests/unit/test_suppliers_service.py" in pytest_call
