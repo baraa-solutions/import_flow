@@ -226,7 +226,7 @@ def test_frozen_settings_keeps_existing_env_values(tmp_path):
 
 
 def test_frozen_seed_password_is_the_default_despite_a_2_1_env_line(tmp_path):
-    """An old 2.1.x .env keeps its random ADMIN_INITIAL_PASSWORD: the frozen build still seeds [REDACTED],
+    """An old 2.1.x .env keeps its random ADMIN_INITIAL_PASSWORD: the frozen build ignores it,
     while the cleanup keeps reading the .env value."""
     app_dir, meipass = tmp_path / "app", tmp_path / "_MEI996"
     app_dir.mkdir()
@@ -238,7 +238,11 @@ def test_frozen_seed_password_is_the_default_despite_a_2_1_env_line(tmp_path):
         " 'env': settings.env_admin_initial_password(settings.ENV_PATH)}))\n"
     )
     result = _frozen_subprocess(app_dir, meipass, body)
-    assert result == {"seed": "[REDACTED]", "default": "[REDACTED]", "env": "Rnd-2.1.x-7"}
+    assert result["env"] == "Rnd-2.1.x-7"
+    assert result["seed"] == result["default"] != result["env"]
+    assert len(result["seed"]) >= 40
+    second = _frozen_subprocess(app_dir, meipass, body)
+    assert second["seed"] != result["seed"]
 
 
 def test_frozen_build_ignores_dev_auth_bypass_in_env(tmp_path):

@@ -51,7 +51,7 @@ currencies_router_module = importlib.import_module("modules.currencies.router")
 purchase_orders_router_module = importlib.import_module("modules.purchase_orders.router")
 
 HEAD_REVISION = migration_runner.get_head_revision()  # dynamically read head
-DEFAULT_PASSWORD = "[REDACTED]"
+DEFAULT_PASSWORD = settings.DEFAULT_ADMIN_PASSWORD
 NEW_PASSWORD = "Sorour-Admin-2026"
 CHANGE_URL = "/api/v1/auth/me/change-password"
 FORCED_DETAIL = {"code": "PASSWORD_CHANGE_REQUIRED", "message": "يجب تغيير كلمة المرور قبل المتابعة."}
@@ -60,7 +60,9 @@ FORCED_DETAIL = {"code": "PASSWORD_CHANGE_REQUIRED", "message": "يجب تغيي
 # ─── Seeder ──────────────────────────────────────────────────────────────────
 
 def test_default_admin_password_constant_and_env_override(monkeypatch):
-    assert settings.DEFAULT_ADMIN_PASSWORD == DEFAULT_PASSWORD
+    assert DEFAULT_PASSWORD and DEFAULT_PASSWORD != "[REDACTED]"
+    if not settings._PROCESS_ADMIN_PASSWORD:
+        assert len(DEFAULT_PASSWORD) >= 40
     monkeypatch.delenv("ADMIN_INITIAL_PASSWORD", raising=False)
     assert settings.resolve_admin_initial_password(is_production_build=False) == DEFAULT_PASSWORD
     monkeypatch.setenv("ADMIN_INITIAL_PASSWORD", "")

@@ -16,6 +16,8 @@ from typing import Optional
 
 from dotenv import dotenv_values, load_dotenv
 
+_PROCESS_ADMIN_PASSWORD = os.environ.get("ADMIN_INITIAL_PASSWORD", "")
+
 from utils.db_safety import (
     KEY_CONFLICT_RECOVERY,
     KEY_MISMATCH_RECOVERY,
@@ -377,18 +379,13 @@ def load_or_create_backup_encryption_key(env_path: Path) -> str:
     return key_str
 
 
-# Known first-login password of the admin seeded on an empty users table (CTO decision 2026-09-29).
-# The seeded account has must_change_password=True, so it cannot use anything but the auth/me routes
-# until the password is changed. Never written to .env.
-DEFAULT_ADMIN_PASSWORD = (os.getenv("ADMIN_INITIAL_PASSWORD") or __import__("secrets").token_urlsafe(32))
+# Only a process-provided credential may provision the frozen first login.
+# Never reuse an old installer-generated .env value as a shared default.
+DEFAULT_ADMIN_PASSWORD = _PROCESS_ADMIN_PASSWORD or secrets.token_urlsafe(32)
 
 
 def resolve_admin_initial_password(is_production_build: bool) -> str:
-    """Password used to seed the first admin on an empty users table.
-
-    Production build: always DEFAULT_ADMIN_PASSWORD. An old 2.1.x install left a random
-    ADMIN_INITIAL_PASSWORD in its .env; a fresh DB next to it must still start with the documented default.
-    Development: ADMIN_INITIAL_PASSWORD from env/.env when set, DEFAULT_ADMIN_PASSWORD otherwise."""
+    """Keep legacy dotenv overrides development-only. Existing accounts are unaffected."""
     if is_production_build:
         return DEFAULT_ADMIN_PASSWORD
     return os.getenv("ADMIN_INITIAL_PASSWORD", "") or DEFAULT_ADMIN_PASSWORD
