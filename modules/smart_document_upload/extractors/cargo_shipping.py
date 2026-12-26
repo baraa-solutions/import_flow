@@ -221,7 +221,7 @@ class CargoShippingExtractor(BaseExtractor):
                     result.append({
                         "container_no": c.get("container_no") or c.get("number"),
                         "seal_no": c.get("seal_no") or c.get("seal"),
-                        "container_type": c.get("type") or c.get("size") or "40HC",
+                        "container_type": c.get("type") or c.get("size"),
                         "gross_weight_kg": self._parse_float(c.get("gross_weight")),
                         "cbm": self._parse_float(c.get("cbm") or c.get("measurement")),
                     })
@@ -236,7 +236,7 @@ class CargoShippingExtractor(BaseExtractor):
                 result.append({
                     "container_no": cnt,
                     "seal_no": seal_no,
-                    "container_type": "40HC" if "40" in text else "20GP",
+                    "container_type": self.normalize_container_type(text),
                     "gross_weight_kg": None,
                     "cbm": None,
                 })

@@ -526,6 +526,26 @@ def evaluate_duty_by_origin_and_document_service(
 
     pref_duty = _agreement_duty_rate(base_duty, matching_agreement)
 
+    if req.preferential_exemption_blocked or req.has_non_preferential_origin:
+        warning = (
+            f"تم حظر تطبيق الإعفاء التفضيلي ({ag_name}) بسبب وجود تصريح منشأ غير تفضيلي "
+            "أو تعارض في شهادة المنشأ. يلزم التحقق اليدوي قبل تطبيق أي تخفيض."
+        )
+        return OriginDutyCheckResponse(
+            hs_code=req.hs_code,
+            origin_country=origin_code,
+            base_duty_rate=base_duty,
+            effective_duty_rate=base_duty,
+            applied_agreement_name=None,
+            publication_notice=pub_notice,
+            required_document=req_doc,
+            has_matching_agreement=True,
+            document_verified=False,
+            status_label="محظور الإعفاء التفضيلي — تعارض / منشأ غير تفضيلي",
+            warning_note=warning,
+            summary_ar=f"تم تطبيق ضريبة الوارد الأساسية {base_duty}% ومنع الإعفاء التفضيلي لوجود تصريح منشأ غير تفضيلي.",
+        )
+
     if req.has_preferential_document:
         return OriginDutyCheckResponse(
             hs_code=req.hs_code,
