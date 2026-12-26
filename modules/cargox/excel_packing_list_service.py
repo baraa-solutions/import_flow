@@ -264,7 +264,7 @@ def _render_item_row(
         (3, itm.description or "", _left_align()),
         (4, itm.manufacturer or "", _center_align()),
         (5, round(itm.quantity, 2), _center_align()),
-        (6, itm.qty_unit or "PCS", _center_align()),
+        (6, itm.qty_unit.strip() if itm.qty_unit else "", _center_align()),
         (7, round(itm.net_weight_kg, 2), _center_align()),
         (8, round(itm.gross_weight_kg, 2), _center_align()),
         (9, itm.package_ref or "", _center_align()),

@@ -87,6 +87,48 @@ def normalize_cargox_weight_unit(val: Optional[str]) -> str:
     return "KGM"
 
 
+_QTY_UNIT_KEY_ALIASES = {
+    "PC": "PCS",
+    "PCS": "PCS",
+    "PCE": "PCS",
+    "PIECE": "PCS",
+    "PIECES": "PCS",
+    "CTN": "CTN",
+    "CT": "CTN",
+    "CARTON": "CTN",
+    "CARTONS": "CTN",
+    "BX": "BX",
+    "BOX": "BX",
+    "BOXES": "BX",
+    "SET": "SET",
+    "SETS": "SET",
+    "PKG": "PKG",
+    "PACKAGE": "PKG",
+    "PACKAGES": "PKG",
+    "PLT": "PLT",
+    "PALLET": "PLT",
+    "PALLETS": "PLT",
+    "KG": "KGM",
+    "KGS": "KGM",
+    "KGM": "KGM",
+    "KILOGRAM": "KGM",
+    "KILOGRAMS": "KGM",
+}
+
+
+def normalize_cargox_qty_unit(val: Optional[str]) -> str:
+    """
+    Normalizes a quantity unit string for grouping and equality checks only.
+    Never invents a default unit: empty/missing values remain "".
+    """
+    if not val:
+        return ""
+    clean = str(val).strip().upper()
+    if not clean:
+        return ""
+    return _QTY_UNIT_KEY_ALIASES.get(clean, clean)
+
+
 def normalize_cargox_country_code(val: Optional[str]) -> str:
     """
     Normalizes a country string (e.g. 'CN - الصين (China)', 'China (CN)', 'China', 'cn')
@@ -2015,10 +2057,26 @@ def generate_customs_packing_list_excel_bytes(
     ws[f"A{tot_row}"].alignment = Alignment(horizontal="right", vertical="center")
 
     last_data_row = tot_row - 1
-    ws[f"G{tot_row}"] = f"=SUM(G10:G{last_data_row})"
-    ws[f"H{tot_row}"] = "PCS"
-    ws[f"I{tot_row}"] = f"=SUM(I10:I{last_data_row})"
-    ws[f"J{tot_row}"] = f"=SUM(J10:J{last_data_row})"
+    row_units = [str(getattr(it, "qty_unit", "") or "").strip() for it in items]
+    norm_units = {normalize_cargox_qty_unit(u) for u in row_units if u}
+    has_missing_unit = any(not u for u in row_units)
+
+    if items and not has_missing_unit and len(norm_units) == 1:
+        ws[f"G{tot_row}"] = f"=SUM(G10:G{last_data_row})"
+        ws[f"H{tot_row}"] = row_units[0]
+    elif len(norm_units) > 1:
+        ws[f"G{tot_row}"] = ""
+        ws[f"H{tot_row}"] = "MIXED"
+    else:
+        ws[f"G{tot_row}"] = ""
+        ws[f"H{tot_row}"] = ""
+
+    if items:
+        ws[f"I{tot_row}"] = f"=SUM(I10:I{last_data_row})"
+        ws[f"J{tot_row}"] = f"=SUM(J10:J{last_data_row})"
+    else:
+        ws[f"I{tot_row}"] = 0.0
+        ws[f"J{tot_row}"] = 0.0
 
     for col_idx in range(1, 11):
         cl = openpyxl.utils.get_column_letter(col_idx)
