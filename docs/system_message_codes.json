@@ -178,6 +178,12 @@
       "note"
     ]
   },
+  "CARGOX_EXPORT_MISSING_REQUIRED_DATA": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "CCQ_AWARDED_QUOTE_DELETE": {
     "params": [],
     "parts": [
@@ -2835,6 +2841,12 @@
       "note"
     ]
   },
+  "FOB_INVOICE_DATE_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "FOB_MTM_RATE_MISSING": {
     "params": [
       "currency",
@@ -5059,6 +5071,12 @@
     ]
   },
   "SDU_EXTRACTED_ONLY": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SDU_EXTRACTION_REVIEW_REQUIRED": {
     "params": [],
     "parts": [
       "note"

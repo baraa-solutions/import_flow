@@ -2299,4 +2299,13 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'TABLE_ROW_UNREADABLE': {
     'note': 'تعذر تحليل صف الجدول وتم تخطيه للمراجعة اليدوية.',
   },
+  'CARGOX_EXPORT_MISSING_REQUIRED_DATA': {
+    'note': 'توجد بيانات مطلوبة ناقصة لتصدير حزمة CargoX؛ يرجى استكمال الحقول المفقودة قبل التصدير.',
+  },
+  'SDU_EXTRACTION_REVIEW_REQUIRED': {
+    'note': 'تستلزم بيانات الفاتورة المستخرجة مراجعة يدوية قبل الاعتماد النهائي بسبب تعارضات أو إجماليات غير قابلة للتحقق.',
+  },
+  'FOB_INVOICE_DATE_CONFLICT': {
+    'note': 'تم رصد تعارض بين حقول تاريخ الفاتورة أثناء تقييم قيمة FOB؛ يرجى مطابقة التاريخين قبل المتابعة.',
+  },
 };

@@ -2299,4 +2299,13 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'TABLE_ROW_UNREADABLE': {
     'note': 'Table row could not be parsed and was skipped for manual review.',
   },
+  'CARGOX_EXPORT_MISSING_REQUIRED_DATA': {
+    'note': 'Required data is missing for CargoX export; fill in the missing fields before exporting.',
+  },
+  'SDU_EXTRACTION_REVIEW_REQUIRED': {
+    'note': 'Extracted invoice data requires manual review before final application due to mismatches or unverifiable totals.',
+  },
+  'FOB_INVOICE_DATE_CONFLICT': {
+    'note': 'Conflicting invoice date fields were found during FOB valuation; reconcile date and invoice_date before proceeding.',
+  },
 };
