@@ -1,11 +1,18 @@
 """Synthetic unit tests for P01 runtime safety fixes: V03, V06, V12."""
 
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 
 from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
 from modules.financial_settlement import actual_settlement_service as settlement_svc
+from modules.freight_booking.model import ShipmentBooking
+from modules.freight_booking.service import (
+    ETA_SOURCE_ESTIMATED,
+    ETA_SOURCE_MANUAL,
+    calculate_transit_time_and_costs,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -96,3 +103,61 @@ def test_v03_clo02_importer_pays_freight_no_name_error(
     )
     freight_cat = next(c for c in res.categories_breakdown if c.category == "Freight")
     assert freight_cat.estimated_egp == expected_est_freight
+
+
+# ---------------------------------------------------------------------------
+# V06: Avoid double-counting departure delay in warehouse ETA
+# ---------------------------------------------------------------------------
+
+def test_v06_derived_from_atd_does_not_double_count_departure_delay():
+    booking = ShipmentBooking(
+        etd=datetime(2026, 8, 1, 8, 0),
+        atd=datetime(2026, 8, 5, 8, 0),  # 4 days late vs ETD
+        transit_time_days=15,
+        eta=None,
+        expected_warehouse_days=7,
+    )
+    calculate_transit_time_and_costs(booking)
+
+    assert booking.eta_source == ETA_SOURCE_ESTIMATED
+    assert booking.eta == datetime(2026, 8, 20, 8, 0)  # ATD + 15
+    assert booking.departure_delay_days == 4
+    # Must NOT add departure_delay_days a second time (would wrongly be Aug 31)
+    assert booking.expected_warehouse_arrival_date == datetime(2026, 8, 27, 8, 0)
+
+    # Re-running on an unrelated update (e.g. changing expected_warehouse_days) stays idempotent
+    booking.expected_warehouse_days = 10
+    calculate_transit_time_and_costs(booking)
+    assert booking.departure_delay_days == 4
+    assert booking.expected_warehouse_arrival_date == datetime(2026, 8, 30, 8, 0)
+
+
+def test_v06_manual_eta_adds_departure_delay_once():
+    booking = ShipmentBooking(
+        etd=datetime(2026, 8, 1, 8, 0),
+        eta=datetime(2026, 8, 20, 8, 0),
+        atd=datetime(2026, 8, 5, 8, 0),  # 4 days late vs ETD
+        expected_warehouse_days=5,
+    )
+    calculate_transit_time_and_costs(booking)
+
+    assert booking.eta_source == ETA_SOURCE_MANUAL
+    assert booking.departure_delay_days == 4
+    # Manual ETA Aug 20 + 4 delay + 5 warehouse = Aug 29
+    assert booking.expected_warehouse_arrival_date == datetime(2026, 8, 29, 8, 0)
+
+
+def test_v06_explicit_manual_source_adds_departure_delay_once():
+    booking = ShipmentBooking(
+        etd=datetime(2026, 9, 10, 0, 0),
+        eta=datetime(2026, 10, 1, 0, 0),
+        eta_source=ETA_SOURCE_MANUAL,
+        atd=datetime(2026, 9, 13, 0, 0),  # 3 days late vs ETD
+        expected_warehouse_days=7,
+    )
+    calculate_transit_time_and_costs(booking)
+
+    assert booking.eta_source == ETA_SOURCE_MANUAL
+    assert booking.departure_delay_days == 3
+    # Planned ETA Oct 1 + 3 delay + 7 warehouse = Oct 11
+    assert booking.expected_warehouse_arrival_date == datetime(2026, 10, 11, 0, 0)
