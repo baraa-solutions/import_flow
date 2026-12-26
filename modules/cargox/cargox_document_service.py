@@ -16,8 +16,6 @@ from collections import OrderedDict, defaultdict
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from modules.purchase_orders.display import display_description
-
 from .model import (
     CargoXEnvelope,
     CargoXEnvelopeDocument,
@@ -68,6 +66,17 @@ def _first_non_empty(*values: Any) -> str:
         if text:
             return text
     return ""
+
+
+def _po_item_description(pi: Any) -> str:
+    """Resolve PO line item description without falling back to item_code (DEC-EXT-05)."""
+    if pi is None:
+        return ""
+    return _first_non_empty(
+        getattr(pi, "main_description", None),
+        getattr(pi, "description_en", None),
+        getattr(pi, "description_ar", None),
+    )
 
 
 def _normalize_hs_key(hs_code: Any) -> str:
@@ -426,7 +435,7 @@ class CargoXStandardInvoiceService:
                     raw_item.get("main_description"),
                     raw_item.get("item_name"),
                     raw_item.get("description"),
-                    display_description(pi, lang="en") if pi else None,
+                    _po_item_description(pi),
                 )
                 hs_val = _first_non_empty(
                     raw_item.get("hs_code"),
@@ -458,7 +467,7 @@ class CargoXStandardInvoiceService:
                 )
                 desc = _first_non_empty(
                     pi.main_description,
-                    display_description(pi, lang="en"),
+                    _po_item_description(pi),
                 )
                 uom = _first_non_empty(pi.unit_of_measure)
                 raw_items_source.append({
@@ -1613,7 +1622,7 @@ class CargoXExtractionEngine:
                     raw_item.get("main_description"),
                     raw_item.get("item_name"),
                     raw_item.get("description"),
-                    display_description(pi, lang="en") if pi else None,
+                    _po_item_description(pi),
                 )
                 hs_val = _first_non_empty(
                     raw_item.get("hs_code"),
@@ -1681,7 +1690,7 @@ class CargoXExtractionEngine:
                         continue
                     desc = _first_non_empty(
                         pi.main_description,
-                        display_description(pi, lang="en"),
+                        _po_item_description(pi),
                     )
                     uom = _first_non_empty(pi.unit_of_measure)
                     customs_price = getattr(pi, "customs_unit_price", None)

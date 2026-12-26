@@ -60,6 +60,7 @@ from modules.import_documentation.schemas import (
     InvoiceBLExtractAndMatchRequest,
 )
 from modules.import_documentation.shipment_document_service import STORAGE_DIR
+from modules.customs_tariff.model import CustomsTariff
 from modules.import_files.model import ImportFile
 from modules.inspection_requests.model import InspectionRequest
 from modules.purchase_orders.model import POLineItem, PurchaseOrder
@@ -194,10 +195,19 @@ def _seed_base_shipment(db):
     db.add(po)
     db.flush()
 
+    tariff = CustomsTariff(
+        hs_code="85044000",
+        hs_description="Static Converters",
+        is_active=True,
+    )
+    db.add(tariff)
+    db.flush()
+
     db.add(
         POLineItem(
             po_id=1,
             item_code="INV-DRV-01",
+            tariff_id=tariff.tariff_id,
             description_ar="محول تردد صناعي",
             description_en="Industrial Frequency Drive",
             quantity=10.0,
@@ -1196,10 +1206,12 @@ def test_w23b_cargox_exception_role_authority_short_reason_same_editor_and_excel
         )
     )
     db_session.flush()
+    tariff = db_session.query(CustomsTariff).filter(CustomsTariff.hs_code == "85044000").one()
     db_session.add(
         POLineItem(
             po_id=2,
             item_code="INV-DRV-02",
+            tariff_id=tariff.tariff_id,
             description_ar="محول تردد صناعي",
             description_en="Industrial Frequency Drive",
             quantity=10.0,

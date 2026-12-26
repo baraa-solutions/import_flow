@@ -102,8 +102,8 @@ def _seed_base_entities(
         supplier_type="Manufacturer",
         registration_type="Commercial Registration",
         foreign_exporter_id=f"EXP-{file_id}",
-        foreign_exporter_country="China" if supplier_country_code == "CN" else None,
-        foreign_exporter_country_code=supplier_country_code,
+        foreign_exporter_country="China" if supplier_country_code == "CN" else "",
+        foreign_exporter_country_code=supplier_country_code or "",
         address="1 Export Park, Shanghai",
     )
     imp_file = ImportFile(

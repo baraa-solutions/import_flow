@@ -23,6 +23,7 @@ from main import app
 from modules.import_files.model import ImportFile
 from modules.import_companies.model import ImportCompany
 from modules.suppliers.model import Supplier
+from modules.customs_tariff.model import CustomsTariff
 from modules.purchase_orders.model import PurchaseOrder, POLineItem
 from modules.cargox.schemas import (
     DualExtractionRequest,
@@ -117,9 +118,23 @@ def test_db():
     db.add(po1)
     db.flush()
 
+    tariff_curtains = CustomsTariff(
+        hs_code="6303.92.9000",
+        hs_description="Polyester Curtains",
+        is_active=True,
+    )
+    tariff_cushions = CustomsTariff(
+        hs_code="6304.19.1000",
+        hs_description="Cushion Velvet Covers",
+        is_active=True,
+    )
+    db.add_all([tariff_curtains, tariff_cushions])
+    db.flush()
+
     line1 = POLineItem(
         po_id=1,
         item_code="CURT-001",
+        tariff_id=tariff_curtains.tariff_id,
         description_ar="ستائر جاكار بوليستر",
         description_en="Polyester Curtains Jacquard",
         quantity=500.0,
@@ -128,11 +143,13 @@ def test_db():
         total_price=10000.0,
         gross_weight_kg=400.0,
         net_weight_kg=350.0,
+        country_of_origin="CN",
         invoice_number="INV-2026-01",
     )
     line2 = POLineItem(
         po_id=1,
         item_code="CURT-002",
+        tariff_id=tariff_curtains.tariff_id,
         description_ar="ستائر سادة بوليستر",
         description_en="Polyester Curtains Plain",
         quantity=250.0,
@@ -141,6 +158,7 @@ def test_db():
         total_price=5000.0,
         gross_weight_kg=300.0,
         net_weight_kg=250.0,
+        country_of_origin="CN",
         invoice_number="INV-2026-01",
     )
     db.add_all([line1, line2])
@@ -167,6 +185,7 @@ def test_db():
     line3 = POLineItem(
         po_id=2,
         item_code="CUSH-001",
+        tariff_id=tariff_cushions.tariff_id,
         description_ar="أغطية وسائد قطيفة",
         description_en="Cushion Velvet Covers",
         quantity=1000.0,
@@ -175,6 +194,7 @@ def test_db():
         total_price=10000.0,
         gross_weight_kg=500.0,
         net_weight_kg=450.0,
+        country_of_origin="CN",
         invoice_number="INV-2026-02",
     )
     db.add(line3)
