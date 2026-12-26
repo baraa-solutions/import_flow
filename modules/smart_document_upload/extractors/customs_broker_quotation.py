@@ -198,6 +198,20 @@ class CustomsBrokerQuotationExtractor(BaseExtractor):
         }
         return result
 
+    _ARABIC_PORT_LABELS: Dict[str, str] = {
+        "Alexandria and El Dekheila Ports": "الإسكندرية والدخيلة",
+        "Alexandria Port": "الإسكندرية",
+        "El Dekheila Port": "الدخيلة",
+        "Sokhna Port": "العين السخنة",
+        "Port Said": "بورسعيد",
+        "East Port Said": "شرق بورسعيد",
+        "West Port Said": "غرب بورسعيد",
+        "Damietta Port": "دمياط",
+        "Adabiya Port": "الأدبية",
+        "Cairo Airport": "مطار القاهرة",
+        "6th of October Dry Port": "أكتوبر الجاف",
+    }
+
     def _extract_title(self, text: str, broker: Optional[str], port: Optional[str]) -> str:
         match = self.find_first([
             r"((?:بيان|عرض|لائق\s+بيان)\s+(?:ب)?أسعار\s+التخليص[^\n\r]{5,100})",
@@ -207,7 +221,8 @@ class CustomsBrokerQuotationExtractor(BaseExtractor):
             return match.strip()
         year_match = re.search(r"20[2-3][0-9]", text)
         year = year_match.group(0) if year_match else "2026"
-        return f"بيان بأسعار التخليص والنقل لميناء {port or 'الإسكندرية'} لعام {year}"
+        ar_port = self._ARABIC_PORT_LABELS.get(port or "", port or "الإسكندرية")
+        return f"بيان بأسعار التخليص والنقل لميناء {ar_port} لعام {year}"
 
     def _extract_effective_from_date(self, text: str) -> str:
         date_match = re.search(r"\b(20[2-3][0-9])[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12][0-9]|3[01])\b", text)
@@ -1391,11 +1406,13 @@ class CustomsBrokerQuotationExtractor(BaseExtractor):
                 ("نقل سيارة تريلا حتى 7 طن للقاهرة", "Inland Transport (نقل بري وشاحنات)", 14150.0, "Per Vehicle (لكل سيارة)"),
                 ("نقل حاوية 20 قدم حتى 20 طن للقاهرة", "Inland Transport (نقل بري وشاحنات)", price_transport_20, "Per Container (لكل حاوية)"),
                 ("نقل حاوية 40 قدم للقاهرة", "Inland Transport (نقل بري وشاحنات)", price_transport_40, "Per Container (لكل حاوية)"),
-                ("بياتة حاويات 40 قدم", "Port & Handling (موانئ وتعتيق وتفريغ)", 3600.0, "Per Night (لكل ليلة)"),
+                ("بياتة حاويات 40 قدم", "Port & Handling (موانئ وتعتيق وتفريغ)", None, "Per Night (لكل ليلة)"),
                 ("بياتة حاويات 20 قدم", "Port & Handling (موانئ وتعتيق وتفريغ)", 3000.0, "Per Night (لكل ليلة)"),
                 ("تعتيق ونقل وزن داخل الميناء", "Port & Handling (موانئ وتعتيق وتفريغ)", 3500.0, "Per Container (لكل نقلة وزن)"),
             ]
             for name, cat, default_price, unit in item_patterns:
+                if default_price is None:
+                    continue
                 if not any(name in existing or existing in name for existing in seen_names):
                     catalog.append({
                         "item_name": name,
