@@ -827,10 +827,16 @@ def test_weight_unit_uom_list_and_self_healing_extraction(test_db):
     assert payload.gross_weight == 10510.0
     assert payload.net_weight == 10080.0
     assert payload.weight_unit == "KGM"
-    assert len(payload.items) > 0
+    assert len(payload.items) == 2
     assert round(sum(i.gross_weight_kg for i in payload.items), 2) == 10510.0
     assert round(sum(i.net_weight_kg for i in payload.items), 2) == 10080.0
+    # Ratio is 250 / (250 + 200) = 5/9 for item 0 (SET) and remainder for item 1 (PCS)
+    assert payload.items[0].gross_weight_kg == 5838.89
+    assert payload.items[0].net_weight_kg == 5600.0
     assert payload.items[0].weight_unit == "KGM"
+    assert payload.items[1].gross_weight_kg == 4671.11
+    assert payload.items[1].net_weight_kg == 4480.0
+    assert payload.items[1].weight_unit == "KGM"
 
     # 3. Verify Excel workbook generated
     excel_bytes = generate_standard_invoice_excel_bytes(payload)
@@ -843,11 +849,15 @@ def test_weight_unit_uom_list_and_self_healing_extraction(test_db):
     assert ws["O12"].value == "Weight Unit"
     assert ws["P12"].value == "Total"
 
-    # Data check
-    assert ws["M13"].value == payload.items[0].gross_weight_kg
-    assert ws["N13"].value == payload.items[0].net_weight_kg
+    # Data check (both rows individually)
+    assert ws["M13"].value == 5838.89
+    assert ws["N13"].value == 5600.0
     assert ws["O13"].value == "KGM"
     assert ws["P13"].value == "=I13*L13"
+    assert ws["M14"].value == 4671.11
+    assert ws["N14"].value == 4480.0
+    assert ws["O14"].value == "KGM"
+    assert ws["P14"].value == "=I14*L14"
     assert ws["L7"].value == "KGM"
 
     # Verify UOM sheet
@@ -863,11 +873,15 @@ def test_weight_unit_uom_list_and_self_healing_extraction(test_db):
     assert parsed_normal.gross_weight == 10510.0
     assert parsed_normal.net_weight == 10080.0
     assert parsed_normal.weight_unit == "KGM"
+    assert len(parsed_normal.items) == 2
     assert round(sum(i.gross_weight_kg for i in parsed_normal.items), 2) == 10510.0
     assert round(sum(i.net_weight_kg for i in parsed_normal.items), 2) == 10080.0
-    assert parsed_normal.items[0].gross_weight_kg == payload.items[0].gross_weight_kg
-    assert parsed_normal.items[0].net_weight_kg == payload.items[0].net_weight_kg
+    assert parsed_normal.items[0].gross_weight_kg == 5838.89
+    assert parsed_normal.items[0].net_weight_kg == 5600.0
     assert parsed_normal.items[0].weight_unit == "KGM"
+    assert parsed_normal.items[1].gross_weight_kg == 4671.11
+    assert parsed_normal.items[1].net_weight_kg == 4480.0
+    assert parsed_normal.items[1].weight_unit == "KGM"
 
     # 5. Self-healing parser test: simulate a legacy shifted workbook
     # (where M13 was 'Carton', N13 was 10510.0, O13 was 10080.0, P13 was 43704.0)
