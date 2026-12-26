@@ -14636,6 +14636,12 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get bankPackageNoFileSelectedHint => 'اختر ملف استيراد لعرض فحص حزمة البنك الفعلي.';
   @override String get bankPackageNoViewPermission => 'لا صلاحية لعرض الحزمة';
   @override String get bankPackageLoadError => 'تعذّر تحميل فحص حزمة البنك';
+
+  // ── Tariff Validity Filters & Settlement FX Manual Notice (Track D) ───────
+  @override String get tariffValidityFilterAll => 'الكل';
+  @override String get tariffValidityFilterActive => 'سارية';
+  @override String get tariffValidityFilterExpired => 'منتهية';
+  @override String get settlementFxDateMissingNotice => 'لا يوجد تاريخ إفراج أو بيان جمركي بالملف المحدد — يرجى إدخال سعر الصرف يدوياً';
 }
 
 

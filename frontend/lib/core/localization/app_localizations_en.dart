@@ -14635,6 +14635,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get bankPackageNoFileSelectedHint => 'Select an import file to evaluate its live bank package checklist.';
   @override String get bankPackageNoViewPermission => 'No permission to view bank package';
   @override String get bankPackageLoadError => 'Failed to load bank package checklist';
+
+  // ── Tariff Validity Filters & Settlement FX Manual Notice (Track D) ───────
+  @override String get tariffValidityFilterAll => 'All';
+  @override String get tariffValidityFilterActive => 'Active';
+  @override String get tariffValidityFilterExpired => 'Expired';
+  @override String get settlementFxDateMissingNotice => 'No release or declaration date on the selected file — please enter the exchange rate manually';
 }
 
 

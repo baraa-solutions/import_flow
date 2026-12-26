@@ -11799,6 +11799,12 @@ abstract class AppLocalizations {
   String get bankPackageNoFileSelectedHint;
   String get bankPackageNoViewPermission;
   String get bankPackageLoadError;
+
+  // ── Tariff Validity Filters & Settlement FX Manual Notice (Track D) ───────
+  String get tariffValidityFilterAll;
+  String get tariffValidityFilterActive;
+  String get tariffValidityFilterExpired;
+  String get settlementFxDateMissingNotice;
 }
 
 
