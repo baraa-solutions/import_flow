@@ -120,6 +120,7 @@ def test_api_apply_invoice_and_bl():
                 "invoice_value": 35000.0,
                 "currency": "EUR",
                 "incoterms": "CIF",
+                "items": [{"description": "Item 1", "total_price": 35000.0}],
             }
         }
         res_inv = client.post("/api/v1/smart-upload/apply/commercial-invoice", json=inv_payload)

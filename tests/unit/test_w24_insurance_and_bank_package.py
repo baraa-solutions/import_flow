@@ -38,6 +38,7 @@ from modules.bank_form4.model import BankForm4Record
 from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.cargox.cargox_document_service import CargoXStandardInvoiceService
 from modules.currencies.model import Currency, ExchangeRate
+from modules.customs_tariff.model import CustomsTariff
 from modules.financial_approval.model import PaymentRequestSession
 from modules.freight_booking.model import ShipmentBooking
 from modules.import_companies.model import ImportCompany
@@ -318,6 +319,15 @@ def _seed_complete_bank_package(db, *, import_file_id: int = 1) -> list[Path]:
     )
     db.add(po)
     db.flush()
+    hs_code = imp.hs_code or "85182200"
+    tariff = db.query(CustomsTariff).filter(CustomsTariff.hs_code == hs_code).first()
+    if tariff is None:
+        tariff = CustomsTariff(
+            hs_code=hs_code,
+            hs_description="Loudspeakers",
+        )
+        db.add(tariff)
+        db.flush()
     db.add(
         POLineItem(
             po_id=po.po_id,
@@ -331,6 +341,7 @@ def _seed_complete_bank_package(db, *, import_file_id: int = 1) -> list[Path]:
             gross_weight_kg=5000.0,
             net_weight_kg=4500.0,
             country_of_origin="EU",
+            tariff_id=tariff.tariff_id,
         )
     )
     db.commit()
