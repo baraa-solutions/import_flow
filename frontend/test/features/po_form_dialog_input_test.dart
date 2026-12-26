@@ -250,6 +250,23 @@ Future<void> _selectAllRequired(WidgetTester tester) async {
   await _pick(tester, 'Payment Terms', 'Letter of Credit');
 }
 
+/// Taps the real "Add Item" button on the commercial tab (blank POs start with 0 rows after 1B-03).
+Future<void> _addLineItem(WidgetTester tester) async {
+  final btn = find.descendant(of: find.byType(POFormItemsTab), matching: find.text('Add Item'));
+  await tester.ensureVisible(btn);
+  await tester.tap(btn);
+  await tester.pumpAndSettle();
+}
+
+/// Taps the real "Add Packing Entry" button on the packing tab (blank POs start with 0 rows after 1B-03).
+Future<void> _addPackingEntry(WidgetTester tester) async {
+  final l = AppLocalizations.of(tester.element(find.byType(POFormDialog)));
+  final btn = find.text(l.addPackingEntryBtn);
+  await tester.ensureVisible(btn);
+  await tester.tap(btn);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _save(WidgetTester tester) async {
   final l = AppLocalizations.of(tester.element(find.byType(POFormDialog)));
   await tester.tap(find.text(l.savePurchaseOrderBtn));
@@ -322,6 +339,10 @@ void main() {
 
   testWidgets('typing "123.45" into Unit Price is continuous (focus kept) and keeps the decimal value', (tester) async {
     await _pumpNewPoDialog(tester);
+    await _addLineItem(tester);
+    final qty = _textField('Quantity');
+    await tester.ensureVisible(qty);
+    await _typeCharByChar(tester, qty, '100');
     final price = _textField('Unit Price');
     await tester.ensureVisible(price);
 
@@ -329,12 +350,16 @@ void main() {
 
     expect(_fieldText(tester, price), '123.45');
     expect(_fieldHasFocus(tester, price), isTrue, reason: 'the field must not be rebuilt/unfocused while typing');
-    // Default line has qty 100: the line total proves the model holds 123.45.
+    // With qty 100, the line total proves the model holds 123.45.
     expect(_lineTotal('USD 12345.00'), findsOneWidget);
   });
 
   testWidgets('Qty keeps focus while typing several digits', (tester) async {
     await _pumpNewPoDialog(tester);
+    await _addLineItem(tester);
+    final price = _textField('Unit Price');
+    await tester.ensureVisible(price);
+    await _typeCharByChar(tester, price, '10');
     final qty = _textField('Quantity');
     await tester.ensureVisible(qty);
 
@@ -342,15 +367,20 @@ void main() {
 
     expect(_fieldText(tester, qty), '250');
     expect(_fieldHasFocus(tester, qty), isTrue);
-    expect(_lineTotal('USD 2500.00'), findsOneWidget); // 250 x default price 10
+    expect(_lineTotal('USD 2500.00'), findsOneWidget); // 250 x price 10
   });
 
   testWidgets('Net Wt / Gross Wt accept 16 decimals and the saved payload keeps the value', (tester) async {
     final notifier = await _pumpNewPoDialog(tester);
     await _selectAllRequired(tester);
+    await _addLineItem(tester);
+    final qty = _textField('Quantity');
+    await tester.ensureVisible(qty);
+    await _typeCharByChar(tester, qty, '10');
 
     await tester.tap(find.byIcon(Icons.inventory_2_outlined).first);
     await tester.pumpAndSettle();
+    await _addPackingEntry(tester);
 
     const typed = '410.1234567890123456';
     final net = _textField('Net Wt (KG)');
@@ -386,6 +416,7 @@ void main() {
       await _pumpNewPoDialog(tester, size: const Size(1366, 900));
       await tester.tap(find.byIcon(Icons.inventory_2_outlined).first);
       await tester.pumpAndSettle();
+      await _addPackingEntry(tester);
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
       // Any RenderFlex overflow is reported as a FlutterError and fails the test.
@@ -398,7 +429,11 @@ void main() {
     await _pumpNewPoDialog(tester);
     await tester.tap(find.byIcon(Icons.inventory_2_outlined).first);
     await tester.pumpAndSettle();
-    // Default packing row: 10 packages. 10 x 7.25 = 72.5 kg.
+    await _addPackingEntry(tester);
+    // Set 10 packages so 10 x 7.25 = 72.5 kg.
+    final qtyPkg = _textField('Qty PKG');
+    await tester.ensureVisible(qtyPkg);
+    await _typeCharByChar(tester, qtyPkg, '10');
     final gross = _textField('Gross Wt (KG)');
     await tester.ensureVisible(gross);
     await _typeCharByChar(tester, gross, '7.25');
@@ -408,6 +443,7 @@ void main() {
   testWidgets('a 403 on save keeps the dialog open and usable and leaves the PO list state clean', (tester) async {
     final notifier = await _pumpNewPoDialog(tester, forbidden: true);
     await _selectAllRequired(tester);
+    await _addLineItem(tester);
 
     await _save(tester);
 
