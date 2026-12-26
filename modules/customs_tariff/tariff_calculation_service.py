@@ -534,7 +534,13 @@ def estimate_multi_item_customs_duty_service(
         conditions_note = None
         is_exemption_applied = False
 
-        if line.is_exemption_conditions_met is True:
+        if line.preferential_exemption_blocked or line.has_non_preferential_origin:
+            # Server-side block: non-preferential origin conflict MUST prevent preferential exemption.
+            duty_rate = standard_duty_rate
+            is_exemption_applied = False
+            trade_agreement_name = "محظور الإعفاء التفضيلي — تصريح منشأ غير تفضيلي"
+            conditions_note = "NON_PREFERENTIAL_ORIGIN_BLOCKED"
+        elif line.is_exemption_conditions_met is True:
             # Explicit user activation of exemption / conditions met checklist
             duty_rate = Decimal("0.00")
             is_exemption_applied = True

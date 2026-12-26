@@ -131,69 +131,35 @@ def extract_raw_text_and_boxes(filename: str, content_bytes: bytes) -> Tuple[str
 
 
 def _ocr_image_object(img) -> str:
-    """Preprocess PIL image and run pytesseract if available."""
+    """Delegate single PIL image OCR to the shared ocr_pipeline (RapidOCR -> pytesseract -> tesseract-cli)."""
     try:
-        from PIL import ImageOps, ImageEnhance
-        if img.mode != 'L':
-            img = ImageOps.grayscale(img)
-        img = ImageOps.autocontrast(img)
-        enhancer = ImageEnhance.Sharpness(img)
-        img = enhancer.enhance(1.5)
+        from modules.smart_document_upload import ocr_pipeline
 
-        import pytesseract
-        try:
-            return pytesseract.image_to_string(img, lang='ara+eng')
-        except Exception:
-            try:
-                return pytesseract.image_to_string(img, lang='eng')
-            except Exception:
-                return pytesseract.image_to_string(img)
+        processed = ocr_pipeline.preprocess_image_for_ocr(img)
+        text, _engine = ocr_pipeline.run_ocr_on_image(processed)
+        return ocr_pipeline.normalize_extracted_text(text)
     except Exception as exc:
-        logger.debug(f'Image object OCR processing skipped or unavailable: {exc}')
-        return ''
+        logger.debug("Image object OCR processing skipped or unavailable: %s", exc)
+        return ""
 
 
 def _ocr_pdf_or_image(filename: str, content_bytes: bytes) -> str:
     """
-    Enhanced OCR pipeline for images and scanned PDFs.
-    1. For PDFs: render pages to pixmaps via PyMuPDF (fitz) and process images.
-    2. For Images: preprocess via PIL (grayscale, autocontrast, resize) and attempt OCR.
+    Delegate PDF and image OCR to the shared ocr_pipeline, preserving RapidOCR/pytesseract
+    fallbacks, safe pixel/page limits (MAX_OCR_PDF_PAGES), and Arabic/English normalization.
     """
-    lower = filename.lower()
-    text_chunks = []
+    try:
+        from modules.smart_document_upload import ocr_pipeline
 
-    if lower.endswith('.pdf'):
-        try:
-            import fitz
-            from PIL import Image
-            doc = fitz.open(stream=content_bytes, filetype='pdf')
-            for page_idx, page in enumerate(doc):
-                ptxt = page.get_text('text', sort=True) or ''
-                if ptxt.strip():
-                    text_chunks.append(ptxt.strip())
-                    continue
-                try:
-                    pix = page.get_pixmap(dpi=200)
-                    img = Image.open(io.BytesIO(pix.tobytes('png')))
-                    txt = _ocr_image_object(img)
-                    if txt.strip():
-                        text_chunks.append(txt.strip())
-                except Exception as pix_err:
-                    logger.debug(f'Pixmap OCR failed for page {page_idx}: {pix_err}')
-            if text_chunks:
-                return '\n\n'.join(text_chunks)
-        except Exception as e:
-            logger.debug(f'PDF OCR failed: {e}')
-
-    elif lower.endswith(('.png', '.jpg', '.jpeg', '.tiff', '.bmp', '.webp')):
-        try:
-            from PIL import Image
-            img = Image.open(io.BytesIO(content_bytes))
-            return _ocr_image_object(img)
-        except Exception as e:
-            logger.debug(f'Image OCR failed: {e}')
-
-    return ''
+        result = ocr_pipeline.extract_document_text(filename, content_bytes)
+        if result.ocr_unavailable:
+            logger.warning("OCR unavailable for '%s': no OCR engine installed.", filename)
+        elif result.warnings:
+            logger.debug("OCR pipeline warnings for '%s': %s", filename, result.warnings)
+        return result.text or ""
+    except Exception as exc:
+        logger.debug("OCR pipeline failed for '%s': %s", filename, exc)
+        return ""
 
 
 def _fallback_text_extraction(filename: str, content_bytes: bytes) -> str:
@@ -358,6 +324,41 @@ def _save_upload_session(db: Session, **fields: Any):
 
 # ─── Main Service Function ────────────────────────────────────────────────────
 
+def _run_universal_safety_checks(raw_text: str, extracted_fields: Dict[str, Any]) -> None:
+    """Attach strict total verification status, mismatch warnings, and origin warnings (no auto-correction)."""
+    if not isinstance(extracted_fields, dict):
+        return
+    sum_check = BaseExtractor.verify_items_sum_status(extracted_fields)
+    extracted_fields["verification_status"] = sum_check["status"]
+    mismatch = sum_check["warning"]
+    if mismatch:
+        extracted_fields["sum_mismatch_warning"] = mismatch
+        extracted_fields["requires_review"] = True
+        warns = list(extracted_fields.get("extraction_warnings") or [])
+        if not any(isinstance(w, dict) and w.get("code") == mismatch.get("code") for w in warns):
+            warns.append(mismatch)
+        extracted_fields["extraction_warnings"] = warns
+    BaseExtractor.detect_non_preferential_origin(raw_text, extracted_fields)
+
+
+def _warning_summary_fields(extracted_fields: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(extracted_fields, dict):
+        return {
+            "requires_review": None,
+            "verification_status": None,
+            "sum_mismatch_warning": None,
+            "extraction_warnings": [],
+            "number_format_ambiguous": None,
+        }
+    return {
+        "requires_review": bool(extracted_fields.get("requires_review", False)),
+        "verification_status": extracted_fields.get("verification_status"),
+        "sum_mismatch_warning": extracted_fields.get("sum_mismatch_warning"),
+        "extraction_warnings": list(extracted_fields.get("extraction_warnings") or []),
+        "number_format_ambiguous": bool(extracted_fields.get("number_format_ambiguous", False)),
+    }
+
+
 def parse_uploaded_document(
     db: Session,
     module_name: str,
@@ -397,15 +398,7 @@ def parse_uploaded_document(
         extracted_fields = {}
 
     # Step 3b — Universal safety checks (no auto-correction)
-    if isinstance(extracted_fields, dict):
-        mismatch = BaseExtractor.evaluate_items_sum_consistency(extracted_fields)
-        if mismatch:
-            extracted_fields["sum_mismatch_warning"] = mismatch
-            extracted_fields["requires_review"] = True
-            warns = list(extracted_fields.get("extraction_warnings") or [])
-            warns.append(mismatch)
-            extracted_fields["extraction_warnings"] = warns
-        BaseExtractor.detect_non_preferential_origin(raw_text, extracted_fields)
+    _run_universal_safety_checks(raw_text, extracted_fields)
 
     # Step 4 — Compute quality metrics
     confidence = extractor.compute_confidence(extracted_fields)
@@ -464,6 +457,7 @@ def parse_uploaded_document(
         "extraction_notes": notes,
         "raw_text_preview": raw_text[:500] if raw_text else None,
         "validation_report": extracted_fields.get("validation_report") if isinstance(extracted_fields, dict) else None,
+        **_warning_summary_fields(extracted_fields),
         **entity_verification,
     }
 
@@ -509,15 +503,7 @@ def parse_multiple_uploaded_documents(
         logger.error(f"Multi-document extractor error for '{module_name}': {e}")
         extracted_fields = {}
 
-    if isinstance(extracted_fields, dict):
-        mismatch = BaseExtractor.evaluate_items_sum_consistency(extracted_fields)
-        if mismatch:
-            extracted_fields["sum_mismatch_warning"] = mismatch
-            extracted_fields["requires_review"] = True
-            warns = list(extracted_fields.get("extraction_warnings") or [])
-            warns.append(mismatch)
-            extracted_fields["extraction_warnings"] = warns
-        BaseExtractor.detect_non_preferential_origin(full_text, extracted_fields)
+    _run_universal_safety_checks(full_text, extracted_fields)
 
     confidence = extractor.compute_confidence(extracted_fields)
     missing = extractor.missing_required(extracted_fields)
@@ -567,6 +553,7 @@ def parse_multiple_uploaded_documents(
         "missing_fields": missing,
         "extraction_notes": notes,
         "raw_text_preview": full_text[:500] if full_text else None,
+        **_warning_summary_fields(extracted_fields),
         **entity_verification,
     }
 
@@ -595,15 +582,7 @@ def parse_raw_text_directly(
         logger.error(f"Direct raw text extractor error for '{module_name}': {e}")
         extracted_fields = {}
 
-    if isinstance(extracted_fields, dict):
-        mismatch = BaseExtractor.evaluate_items_sum_consistency(extracted_fields)
-        if mismatch:
-            extracted_fields["sum_mismatch_warning"] = mismatch
-            extracted_fields["requires_review"] = True
-            warns = list(extracted_fields.get("extraction_warnings") or [])
-            warns.append(mismatch)
-            extracted_fields["extraction_warnings"] = warns
-        BaseExtractor.detect_non_preferential_origin(raw_text, extracted_fields)
+    _run_universal_safety_checks(raw_text, extracted_fields)
 
     confidence = extractor.compute_confidence(extracted_fields)
     missing = extractor.missing_required(extracted_fields)
@@ -653,6 +632,7 @@ def parse_raw_text_directly(
         "missing_fields": missing,
         "extraction_notes": notes,
         "validation_report": extracted_fields.get("validation_report") if isinstance(extracted_fields, dict) else None,
+        **_warning_summary_fields(extracted_fields),
         **entity_verification,
     }
 
@@ -687,12 +667,14 @@ def extract_commercial_invoice_service(
         spatial_boxes = {}
     extractor = CommercialInvoiceExtractor()
     extracted = extractor.extract(raw_text or "", spatial_boxes)
+    _run_universal_safety_checks(raw_text or "", extracted)
     return {
         "document_type": "Commercial Invoice",
         "filename": filename,
         "extracted_fields": extracted,
         "items": extracted.get("items", []),
         "items_count": len(extracted.get("items", [])),
+        **_warning_summary_fields(extracted),
     }
 
 
@@ -716,6 +698,7 @@ def extract_bill_of_lading_service(
         "extracted_fields": extracted,
         "containers": extracted.get("containers", []),
         "containers_count": len(extracted.get("containers", [])),
+        **_warning_summary_fields(extracted),
     }
 
 
@@ -825,6 +808,60 @@ def apply_extracted_invoice_service(db: Session, payload: ApplyInvoiceRequest, u
     validators.ensure_import_file_open(file_record)
     inv_no = validators.ensure_invoice_number_present(data.invoice_number)
 
+    # Server-side re-validation (1B-01 / 1B-04): never trust client-cleared flags.
+    sum_check = BaseExtractor.verify_items_sum_status(
+        {
+            "invoice_value": data.invoice_value,
+            "items": data.items,
+        }
+    )
+    effective_warnings: List[Dict[str, Any]] = [
+        w for w in (data.extraction_warnings or []) if isinstance(w, dict)
+    ]
+    effective_mismatch = sum_check["warning"] or data.sum_mismatch_warning
+    if sum_check["warning"] and not any(
+        w.get("code") == sum_check["warning"].get("code") for w in effective_warnings
+    ):
+        effective_warnings.append(sum_check["warning"])
+
+    effective_status = sum_check["status"]
+    if data.verification_status == "mismatch":
+        effective_status = "mismatch"
+    elif effective_status == "matched" and data.verification_status == "unverifiable":
+        effective_status = "unverifiable"
+
+    blocking_reasons: List[str] = []
+    if effective_status == "mismatch" or effective_mismatch is not None:
+        blocking_reasons.append("ITEMS_TOTAL_MISMATCH")
+    elif effective_status == "unverifiable":
+        blocking_reasons.append(f"TOTAL_UNVERIFIABLE:{sum_check.get('reason') or 'missing_data'}")
+    if data.number_format_ambiguous:
+        blocking_reasons.append("NUMBER_FORMAT_AMBIGUOUS")
+    if data.requires_review:
+        blocking_reasons.append("REQUIRES_REVIEW")
+    if effective_warnings:
+        for w in effective_warnings:
+            wcode = str(w.get("code") or "EXTRACTION_WARNING")
+            if wcode not in blocking_reasons:
+                blocking_reasons.append(wcode)
+    if data.has_non_preferential_origin or data.preferential_exemption_blocked:
+        if "NON_PREFERENTIAL_ORIGIN_DETECTED" not in blocking_reasons:
+            blocking_reasons.append("NON_PREFERENTIAL_ORIGIN_DETECTED")
+
+    effective_requires_review = bool(data.requires_review or blocking_reasons)
+    if blocking_reasons and not data.save_as_draft:
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "SDU_EXTRACTION_REVIEW_REQUIRED",
+                "message": "لا يمكن اعتماد/تطبيق الفاتورة النهائي قبل مراجعة تحذيرات الاستخراج والتحقق من إجمالي البنود.",
+                "verification_status": effective_status,
+                "blocking_reasons": blocking_reasons,
+                "sum_mismatch_warning": effective_mismatch,
+                "extraction_warnings": effective_warnings,
+            },
+        )
+
     acid = _acid_or_400(data.acid_number)
     incoterm = _incoterm_or_400(db, data.incoterms)
     currency = _currency_or_400(data.currency)
@@ -860,6 +897,7 @@ def apply_extracted_invoice_service(db: Session, payload: ApplyInvoiceRequest, u
     replaced = False
     new_entry = {
         "invoice_no": inv_no,
+        "invoice_date": data.invoice_date,
         "date": data.invoice_date,
         "amount": data.invoice_value or 0.0,
         "currency": currency or file_record.estimated_cost_currency,  # no invented default currency
@@ -879,6 +917,14 @@ def apply_extracted_invoice_service(db: Session, payload: ApplyInvoiceRequest, u
         "seal_number": data.seal_number,
         "purchase_order": data.purchase_order,
         "freight_amount": data.freight_amount,
+        "verification_status": effective_status,
+        "requires_review": effective_requires_review,
+        "approval_status": "DRAFT" if data.save_as_draft else "APPLIED",
+        "sum_mismatch_warning": effective_mismatch,
+        "extraction_warnings": effective_warnings,
+        "number_format_ambiguous": bool(data.number_format_ambiguous),
+        "has_non_preferential_origin": bool(data.has_non_preferential_origin),
+        "preferential_exemption_blocked": bool(data.preferential_exemption_blocked),
         "items": data.items,
     }
     for idx, item in enumerate(existing_invoices):

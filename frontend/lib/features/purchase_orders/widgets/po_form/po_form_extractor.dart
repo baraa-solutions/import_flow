@@ -90,24 +90,25 @@ class PoFormExtractor {
     return fallback;
   }
 
-  static DateTime parseFlexDate(String? rawStr) {
-    if (rawStr == null || rawStr.trim().isEmpty) return DateTime.now();
+  static DateTime? parseFlexDate(String? rawStr) {
+    if (rawStr == null || rawStr.trim().isEmpty) return null;
     final s = rawStr.trim();
     final parsedIso = DateTime.tryParse(s);
     if (parsedIso != null) return parsedIso;
 
     final parts = s.split(RegExp(r'[/-]'));
     if (parts.length == 3) {
-      final p0 = int.tryParse(parts[0]) ?? 1;
-      final p1 = int.tryParse(parts[1]) ?? 1;
-      final p2 = int.tryParse(parts[2]) ?? DateTime.now().year;
-      if (p2 > 1000) {
+      final p0 = int.tryParse(parts[0]);
+      final p1 = int.tryParse(parts[1]);
+      final p2 = int.tryParse(parts[2]);
+      if (p0 == null || p1 == null || p2 == null) return null;
+      if (p2 > 1000 && p1 >= 1 && p1 <= 12 && p0 >= 1 && p0 <= 31) {
         return DateTime(p2, p1, p0);
-      } else if (p0 > 1000) {
+      } else if (p0 > 1000 && p1 >= 1 && p1 <= 12 && p2 >= 1 && p2 <= 31) {
         return DateTime(p0, p1, p2);
       }
     }
-    return DateTime.now();
+    return null;
   }
 
   static PoExtractionResult extract({
@@ -152,19 +153,19 @@ class PoFormExtractor {
         lineItems = (ext['items'] as List).asMap().entries.map((e) {
           final rawHs = (e.value['hs_code'] ?? ext['hs_code'])?.toString().trim();
           final matched = matchTariffForPrintedHs(rawHs, tariffs, (t) => t.hsCode);
-          final q = numToDouble(e.value['quantity'], 100.0);
-          final p = numToDouble(e.value['unit_price'], 10.0);
+          final q = numToDouble(e.value['quantity'], 0.0);
+          final p = numToDouble(e.value['unit_price'], 0.0);
           final rawTot = numToDouble(e.value['total_price']);
           final tot = rawTot > 0 ? rawTot : (q * p);
           return POLineItemModel(
-            itemCode: (e.value['item_code'] ?? 'ITEM-${(e.key + 1).toString().padLeft(3, "0")}').toString(),
+            itemCode: e.value['item_code']?.toString(),
             mainDescription: e.value['main_description']?.toString(),
-            descriptionAr: (e.value['description'] ?? e.value['item_name'] ?? 'بند استيرادي').toString(),
+            descriptionAr: (e.value['description'] ?? e.value['item_name'] ?? '').toString(),
             descriptionEn: e.value['description_en']?.toString(),
             tariffId: matched?.tariffId,
             hsCode: rawHs,
             quantity: q,
-            unitOfMeasure: (e.value['unit'] ?? e.value['unit_of_measure'] ?? 'PCS').toString(),
+            unitOfMeasure: (e.value['unit'] ?? e.value['unit_of_measure'] ?? '').toString(),
             unitPrice: p,
             totalPrice: tot,
             cbmPerUnit: numToDouble(e.value['cbm_per_unit']),
@@ -174,18 +175,7 @@ class PoFormExtractor {
           );
         }).toList();
 
-        // Deduplicate line items by canonical item_code
-        final Set<String> seenCodes = {};
-        final List<POLineItemModel> deduplicated = [];
-        for (final item in lineItems) {
-          final code = item.itemCode?.trim().toUpperCase();
-          if (code != null && code.isNotEmpty && !code.startsWith('ITEM-')) {
-            if (seenCodes.contains(code)) continue;
-            seenCodes.add(code);
-          }
-          deduplicated.add(item);
-        }
-        lineItems = deduplicated;
+        // Preserve every declared line item row (including duplicates across orders/specs with the same code, qty, or price).
       }
     }
 
@@ -200,14 +190,14 @@ class PoFormExtractor {
             itemCode: (p['item_code'] ?? 'ITEM-${(idx + 1).toString().padLeft(3, "0")}').toString(),
             mainDescription: p['main_description']?.toString(),
             description: (p['description'] ?? p['item_name'] ?? (idx < existingItems.length ? existingItems[idx].descriptionAr : "")).toString(),
-            qtyPcs: numToDouble(p['qty_pcs'] ?? p['quantity'], 10.0),
-            qtyPkg: numToDouble(p['qty_pkg'], 1.0),
-            packageType: p['package_type']?.toString() ?? 'Carton',
+            qtyPcs: numToDouble(p['qty_pcs'] ?? p['quantity'], 0.0),
+            qtyPkg: numToDouble(p['qty_pkg'], 0.0),
+            packageType: p['package_type']?.toString() ?? '',
             unit: PackingListItemModel.normalizeLengthUnit(p['unit']?.toString()),
-            lengthCm: numToDouble(p['length_cm'], 50.0),
-            widthCm: numToDouble(p['width_cm'], 40.0),
-            heightCm: numToDouble(p['height_cm'], 30.0),
-            grossWeightUnitKg: numToDouble(p['gross_weight_unit_kg'] ?? p['gross_weight_kg'], 6.0),
+            lengthCm: numToDouble(p['length_cm'], 0.0),
+            widthCm: numToDouble(p['width_cm'], 0.0),
+            heightCm: numToDouble(p['height_cm'], 0.0),
+            grossWeightUnitKg: numToDouble(p['gross_weight_unit_kg'] ?? p['gross_weight_kg'], 0.0),
             totalGrossWeightKg: numToDouble(p['total_gross_weight_kg']),
             totalNetWeightKg: numToDouble(p['total_net_weight_kg']),
             totalCbm: numToDouble(p['total_cbm']),
@@ -216,15 +206,34 @@ class PoFormExtractor {
       }
     }
 
-    // Reconcile packing list metrics into line items by canonical item_code
+    // Reconcile packing list metrics into line items only when the item_code is unique on both sides.
     if (packingItems != null && packingItems.isNotEmpty) {
       final baseItems = lineItems ?? List<POLineItemModel>.from(existingItems);
       if (baseItems.isNotEmpty) {
+        final baseCounts = <String, int>{};
+        for (final it in baseItems) {
+          final c = it.itemCode?.trim().toUpperCase();
+          if (c != null && c.isNotEmpty && !c.startsWith('ITEM-')) {
+            baseCounts[c] = (baseCounts[c] ?? 0) + 1;
+          }
+        }
+        final packCounts = <String, int>{};
+        for (final p in packingItems) {
+          final c = p.itemCode.trim().toUpperCase();
+          if (c.isNotEmpty && !c.startsWith('ITEM-')) {
+            packCounts[c] = (packCounts[c] ?? 0) + 1;
+          }
+        }
+
         final reconciled = <POLineItemModel>[];
         for (final it in baseItems) {
           final itCode = it.itemCode?.trim().toUpperCase();
           PackingListItemModel? match;
-          if (itCode != null && itCode.isNotEmpty && !itCode.startsWith('ITEM-')) {
+          if (itCode != null &&
+              itCode.isNotEmpty &&
+              !itCode.startsWith('ITEM-') &&
+              baseCounts[itCode] == 1 &&
+              packCounts[itCode] == 1) {
             match = packingItems.where((p) => p.itemCode.trim().toUpperCase() == itCode).firstOrNull;
           }
           if (match != null) {
@@ -263,7 +272,8 @@ class PoFormExtractor {
     );
   }
 
-  /// Reconciles incoming extracted line items into existing items by itemCode without duplicate appending.
+  /// Reconciles incoming extracted line items into existing items without collapsing
+  /// distinct/duplicate rows that share an itemCode across orders or specs.
   static List<POLineItemModel> reconcileLineItems({
     required List<POLineItemModel> existing,
     required List<POLineItemModel> extracted,
@@ -273,15 +283,35 @@ class PoFormExtractor {
       return extracted;
     }
 
-    final List<POLineItemModel> merged = [];
-    final Set<String> updatedCodes = {};
-
+    final existingCounts = <String, int>{};
     for (final ex in existing) {
       final code = ex.itemCode?.trim().toUpperCase();
       if (code != null && code.isNotEmpty && !code.startsWith('ITEM-')) {
-        final incoming = extracted.where((it) => it.itemCode?.trim().toUpperCase() == code).firstOrNull;
-        if (incoming != null) {
-          updatedCodes.add(code);
+        existingCounts[code] = (existingCounts[code] ?? 0) + 1;
+      }
+    }
+    final extractedCounts = <String, int>{};
+    for (final inc in extracted) {
+      final code = inc.itemCode?.trim().toUpperCase();
+      if (code != null && code.isNotEmpty && !code.startsWith('ITEM-')) {
+        extractedCounts[code] = (extractedCounts[code] ?? 0) + 1;
+      }
+    }
+
+    final List<POLineItemModel> merged = [];
+    final Set<int> consumedExtractedIdx = {};
+
+    for (final ex in existing) {
+      final code = ex.itemCode?.trim().toUpperCase();
+      if (code != null &&
+          code.isNotEmpty &&
+          !code.startsWith('ITEM-') &&
+          existingCounts[code] == 1 &&
+          extractedCounts[code] == 1) {
+        final matchIdx = extracted.indexWhere((it) => it.itemCode?.trim().toUpperCase() == code);
+        if (matchIdx != -1) {
+          final incoming = extracted[matchIdx];
+          consumedExtractedIdx.add(matchIdx);
           merged.add(ex.copyWith(
             grossWeightKg: incoming.grossWeightKg > 0 ? incoming.grossWeightKg : ex.grossWeightKg,
             netWeightKg: incoming.netWeightKg > 0 ? incoming.netWeightKg : ex.netWeightKg,
@@ -294,12 +324,9 @@ class PoFormExtractor {
       merged.add(ex);
     }
 
-    for (final inc in extracted) {
-      final code = inc.itemCode?.trim().toUpperCase();
-      if (code != null && code.isNotEmpty && !code.startsWith('ITEM-')) {
-        if (!updatedCodes.contains(code) && !existing.any((ex) => ex.itemCode?.trim().toUpperCase() == code)) {
-          merged.add(inc);
-        }
+    for (var i = 0; i < extracted.length; i++) {
+      if (!consumedExtractedIdx.contains(i)) {
+        merged.add(extracted[i]);
       }
     }
 

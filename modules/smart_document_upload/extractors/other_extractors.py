@@ -36,12 +36,15 @@ class COOCertificateExtractor(BaseExtractor):
             from modules.import_documentation.ai_document_parser import extract_coo_china_ccpit_text
             china_data = extract_coo_china_ccpit_text(text)
             gw_str = f"{china_data.get('gross_weight_kg')} KGS" if china_data.get('gross_weight_kg') else None
-            return {
+            china_origin = china_data.get("origin_country") or china_data.get("country_of_origin")
+            if not china_origin and re.search(r"\b(?:CHINA|PEOPLE'?S\s+REPUBLIC\s+OF\s+CHINA)\b", text, re.I):
+                china_origin = "China"
+            result = {
                 "certificate_number": china_data.get("certificate_number"),
                 "issue_date": china_data.get("issue_date"),
-                "origin_country": "China",
-                "country_of_origin": "China",
-                "destination_country": china_data.get("destination_country") or "EGYPT",
+                "origin_country": china_origin,
+                "country_of_origin": china_origin,
+                "destination_country": china_data.get("destination_country"),
                 "exporter_name": china_data.get("exporter_name"),
                 "exporter_reg_id": china_data.get("exporter_reg_id"),
                 "consignee_name": china_data.get("importer_name"),
@@ -55,16 +58,19 @@ class COOCertificateExtractor(BaseExtractor):
                 "invoice_date": china_data.get("invoice_date"),
                 "remarks": None,
             }
+            self.detect_non_preferential_origin(raw, result)
+            return result
         elif is_eur1:
             from modules.import_documentation.ai_document_parser import extract_eur1_certificate_text
             eur1_data = extract_eur1_certificate_text(text)
             hs_str = ", ".join(eur1_data.get("hs_codes", [])) if eur1_data.get("hs_codes") else ""
             gw_str = f"{eur1_data.get('gross_weight_kg')}KG" if eur1_data.get('gross_weight_kg') else None
-            return {
+            eur1_origin = eur1_data.get("origin_country") or eur1_data.get("country_of_origin")
+            result = {
                 "certificate_number": eur1_data.get("certificate_number"),
                 "issue_date": eur1_data.get("endorsement_date") or eur1_data.get("issue_date"),
-                "origin_country": eur1_data.get("origin_country") or eur1_data.get("country_of_origin") or "EU",
-                "country_of_origin": eur1_data.get("country_of_origin") or eur1_data.get("origin_country") or "EU",
+                "origin_country": eur1_origin,
+                "country_of_origin": eur1_data.get("country_of_origin") or eur1_data.get("origin_country"),
                 "destination_country": eur1_data.get("destination_country"),
                 "exporter_name": eur1_data.get("exporter_name"),
                 "exporter_reg_id": eur1_data.get("exporter_reg_id"),
@@ -78,13 +84,15 @@ class COOCertificateExtractor(BaseExtractor):
                 "invoice_number": eur1_data.get("invoice_number"),
                 "remarks": eur1_data.get("remarks"),
             }
+            self.detect_non_preferential_origin(raw, result)
+            return result
         else:
             from modules.import_documentation.ai_document_parser import extract_standard_coo_text
             std_data = extract_standard_coo_text(text)
             std_origin = std_data.get("country_of_origin")
             if std_origin == "Standard":
                 std_origin = None
-            return {
+            result = {
                 "certificate_number": std_data.get("certificate_number"),
                 "issue_date": std_data.get("issue_date"),
                 "origin_country": std_origin,
@@ -102,6 +110,8 @@ class COOCertificateExtractor(BaseExtractor):
                 "invoice_number": std_data.get("invoice_number"),
                 "remarks": None,
             }
+            self.detect_non_preferential_origin(raw, result)
+            return result
 
 
 class InspectionCertificateExtractor(BaseExtractor):

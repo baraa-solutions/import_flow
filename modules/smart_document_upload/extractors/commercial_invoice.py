@@ -11,6 +11,7 @@ import re
 from typing import Any, Dict, List
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+from modules.import_documentation.ai_parser_core import _parse_flexible_number, detect_document_number_format
 from modules.import_documentation.document_tables import read_document_tables
 
 logger = logging.getLogger(__name__)
@@ -120,8 +121,10 @@ class CommercialInvoiceExtractor(BaseExtractor):
 
         # 3. Line Items Extraction
         items = parsed.get("items") or []
+        doc_format = detect_document_number_format(raw_text or "")
+        ambiguous_numbers: List[str] = list(parsed.get("ambiguous_numbers") or [])
         if not items and not tables.kinds:
-            items = self._fallback_extract_line_items(text)
+            items = self._fallback_extract_line_items(text, doc_format=doc_format, ambiguities=ambiguous_numbers)
 
         # 4. Total Gross and Net Weight if specified on invoice
         total_gross_weight_kg = parsed.get("total_gross_weight_kg") or self.find_float([
@@ -166,6 +169,18 @@ class CommercialInvoiceExtractor(BaseExtractor):
         for key in ("requires_review", "extraction_warnings", "number_format_ambiguous", "ambiguous_numbers"):
             if key in parsed:
                 result[key] = parsed[key]
+        if ambiguous_numbers:
+            result["ambiguous_numbers"] = sorted(set(ambiguous_numbers))
+            result["number_format_ambiguous"] = True
+            result["requires_review"] = True
+            warns = list(result.get("extraction_warnings") or [])
+            if not any(isinstance(w, dict) and w.get("code") == "NUMBER_FORMAT_AMBIGUOUS" for w in warns):
+                warns.append({
+                    "code": "NUMBER_FORMAT_AMBIGUOUS",
+                    "values": result["ambiguous_numbers"],
+                    "message": f"Ambiguous number format detected ({', '.join(result['ambiguous_numbers'][:5])}). Manual review required.",
+                })
+            result["extraction_warnings"] = warns
         if not items or any(i.get("quantity") is None or (
             i.get("total_price") is None and i.get("unit_price") is None
         ) for i in items):
@@ -173,9 +188,20 @@ class CommercialInvoiceExtractor(BaseExtractor):
             result.setdefault("extraction_warnings", []).append({"code": "INCOMPLETE_INVOICE_LINES"})
         return result
 
-    def _fallback_extract_line_items(self, text: str) -> List[Dict[str, Any]]:
-        """Extract item rows if main parser returns empty items list."""
+    def _fallback_extract_line_items(
+        self,
+        text: str,
+        doc_format: str = "AMBIGUOUS",
+        ambiguities: List[str] | None = None,
+    ) -> List[Dict[str, Any]]:
+        """Extract item rows if main parser returns empty items list (no invented defaults)."""
         items: List[Dict[str, Any]] = []
+        amb_list = ambiguities if ambiguities is not None else []
+
+        def _parse_num(val_str: str | None):
+            if not val_str:
+                return None
+            return _parse_flexible_number(val_str, doc_format=doc_format, ambiguities=amb_list)
 
         # Check labeled items first
         labeled_matches = list(re.finditer(r'(?:كود\s*الصنف|Item\s*(?:Code|No|Number))[:\s]*([^\n\r.]+)', text, re.IGNORECASE))
@@ -187,32 +213,46 @@ class CommercialInvoiceExtractor(BaseExtractor):
                 code = m.group(1).strip().rstrip('.')
 
                 m_desc = re.search(r'(?:الوصف|Description)[:\s]+([^\n\r]+)', block, re.IGNORECASE)
-                desc = m_desc.group(1).strip().rstrip('.') if m_desc else f"Product Item {len(items) + 1}"
+                desc = m_desc.group(1).strip().rstrip('.') if m_desc else None
 
                 m_hs = re.search(r'(?:البند\s*الجمركي|HS\s*Code)(?:\s*\([^\)]*\))?[:\s]*([0-9]{4,10})', block, re.IGNORECASE)
                 hs = m_hs.group(1).strip() if m_hs else None
 
-                m_qty = re.search(r'(?:الكمية|Quantity|Qty)[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-                qty = float(m_qty.group(1).replace(',', '')) if m_qty else None
+                m_qty = re.search(r'(?:الكمية|Quantity|Qty)[:\s]*([0-9.,]+)', block, re.IGNORECASE)
+                qty = _parse_num(m_qty.group(1)) if m_qty else None
 
-                m_price = re.search(r'(?:سعر\s*الوحدة|Unit\s*Price)[:\s]*[$€£]?\s*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-                price = float(m_price.group(1).replace(',', '')) if m_price else None
+                m_uom = re.search(
+                    r'(?:(?<!سعر\s)الوحدة|\b(?:UOM|Unit(?:\s+of\s+Measure)?)\b)(?![ \t]+(?:Price|Cost|Value|Weight|Total|Amount|Rate|Size|Type|Code|Number|No\b|Qty|Quantity|Desc|Description|Date|Measure|Tax|Discount))[: \t]+([A-Za-z]{1,10})\b',
+                    block,
+                    re.IGNORECASE,
+                )
+                uom = m_uom.group(1).upper() if m_uom else None
+                if uom in {
+                    "PRICE", "COST", "VALUE", "WEIGHT", "TOTAL", "AMOUNT",
+                    "RATE", "QTY", "QUANTITY", "CODE", "NUMBER", "DESC",
+                    "DESCRIPTION", "DATE", "MEASURE", "OF", "NET", "GROSS",
+                    "HS", "TAX", "DISCOUNT", "CURRENCY",
+                }:
+                    uom = None
 
-                m_tot = re.search(r'(?:الإجمالي\s*للبند|Total\s*Price|Line\s*Total|الإجمالي)[:\s]*[$€£]?\s*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-                tot = float(m_tot.group(1).replace(',', '')) if m_tot else None
+                m_price = re.search(r'(?:سعر\s*الوحدة|Unit\s*Price)[:\s]*[$€£]?\s*([0-9.,]+)', block, re.IGNORECASE)
+                price = _parse_num(m_price.group(1)) if m_price else None
 
-                m_nw = re.search(r'(?:الوزن\s*الصافي|Net\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-                nw = float(m_nw.group(1).replace(',', '')) if m_nw else None
+                m_tot = re.search(r'(?:الإجمالي\s*للبند|Total\s*Price|Line\s*Total|الإجمالي)[:\s]*[$€£]?\s*([0-9.,]+)', block, re.IGNORECASE)
+                tot = _parse_num(m_tot.group(1)) if m_tot else None
 
-                m_gw = re.search(r'(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم)|Gross\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9,]+\.?\d*)', block, re.IGNORECASE)
-                gw = float(m_gw.group(1).replace(',', '')) if m_gw else None
+                m_nw = re.search(r'(?:الوزن\s*الصافي|Net\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9.,]+)', block, re.IGNORECASE)
+                nw = _parse_num(m_nw.group(1)) if m_nw else None
+
+                m_gw = re.search(r'(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم)|Gross\s*Weight)(?:\s*\([^\)]*\))?[:\s]*([0-9.,]+)', block, re.IGNORECASE)
+                gw = _parse_num(m_gw.group(1)) if m_gw else None
 
                 items.append({
                     "item_code": code,
                     "description": desc,
                     "hs_code": hs,
                     "quantity": qty,
-                    "unit_of_measure": "PCS",
+                    "unit_of_measure": uom,
                     "unit_price": price,
                     "total_price": tot,
                     "gross_weight_kg": gw,
@@ -221,8 +261,11 @@ class CommercialInvoiceExtractor(BaseExtractor):
             return items
 
         lines = text.split("\n")
-        # Look for table rows formatted as: Description/Code ... Qty ... Price ... Total
-        pattern = re.compile(r"^\s*([A-Za-z0-9\-_./\s]{4,40})\s+(\d+(?:\.\d+)?)\s+(?:PCS|UNITS|KG|SETS|M|ROLLS)?\s+([0-9,]+\.?\d*)\s+([0-9,]+\.?\d*)", re.IGNORECASE)
+        # Look for table rows formatted as: Description/Code ... Qty ... [UOM] ... Price ... Total
+        pattern = re.compile(
+            r"^\s*([A-Za-z0-9\-_./\s]{4,40})\s+([0-9.,]+)\s+(?:(PCS|UNITS|KG|SETS|M|ROLLS)\s+)?([0-9.,]+)\s+([0-9.,]+)",
+            re.IGNORECASE,
+        )
         for line in lines:
             line_str = line.strip()
             m = pattern.search(line_str)
@@ -231,15 +274,16 @@ class CommercialInvoiceExtractor(BaseExtractor):
                 if desc.lower() in ["total", "subtotal", "vat", "freight", "description", "item"]:
                     continue
                 try:
-                    qty = float(m.group(2).replace(",", ""))
-                    unit_price = float(m.group(3).replace(",", ""))
-                    tot_price = float(m.group(4).replace(",", ""))
+                    qty = _parse_num(m.group(2))
+                    uom = m.group(3).upper() if m.group(3) else None
+                    unit_price = _parse_num(m.group(4))
+                    tot_price = _parse_num(m.group(5))
                     items.append({
                         "item_code": None,
                         "description": desc,
                         "hs_code": None,
                         "quantity": qty,
-                        "unit_of_measure": "PCS",
+                        "unit_of_measure": uom,
                         "unit_price": unit_price,
                         "total_price": tot_price,
                         "gross_weight_kg": None,

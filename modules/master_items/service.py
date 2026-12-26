@@ -460,11 +460,44 @@ class MasterItemService:
             rate = float(getattr(po, "exchange_rate", 1.0) or 1.0)
             po_date_str = str(po.order_date.date()) if getattr(po, "order_date", None) else None
 
-            for line in getattr(po, "line_items", []) or []:
+            supplier_id = getattr(po, "supplier_id", None)
+            line_items = list(getattr(po, "line_items", []) or [])
+            code_counts: dict[str, int] = {}
+            for ln in line_items:
+                nc = ItemSupplierCatalogRepository._normalize_code(getattr(ln, "item_code", ""))
+                if nc:
+                    code_counts[nc] = code_counts.get(nc, 0) + 1
+
+            for line in line_items:
                 raw_code = (getattr(line, "item_code", "") or "").strip()
+                norm_code = ItemSupplierCatalogRepository._normalize_code(raw_code)
                 item = None
                 if getattr(line, "master_item_id", None):
                     item = MasterItemRepository.get_by_id(db, line.master_item_id)
+                elif supplier_id and raw_code:
+                    # 1B-08: Scope lookup to (supplier_id, normalized_code) first.
+                    matches = ItemSupplierCatalogRepository.find_by_supplier_and_code(db, supplier_id, raw_code)
+                    if len(matches) == 1:
+                        item = MasterItemRepository.get_by_id(db, matches[0].item_id)
+                        if item:
+                            line.master_item_id = item.item_id
+                    elif len(matches) > 1:
+                        logger.warning(
+                            "[master_items] Ambiguous supplier catalog match (%d variants) for supplier=%s code=%s; skipping merge/price overwrite.",
+                            len(matches), supplier_id, raw_code,
+                        )
+                        continue
+                    else:
+                        candidate = MasterItemRepository.get_by_code(db, raw_code)
+                        if candidate:
+                            if ItemSupplierCatalogRepository.has_other_supplier_link(db, candidate.item_id, supplier_id):
+                                logger.warning(
+                                    "[master_items] Skipping cross-supplier merge for code=%s (owned by another supplier, po supplier=%s).",
+                                    raw_code, supplier_id,
+                                )
+                                continue
+                            item = candidate
+                            line.master_item_id = item.item_id
                 elif raw_code:
                     item = MasterItemRepository.get_by_code(db, raw_code)
                     if item:
@@ -473,21 +506,30 @@ class MasterItemService:
                 if not item:
                     continue
 
+                # Avoid overwriting catalog/history price when multiple PO lines share the same normalized code (variants).
+                is_ambiguous_in_po = bool(norm_code and code_counts.get(norm_code, 0) > 1)
+                if is_ambiguous_in_po:
+                    logger.warning(
+                        "[master_items] Multiple lines share code=%s in po=%s; skipping price overwrite.",
+                        raw_code, getattr(po, "po_id", None),
+                    )
+                    continue
+
                 price_fx = float(getattr(line, "unit_price", 0.0) or 0.0)
                 qty = float(getattr(line, "quantity", 0.0) or 0.0)
 
                 # 1. Update or create ItemSupplierCatalog link
-                if getattr(po, "supplier_id", None):
-                    cat_link = db.query(ItemSupplierCatalog).filter(
+                if supplier_id:
+                    cat_links = db.query(ItemSupplierCatalog).filter(
                         ItemSupplierCatalog.item_id == item.item_id,
-                        ItemSupplierCatalog.supplier_id == po.supplier_id,
+                        ItemSupplierCatalog.supplier_id == supplier_id,
                         ItemSupplierCatalog.is_active == True,
-                    ).first()
+                    ).all()
 
-                    if not cat_link:
+                    if not cat_links:
                         cat_link = ItemSupplierCatalog(
                             item_id=item.item_id,
-                            supplier_id=po.supplier_id,
+                            supplier_id=supplier_id,
                             supplier_item_code=raw_code,
                             supplier_description=getattr(line, "description_en", None) or item.description_en,
                             last_confirmed_price=price_fx,
@@ -497,16 +539,23 @@ class MasterItemService:
                             is_preferred_supplier=True,
                         )
                         db.add(cat_link)
-                    else:
+                    elif len(cat_links) == 1:
+                        cat_link = cat_links[0]
                         cat_link.last_confirmed_price = price_fx
                         cat_link.last_confirmed_currency = curr
                         cat_link.last_confirmed_date = po_date_str
                         cat_link.last_po_id = po.po_id
+                    else:
+                        logger.warning(
+                            "[master_items] Multiple catalog entries for item=%s supplier=%s; skipping price overwrite.",
+                            item.item_id, supplier_id,
+                        )
 
                 # 2. Record or update ItemPriceHistory
                 hist = db.query(ItemPriceHistory).filter(
                     ItemPriceHistory.item_id == item.item_id,
                     ItemPriceHistory.po_id == po.po_id,
+                    ItemPriceHistory.supplier_id == supplier_id,
                 ).first()
 
                 if not hist:

@@ -195,7 +195,15 @@ class PurchaseOrderExtractor(BaseExtractor):
                     gw_v = float(row.get("gross_weight_kg") or row.get("total_gross_weight_kg") or 0)
                     nw_v = float(row.get("net_weight_kg") or row.get("total_net_weight_kg") or 0)
                     pkg_v = float(row.get("packages_count") or row.get("qty_pkg") or 0)
-                    if qty_v >= 1e7 or gw_v >= 1e6 or nw_v >= 1e6 or pkg_v >= 1e6:
+                    cbm_v = float(row.get("total_cbm") or row.get("cbm") or 0)
+                    if (
+                        qty_v >= 1e7
+                        or gw_v >= 1e6
+                        or nw_v >= 1e6
+                        or pkg_v >= 1e6
+                        or cbm_v >= 1e5
+                        or (qty_v <= 0 and gw_v <= 0 and nw_v <= 0 and pkg_v <= 0 and cbm_v <= 0)
+                    ):
                         rejected_pl += 1
                         continue
                     safe_pl.append(row)
@@ -297,46 +305,19 @@ class PurchaseOrderExtractor(BaseExtractor):
     @staticmethod
     def _deduplicate_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
-        Deduplicates line items by normalized canonical item_code and quantity/pricing.
-        Prevents duplicate financial rows while preserving distinct invoice lines that
-        share an item code but have different quantities.
+        Normalizes item codes while preserving all declared line items.
+        Does NOT drop non-priced rows just because their alphanumeric code matches a priced row,
+        and does NOT collapse duplicate rows across orders/specs sharing code, qty, or price.
         """
-        unique_items: List[Dict[str, Any]] = []
-        seen: set[tuple] = set()
+        normalized_items: List[Dict[str, Any]] = []
         for it in items:
             code = it.get("item_code")
-            qty = it.get("quantity")
-            price = it.get("unit_price")
-            total = it.get("total_price")
-            desc = (it.get("description") or "").strip().upper()
-
             if code:
                 norm = str(code).strip().upper()
                 if not norm.startswith("ITEM-"):
-                    clean_norm = re.sub(r"[^A-Z0-9]", "", norm)
-                    key = (norm, qty, price)
-                    if key in seen:
-                        continue
-
-                    # Suppress non-priced packing duplicate when a priced item already exists
-                    has_price = (price is not None and price > 0) or (total is not None and total > 0)
-                    if not has_price:
-                        if any(
-                            re.sub(r"[^A-Z0-9]", "", str(u.get("item_code", "")).strip().upper()) == clean_norm
-                            and ((u.get("unit_price") or 0) > 0 or (u.get("total_price") or 0) > 0)
-                            for u in unique_items
-                        ):
-                            continue
-
-                    seen.add(key)
                     it["item_code"] = norm
-                else:
-                    ph_key = ("ITEM-PLACEHOLDER", desc, qty, price)
-                    if ph_key in seen:
-                        continue
-                    seen.add(ph_key)
-            unique_items.append(it)
-        return unique_items
+            normalized_items.append(it)
+        return normalized_items
 
     def _reconcile_items_with_packing(
         self,
@@ -1504,22 +1485,22 @@ class PurchaseOrderExtractor(BaseExtractor):
                 w_cm = w_val / 10.0 if (is_mm or w_val > 500) else w_val
                 h_cm = h_val / 10.0 if (is_mm or h_val > 500) else h_val
 
-                unit_cbm = (l_cm * w_cm * h_cm) / 1000000.0 if (l_cm > 0 and w_cm > 0 and h_cm > 0) else 0.5
-                total_cbm = round(unit_cbm * pkgs, 3)
+                unit_cbm = (l_cm * w_cm * h_cm) / 1000000.0 if (l_cm > 0 and w_cm > 0 and h_cm > 0) else 0.0
+                total_cbm = round(unit_cbm * pkgs, 3) if unit_cbm > 0 else None
 
-                if pkgs > 0 and (gw > 0 or total_cbm > 0):
+                if pkgs > 0 and (gw > 0 or (total_cbm is not None and total_cbm > 0)):
                     packing.append({
                         "item_code": code if len(code) >= 3 else f"ITEM-{len(packing)+1:03d}",
                         "package_type": pkg_type,
                         "qty_pkg": pkgs,
                         "qty_pcs": pcs if pcs > 0 else pkgs,
-                        "length_cm": round(l_cm, 1),
-                        "width_cm": round(w_cm, 1),
-                        "height_cm": round(h_cm, 1),
-                        "gross_weight_unit_kg": (gw / pkgs) if pkgs > 0 else gw,
-                        "net_weight_unit_kg": (nw / pkgs) if pkgs > 0 else nw,
-                        "total_gross_weight_kg": gw,
-                        "total_net_weight_kg": nw,
+                        "length_cm": round(l_cm, 1) if l_cm > 0 else None,
+                        "width_cm": round(w_cm, 1) if w_cm > 0 else None,
+                        "height_cm": round(h_cm, 1) if h_cm > 0 else None,
+                        "gross_weight_unit_kg": (gw / pkgs) if (pkgs > 0 and gw > 0) else None,
+                        "net_weight_unit_kg": (nw / pkgs) if (pkgs > 0 and nw > 0) else None,
+                        "total_gross_weight_kg": gw if gw > 0 else None,
+                        "total_net_weight_kg": nw if nw > 0 else None,
                         "total_cbm": total_cbm,
                     })
             except (ValueError, IndexError):
@@ -1542,9 +1523,11 @@ class PurchaseOrderExtractor(BaseExtractor):
             else:
                 gross_m = re.search(r"(?:TOTAL\s+GROSS\s*\(KG\)|GROSS\s*\(KG\)|TOTAL\s+1\s+)([0-9.,]+)", text, re.I)
                 net_m = re.search(r"(?:TOTAL\s+NET\s*\(KG\)|NET\s*\(KG\))[\s\S]*?([0-9.,]+)", text, re.I)
-                pkgs = 1.0
-                gw = BaseExtractor.parse_numeric_str(gross_m.group(1)) if gross_m else 498.0
-                nw = BaseExtractor.parse_numeric_str(net_m.group(1)) if net_m else (208.0 if gw == 498.0 else gw * 0.8)
+                if not gross_m and not net_m and not dim_matches:
+                    return packing
+                pkgs = None
+                gw = BaseExtractor.parse_numeric_str(gross_m.group(1)) if gross_m else None
+                nw = BaseExtractor.parse_numeric_str(net_m.group(1)) if net_m else None
 
             pkg_type = "Crate" if ("gabbia legno" in text.lower() or "wooden cage" in text.lower()) else ("Pallet" if "pallet" in text.lower() else "Package")
 
@@ -1557,19 +1540,23 @@ class PurchaseOrderExtractor(BaseExtractor):
                 w_cm = w_val / 10.0 if (w_val > 500 or "mm" in text.lower()) else w_val
                 h_cm = h_val / 10.0 if (h_val > 500 or "mm" in text.lower()) else h_val
             else:
-                l_cm, w_cm, h_cm = 460.0, 80.0, 227.0
+                l_cm, w_cm, h_cm = None, None, None
 
-            total_cbm = round((l_cm * w_cm * h_cm * pkgs) / 1000000.0, 3)
+            total_cbm = (
+                round((l_cm * w_cm * h_cm * pkgs) / 1000000.0, 3)
+                if (l_cm is not None and w_cm is not None and h_cm is not None and pkgs)
+                else None
+            )
 
             packing.append({
                 "package_type": pkg_type,
                 "qty_pkg": pkgs,
                 "qty_pcs": pkgs,
-                "length_cm": round(l_cm, 1),
-                "width_cm": round(w_cm, 1),
-                "height_cm": round(h_cm, 1),
-                "gross_weight_unit_kg": (gw / pkgs) if pkgs > 0 else gw,
-                "net_weight_unit_kg": (nw / pkgs) if pkgs > 0 else nw,
+                "length_cm": round(l_cm, 1) if l_cm is not None else None,
+                "width_cm": round(w_cm, 1) if w_cm is not None else None,
+                "height_cm": round(h_cm, 1) if h_cm is not None else None,
+                "gross_weight_unit_kg": (gw / pkgs) if (gw is not None and pkgs) else None,
+                "net_weight_unit_kg": (nw / pkgs) if (nw is not None and pkgs) else None,
                 "total_gross_weight_kg": gw,
                 "total_net_weight_kg": nw,
                 "total_cbm": total_cbm,
@@ -1597,15 +1584,19 @@ class PurchaseOrderExtractor(BaseExtractor):
                         "item_code": code_prefix,
                         "package_type": pkg_type,
                         "qty_pkg": pkgs,
-                        "qty_pcs": pkgs * 10,
-                        "length_cm": l_cm if l_cm > 0 else 120.0,
-                        "width_cm": w_cm if w_cm > 0 else 80.0,
-                        "height_cm": h_cm if h_cm > 0 else 100.0,
-                        "gross_weight_unit_kg": (gw / pkgs) if pkgs > 0 else gw,
-                        "net_weight_unit_kg": (nw / pkgs) if pkgs > 0 else nw,
-                        "total_gross_weight_kg": gw,
-                        "total_net_weight_kg": nw,
-                        "total_cbm": cbm if cbm > 0 else round((l_cm * w_cm * h_cm * pkgs) / 1000000.0, 3),
+                        "qty_pcs": None,
+                        "length_cm": l_cm if l_cm > 0 else None,
+                        "width_cm": w_cm if w_cm > 0 else None,
+                        "height_cm": h_cm if h_cm > 0 else None,
+                        "gross_weight_unit_kg": (gw / pkgs) if pkgs > 0 else None,
+                        "net_weight_unit_kg": (nw / pkgs) if pkgs > 0 else None,
+                        "total_gross_weight_kg": gw if gw > 0 else None,
+                        "total_net_weight_kg": nw if nw > 0 else None,
+                        "total_cbm": cbm if cbm > 0 else (
+                            round((l_cm * w_cm * h_cm * pkgs) / 1000000.0, 3)
+                            if (l_cm > 0 and w_cm > 0 and h_cm > 0)
+                            else None
+                        ),
                     })
             except (ValueError, IndexError):
                 continue
@@ -1719,25 +1710,27 @@ class PurchaseOrderExtractor(BaseExtractor):
         pkg_m = re.search(r"Number\s+of\s+packages\s*(\d+)", text, re.IGNORECASE)
         pallets_m = re.search(r"Number\s+of\s+pallets\s*(\d+)", text, re.IGNORECASE)
 
-        if vol_m and gross_m:
+        if vol_m and gross_m and (pkg_m or pallets_m):
             try:
                 cbm_val = BaseExtractor.parse_numeric_str(vol_m.group(1))
                 gross_val = BaseExtractor.parse_numeric_str(gross_m.group(1))
-                net_val = BaseExtractor.parse_numeric_str(net_m.group(1)) if net_m else gross_val * 0.8
-                num_pkgs = float(pkg_m.group(1)) if pkg_m else 142.0
-                num_pallets = float(pallets_m.group(1)) if pallets_m else 13.0
+                net_val = BaseExtractor.parse_numeric_str(net_m.group(1)) if net_m else None
+                num_pkgs = float(pkg_m.group(1)) if pkg_m else None
+                num_pallets = float(pallets_m.group(1)) if pallets_m else None
 
-                pkg_count = num_pallets if num_pallets > 0 else num_pkgs
+                pkg_count = num_pallets if (num_pallets and num_pallets > 0) else num_pkgs
+                if not pkg_count or pkg_count <= 0:
+                    return packing
 
                 packing.append({
-                    "package_type": "Pallet" if num_pallets > 0 else "Carton",
+                    "package_type": "Pallet" if (num_pallets and num_pallets > 0) else "Carton",
                     "qty_pkg": pkg_count,
                     "qty_pcs": num_pkgs,
-                    "length_cm": 120.0,
-                    "width_cm": 80.0,
-                    "height_cm": 150.0,
-                    "gross_weight_unit_kg": (gross_val / pkg_count) if pkg_count > 0 else gross_val,
-                    "net_weight_unit_kg": (net_val / pkg_count) if pkg_count > 0 else net_val,
+                    "length_cm": None,
+                    "width_cm": None,
+                    "height_cm": None,
+                    "gross_weight_unit_kg": (gross_val / pkg_count) if pkg_count > 0 else None,
+                    "net_weight_unit_kg": (net_val / pkg_count) if (net_val is not None and pkg_count > 0) else None,
                     "total_gross_weight_kg": gross_val,
                     "total_net_weight_kg": net_val,
                     "total_cbm": cbm_val,

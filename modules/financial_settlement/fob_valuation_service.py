@@ -529,6 +529,27 @@ def _fx_error_message(exc: HTTPException) -> Optional[SettlementMessage]:
     return SettlementMessage(code=code, params=params, severity="warning")
 
 
+def _resolve_invoice_date(inv: Dict[str, Any], invoice_no: Optional[str] = None) -> Optional[date]:
+    """Reads ``invoice_date``, falls back to legacy ``date``, and raises 409 when both exist and conflict."""
+    inv_date = _as_date(inv.get("invoice_date"))
+    legacy_date = _as_date(inv.get("date"))
+    if inv_date is not None and legacy_date is not None and inv_date != legacy_date:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "FOB_INVOICE_DATE_CONFLICT",
+                "message": (
+                    f"تعارض في تاريخ الفاتورة {invoice_no or '-'}: "
+                    f"invoice_date={inv_date.isoformat()} != date={legacy_date.isoformat()}."
+                ),
+                "invoice_no": invoice_no,
+                "invoice_date": inv_date.isoformat(),
+                "date": legacy_date.isoformat(),
+            },
+        )
+    return inv_date if inv_date is not None else legacy_date
+
+
 def invoice_fallback_rate(
     inv: Dict[str, Any],
     currency: str,
@@ -542,7 +563,7 @@ def invoice_fallback_rate(
     stored = _float(inv.get("exchange_rate"))
     if stored > 0 and stored != 1.0:
         return stored, FX_SOURCE_INVOICE_RATE
-    return fx.rate(currency, _as_date(inv.get("invoice_date")), item_ref=item_ref), FX_SOURCE_COMMERCIAL_RATE
+    return fx.rate(currency, _resolve_invoice_date(inv, item_ref), item_ref=item_ref), FX_SOURCE_COMMERCIAL_RATE
 
 
 def fob_invoice_inputs(
@@ -577,7 +598,7 @@ def fob_invoice_inputs(
                     gross_amount=gross,
                     fallback_rate=None,
                     fallback_source=FX_SOURCE_COMMERCIAL_RATE,
-                    invoice_date=_as_date(inv.get("invoice_date")),
+                    invoice_date=_resolve_invoice_date(inv, inv_no),
                     discount_amount=_float(inv.get("discount_amount")),
                     financing_markup_amount=_float(inv.get("financing_markup_amount")),
                 ))
@@ -605,7 +626,7 @@ def fob_invoice_inputs(
             gross_amount=gross,
             fallback_rate=rate,
             fallback_source=source,
-            invoice_date=_as_date(inv.get("invoice_date")),
+            invoice_date=_resolve_invoice_date(inv, inv_no),
             discount_amount=_float(inv.get("discount_amount")),
             financing_markup_amount=_float(inv.get("financing_markup_amount")),
         ))

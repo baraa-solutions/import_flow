@@ -70,6 +70,13 @@ class SmartUploadResponse(BaseModel):
     # ── AI Quotation & Completeness Validation Layer (AI-EXTRACT-VALIDATE-001)
     validation_report: Optional[Dict[str, Any]] = None
 
+    # ── Verification & Warning Surface Fields (1B-01 / 1B-04) ───────────────
+    requires_review: Optional[bool] = None
+    verification_status: Optional[str] = None
+    sum_mismatch_warning: Optional[Dict[str, Any]] = None
+    extraction_warnings: List[Dict[str, Any]] = Field(default_factory=list)
+    number_format_ambiguous: Optional[bool] = None
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Upload Session list/detail
@@ -296,6 +303,17 @@ class InvoiceApplyData(BaseModel):
     seal_number: Optional[str] = None
     purchase_order: Optional[str] = None
     items: List[Dict[str, Any]] = Field(default_factory=list)
+
+    # Verification & review metadata preserved across Pydantic boundary (1B-01 / 1B-04)
+    sum_mismatch_warning: Optional[Dict[str, Any]] = None
+    requires_review: Optional[bool] = False
+    extraction_warnings: List[Dict[str, Any]] = Field(default_factory=list)
+    verification_status: Optional[str] = None
+    number_format_ambiguous: Optional[bool] = False
+    ambiguous_numbers: List[Any] = Field(default_factory=list)
+    has_non_preferential_origin: Optional[bool] = False
+    preferential_exemption_blocked: Optional[bool] = False
+    save_as_draft: Optional[bool] = False
 
     @field_validator("invoice_value", mode="before")
     @classmethod

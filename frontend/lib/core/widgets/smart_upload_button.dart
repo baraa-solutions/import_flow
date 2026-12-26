@@ -69,6 +69,13 @@ class SmartUploadResult {
   final int? importerDbId;
   final String? importerCode;
 
+  // ── Verification & Warning Fields (1B-01 / 1B-04) ───────────────────────
+  final bool requiresReview;
+  final String? verificationStatus;
+  final Map<String, dynamic>? sumMismatchWarning;
+  final List<Map<String, dynamic>> extractionWarnings;
+  final bool numberFormatAmbiguous;
+
   const SmartUploadResult({
     this.sessionId,
     this.sessionRef,
@@ -88,9 +95,28 @@ class SmartUploadResult {
     this.importerVerified,
     this.importerDbId,
     this.importerCode,
+    // warnings
+    this.requiresReview = false,
+    this.verificationStatus,
+    this.sumMismatchWarning,
+    this.extractionWarnings = const [],
+    this.numberFormatAmbiguous = false,
   });
 
   factory SmartUploadResult.fromJson(Map<String, dynamic> json) {
+    final fields = Map<String, dynamic>.from(json['extracted_fields'] ?? {});
+    final rawMismatch = json['sum_mismatch_warning'] ?? fields['sum_mismatch_warning'];
+    final rawWarnings = json['extraction_warnings'] ?? fields['extraction_warnings'];
+    final parsedWarnings = <Map<String, dynamic>>[];
+    if (rawWarnings is List) {
+      for (final w in rawWarnings) {
+        if (w is Map) {
+          parsedWarnings.add(Map<String, dynamic>.from(w));
+        } else if (w != null && w.toString().trim().isNotEmpty) {
+          parsedWarnings.add({'message': w.toString()});
+        }
+      }
+    }
     return SmartUploadResult(
       sessionId: json['session_id'],
       sessionRef: json['session_ref'],
@@ -99,7 +125,7 @@ class SmartUploadResult {
       fileType: json['file_type'] ?? '',
       extractionStatus: json['extraction_status'] ?? 'FAILED',
       confidenceScore: (json['confidence_score'] ?? 0.0).toDouble(),
-      extractedFields: Map<String, dynamic>.from(json['extracted_fields'] ?? {}),
+      extractedFields: fields,
       missingFields: List<String>.from(json['missing_fields'] ?? []),
       extractionNotes: json['extraction_notes'],
       rawTextPreview: json['raw_text_preview'],
@@ -110,12 +136,25 @@ class SmartUploadResult {
       importerVerified: json['importer_verified'] as bool?,
       importerDbId: json['importer_id'] as int?,
       importerCode: json['importer_code'] as String?,
+      // warnings
+      requiresReview: (json['requires_review'] ?? fields['requires_review']) == true,
+      verificationStatus: (json['verification_status'] ?? fields['verification_status'])?.toString(),
+      sumMismatchWarning: rawMismatch is Map ? Map<String, dynamic>.from(rawMismatch) : null,
+      extractionWarnings: parsedWarnings,
+      numberFormatAmbiguous: (json['number_format_ambiguous'] ?? fields['number_format_ambiguous']) == true,
     );
   }
 
   bool get isSuccess => extractionStatus == 'SUCCESS';
   bool get isPartial => extractionStatus == 'PARTIAL';
   bool get isFailed => extractionStatus == 'FAILED';
+  bool get hasExtractionWarnings =>
+      requiresReview ||
+      sumMismatchWarning != null ||
+      numberFormatAmbiguous ||
+      extractionWarnings.isNotEmpty ||
+      verificationStatus == 'mismatch' ||
+      verificationStatus == 'unverifiable';
   int get confidencePercent => (confidenceScore * 100).round();
 
   SmartUploadResult copyWith({
@@ -136,6 +175,11 @@ class SmartUploadResult {
     bool? importerVerified,
     int? importerDbId,
     String? importerCode,
+    bool? requiresReview,
+    String? verificationStatus,
+    Map<String, dynamic>? sumMismatchWarning,
+    List<Map<String, dynamic>>? extractionWarnings,
+    bool? numberFormatAmbiguous,
   }) {
     return SmartUploadResult(
       sessionId: sessionId ?? this.sessionId,
@@ -155,6 +199,11 @@ class SmartUploadResult {
       importerVerified: importerVerified ?? this.importerVerified,
       importerDbId: importerDbId ?? this.importerDbId,
       importerCode: importerCode ?? this.importerCode,
+      requiresReview: requiresReview ?? this.requiresReview,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      sumMismatchWarning: sumMismatchWarning ?? this.sumMismatchWarning,
+      extractionWarnings: extractionWarnings ?? this.extractionWarnings,
+      numberFormatAmbiguous: numberFormatAmbiguous ?? this.numberFormatAmbiguous,
     );
   }
 }
@@ -827,8 +876,24 @@ class _SmartUploadPreviewDialogState extends ConsumerState<SmartUploadPreviewDia
         statusLabel = l.extractionFailedStatus;
     }
 
+    const internalMetaKeys = {
+      'hs_code_compliance_warning',
+      'sum_mismatch_warning',
+      'extraction_warnings',
+      'requires_review',
+      'verification_status',
+      'number_format_ambiguous',
+      'ambiguous_numbers',
+      'non_preferential_origin_warning',
+      'has_non_preferential_origin',
+      'preferential_exemption_blocked',
+    };
     final nonNullFields = _currentFields.entries
-        .where((e) => e.value != null && e.value.toString().trim().isNotEmpty && e.value.toString() != '[]' && e.key != 'hs_code_compliance_warning')
+        .where((e) =>
+            e.value != null &&
+            e.value.toString().trim().isNotEmpty &&
+            e.value.toString() != '[]' &&
+            !internalMetaKeys.contains(e.key))
         .toList();
 
     return Dialog(
@@ -934,6 +999,79 @@ class _SmartUploadPreviewDialogState extends ConsumerState<SmartUploadPreviewDia
                       ],
                     ),
                     const SizedBox(height: 8),
+
+                    // ── Extraction Verification & Review Warnings Banner (1B-01 / 1B-04) ──
+                    if (result.hasExtractionWarnings) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.crimson.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppTheme.crimson.withValues(alpha: 0.45),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.warning_amber_rounded, color: AppTheme.crimson, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    isAr
+                                        ? 'يتطلب مراجعة يدوية قبل الاعتماد النهائي'
+                                        : 'Manual review required before final approval',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.crimson,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (result.verificationStatus == 'unverifiable') ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                isAr
+                                    ? '• تعذر التحقق من تطابق إجمالي البنود مع الإجمالي العام (بيانات غير كافية).'
+                                    : '• Unable to verify line-item sum against header total (unverifiable).',
+                                style: const TextStyle(fontSize: 11.5, color: AppTheme.charcoal),
+                              ),
+                            ],
+                            if (result.sumMismatchWarning != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                '• ${result.sumMismatchWarning!['message'] ?? (isAr ? 'يوجد فرق بين مجموع البنود وإجمالي المستند.' : 'Items total mismatch detected.')}',
+                                style: const TextStyle(fontSize: 11.5, color: AppTheme.charcoal, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                            if (result.numberFormatAmbiguous) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                isAr
+                                    ? '• تنسيق أرقام غامض (EU/US) — يرجى مراجعة الفواصل والأرقام يدوياً.'
+                                    : '• Ambiguous number format (EU/US) — please verify separators manually.',
+                                style: const TextStyle(fontSize: 11.5, color: AppTheme.charcoal),
+                              ),
+                            ],
+                            ...result.extractionWarnings
+                                .where((w) => w['code'] != 'ITEMS_TOTAL_MISMATCH')
+                                .map((w) => Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        '• ${w['message'] ?? w['code'] ?? w.toString()}',
+                                        style: const TextStyle(fontSize: 11.5, color: AppTheme.charcoal),
+                                      ),
+                                    )),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
 
                     // ── Entity Verification Panel ──────────────────────────
                     if (result.supplierVerified != null || result.importerVerified != null) ...[
@@ -1148,9 +1286,18 @@ class _SmartUploadPreviewDialogState extends ConsumerState<SmartUploadPreviewDia
                   ),
                   const SizedBox(width: 12),
                   FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: AppTheme.cobalt),
-                    icon: const Icon(Icons.check_rounded, size: 16),
-                    label: Text(isAr ? 'تعبئة النموذج' : 'Apply to Form'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: result.hasExtractionWarnings ? AppTheme.orange : AppTheme.cobalt,
+                    ),
+                    icon: Icon(
+                      result.hasExtractionWarnings ? Icons.warning_amber_rounded : Icons.check_rounded,
+                      size: 16,
+                    ),
+                    label: Text(
+                      result.hasExtractionWarnings
+                          ? (isAr ? 'تعبئة للمراجعة (توجد تحذيرات)' : 'Apply for Review (Warnings)')
+                          : (isAr ? 'تعبئة النموذج' : 'Apply to Form'),
+                    ),
                     onPressed: nonNullFields.isEmpty ? null : () => widget.onConfirm(result.copyWith(extractedFields: _currentFields)),
                   ),
                 ],

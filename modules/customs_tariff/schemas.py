@@ -309,6 +309,8 @@ class OriginDutyCheckRequest(BaseModel):
     hs_code: str = Field(..., min_length=4, max_length=20, description="كود البند الجمركي")
     origin_country: str = Field(..., min_length=2, max_length=5, description="رمز بلد المنشأ ISO e.g. TR, GB, RS, CN, BR")
     has_preferential_document: bool = Field(default=False, description="هل تم إرفاق/تأكيد المستند والشهادة المطلوبة للاتفاقية")
+    has_non_preferential_origin: bool = Field(default=False, description="تم رصد تصريح منشأ غير تفضيلي في المستند")
+    preferential_exemption_blocked: bool = Field(default=False, description="حظر الإعفاء التفضيلي التلقائي بسبب تعارض المنشأ")
     check_date: Optional[date] = Field(None, description="تاريخ الاستعلام — الافتراضي اليوم")
 
 
@@ -467,6 +469,8 @@ class MultiItemCustomsEstimateLine(BaseModel):
     value_without_payment_fc: Decimal = Field(default=Decimal("0.00"), ge=0, description="قيمة بدون دفع إن وجدت")
     inspection_fee_egp: Decimal = Field(default=Decimal("0.00"), ge=0, description="رسوم فحص أجر خدمات مخصص للصنف إن وجد")
     is_exemption_conditions_met: Optional[bool] = Field(None, description="هل تم استيفاء وتطبيق شروط الإعفاء الجمركي للبند (اتفاقية شراكة / تصنيع / شهادة منشأ مستوفاة)")
+    has_non_preferential_origin: bool = Field(default=False, description="تم رصد تصريح منشأ غير تفضيلي في المستند للبند")
+    preferential_exemption_blocked: bool = Field(default=False, description="حظر الإعفاء التفضيلي التلقائي للبند بسبب تعارض المنشأ")
     exporter_name: Optional[str] = Field(None, description="اسم المصدّر (لرسوم الإغراق المحددة لمصدّر بعينه)")
 
     @model_validator(mode="after")

@@ -99,6 +99,7 @@ def create_acid_session(
     db: Session, schema: AcidRegistrationCreate, commit: bool = True, user: Optional[str] = None
 ) -> AcidRegistrationSession:
     code = generate_acid_code(db)
+    # NOT NULL in schema (acid_registration_sessions.requested_date); keep safe fallback until migration allows NULL.
     req_date = schema.requested_date or date.today()
     gen_date = schema.generated_date
     acid_number = (schema.acid_number or "PENDING").strip()
@@ -108,12 +109,8 @@ def create_acid_session(
     is_placeholder = acid_number.upper() in ACID_PLACEHOLDER_NUMBERS
     imp_m, exp_m, inv_m, port_m, has_disc = acid_flags(schema.discrepancies_data)
     is_issued_acid = (not is_placeholder) and len(acid_number) == 19 and acid_number.isdigit()
-    initial_status = "Requested"
-    if is_issued_acid and gen_date:
-        if not has_disc:
-            initial_status = "Verified"
-        elif schema.discrepancy_override_reason and schema.discrepancy_override_reason.strip():
-            initial_status = "Discrepancy_Accepted"
+    # 1B-09: Never auto-set Verified / Discrepancy_Accepted without explicit human review.
+    initial_status = "Generated" if (is_issued_acid and gen_date) else "Requested"
 
     db_item = AcidRegistrationSession(
         acid_code=code,
@@ -423,8 +420,10 @@ def create_shipment_document(
     db: Session, schema: ShipmentDocumentCreate, commit: bool = True, user: Optional[str] = None
 ) -> ShipmentDocumentItem:
     code = generate_shipment_doc_code(db)
+    # NOT NULL in schema (shipment_document_items.issue_date); keep safe fallback until migration allows NULL.
     iss_date = schema.issue_date or date.today()
-    rec_date = schema.received_date or date.today()
+    # Nullable in schema: do NOT fabricate today's date when received_date is absent.
+    rec_date = schema.received_date
 
     db_item = ShipmentDocumentItem(
         document_code=code,
@@ -434,7 +433,7 @@ def create_shipment_document(
         doc_number=schema.doc_number,
         issue_date=iss_date,
         received_date=rec_date,
-        status="Approved",
+        status="Draft",
         is_cargox_uploaded=False,
         is_bl_endorsed=False,
         notes=schema.notes,
