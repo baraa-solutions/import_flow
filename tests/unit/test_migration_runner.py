@@ -401,18 +401,18 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     assert script.get_revision("bb11aa22cc44").down_revision == "aa11bb22cc33"
     assert script.get_revision("aa11bb22cc33").down_revision == "ff11aa22bb33"
 
-    # -> ff11aa22bb33 (trade remedy measures) -> a7c1e9d3f5b2 (exclusive payment pathway)
+    # Linearized chain: ... -> a3c7e1b9d4f2 -> a7c1e9d3f5b2 (exclusive payment pathway)
     # -> b3d5f7a9c1e2 (certificate expiry dates) -> b8d2f4a6c1e3 (CargoX integration mode)
     # -> c4e8a2f6b1d9 (net FOB valuation snapshot)
     # -> c4a8e2f6b1d3 (air shipment records & draft AWB reviews)
-    # -> d5f1a3c7e9b2 (supplier sub-ledger, credit limit governance)
-    assert set(script.get_revision(HEAD_REVISION).down_revision) == {"d5f1a3c7e9b2", "a3c7e1b9d4f2"}
+    # -> d5f1a3c7e9b2 (supplier sub-ledger, credit limit governance) -> be26ad451c39
+    assert script.get_revision(HEAD_REVISION).down_revision == "d5f1a3c7e9b2"
     assert script.get_revision("d5f1a3c7e9b2").down_revision == "c4a8e2f6b1d3"
     assert script.get_revision("c4a8e2f6b1d3").down_revision == "c4e8a2f6b1d9"
     assert script.get_revision("c4e8a2f6b1d9").down_revision == "b8d2f4a6c1e3"
     assert script.get_revision("b8d2f4a6c1e3").down_revision == "b3d5f7a9c1e2"
     assert script.get_revision("b3d5f7a9c1e2").down_revision == "a7c1e9d3f5b2"
-    assert script.get_revision("a7c1e9d3f5b2").down_revision == "ff11aa22bb33"
+    assert script.get_revision("a7c1e9d3f5b2").down_revision == "a3c7e1b9d4f2"
     assert script.get_revision("ff11aa22bb33").down_revision == "ee66aa77bb88"
     assert script.get_revision("ee66aa77bb88").down_revision == "ee55aa66bb77"
     assert script.get_revision("ee55aa66bb77").down_revision == "ee44aa55bb66"

@@ -1,7 +1,7 @@
 """exclusive payment pathway: import_files.payment_term + one active finance instrument per file
 
 Revision ID: a7c1e9d3f5b2
-Revises: ff11aa22bb33
+Revises: a3c7e1b9d4f2
 Create Date: 2026-11-09 10:00:00.000000
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'a7c1e9d3f5b2'
-down_revision: Union[str, Sequence[str], None] = 'ff11aa22bb33'
+down_revision: Union[str, Sequence[str], None] = 'a3c7e1b9d4f2'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

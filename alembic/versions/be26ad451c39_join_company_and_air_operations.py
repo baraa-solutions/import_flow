@@ -1,9 +1,9 @@
-"""Join the company and operations histories and retain dual AWB review sessions."""
+"""Create air_operation_records and air_operation_review_sessions on top of the linear chain."""
 from alembic import op
 import sqlalchemy as sa
 
 revision = "be26ad451c39"
-down_revision = ("d5f1a3c7e9b2", "a3c7e1b9d4f2")
+down_revision = "d5f1a3c7e9b2"
 branch_labels = None
 depends_on = None
 
@@ -96,4 +96,8 @@ def upgrade():
 
 
 def downgrade():
-    raise RuntimeError("Downgrade requires a reviewed data-preserving split of the two histories.")
+    inspector = sa.inspect(op.get_bind())
+    if inspector.has_table("air_operation_review_sessions"):
+        op.drop_table("air_operation_review_sessions")
+    if inspector.has_table("air_operation_records"):
+        op.drop_table("air_operation_records")
