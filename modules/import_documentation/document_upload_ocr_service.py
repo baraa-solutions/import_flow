@@ -8,6 +8,278 @@ from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
+# Per-page PDF extraction & OCR guardrails (OCR cap mirrors smart_document_upload/ocr_pipeline.py)
+MAX_PDF_PAGES = 50
+MAX_OCR_PDF_PAGES = 3
+MIN_PAGE_TEXT_CHARS = 25
+PDF_OCR_RENDER_DPI = 200
+MAX_OCR_LONG_EDGE_PX = 4000
+MIN_PDF_RENDER_DPI = 10
+
+
+def _meaningful_char_count(text: Optional[str]) -> int:
+    """Count letters and digits so dot/line-only headers or blank pages trigger OCR."""
+    if not text:
+        return 0
+    return sum(1 for ch in text if ch.isalnum())
+
+
+def _is_two_column_doc(filename: str, two_column_table: bool = False) -> bool:
+    lower = (filename or "").lower()
+    return two_column_table or any(
+        k in lower for k in ["price", "quotation", "rate", "مستخلص", "مقايسة", "عرض", "اسعار"]
+    )
+
+
+def _pdf_render_dpi(width_pt: float, height_pt: float) -> float:
+    """Clamp render DPI so oversized PDF pages never exceed MAX_OCR_LONG_EDGE_PX."""
+    long_edge_pt = max(float(width_pt), float(height_pt), 1.0)
+    return min(float(PDF_OCR_RENDER_DPI), MAX_OCR_LONG_EDGE_PX * 72.0 / long_edge_pt)
+
+
+def _extract_page1_spatial_boxes(page: Any, fitz_module: Any) -> Dict[str, str]:
+    """Extract standard B/L spatial bounding boxes from page 1 using PyMuPDF."""
+    boxes: Dict[str, str] = {}
+    w = page.rect.width
+    h = page.rect.height
+    try:
+        boxes["shipper_box"] = page.get_text("text", clip=fitz_module.Rect(0, 0.050 * h, 0.46 * w, 0.148 * h)) or ""
+        boxes["consignee_box"] = page.get_text("text", clip=fitz_module.Rect(0, 0.145 * h, 0.46 * w, 0.212 * h)) or ""
+        boxes["notify_box"] = page.get_text("text", clip=fitz_module.Rect(0, 0.210 * h, 0.46 * w, 0.285 * h)) or ""
+        boxes["header_box"] = page.get_text("text", clip=fitz_module.Rect(0.48 * w, 0, w, 0.20 * h)) or ""
+        boxes["vessel_ports_box"] = page.get_text("text", clip=fitz_module.Rect(0, 0.285 * h, w, 0.340 * h)) or ""
+        boxes["cargo_table_box"] = page.get_text("text", clip=fitz_module.Rect(0, 0.33 * h, w, 0.82 * h)) or ""
+        boxes["weight_column_box"] = page.get_text("text", clip=fitz_module.Rect(0.65 * w, 0.40 * h, w, 0.82 * h)) or ""
+    except Exception as crop_err:
+        logger.debug("fitz spatial crop note: %s", crop_err)
+    return boxes
+
+
+def _render_pdf_page_png(page: Any, fitz_module: Any) -> Optional[bytes]:
+    """Render a single PDF page to PNG bytes within the OCR pixel budget."""
+    dpi = _pdf_render_dpi(page.rect.width, page.rect.height)
+    if dpi < MIN_PDF_RENDER_DPI:
+        return None
+    zoom = dpi / 72.0
+    pixmap = page.get_pixmap(matrix=fitz_module.Matrix(zoom, zoom), colorspace=fitz_module.csRGB, alpha=False)
+    return pixmap.tobytes("png")
+
+
+def _ocr_single_pdf_page(
+    filename: str,
+    page_number: int,
+    page: Any,
+    fitz_module: Any,
+    two_column_table: bool = False,
+) -> Tuple[str, Optional[str]]:
+    """Rasterize and OCR a single scanned/low-text PDF page via _ocr_pdf_or_image."""
+    try:
+        page_png = _render_pdf_page_png(page, fitz_module)
+    except Exception as exc:
+        logger.warning("PDF page %s render failed for '%s': %s", page_number, filename, exc)
+        return "", f"page_{page_number}_render_failed: {type(exc).__name__}"
+
+    if page_png is None:
+        return "", f"page_{page_number}_too_large_for_ocr"
+
+    try:
+        ocr_text = _ocr_pdf_or_image(
+            f"{filename}#page-{page_number}.png",
+            page_png,
+            two_column_table=two_column_table,
+        )
+        return ocr_text or "", None
+    except Exception as exc:
+        logger.warning("PDF page %s OCR failed for '%s': %s", page_number, filename, exc)
+        return "", f"page_{page_number}_ocr_failed: {type(exc).__name__}"
+
+
+def _finalize_pdf_text_source(meta: Dict[str, Any]) -> None:
+    """Compute honest text_source and ocr_pages count from per-page extraction outcomes."""
+    has_text = bool(meta["text_page_numbers"])
+    has_ocr = bool(meta["ocr_page_numbers"])
+    meta["ocr_pages"] = len(meta["ocr_page_numbers"])
+    if has_text and has_ocr:
+        meta["text_source"] = "mixed"
+    elif has_ocr:
+        meta["text_source"] = "ocr"
+    elif has_text:
+        meta["text_source"] = "text_layer"
+    else:
+        meta["text_source"] = "none"
+
+
+def _extract_pdf_pypdf_fallback(
+    filename: str,
+    content_bytes: bytes,
+    meta: Dict[str, Any],
+    two_column_table: bool = False,
+) -> str:
+    """Fallback per-page text-layer extraction via pypdf when PyMuPDF is unavailable or fails."""
+    try:
+        import pypdf
+
+        reader = pypdf.PdfReader(io.BytesIO(content_bytes))
+        total_pages = len(reader.pages)
+        meta["pages_total"] = total_pages
+        parts: List[str] = []
+
+        for page_idx in range(min(total_pages, MAX_PDF_PAGES)):
+            page_num = page_idx + 1
+            meta["pages_processed"] += 1
+            page = reader.pages[page_idx]
+            try:
+                page_text = page.extract_text(extraction_mode="layout") or ""
+            except Exception:
+                page_text = page.extract_text() or ""
+
+            if _meaningful_char_count(page_text) >= MIN_PAGE_TEXT_CHARS:
+                meta["text_page_numbers"].append(page_num)
+                parts.append(page_text)
+            else:
+                meta["low_text_page_numbers"].append(page_num)
+                if page_text.strip():
+                    parts.append(page_text)
+
+        if total_pages > MAX_PDF_PAGES:
+            meta["warnings"].append(f"pdf_truncated_to_{MAX_PDF_PAGES}_pages")
+
+        text_content = "\n\n".join(parts)
+        if meta["low_text_page_numbers"]:
+            if not meta["text_page_numbers"]:
+                # Entire document lacks embedded text: attempt legacy whole-PDF OCR fallback.
+                meta["ocr_attempted_pages"] = min(len(meta["low_text_page_numbers"]), MAX_OCR_PDF_PAGES)
+                ocr_text = _ocr_pdf_or_image(filename, content_bytes, two_column_table=two_column_table)
+                if _meaningful_char_count(ocr_text) > _meaningful_char_count(text_content):
+                    text_content = ocr_text
+                    meta["ocr_page_numbers"] = list(meta["low_text_page_numbers"][:MAX_OCR_PDF_PAGES])
+                    if len(meta["low_text_page_numbers"]) > MAX_OCR_PDF_PAGES:
+                        meta["has_unrecovered_low_text_pages"] = True
+                        meta["warnings"].append(
+                            f"ocr_page_cap_reached: max {MAX_OCR_PDF_PAGES} scanned pages processed"
+                        )
+                else:
+                    meta["has_unrecovered_low_text_pages"] = True
+                    meta["warnings"].append("pdf_ocr_no_text")
+            else:
+                # Mixed PDF cannot do selective per-page raster OCR without PyMuPDF.
+                meta["has_unrecovered_low_text_pages"] = True
+                meta["warnings"].append("pdf_ocr_skipped_pymupdf_unavailable")
+
+        _finalize_pdf_text_source(meta)
+        return text_content
+    except Exception as e2:
+        meta["has_unrecovered_low_text_pages"] = bool(meta["low_text_page_numbers"])
+        meta["warnings"].append(f"pdf_extraction_failed: {type(e2).__name__}")
+        _finalize_pdf_text_source(meta)
+        return f"PDF Extraction Note: {str(e2)}"
+
+
+def extract_pdf_with_metadata(
+    filename: str, content_bytes: bytes, two_column_table: bool = False
+) -> Tuple[str, dict, Dict[str, Any]]:
+    """
+    Extract PDF text page-by-page preserving original page order.
+
+    Digital pages (>= MIN_PAGE_TEXT_CHARS alphanumeric chars) keep their native text layer
+    without invoking OCR. Low-text / scanned pages trigger selective per-page OCR up to
+    MAX_OCR_PDF_PAGES. Returns (text_content, spatial_boxes, extraction_meta).
+    """
+    is_two_col = _is_two_column_doc(filename, two_column_table=two_column_table)
+    spatial_boxes: dict = {}
+    meta: Dict[str, Any] = {
+        "text_source": "none",
+        "pages_total": 0,
+        "pages_processed": 0,
+        "text_page_numbers": [],
+        "ocr_page_numbers": [],
+        "ocr_pages": 0,
+        "ocr_attempted_pages": 0,
+        "ocr_page_cap": MAX_OCR_PDF_PAGES,
+        "low_text_page_numbers": [],
+        "has_unrecovered_low_text_pages": False,
+        "warnings": [],
+    }
+
+    try:
+        import fitz  # PyMuPDF
+    except Exception as import_err:
+        logger.warning("PyMuPDF unavailable (%s). Falling back to pypdf.", import_err)
+        meta["warnings"].append(f"pdf_pymupdf_unavailable: {type(import_err).__name__}")
+        text_content = _extract_pdf_pypdf_fallback(
+            filename, content_bytes, meta, two_column_table=is_two_col
+        )
+        return text_content, spatial_boxes, meta
+
+    try:
+        doc = fitz.open(stream=content_bytes, filetype="pdf")
+    except Exception as open_err:
+        logger.warning("PyMuPDF failed to open PDF '%s': %s. Falling back to pypdf.", filename, open_err)
+        meta["warnings"].append(f"pdf_pymupdf_failed: {type(open_err).__name__}")
+        text_content = _extract_pdf_pypdf_fallback(
+            filename, content_bytes, meta, two_column_table=is_two_col
+        )
+        return text_content, spatial_boxes, meta
+
+    page_parts: List[str] = []
+    try:
+        total_pages = doc.page_count
+        meta["pages_total"] = total_pages
+        for page_idx in range(min(total_pages, MAX_PDF_PAGES)):
+            page_num = page_idx + 1
+            meta["pages_processed"] += 1
+            try:
+                page = doc.load_page(page_idx)
+                if page_idx == 0:
+                    spatial_boxes.update(_extract_page1_spatial_boxes(page, fitz))
+                native_text = page.get_text("text", sort=True) or page.get_text("text") or ""
+            except Exception as page_err:
+                logger.warning("PDF page %s could not be read in '%s': %s", page_num, filename, page_err)
+                meta["warnings"].append(f"page_{page_num}_unreadable: {type(page_err).__name__}")
+                meta["has_unrecovered_low_text_pages"] = True
+                continue
+
+            native_chars = _meaningful_char_count(native_text)
+            if native_chars >= MIN_PAGE_TEXT_CHARS:
+                page_parts.append(native_text)
+                meta["text_page_numbers"].append(page_num)
+                continue
+
+            # Scanned or low-text page: run selective per-page OCR within budget
+            meta["low_text_page_numbers"].append(page_num)
+            if meta["ocr_attempted_pages"] >= MAX_OCR_PDF_PAGES:
+                meta["warnings"].append(f"page_{page_num}_ocr_skipped_page_cap")
+                meta["has_unrecovered_low_text_pages"] = True
+                if native_text.strip():
+                    page_parts.append(native_text)
+                continue
+
+            meta["ocr_attempted_pages"] += 1
+            ocr_text, ocr_warning = _ocr_single_pdf_page(
+                filename, page_num, page, fitz, two_column_table=is_two_col
+            )
+            if ocr_warning:
+                meta["warnings"].append(ocr_warning)
+
+            ocr_chars = _meaningful_char_count(ocr_text)
+            if ocr_text and ocr_chars > native_chars:
+                page_parts.append(ocr_text)
+                meta["ocr_page_numbers"].append(page_num)
+            else:
+                meta["has_unrecovered_low_text_pages"] = True
+                if not ocr_warning:
+                    meta["warnings"].append(f"page_{page_num}_ocr_no_text")
+                if native_text.strip():
+                    page_parts.append(native_text)
+
+        if total_pages > MAX_PDF_PAGES:
+            meta["warnings"].append(f"pdf_truncated_to_{MAX_PDF_PAGES}_pages")
+    finally:
+        doc.close()
+
+    _finalize_pdf_text_source(meta)
+    return "\n\n".join(page_parts), spatial_boxes, meta
+
 
 def _group_ocr_boxes_into_lines(ocr_res, y_threshold: float = 15.0) -> List[str]:
     if not ocr_res:
@@ -55,9 +327,7 @@ def _ocr_pdf_or_image(filename: str, content_bytes: bytes, two_column_table: boo
     with fallback to pytesseract.
     """
     lower = filename.lower()
-    is_two_col = two_column_table or any(
-        k in lower for k in ["price", "quotation", "rate", "مستخلص", "مقايسة", "عرض", "اسعار"]
-    )
+    is_two_col = _is_two_column_doc(filename, two_column_table=two_column_table)
     result_text = ""
 
     # 1. Primary Engine: Arabic RapidOCR Engine with RTL and spatial line grouping
@@ -95,33 +365,17 @@ def extract_text_and_boxes_from_uploaded_file(
     spatial_boxes: dict = {}
 
     if lower_name.endswith(".pdf"):
-        try:
-            from modules.import_documentation.ai_document_parser import extract_spatial_pdf_text_and_boxes
-            text_content, spatial_boxes = extract_spatial_pdf_text_and_boxes(content_bytes)
-        except Exception as e:
-            logger.warning(f"Spatial PDF extraction failed: {e}. Falling back to pypdf.")
-            try:
-                import pypdf
-                reader = pypdf.PdfReader(io.BytesIO(content_bytes))
-                parts = []
-                for page in reader.pages:
-                    try:
-                        t = page.extract_text(extraction_mode="layout")
-                    except Exception:
-                        t = page.extract_text()
-                    if t:
-                        parts.append(t)
-                text_content = "\n\n".join(parts)
-            except Exception as e2:
-                text_content = f"PDF Extraction Note: {str(e2)}"
-    else:
-        text_content = extract_text_from_uploaded_file(filename, content_bytes)
+        text_content, spatial_boxes, meta = extract_pdf_with_metadata(
+            filename, content_bytes, two_column_table=two_column_table
+        )
+        spatial_boxes["_extraction_meta"] = meta
+        return text_content, spatial_boxes
 
-    # Automatic OCR fallback if document contains scanned images or no text stream
-    is_two_col = two_column_table or any(
-        k in lower_name for k in ["price", "quotation", "rate", "مستخلص", "مقايسة", "عرض", "اسعار"]
-    )
-    if not text_content or len(text_content.strip()) < 30:
+    text_content = extract_text_from_uploaded_file(filename, content_bytes)
+    is_two_col = _is_two_column_doc(filename, two_column_table=two_column_table)
+    if (not text_content or len(text_content.strip()) < 30) and lower_name.endswith(
+        (".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp")
+    ):
         ocr_text = _ocr_pdf_or_image(filename, content_bytes, two_column_table=is_two_col)
         if ocr_text and len(ocr_text.strip()) > len(text_content.strip()):
             text_content = ocr_text
@@ -137,34 +391,7 @@ def extract_text_from_uploaded_file(filename: str, content_bytes: bytes) -> str:
     text_content = ""
 
     if lower_name.endswith(".pdf"):
-        try:
-            from modules.import_documentation.ai_document_parser import extract_spatial_pdf_text_and_boxes
-            spatial_text, _ = extract_spatial_pdf_text_and_boxes(content_bytes)
-            text_content = spatial_text
-        except Exception as e:
-            logger.warning(f"Spatial PDF extraction failed: {e}. Falling back to pypdf.")
-            try:
-                import pypdf
-                reader = pypdf.PdfReader(io.BytesIO(content_bytes))
-                parts = []
-                for page in reader.pages:
-                    try:
-                        t = page.extract_text(extraction_mode="layout")
-                    except Exception:
-                        t = page.extract_text()
-                    if t:
-                        parts.append(t)
-                text_content = "\n\n".join(parts)
-            except Exception as e2:
-                text_content = f"PDF Extraction Note: {str(e2)}"
-
-        if not text_content or len(text_content.strip()) < 30:
-            is_two_col = any(
-                k in lower_name for k in ["price", "quotation", "rate", "مستخلص", "مقايسة", "عرض", "اسعار"]
-            )
-            ocr_text = _ocr_pdf_or_image(filename, content_bytes, two_column_table=is_two_col)
-            if ocr_text and len(ocr_text.strip()) > len(text_content.strip()):
-                text_content = ocr_text
+        text_content, _, _ = extract_pdf_with_metadata(filename, content_bytes)
 
     elif lower_name.endswith((".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp")):
         text_content = _ocr_pdf_or_image(filename, content_bytes)
