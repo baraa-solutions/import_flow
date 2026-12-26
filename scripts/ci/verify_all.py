@@ -18,18 +18,57 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_RUN_SAFE = Path(r"F:\sorour_program\COORD\run_safe.ps1")
 DEFAULT_KNOWN_FAILURES = Path("scripts/ci/known_failures.json")
+DEFAULT_ARTIFACTS_DIR = Path(".release") / "verify_all_logs"
+REDACTED = "***REDACTED***"
 
 Runner = Callable[..., subprocess.CompletedProcess]
+
+_SENSITIVE_ENV_PATTERN = re.compile(
+    r"(SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL|WEBHOOK|ACCESS_?KEY|CLIENT_?SECRET|DATABASE_URL|DSN)",
+    re.IGNORECASE,
+)
+_SECRET_PATTERNS: Sequence[Tuple[re.Pattern[str], str]] = (
+    (
+        re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----", re.DOTALL),
+        REDACTED,
+    ),
+    (
+        re.compile(r"(Authorization\s*:\s*Bearer\s+)[^\s,;]+", re.IGNORECASE),
+        rf"\1{REDACTED}",
+    ),
+    (
+        re.compile(
+            r"\b(password|passwd|secret(?:_key)?|token|api_?key|private_?key|access_token|refresh_token|client_secret|webhook_secret)"
+            r"\b(\s*[:=]\s*)([\"']?)[^\s,;\"'}\]]+\3",
+            re.IGNORECASE,
+        ),
+        rf"\1\2\3{REDACTED}\3",
+    ),
+    (
+        re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+        REDACTED,
+    ),
+    (
+        re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.-]*://[^:/\s@]+:)[^@/\s]+(@)"),
+        rf"\1{REDACTED}\2",
+    ),
+    (
+        re.compile(r"\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|ghs_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})\b"),
+        REDACTED,
+    ),
+)
 
 
 def _configure_stdio_utf8() -> None:
@@ -39,6 +78,51 @@ def _configure_stdio_utf8() -> None:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
+
+
+def _redact_secrets(text: Optional[str], env: Optional[Mapping[str, str]] = None) -> str:
+    """Redact environment secrets and inline credentials before printing or saving."""
+    if not text:
+        return ""
+    redacted = text
+    sensitive_values: Set[str] = set()
+    for source in (os.environ, env or {}):
+        for key, value in source.items():
+            if not value or len(value.strip()) < 6 or not _SENSITIVE_ENV_PATTERN.search(key):
+                continue
+            sensitive_values.add(value)
+            stripped = value.strip()
+            if stripped != value:
+                sensitive_values.add(stripped)
+    for value in sorted(sensitive_values, key=len, reverse=True):
+        redacted = redacted.replace(value, REDACTED)
+    for pattern, replacement in _SECRET_PATTERNS:
+        redacted = pattern.sub(replacement, redacted)
+    return redacted
+
+
+def _write_failure_log(
+    artifacts_dir: Path,
+    filename: str,
+    sections: Sequence[Tuple[str, Optional[str]]],
+    *,
+    env: Optional[Mapping[str, str]] = None,
+) -> Optional[Path]:
+    """Save the complete redacted error output of a failed check or pytest shard."""
+    log_path = artifacts_dir / filename
+    chunks = [f"Saved at: {datetime.now(timezone.utc).isoformat()}"]
+    for title, body in sections:
+        chunks.append(f"\n===== {title} =====\n{_redact_secrets(body, env).rstrip()}\n")
+    payload = "\n".join(chunks)
+    try:
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(payload, encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        # Diagnostics must never replace the verification result.
+        print(f"[warning] Cannot save {filename} ({type(exc).__name__})", file=sys.stderr)
+        print(payload, file=sys.stderr)
+        return None
+    return log_path
 
 
 def load_known_failures(path: Path) -> Dict[str, Any]:
@@ -260,7 +344,7 @@ def _run_step(
     runner: Runner = subprocess.run,
     dry_run: bool = False,
 ) -> subprocess.CompletedProcess:
-    display = " ".join(cmd)
+    display = _redact_secrets(" ".join(cmd), env)
     if dry_run:
         print(f"[dry-run] cwd={cwd} cmd={display}")
         return subprocess.CompletedProcess(cmd, 0, "", "")
@@ -284,6 +368,7 @@ def run_verify_all(
     base_ref: str,
     shards: int,
     known_failures_path: Path,
+    artifacts_dir: Optional[Path] = None,
     dry_run: bool = False,
     runner: Runner = subprocess.run,
 ) -> Dict[str, Any]:
@@ -292,6 +377,8 @@ def run_verify_all(
 
     known = load_known_failures(known_failures_path)
     py_exe = _resolve_python_exe(project_dir)
+    logs_dir = artifacts_dir or (project_dir / DEFAULT_ARTIFACTS_DIR)
+    failure_artifacts: List[str] = []
 
     # 1. guardrails.py pr-gate (non-heavy, wrapped in run_safe.ps1)
     pr_gate_cmd = build_run_safe_command(
@@ -302,9 +389,22 @@ def run_verify_all(
     )
     pr_res = _run_step(pr_gate_cmd, cwd=project_dir, runner=runner, dry_run=dry_run)
     if pr_res.stdout:
-        print(pr_res.stdout.rstrip())
+        print(_redact_secrets(pr_res.stdout).rstrip())
     if pr_res.stderr:
-        print(pr_res.stderr.rstrip(), file=sys.stderr)
+        print(_redact_secrets(pr_res.stderr).rstrip(), file=sys.stderr)
+    if not dry_run and pr_res.returncode != 0:
+        log_path = _write_failure_log(
+            logs_dir,
+            "guardrails_pr_gate.log",
+            [
+                ("COMMAND", " ".join(pr_gate_cmd)),
+                ("EXIT CODE", str(pr_res.returncode)),
+                ("STDOUT", pr_res.stdout),
+                ("STDERR", pr_res.stderr),
+            ],
+        )
+        if log_path is not None:
+            failure_artifacts.append(str(log_path))
 
     # 2. Sharded pytest via tests/sharding.py + run_safe.ps1 -Heavy
     observed_pytest: List[str] = []
@@ -333,7 +433,25 @@ def run_verify_all(
             p_res = _run_step(pytest_cmd, cwd=project_dir, env=shard_env, runner=runner, dry_run=dry_run)
             pytest_exit_codes.append(p_res.returncode)
             if not dry_run:
-                observed_pytest.extend(extract_pytest_failures(junit_xml))
+                shard_failures = extract_pytest_failures(junit_xml)
+                observed_pytest.extend(shard_failures)
+                if p_res.returncode != 0 or shard_failures:
+                    junit_text = junit_xml.read_text(encoding="utf-8", errors="replace") if junit_xml.exists() else ""
+                    log_path = _write_failure_log(
+                        logs_dir,
+                        f"pytest_shard_{idx}.log",
+                        [
+                            ("COMMAND", " ".join(pytest_cmd)),
+                            ("EXIT CODE", str(p_res.returncode)),
+                            ("FAILED TESTS", "\n".join(shard_failures)),
+                            ("STDOUT", p_res.stdout),
+                            ("STDERR", p_res.stderr),
+                            ("JUNIT XML", junit_text),
+                        ],
+                        env=shard_env,
+                    )
+                    if log_path is not None:
+                        failure_artifacts.append(str(log_path))
 
     # 3. flutter analyze --no-pub (non-heavy, wrapped in run_safe.ps1)
     frontend_dir = project_dir / "frontend"
@@ -345,9 +463,22 @@ def run_verify_all(
     )
     a_res = _run_step(analyze_cmd, cwd=frontend_dir, runner=runner, dry_run=dry_run)
     if a_res.stdout:
-        print(a_res.stdout.rstrip())
+        print(_redact_secrets(a_res.stdout).rstrip())
     if a_res.stderr:
-        print(a_res.stderr.rstrip(), file=sys.stderr)
+        print(_redact_secrets(a_res.stderr).rstrip(), file=sys.stderr)
+    if not dry_run and a_res.returncode != 0:
+        log_path = _write_failure_log(
+            logs_dir,
+            "flutter_analyze.log",
+            [
+                ("COMMAND", " ".join(analyze_cmd)),
+                ("EXIT CODE", str(a_res.returncode)),
+                ("STDOUT", a_res.stdout),
+                ("STDERR", a_res.stderr),
+            ],
+        )
+        if log_path is not None:
+            failure_artifacts.append(str(log_path))
 
     # 4. flutter test --no-pub -j 2 --timeout 120s --reporter json (-Heavy, wrapped in run_safe.ps1)
     ftest_cmd = build_run_safe_command(
@@ -358,6 +489,22 @@ def run_verify_all(
     )
     ft_res = _run_step(ftest_cmd, cwd=frontend_dir, runner=runner, dry_run=dry_run)
     observed_flutter = [] if dry_run else extract_flutter_failures((ft_res.stdout or "").splitlines())
+    if not dry_run and ft_res.returncode != 0:
+        if ft_res.stderr:
+            print(_redact_secrets(ft_res.stderr).rstrip(), file=sys.stderr)
+        log_path = _write_failure_log(
+            logs_dir,
+            "flutter_test.log",
+            [
+                ("COMMAND", " ".join(ftest_cmd)),
+                ("EXIT CODE", str(ft_res.returncode)),
+                ("FAILED TESTS", "\n".join(f"{f['file']} :: {f['test_name']}" for f in observed_flutter)),
+                ("STDOUT", ft_res.stdout),
+                ("STDERR", ft_res.stderr),
+            ],
+        )
+        if log_path is not None:
+            failure_artifacts.append(str(log_path))
 
     report = compare_failures(
         observed_pytest=observed_pytest,
@@ -370,6 +517,7 @@ def run_verify_all(
     )
     report["dry_run"] = dry_run
     report["shards"] = shards
+    report["failure_artifacts"] = failure_artifacts
     return report
 
 
@@ -381,6 +529,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--shards", type=int, default=4, help="Number of pytest shards (tests/sharding.py)")
     parser.add_argument("--known-failures", type=Path, default=PROJECT_DIR / DEFAULT_KNOWN_FAILURES)
     parser.add_argument("--run-safe", type=Path, default=DEFAULT_RUN_SAFE)
+    parser.add_argument(
+        "--artifacts-dir",
+        type=Path,
+        default=PROJECT_DIR / DEFAULT_ARTIFACTS_DIR,
+        help="Directory for full redacted failure logs (default: .release/verify_all_logs)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print wrapped commands without executing heavy suites")
     parser.add_argument("--json", dest="json_out", type=Path, help="Optional path to write JSON summary")
     args = parser.parse_args(argv)
@@ -397,6 +551,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             base_ref=args.base,
             shards=args.shards,
             known_failures_path=args.known_failures,
+            artifacts_dir=args.artifacts_dir,
             dry_run=args.dry_run,
         )
     except FileNotFoundError as exc:
@@ -409,11 +564,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     print(report["status_line"])
     for item in report["extra_pytest"]:
-        print(f"  + pytest: {item}")
+        print(_redact_secrets(f"  + pytest: {item}"))
     for item in report["extra_flutter"]:
-        print(f"  + flutter: {item['file']} :: {item['test_name']}")
+        print(_redact_secrets(f"  + flutter: {item['file']} :: {item['test_name']}"))
     for err in report["infra_errors"]:
         print(f"  + check: {err}")
+    for log_path in report.get("failure_artifacts", []):
+        print(f"  + full error log: {log_path}")
 
     return int(report["exit_code"])
 
