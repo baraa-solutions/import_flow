@@ -269,7 +269,7 @@ def test_missing_cargox_template_logs_single_warning_and_keeps_fallback(tmp_path
         seller_name="Test Seller",
         buyer_name="Test Buyer",
         invoice_number="INV-1",
-        line_items=[
+        items=[
             StandardInvoiceLineItem(
                 hs_code="3920620000",
                 country_of_origin="CN",

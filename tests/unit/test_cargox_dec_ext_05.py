@@ -673,3 +673,33 @@ def test_missing_required_po_line_fields_fail_closed(db_session, missing_field, 
         CargoXExtractionEngine.extract(db_session, 1, ExtractionRequest())
     _assert_no_fabricated_values(ext_exc)
     assert missing_field in str(ext_exc.value.detail)
+
+
+@pytest.mark.parametrize("missing_template", [False, True])
+def test_generate_standard_invoice_excel_bytes_empty_items_fails_closed(
+    tmp_path, monkeypatch, missing_template
+):
+    import modules.cargox.excel_invoice_service as eis
+
+    if missing_template:
+        missing_tpl = tmp_path / "missing_cargox_invoice_template.xlsx"
+        monkeypatch.setattr(eis, "TEMPLATE_PATH", str(missing_tpl))
+        monkeypatch.setattr(eis, "_warned_missing_template_paths", set(), raising=False)
+        monkeypatch.setattr(eis, "app_base_dir", lambda: tmp_path)
+
+    payload = StandardInvoicePayload(
+        seller_name="Synthetic Exporter Ltd",
+        buyer_name="Sorour Import Test Co.",
+        invoice_number="INV-EMPTY-001",
+        items=[],
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        generate_standard_invoice_excel_bytes(payload)
+
+    _assert_no_fabricated_values(exc_info)
+    detail = exc_info.value.detail
+    assert isinstance(detail, dict)
+    assert detail["code"] == "CARGOX_EXPORT_MISSING_REQUIRED_DATA"
+    assert detail["missing_fields"] == ["line_items"]
+    assert "SET" not in str(detail)

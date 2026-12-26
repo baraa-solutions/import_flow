@@ -375,6 +375,19 @@ def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> by
     Loads the official 8-sheet master template with full reference lists (112k cities, 169 currencies, 244 countries, etc.),
     all 10 merged cell ranges, 18pt title, exact Named Ranges, and dynamic table formulas.
     """
+    if not payload.items:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "CARGOX_EXPORT_MISSING_REQUIRED_DATA",
+                "message": (
+                    "Cannot export CargoX document (standard_invoice_excel): "
+                    "missing required data fields: line_items."
+                ),
+                "missing_fields": ["line_items"],
+            },
+        )
+
     template_path = _resolve_template_path()
     if os.path.exists(template_path):
         wb = openpyxl.load_workbook(template_path, data_only=False)
@@ -450,27 +463,7 @@ def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> by
         ws["K7"].value = "Weight Unit:"
 
         # Populate Items in Table
-        items = payload.items or [
-            StandardInvoiceLineItem(
-                index=1,
-                product_code="ITEM-001",
-                manufacturer=payload.seller_name or "Manufacturer",
-                brand_name="Standard",
-                model="Model-A",
-                hs_code="940310",
-                country_of_origin=payload.seller_country_code or "IT",
-                description="Standard Commercial Goods",
-                quantity=10.0,
-                qty_unit="SET",
-                expiry_date="",
-                unit_price=250.0,
-                unit_price_basis="SET",
-                gross_weight_kg=120.0,
-                net_weight_kg=110.0,
-                weight_unit="KGM",
-                total_amount=2500.0,
-            )
-        ]
+        items = payload.items
 
         primary_uom = "KGM"
         for it in items:
@@ -852,27 +845,7 @@ def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> by
         cell.value = header_title
         cell.font = brown_bold_font
 
-    items = payload.items or [
-        StandardInvoiceLineItem(
-            index=1,
-            product_code="ITEM-001",
-            manufacturer=payload.seller_name or "Manufacturer",
-            brand_name="Standard",
-            model="Model-A",
-            hs_code="940310",
-            country_of_origin=payload.seller_country_code or "IT",
-            description="Standard Commercial Goods",
-            quantity=10.0,
-            qty_unit="SET",
-            expiry_date="",
-            unit_price=250.0,
-            unit_price_basis="SET",
-            gross_weight_kg=120.0,
-            net_weight_kg=110.0,
-            weight_unit="KGM",
-            total_amount=2500.0,
-        )
-    ]
+    items = payload.items
 
     current_row = 13
     for item in items:
