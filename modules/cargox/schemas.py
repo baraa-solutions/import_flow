@@ -180,11 +180,11 @@ class StandardInvoiceLineItem(BaseModel):
     hs_code: str = Field(..., description="HS Tariff Code (6 to 10 digits)")
     country_of_origin: str = Field(..., description="ISO-2 Country Code (e.g. IT, LT, CN)")
     description: str = Field(..., description="Item Description")
-    quantity: float = 1.0
-    qty_unit: str = "PCE"  # KGM, SET, PCE, CT, BX, etc.
+    quantity: float = 0.0
+    qty_unit: str = ""  # KGM, SET, PCE, CT, BX, etc.
     expiry_date: Optional[str] = None
     unit_price: float = 0.0
-    unit_price_basis: str = "PCS"
+    unit_price_basis: str = ""
     gross_weight_kg: float = 0.0
     net_weight_kg: float = 0.0
     weight_unit: str = "KGM"
@@ -490,7 +490,7 @@ class PalletItemInput(BaseModel):
     hs_code: str
     description: str
     quantity: float
-    qty_unit: str = "PCS"
+    qty_unit: str = ""
     net_weight_kg: float
     gross_weight_kg: float
     carton_numbers: Optional[str] = None   # e.g. "1-50" أو "51-100"

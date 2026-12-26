@@ -534,7 +534,7 @@ def export_customs_track_packing_list_excel(
                         description=str(itm.get("description") or ""),
                         manufacturer=itm.get("manufacturer"),
                         quantity=float(itm.get("quantity") or 0.0),
-                        qty_unit=str(itm.get("qty_unit") or "PCS"),
+                        qty_unit=str(itm.get("qty_unit") or "").strip(),
                         net_weight_kg=float(itm.get("net_weight_kg") or 0.0),
                         gross_weight_kg=float(itm.get("gross_weight_kg") or 0.0),
                         invoice_number=itm.get("invoice_number"),
