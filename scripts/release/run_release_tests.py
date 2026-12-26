@@ -11,7 +11,7 @@ Rules:
   - Refuses (exit 2) when tracked files outside .claude/ have uncommitted changes: the result must describe HEAD.
     Untracked files are ignored. HEAD must not change while the tests run.
   - Backend: `python -m pytest` with a scratch DATABASE_PATH and --junitxml; counts come from the XML.
-  - Flutter: `flutter test -j 2 --timeout 120s --reporter json` in frontend/; counts come from the testDone events.
+  - Flutter: `flutter test --no-pub -j 2 --timeout 120s --reporter json` in frontend/; counts come from the testDone events.
   - Skipped tests are fine (environment-dependent). Any failed test, error or non-zero exit code fails the gate.
 
 Result file: {sha, version, backend {total, passed, failed, errors, skipped, exit_code}, flutter {passed, failed,
@@ -133,10 +133,10 @@ def run_flutter(project_dir: Path, scratch: Path, run: Runner) -> Dict[str, int]
     if not flutter:
         raise GateError("flutter is not on PATH")
     report = scratch / "flutter.jsonl"
-    print(f"== Flutter: flutter test -j {FLUTTER_CONCURRENCY} ==", flush=True)
+    print(f"== Flutter: flutter test --no-pub -j {FLUTTER_CONCURRENCY} ==", flush=True)
     with open(report, "w", encoding="utf-8") as out:
         result = run(
-            [flutter, "test", "-j", FLUTTER_CONCURRENCY, "--timeout", FLUTTER_TEST_TIMEOUT, "--reporter", "json"],
+            [flutter, "test", "--no-pub", "-j", FLUTTER_CONCURRENCY, "--timeout", FLUTTER_TEST_TIMEOUT, "--reporter", "json"],
             cwd=project_dir / "frontend", stdout=out, stderr=subprocess.STDOUT, text=True,
         )
     counts = parse_flutter_json(report.read_text(encoding="utf-8", errors="replace").splitlines())
