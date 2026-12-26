@@ -80,6 +80,7 @@ from modules.common import enum_codes
 from modules.common.errors import best_effort
 from modules.common.system_messages import msg, render_en
 from modules.common.system_parameters import get_float_parameter
+from modules.common.incoterm_freight_rules import IMPORTER_PAYS_FREIGHT
 from modules.common.validators import require_active
 from modules.common.file_tracking import set_file_tracking
 from .fob_valuation_service import (

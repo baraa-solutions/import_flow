@@ -109,6 +109,7 @@ def calculate_transit_time_and_costs(booking: ShipmentBooking, db: Optional[Sess
             else (booking.total_transit_days or 0)
         )
         sailing_dt = booking.atd or booking.etd
+        eta_derived_from_atd = False
 
         # G-06: Derive ETA from sailing date (atd or etd) + transit_time_days when ETA is omitted
         if booking.eta is None and sailing_dt is not None and configured_transit > 0:
@@ -119,6 +120,7 @@ def calculate_transit_time_and_costs(booking: ShipmentBooking, db: Optional[Sess
                 booking.total_transit_days = int(configured_transit)
                 if not booking.eta_source or booking.eta_source == ETA_SOURCE_MANUAL:
                     booking.eta_source = ETA_SOURCE_ESTIMATED
+                eta_derived_from_atd = booking.atd is not None
         elif booking.etd and booking.eta:
             validators.validate_booking_dates(booking.etd, booking.eta)
             etd_comp = _strip_tz(booking.etd)
@@ -147,8 +149,12 @@ def calculate_transit_time_and_costs(booking: ShipmentBooking, db: Optional[Sess
         # Calculate expected warehouse arrival date based on ETA + warehouse lead days
         wh_days = booking.expected_warehouse_days if booking.expected_warehouse_days is not None else 7
         if booking.eta:
-            # If there was an actual departure delay, adjust ETA if ETA was not already updated
-            adjusted_eta = booking.eta + timedelta(days=booking.departure_delay_days or 0)
+            # Avoid double-counting departure delay when ETA was already derived from ATD + transit
+            eta_includes_delay = eta_derived_from_atd or (
+                booking.eta_source == ETA_SOURCE_ESTIMATED and booking.atd is not None
+            )
+            delay_adjustment = 0 if eta_includes_delay else (booking.departure_delay_days or 0)
+            adjusted_eta = booking.eta + timedelta(days=delay_adjustment)
             booking.expected_warehouse_arrival_date = adjusted_eta + timedelta(days=wh_days)
         elif booking.expected_warehouse_arrival_date is None and booking.etd:
             booking.expected_warehouse_arrival_date = booking.etd + timedelta(days=booking.transit_time_days + wh_days)
@@ -960,6 +966,8 @@ def confirm_departure_and_bol_service(
     if payload.revised_eta:
         booking.eta = payload.revised_eta
         booking.eta_source = ETA_SOURCE_MANUAL
+    elif booking.eta_source == ETA_SOURCE_ESTIMATED and (booking.transit_time_days or booking.total_transit_days or 0) > 0:
+        booking.eta = None
     if payload.vessel_name:
         booking.vessel_name = payload.vessel_name.strip()
     if payload.voyage_number:

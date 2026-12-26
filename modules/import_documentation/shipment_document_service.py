@@ -621,13 +621,22 @@ def get_central_archive_service(db: Session, import_file_id: int) -> CentralArch
     bl_discrepancies = []
     if bl_review and bl_review.comparison_matrix:
         for row in bl_review.comparison_matrix:
-            if row.get("status") in ["MISMATCH", "MISMATCH_CRITICAL", "MISMATCH_MINOR", "DIFF"]:
-                sev = "CRITICAL" if row.get("severity") in ["BLOCKING", "CRITICAL"] or row.get("status") == "MISMATCH_CRITICAL" else "WARNING"
+            row_status = row.get("match_status") or row.get("status")
+            if row_status in ["MISMATCH", "MISMATCH_CRITICAL", "MISMATCH_MINOR", "DIFF"]:
+                sev = "CRITICAL" if row.get("severity") in ["BLOCKING", "CRITICAL"] or row_status == "MISMATCH_CRITICAL" else "WARNING"
+                draft_val = next(
+                    (row[k] for k in ("draft_value", "bl_val", "compared_value") if row.get(k) is not None),
+                    None,
+                )
+                sys_val = next(
+                    (row[k] for k in ("sys_val", "system_value") if row.get(k) is not None),
+                    None,
+                )
                 item = {
                     "document": "مسودة بوليصة الشحن (Draft B/L)",
-                    "field": row.get("field") or row.get("check_item", "B/L Field"),
+                    "field": row.get("field") or row.get("check_item") or row.get("field_label_ar") or row.get("field_key", "B/L Field"),
                     "severity": sev,
-                    "issue": f"القيمة في البوليصة: '{row.get('bl_val') or row.get('compared_value')}' مقابل النظام: '{row.get('sys_val') or row.get('system_value')}'",
+                    "issue": f"القيمة في البوليصة: '{draft_val}' مقابل النظام: '{sys_val}'",
                     "rectification": row.get("correction_instruction") or row.get("details") or "طلب تعديل درافت البوليصة من الخط الملاحي",
                 }
                 bl_discrepancies.append(item)
@@ -662,11 +671,12 @@ def get_central_archive_service(db: Session, import_file_id: int) -> CentralArch
     coo_discrepancies = []
     if coo_review and coo_review.comparison_matrix:
         for row in coo_review.comparison_matrix:
-            if row.get("status") in ["MISMATCH", "MISMATCH_CRITICAL", "MISMATCH_MINOR", "DIFF"]:
-                sev = "CRITICAL" if row.get("severity") in ["BLOCKING", "CRITICAL"] or row.get("status") == "MISMATCH_CRITICAL" else "WARNING"
+            row_status = row.get("match_status") or row.get("status")
+            if row_status in ["MISMATCH", "MISMATCH_CRITICAL", "MISMATCH_MINOR", "DIFF"]:
+                sev = "CRITICAL" if row.get("severity") in ["BLOCKING", "CRITICAL"] or row_status == "MISMATCH_CRITICAL" else "WARNING"
                 item = {
                     "document": f"شهادة المنشأ ({coo_review.certificate_type})",
-                    "field": row.get("field") or row.get("check_item", "COO Field"),
+                    "field": row.get("field") or row.get("check_item") or row.get("field_label_ar") or row.get("field_key", "COO Field"),
                     "severity": sev,
                     "issue": f"المطابقة: {row.get('details') or row.get('issue', 'فرق في بيانات المنشأ')}",
                     "rectification": row.get("rectification", "طلب تعديل درافت شهادة المنشأ من المصدر أو الغرفة التجارية"),
@@ -709,11 +719,12 @@ def get_central_archive_service(db: Session, import_file_id: int) -> CentralArch
     insp_discrepancies = []
     if inspection_review and inspection_review.comparison_matrix:
         for row in inspection_review.comparison_matrix:
-            if row.get("status") in ["MISMATCH", "MISMATCH_CRITICAL", "MISMATCH_MINOR", "DIFF"]:
-                sev = "CRITICAL" if row.get("severity") in ["BLOCKING", "CRITICAL"] or row.get("status") == "MISMATCH_CRITICAL" else "WARNING"
+            row_status = row.get("match_status") or row.get("status")
+            if row_status in ["MISMATCH", "MISMATCH_CRITICAL", "MISMATCH_MINOR", "DIFF"]:
+                sev = "CRITICAL" if row.get("severity") in ["BLOCKING", "CRITICAL"] or row_status == "MISMATCH_CRITICAL" else "WARNING"
                 item = {
                     "document": f"شهادة الفحص ({inspection_review.inspection_agency})",
-                    "field": row.get("field") or row.get("check_item", "Inspection Field"),
+                    "field": row.get("field") or row.get("check_item") or row.get("field_label_ar") or row.get("field_key", "Inspection Field"),
                     "severity": sev,
                     "issue": f"المطابقة: {row.get('details') or row.get('issue', 'فرق في بيانات الفحص')}",
                     "rectification": row.get("rectification", "طلب تعديل درافت الفحص من شركة المعاينة الدولية"),
@@ -844,8 +855,8 @@ def get_central_archive_service(db: Session, import_file_id: int) -> CentralArch
         acid_number=sys_acid,
         port_of_loading=getattr(imp_file, 'port_of_loading', None) or getattr(imp_file, 'pol_name', None),
         port_of_discharge=getattr(imp_file, 'port_of_discharge', None) or getattr(imp_file, 'pod_name', None),
-        total_packages=int(po_reconciliation.total_packages) if po_reconciliation else (booking.packages_count if booking else 0),
-        total_gross_weight_kg=float(po_reconciliation.total_gross_weight_kg) if po_reconciliation else (booking.gross_weight if booking else 0.0),
+        total_packages=int(po_reconciliation.total_packages) if po_reconciliation else int(getattr(booking, "packages_count", 0) or 0),
+        total_gross_weight_kg=float(po_reconciliation.total_gross_weight_kg) if po_reconciliation else float(getattr(booking, "gross_weight", 0.0) or 0.0),
         currency=archive_currency,
         fob_or_cif_amount=float(po_reconciliation.total_invoice_amount) if po_reconciliation else float(getattr(imp_file, 'estimated_cost', 0.0) or 0.0),
         readiness_status=readiness_status,
