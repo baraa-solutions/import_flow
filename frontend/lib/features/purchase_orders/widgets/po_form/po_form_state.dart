@@ -58,7 +58,8 @@ class PoFormInitialState {
     final isClone = cloneFromPo != null && po == null;
 
     final orderDate = effectivePo?.orderDate ??
-        (ext != null ? PoFormExtractor.parseFlexDate((ext['order_date'] ?? ext['po_date'] ?? ext['date'])?.toString()) : DateTime.now());
+        (ext != null ? PoFormExtractor.parseFlexDate((ext['order_date'] ?? ext['po_date'] ?? ext['date'])?.toString()) : null) ??
+        DateTime.now();
     final piNumber = effectivePo?.proformaInvoiceNumber ??
         (ext != null ? (ext['po_number'] ?? ext['pi_number'] ?? ext['invoice_number'])?.toString() : null) ?? '';
     final poReference = effectivePo?.poReference ??
@@ -68,7 +69,7 @@ class PoFormInitialState {
     final status = effectivePo?.status ?? 'DRAFT';
 
     final pCount = effectivePo?.palletCount ?? (ext != null ? PoFormExtractor.numToInt(ext['pallet_count']) : 0);
-    final pType = effectivePo?.palletType ?? (ext != null ? ext['pallet_type']?.toString() : null) ?? 'Euro Pallet (120x80)';
+    final pType = effectivePo?.palletType ?? (ext != null ? ext['pallet_type']?.toString() : null) ?? '';
     final pStack = effectivePo?.isPalletStackable ?? (ext != null ? (ext['is_pallet_stackable'] as bool? ?? false) : false);
 
     List<PalletPlanItemModel> palletItems;
@@ -81,9 +82,9 @@ class PoFormInitialState {
         PalletPlanItemModel(
           palletType: pType,
           palletCount: pCount,
-          lengthCm: effectivePo?.palletLengthCm ?? 120,
-          widthCm: effectivePo?.palletWidthCm ?? 80,
-          heightCm: effectivePo?.palletHeightCm ?? 150,
+          lengthCm: effectivePo?.palletLengthCm ?? 0,
+          widthCm: effectivePo?.palletWidthCm ?? 0,
+          heightCm: effectivePo?.palletHeightCm ?? 0,
           isStackable: pStack,
         )
       ];
@@ -119,40 +120,40 @@ class PoFormInitialState {
       items = effectivePo.items.map((i) => i.copyWith(clearId: isClone)).toList();
     } else if (extLineItems != null) {
       // Line items handed over from a smart document extraction (PI / invoice).
-      items = extLineItems.asMap().entries.map((entry) {
-        final idx = entry.key;
-        final i = Map<String, dynamic>.from(entry.value as Map);
-        final qty = (i['quantity'] as num?)?.toDouble() ?? 100.0;
-        final price = (i['unit_price'] as num?)?.toDouble() ?? 10.0;
+      items = extLineItems.map((raw) {
+        final i = Map<String, dynamic>.from(raw as Map);
+        final qty = (i['quantity'] as num?)?.toDouble() ?? 0.0;
+        final price = (i['unit_price'] as num?)?.toDouble() ?? 0.0;
         final desc = i['commercial_name']?.toString() ?? i['description']?.toString() ?? i['item_name']?.toString() ??
-            i['name']?.toString() ?? i['description_ar']?.toString() ?? i['description_en']?.toString() ?? 'بند استيرادي رئيسي';
+            i['name']?.toString() ?? i['description_ar']?.toString() ?? i['description_en']?.toString() ?? '';
         final codeRaw = i['item_code'] ?? i['item_number'] ?? i['item_no'] ?? i['product_code'] ?? i['code'] ?? i['item'];
         final code = (codeRaw != null && codeRaw.toString().trim().isNotEmpty)
             ? codeRaw.toString().trim()
-            : 'ITEM-${(idx + 1).toString().padLeft(3, '0')}';
+            : '';
         final rawHs = (i['hs_code'] != null && i['hs_code'].toString().trim().isNotEmpty)
             ? i['hs_code'].toString().trim()
             : (extTopHs != null && extTopHs.isNotEmpty ? extTopHs : null);
         final rawCty = (i['country_of_origin'] ?? i['country'])?.toString();
         final itemCty = (rawCty != null && rawCty.isNotEmpty) ? PoFormExtractor.normalizeCountryName(rawCty) : extCountry;
         return POLineItemModel(
-          itemCode: code,
+          itemCode: code.isNotEmpty ? code : null,
           mainDescription: i['main_description']?.toString() ?? i['mainDescription']?.toString(),
           descriptionAr: desc,
-          descriptionEn: desc,
+          descriptionEn: i['description_en']?.toString(),
           countryOfOrigin: itemCty,
           // Keep the printed HS code; link a tariff row only on an exact code match.
           tariffId: matchTariffForPrintedHs(rawHs, tariffs, (t) => t.hsCode)?.tariffId,
           hsCode: rawHs,
-          quantity: qty > 0 ? qty : 100.0,
-          unitPrice: price > 0 ? price : 10.0,
-          cbmPerUnit: (i['cbm_per_unit'] as num?)?.toDouble() ?? 0.1,
-          grossWeightKg: (i['gross_weight_kg'] as num?)?.toDouble() ?? 5.0,
-          netWeightKg: (i['net_weight_kg'] as num?)?.toDouble() ?? 4.5,
+          quantity: qty > 0 ? qty : 0.0,
+          unitOfMeasure: (i['unit'] ?? i['unit_of_measure'])?.toString() ?? '',
+          unitPrice: price > 0 ? price : 0.0,
+          cbmPerUnit: (i['cbm_per_unit'] as num?)?.toDouble() ?? 0.0,
+          grossWeightKg: (i['gross_weight_kg'] as num?)?.toDouble() ?? 0.0,
+          netWeightKg: (i['net_weight_kg'] as num?)?.toDouble() ?? 0.0,
         );
       }).toList();
     } else {
-      items = [POLineItemModel(descriptionAr: 'بند استيرادي رئيسي 1', quantity: 100, unitPrice: 10, cbmPerUnit: 0.1)];
+      items = [];
     }
 
     List<PackingListItemModel> packingItems;
@@ -187,9 +188,9 @@ class PoFormInitialState {
           itemCode: pCode,
           mainDescription: p['main_description']?.toString() ?? p['mainDescription']?.toString() ?? line?.mainDescription,
           description: pDesc,
-          qtyPcs: (p['qty_pcs'] ?? p['quantity'] as num?)?.toDouble() ?? 1.0,
-          qtyPkg: (p['qty_pkg'] ?? p['package_count'] ?? p['quantity'] as num?)?.toDouble() ?? 1.0,
-          packageType: p['package_type']?.toString() ?? 'Carton',
+          qtyPcs: (p['qty_pcs'] ?? p['quantity'] as num?)?.toDouble() ?? 0.0,
+          qtyPkg: (p['qty_pkg'] ?? p['package_count'] ?? p['quantity'] as num?)?.toDouble() ?? 0.0,
+          packageType: p['package_type']?.toString() ?? '',
           unit: PackingListItemModel.normalizeLengthUnit(p['unit']?.toString()),
           weightUnit: PackingListItemModel.normalizeWeightUnit(p['weight_unit']?.toString()),
           lengthCm: (p['length_cm'] as num?)?.toDouble() ?? 0.0,
@@ -204,20 +205,7 @@ class PoFormInitialState {
         );
       }).toList();
     } else {
-      packingItems = items.asMap().entries.map((e) => PackingListItemModel(
-        hsCode: e.value.hsCode ?? '',
-        itemCode: (e.value.itemCode != null && e.value.itemCode!.trim().isNotEmpty) ? e.value.itemCode!.trim() : 'ITEM-${(e.key + 1).toString().padLeft(3, "0")}',
-        mainDescription: e.value.mainDescription,
-        description: e.value.descriptionAr.isNotEmpty ? e.value.descriptionAr : e.value.descriptionEn,
-        qtyPcs: e.value.quantity,
-        qtyPkg: (e.value.quantity > 0 ? (e.value.quantity / 10).ceilToDouble() : 10.0),
-        packageType: 'Carton',
-        lengthCm: 50.0,
-        widthCm: 40.0,
-        heightCm: 30.0,
-        netWeightUnitKg: e.value.netWeightKg > 0 ? e.value.netWeightKg : 5.0,
-        grossWeightUnitKg: e.value.grossWeightKg > 0 ? e.value.grossWeightKg : 6.0,
-      )).toList();
+      packingItems = [];
     }
 
     return PoFormInitialState(

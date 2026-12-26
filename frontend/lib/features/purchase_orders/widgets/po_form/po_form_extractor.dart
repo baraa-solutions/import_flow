@@ -90,24 +90,25 @@ class PoFormExtractor {
     return fallback;
   }
 
-  static DateTime parseFlexDate(String? rawStr) {
-    if (rawStr == null || rawStr.trim().isEmpty) return DateTime.now();
+  static DateTime? parseFlexDate(String? rawStr) {
+    if (rawStr == null || rawStr.trim().isEmpty) return null;
     final s = rawStr.trim();
     final parsedIso = DateTime.tryParse(s);
     if (parsedIso != null) return parsedIso;
 
     final parts = s.split(RegExp(r'[/-]'));
     if (parts.length == 3) {
-      final p0 = int.tryParse(parts[0]) ?? 1;
-      final p1 = int.tryParse(parts[1]) ?? 1;
-      final p2 = int.tryParse(parts[2]) ?? DateTime.now().year;
-      if (p2 > 1000) {
+      final p0 = int.tryParse(parts[0]);
+      final p1 = int.tryParse(parts[1]);
+      final p2 = int.tryParse(parts[2]);
+      if (p0 == null || p1 == null || p2 == null) return null;
+      if (p2 > 1000 && p1 >= 1 && p1 <= 12 && p0 >= 1 && p0 <= 31) {
         return DateTime(p2, p1, p0);
-      } else if (p0 > 1000) {
+      } else if (p0 > 1000 && p1 >= 1 && p1 <= 12 && p2 >= 1 && p2 <= 31) {
         return DateTime(p0, p1, p2);
       }
     }
-    return DateTime.now();
+    return null;
   }
 
   static PoExtractionResult extract({
@@ -152,19 +153,19 @@ class PoFormExtractor {
         lineItems = (ext['items'] as List).asMap().entries.map((e) {
           final rawHs = (e.value['hs_code'] ?? ext['hs_code'])?.toString().trim();
           final matched = matchTariffForPrintedHs(rawHs, tariffs, (t) => t.hsCode);
-          final q = numToDouble(e.value['quantity'], 100.0);
-          final p = numToDouble(e.value['unit_price'], 10.0);
+          final q = numToDouble(e.value['quantity'], 0.0);
+          final p = numToDouble(e.value['unit_price'], 0.0);
           final rawTot = numToDouble(e.value['total_price']);
           final tot = rawTot > 0 ? rawTot : (q * p);
           return POLineItemModel(
-            itemCode: (e.value['item_code'] ?? 'ITEM-${(e.key + 1).toString().padLeft(3, "0")}').toString(),
+            itemCode: e.value['item_code']?.toString(),
             mainDescription: e.value['main_description']?.toString(),
-            descriptionAr: (e.value['description'] ?? e.value['item_name'] ?? 'بند استيرادي').toString(),
+            descriptionAr: (e.value['description'] ?? e.value['item_name'] ?? '').toString(),
             descriptionEn: e.value['description_en']?.toString(),
             tariffId: matched?.tariffId,
             hsCode: rawHs,
             quantity: q,
-            unitOfMeasure: (e.value['unit'] ?? e.value['unit_of_measure'] ?? 'PCS').toString(),
+            unitOfMeasure: (e.value['unit'] ?? e.value['unit_of_measure'] ?? '').toString(),
             unitPrice: p,
             totalPrice: tot,
             cbmPerUnit: numToDouble(e.value['cbm_per_unit']),
@@ -189,14 +190,14 @@ class PoFormExtractor {
             itemCode: (p['item_code'] ?? 'ITEM-${(idx + 1).toString().padLeft(3, "0")}').toString(),
             mainDescription: p['main_description']?.toString(),
             description: (p['description'] ?? p['item_name'] ?? (idx < existingItems.length ? existingItems[idx].descriptionAr : "")).toString(),
-            qtyPcs: numToDouble(p['qty_pcs'] ?? p['quantity'], 10.0),
-            qtyPkg: numToDouble(p['qty_pkg'], 1.0),
-            packageType: p['package_type']?.toString() ?? 'Carton',
+            qtyPcs: numToDouble(p['qty_pcs'] ?? p['quantity'], 0.0),
+            qtyPkg: numToDouble(p['qty_pkg'], 0.0),
+            packageType: p['package_type']?.toString() ?? '',
             unit: PackingListItemModel.normalizeLengthUnit(p['unit']?.toString()),
-            lengthCm: numToDouble(p['length_cm'], 50.0),
-            widthCm: numToDouble(p['width_cm'], 40.0),
-            heightCm: numToDouble(p['height_cm'], 30.0),
-            grossWeightUnitKg: numToDouble(p['gross_weight_unit_kg'] ?? p['gross_weight_kg'], 6.0),
+            lengthCm: numToDouble(p['length_cm'], 0.0),
+            widthCm: numToDouble(p['width_cm'], 0.0),
+            heightCm: numToDouble(p['height_cm'], 0.0),
+            grossWeightUnitKg: numToDouble(p['gross_weight_unit_kg'] ?? p['gross_weight_kg'], 0.0),
             totalGrossWeightKg: numToDouble(p['total_gross_weight_kg']),
             totalNetWeightKg: numToDouble(p['total_net_weight_kg']),
             totalCbm: numToDouble(p['total_cbm']),
