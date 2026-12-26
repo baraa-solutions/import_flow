@@ -31,6 +31,7 @@ class Form46ThreeColumnPanel extends StatelessWidget {
     required this.revisedTotalDutiesCtrl,
     required this.onRevisedVariableChanged,
     this.revisedIsLocalEstimate = false,
+    this.revisedFxRateNote,
     // Column C controllers & callbacks
     required this.actualCifCtrl,
     required this.actualDutyCtrl,
@@ -59,6 +60,7 @@ class Form46ThreeColumnPanel extends StatelessWidget {
   final TextEditingController revisedTotalDutiesCtrl;
   final VoidCallback onRevisedVariableChanged;
   final bool revisedIsLocalEstimate;
+  final String? revisedFxRateNote;
 
   // Column C controllers
   final TextEditingController actualCifCtrl;
@@ -257,6 +259,33 @@ class Form46ThreeColumnPanel extends StatelessWidget {
             suffix: l.egpCurrency,
             icon: Icons.currency_exchange,
           ),
+          if (revisedFxRateNote != null && revisedFxRateNote!.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 13,
+                    color: AppTheme.textMutedOf(context),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      revisedFxRateNote!,
+                      key: const Key('form46RevisedFxRateNote'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textSecondaryOf(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           _inputField(
             context,

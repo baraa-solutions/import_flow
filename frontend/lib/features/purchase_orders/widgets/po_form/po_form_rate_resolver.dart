@@ -34,9 +34,21 @@ class PoFormRateResolver {
     if (curr.isBaseCurrency || curr.currencyCode == 'EGP') {
       return const PoExchangeRateResolution(rateText: '1.0', hasRate: true);
     }
-    final foundRate = pickCommercialRate(curr.exchangeRates, orderDate);
-    if (foundRate != null && foundRate > 0) {
-      return PoExchangeRateResolution(rateText: foundRate.toString(), hasRate: true);
+    final foundEntry = PoFxRateHelper.pickCommercialRateEntry(curr.exchangeRates, orderDate);
+    if (foundEntry != null && foundEntry.commercialRate > 0) {
+      final code = curr.currencyCode.trim().toUpperCase();
+      final rateVal = foundEntry.commercialRate;
+      final effectiveDate = foundEntry.effectiveDate.trim();
+      final noticeAr = effectiveDate.isNotEmpty
+          ? 'السعر التجاري بالبنك المعلن بتاريخ $effectiveDate: 1 $code = ${rateVal.toStringAsFixed(4)} ج.م'
+          : 'السعر التجاري المسجل: 1 $code = ${rateVal.toStringAsFixed(4)} ج.م';
+      return PoExchangeRateResolution(
+        rateText: rateVal.toString(),
+        hasRate: true,
+        currencyCode: code,
+        dateStr: effectiveDate.isNotEmpty ? effectiveDate : null,
+        noticeAr: noticeAr,
+      );
     }
     final dateStr = '${orderDate.year.toString().padLeft(4, '0')}-${orderDate.month.toString().padLeft(2, '0')}-${orderDate.day.toString().padLeft(2, '0')}';
     return PoExchangeRateResolution(rateText: '', hasRate: false, currencyCode: curr.currencyCode, dateStr: dateStr);

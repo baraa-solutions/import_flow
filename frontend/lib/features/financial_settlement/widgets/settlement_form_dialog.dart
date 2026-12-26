@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../currencies/providers/currencies_provider.dart';
+import '../../import_files/models/import_file_model.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../models/financial_settlement_model.dart';
 import '../providers/financial_settlement_provider.dart';
@@ -16,6 +17,20 @@ import 'settlement_form_payload_helper.dart';
 import 'settlement_ui.dart';
 
 export 'settlement_form_payload_helper.dart';
+
+/// Resolves the historical FX lookup date from the selected import file.
+/// Prefers [ImportFileModel.customsReleasedAt], then [ImportFileModel.form46Date].
+/// Returns `null` when neither date is available (never fabricates `DateTime.now()`).
+DateTime? resolveSettlementFxAsOfDate(ImportFileModel? file) {
+  if (file == null) return null;
+  for (final raw in [file.customsReleasedAt, file.form46Date]) {
+    final text = raw?.trim();
+    if (text == null || text.isEmpty) continue;
+    final parsed = DateTime.tryParse(text);
+    if (parsed != null) return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+  return null;
+}
 
 /// Add / clone dialog for a landed-cost settlement. A clone copies the source
 /// lines but must target a different import file (one active settlement per file).
@@ -103,6 +118,7 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
     return InputDecoration(
       labelText: label,
       helperText: helperText,
+      helperMaxLines: 2,
       border: const OutlineInputBorder(),
       suffixIcon: IconButton(
         icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
@@ -172,6 +188,36 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
       decoration: _decoration(label, c, helperText: helperText),
       autovalidateMode: AutovalidateMode.onUserInteraction,
     );
+  }
+
+  Future<void> _lookupHistoricalRate(String currencyCode) async {
+    final files = ref.read(importFilesProvider).valueOrNull ?? [];
+    final selectedFile = _selectedImportFileId != null
+        ? files.where((f) => f.importFileId == _selectedImportFileId).firstOrNull
+        : null;
+    final asOfDate = resolveSettlementFxAsOfDate(selectedFile);
+    if (asOfDate == null) {
+      if (!mounted || _currency != currencyCode) return;
+      final isRtl = Directionality.of(context) == TextDirection.rtl;
+      setState(() {
+        _rateNotice = isRtl
+            ? 'لا يوجد تاريخ إفراج أو بيان جمركي بالملف المحدد — يرجى إدخال سعر الصرف يدوياً'
+            : 'No release or declaration date on the selected file — please enter the exchange rate manually';
+      });
+      return;
+    }
+
+    final res = await ref.read(currenciesProvider.notifier).fetchHistoricalRate(
+          currencyCode: currencyCode,
+          asOfDate: asOfDate,
+          rateType: 'commercial',
+        );
+    if (res != null && res.rate > 0 && mounted && _currency == currencyCode) {
+      setState(() {
+        _rateCtrl.text = res.rate.toString();
+        _rateNotice = res.noteAr;
+      });
+    }
   }
 
   Future<void> _save() async {
@@ -271,7 +317,15 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
                               subtitle: f.companyName,
                             ))
                         .toList(),
-                    onChanged: (val) => setState(() => _selectedImportFileId = val),
+                    onChanged: (val) {
+                      setState(() => _selectedImportFileId = val);
+                      if (_currency != null &&
+                          _currency!.isNotEmpty &&
+                          _currency != 'EGP' &&
+                          _rateCtrl.text.trim().isEmpty) {
+                        _lookupHistoricalRate(_currency!);
+                      }
+                    },
                     validator: (v) {
                       if (v == null) return l10n.financialSettlementImportFileValidator;
                       if (v == _sourceImportFileId) return l10n.settlementCloneTargetFileMustDiffer;
@@ -316,22 +370,13 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
                       onChanged: (v) async {
                         setState(() {
                           _currency = v;
+                          _rateNotice = null;
                           if (v == 'EGP') {
                             _rateCtrl.text = '1.0';
-                            _rateNotice = null;
                           }
                         });
                         if (v != null && v.isNotEmpty && v != 'EGP') {
-                          final res = await ref.read(currenciesProvider.notifier).fetchHistoricalRate(
-                            currencyCode: v,
-                            rateType: 'commercial',
-                          );
-                          if (res != null && res.rate > 0 && mounted) {
-                            setState(() {
-                              _rateCtrl.text = res.rate.toString();
-                              _rateNotice = res.noteAr;
-                            });
-                          }
+                          await _lookupHistoricalRate(v);
                         }
                       },
                       validator: (v) => (v == null || v.isEmpty) ? l10n.settlementCurrencyRequired : null,
