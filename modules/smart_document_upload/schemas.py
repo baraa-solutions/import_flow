@@ -75,6 +75,7 @@ class SmartUploadResponse(BaseModel):
     verification_status: Optional[str] = None
     sum_mismatch_warning: Optional[Dict[str, Any]] = None
     extraction_warnings: List[Dict[str, Any]] = Field(default_factory=list)
+    extraction_meta: List[Dict[str, Any]] = Field(default_factory=list)
     number_format_ambiguous: Optional[bool] = None
 
 
