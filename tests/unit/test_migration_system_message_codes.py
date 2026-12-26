@@ -190,7 +190,7 @@ def test_unstamped_legacy_db_gets_columns_and_indexes_then_stamped(tmp_path, mon
 
 
 def test_upgrade_is_a_no_op_on_a_create_all_db_and_downgrade_removes_tables(tmp_path):
-    """create_all DB already has stage_notes tables: upgrade is no-op. Downgrade drops them."""
+    """create_all DB: upgrade to HEAD is no-op; linear downgrade e1a2b3c4d5e6 -> PREVIOUS drops NEW_TABLES."""
     db_file = tmp_path / "created.db"
     engine = create_engine(f"sqlite:///{db_file.as_posix()}")
     try:
@@ -200,17 +200,39 @@ def test_upgrade_is_a_no_op_on_a_create_all_db_and_downgrade_removes_tables(tmp_
         conn.execute("INSERT INTO alembic_version (version_num) VALUES (?)", (PREVIOUS,))
         conn.commit()
         conn.close()
-        # Tables already exist — upgrade should be a no-op (migration uses defensive IF NOT EXISTS)
+        # Tables already exist — upgrade should be a no-op (migrations use defensive IF NOT EXISTS)
         assert migration_runner.upgrade_to_head(engine) == HEAD
         _assert_new_tables_present(db_file)
 
-        # Downgrade should remove the new tables
+        # Merge revision be26ad451c39 intentionally refuses destructive downgrade across histories
         with engine.connect() as connection:
-            command.downgrade(migration_runner.build_alembic_config(connection), PREVIOUS)
-            connection.commit()
+            with pytest.raises(RuntimeError, match="data-preserving split"):
+                command.downgrade(migration_runner.build_alembic_config(connection), PREVIOUS)
     finally:
         engine.dispose()
-    _assert_new_tables_absent(db_file)
+
+    # Verify linear downgrade of e1a2b3c4d5e6 (master_items) -> d8e9f0a1b2c3 (stage_notes) -> PREVIOUS
+    linear_db = tmp_path / "linear_downgrade.db"
+    linear_engine = create_engine(f"sqlite:///{linear_db.as_posix()}")
+    try:
+        Base.metadata.create_all(bind=linear_engine)
+        conn = sqlite3.connect(linear_db)
+        conn.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        conn.execute("INSERT INTO alembic_version (version_num) VALUES (?)", (PREVIOUS,))
+        conn.commit()
+        conn.close()
+        with linear_engine.connect() as connection:
+            cfg = migration_runner.build_alembic_config(connection)
+            command.upgrade(cfg, "e1a2b3c4d5e6")
+            connection.commit()
+        _assert_new_tables_present(linear_db)
+        with linear_engine.connect() as connection:
+            cfg = migration_runner.build_alembic_config(connection)
+            command.downgrade(cfg, PREVIOUS)
+            connection.commit()
+    finally:
+        linear_engine.dispose()
+    _assert_new_tables_absent(linear_db)
 
 
 def _drop(db_file: Path, *names: str) -> None:

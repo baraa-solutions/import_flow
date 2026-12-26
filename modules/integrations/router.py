@@ -36,7 +36,7 @@ router = APIRouter(prefix="/api/v1/integrations", tags=["Nafeza, CargoX, GOEIC &
 # The integration mode is read from server settings (Production Mock Guard, NLv0Dpj5); the deprecated
 # ``mode`` field of the request bodies is ignored so a client can never pick the mode itself.
 
-@router.get("/status", response_model=IntegrationStatusResponse)
+@router.get("/status", response_model=IntegrationStatusResponse, dependencies=[Depends(require_permission("cargox_nafeza.view"))])
 def get_integration_status():
     """Per-provider integration mode for the Flutter Integration Status panel and simulation badges."""
     providers = [IntegrationProviderStatus(**vars(item)) for item in integration_status_report()]
