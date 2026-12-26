@@ -161,3 +161,178 @@ def test_v06_explicit_manual_source_adds_departure_delay_once():
     assert booking.departure_delay_days == 3
     # Planned ETA Oct 1 + 3 delay + 7 warehouse = Oct 11
     assert booking.expected_warehouse_arrival_date == datetime(2026, 10, 11, 0, 0)
+
+
+# ---------------------------------------------------------------------------
+# V12: Central archive safe booking attributes and match_status / draft_value
+# ---------------------------------------------------------------------------
+
+class _FakeQuery:
+    def __init__(self, result):
+        self._result = result
+
+    def filter(self, *args, **kwargs):
+        return self
+
+    def order_by(self, *args, **kwargs):
+        return self
+
+    def first(self):
+        return self._result
+
+
+class _FakeArchiveDB:
+    def __init__(self, mapping):
+        self._mapping = mapping
+
+    def query(self, model):
+        return _FakeQuery(self._mapping.get(model))
+
+
+def test_v12_central_archive_handles_booking_attrs_and_match_status_keys():
+    from modules.import_companies.model import ImportCompany
+    from modules.import_documentation.model import (
+        CertificateOfOriginReviewSession,
+        DraftBLReviewSession,
+        InspectionCertificateReviewSession,
+    )
+    from modules.import_documentation.shipment_document_service import get_central_archive_service
+    from modules.import_files.model import ImportFile
+    from modules.suppliers.model import Supplier
+
+    imp_file = SimpleNamespace(
+        import_file_id=10,
+        import_file_code="IMP-V12-001",
+        custom_file_number="CF-10",
+        company_id=1,
+        company_name="Sorour Co",
+        supplier_id=2,
+        supplier_name="Global Exporter",
+        acid_number="1234567890123456789",
+        pi_number="PI-10",
+        estimated_cost=5000.0,
+        estimated_cost_currency="USD",
+        country_of_origin="Germany",
+    )
+    company = SimpleNamespace(importer_name="Sorour Co")
+    supplier = SimpleNamespace(company_name="Global Exporter", foreign_exporter_country="Germany")
+
+    # Real ShipmentBooking model lacks packages_count and gross_weight attributes
+    booking = ShipmentBooking(
+        booking_code="BKG-V12-001",
+        import_file_id=10,
+        booking_confirmation_no="MSC-V12",
+        shipping_line_name="MSC",
+        vessel_name="MSC TEST",
+        voyage_number="V12",
+    )
+    assert not hasattr(booking, "packages_count")
+    assert not hasattr(booking, "gross_weight")
+
+    bl_review = SimpleNamespace(
+        comparison_matrix=[
+            {
+                "field_key": "acid_number",
+                "field_label_ar": "رقم القيد الجمركي ACID",
+                "system_value": "1234567890123456789",
+                "draft_value": "WRONG-ACID",
+                "match_status": "MISMATCH_CRITICAL",
+                "severity": "BLOCKING",
+                "details": "ACID mismatch",
+            },
+            {
+                "field": "port_of_discharge",
+                "bl_val": "OLD-PORT",
+                "sys_val": "ALEXANDRIA",
+                "status": "MISMATCH_MINOR",
+                "severity": "WARNING",
+            },
+        ],
+        status="Modifications Requested",
+        draft_bl_number="DRAFT-BL-12",
+        shipping_line="MSC",
+        vessel_name="MSC TEST",
+        voyage_number="V12",
+        container_summary="1x40HC",
+        updated_at=None,
+    )
+    coo_review = SimpleNamespace(
+        comparison_matrix=[
+            {
+                "field_key": "country_of_origin",
+                "field_label_ar": "بلد المنشأ",
+                "system_value": "Germany",
+                "draft_value": "China",
+                "match_status": "MISMATCH_CRITICAL",
+                "severity": "BLOCKING",
+                "details": "Origin mismatch",
+            }
+        ],
+        certificate_type="EUR.1",
+        status="Correction Requested",
+        certificate_number="COO-12",
+        country_of_origin="Germany",
+        exporter_name="Global Exporter",
+        importer_name="Sorour Co",
+        raw_input_text=None,
+        updated_at=None,
+    )
+    inspection_review = SimpleNamespace(
+        comparison_matrix=[
+            {
+                "field_key": "standard_spec",
+                "field_label_ar": "المواصفة القياسية",
+                "system_value": "ISO-9001",
+                "draft_value": "ISO-14001",
+                "match_status": "MISMATCH_MINOR",
+                "severity": "WARNING",
+                "details": "Spec mismatch",
+            }
+        ],
+        inspection_agency="COTECNA",
+        status="Discrepancy_Accepted",
+        certificate_number="INSP-12",
+        inspection_type="COC",
+        regulatory_authority="GOEIC",
+        standard_specification="ISO-9001",
+        raw_input_text=None,
+        updated_at=None,
+    )
+
+    fake_db = _FakeArchiveDB(
+        {
+            ImportFile: imp_file,
+            ImportCompany: company,
+            Supplier: supplier,
+            ShipmentBooking: booking,
+            DraftBLReviewSession: bl_review,
+            CertificateOfOriginReviewSession: coo_review,
+            InspectionCertificateReviewSession: inspection_review,
+        }
+    )
+
+    archive = get_central_archive_service(fake_db, import_file_id=10)
+
+    # (a) Safe fallbacks when po_reconciliation is None and booking lacks attrs
+    assert archive.total_packages == 0
+    assert archive.total_gross_weight_kg == 0.0
+
+    # (b) Discrepancies detected across BL (both new & legacy keys), COO, and Inspection
+    assert len(archive.draft_bl.discrepancies) == 2
+    assert "WRONG-ACID" in archive.draft_bl.discrepancies[0]["issue"]
+    assert "1234567890123456789" in archive.draft_bl.discrepancies[0]["issue"]
+    assert archive.draft_bl.discrepancies[0]["field"] == "رقم القيد الجمركي ACID"
+    assert "OLD-PORT" in archive.draft_bl.discrepancies[1]["issue"]
+    assert "ALEXANDRIA" in archive.draft_bl.discrepancies[1]["issue"]
+
+    assert len(archive.certificate_of_origin.discrepancies) == 1
+    assert archive.certificate_of_origin.discrepancies[0]["severity"] == "CRITICAL"
+    assert archive.certificate_of_origin.discrepancies[0]["field"] == "بلد المنشأ"
+
+    assert len(archive.inspection_certificate.discrepancies) == 1
+    assert archive.inspection_certificate.discrepancies[0]["severity"] == "WARNING"
+    assert archive.inspection_certificate.discrepancies[0]["field"] == "المواصفة القياسية"
+
+    assert archive.total_critical_discrepancies == 2
+    assert archive.total_warning_discrepancies == 2
+    assert archive.readiness_status == "ACTION_REQUIRED"
