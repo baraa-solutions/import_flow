@@ -131,69 +131,35 @@ def extract_raw_text_and_boxes(filename: str, content_bytes: bytes) -> Tuple[str
 
 
 def _ocr_image_object(img) -> str:
-    """Preprocess PIL image and run pytesseract if available."""
+    """Delegate single PIL image OCR to the shared ocr_pipeline (RapidOCR -> pytesseract -> tesseract-cli)."""
     try:
-        from PIL import ImageOps, ImageEnhance
-        if img.mode != 'L':
-            img = ImageOps.grayscale(img)
-        img = ImageOps.autocontrast(img)
-        enhancer = ImageEnhance.Sharpness(img)
-        img = enhancer.enhance(1.5)
+        from modules.smart_document_upload import ocr_pipeline
 
-        import pytesseract
-        try:
-            return pytesseract.image_to_string(img, lang='ara+eng')
-        except Exception:
-            try:
-                return pytesseract.image_to_string(img, lang='eng')
-            except Exception:
-                return pytesseract.image_to_string(img)
+        processed = ocr_pipeline.preprocess_image_for_ocr(img)
+        text, _engine = ocr_pipeline.run_ocr_on_image(processed)
+        return ocr_pipeline.normalize_extracted_text(text)
     except Exception as exc:
-        logger.debug(f'Image object OCR processing skipped or unavailable: {exc}')
-        return ''
+        logger.debug("Image object OCR processing skipped or unavailable: %s", exc)
+        return ""
 
 
 def _ocr_pdf_or_image(filename: str, content_bytes: bytes) -> str:
     """
-    Enhanced OCR pipeline for images and scanned PDFs.
-    1. For PDFs: render pages to pixmaps via PyMuPDF (fitz) and process images.
-    2. For Images: preprocess via PIL (grayscale, autocontrast, resize) and attempt OCR.
+    Delegate PDF and image OCR to the shared ocr_pipeline, preserving RapidOCR/pytesseract
+    fallbacks, safe pixel/page limits (MAX_OCR_PDF_PAGES), and Arabic/English normalization.
     """
-    lower = filename.lower()
-    text_chunks = []
+    try:
+        from modules.smart_document_upload import ocr_pipeline
 
-    if lower.endswith('.pdf'):
-        try:
-            import fitz
-            from PIL import Image
-            doc = fitz.open(stream=content_bytes, filetype='pdf')
-            for page_idx, page in enumerate(doc):
-                ptxt = page.get_text('text', sort=True) or ''
-                if ptxt.strip():
-                    text_chunks.append(ptxt.strip())
-                    continue
-                try:
-                    pix = page.get_pixmap(dpi=200)
-                    img = Image.open(io.BytesIO(pix.tobytes('png')))
-                    txt = _ocr_image_object(img)
-                    if txt.strip():
-                        text_chunks.append(txt.strip())
-                except Exception as pix_err:
-                    logger.debug(f'Pixmap OCR failed for page {page_idx}: {pix_err}')
-            if text_chunks:
-                return '\n\n'.join(text_chunks)
-        except Exception as e:
-            logger.debug(f'PDF OCR failed: {e}')
-
-    elif lower.endswith(('.png', '.jpg', '.jpeg', '.tiff', '.bmp', '.webp')):
-        try:
-            from PIL import Image
-            img = Image.open(io.BytesIO(content_bytes))
-            return _ocr_image_object(img)
-        except Exception as e:
-            logger.debug(f'Image OCR failed: {e}')
-
-    return ''
+        result = ocr_pipeline.extract_document_text(filename, content_bytes)
+        if result.ocr_unavailable:
+            logger.warning("OCR unavailable for '%s': no OCR engine installed.", filename)
+        elif result.warnings:
+            logger.debug("OCR pipeline warnings for '%s': %s", filename, result.warnings)
+        return result.text or ""
+    except Exception as exc:
+        logger.debug("OCR pipeline failed for '%s': %s", filename, exc)
+        return ""
 
 
 def _fallback_text_extraction(filename: str, content_bytes: bytes) -> str:
