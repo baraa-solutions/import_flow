@@ -931,6 +931,7 @@ def apply_extracted_invoice_service(db: Session, payload: ApplyInvoiceRequest, u
     replaced = False
     new_entry = {
         "invoice_no": inv_no,
+        "invoice_date": data.invoice_date,
         "date": data.invoice_date,
         "amount": data.invoice_value or 0.0,
         "currency": currency or file_record.estimated_cost_currency,  # no invented default currency
