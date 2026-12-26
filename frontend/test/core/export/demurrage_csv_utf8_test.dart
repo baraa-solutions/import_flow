@@ -13,10 +13,12 @@ void main() {
 
   void expectValidUtf8WithBom(List<int> bytes, String expectedTextWithoutBom) {
     expect(bytes.take(3).toList(), [0xEF, 0xBB, 0xBF]);
+    expect(bytes.skip(3).take(3).toList(), isNot([0xEF, 0xBB, 0xBF]));
     expect(bytes.every((b) => b >= 0 && b <= 255), isTrue);
+    // Dart's utf8.decode discards a single leading UTF-8 BOM (U+FEFF).
     final decoded = utf8.decode(bytes);
-    expect(decoded, '\uFEFF$expectedTextWithoutBom');
-    expect(decoded.startsWith('\uFEFF\uFEFF'), isFalse);
+    expect(decoded, expectedTextWithoutBom);
+    expect(decoded.startsWith('\uFEFF'), isFalse);
   }
 
   group('DemurrageExportDelegate CSV UTF-8 encoding', () {
@@ -42,6 +44,7 @@ void main() {
 
       final csv = DemurrageExportDelegate.buildTrackingsCsv([tracking], isAr: true);
       expect(csv.startsWith('\uFEFF'), isFalse);
+      expect(csv.contains('\uFEFF'), isFalse);
 
       // UTF-16 codeUnits previously corrupted Arabic characters (> 255).
       expect(csv.codeUnits.any((u) => u > 255), isTrue);
@@ -82,6 +85,7 @@ void main() {
 
       final csv = DemurrageExportDelegate.buildPoliciesCsv([policy], isAr: true);
       expect(csv.startsWith('\uFEFF'), isFalse);
+      expect(csv.contains('\uFEFF'), isFalse);
       expect(csv.codeUnits.any((u) => u > 255), isTrue);
 
       final bytes = encodeLikeSaveText(csv);
