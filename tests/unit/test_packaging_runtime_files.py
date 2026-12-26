@@ -269,7 +269,7 @@ def test_missing_cargox_template_logs_single_warning_and_keeps_fallback(tmp_path
         seller_name="Test Seller",
         buyer_name="Test Buyer",
         invoice_number="INV-1",
-        line_items=[
+        items=[
             StandardInvoiceLineItem(
                 hs_code="3920620000",
                 country_of_origin="CN",
@@ -299,8 +299,10 @@ def test_missing_cargox_cities_cache_logs_single_warning_and_uses_empty_fallback
 
     with caplog.at_level(logging.WARNING, logger=cpr.__name__):
         monkeypatch.setattr(cpr, "_CACHE_DATA", None)
+        monkeypatch.setattr(cpr, "_CITIES_BY_COUNTRY", {})
         c1 = cpr.resolve_city_code(country_code="CN")
         monkeypatch.setattr(cpr, "_CACHE_DATA", None)
+        monkeypatch.setattr(cpr, "_CITIES_BY_COUNTRY", {})
         c2 = cpr.resolve_city_code(country_code="CN")
 
     assert c1 == "CNSHA" and c2 == "CNSHA"

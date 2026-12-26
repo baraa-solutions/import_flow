@@ -87,6 +87,48 @@ def normalize_cargox_weight_unit(val: Optional[str]) -> str:
     return "KGM"
 
 
+_QTY_UNIT_KEY_ALIASES = {
+    "PC": "PCS",
+    "PCS": "PCS",
+    "PCE": "PCS",
+    "PIECE": "PCS",
+    "PIECES": "PCS",
+    "CTN": "CTN",
+    "CT": "CTN",
+    "CARTON": "CTN",
+    "CARTONS": "CTN",
+    "BX": "BX",
+    "BOX": "BX",
+    "BOXES": "BX",
+    "SET": "SET",
+    "SETS": "SET",
+    "PKG": "PKG",
+    "PACKAGE": "PKG",
+    "PACKAGES": "PKG",
+    "PLT": "PLT",
+    "PALLET": "PLT",
+    "PALLETS": "PLT",
+    "KG": "KGM",
+    "KGS": "KGM",
+    "KGM": "KGM",
+    "KILOGRAM": "KGM",
+    "KILOGRAMS": "KGM",
+}
+
+
+def normalize_cargox_qty_unit(val: Optional[str]) -> str:
+    """
+    Normalizes a quantity unit string for grouping and equality checks only.
+    Never invents a default unit: empty/missing values remain "".
+    """
+    if not val:
+        return ""
+    clean = str(val).strip().upper()
+    if not clean:
+        return ""
+    return _QTY_UNIT_KEY_ALIASES.get(clean, clean)
+
+
 def normalize_cargox_country_code(val: Optional[str]) -> str:
     """
     Normalizes a country string (e.g. 'CN - الصين (China)', 'China (CN)', 'China', 'cn')
@@ -333,6 +375,19 @@ def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> by
     Loads the official 8-sheet master template with full reference lists (112k cities, 169 currencies, 244 countries, etc.),
     all 10 merged cell ranges, 18pt title, exact Named Ranges, and dynamic table formulas.
     """
+    if not payload.items:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "CARGOX_EXPORT_MISSING_REQUIRED_DATA",
+                "message": (
+                    "Cannot export CargoX document (standard_invoice_excel): "
+                    "missing required data fields: line_items."
+                ),
+                "missing_fields": ["line_items"],
+            },
+        )
+
     template_path = _resolve_template_path()
     if os.path.exists(template_path):
         wb = openpyxl.load_workbook(template_path, data_only=False)
@@ -408,27 +463,7 @@ def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> by
         ws["K7"].value = "Weight Unit:"
 
         # Populate Items in Table
-        items = payload.items or [
-            StandardInvoiceLineItem(
-                index=1,
-                product_code="ITEM-001",
-                manufacturer=payload.seller_name or "Manufacturer",
-                brand_name="Standard",
-                model="Model-A",
-                hs_code="940310",
-                country_of_origin=payload.seller_country_code or "IT",
-                description="Standard Commercial Goods",
-                quantity=10.0,
-                qty_unit="SET",
-                expiry_date="",
-                unit_price=250.0,
-                unit_price_basis="SET",
-                gross_weight_kg=120.0,
-                net_weight_kg=110.0,
-                weight_unit="KGM",
-                total_amount=2500.0,
-            )
-        ]
+        items = payload.items
 
         primary_uom = "KGM"
         for it in items:
@@ -810,27 +845,7 @@ def generate_standard_invoice_excel_bytes(payload: StandardInvoicePayload) -> by
         cell.value = header_title
         cell.font = brown_bold_font
 
-    items = payload.items or [
-        StandardInvoiceLineItem(
-            index=1,
-            product_code="ITEM-001",
-            manufacturer=payload.seller_name or "Manufacturer",
-            brand_name="Standard",
-            model="Model-A",
-            hs_code="940310",
-            country_of_origin=payload.seller_country_code or "IT",
-            description="Standard Commercial Goods",
-            quantity=10.0,
-            qty_unit="SET",
-            expiry_date="",
-            unit_price=250.0,
-            unit_price_basis="SET",
-            gross_weight_kg=120.0,
-            net_weight_kg=110.0,
-            weight_unit="KGM",
-            total_amount=2500.0,
-        )
-    ]
+    items = payload.items
 
     current_row = 13
     for item in items:
@@ -2015,10 +2030,26 @@ def generate_customs_packing_list_excel_bytes(
     ws[f"A{tot_row}"].alignment = Alignment(horizontal="right", vertical="center")
 
     last_data_row = tot_row - 1
-    ws[f"G{tot_row}"] = f"=SUM(G10:G{last_data_row})"
-    ws[f"H{tot_row}"] = "PCS"
-    ws[f"I{tot_row}"] = f"=SUM(I10:I{last_data_row})"
-    ws[f"J{tot_row}"] = f"=SUM(J10:J{last_data_row})"
+    row_units = [str(getattr(it, "qty_unit", "") or "").strip() for it in items]
+    norm_units = {normalize_cargox_qty_unit(u) for u in row_units if u}
+    has_missing_unit = any(not u for u in row_units)
+
+    if items and not has_missing_unit and len(norm_units) == 1:
+        ws[f"G{tot_row}"] = f"=SUM(G10:G{last_data_row})"
+        ws[f"H{tot_row}"] = row_units[0]
+    elif len(norm_units) > 1:
+        ws[f"G{tot_row}"] = ""
+        ws[f"H{tot_row}"] = "MIXED"
+    else:
+        ws[f"G{tot_row}"] = ""
+        ws[f"H{tot_row}"] = ""
+
+    if items:
+        ws[f"I{tot_row}"] = f"=SUM(I10:I{last_data_row})"
+        ws[f"J{tot_row}"] = f"=SUM(J10:J{last_data_row})"
+    else:
+        ws[f"I{tot_row}"] = 0.0
+        ws[f"J{tot_row}"] = 0.0
 
     for col_idx in range(1, 11):
         cl = openpyxl.utils.get_column_letter(col_idx)

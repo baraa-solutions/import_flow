@@ -16,8 +16,6 @@ from collections import OrderedDict, defaultdict
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from modules.purchase_orders.display import display_description
-
 from .model import (
     CargoXEnvelope,
     CargoXEnvelopeDocument,
@@ -43,6 +41,7 @@ from .excel_invoice_service import (
     parse_standard_invoice_excel_bytes,
     compare_standard_invoice_data,
     normalize_cargox_weight_unit,
+    normalize_cargox_qty_unit,
     normalize_cargox_country_code,
 )
 from .city_port_resolver import (
@@ -57,6 +56,171 @@ from ..import_documentation.model import POPackingReconciliationSession
 
 
 logger = logging.getLogger(__name__)
+
+
+def _first_non_empty(*values: Any) -> str:
+    for val in values:
+        if val is None:
+            continue
+        text = str(val).strip()
+        if text:
+            return text
+    return ""
+
+
+def _po_item_description(pi: Any) -> str:
+    """Resolve PO line item description without falling back to item_code (DEC-EXT-05)."""
+    if pi is None:
+        return ""
+    return _first_non_empty(
+        getattr(pi, "main_description", None),
+        getattr(pi, "description_en", None),
+        getattr(pi, "description_ar", None),
+    )
+
+
+def _normalize_hs_key(hs_code: Any) -> str:
+    return str(hs_code or "").replace(".", "").replace(" ", "").strip().upper()
+
+
+def _to_positive_float(val: Any) -> Optional[float]:
+    if val is None:
+        return None
+    if isinstance(val, str) and not val.strip():
+        return None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None
+    return num if num > 0 else None
+
+
+def _extract_reconciled_qty_unit_price(raw_item: Dict[str, Any], pi: Any) -> Dict[str, Any]:
+    """
+    Keep quantity, unit, unit_price, and unit_price_basis bound to the same source row.
+    """
+    has_reconciled_qty = (
+        raw_item.get("final_quantity") is not None
+        or raw_item.get("actual_quantity") is not None
+        or raw_item.get("quantity") is not None
+    )
+    has_po_ref_qty = (
+        raw_item.get("po_quantity") is not None
+        or raw_item.get("initial_quantity") is not None
+    )
+
+    if has_reconciled_qty:
+        if raw_item.get("final_quantity") is not None:
+            qty_raw = raw_item.get("final_quantity")
+        elif raw_item.get("actual_quantity") is not None:
+            qty_raw = raw_item.get("actual_quantity")
+        else:
+            qty_raw = raw_item.get("quantity")
+
+        uom = _first_non_empty(
+            raw_item.get("final_qty_unit"),
+            raw_item.get("final_unit_of_measure"),
+            raw_item.get("qty_unit"),
+            raw_item.get("unit_of_measure"),
+            raw_item.get("unit"),
+        )
+        price_raw = (
+            raw_item.get("final_unit_price")
+            if raw_item.get("final_unit_price") is not None
+            else raw_item.get("unit_price")
+        )
+        price_basis = _first_non_empty(
+            raw_item.get("final_unit_price_basis"),
+            raw_item.get("unit_price_basis"),
+            uom,
+        )
+    elif has_po_ref_qty:
+        qty_raw = (
+            raw_item.get("po_quantity")
+            if raw_item.get("po_quantity") is not None
+            else raw_item.get("initial_quantity")
+        )
+        uom = _first_non_empty(
+            raw_item.get("qty_unit"),
+            raw_item.get("unit_of_measure"),
+            raw_item.get("unit"),
+            pi.unit_of_measure if pi else None,
+        )
+        price_raw = (
+            raw_item.get("final_unit_price")
+            if raw_item.get("final_unit_price") is not None
+            else raw_item.get("unit_price")
+        )
+        if price_raw is None and pi is not None:
+            customs_price = getattr(pi, "customs_unit_price", None)
+            price_raw = customs_price if customs_price is not None else pi.unit_price
+        price_basis = _first_non_empty(
+            raw_item.get("unit_price_basis"),
+            uom,
+        )
+    elif pi is not None:
+        qty_raw = pi.quantity
+        uom = _first_non_empty(pi.unit_of_measure)
+        customs_price = getattr(pi, "customs_unit_price", None)
+        price_raw = customs_price if customs_price is not None else pi.unit_price
+        price_basis = uom
+    else:
+        qty_raw = None
+        uom = ""
+        price_raw = None
+        price_basis = ""
+
+    return {
+        "quantity": _to_positive_float(qty_raw),
+        "qty_unit": uom,
+        "unit_price": _to_positive_float(price_raw),
+        "unit_price_basis": price_basis,
+    }
+
+
+def _raise_missing_export_data(context: str, missing_fields: List[str]) -> None:
+    unique_missing = sorted(set(missing_fields))
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail={
+            "code": "CARGOX_EXPORT_MISSING_REQUIRED_DATA",
+            "message": (
+                f"Cannot export CargoX document ({context}): missing required data fields: "
+                f"{', '.join(unique_missing)}."
+            ),
+            "missing_fields": unique_missing,
+        },
+    )
+
+
+def _validate_export_raw_items(raw_items: List[Dict[str, Any]], *, context: str) -> None:
+    if not raw_items:
+        _raise_missing_export_data(context, ["line_items"])
+
+    missing: List[str] = []
+    for idx, r in enumerate(raw_items, start=1):
+        row_label = r.get("item_code") or f"row_{idx}"
+        if not _first_non_empty(r.get("hs_code")):
+            missing.append(f"{row_label}.hs_code")
+        if not _first_non_empty(r.get("description")):
+            missing.append(f"{row_label}.description")
+        if _to_positive_float(r.get("quantity")) is None:
+            missing.append(f"{row_label}.quantity")
+        if not _first_non_empty(r.get("qty_unit")):
+            missing.append(f"{row_label}.qty_unit")
+        if _to_positive_float(r.get("unit_price")) is None:
+            missing.append(f"{row_label}.unit_price")
+        if not _first_non_empty(r.get("unit_price_basis") or r.get("qty_unit")):
+            missing.append(f"{row_label}.unit_price_basis")
+        if not _first_non_empty(normalize_cargox_country_code(r.get("country_of_origin"))):
+            missing.append(f"{row_label}.country_of_origin")
+        if _to_positive_float(r.get("gross_weight_kg")) is None:
+            missing.append(f"{row_label}.gross_weight_kg")
+        if _to_positive_float(r.get("net_weight_kg")) is None:
+            missing.append(f"{row_label}.net_weight_kg")
+
+    if missing:
+        _raise_missing_export_data(context, missing)
 
 
 class CargoXDocumentService:
@@ -259,12 +423,6 @@ class CargoXStandardInvoiceService:
             or getattr(reconciled_session, "reconciled_packing_items", None)
         ) if reconciled_session else None
 
-        supplier_country = (
-            getattr(supplier, "foreign_exporter_country_code", None)
-            or getattr(supplier, "foreign_exporter_country", None)
-            or "CN"
-        )
-
         if reconciled_items:
             po_items = po.line_items if po and po.line_items else []
             po_by_id = {pi.item_id: pi for pi in po_items if pi.item_id}
@@ -272,89 +430,117 @@ class CargoXStandardInvoiceService:
 
             for raw_item in reconciled_items:
                 pi = po_by_id.get(raw_item.get("po_item_id")) or po_by_code.get(raw_item.get("item_code"))
-                desc = (pi.main_description if pi and pi.main_description else None) or raw_item.get("main_description") or raw_item.get("item_name") or raw_item.get("description") or "Imported Goods"
-                uom = (pi.unit_of_measure if pi and pi.unit_of_measure else None) or raw_item.get("unit_of_measure") or raw_item.get("unit") or "PCS"
-                hs_val = raw_item.get("hs_code") or (pi.tariff.hs_code if pi and hasattr(pi, "tariff") and pi.tariff else "940310")
+                desc = _first_non_empty(
+                    pi.main_description if pi else None,
+                    raw_item.get("main_description"),
+                    raw_item.get("item_name"),
+                    raw_item.get("description"),
+                    _po_item_description(pi),
+                )
+                hs_val = _first_non_empty(
+                    raw_item.get("hs_code"),
+                    pi.tariff.hs_code if pi and getattr(pi, "tariff", None) else None,
+                )
+                row_vals = _extract_reconciled_qty_unit_price(raw_item, pi)
+                origin_val = _first_non_empty(
+                    raw_item.get("country_of_origin"),
+                    pi.country_of_origin if pi else None,
+                )
 
                 raw_items_source.append({
                     "item_code": raw_item.get("item_code"),
                     "hs_code": hs_val,
                     "description": desc,
-                    "quantity": float(raw_item.get("actual_quantity") or raw_item.get("po_quantity") or raw_item.get("final_quantity") or 1.0),
-                    "qty_unit": uom,
-                    "unit_price": float(raw_item.get("unit_price") or raw_item.get("final_unit_price") or 0.0),
-                    "country_of_origin": raw_item.get("country_of_origin") or supplier_country,
+                    "quantity": row_vals["quantity"],
+                    "qty_unit": row_vals["qty_unit"],
+                    "unit_price": row_vals["unit_price"],
+                    "unit_price_basis": row_vals["unit_price_basis"],
+                    "country_of_origin": origin_val,
                     "gross_weight_kg": float(raw_item.get("final_gross_weight_kg") or raw_item.get("gross_weight") or 0.0),
                     "net_weight_kg": float(raw_item.get("final_net_weight_kg") or raw_item.get("net_weight") or 0.0),
                     "weight_unit": weight_uom,
                 })
         elif po and po.line_items:
             for pi in po.line_items:
-                hs_code_val = "940310"
-                if hasattr(pi, "tariff") and pi.tariff and pi.tariff.hs_code:
-                    hs_code_val = pi.tariff.hs_code
-                desc = (
-                    (pi.main_description if pi and pi.main_description and str(pi.main_description).strip() else None)
-                    or display_description(pi, lang="en")
-                    or "Imported Goods"
+                hs_code_val = _first_non_empty(
+                    pi.tariff.hs_code if getattr(pi, "tariff", None) else None
                 )
+                desc = _first_non_empty(
+                    pi.main_description,
+                    _po_item_description(pi),
+                )
+                uom = _first_non_empty(pi.unit_of_measure)
                 raw_items_source.append({
                     "item_code": pi.item_code,
                     "hs_code": hs_code_val,
                     "description": desc,
-                    "quantity": float(pi.quantity),
-                    "qty_unit": pi.unit_of_measure or "PCS",
-                    "unit_price": float(pi.unit_price),
-                    "country_of_origin": pi.country_of_origin or supplier_country,
+                    "quantity": _to_positive_float(pi.quantity),
+                    "qty_unit": uom,
+                    "unit_price": _to_positive_float(pi.unit_price),
+                    "unit_price_basis": uom,
+                    "country_of_origin": _first_non_empty(pi.country_of_origin),
                     "gross_weight_kg": float(pi.gross_weight_kg or 0.0),
                     "net_weight_kg": float(pi.net_weight_kg or 0.0),
                     "weight_unit": weight_uom,
                 })
         else:
-            raw_items_source.append({
-                "item_code": "ITEM-001",
-                "hs_code": "940310",
-                "description": "Standard Commercial Goods",
-                "quantity": 1.0,
-                "qty_unit": "SET",
-                "unit_price": float(file.estimated_cost or 1000.0),
-                "country_of_origin": supplier.country.iso2 if supplier and supplier.country else "IT",
-                "gross_weight_kg": total_gross or 100.0,
-                "net_weight_kg": total_net or 90.0,
-            })
+            _raise_missing_export_data(
+                f"import_file:{import_file_id}",
+                ["line_items"],
+            )
 
-        # 4. Pro-rate Unit Weights (Fallback only when line weights are missing/zero)
-        total_all_qty = sum(r["quantity"] for r in raw_items_source) if raw_items_source else 1.0
+        # 4. Pro-rate Unit Weights (Fallback only when line weights are missing/zero and real total weights exist)
+        total_all_qty = sum(
+            (r["quantity"] for r in raw_items_source if r.get("quantity") is not None and r["quantity"] > 0),
+            0.0,
+        )
         unit_gross_rate = (total_gross / total_all_qty) if (total_gross > 0 and total_all_qty > 0) else 0.0
         unit_net_rate = (total_net / total_all_qty) if (total_net > 0 and total_all_qty > 0) else 0.0
 
-        # 5. Group by (HS Code, unit_price) to ensure Egyptian Customs compliance
-        # Distinct unit prices under the same HS code MUST remain on separate lines!
+        for r in raw_items_source:
+            qty_for_wt = r["quantity"] or 0.0
+            has_actual_gw = r.get("gross_weight_kg") is not None and float(r["gross_weight_kg"]) > 0
+            has_actual_nw = r.get("net_weight_kg") is not None and float(r["net_weight_kg"]) > 0
+            if not has_actual_gw and unit_gross_rate > 0 and qty_for_wt > 0:
+                r["gross_weight_kg"] = qty_for_wt * unit_gross_rate
+            if not has_actual_nw and unit_net_rate > 0 and qty_for_wt > 0:
+                r["net_weight_kg"] = qty_for_wt * unit_net_rate
+
+        _validate_export_raw_items(raw_items_source, context=f"import_file:{import_file_id}")
+
+        # 5. Group by (HS Code, unit_price, qty_unit, country_of_origin, unit_price_basis, weight_unit)
+        # Distinct prices, units, origins, or price bases MUST remain on separate lines regardless of row order.
         grouped = OrderedDict()
         for r in raw_items_source:
-            hs = r["hs_code"]
-            price = round(r["unit_price"], 4)
-            key = (hs, price)
+            hs_raw = r["hs_code"]
+            hs_key = _normalize_hs_key(hs_raw)
+            price = round(float(r["unit_price"]), 4)
+            qty_unit_raw = r["qty_unit"]
+            qty_unit_key = normalize_cargox_qty_unit(qty_unit_raw)
+            origin_norm = normalize_cargox_country_code(r["country_of_origin"])
+            price_basis_raw = r.get("unit_price_basis") or qty_unit_raw
+            price_basis_key = normalize_cargox_qty_unit(price_basis_raw)
+            item_weight_unit = normalize_cargox_weight_unit(r.get("weight_unit") or weight_uom)
+            key = (hs_key, price, qty_unit_key, origin_norm, price_basis_key, item_weight_unit)
             if key not in grouped:
                 grouped[key] = {
-                    "hs_code": hs,
+                    "hs_code": hs_raw,
                     "unit_price": price,
                     "item_codes": [],
                     "descriptions": [],
                     "total_qty": 0.0,
-                    "qty_unit": r["qty_unit"],
+                    "qty_unit": qty_unit_raw,
+                    "unit_price_basis": price_basis_raw,
+                    "weight_unit": item_weight_unit,
                     "total_amount": 0.0,
                     "total_gross_weight": 0.0,
                     "total_net_weight": 0.0,
-                    "country_of_origin": normalize_cargox_country_code(r["country_of_origin"]),
+                    "country_of_origin": origin_norm,
                 }
-            qty = r["quantity"]
+            qty = float(r["quantity"])
             amount = qty * price
-            # Preserve actual line item weights if available; only fallback to qty proration if item weight is missing / 0
-            has_actual_gw = (r.get("gross_weight_kg") is not None and float(r["gross_weight_kg"]) > 0)
-            has_actual_nw = (r.get("net_weight_kg") is not None and float(r["net_weight_kg"]) > 0)
-            item_g = float(r["gross_weight_kg"]) if has_actual_gw else ((qty * unit_gross_rate) if unit_gross_rate > 0 else 0.0)
-            item_n = float(r["net_weight_kg"]) if has_actual_nw else ((qty * unit_net_rate) if unit_net_rate > 0 else 0.0)
+            item_g = float(r["gross_weight_kg"])
+            item_n = float(r["net_weight_kg"])
 
             if r.get("item_code") and r["item_code"] not in grouped[key]["item_codes"]:
                 grouped[key]["item_codes"].append(r["item_code"])
@@ -372,7 +558,7 @@ class CargoXStandardInvoiceService:
             tot_amt = grp["total_amount"]
             unit_price = grp["unit_price"]
             code_str = grp["item_codes"][0] if grp["item_codes"] else f"ITEM-{idx:03d}"
-            desc_str = grp["descriptions"][0] if grp["descriptions"] else "Imported Goods"
+            desc_str = grp["descriptions"][0]
 
             items.append(
                 StandardInvoiceLineItem(
@@ -388,10 +574,10 @@ class CargoXStandardInvoiceService:
                     qty_unit=grp["qty_unit"],
                     expiry_date=None,
                     unit_price=round(unit_price, 4),
-                    unit_price_basis=grp["qty_unit"],
+                    unit_price_basis=grp["unit_price_basis"],
                     gross_weight_kg=round(grp["total_gross_weight"], 2),
                     net_weight_kg=round(grp["total_net_weight"], 2),
-                    weight_unit=weight_uom,
+                    weight_unit=grp["weight_unit"],
                     total_amount=round(tot_amt, 2),
                 )
             )
@@ -407,7 +593,7 @@ class CargoXStandardInvoiceService:
             po_date_str = po.order_date.strftime("%Y-%m-%d")
 
         seller_addr = supplier.address if supplier else ""
-        seller_country = (supplier.foreign_exporter_country_code if supplier else None) or "CN"
+        seller_country = (supplier.foreign_exporter_country_code if supplier else None) or ""
         seller_city_code = resolve_city_code(seller_addr, seller_country)
 
         return StandardInvoicePayload(
@@ -1382,18 +1568,11 @@ class CargoXExtractionEngine:
         """
         invoices_dict: Dict[str, List[Dict]] = defaultdict(list)
 
-        country_fallback = "CN"
         supplier_name_fallback = (
             getattr(supplier, "company_name", None)
             or getattr(file, "supplier_name", None)
             or "Manufacturer"
         )
-        if supplier:
-            country_fallback = (
-                getattr(supplier, "foreign_exporter_country_code", None)
-                or getattr(supplier, "foreign_exporter_country", None)
-                or "CN"
-            )
 
         total_resolved_gross, total_resolved_net, resolved_weight_uom = CargoXExtractionEngine._resolve_weights(file, pos)
 
@@ -1404,67 +1583,84 @@ class CargoXExtractionEngine:
             or getattr(reconciled_session, "matched_items_data", None)
         )
         if reconciled_items:
-            rec_total_qty = sum(
-                float(it.get("final_quantity") or it.get("actual_quantity") or it.get("po_quantity") or it.get("initial_quantity") or 1.0)
-                for it in reconciled_items
-            ) or 1.0
+            po_items = [pi for p in pos for pi in p.line_items] if pos else []
+            po_by_id = {pi.item_id: pi for pi in po_items if pi.item_id}
+            po_by_code = {pi.item_code: pi for pi in po_items if pi.item_code}
+
+            rec_entries = []
+            for raw_item in reconciled_items:
+                pi = po_by_id.get(raw_item.get("po_item_id")) or po_by_code.get(raw_item.get("item_code"))
+                rec_entries.append((raw_item, pi, _extract_reconciled_qty_unit_price(raw_item, pi)))
+
+            rec_total_qty = sum((rv["quantity"] or 0.0) for _, _, rv in rec_entries)
             raw_sum_gross = sum(
                 float(it.get("final_gross_weight_kg") or it.get("gross_weight") or it.get("initial_gross_weight_kg") or 0.0)
-                for it in reconciled_items
-            )
-            raw_sum_net = sum(
-                float(it.get("final_net_weight_kg") or it.get("net_weight") or it.get("initial_net_weight_kg") or 0.0)
                 for it in reconciled_items
             )
 
             use_proportional_weight = False
             unit_gross_rate = 0.0
             unit_net_rate = 0.0
-            if total_resolved_gross > 0 and (raw_sum_gross == 0 or raw_sum_gross < total_resolved_gross * 0.5):
+            if total_resolved_gross > 0 and rec_total_qty > 0 and (raw_sum_gross == 0 or raw_sum_gross < total_resolved_gross * 0.5):
                 use_proportional_weight = True
                 unit_gross_rate = total_resolved_gross / rec_total_qty
                 unit_net_rate = total_resolved_net / rec_total_qty if total_resolved_net > 0 else 0.0
 
-            po_items = [pi for p in pos for pi in p.line_items] if pos else []
-            po_by_id = {pi.item_id: pi for pi in po_items if pi.item_id}
-            po_by_code = {pi.item_code: pi for pi in po_items if pi.item_code}
-
-            for raw_item in reconciled_items:
+            all_reconciled_rows: List[Dict] = []
+            for raw_item, pi, row_vals in rec_entries:
                 inv_no = raw_item.get("invoice_number") or CargoXExtractionEngine._resolve_invoice_number(file, pos)
-                qty = float(raw_item.get("final_quantity") or raw_item.get("actual_quantity") or raw_item.get("po_quantity") or raw_item.get("initial_quantity") or 1.0)
-                if use_proportional_weight:
-                    gw = qty * unit_gross_rate
-                    nw = qty * unit_net_rate
+                qty_val = row_vals["quantity"]
+                if use_proportional_weight and qty_val is not None:
+                    gw = qty_val * unit_gross_rate
+                    nw = qty_val * unit_net_rate
                 else:
-                    item_raw_gw = float(raw_item.get("final_gross_weight_kg") or raw_item.get("gross_weight") or raw_item.get("initial_gross_weight_kg") or 0.0)
-                    item_raw_nw = float(raw_item.get("final_net_weight_kg") or raw_item.get("net_weight") or raw_item.get("initial_net_weight_kg") or 0.0)
-                    gw = item_raw_gw
-                    nw = item_raw_nw
+                    gw = float(raw_item.get("final_gross_weight_kg") or raw_item.get("gross_weight") or raw_item.get("initial_gross_weight_kg") or 0.0)
+                    nw = float(raw_item.get("final_net_weight_kg") or raw_item.get("net_weight") or raw_item.get("initial_net_weight_kg") or 0.0)
 
-                pi = po_by_id.get(raw_item.get("po_item_id")) or po_by_code.get(raw_item.get("item_code"))
-                desc = (pi.main_description if pi and pi.main_description else None) or raw_item.get("main_description") or raw_item.get("item_name") or raw_item.get("description") or "Imported Goods"
-                uom = (pi.unit_of_measure if pi and pi.unit_of_measure else None) or raw_item.get("unit_of_measure") or raw_item.get("unit") or "PCS"
-                hs_val = raw_item.get("hs_code") or (pi.tariff.hs_code if pi and hasattr(pi, "tariff") and pi.tariff else "940310")
+                desc = _first_non_empty(
+                    pi.main_description if pi else None,
+                    raw_item.get("main_description"),
+                    raw_item.get("item_name"),
+                    raw_item.get("description"),
+                    _po_item_description(pi),
+                )
+                hs_val = _first_non_empty(
+                    raw_item.get("hs_code"),
+                    pi.tariff.hs_code if pi and getattr(pi, "tariff", None) else None,
+                )
+                origin_val = _first_non_empty(
+                    raw_item.get("country_of_origin"),
+                    pi.country_of_origin if pi else None,
+                )
 
-                invoices_dict[inv_no].append({
+                row = {
                     "item_code": raw_item.get("item_code"),
                     "manufacturer": raw_item.get("manufacturer") or supplier_name_fallback,
                     "brand_name": raw_item.get("brand_name") or "Standard",
                     "model": raw_item.get("model") or "Standard",
                     "hs_code": hs_val,
                     "description": desc,
-                    "quantity": qty,
-                    "qty_unit": uom,
-                    "unit_price": float(raw_item.get("final_unit_price") or raw_item.get("unit_price") or 0.0),
-                    "country_of_origin": raw_item.get("country_of_origin") or country_fallback,
+                    "quantity": qty_val,
+                    "qty_unit": row_vals["qty_unit"],
+                    "unit_price": row_vals["unit_price"],
+                    "unit_price_basis": row_vals["unit_price_basis"],
+                    "country_of_origin": origin_val,
                     "gross_weight_kg": gw,
                     "net_weight_kg": nw,
                     "weight_unit": resolved_weight_uom,
                     "invoice_number": inv_no,
-                })
+                }
+                all_reconciled_rows.append(row)
+                invoices_dict[inv_no].append(row)
+
+            _validate_export_raw_items(
+                all_reconciled_rows,
+                context=f"import_file:{file.import_file_id}",
+            )
             return dict(invoices_dict)
 
         # مصدر 2: PO line items (مع دعم invoice_number على البند)
+        all_po_rows: List[Dict] = []
         if pos:
             for po in pos:
                 if not po.line_items:
@@ -1475,15 +1671,15 @@ class CargoXExtractionEngine:
                 if po.packing_list_items:
                     po_total_gross = sum(float(pl.total_gross_weight_kg or 0) for pl in po.packing_list_items)
                     po_total_net = sum(float(pl.total_net_weight_kg or 0) for pl in po.packing_list_items)
-                po_total_qty = sum(float(pi.quantity) for pi in po.line_items) or 1.0
-                unit_gross_rate = po_total_gross / po_total_qty if po_total_gross > 0 else 0.0
-                unit_net_rate = po_total_net / po_total_qty if po_total_net > 0 else 0.0
+                po_total_qty = sum((_to_positive_float(pi.quantity) or 0.0) for pi in po.line_items)
+                unit_gross_rate = po_total_gross / po_total_qty if (po_total_gross > 0 and po_total_qty > 0) else 0.0
+                unit_net_rate = po_total_net / po_total_qty if (po_total_net > 0 and po_total_qty > 0) else 0.0
 
                 for pi in po.line_items:
-                    hs_code_val = "940310"
-                    if hasattr(pi, "tariff") and pi.tariff and pi.tariff.hs_code:
-                        hs_code_val = pi.tariff.hs_code
-                    qty = float(pi.quantity)
+                    hs_code_val = _first_non_empty(
+                        pi.tariff.hs_code if getattr(pi, "tariff", None) else None
+                    )
+                    qty_val = _to_positive_float(pi.quantity)
                     inv_no = (
                         getattr(pi, "invoice_number", None)
                         or po.proforma_invoice_number
@@ -1492,47 +1688,44 @@ class CargoXExtractionEngine:
                     )
                     if request.invoice_filter and inv_no != request.invoice_filter:
                         continue
-                    desc = (
-                        (pi.main_description if pi and pi.main_description and str(pi.main_description).strip() else None)
-                        or display_description(pi, lang="en")
-                        or "Imported Goods"
+                    desc = _first_non_empty(
+                        pi.main_description,
+                        _po_item_description(pi),
                     )
-                    invoices_dict[inv_no].append({
+                    uom = _first_non_empty(pi.unit_of_measure)
+                    customs_price = getattr(pi, "customs_unit_price", None)
+                    price_raw = customs_price if customs_price is not None else pi.unit_price
+                    qty_for_wt = qty_val or 0.0
+                    row = {
                         "item_code": pi.item_code,
                         "manufacturer": getattr(pi, "manufacturer", None) or getattr(po, "supplier_name", None) or supplier_name_fallback,
                         "brand_name": getattr(pi, "brand_name", None) or "Standard",
                         "model": getattr(pi, "model", None) or "Standard",
                         "hs_code": hs_code_val,
                         "description": desc,
-                        "quantity": qty,
-                        "qty_unit": pi.unit_of_measure or "PCS",
-                        "unit_price": float(getattr(pi, "customs_unit_price", None) or pi.unit_price),
-                        "country_of_origin": normalize_cargox_country_code(pi.country_of_origin or country_fallback),
-                        "gross_weight_kg": float(pi.gross_weight_kg) if (pi.gross_weight_kg and float(pi.gross_weight_kg) > 0) else (qty * unit_gross_rate),
-                        "net_weight_kg": float(pi.net_weight_kg) if (pi.net_weight_kg and float(pi.net_weight_kg) > 0) else (qty * unit_net_rate),
+                        "quantity": qty_val,
+                        "qty_unit": uom,
+                        "unit_price": _to_positive_float(price_raw),
+                        "unit_price_basis": uom,
+                        "country_of_origin": normalize_cargox_country_code(_first_non_empty(pi.country_of_origin)),
+                        "gross_weight_kg": float(pi.gross_weight_kg) if (pi.gross_weight_kg and float(pi.gross_weight_kg) > 0) else (qty_for_wt * unit_gross_rate),
+                        "net_weight_kg": float(pi.net_weight_kg) if (pi.net_weight_kg and float(pi.net_weight_kg) > 0) else (qty_for_wt * unit_net_rate),
                         "weight_unit": resolved_weight_uom,
                         "invoice_number": inv_no,
-                    })
+                    }
+                    all_po_rows.append(row)
+                    invoices_dict[inv_no].append(row)
 
         if not invoices_dict:
-            inv_no = CargoXExtractionEngine._resolve_invoice_number(file, pos)
-            invoices_dict[inv_no].append({
-                "item_code": "ITEM-001",
-                "manufacturer": supplier_name_fallback,
-                "brand_name": "Standard",
-                "model": "Standard",
-                "hs_code": "940310",
-                "description": "Standard Commercial Goods",
-                "quantity": 1.0,
-                "qty_unit": "SET",
-                "unit_price": float(getattr(file, "estimated_cost", 0) or 1000.0),
-                "country_of_origin": country_fallback,
-                "gross_weight_kg": 100.0,
-                "net_weight_kg": 90.0,
-                "weight_unit": resolved_weight_uom,
-                "invoice_number": inv_no,
-            })
+            _raise_missing_export_data(
+                f"import_file:{file.import_file_id}",
+                ["line_items"],
+            )
 
+        _validate_export_raw_items(
+            all_po_rows,
+            context=f"import_file:{file.import_file_id}",
+        )
         return dict(invoices_dict)
 
     @staticmethod
@@ -1577,6 +1770,8 @@ class CargoXExtractionEngine:
             for idx, r in enumerate(raw_items, start=1):
                 qty = r["quantity"]
                 price = r["unit_price"]
+                qty_unit_val = str(r.get("qty_unit") or "").strip()
+                price_basis_val = str(r.get("unit_price_basis") or qty_unit_val).strip()
                 items.append(StandardInvoiceLineItem(
                     index=idx,
                     product_code=r.get("item_code") or f"ITEM-{idx:03d}",
@@ -1584,12 +1779,12 @@ class CargoXExtractionEngine:
                     brand_name=r.get("brand_name") or "Standard",
                     model=r.get("model") or "Standard",
                     hs_code=r["hs_code"],
-                    country_of_origin=r["country_of_origin"],
+                    country_of_origin=normalize_cargox_country_code(r.get("country_of_origin")),
                     description=r["description"],
                     quantity=round(qty, 2),
-                    qty_unit=r["qty_unit"],
+                    qty_unit=qty_unit_val,
                     unit_price=round(price, 4),
-                    unit_price_basis=r["qty_unit"],
+                    unit_price_basis=price_basis_val,
                     gross_weight_kg=round(r["gross_weight_kg"], 2),
                     net_weight_kg=round(r["net_weight_kg"], 2),
                     weight_unit=normalize_cargox_weight_unit(r.get("weight_unit")),
@@ -1597,28 +1792,36 @@ class CargoXExtractionEngine:
                 ))
             return items
 
-        # مفتاح التجميع
+        # مفتاح التجميع — يشمل الوحدة والمنشأ وأساس السعر ووحدة الوزن لمنع خلط وحدات أو مناشئ مختلفة
         def group_key(r):
+            hs_norm = _normalize_hs_key(r.get("hs_code"))
+            qty_unit_norm = normalize_cargox_qty_unit(r.get("qty_unit"))
+            origin_norm = normalize_cargox_country_code(r.get("country_of_origin"))
+            price_basis_norm = normalize_cargox_qty_unit(r.get("unit_price_basis") or r.get("qty_unit"))
+            weight_unit_norm = normalize_cargox_weight_unit(r.get("weight_unit"))
             if grouping_mode == "by_price_group":
-                return (r["hs_code"], round(r["unit_price"], 4))
-            return (r["hs_code"],)  # by_hs_code
+                return (hs_norm, round(r["unit_price"], 4), qty_unit_norm, origin_norm, price_basis_norm, weight_unit_norm)
+            return (hs_norm, qty_unit_norm, origin_norm, price_basis_norm, weight_unit_norm)  # by_hs_code
 
         grouped = OrderedDict()
         for r in raw_items:
             key = group_key(r)
             if key not in grouped:
+                qty_unit_val = str(r.get("qty_unit") or "").strip()
+                price_basis_val = str(r.get("unit_price_basis") or qty_unit_val).strip()
                 grouped[key] = {
                     "hs_code": r["hs_code"],
                     "item_codes": [],
                     "manufacturers": [],
                     "descriptions": [],
                     "total_qty": 0.0,
-                    "qty_unit": r["qty_unit"],
+                    "qty_unit": qty_unit_val,
+                    "unit_price_basis": price_basis_val,
                     "weighted_sum": 0.0,  # Σ(qty × price)
                     "total_gross": 0.0,
                     "total_net": 0.0,
                     "weight_unit": normalize_cargox_weight_unit(r.get("weight_unit")),
-                    "country_of_origin": r["country_of_origin"],
+                    "country_of_origin": normalize_cargox_country_code(r.get("country_of_origin")),
                 }
             qty = r["quantity"]
             price = r["unit_price"]
@@ -1641,7 +1844,7 @@ class CargoXExtractionEngine:
             tot_amt = round(tot_qty * avg_price, 2)
             code_str = grp["item_codes"][0] if grp["item_codes"] else f"ITEM-{idx:03d}"
             mfg_str = grp["manufacturers"][0] if grp.get("manufacturers") else "Manufacturer"
-            desc_str = grp["descriptions"][0] if grp["descriptions"] else "Imported Goods"
+            desc_str = grp["descriptions"][0] if grp["descriptions"] else ""
             items.append(StandardInvoiceLineItem(
                 index=idx,
                 product_code=code_str,
@@ -1654,7 +1857,7 @@ class CargoXExtractionEngine:
                 quantity=round(tot_qty, 2),
                 qty_unit=grp["qty_unit"],
                 unit_price=avg_price,
-                unit_price_basis=grp["qty_unit"],
+                unit_price_basis=grp["unit_price_basis"],
                 gross_weight_kg=round(grp["total_gross"], 2),
                 net_weight_kg=round(grp["total_net"], 2),
                 weight_unit=normalize_cargox_weight_unit(grp.get("weight_unit")),
@@ -1665,7 +1868,7 @@ class CargoXExtractionEngine:
     @staticmethod
     def _build_base_payload(file: ImportFile, company, supplier) -> Dict:
         seller_addr = supplier.address if supplier else ""
-        seller_country = (supplier.foreign_exporter_country_code if supplier else None) or "CN"
+        seller_country = (supplier.foreign_exporter_country_code if supplier else None) or ""
         seller_city_code = resolve_city_code(seller_addr, seller_country)
 
         return {

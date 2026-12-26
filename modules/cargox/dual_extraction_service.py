@@ -25,6 +25,7 @@ from .schemas import (
     CustomsInvoiceTrackResponse,
 )
 from .service import CargoXExtractionEngine
+from .excel_invoice_service import normalize_cargox_qty_unit, normalize_cargox_country_code
 from ..import_files.model import ImportFile
 
 
@@ -188,29 +189,35 @@ class PackingListExtractionEngine:
     @staticmethod
     def _structure_by_hs_code(raw_items: List[Dict]) -> List[PackingListLineItem]:
         """
-        سطر واحد لكل HS Code — أوزان وكميات مجمعة.
-        الأكثر شيوعاً في التعامل الجمركي المصري.
+        سطر واحد لكل (HS Code, qty_unit, country_of_origin) — أوزان وكميات مجمعة.
+        لا يتم جمع وحدات قياس غير متوافقة (مثل PCS + Carton) أو منشأ مختلف في سطر واحد.
         """
-        grouped: Dict[str, Dict] = OrderedDict()
+        grouped: Dict[tuple, Dict] = OrderedDict()
         for r in raw_items:
-            hs = r["hs_code"]
-            if hs not in grouped:
-                grouped[hs] = {
-                    "hs_code": hs,
+            hs_raw = str(r.get("hs_code") or "").strip()
+            hs_key = hs_raw.replace(".", "").replace(" ", "").upper()
+            qty_unit_raw = str(r.get("qty_unit") or "").strip()
+            qty_unit_key = normalize_cargox_qty_unit(qty_unit_raw)
+            origin_norm = normalize_cargox_country_code(r.get("country_of_origin"))
+            key = (hs_key, qty_unit_key, origin_norm)
+            if key not in grouped:
+                grouped[key] = {
+                    "hs_code": hs_raw,
                     "description": r["description"],
                     "manufacturer": r.get("manufacturer") or "Manufacturer",
-                    "qty_unit": r["qty_unit"],
+                    "qty_unit": qty_unit_raw,
+                    "country_of_origin": origin_norm,
                     "quantity": 0.0,
                     "net_weight_kg": 0.0,
                     "gross_weight_kg": 0.0,
                     "invoice_number": r.get("invoice_number"),
                 }
-            grouped[hs]["quantity"] += r["quantity"]
-            grouped[hs]["net_weight_kg"] += r["net_weight_kg"]
-            grouped[hs]["gross_weight_kg"] += r["gross_weight_kg"]
+            grouped[key]["quantity"] += r["quantity"]
+            grouped[key]["net_weight_kg"] += r["net_weight_kg"]
+            grouped[key]["gross_weight_kg"] += r["gross_weight_kg"]
 
         items = []
-        for idx, (hs, grp) in enumerate(grouped.items(), start=1):
+        for idx, (_key, grp) in enumerate(grouped.items(), start=1):
             items.append(PackingListLineItem(
                 line_number=idx,
                 package_ref=f"PKG-{idx:02d}",

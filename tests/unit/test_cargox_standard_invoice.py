@@ -16,6 +16,7 @@ from main import app
 from modules.import_files.model import ImportFile
 from modules.import_companies.model import ImportCompany
 from modules.suppliers.model import Supplier
+from modules.customs_tariff.model import CustomsTariff
 from modules.purchase_orders.model import PurchaseOrder, POLineItem
 from modules.cargox.schemas import (
     StandardInvoicePayload,
@@ -28,6 +29,8 @@ from modules.cargox.excel_invoice_service import (
     generate_standard_invoice_excel_bytes,
     parse_standard_invoice_excel_bytes,
     compare_standard_invoice_data,
+    normalize_cargox_qty_unit,
+    normalize_cargox_country_code,
 )
 from modules.cargox.city_port_resolver import (
     resolve_city_code,
@@ -110,9 +113,18 @@ def test_db():
     db.add(po)
     db.flush()
 
+    tariff = CustomsTariff(
+        hs_code="940310",
+        hs_description="Office Furniture",
+        is_active=True,
+    )
+    db.add(tariff)
+    db.flush()
+
     item1 = POLineItem(
         po_id=1,
         item_code="DSK-001",
+        tariff_id=tariff.tariff_id,
         description_ar="مكتب تنفيذي",
         description_en="Executive Office Desk",
         quantity=10.0,
@@ -126,6 +138,7 @@ def test_db():
     item2 = POLineItem(
         po_id=1,
         item_code="CHR-002",
+        tariff_id=tariff.tariff_id,
         description_ar="كرسي مريح",
         description_en="Ergonomic Mesh Chair",
         quantity=20.0,
@@ -424,19 +437,22 @@ def test_extraction_all_consolidated_mode(test_db):
     assert len(response.results) == 1
 
     payload = response.results[0].payload
-    # كلا البندين بدون tariff → نفس HS Code الافتراضي "940310" → يتجمعوا في سطر واحد
-    assert len(payload.items) == 1
+    # DEC-EXT-05: البندان بنفس HS Code "940310" لكن بوحدات قياس غير متوافقة (SET vs PCE) -> يبقيان في سطرين منفصلين
+    assert len(payload.items) == 2
 
-    item = payload.items[0]
-    assert item.hs_code == "940310"
-    assert item.quantity == 30.0  # 10 + 20
+    by_unit = {normalize_cargox_qty_unit(it.qty_unit): it for it in payload.items}
+    assert set(by_unit.keys()) == {"SET", "PCS"}
 
-    # Weighted Average Price: (10×300 + 20×100) / 30 = 5000 / 30 ≈ 166.6667
-    expected_avg_price = round((10 * 300 + 20 * 100) / 30, 4)
-    assert abs(item.unit_price - expected_avg_price) < 0.001
+    assert by_unit["SET"].hs_code == "940310"
+    assert by_unit["SET"].quantity == 10.0
+    assert by_unit["SET"].unit_price == 300.0
+    assert abs(by_unit["SET"].total_amount - 3000.0) < 0.1
 
-    # Total = 30 × 166.6667 ≈ 5000
-    assert abs(item.total_amount - 5000.0) < 0.1
+    assert by_unit["PCS"].hs_code == "940310"
+    assert by_unit["PCS"].quantity == 20.0
+    assert by_unit["PCS"].unit_price == 100.0
+    assert abs(by_unit["PCS"].total_amount - 2000.0) < 0.1
+
     assert abs(payload.subtotal - 5000.0) < 0.1
 
 
@@ -477,12 +493,17 @@ def test_extraction_per_invoice_consolidated_mode(test_db):
     # كلا البندين تحت نفس الـ PO وproforma_invoice_number → فاتورة واحدة
     assert response.invoices_count >= 1
 
-    # كل ملف مجمع → 1 بند لكل HS Code
+    # كل ملف مجمع → 1 بند لكل (HS Code, qty_unit, country_of_origin)
     for result in response.results:
-        hs_codes_seen = set()
+        group_keys_seen = set()
         for item in result.payload.items:
-            assert item.hs_code not in hs_codes_seen, f"HS Code {item.hs_code} مكرر في consolidated mode!"
-            hs_codes_seen.add(item.hs_code)
+            gkey = (
+                item.hs_code,
+                normalize_cargox_qty_unit(item.qty_unit),
+                normalize_cargox_country_code(item.country_of_origin),
+            )
+            assert gkey not in group_keys_seen, f"Group key {gkey} مكرر في consolidated mode!"
+            group_keys_seen.add(gkey)
 
 
 def test_extraction_per_invoice_detailed_mode(test_db):
@@ -807,8 +828,8 @@ def test_weight_unit_uom_list_and_self_healing_extraction(test_db):
     assert payload.net_weight == 10080.0
     assert payload.weight_unit == "KGM"
     assert len(payload.items) > 0
-    assert payload.items[0].gross_weight_kg == 10510.0
-    assert payload.items[0].net_weight_kg == 10080.0
+    assert round(sum(i.gross_weight_kg for i in payload.items), 2) == 10510.0
+    assert round(sum(i.net_weight_kg for i in payload.items), 2) == 10080.0
     assert payload.items[0].weight_unit == "KGM"
 
     # 3. Verify Excel workbook generated
@@ -823,8 +844,8 @@ def test_weight_unit_uom_list_and_self_healing_extraction(test_db):
     assert ws["P12"].value == "Total"
 
     # Data check
-    assert ws["M13"].value == 10510.0
-    assert ws["N13"].value == 10080.0
+    assert ws["M13"].value == payload.items[0].gross_weight_kg
+    assert ws["N13"].value == payload.items[0].net_weight_kg
     assert ws["O13"].value == "KGM"
     assert ws["P13"].value == "=I13*L13"
     assert ws["L7"].value == "KGM"
@@ -842,8 +863,10 @@ def test_weight_unit_uom_list_and_self_healing_extraction(test_db):
     assert parsed_normal.gross_weight == 10510.0
     assert parsed_normal.net_weight == 10080.0
     assert parsed_normal.weight_unit == "KGM"
-    assert parsed_normal.items[0].gross_weight_kg == 10510.0
-    assert parsed_normal.items[0].net_weight_kg == 10080.0
+    assert round(sum(i.gross_weight_kg for i in parsed_normal.items), 2) == 10510.0
+    assert round(sum(i.net_weight_kg for i in parsed_normal.items), 2) == 10080.0
+    assert parsed_normal.items[0].gross_weight_kg == payload.items[0].gross_weight_kg
+    assert parsed_normal.items[0].net_weight_kg == payload.items[0].net_weight_kg
     assert parsed_normal.items[0].weight_unit == "KGM"
 
     # 5. Self-healing parser test: simulate a legacy shifted workbook
