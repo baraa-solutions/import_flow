@@ -198,11 +198,9 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
     final asOfDate = resolveSettlementFxAsOfDate(selectedFile);
     if (asOfDate == null) {
       if (!mounted || _currency != currencyCode) return;
-      final isRtl = Directionality.of(context) == TextDirection.rtl;
+      final notice = context.l10n.settlementFxDateMissingNotice;
       setState(() {
-        _rateNotice = isRtl
-            ? 'لا يوجد تاريخ إفراج أو بيان جمركي بالملف المحدد — يرجى إدخال سعر الصرف يدوياً'
-            : 'No release or declaration date on the selected file — please enter the exchange rate manually';
+        _rateNotice = notice;
       });
       return;
     }

@@ -154,7 +154,7 @@ class CustomsTariffToolbar extends StatelessWidget {
   }
 
   Widget _buildValidityFilterControl(BuildContext context) {
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final l10n = context.l10n;
     final labelStyle = TextStyle(
       fontSize: density.buttonFontSize - 1,
       fontWeight: FontWeight.w600,
@@ -203,15 +203,15 @@ class CustomsTariffToolbar extends StatelessWidget {
         segments: [
           ButtonSegment(
             value: CustomsTariffValidityFilter.all,
-            label: Text(isRtl ? 'الكل' : 'All', style: labelStyle),
+            label: Text(l10n.tariffValidityFilterAll, style: labelStyle),
           ),
           ButtonSegment(
             value: CustomsTariffValidityFilter.active,
-            label: Text(isRtl ? 'سارية' : 'Active', style: labelStyle),
+            label: Text(l10n.tariffValidityFilterActive, style: labelStyle),
           ),
           ButtonSegment(
             value: CustomsTariffValidityFilter.expired,
-            label: Text(isRtl ? 'منتهية' : 'Expired', style: labelStyle),
+            label: Text(l10n.tariffValidityFilterExpired, style: labelStyle),
           ),
         ],
         selected: {validityFilter},
