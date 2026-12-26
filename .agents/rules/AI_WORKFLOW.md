@@ -19,7 +19,7 @@
 7. **Report** in Arabic with changed files, test results and open questions.
    Append to `history/YYYY-MM-DD.md`. External `/run-task` PRs hand the entry to the review side after merge.
 
-Never: commit/push/tag unless the user asks (Git rules: section 2); bump versions or edit `version.json` (Track 1); run `package_production.py`;
+Never: push to `main` directly, force-push, use `--no-verify`, tag unless the user asks (Git rules: section 2); bump versions or edit `version.json` (Track 1); run `package_production.py`;
 edit `.env` or any `*.db`; run destructive SQL; `git reset --hard` / `git clean` / `git stash` (shared between worktrees).
 
 ## 2. Git and concurrent sessions
@@ -39,25 +39,31 @@ git rev-parse HEAD
 - During a concurrent push, merge or gate, stay read-only there. If independent edits are needed,
   use a separate local clone at the recorded commit with its own Git metadata. Do not fetch, prune,
   push, run competing heavy tests or write shared logs. Record the base and recheck it before integration.
-- In an idle checkout you own, verify the intended remote. The usual upstream is
-  `ahmedsalahsorour88/Sorour_Logistics`. Fetch `origin` and create a task branch from the agreed base
-  (`git switch --no-track -c <type>/<task> origin/main` for a new upstream-based task).
-  Check for local-only commits before choosing the base. Preserve any unpublished work.
-- Continue an assigned task branch in place. Inspect divergence before integrating.
-  Fast-forward only when safe. A merge commit, rebase or conflict resolution needs an appropriate
-  user request. Never auto-commit dirty files to enable a sync.
+- In an idle checkout you own, verify the intended remote. The active integration upstream is
+  **`https://github.com/baraa-solutions/import_flow.git`** on branch **`dev`** (remote may be named `origin`
+  or `company` depending on the clone — always check `git remote -v`). Fetch `<remote> dev` and work directly
+  from the latest `<remote>/dev` (`git switch -C dev <remote>/dev` or a fresh clone of `--branch dev`).
+  Do **not** leave completed tasks on separate side branches. Check for local-only commits before syncing and
+  preserve any unpublished work.
+- Inspect divergence before pushing. Fast-forward only when safe (`git fetch <remote> dev`). A merge commit,
+  rebase or conflict resolution needs an appropriate user request. Never auto-commit dirty files to enable a sync.
 
 **While working:** small commits per logical change, Conventional Commits in English
 (`feat(scope): ...`, `fix(scope): ...`, `docs(scope): ...`, `test(scope): ...`, `chore(scope): ...`).
 No AI attribution anywhere (no "Co-Authored-By", no "Generated with ..."). Never commit `.env`, `*.db`, build
 outputs, scratch files (`.tmp_*`, `*.pkg*_files.txt`) or local agent folders.
 
-**Push rules:**
-- Commit, push, tag or open a PR only when the user requests that action. Push your own branch: `git push -u origin <branch>`.
-- Never push to `main` directly, never force-push (`--force` / `--force-with-lease`), never rewrite pushed history,
-  never delete remote branches or tags.
-- `main` changes only through a Pull Request on `origin` (`gh pr create --base main`), merged after the checks pass.
-- Before a PR, recheck upstream, integrate under the rules above and re-run the touched tests.
+**Push rules (Owner standing order — ALL AI models):**
+- **Target branch = `dev` only** on `baraa-solutions/import_flow` (for every task, no separate pushed feature branches).
+- **Auto commit & push after every completed task:** once touched tests pass, `python scripts/ci/guardrails.py pr-gate`
+  passes, and (if Flutter was touched) `flutter analyze` is clean, stage the task's files by path (`git add <paths>`),
+  commit, fetch `<remote> dev` to check for divergence, and push directly to **`dev`**: `git push <remote> HEAD:dev`.
+  Always report the pushed commit SHA and branch (`dev`). If any test/gate fails, hooks fail, or `dev` diverged with
+  a conflict, **STOP and report** — do not bypass hooks, force-push, or push broken code.
+- Never push to `main` directly, never force-push (`--force` / `--force-with-lease`), never use `--no-verify`,
+  never rewrite pushed history, never delete remote branches or tags.
+- `main` changes only through a Pull Request from `dev` (`gh pr create --base main --head dev`) opened when the owner
+  asks, and merged after checks pass.
 - Tags (`vX.Y.Z`) are created only during a formal release (Track 2, `docs/UPDATE_DISTRIBUTION_RUNBOOK.md`) on the
   merged `main` commit, after `/release-check` passes.
 - Several sessions/agents may share a worktree: never `git stash`, `git reset --hard` or `git clean`; stage files

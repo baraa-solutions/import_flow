@@ -9,6 +9,14 @@ During another session's push, merge or gate, keep this checkout read-only. For 
 use a separate clone with its own index and refs. Leave the active files and processes alone.
 See [the Git workflow](.agents/rules/AI_WORKFLOW.md) before syncing or starting tests.
 
+**Standing Git rule (Owner order — applies to ALL AI models):**
+All daily task work targets branch **`dev`** of **`https://github.com/baraa-solutions/import_flow.git`**.
+After each completed task passes its tests, `python scripts/ci/guardrails.py pr-gate`, and (if Flutter
+was touched) `flutter analyze`, automatically commit (staged by path, no AI attribution) and push
+directly to **`dev`** (`git push <remote> HEAD:dev`) — do **not** leave completed work on a separate
+feature branch or wait to be asked to push. Never push to `main`, never force-push, and never use
+`--no-verify`. If a gate/test fails or `dev` diverged with a conflict, stop and report instead of bypassing.
+
 ## Rule files
 
 | File | Loaded | Owns |

@@ -46,12 +46,12 @@ git config core.hooksPath .githooks
 python scripts/ci/guardrails.py pr-gate
 cd frontend && flutter analyze lib/features/<feature>
 ```
-Both must pass. Report the real numbers they print. Only when asked, open a PR to `main` on the company repo. The owner reviews
-and merges. GitHub runs the same checks on the PR (`PR Checks` workflow: "Backend gate", "Flutter analyze") once
-when the PR is opened or marked ready, not on every push (Actions minutes are limited), and only for the areas the PR
-touches; the owner re-runs them with the `run-checks` label before merging. Your local gate before every push is
-therefore what keeps the PR green: paste its real numbers in the PR.
+Both must pass. Report the real numbers they print. - Remote names: on a fresh clone of `https://github.com/baraa-solutions/import_flow.git`, the company repo
+  is `origin` (in multi-remote checkouts it may be named `company`). Always verify `git remote -v` first.
+- All daily task work and automatic post-task pushes target branch **`dev`** on `baraa-solutions/import_flow`.
+  Only when asked, open a PR from `dev` to `main` on the company repo. The owner reviews and merges `main`.
+  GitHub runs the same checks on the PR (`PR Checks` workflow: "Backend gate", "Flutter analyze") once
+  when the PR is opened or marked ready, not on every push (Actions minutes are limited), and only for the areas the PR
+  touches; the owner re-runs them with the `run-checks` label before merging. Your local gate before every push is
+  therefore what keeps `dev` and any PR green: record its real numbers in your report (and PR when opened).
 Changing `scripts/ci/`, `.github/` or a guard test to turn a check green is treated as breaking the rules.
-
-Remote names: on a fresh clone the company repo is `origin`. Where `AI_WORKFLOW.md` says `company`, use `origin`
-(or the remote that points to `ahmedsalahsorour88/Sorour_Logistics`, or to your fork if you work from one).

@@ -15,4 +15,6 @@ description: Run the ImportFlow guardrails before saying "done" or opening a Pul
    section 7. List every protected path you touched; the owner must review those.
 7. Append to `history/YYYY-MM-DD.md`. For an external `/run-task` PR, follow its review-side handoff instead.
 8. Report to the user in Egyptian Arabic: files changed, the exact numbers each command printed, open questions.
-   Push your branch and open a PR to `main` only when the user asks.
+   Per the owner's standing order in `AI_WORKFLOW.md` section 2, once checks pass green, commit (staged by path,
+   no AI attribution) and push directly to **`dev`** on `baraa-solutions/import_flow` (never `--no-verify`).
+   Open a PR from `dev` to `main` only when the user asks.

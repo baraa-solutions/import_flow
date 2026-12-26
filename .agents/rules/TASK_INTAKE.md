@@ -28,8 +28,9 @@ git diff --stat HEAD origin/main -- AGENTS.md .agents/ .antigravityrules .claude
 - Unread instruction, a "changes requested" review, or a merge commit on one of your branches: handle it first,
   and sync only your own clean task branch under the Git workflow.
 - Rule files changed: inspect the fetched `origin/main`, re-read `AGENTS.md`, `GUARDRAILS.md`, this file and the changed files.
-- Then branch from the latest `origin/main`. First comment of the PR: `Sync check done at <time>: issue #12 read,
-  rules at origin/main <short hash>`.
+- Then work directly on the latest **`dev`** branch of `baraa-solutions/import_flow` (per the owner's standing order
+  in `AI_WORKFLOW.md` section 2: commit and push completed green tasks directly to `dev`, not to separate side branches).
+  First note in your report: `Sync check done at <time>: issue #12 read, rules at <remote>/dev <short hash>`.
 
 ## Step 1: find the task
 
