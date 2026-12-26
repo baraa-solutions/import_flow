@@ -59,33 +59,36 @@ Widget _wrapToolbar({
 }) {
   final isArabic = locale.languageCode == 'ar';
   return ProviderScope(
-    child: MaterialApp(
+    child: AppLocalizationsProvider(
       locale: locale,
-      supportedLocales: const [Locale('ar'), Locale('en')],
-      localizationsDelegates: [
-        _TestLocalizationsDelegate(isArabic: isArabic),
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      home: Scaffold(
-        body: Directionality(
-          textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-          child: CustomsTariffToolbar(
-            density: DisplayDensityMode.comfortable,
-            searchController: TextEditingController(),
-            showInactive: false,
-            validityFilter: filter,
-            hasTariffs: true,
-            onAddManual: () {},
-            onSmartNafeza: () {},
-            onDutyCalculator: () {},
-            onMoreActionSelected: (_) {},
-            onSearchChanged: (_) {},
-            onToggleShowInactive: (_) {},
-            onValidityFilterChanged: onChanged,
-            onRefresh: () {},
-            onCopyTsv: () {},
+      child: MaterialApp(
+        locale: locale,
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: [
+          _TestLocalizationsDelegate(isArabic: isArabic),
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: Directionality(
+            textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+            child: CustomsTariffToolbar(
+              density: DisplayDensityMode.comfortable,
+              searchController: TextEditingController(),
+              showInactive: false,
+              validityFilter: filter,
+              hasTariffs: true,
+              onAddManual: () {},
+              onSmartNafeza: () {},
+              onDutyCalculator: () {},
+              onMoreActionSelected: (_) {},
+              onSearchChanged: (_) {},
+              onToggleShowInactive: (_) {},
+              onValidityFilterChanged: onChanged,
+              onRefresh: () {},
+              onCopyTsv: () {},
+            ),
           ),
         ),
       ),

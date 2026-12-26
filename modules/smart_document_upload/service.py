@@ -341,6 +341,82 @@ def _run_universal_safety_checks(raw_text: str, extracted_fields: Dict[str, Any]
     BaseExtractor.detect_non_preferential_origin(raw_text, extracted_fields)
 
 
+def _extract_meta_from_boxes(spatial_boxes: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(spatial_boxes, dict):
+        return None
+    meta = spatial_boxes.get("_extraction_meta")
+    return dict(meta) if isinstance(meta, dict) else None
+
+
+def _apply_extraction_meta_warnings(
+    extracted_fields: Dict[str, Any],
+    file_metas: List[Tuple[str, Dict[str, Any]]],
+) -> None:
+    """Attach per-file extraction metadata, propagate OCR/page warnings, and flag review."""
+    if not isinstance(extracted_fields, dict) or not file_metas:
+        return
+    meta_entries = [
+        {"filename": fname, **dict(meta)}
+        for fname, meta in file_metas
+        if isinstance(meta, dict)
+    ]
+    if not meta_entries:
+        return
+
+    extracted_fields["extraction_meta"] = meta_entries
+    warns = list(extracted_fields.get("extraction_warnings") or [])
+    seen_keys = {
+        (w.get("code"), w.get("filename"))
+        for w in warns
+        if isinstance(w, dict)
+    }
+
+    for entry in meta_entries:
+        fname = entry.get("filename")
+        has_unrecovered = bool(entry.get("has_unrecovered_low_text_pages"))
+        if has_unrecovered:
+            extracted_fields["requires_review"] = True
+        emitted_for_file = False
+        for raw_warn in (entry.get("warnings") or []):
+            warning_code = str(raw_warn).strip()
+            if not warning_code:
+                continue
+            emitted_for_file = True
+            key = (warning_code, fname)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            warns.append({
+                "code": warning_code,
+                "message": warning_code,
+                "filename": fname,
+                "source": "extraction_meta",
+            })
+        if has_unrecovered and not emitted_for_file:
+            fallback_code = "UNRECOVERED_LOW_TEXT_PAGES"
+            key = (fallback_code, fname)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                warns.append({
+                    "code": fallback_code,
+                    "message": "One or more low-text PDF pages could not be recovered via OCR.",
+                    "filename": fname,
+                    "source": "extraction_meta",
+                })
+
+    if warns or "extraction_warnings" in extracted_fields:
+        extracted_fields["extraction_warnings"] = warns
+
+
+def _has_unrecovered_pages(extracted_fields: Dict[str, Any]) -> bool:
+    if not isinstance(extracted_fields, dict):
+        return False
+    return any(
+        isinstance(m, dict) and bool(m.get("has_unrecovered_low_text_pages"))
+        for m in (extracted_fields.get("extraction_meta") or [])
+    )
+
+
 def _warning_summary_fields(extracted_fields: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(extracted_fields, dict):
         return {
@@ -348,6 +424,7 @@ def _warning_summary_fields(extracted_fields: Dict[str, Any]) -> Dict[str, Any]:
             "verification_status": None,
             "sum_mismatch_warning": None,
             "extraction_warnings": [],
+            "extraction_meta": [],
             "number_format_ambiguous": None,
         }
     return {
@@ -355,6 +432,7 @@ def _warning_summary_fields(extracted_fields: Dict[str, Any]) -> Dict[str, Any]:
         "verification_status": extracted_fields.get("verification_status"),
         "sum_mismatch_warning": extracted_fields.get("sum_mismatch_warning"),
         "extraction_warnings": list(extracted_fields.get("extraction_warnings") or []),
+        "extraction_meta": list(extracted_fields.get("extraction_meta") or []),
         "number_format_ambiguous": bool(extracted_fields.get("number_format_ambiguous", False)),
     }
 
@@ -380,6 +458,8 @@ def parse_uploaded_document(
 
     # Step 1 — Extract raw text
     raw_text, spatial_boxes = extract_raw_text_and_boxes(filename, content_bytes)
+    single_meta = _extract_meta_from_boxes(spatial_boxes)
+    file_metas = [(filename, single_meta)] if single_meta is not None else []
 
     # Step 2 — Route to extractor
     extractor = _EXTRACTOR_MAP.get(module_name)
@@ -399,6 +479,7 @@ def parse_uploaded_document(
 
     # Step 3b — Universal safety checks (no auto-correction)
     _run_universal_safety_checks(raw_text, extracted_fields)
+    _apply_extraction_meta_warnings(extracted_fields, file_metas)
 
     # Step 4 — Compute quality metrics
     confidence = extractor.compute_confidence(extracted_fields)
@@ -418,6 +499,8 @@ def parse_uploaded_document(
     )
     if isinstance(extracted_fields, dict) and extracted_fields.get("sum_mismatch_warning"):
         notes += f" WARNING: {extracted_fields['sum_mismatch_warning']['message']}"
+    if _has_unrecovered_pages(extracted_fields):
+        notes += " WARNING: Unrecovered low-text/scanned pages require manual review."
 
     # Step 5 — Verify extracted entities against DB (supplier + importer)
     entity_verification = verify_extracted_entities(db, extracted_fields)
@@ -477,12 +560,20 @@ def parse_multiple_uploaded_documents(
     combined_texts = []
     combined_boxes = {}
     combined_filenames = []
+    file_metas: List[Tuple[str, Dict[str, Any]]] = []
     total_size = 0
 
     for filename, file_type, content_bytes in files_data:
         raw_text, spatial_boxes = extract_raw_text_and_boxes(filename, content_bytes)
         combined_texts.append(f"=== DOCUMENT: {filename} ===\n{raw_text}")
-        combined_boxes.update(spatial_boxes)
+        if isinstance(spatial_boxes, dict):
+            file_meta = _extract_meta_from_boxes(spatial_boxes)
+            if file_meta is not None:
+                file_metas.append((filename, file_meta))
+            for key, val in spatial_boxes.items():
+                if key == "_extraction_meta":
+                    continue
+                combined_boxes[key] = val
         combined_filenames.append(filename)
         total_size += len(content_bytes)
 
@@ -504,6 +595,7 @@ def parse_multiple_uploaded_documents(
         extracted_fields = {}
 
     _run_universal_safety_checks(full_text, extracted_fields)
+    _apply_extraction_meta_warnings(extracted_fields, file_metas)
 
     confidence = extractor.compute_confidence(extracted_fields)
     missing = extractor.missing_required(extracted_fields)
@@ -516,6 +608,8 @@ def parse_multiple_uploaded_documents(
     )
     if isinstance(extracted_fields, dict) and extracted_fields.get("sum_mismatch_warning"):
         notes += f" WARNING: {extracted_fields['sum_mismatch_warning']['message']}"
+    if _has_unrecovered_pages(extracted_fields):
+        notes += " WARNING: Unrecovered low-text/scanned pages require manual review."
 
     # Verify extracted entities against DB (supplier + importer)
     entity_verification = verify_extracted_entities(db, extracted_fields)
@@ -665,9 +759,12 @@ def extract_commercial_invoice_service(
         raw_text, spatial_boxes = extract_raw_text_and_boxes(filename, content_bytes)
     else:
         spatial_boxes = {}
+    file_meta = _extract_meta_from_boxes(spatial_boxes)
     extractor = CommercialInvoiceExtractor()
     extracted = extractor.extract(raw_text or "", spatial_boxes)
     _run_universal_safety_checks(raw_text or "", extracted)
+    if file_meta is not None:
+        _apply_extraction_meta_warnings(extracted, [(filename, file_meta)])
     return {
         "document_type": "Commercial Invoice",
         "filename": filename,
@@ -690,8 +787,11 @@ def extract_bill_of_lading_service(
         raw_text, spatial_boxes = extract_raw_text_and_boxes(filename, content_bytes)
     else:
         spatial_boxes = {}
+    file_meta = _extract_meta_from_boxes(spatial_boxes)
     extractor = CargoShippingExtractor()
     extracted = extractor.extract(raw_text or "", spatial_boxes)
+    if file_meta is not None:
+        _apply_extraction_meta_warnings(extracted, [(filename, file_meta)])
     return {
         "document_type": extracted.get("bl_type", "OCEAN_BL"),
         "filename": filename,
@@ -714,8 +814,11 @@ def extract_packing_list_service(
         raw_text, spatial_boxes = extract_raw_text_and_boxes(filename, content_bytes)
     else:
         spatial_boxes = {}
+    file_meta = _extract_meta_from_boxes(spatial_boxes)
     extractor = PackingListExtractor()
     extracted = extractor.extract(raw_text or "", spatial_boxes)
+    if file_meta is not None:
+        _apply_extraction_meta_warnings(extracted, [(filename, file_meta)])
     return {
         "document_type": "Packing and Weight List",
         "filename": filename,
@@ -724,6 +827,7 @@ def extract_packing_list_service(
         "items_count": len(extracted.get("items", [])),
         "pallets": extracted.get("pallets", []),
         "pallets_count": len(extracted.get("pallets", [])),
+        **_warning_summary_fields(extracted),
     }
 
 

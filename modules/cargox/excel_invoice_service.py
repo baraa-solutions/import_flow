@@ -1134,7 +1134,7 @@ def parse_standard_invoice_excel_bytes(file_bytes: bytes) -> StandardInvoicePayl
             is_shifted_row = (not _is_numeric(c13_raw)) and _is_numeric(c14_raw) and _is_numeric(c15_raw)
 
             if is_shifted_row:
-                basis_val = _sanitize_str(c13_raw) or _sanitize_str(ws.cell(row=row_idx, column=10).value) or "PCS"
+                basis_val = _sanitize_str(c13_raw) or _sanitize_str(ws.cell(row=row_idx, column=10).value) or ""
                 gw_val = _safe_float(c14_raw)
                 nw_val = _safe_float(c15_raw)
                 wu_val = normalize_cargox_weight_unit(weight_unit)
@@ -1144,9 +1144,9 @@ def parse_standard_invoice_excel_bytes(file_bytes: bytes) -> StandardInvoicePayl
                 nw_val = _safe_float(c14_raw)
                 wu_val = normalize_cargox_weight_unit(_sanitize_str(c15_raw) or weight_unit)
                 tot_val = _safe_float(c16_raw)
-                basis_val = _sanitize_str(ws.cell(row=row_idx, column=10).value) or "PCS"
+                basis_val = _sanitize_str(ws.cell(row=row_idx, column=10).value) or ""
             else:
-                basis_val = _sanitize_str(c13_raw) or "PCS"
+                basis_val = _sanitize_str(c13_raw) or ""
                 gw_val = _safe_float(c14_raw)
                 nw_val = _safe_float(c15_raw)
                 wu_val = normalize_cargox_weight_unit(weight_unit)
@@ -1161,8 +1161,8 @@ def parse_standard_invoice_excel_bytes(file_bytes: bytes) -> StandardInvoicePayl
                 hs_code=hs_code,
                 country_of_origin=_sanitize_str(ws.cell(row=row_idx, column=7).value),
                 description=desc,
-                quantity=_safe_float(ws.cell(row=row_idx, column=9).value, 1.0),
-                qty_unit=_sanitize_str(ws.cell(row=row_idx, column=10).value) or "PCE",
+                quantity=_safe_float(ws.cell(row=row_idx, column=9).value, 0.0),
+                qty_unit=_sanitize_str(ws.cell(row=row_idx, column=10).value),
                 expiry_date=_sanitize_str(ws.cell(row=row_idx, column=11).value),
                 unit_price=_safe_float(ws.cell(row=row_idx, column=12).value),
                 unit_price_basis=basis_val,
@@ -1194,7 +1194,7 @@ def parse_standard_invoice_excel_bytes(file_bytes: bytes) -> StandardInvoicePayl
                 is_shifted_row = (not _is_numeric(c13_raw)) and _is_numeric(c14_raw) and _is_numeric(c15_raw)
 
                 if is_shifted_row:
-                    basis_val = _sanitize_str(c13_raw) or _sanitize_str(ws.cell(row=r, column=10).value) or "PCS"
+                    basis_val = _sanitize_str(c13_raw) or _sanitize_str(ws.cell(row=r, column=10).value) or ""
                     gw_val = _safe_float(c14_raw)
                     nw_val = _safe_float(c15_raw)
                     wu_val = normalize_cargox_weight_unit(weight_unit)
@@ -1204,9 +1204,9 @@ def parse_standard_invoice_excel_bytes(file_bytes: bytes) -> StandardInvoicePayl
                     nw_val = _safe_float(c14_raw)
                     wu_val = normalize_cargox_weight_unit(_sanitize_str(c15_raw) or weight_unit)
                     tot_val = _safe_float(c16_raw)
-                    basis_val = _sanitize_str(ws.cell(row=r, column=10).value) or "PCS"
+                    basis_val = _sanitize_str(ws.cell(row=r, column=10).value) or ""
                 else:
-                    basis_val = _sanitize_str(c13_raw) or "PCS"
+                    basis_val = _sanitize_str(c13_raw) or ""
                     gw_val = _safe_float(c14_raw)
                     nw_val = _safe_float(c15_raw)
                     wu_val = normalize_cargox_weight_unit(weight_unit)
@@ -1221,8 +1221,8 @@ def parse_standard_invoice_excel_bytes(file_bytes: bytes) -> StandardInvoicePayl
                     hs_code=col6_hs,
                     country_of_origin=_sanitize_str(ws.cell(row=r, column=7).value),
                     description=col8_desc,
-                    quantity=_safe_float(ws.cell(row=r, column=9).value, 1.0),
-                    qty_unit=_sanitize_str(ws.cell(row=r, column=10).value) or "PCE",
+                    quantity=_safe_float(ws.cell(row=r, column=9).value, 0.0),
+                    qty_unit=_sanitize_str(ws.cell(row=r, column=10).value),
                     expiry_date=_sanitize_str(ws.cell(row=r, column=11).value),
                     unit_price=_safe_float(ws.cell(row=r, column=12).value),
                     unit_price_basis=basis_val,
