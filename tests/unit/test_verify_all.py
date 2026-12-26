@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 VERIFY_ALL_PATH = PROJECT_DIR / "scripts" / "ci" / "verify_all.py"
 KNOWN_PATH = PROJECT_DIR / "scripts" / "ci" / "known_failures.json"
@@ -186,3 +188,122 @@ def test_run_verify_all_wraps_run_safe_and_sharding_without_extra_lock(tmp_path)
     assert "FileLock" not in src
     assert ".lock'" not in src and '.lock"' not in src
     assert "fcntl" not in src and "msvcrt" not in src
+
+
+def test_redact_secrets_masks_env_values_and_inline_credentials(monkeypatch):
+    monkeypatch.setenv("TEST_JWT_SECRET_KEY", "super-secret-env-value-123456")
+    monkeypatch.setenv("TEST_SHORT_TOKEN", "abc")
+    jwt_text = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+    raw = (
+        "env=super-secret-env-value-123456 short=abc "
+        "password='hunter2!' Authorization: Bearer my-bearer-token-value "
+        f"jwt={jwt_text} db=postgresql://admin:dbpass99@localhost:5432/app "
+        "key=sk-abcdefghijklmnop1234567890"
+    )
+    redacted = va._redact_secrets(raw)
+    for secret in ("super-secret-env-value-123456", "hunter2!", "my-bearer-token-value", jwt_text, "dbpass99", "sk-abcdefghijklmnop1234567890"):
+        assert secret not in redacted
+    assert "short=abc" in redacted
+    assert redacted.count(va.REDACTED) >= 5
+
+
+@pytest.mark.parametrize("blocked", [None, "directory", "file"])
+def test_failed_shard_saves_full_redacted_error_log(tmp_path, monkeypatch, capsys, blocked):
+    secret = "shard-secret-key-987654321"
+    monkeypatch.setenv("TEST_SHARD_SECRET_KEY", secret)
+
+    def fake_runner(cmd, **kwargs):
+        for arg in cmd:
+            if arg.startswith("--junitxml="):
+                xml_path = Path(arg.split("=", 1)[1])
+                if kwargs.get("env", {}).get("IMPORTFLOW_PYTEST_SHARD_INDEX") == "0":
+                    xml_path.write_text(
+                        '<testsuite tests="1" failures="1" errors="0" skipped="0">'
+                        '<testcase classname="tests.unit.test_boom" name="test_crash">'
+                        '<failure message="AssertionError: boom">Traceback (most recent call last):\n  File "test_boom.py", line 9, in test_crash\nAssertionError: boom</failure>'
+                        "</testcase></testsuite>",
+                        encoding="utf-8",
+                    )
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        1,
+                        f"FAILED tests/unit/test_boom.py::test_crash - AssertionError: boom ({secret})",
+                        f"full traceback line 1\nfull traceback line 2 password={secret}",
+                    )
+                xml_path.write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"/>', encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    fake_run_safe = tmp_path / "run_safe.ps1"
+    fake_run_safe.write_text("# mock", encoding="utf-8")
+    artifacts_dir = tmp_path / "artifacts"
+
+    if blocked == "directory":
+        artifacts_dir.touch()
+    elif blocked == "file":
+        (artifacts_dir / "pytest_shard_0.log").mkdir(parents=True)
+
+    report = va.run_verify_all(
+        project_dir=PROJECT_DIR,
+        run_safe_path=fake_run_safe,
+        session="A",
+        base_ref="main",
+        shards=2,
+        known_failures_path=KNOWN_PATH,
+        artifacts_dir=artifacts_dir,
+        dry_run=False,
+        runner=fake_runner,
+    )
+    assert report["exit_code"] == 1
+    assert report["extra_pytest"] == ["tests/unit/test_boom.py::test_crash"]
+    if blocked:
+        assert report["failure_artifacts"] == []
+        captured = capsys.readouterr()
+        assert "Cannot save pytest_shard_0.log" in captured.err
+        assert "full traceback line 1\nfull traceback line 2" in captured.err
+        assert "AssertionError: boom" in captured.err
+        assert secret not in captured.err + captured.out
+        return
+    assert report["failure_artifacts"] == [str(artifacts_dir / "pytest_shard_0.log")]
+
+    log_text = (artifacts_dir / "pytest_shard_0.log").read_text(encoding="utf-8")
+    assert "full traceback line 1\nfull traceback line 2" in log_text
+    assert 'File "test_boom.py", line 9, in test_crash' in log_text
+    assert "<JUNIT XML>" not in log_text and "===== JUNIT XML =====" in log_text
+    assert secret not in log_text
+    assert "password=" in log_text and va.REDACTED in log_text
+
+
+def test_failed_pr_gate_and_flutter_analyze_redact_console_and_logs(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("TEST_GATE_PASSWORD", "gate-secret-abcdef123")
+
+    def fake_runner(cmd, **kwargs):
+        joined = " ".join(cmd)
+        if "guardrails.py" in joined:
+            return subprocess.CompletedProcess(cmd, 1, "gate out gate-secret-abcdef123", "gate err password=gate-secret-abcdef123")
+        if "analyze" in cmd:
+            return subprocess.CompletedProcess(cmd, 1, "analyze error", "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    fake_run_safe = tmp_path / "run_safe.ps1"
+    fake_run_safe.write_text("# mock", encoding="utf-8")
+    artifacts_dir = tmp_path / "artifacts"
+
+    report = va.run_verify_all(
+        project_dir=PROJECT_DIR,
+        run_safe_path=fake_run_safe,
+        session="A",
+        base_ref="main",
+        shards=1,
+        known_failures_path=KNOWN_PATH,
+        artifacts_dir=artifacts_dir,
+        dry_run=False,
+        runner=fake_runner,
+    )
+    captured = capsys.readouterr()
+    assert "gate-secret-abcdef123" not in captured.out
+    assert "gate-secret-abcdef123" not in captured.err
+    assert va.REDACTED in captured.out
+    assert {Path(p).name for p in report["failure_artifacts"]} == {"guardrails_pr_gate.log", "flutter_analyze.log"}
+    for name in ("guardrails_pr_gate.log", "flutter_analyze.log"):
+        text = (artifacts_dir / name).read_text(encoding="utf-8")
+        assert "gate-secret-abcdef123" not in text
