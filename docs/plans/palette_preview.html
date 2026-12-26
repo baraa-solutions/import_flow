@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مقارنة لوحات الألوان — الحالي مقابل v2 (palette_tokens &amp; token_map_v2)</title>
+  <style>
+    :root {
+      --font-ui: 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+      --font-mono: Consolas, 'Courier New', monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #E8ECEF;
+      color: #0F172A;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .ltr {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-family: var(--font-mono);
+    }
+
+    /* Top Control Strip */
+    .page-controls {
+      max-width: 1760px;
+      margin: 0 auto 18px auto;
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 4px;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .page-controls h1 {
+      margin: 0 0 4px 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: #0A192F;
+    }
+
+    .page-controls p {
+      margin: 0;
+      font-size: 12px;
+      color: #475569;
+    }
+
+    .mode-switcher {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .mode-btn {
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border: 1px solid #CBD5E1;
+      background: #F8FAFC;
+      color: #1E293B;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: #0A192F;
+      color: #FFFFFF;
+      border-color: #0A192F;
+    }
+
+    /* Main Grid */
+    .section-heading {
+      max-width: 1760px;
+      margin: 20px auto 10px auto;
+      padding: 8px 14px;
+      background: #0A192F;
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 700;
+      border-radius: 3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .section-heading.dark-banner {
+      background: #07101E;
+      border: 1px solid #1F3554;
+    }
+
+    .comparison-grid {
+      max-width: 1760px;
+      margin: 0 auto 22px auto;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(360px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1240px) {
+      .comparison-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    body[data-view="light"] .dark-section { display: none; }
+    body[data-view="dark"] .light-section { display: none; }
+
+    /* Column Card */
+    .variant-column {
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .variant-banner {
+      padding: 10px 14px;
+      background: #F8FAFC;
+      border-bottom: 1px solid #CBD5E1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .variant-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .variant-source {
+      font-size: 11px;
+      color: #475569;
+      background: #E2E8F0;
+      padding: 2px 7px;
+      border-radius: 2px;
+    }
+
+    /* Simulated Screen Canvas (Themed per variant via CSS variables) */
+    .screen-canvas {
+      padding: 12px;
+      background: var(--bg-scaffold);
+      color: var(--text-primary);
+      border-bottom: 1px solid #CBD5E1;
+    }
+
+    .sim-appbar {
+      background: var(--bg-appbar);
+      color: var(--fg-appbar);
+      padding: 8px 12px;
+      border-radius: var(--r-md);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      border: 1px solid var(--appbar-border);
+    }
+
+    .sim-appbar-title {
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sim-acid-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: var(--r-sm);
+      background: var(--pill-bg);
+      color: var(--pill-fg);
+      border: 1px solid var(--pill-border);
+      direction: ltr;
+    }
+
+    /* Alert Banner */
+    .sim-alert {
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      border: 1px solid var(--warn-border);
+      border-radius: var(--r-md);
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    /* Toolbar & Buttons */
+    .sim-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-main);
+      border-radius: var(--r-lg);
+      padding: 10px;
+      margin-bottom: 10px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .sim-card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary-head);
+      margin: 0 0 8px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sim-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .sim-btn {
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 700;
+      height: var(--btn-h);
+      padding: 0 10px;
+      border-radius: var(--r-md);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: default;
+      border: 1px solid transparent;
+    }
+
+    .sim-btn-primary {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-fg);
+      box-shadow: var(--shadow-btn);
+    }
+
+    .sim-btn-accent {
+      background: var(--btn-accent-bg);
+      color: var(--btn-accent-fg);
+      border-color: var(--btn-accent-border);
+    }
+
+    .sim-btn-neutral {
+      background: var(--btn-neutral-bg);
+      color: var(--btn-neutral-fg);
+      border-color: var(--btn-neutral-border);
+    }
+
+    .sim-btn-danger {
+      background: var(--btn-danger-bg);
+      color: var(--btn-danger-fg);
+      border-color: var(--btn-danger-border);
+    }
+
+    /* Form inside Card */
+    .sim-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .sim-field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .sim-input {
+      width: 100%;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      padding: 5px 8px;
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-main);
+      border-radius: var(--r-md);
+      outline: none;
+    }
+
+    .sim-input.is-focused {
+      border: 1.5px solid var(--border-focus);
+      background: var(--bg-card);
+    }
+
+    .sim-input.is-hint {
+      color: var(--text-hint);
+    }
+
+    /* Table */
+    .sim-table-wrap {
+      background: var(--bg-card);
+      border: 1px solid var(--border-main);
+      border-radius: var(--r-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-soft);
+      margin-bottom: 10px;
+    }
+
+    .sim-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .sim-table th {
+      background: var(--bg-table-head);
+      color: var(--fg-table-head);
+      font-weight: 700;
+      font-size: 11.5px;
+      text-align: right;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border-strong);
+    }
+
+    .sim-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border-main);
+      color: var(--text-primary);
+    }
+
+    .sim-table tbody tr:nth-child(even) td {
+      background: var(--bg-zebra);
+    }
+
+    .sim-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Status Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: var(--r-sm);
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-ok {
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+      border-color: var(--ok-border);
+    }
+
+    .badge-warn {
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      border-color: var(--warn-border);
+    }
+
+    .badge-danger {
+      background: var(--err-bg);
+      color: var(--err-fg);
+      border-color: var(--err-border);
+    }
+
+    .badge-info {
+      background: var(--info-bg);
+      color: var(--info-fg);
+      border-color: var(--info-border);
+    }
+
+    /* Floating Popup Preview strip to show elevation differences */
+    .sim-popover {
+      background: var(--bg-dialog);
+      color: var(--text-primary);
+      border: 1px solid var(--border-dialog);
+      border-radius: var(--r-xl);
+      padding: 8px 10px;
+      box-shadow: var(--shadow-floating);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    /* Token Spec Table under each preview */
+    .token-spec-panel {
+      padding: 12px 14px;
+      background: #FFFFFF;
+      font-size: 12px;
+    }
+
+    .token-spec-panel h3 {
+      margin: 0 0 8px 0;
+      font-size: 13px;
+      color: #0A192F;
+      border-bottom: 1px solid #E2E8F0;
+      padding-bottom: 5px;
+    }
+
+    .token-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+    }
+
+    .token-table th, .token-table td {
+      padding: 4px 6px;
+      border-bottom: 1px solid #E2E8F0;
+      text-align: right;
+      vertical-align: middle;
+    }
+
+    .token-table th {
+      background: #F8FAFC;
+      color: #475569;
+      font-weight: 700;
+    }
+
+    .swatch-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      direction: ltr;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border: 1px solid rgba(15, 23, 42, 0.25);
+      border-radius: 2px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .diff-note {
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      color: #78350F;
+      padding: 6px 8px;
+      border-radius: 3px;
+      font-size: 11.5px;
+      margin-top: 6px;
+    }
+
+    .geo-box {
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      border-radius: 3px;
+      padding: 7px 9px;
+      font-size: 11.5px;
+      color: #1E293B;
+    }
+
+    .geo-box div {
+      margin-bottom: 2px;
+    }
+
+    /* =====================================================================
+       THEME 1: CURRENT APP_THEME.DART (LIGHT & DARK)
+       ===================================================================== */
+    .theme-current-light {
+      --bg-scaffold: #ECF0F1;       /* cloudWhite */
+      --bg-appbar: #2C3E50;         /* charcoal */
+      --fg-appbar: #ECF0F1;         /* cloudWhite */
+      --appbar-border: transparent;
+      --pill-bg: rgba(52,152,219,0.22);
+      --pill-fg: #ECF0F1;
+      --pill-border: rgba(255,255,255,0.25);
+
+      --bg-card: #FFFFFF;           /* surface */
+      --bg-input: #F7F9FB;          /* surfaceAlt */
+      --bg-table-head: #F1F5F9;     /* headingRow L377 */
+      --fg-table-head: #2C3E50;
+      --bg-zebra: #F7F9FB;          /* surfaceAlt */
+      --bg-dialog: #FFFFFF;
+
+      --border-main: #E2E8F0;       /* border */
+      --border-strong: #CBD5E1;     /* borderStrong */
+      --border-focus: #3498DB;      /* cobalt */
+      --border-dialog: #E2E8F0;
+
+      --text-primary: #2C3E50;      /* charcoal */
+      --text-secondary-head: #2C3E50;
+      --text-muted: #64748B;        /* textCaption */
+      --text-hint: #9E9E9E;         /* textMuted */
+
+      --btn-h: 32px;
+      --btn-primary-bg: #3498DB;    /* cobalt */
+      --btn-primary-fg: #FFFFFF;
+      --btn-accent-bg: #E67E22;     /* orange used as general accent/warning btn */
+      --btn-accent-fg: #FFFFFF;
+      --btn-accent-border: #E67E22;
+      --btn-neutral-bg: #FFFFFF;
+      --btn-neutral-fg: #2C3E50;
+      --btn-neutral-border: #CBD5E1;
+      --btn-danger-bg: #C0392B;     /* crimson */
+      --btn-danger-fg: #FFFFFF;
+      --btn-danger-border: #C0392B;
+
+      --ok-bg: #E8F6EE;             /* successBackground */
+      --ok-fg: #1E8449;             /* wcagEmerald */
+      --ok-border: rgba(39,174,96,0.40);
+      --warn-bg: #FDF1E4;           /* warningBackground */
+      --warn-fg: #B45309;           /* wcagOrange */
+      --warn-border: rgba(230,126,34,0.45);
+      --err-bg: #FBEAE8;            /* dangerBackground */
+      --err-fg: #C0392B;            /* wcagCrimson */
+      --err-border: rgba(192,57,43,0.40);
+      --info-bg: #E8F3FB;           /* infoBackground */
+      --info-fg: #2563EB;           /* wcagCobalt */
+      --info-border: rgba(52,152,219,0.40);
+
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-lg: 12px;
+      --r-xl: 16px;
+      --shadow-soft: 0 4px 12px rgba(30,41,59,0.06), 0 1px 2px rgba(30,41,59,0.04);
+      --shadow-floating: 0 8px 24px rgba(30,41,59,0.12), 0 2px 4px rgba(30,41,59,0.06);
+      --shadow-btn: 0 1px 3px rgba(30,41,59,0.25);
+    }
+
+    .theme-current-dark {
+      --bg-scaffold: #182029;       /* darkScaffoldBackground */
+      --bg-appbar: #141A22;         /* appBarTheme dark L423 */
+      --fg-appbar: #ECF0F1;
+      --appbar-border: #334155;
+      --pill-bg: rgba(52,152,219,0.20);
+      --pill-fg: #38BDF8;           /* darkHyperlink */
+      --pill-border: #334155;
+
+      --bg-card: #253140;           /* darkCardBackground */
+      --bg-input: #1E2631;          /* darkInputBackground */
+      --bg-table-head: #1E2631;     /* headingRow dark L377 */
+      --fg-table-head: #ECF0F1;
+      --bg-zebra: #242E3D;          /* darkSurface */
+      --bg-dialog: #2C3E50;         /* darkElevatedSurface */
+
+      --border-main: #334155;       /* darkBorder */
+      --border-strong: #3E4E63;     /* darkBorderLight */
+      --border-focus: #3498DB;      /* cobalt */
+      --border-dialog: #334155;
+
+      --text-primary: #ECF0F1;      /* darkTextPrimary */
+      --text-secondary-head: #ECF0F1;
+      --text-muted: #94A3B8;        /* darkTextSecondary */
+      --text-hint: #8DA2BA;         /* darkTextMuted */
+
+      --btn-h: 32px;
+      --btn-primary-bg: #3498DB;
+      --btn-primary-fg: #FFFFFF;
+      --btn-accent-bg: #E67E22;
+      --btn-accent-fg: #FFFFFF;
+      --btn-accent-border: #E67E22;
+      --btn-neutral-bg: #242E3D;
+      --btn-neutral-fg: #ECF0F1;
+      --btn-neutral-border: #3E4E63;
+      --btn-danger-bg: #C0392B;
+      --btn-danger-fg: #FFFFFF;
+      --btn-danger-border: #C0392B;
+
+      --ok-bg: #16352A;             /* _successBackgroundDark */
+      --ok-fg: #27AE60;             /* emerald */
+      --ok-border: #27AE60;
+      --warn-bg: #3A2A18;           /* _warningBackgroundDark */
+      --warn-fg: #E67E22;           /* orange */
+      --warn-border: #E67E22;
+      --err-bg: #3B1F20;            /* _dangerBackgroundDark */
+      --err-fg: #E5655A;            /* L189 */
+      --err-border: #E5655A;
+      --info-bg: #17304A;           /* _infoBackgroundDark */
+      --info-fg: #3498DB;           /* cobalt */
+      --info-border: #3498DB;
+
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-lg: 12px;
+      --r-xl: 16px;
+      --shadow-soft: 0 2px 8px rgba(0,0,0,0.20);
+      --shadow-floating: 0 8px 24px rgba(0,0,0,0.35);
+      --shadow-btn: 0 1px 3px rgba(0,0,0,0.35);
+    }
+
+    /* =====================================================================
+       THEME 2: V2 PALETTE_TOKENS.MD (LIGHT & DARK)
+       ===================================================================== */
+    .theme-pt-light {
+      --bg-scaffold: #FBF9F5;       /* sandGround */
+      --bg-appbar: #0A192F;         /* navyBase */
+      --fg-appbar: #FFFFFF;
+      --appbar-border: #0A192F;
+      --pill-bg: #1E293B;           /* navySoft */
+      --pill-fg: #FFFFFF;
+      --pill-border: #475569;
+
+      --bg-card: #FFFFFF;           /* cardSurface */
+      --bg-input: #F3EFE6;          /* ledgerTint */
+      --bg-table-head: #F3EFE6;     /* ledgerTint */
+      --fg-table-head: #0A192F;
+      --bg-zebra: #F3EFE6;          /* ledgerTint */
+      --bg-dialog: #FFFFFF;
+
+      --border-main: #CBD5E1;       /* borderLight */
+      --border-strong: #94A3B8;     /* borderHeavy */
+      --border-focus: #1D4ED8;      /* signalInfo */
+      --border-dialog: #94A3B8;
+
+      --text-primary: #0A192F;      /* navyBase */
+      --text-secondary-head: #1E293B; /* navySoft */
+      --text-muted: #475569;        /* slateMuted */
+      --text-hint: #64748B;         /* slateGhost */
+
+      --btn-h: 28px;                /* 24px in doc vs 28px OD-04 */
+      --btn-primary-bg: #0A192F;    /* navyBase */
+      --btn-primary-fg: #FFFFFF;
+      --btn-accent-bg: #1D4ED8;     /* signalInfo (amber banned on buttons!) */
+      --btn-accent-fg: #FFFFFF;
+      --btn-accent-border: #1D4ED8;
+      --btn-neutral-bg: #FFFFFF;
+      --btn-neutral-fg: #0A192F;
+      --btn-neutral-border: #CBD5E1;
+      --btn-danger-bg: #B91C1C;     /* signalDanger */
+      --btn-danger-fg: #FFFFFF;
+      --btn-danger-border: #B91C1C;
+
+      --ok-bg: #ECFDF5;
+      --ok-fg: #047857;             /* signalApproved */
+      --ok-border: #047857;
+      --warn-bg: #FFFBEB;
+      --warn-fg: #B45309;           /* signalAlert (isolated!) */
+      --warn-border: #B45309;
+      --err-bg: #FEF2F2;
+      --err-fg: #B91C1C;            /* signalDanger */
+      --err-border: #B91C1C;
+      --info-bg: #EFF6FF;
+      --info-fg: #1D4ED8;           /* signalInfo */
+      --info-border: #1D4ED8;
+
+      --r-sm: 0px;                  /* 0px ultraCompact / 2px max */
+      --r-md: 2px;
+      --r-lg: 2px;
+      --r-xl: 2px;
+      --shadow-soft: none;
+      --shadow-floating: none;
+      --shadow-btn: none;
+    }
+
+    .theme-pt-dark {
+      --bg-scaffold: #07101E;       /* darkBgGround */
+      --bg-appbar: #13233A;         /* darkCard */
+      --fg-appbar: #F8FAFC;
+      --appbar-border: #1F3554;
+      --pill-bg: #1A2F4C;           /* darkLedgerTint */
+      --pill-fg: #60A5FA;           /* darkSignalCobalt */
+      --pill-border: #334E68;       /* darkBorderFocus */
+
+      --bg-card: #13233A;           /* darkCard */
+      --bg-input: #1A2F4C;          /* darkLedgerTint */
+      --bg-table-head: #0C1A2E;     /* darkSurface */
+      --fg-table-head: #94A3B8;
+      --bg-zebra: #1A2F4C;          /* darkLedgerTint */
+      --bg-dialog: #13233A;
+
+      --border-main: #1F3554;       /* darkBorder */
+      --border-strong: #334E68;     /* darkBorderFocus */
+      --border-focus: #60A5FA;      /* darkSignalCobalt */
+      --border-dialog: #334E68;
+
+      --text-primary: #F8FAFC;      /* darkTextPrimary */
+      --text-secondary-head: #F8FAFC;
+      --text-muted: #94A3B8;        /* darkTextSecondary */
+      --text-hint: #64748B;         /* darkTextMuted */
+
+      --btn-h: 28px;
+      --btn-primary-bg: #60A5FA;    /* darkSignalCobalt */
+      --btn-primary-fg: #07101E;
+      --btn-accent-bg: #1A2F4C;
+      --btn-accent-fg: #F8FAFC;
+      --btn-accent-border: #334E68;
+      --btn-neutral-bg: #0C1A2E;
+      --btn-neutral-fg: #F8FAFC;
+      --btn-neutral-border: #1F3554;
+      --btn-danger-bg: rgba(248,113,113,0.14);
+      --btn-danger-fg: #F87171;     /* darkSignalCrimson */
+      --btn-danger-border: #F87171;
+
+      --ok-bg: rgba(52,211,153,0.12);
+      --ok-fg: #34D399;             /* darkSignalEmerald */
+      --ok-border: #34D399;
+      --warn-bg: rgba(251,146,60,0.12);
+      --warn-fg: #FB923C;           /* darkSignalAmber */
+      --warn-border: #FB923C;
+      --err-bg: rgba(248,113,113,0.14);
+      --err-fg: #F87171;            /* darkSignalCrimson */
+      --err-border: #F87171;
+      --info-bg: rgba(96,165,250,0.14);
+      --info-fg: #60A5FA;           /* darkSignalCobalt */
+      --info-border: #60A5FA;
+
+      --r-sm: 0px;
+      --r-md: 2px;
+      --r-lg: 2px;
+      --r-xl: 2px;
+      --shadow-soft: none;
+      --shadow-floating: none;
+      --shadow-btn: none;
+    }
+
+    /* =====================================================================
+       THEME 3: V2 TOKEN_MAP_V2.MD (LIGHT & DARK)
+       ===================================================================== */
+    .theme-tm-light {
+      --bg-scaffold: #FBF9F5;       /* sandPaperGround */
+      --bg-appbar: #0A192F;         /* deepHarborNavy */
+      --fg-appbar: #FFFFFF;
+      --appbar-border: #0F223D;     /* harborNavySec */
+      --pill-bg: #0F223D;           /* harborNavySec */
+      --pill-fg: #FAFCFA;           /* paperWhite */
+      --pill-border: #475569;
+
+      --bg-card: #FAFCFA;           /* paperWhite */
+      --bg-input: #F4F8F5;          /* ledgerTint */
+      --bg-table-head: #0F223D;     /* harborNavySec option (or #F4F8F5) */
+      --fg-table-head: #FAFCFA;
+      --bg-zebra: #F4F8F5;          /* ledgerTint */
+      --bg-dialog: #FAFCFA;
+
+      --border-main: #CBD5E1;       /* slateBorder */
+      --border-strong: #94A3B8;     /* slateBorderHeavy */
+      --border-focus: #1D4ED8;      /* cobalt */
+      --border-dialog: #CBD5E1;
+
+      --text-primary: #0A192F;      /* deepHarborNavy */
+      --text-secondary-head: #0F223D; /* harborNavySec */
+      --text-muted: #475569;
+      --text-hint: #64748B;
+
+      --btn-h: 28px;                /* density_provider.dart:53 */
+      --btn-primary-bg: #0A192F;    /* AppButtonVariant.primary */
+      --btn-primary-fg: #FFFFFF;
+      --btn-accent-bg: #1D4ED8;     /* AppButtonVariant.cobalt */
+      --btn-accent-fg: #FFFFFF;
+      --btn-accent-border: #1D4ED8;
+      --btn-neutral-bg: #F1F5F9;    /* actionNeutralBg */
+      --btn-neutral-fg: #334155;    /* actionNeutralInk */
+      --btn-neutral-border: #CBD5E1;
+      --btn-danger-bg: #FEF2F2;     /* actionDestructBg */
+      --btn-danger-fg: #B91C1C;     /* actionDestructInk */
+      --btn-danger-border: #B91C1C;
+
+      --ok-bg: #ECFDF5;
+      --ok-fg: #047857;             /* emerald */
+      --ok-border: #047857;
+      --warn-bg: #FFFBEB;
+      --warn-fg: #B45309;           /* alertAmber */
+      --warn-border: #C2410C;       /* alertAmberDeep */
+      --err-bg: #FEF2F2;
+      --err-fg: #B91C1C;            /* crimson */
+      --err-border: #B91C1C;
+      --info-bg: #EFF6FF;
+      --info-fg: #1D4ED8;           /* cobalt */
+      --info-border: #1D4ED8;
+
+      --r-sm: 2px;                  /* all 2.0px */
+      --r-md: 2px;
+      --r-lg: 2px;
+      --r-xl: 2px;
+      --shadow-soft: none;          /* const [] */
+      --shadow-floating: none;      /* const [] */
+      --shadow-btn: none;
+    }
+
+    .theme-tm-dark {
+      --bg-scaffold: #07101E;       /* Dark Harbor Canvas */
+      --bg-appbar: #0C1A2E;         /* Dark Harbor Surface */
+      --fg-appbar: #F1F5F9;
+      --appbar-border: #1E3A5F;
+      --pill-bg: #162438;           /* Dark Elevated Surface */
+      --pill-fg: #60A5FA;
+      --pill-border: #2D5584;       /* Dark Border Heavy */
+
+      --bg-card: #0C1A2E;           /* Dark Harbor Surface */
+      --bg-input: #162438;          /* Dark Elevated Surface */
+      --bg-table-head: #162438;
+      --fg-table-head: #F1F5F9;
+      --bg-zebra: #162438;
+      --bg-dialog: #0C1A2E;
+
+      --border-main: #1E3A5F;       /* Dark Border */
+      --border-strong: #2D5584;     /* Dark Border Heavy */
+      --border-focus: #60A5FA;      /* Dark Signal Cobalt */
+      --border-dialog: #2D5584;
+
+      --text-primary: #F1F5F9;      /* Dark Text Primary */
+      --text-secondary-head: #F1F5F9;
+      --text-muted: #94A3B8;        /* Dark Text Secondary */
+      --text-hint: #64748B;         /* Dark Text Muted */
+
+      --btn-h: 28px;
+      --btn-primary-bg: #60A5FA;
+      --btn-primary-fg: #07101E;
+      --btn-accent-bg: #162438;
+      --btn-accent-fg: #F1F5F9;
+      --btn-accent-border: #2D5584;
+      --btn-neutral-bg: #162438;
+      --btn-neutral-fg: #F1F5F9;
+      --btn-neutral-border: #1E3A5F;
+      --btn-danger-bg: rgba(248,113,113,0.14);
+      --btn-danger-fg: #F87171;
+      --btn-danger-border: #F87171;
+
+      --ok-bg: rgba(52,211,153,0.12);
+      --ok-fg: #34D399;
+      --ok-border: #34D399;
+      --warn-bg: rgba(251,146,60,0.12);
+      --warn-fg: #FB923C;
+      --warn-border: #FB923C;
+      --err-bg: rgba(248,113,113,0.14);
+      --err-fg: #F87171;
+      --err-border: #F87171;
+      --info-bg: rgba(96,165,250,0.14);
+      --info-fg: #60A5FA;
+      --info-border: #60A5FA;
+
+      --r-sm: 2px;
+      --r-md: 2px;
+      --r-lg: 2px;
+      --r-xl: 2px;
+      --shadow-soft: none;
+      --shadow-floating: none;
+      --shadow-btn: none;
+    }
+  </style>
+</head>
+<body data-view="both">
+
+  <div class="page-controls">
+    <div>
+      <h1>معاينة مقارنة لوحات الألوان الثلاث — ImportFlow ERP (<span class="ltr">F-PALETTE-PREVIEW</span>)</h1>
+      <p>نفس الشاشة (ترويسة + تنبيهات + أزرار + نموذج + جدول + نافذة عائمة) بصيغ: <strong>الثيم الحالي (<span class="ltr">app_theme.dart</span>)</strong>، و<strong><span class="ltr">v2 (palette_tokens.md)</span></strong>، و<strong><span class="ltr">v2 (token_map_v2.md)</span></strong> في الوضعين الفاتح والداكن.</p>
+    </div>
+    <div class="mode-switcher">
+      <button type="button" class="mode-btn active" onclick="setView('both', this)">عرض الفاتح والداكن معاً</button>
+      <button type="button" class="mode-btn" onclick="setView('light', this)">الوضع الفاتح فقط</button>
+      <button type="button" class="mode-btn" onclick="setView('dark', this)">الوضع الداكن فقط</button>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       LIGHT MODE COMPARISON
+       ======================================================================= -->
+  <div class="light-section">
+    <div class="section-heading">
+      <span>أولاً: مقارنة الوضع الفاتح (Light Mode)</span>
+      <span class="ltr" style="font-size:12px; opacity:0.85;">app_theme.dart vs palette_tokens.md vs token_map_v2.md</span>
+    </div>
+
+    <div class="comparison-grid">
+      <!-- 1. CURRENT LIGHT -->
+      <div class="variant-column">
+        <div class="variant-banner">
+          <span class="variant-title">1. الثيم الحالي (فاتح)</span>
+          <span class="variant-source ltr">app_theme.dart</span>
+        </div>
+        <div class="screen-canvas theme-current-light">
+          <div class="sim-appbar">
+            <div class="sim-appbar-title"><span>■</span><span>ملف شحنة استيرادية #IMP-2026-0418</span></div>
+            <span class="sim-acid-pill">ACID: 2026-03-49201-01</span>
+          </div>
+          <div class="sim-alert">
+            <span>▲ تنبيه: صلاحية ACID تنتهي خلال 12 يوماً قبل الشحن</span>
+            <span class="badge badge-warn">تحذير</span>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title">
+              <span>إجراءات الملف (أزرار + ألوان عامة)</span>
+              <span class="badge badge-info">قيد المراجعة</span>
+            </div>
+            <div class="sim-btn-row">
+              <span class="sim-btn sim-btn-primary">حفظ التعديلات</span>
+              <span class="sim-btn sim-btn-accent">إجراء تنبيهي</span>
+              <span class="sim-btn sim-btn-neutral">تصدير</span>
+              <span class="sim-btn sim-btn-danger">إلغاء الملف</span>
+            </div>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title"><span>نموذج بيانات الإفراج والوصول</span></div>
+            <div class="sim-form-grid">
+              <div class="sim-field">
+                <label>الميناء الجمركي (مركّز)</label>
+                <input class="sim-input is-focused" type="text" readonly value="ميناء الإسكندرية" />
+              </div>
+              <div class="sim-field">
+                <label>رقم البوليصة (حقل عادي)</label>
+                <input class="sim-input" type="text" readonly value="MEDU-09876543" />
+              </div>
+              <div class="sim-field">
+                <label>اسم المستخلص</label>
+                <input class="sim-input is-hint" type="text" readonly value="اختر مكتب التخليص..." />
+              </div>
+              <div class="sim-field">
+                <label>الحالة المعتمدة</label>
+                <div style="padding-top:3px;"><span class="badge badge-ok">● معتمد جمركياً</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="sim-table-wrap">
+            <table class="sim-table">
+              <thead>
+                <tr><th>البوليصة</th><th>المورد</th><th>الحالة</th><th>الإجمالي</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="ltr">MEDU-098765</td><td>شركة المتوسط</td><td><span class="badge badge-ok">معتمد</span></td><td class="ltr">48,500 EGP</td></tr>
+                <tr><td class="ltr">MSKU-112233</td><td>المورد الأوروبي</td><td><span class="badge badge-warn">مفقود</span></td><td class="ltr">لم يحدد</td></tr>
+                <tr><td class="ltr">COSU-778899</td><td>الخط الملاحي</td><td><span class="badge badge-danger">تعارض</span></td><td class="ltr">12,300 EGP</td></tr>
+                <tr><td class="ltr">HLCU-445566</td><td>مجموعة الشرق</td><td><span class="badge badge-info">جاري</span></td><td class="ltr">31,200 EGP</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sim-popover">
+            <span>معاينة نافذة منبثقة / تلميح عائم</span>
+            <span class="badge badge-ok">ارتفاع 12px</span>
+          </div>
+        </div>
+        <div class="token-spec-panel">
+          <h3>قيم الألوان والزوايا والظلال — الحالي (فاتح)</h3>
+          <table class="token-table">
+            <thead><tr><th>العنصر</th><th>الرمز في الكود</th><th>القيمة</th></tr></thead>
+            <tbody>
+              <tr><td>خلفية التطبيق</td><td class="ltr">cloudWhite</td><td><span class="swatch-cell"><span class="swatch" style="background:#ECF0F1"></span>#ECF0F1</span></td></tr>
+              <tr><td>ترويسة / نص أساسي</td><td class="ltr">charcoal</td><td><span class="swatch-cell"><span class="swatch" style="background:#2C3E50"></span>#2C3E50</span></td></tr>
+              <tr><td>سطح البطاقة</td><td class="ltr">surface</td><td><span class="swatch-cell"><span class="swatch" style="background:#FFFFFF"></span>#FFFFFF</span></td></tr>
+              <tr><td>سطح بديل / إدخال</td><td class="ltr">surfaceAlt</td><td><span class="swatch-cell"><span class="swatch" style="background:#F7F9FB"></span>#F7F9FB</span></td></tr>
+              <tr><td>رأس الجدول</td><td class="ltr">headingRow</td><td><span class="swatch-cell"><span class="swatch" style="background:#F1F5F9"></span>#F1F5F9</span></td></tr>
+              <tr><td>الحدود</td><td class="ltr">border / Strong</td><td><span class="swatch-cell"><span class="swatch" style="background:#E2E8F0"></span>#E2E8F0 / #CBD5E1</span></td></tr>
+              <tr><td>الأزرق الأساسي</td><td class="ltr">cobalt / wcag</td><td><span class="swatch-cell"><span class="swatch" style="background:#3498DB"></span>#3498DB / #2563EB</span></td></tr>
+              <tr><td>الأخضر / الأحمر</td><td class="ltr">emerald / crimson</td><td><span class="swatch-cell"><span class="swatch" style="background:#27AE60"></span>#27AE60 / #C0392B</span></td></tr>
+              <tr><td>البرتقالي العام</td><td class="ltr">orange / wcagOrange</td><td><span class="swatch-cell"><span class="swatch" style="background:#E67E22"></span>#E67E22 / #B45309</span></td></tr>
+            </tbody>
+          </table>
+          <div class="geo-box">
+            <div><strong>الزوايا:</strong> <span class="ltr">radiusSm: 6px, Md: 8px, Lg: 12px, Xl: 16px</span></div>
+            <div><strong>الظلال والارتفاع:</strong> <span class="ltr">shadowSoft (blur 12,2) + shadowFloating (blur 24,4) + Dialog elevation 12 + Button elevation 1</span></div>
+          </div>
+          <div class="diff-note"><strong>أبرز الاختلاف:</strong> خلفية رمادية باردة <span class="ltr">#ECF0F1</span>، أزرار زرقاء فاتحة <span class="ltr">#3498DB</span>، برتقالي ساطع <span class="ltr">#E67E22</span> غير معزول، وزوايا دائرية حتى <span class="ltr">16px</span> مع ظلال.</div>
+        </div>
+      </div>
+
+      <!-- 2. V2 PALETTE_TOKENS LIGHT -->
+      <div class="variant-column">
+        <div class="variant-banner">
+          <span class="variant-title">2. مقترح v2 — palette_tokens</span>
+          <span class="variant-source ltr">palette_tokens.md</span>
+        </div>
+        <div class="screen-canvas theme-pt-light">
+          <div class="sim-appbar">
+            <div class="sim-appbar-title"><span>■</span><span>ملف شحنة استيرادية #IMP-2026-0418</span></div>
+            <span class="sim-acid-pill">ACID: 2026-03-49201-01</span>
+          </div>
+          <div class="sim-alert">
+            <span>▲ تنبيه: صلاحية ACID تنتهي خلال 12 يوماً قبل الشحن</span>
+            <span class="badge badge-warn">تحذير</span>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title">
+              <span>إجراءات الملف (الكهرمان محظور على الأزرار)</span>
+              <span class="badge badge-info">قيد المراجعة</span>
+            </div>
+            <div class="sim-btn-row">
+              <span class="sim-btn sim-btn-primary">حفظ التعديلات</span>
+              <span class="sim-btn sim-btn-accent">إرسال للمراجعة</span>
+              <span class="sim-btn sim-btn-neutral">تصدير</span>
+              <span class="sim-btn sim-btn-danger">إلغاء الملف</span>
+            </div>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title"><span>نموذج بيانات الإفراج والوصول</span></div>
+            <div class="sim-form-grid">
+              <div class="sim-field">
+                <label>الميناء الجمركي (مركّز)</label>
+                <input class="sim-input is-focused" type="text" readonly value="ميناء الإسكندرية" />
+              </div>
+              <div class="sim-field">
+                <label>رقم البوليصة (حقل عادي)</label>
+                <input class="sim-input" type="text" readonly value="MEDU-09876543" />
+              </div>
+              <div class="sim-field">
+                <label>اسم المستخلص</label>
+                <input class="sim-input is-hint" type="text" readonly value="اختر مكتب التخليص..." />
+              </div>
+              <div class="sim-field">
+                <label>الحالة المعتمدة</label>
+                <div style="padding-top:3px;"><span class="badge badge-ok">● معتمد جمركياً</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="sim-table-wrap">
+            <table class="sim-table">
+              <thead>
+                <tr><th>البوليصة</th><th>المورد</th><th>الحالة</th><th>الإجمالي</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="ltr">MEDU-098765</td><td>شركة المتوسط</td><td><span class="badge badge-ok">معتمد</span></td><td class="ltr">48,500 EGP</td></tr>
+                <tr><td class="ltr">MSKU-112233</td><td>المورد الأوروبي</td><td><span class="badge badge-warn">مفقود</span></td><td class="ltr">لم يحدد</td></tr>
+                <tr><td class="ltr">COSU-778899</td><td>الخط الملاحي</td><td><span class="badge badge-danger">تعارض</span></td><td class="ltr">12,300 EGP</td></tr>
+                <tr><td class="ltr">HLCU-445566</td><td>مجموعة الشرق</td><td><span class="badge badge-info">جاري</span></td><td class="ltr">31,200 EGP</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sim-popover">
+            <span>معاينة نافذة منبثقة / تلميح مسطح</span>
+            <span class="badge badge-ok">ارتفاع 0px</span>
+          </div>
+        </div>
+        <div class="token-spec-panel">
+          <h3>قيم الألوان والزوايا والظلال — palette_tokens (فاتح)</h3>
+          <table class="token-table">
+            <thead><tr><th>العنصر</th><th>الرمز في المواصفة</th><th>القيمة</th></tr></thead>
+            <tbody>
+              <tr><td>خلفية التطبيق</td><td class="ltr">sandGround</td><td><span class="swatch-cell"><span class="swatch" style="background:#FBF9F5"></span>#FBF9F5</span></td></tr>
+              <tr><td>الكحلي الأساسي</td><td class="ltr">navyBase / navySoft</td><td><span class="swatch-cell"><span class="swatch" style="background:#0A192F"></span>#0A192F / #1E293B</span></td></tr>
+              <tr><td>سطح البطاقة</td><td class="ltr">cardSurface</td><td><span class="swatch-cell"><span class="swatch" style="background:#FFFFFF"></span>#FFFFFF</span></td></tr>
+              <tr><td>الترويسة / الزيبرا / الإدخال</td><td class="ltr">ledgerTint</td><td><span class="swatch-cell"><span class="swatch" style="background:#F3EFE6"></span>#F3EFE6</span></td></tr>
+              <tr><td>الحدود</td><td class="ltr">borderLight / Heavy</td><td><span class="swatch-cell"><span class="swatch" style="background:#CBD5E1"></span>#CBD5E1 / #94A3B8</span></td></tr>
+              <tr><td>الإشارة الزرقاء</td><td class="ltr">signalInfo</td><td><span class="swatch-cell"><span class="swatch" style="background:#1D4ED8"></span>#1D4ED8</span></td></tr>
+              <tr><td>الأخضر / الأحمر</td><td class="ltr">Approved / Danger</td><td><span class="swatch-cell"><span class="swatch" style="background:#047857"></span>#047857 / #B91C1C</span></td></tr>
+              <tr><td>الكهرمان (معزول)</td><td class="ltr">signalAlert / Alt</td><td><span class="swatch-cell"><span class="swatch" style="background:#B45309"></span>#B45309 / #C2410C</span></td></tr>
+            </tbody>
+          </table>
+          <div class="geo-box">
+            <div><strong>الزوايا:</strong> <span class="ltr">radiusNone: 0px</span> (فائق الكثافة) حتى <span class="ltr">radiusTight: 2.0px</span> كحد أقصى</div>
+            <div><strong>الظلال والارتفاع:</strong> <span class="ltr">elevationZero = 0.0</span> (إلغاء كامل للظلال؛ حدود <span class="ltr">1px solid</span> فقط)</div>
+          </div>
+          <div class="diff-note"><strong>الفارق عن <span class="ltr">token_map_v2</span>:</strong> سطح البطاقة أبيض ناصع <span class="ltr">#FFFFFF</span>، ولون الجدول/الإدخال بيج دافئ <span class="ltr">#F3EFE6</span>، والكحلي الثانوي <span class="ltr">#1E293B</span>.</div>
+        </div>
+      </div>
+
+      <!-- 3. V2 TOKEN_MAP_V2 LIGHT -->
+      <div class="variant-column">
+        <div class="variant-banner">
+          <span class="variant-title">3. مقترح v2 — token_map_v2</span>
+          <span class="variant-source ltr">token_map_v2.md</span>
+        </div>
+        <div class="screen-canvas theme-tm-light">
+          <div class="sim-appbar">
+            <div class="sim-appbar-title"><span>■</span><span>ملف شحنة استيرادية #IMP-2026-0418</span></div>
+            <span class="sim-acid-pill">ACID: 2026-03-49201-01</span>
+          </div>
+          <div class="sim-alert">
+            <span>▲ تنبيه: صلاحية ACID تنتهي خلال 12 يوماً قبل الشحن</span>
+            <span class="badge badge-warn">تحذير</span>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title">
+              <span>إجراءات الملف (أزرار NeutralTint &amp; Destructive)</span>
+              <span class="badge badge-info">قيد المراجعة</span>
+            </div>
+            <div class="sim-btn-row">
+              <span class="sim-btn sim-btn-primary">حفظ التعديلات</span>
+              <span class="sim-btn sim-btn-accent">إرسال للمراجعة</span>
+              <span class="sim-btn sim-btn-neutral">تصدير</span>
+              <span class="sim-btn sim-btn-danger">إلغاء الملف</span>
+            </div>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title"><span>نموذج بيانات الإفراج والوصول</span></div>
+            <div class="sim-form-grid">
+              <div class="sim-field">
+                <label>الميناء الجمركي (مركّز)</label>
+                <input class="sim-input is-focused" type="text" readonly value="ميناء الإسكندرية" />
+              </div>
+              <div class="sim-field">
+                <label>رقم البوليصة (حقل عادي)</label>
+                <input class="sim-input" type="text" readonly value="MEDU-09876543" />
+              </div>
+              <div class="sim-field">
+                <label>اسم المستخلص</label>
+                <input class="sim-input is-hint" type="text" readonly value="اختر مكتب التخليص..." />
+              </div>
+              <div class="sim-field">
+                <label>الحالة المعتمدة</label>
+                <div style="padding-top:3px;"><span class="badge badge-ok">● معتمد جمركياً</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="sim-table-wrap">
+            <table class="sim-table">
+              <thead>
+                <tr><th>البوليصة</th><th>المورد</th><th>الحالة</th><th>الإجمالي</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="ltr">MEDU-098765</td><td>شركة المتوسط</td><td><span class="badge badge-ok">معتمد</span></td><td class="ltr">48,500 EGP</td></tr>
+                <tr><td class="ltr">MSKU-112233</td><td>المورد الأوروبي</td><td><span class="badge badge-warn">مفقود</span></td><td class="ltr">لم يحدد</td></tr>
+                <tr><td class="ltr">COSU-778899</td><td>الخط الملاحي</td><td><span class="badge badge-danger">تعارض</span></td><td class="ltr">12,300 EGP</td></tr>
+                <tr><td class="ltr">HLCU-445566</td><td>مجموعة الشرق</td><td><span class="badge badge-info">جاري</span></td><td class="ltr">31,200 EGP</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sim-popover">
+            <span>معاينة نافذة منبثقة / تلميح مسطح</span>
+            <span class="badge badge-ok">ارتفاع 0px</span>
+          </div>
+        </div>
+        <div class="token-spec-panel">
+          <h3>قيم الألوان والزوايا والظلال — token_map_v2 (فاتح)</h3>
+          <table class="token-table">
+            <thead><tr><th>العنصر</th><th>الرمز في المواصفة</th><th>القيمة</th></tr></thead>
+            <tbody>
+              <tr><td>خلفية التطبيق</td><td class="ltr">sandPaperGround</td><td><span class="swatch-cell"><span class="swatch" style="background:#FBF9F5"></span>#FBF9F5</span></td></tr>
+              <tr><td>الكحلي الأساسي / الثانوي</td><td class="ltr">deepHarborNavy / Sec</td><td><span class="swatch-cell"><span class="swatch" style="background:#0A192F"></span>#0A192F / #0F223D</span></td></tr>
+              <tr><td>سطح البطاقة</td><td class="ltr">paperWhite</td><td><span class="swatch-cell"><span class="swatch" style="background:#FAFCFA"></span>#FAFCFA</span></td></tr>
+              <tr><td>الزيبرا / الحقل الراكد</td><td class="ltr">ledgerTint</td><td><span class="swatch-cell"><span class="swatch" style="background:#F4F8F5"></span>#F4F8F5</span></td></tr>
+              <tr><td>أزرار محايدة / خطر</td><td class="ltr">actionNeutral / Destruct</td><td><span class="swatch-cell"><span class="swatch" style="background:#F1F5F9"></span>#F1F5F9 / #FEF2F2</span></td></tr>
+              <tr><td>الحدود</td><td class="ltr">slateBorder / Heavy</td><td><span class="swatch-cell"><span class="swatch" style="background:#CBD5E1"></span>#CBD5E1 / #94A3B8</span></td></tr>
+              <tr><td>الإشارة الزرقاء</td><td class="ltr">cobalt</td><td><span class="swatch-cell"><span class="swatch" style="background:#1D4ED8"></span>#1D4ED8</span></td></tr>
+              <tr><td>الأخضر / الأحمر</td><td class="ltr">emerald / crimson</td><td><span class="swatch-cell"><span class="swatch" style="background:#047857"></span>#047857 / #B91C1C</span></td></tr>
+              <tr><td>الكهرمان (معزول)</td><td class="ltr">alertAmber / Deep</td><td><span class="swatch-cell"><span class="swatch" style="background:#B45309"></span>#B45309 / #C2410C</span></td></tr>
+            </tbody>
+          </table>
+          <div class="geo-box">
+            <div><strong>الزوايا:</strong> <span class="ltr">radiusSm = radiusMd = radiusLg = radiusXl = 2.0px</span></div>
+            <div><strong>الظلال والارتفاع:</strong> <span class="ltr">shadowSoft = []، shadowFloating = []، cardElevation = 0.0، dialogElevation = 0.0</span></div>
+          </div>
+          <div class="diff-note"><strong>الفارق عن <span class="ltr">palette_tokens</span>:</strong> سطح البطاقة <span class="ltr">#FAFCFA</span>، والزيبرا <span class="ltr">#F4F8F5</span> (أخضر رمادي خفيف)، ورأس جدول كحلي <span class="ltr">#0F223D</span>، وتوكنز أزرار <span class="ltr">#F1F5F9</span> و<span class="ltr">#FEF2F2</span>، وزر الخطر بإطار/نص أحمر على خلفية وردية فاتحة.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       DARK MODE COMPARISON
+       ======================================================================= -->
+  <div class="dark-section">
+    <div class="section-heading dark-banner">
+      <span>ثانياً: مقارنة الوضع الداكن (Dark Mode)</span>
+      <span class="ltr" style="font-size:12px; opacity:0.85;">Slate الحالي مقابل Archival Night v2</span>
+    </div>
+
+    <div class="comparison-grid">
+      <!-- 1. CURRENT DARK -->
+      <div class="variant-column">
+        <div class="variant-banner">
+          <span class="variant-title">1. الثيم الحالي (داكن)</span>
+          <span class="variant-source ltr">app_theme.dart</span>
+        </div>
+        <div class="screen-canvas theme-current-dark">
+          <div class="sim-appbar">
+            <div class="sim-appbar-title"><span>■</span><span>ملف شحنة استيرادية #IMP-2026-0418</span></div>
+            <span class="sim-acid-pill">ACID: 2026-03-49201-01</span>
+          </div>
+          <div class="sim-alert">
+            <span>▲ تنبيه: صلاحية ACID تنتهي خلال 12 يوماً قبل الشحن</span>
+            <span class="badge badge-warn">تحذير</span>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title">
+              <span>إجراءات الملف (أزرار + ألوان عامة)</span>
+              <span class="badge badge-info">قيد المراجعة</span>
+            </div>
+            <div class="sim-btn-row">
+              <span class="sim-btn sim-btn-primary">حفظ التعديلات</span>
+              <span class="sim-btn sim-btn-accent">إجراء تنبيهي</span>
+              <span class="sim-btn sim-btn-neutral">تصدير</span>
+              <span class="sim-btn sim-btn-danger">إلغاء الملف</span>
+            </div>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title"><span>نموذج بيانات الإفراج والوصول</span></div>
+            <div class="sim-form-grid">
+              <div class="sim-field">
+                <label>الميناء الجمركي (مركّز)</label>
+                <input class="sim-input is-focused" type="text" readonly value="ميناء الإسكندرية" />
+              </div>
+              <div class="sim-field">
+                <label>رقم البوليصة (حقل عادي)</label>
+                <input class="sim-input" type="text" readonly value="MEDU-09876543" />
+              </div>
+              <div class="sim-field">
+                <label>اسم المستخلص</label>
+                <input class="sim-input is-hint" type="text" readonly value="اختر مكتب التخليص..." />
+              </div>
+              <div class="sim-field">
+                <label>الحالة المعتمدة</label>
+                <div style="padding-top:3px;"><span class="badge badge-ok">● معتمد جمركياً</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="sim-table-wrap">
+            <table class="sim-table">
+              <thead>
+                <tr><th>البوليصة</th><th>المورد</th><th>الحالة</th><th>الإجمالي</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="ltr">MEDU-098765</td><td>شركة المتوسط</td><td><span class="badge badge-ok">معتمد</span></td><td class="ltr">48,500 EGP</td></tr>
+                <tr><td class="ltr">MSKU-112233</td><td>المورد الأوروبي</td><td><span class="badge badge-warn">مفقود</span></td><td class="ltr">لم يحدد</td></tr>
+                <tr><td class="ltr">COSU-778899</td><td>الخط الملاحي</td><td><span class="badge badge-danger">تعارض</span></td><td class="ltr">12,300 EGP</td></tr>
+                <tr><td class="ltr">HLCU-445566</td><td>مجموعة الشرق</td><td><span class="badge badge-info">جاري</span></td><td class="ltr">31,200 EGP</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sim-popover">
+            <span>معاينة حوار داكن (<span class="ltr">darkElevatedSurface</span>)</span>
+            <span class="badge badge-ok">ارتفاع 12px</span>
+          </div>
+        </div>
+        <div class="token-spec-panel">
+          <h3>قيم الألوان والزوايا والظلال — الحالي (داكن)</h3>
+          <table class="token-table">
+            <thead><tr><th>العنصر</th><th>الرمز في الكود</th><th>القيمة</th></tr></thead>
+            <tbody>
+              <tr><td>خلفية التطبيق / الشريط</td><td class="ltr">darkScaffold / appBar</td><td><span class="swatch-cell"><span class="swatch" style="background:#182029"></span>#182029 / #141A22</span></td></tr>
+              <tr><td>السطح / البطاقة / الحوار</td><td class="ltr">Surface / Card / Elev</td><td><span class="swatch-cell"><span class="swatch" style="background:#253140"></span>#242E3D / #253140 / #2C3E50</span></td></tr>
+              <tr><td>الإدخال / رأس الجدول</td><td class="ltr">darkInputBackground</td><td><span class="swatch-cell"><span class="swatch" style="background:#1E2631"></span>#1E2631</span></td></tr>
+              <tr><td>الحدود</td><td class="ltr">darkBorder / Light</td><td><span class="swatch-cell"><span class="swatch" style="background:#334155"></span>#334155 / #3E4E63</span></td></tr>
+              <tr><td>النصوص</td><td class="ltr">Primary / Sec / Muted</td><td><span class="swatch-cell"><span class="swatch" style="background:#ECF0F1"></span>#ECF0F1 / #94A3B8 / #8DA2BA</span></td></tr>
+              <tr><td>ألوان الإشارة (داكن)</td><td class="ltr">severityColor(dark)</td><td><span class="swatch-cell"><span class="swatch" style="background:#27AE60"></span>#27AE60 / #E67E22 / #E5655A / #3498DB</span></td></tr>
+            </tbody>
+          </table>
+          <div class="geo-box">
+            <div><strong>الزوايا:</strong> نفس الفاتح (<span class="ltr">6 / 8 / 12 / 16 px</span>)</div>
+            <div><strong>الظلال والارتفاع:</strong> <span class="ltr">darkCardDecoration shadow (#33000000 blur 8) + Dialog elevation 12</span></div>
+          </div>
+          <div class="diff-note"><strong>أبرز الاختلاف:</strong> درجات Slate رمادية أفتح (<span class="ltr">#182029..#2C3E50</span>)، وإشارات داكنة أضعف تبايناً (<span class="ltr">#3498DB</span> و<span class="ltr">#E67E22</span>) مقارنة بإشارات v2 المضيئة.</div>
+        </div>
+      </div>
+
+      <!-- 2. V2 PALETTE_TOKENS DARK -->
+      <div class="variant-column">
+        <div class="variant-banner">
+          <span class="variant-title">2. مقترح v2 — palette_tokens (داكن)</span>
+          <span class="variant-source ltr">palette_tokens.md</span>
+        </div>
+        <div class="screen-canvas theme-pt-dark">
+          <div class="sim-appbar">
+            <div class="sim-appbar-title"><span>■</span><span>ملف شحنة استيرادية #IMP-2026-0418</span></div>
+            <span class="sim-acid-pill">ACID: 2026-03-49201-01</span>
+          </div>
+          <div class="sim-alert">
+            <span>▲ تنبيه: صلاحية ACID تنتهي خلال 12 يوماً قبل الشحن</span>
+            <span class="badge badge-warn">تحذير</span>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title">
+              <span>إجراءات الملف (Archival Night)</span>
+              <span class="badge badge-info">قيد المراجعة</span>
+            </div>
+            <div class="sim-btn-row">
+              <span class="sim-btn sim-btn-primary">حفظ التعديلات</span>
+              <span class="sim-btn sim-btn-accent">إرسال للمراجعة</span>
+              <span class="sim-btn sim-btn-neutral">تصدير</span>
+              <span class="sim-btn sim-btn-danger">إلغاء الملف</span>
+            </div>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title"><span>نموذج بيانات الإفراج والوصول</span></div>
+            <div class="sim-form-grid">
+              <div class="sim-field">
+                <label>الميناء الجمركي (مركّز)</label>
+                <input class="sim-input is-focused" type="text" readonly value="ميناء الإسكندرية" />
+              </div>
+              <div class="sim-field">
+                <label>رقم البوليصة (حقل عادي)</label>
+                <input class="sim-input" type="text" readonly value="MEDU-09876543" />
+              </div>
+              <div class="sim-field">
+                <label>اسم المستخلص</label>
+                <input class="sim-input is-hint" type="text" readonly value="اختر مكتب التخليص..." />
+              </div>
+              <div class="sim-field">
+                <label>الحالة المعتمدة</label>
+                <div style="padding-top:3px;"><span class="badge badge-ok">● معتمد جمركياً</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="sim-table-wrap">
+            <table class="sim-table">
+              <thead>
+                <tr><th>البوليصة</th><th>المورد</th><th>الحالة</th><th>الإجمالي</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="ltr">MEDU-098765</td><td>شركة المتوسط</td><td><span class="badge badge-ok">معتمد</span></td><td class="ltr">48,500 EGP</td></tr>
+                <tr><td class="ltr">MSKU-112233</td><td>المورد الأوروبي</td><td><span class="badge badge-warn">مفقود</span></td><td class="ltr">لم يحدد</td></tr>
+                <tr><td class="ltr">COSU-778899</td><td>الخط الملاحي</td><td><span class="badge badge-danger">تعارض</span></td><td class="ltr">12,300 EGP</td></tr>
+                <tr><td class="ltr">HLCU-445566</td><td>مجموعة الشرق</td><td><span class="badge badge-info">جاري</span></td><td class="ltr">31,200 EGP</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sim-popover">
+            <span>معاينة حوار داكن (<span class="ltr">darkCard #13233A</span>)</span>
+            <span class="badge badge-ok">ارتفاع 0px</span>
+          </div>
+        </div>
+        <div class="token-spec-panel">
+          <h3>قيم الألوان والزوايا والظلال — palette_tokens (داكن)</h3>
+          <table class="token-table">
+            <thead><tr><th>العنصر</th><th>الرمز في المواصفة</th><th>القيمة</th></tr></thead>
+            <tbody>
+              <tr><td>خلفية التطبيق</td><td class="ltr">darkBgGround</td><td><span class="swatch-cell"><span class="swatch" style="background:#07101E"></span>#07101E</span></td></tr>
+              <tr><td>السطح / البطاقة</td><td class="ltr">darkSurface / darkCard</td><td><span class="swatch-cell"><span class="swatch" style="background:#0C1A2E"></span>#0C1A2E / #13233A</span></td></tr>
+              <tr><td>الزيبرا / الإدخال</td><td class="ltr">darkLedgerTint</td><td><span class="swatch-cell"><span class="swatch" style="background:#1A2F4C"></span>#1A2F4C</span></td></tr>
+              <tr><td>الحدود</td><td class="ltr">darkBorder / Focus</td><td><span class="swatch-cell"><span class="swatch" style="background:#1F3554"></span>#1F3554 / #334E68</span></td></tr>
+              <tr><td>النصوص</td><td class="ltr">Primary / Sec / Muted</td><td><span class="swatch-cell"><span class="swatch" style="background:#F8FAFC"></span>#F8FAFC / #94A3B8 / #64748B</span></td></tr>
+              <tr><td>ألوان الإشارة (داكن)</td><td class="ltr">Emerald/Amber/Crim/Cob</td><td><span class="swatch-cell"><span class="swatch" style="background:#34D399"></span>#34D399 / #FB923C / #F87171 / #60A5FA</span></td></tr>
+            </tbody>
+          </table>
+          <div class="geo-box">
+            <div><strong>الزوايا:</strong> <span class="ltr">0px .. 2px</span> (زوايا حادة مسطحة)</div>
+            <div><strong>الظلال والارتفاع:</strong> <span class="ltr">0.0px</span> (حدود <span class="ltr">#1F3554 / #334E68</span> بدلاً من الظلال)</div>
+          </div>
+          <div class="diff-note"><strong>الفارق عن <span class="ltr">token_map_v2</span> (داكن):</strong> طبقة ثالثة أفتح للبطاقات <span class="ltr">#13233A</span> و<span class="ltr">#1A2F4C</span>، حدود <span class="ltr">#1F3554/#334E68</span>، ونص أساسي <span class="ltr">#F8FAFC</span>.</div>
+        </div>
+      </div>
+
+      <!-- 3. V2 TOKEN_MAP_V2 DARK -->
+      <div class="variant-column">
+        <div class="variant-banner">
+          <span class="variant-title">3. مقترح v2 — token_map_v2 (داكن)</span>
+          <span class="variant-source ltr">token_map_v2.md</span>
+        </div>
+        <div class="screen-canvas theme-tm-dark">
+          <div class="sim-appbar">
+            <div class="sim-appbar-title"><span>■</span><span>ملف شحنة استيرادية #IMP-2026-0418</span></div>
+            <span class="sim-acid-pill">ACID: 2026-03-49201-01</span>
+          </div>
+          <div class="sim-alert">
+            <span>▲ تنبيه: صلاحية ACID تنتهي خلال 12 يوماً قبل الشحن</span>
+            <span class="badge badge-warn">تحذير</span>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title">
+              <span>إجراءات الملف (Archival Night)</span>
+              <span class="badge badge-info">قيد المراجعة</span>
+            </div>
+            <div class="sim-btn-row">
+              <span class="sim-btn sim-btn-primary">حفظ التعديلات</span>
+              <span class="sim-btn sim-btn-accent">إرسال للمراجعة</span>
+              <span class="sim-btn sim-btn-neutral">تصدير</span>
+              <span class="sim-btn sim-btn-danger">إلغاء الملف</span>
+            </div>
+          </div>
+          <div class="sim-card">
+            <div class="sim-card-title"><span>نموذج بيانات الإفراج والوصول</span></div>
+            <div class="sim-form-grid">
+              <div class="sim-field">
+                <label>الميناء الجمركي (مركّز)</label>
+                <input class="sim-input is-focused" type="text" readonly value="ميناء الإسكندرية" />
+              </div>
+              <div class="sim-field">
+                <label>رقم البوليصة (حقل عادي)</label>
+                <input class="sim-input" type="text" readonly value="MEDU-09876543" />
+              </div>
+              <div class="sim-field">
+                <label>اسم المستخلص</label>
+                <input class="sim-input is-hint" type="text" readonly value="اختر مكتب التخليص..." />
+              </div>
+              <div class="sim-field">
+                <label>الحالة المعتمدة</label>
+                <div style="padding-top:3px;"><span class="badge badge-ok">● معتمد جمركياً</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="sim-table-wrap">
+            <table class="sim-table">
+              <thead>
+                <tr><th>البوليصة</th><th>المورد</th><th>الحالة</th><th>الإجمالي</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="ltr">MEDU-098765</td><td>شركة المتوسط</td><td><span class="badge badge-ok">معتمد</span></td><td class="ltr">48,500 EGP</td></tr>
+                <tr><td class="ltr">MSKU-112233</td><td>المورد الأوروبي</td><td><span class="badge badge-warn">مفقود</span></td><td class="ltr">لم يحدد</td></tr>
+                <tr><td class="ltr">COSU-778899</td><td>الخط الملاحي</td><td><span class="badge badge-danger">تعارض</span></td><td class="ltr">12,300 EGP</td></tr>
+                <tr><td class="ltr">HLCU-445566</td><td>مجموعة الشرق</td><td><span class="badge badge-info">جاري</span></td><td class="ltr">31,200 EGP</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sim-popover">
+            <span>معاينة حوار داكن (<span class="ltr">#0C1A2E</span>)</span>
+            <span class="badge badge-ok">ارتفاع 0px</span>
+          </div>
+        </div>
+        <div class="token-spec-panel">
+          <h3>قيم الألوان والزوايا والظلال — token_map_v2 (داكن)</h3>
+          <table class="token-table">
+            <thead><tr><th>العنصر</th><th>الرمز في المواصفة</th><th>القيمة</th></tr></thead>
+            <tbody>
+              <tr><td>خلفية التطبيق</td><td class="ltr">Dark Harbor Canvas</td><td><span class="swatch-cell"><span class="swatch" style="background:#07101E"></span>#07101E</span></td></tr>
+              <tr><td>السطح / البطاقة</td><td class="ltr">Dark Harbor Surface</td><td><span class="swatch-cell"><span class="swatch" style="background:#0C1A2E"></span>#0C1A2E</span></td></tr>
+              <tr><td>الإدخال / الزيبرا</td><td class="ltr">Dark Elevated Surface</td><td><span class="swatch-cell"><span class="swatch" style="background:#162438"></span>#162438</span></td></tr>
+              <tr><td>الحدود</td><td class="ltr">Dark Border / Heavy</td><td><span class="swatch-cell"><span class="swatch" style="background:#1E3A5F"></span>#1E3A5F / #2D5584</span></td></tr>
+              <tr><td>النصوص</td><td class="ltr">Primary / Sec / Muted</td><td><span class="swatch-cell"><span class="swatch" style="background:#F1F5F9"></span>#F1F5F9 / #94A3B8 / #64748B</span></td></tr>
+              <tr><td>ألوان الإشارة (داكن)</td><td class="ltr">Dark Signals</td><td><span class="swatch-cell"><span class="swatch" style="background:#34D399"></span>#34D399 / #FB923C / #F87171 / #60A5FA</span></td></tr>
+            </tbody>
+          </table>
+          <div class="geo-box">
+            <div><strong>الزوايا:</strong> <span class="ltr">2.0px</span> موحّدة لكل العناصر</div>
+            <div><strong>الظلال والارتفاع:</strong> <span class="ltr">[]</span> (إلغاء الظلال؛ حدود <span class="ltr">#1E3A5F / #2D5584</span>)</div>
+          </div>
+          <div class="diff-note"><strong>الفارق عن <span class="ltr">palette_tokens</span> (داكن):</strong> دمج السطح والبطاقة في <span class="ltr">#0C1A2E</span> مع رفع الإدخال والزيبرا إلى <span class="ltr">#162438</span>، وحدود أزرق كحلي أوضح <span class="ltr">#1E3A5F/#2D5584</span>، ونص <span class="ltr">#F1F5F9</span> بدلاً من <span class="ltr">#F8FAFC</span>.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function setView(mode, btn) {
+      document.body.setAttribute('data-view', mode);
+      document.querySelectorAll('.mode-btn').forEach(function (b) {
+        b.classList.remove('active');
+      });
+      btn.classList.add('active');
+    }
+  </script>
+</body>
+</html>

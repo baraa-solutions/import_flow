@@ -1,0 +1,1241 @@
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+
+  Carrier:        CUSTOMER PICK UP                 Partner:            79064
+  Shipping type:     SEAFREIGHT CONTAINER                                                             IMPORTER_A For Corpet and
+  Incoterms:       FCA
+                                                                Ship-to:             79064  Container ID:     CSNU 5954505
+  Identification:      R114238                                                             IMPORTER_A For Corpet and
+  Loaded on:         19.08.2026  09:14                    Floor Trading
+                                                            1 Example Street, Example City
+                                                  11728 CAIRO
+                                         ÄGYPTEN
+                 Description of goods:                    Delivery date:         19.08.2026  10:00
+
+            OFFICE FURNITURE
+
+       Parcel-Volume:             Loading volume:             Gross weight:           Total Parcel Quantity:
+         47,558 m3                  62,026 m3                 4.036,500 kg                  250
+
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+1733676639    0,400                41,170                       0000060        1704611
+
+   40     TN97800069         Cable spine H800                   1              200        LARSPINE80
+
+1733678640    0,370                38,082                       0000060        1704611
+
+   37     TN97800069         Cable spine H800                   1              200        LARSPINE80
+
+1812366649    0,270                47,463                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               4              1200      LARWMESQ
+
+1812366650    0,270                47,463                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               5              1600      LARWMESQE
+
+1812366651    0,241                41,701                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               7              2300      LARWMESQ
+
+1812366652    0,241                41,701                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               7              2300      LARWMESQ
+
+1812366724    0,359                64,750                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               6              1900      LARWMESQ
+
+1812366735    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366736    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366737    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366738    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366739    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366740    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366801    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366802    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366803    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+1812366804    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366805    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366806    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366807    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366808    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366809    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366810    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366811    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366812    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366813    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366814    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812366815    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366816    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366817    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366818    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366819    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366820    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366861    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366862    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366915    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366916    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366917    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366918    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+1812366919    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812366920    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367141    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367142    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367143    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367144    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367145    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367146    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367149    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+1812367150    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367151    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367152    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367153    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367154    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367155    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367156    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367157    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367158    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367159    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367160    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367201    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367202    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367203    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+1812367204    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367205    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367206    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367207    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367208    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367209    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367210    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367211    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367212    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367213    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367214    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367215    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367216    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367217    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367218    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367219    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               3              800       LARWBPLE
+
+1812367630    0,082                19,923                       0000060        1704611
+
+   1      1549069001       PRC Top STRI - Lares               2              400       LARWBPL
+
+2019760864    0,226                20,820                       0000065        1705124
+
+   1      1373709001           Series 2 Task Chair                  3              700        436AIR3DEM
+
+2019761015    0,226                20,436                       0000065        1705124
+
+   1     P465_WORK_2      THINK CHAIR PARCEL              1              200        465A000QEM
+
+2019762740    0,021                0,927                        0000065        1705124
+
+   1     P465_HEADREST_1  HEADREST PARCEL TV2            1              300        465A000QEM
+
+2019764252    0,427                23,763                       0000065        1705124
+
+   1     P468_WORK_1       Please Task Chair                   5              1100       468210MPL
+
+2019764576    0,226                17,834                       0000065        1705124
+
+   1      1068934001           Series 1 Task Chair                  2              500        435A00EM
+
+2019764664    0,427                32,666                       0000065        1705124
+
+   1     P442_WORK_1       Gesture Task Chair                  4              900        442A50EM
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+2019765652    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765730    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765748    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765751    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765754    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765782    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765786    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765816    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765830    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765836    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765879    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765882    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765887    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765894    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765896    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765943    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765959    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765964    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765970    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765975    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019765996    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766018    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766025    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+2019766029    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766034    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766042    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766045    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766052    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766054    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766056    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766081    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766097    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766111    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766119    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766140    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766143    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766147    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766149    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766218    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766220    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766232    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766234    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766239    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766246    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766251    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766256    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+2019766260    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766268    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766270    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766273    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766302    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766449    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766451    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766453    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766454    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766487    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766490    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766531    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766534    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766537    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766593    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766612    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766616    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766623    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766640    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766661    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766665    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766673    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766677    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+2019766678    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766685    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766701    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2019766753    0,226                17,295                       0000059        1704609
+
+   1     P466_WORK_1     REPLY PARCEL                    1              200        466160MTC
+
+2317156875    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156876    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156877    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156878    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156879    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156880    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156881    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156882    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156883    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156884    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156885    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      2              600       LARWBPL
+                       BENCH
+
+2317156886    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156887    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156888    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+2317156889    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156890    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156891    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156912    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156913    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156914    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156915    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156916    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156917    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156918    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156919    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317156920    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157495    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157496    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157497    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157498    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157499    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+2317157500    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157501    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157502    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157503    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317157504    0,162                11,218                       0000060        1704611
+
+   1      1477301001       BAND ELECT ESTRUC M LARES      3              1000      LARWBPLE
+                       BENCH
+
+2317160029    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160170    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160207    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160208    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160209    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160227    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160228    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160238    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160249    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160275    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160283    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160286    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160287    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160291    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160316    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160353    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+2317160355    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160374    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160381    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160414    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160455    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317160464    0,126                8,418                        0000060        1704611
+
+   1      1477303001         PIE MIX EXT M LARES BENCH        2              500       LARWBPL
+
+2317161490    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161594    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161597    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161601    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161637    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161643    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161645    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161696    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161720    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161738    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161763    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161796    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161802    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161810    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161814    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161820    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161826    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+SUPPLIER_A  - SUPPLIER_A  - Société par Actions Simplifiée au capital de 99.439.455 EUR
+Siège social  : Espace Européen de l'Entreprise  - 1 allée d'Oslo  - 67300 SCHILTIGHEIM  - France
+Adresse postale B.P. 40033  - 67012 Strasbourg Cedex
+[REDACTED LINE]
+[REDACTED LINE]
+TVA payée sur débits
+[REDACTED LINE]
+[REDACTED LINE]
+
+
+                                 Packing List
+                                1737751-1
+Parcel-No.      Parcel Volume: m3    Gross weight: kg                Your PO no.:     Our Order:
+   Qty:    Material Code:         Description                          Your Pos.       Our Pos.     Code:
+
+2317161855    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161859    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161864    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161871    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161872    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161955    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317161975    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317162016    0,381                9,804                        0000060        1704611
+
+   1      1477304001         PIE MIX INT M LARES BENCH        3              900       LARWBPLE
+
+2317162167    0,107                9,551                        0000060        1704611
+
+   1      1479235001         PIE MIX INT M LARES REU           5              1700      LARWMESQE
+
+2317163901    0,402                7,143                        0000060        1704611
+
+   1      1478983001         PIE MIX M LARES REU              6              2100      LARWMESQ
+
+2317163994    0,402                7,143                        0000060        1704611
+
+   1      1478983001         PIE MIX M LARES REU              7              2500      LARWMESQ
+
+2317164018    0,402                7,143                        0000060        1704611
+
+   1      1478983001         PIE MIX M LARES REU              7              2500      LARWMESQ
+
+2317164081    0,402                7,143                        0000060        1704611
+
+   1      1478983001         PIE MIX M LARES REU              4              1400      LARWMESQ
+
+2317164090    0,402                7,143                        0000060        1704611
+
+   1      1478983001         PIE MIX M LARES REU              4              1300      LARWMESQ
+
+2317164104    0,402                7,143                        0000060        1704611
+
+   1      1478983001         PIE MIX M LARES REU              6              2000      LARWMESQ
+
+2317164127    0,402                7,143                        0000060        1704611
+
+   1      1478983001         PIE MIX M LARES REU              7              2400      LARWMESQ
+
+2317164146    0,402                7,143                        0000060        1704611
+
+   1      1478983001         PIE MIX M LARES REU              7              2400      LARWMESQ
+
+
+
+                    ACID: 1234567890123456789
+[REDACTED LINE]
+[REDACTED LINE]
+                      Foreign Exporter ID: FR00000000000
+                      Foreign Exporter Country: FRANCE
+                      Foreign Exporter Country Code: FR
