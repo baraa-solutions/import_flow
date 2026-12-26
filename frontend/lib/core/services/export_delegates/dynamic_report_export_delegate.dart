@@ -2,15 +2,35 @@ import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
-
-
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/import_files/models/import_file_model.dart';
 
 class DynamicReportExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildFileName({
+    String? fileNamePrefix,
+    String? templateTitle,
+    required String extension,
+    bool isAr = true,
+  }) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    final rawEntity = (fileNamePrefix != null && fileNamePrefix.trim().isNotEmpty)
+        ? fileNamePrefix.trim()
+        : (templateTitle != null && templateTitle.trim().isNotEmpty
+            ? templateTitle.trim()
+            : 'Sorour_Logistics');
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: rawEntity,
+      docType: isAr ? 'تقرير_ديناميكي' : 'Dynamic_Report',
+      extension: extension,
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 10. DYNAMIC REPORT BUILDER (التقارير الديناميكية والمخصصة)
@@ -28,7 +48,7 @@ class DynamicReportExportDelegate {
     String? fileNamePrefix,
   }) async {
     const bom = '\uFEFF';
-    final headerMeta = '# $templateTitle | $timestamp | Records: ${files.length}';
+    final headerMeta = '# $templateTitle | ${formatDateSafe(timestamp)} | Records: ${files.length}';
     final headerRow = visibleColumnIds.map((id) => columnLabels[id] ?? id).join(',');
 
     final rows = files.map((f) {
@@ -39,8 +59,11 @@ class DynamicReportExportDelegate {
     }).toList();
 
     final csvContent = '$bom$headerMeta\n$headerRow\n${rows.join('\n')}';
-    final prefix = fileNamePrefix ?? 'DynamicReport';
-    final filename = '${prefix}_${_formatDate(DateTime.now())}.csv';
+    final filename = buildFileName(
+      fileNamePrefix: fileNamePrefix,
+      templateTitle: templateTitle,
+      extension: 'csv',
+    );
 
     await FileSaveHelper.saveText(
       context: context,
@@ -106,7 +129,7 @@ class DynamicReportExportDelegate {
                           ),
                           pw.SizedBox(height: 3),
                           pw.Text(
-                            '$templateTitle | $timestamp | ${files.length} ${isAr ? "سجل" : "records"}',
+                            '$templateTitle | ${formatDateSafe(timestamp)} | ${files.length} ${isAr ? "سجل" : "records"}',
                             style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
                           ),
                         ],
@@ -177,8 +200,12 @@ class DynamicReportExportDelegate {
     );
 
     final bytes = await pdf.save();
-    final prefix = fileNamePrefix ?? 'DynamicReport';
-    final filename = '${prefix}_${_formatDate(DateTime.now())}.pdf';
+    final filename = buildFileName(
+      fileNamePrefix: fileNamePrefix,
+      templateTitle: templateTitle,
+      extension: 'pdf',
+      isAr: isAr,
+    );
     if (!context.mounted) return;
     await FileSaveHelper.saveBytes(
       context: context,
