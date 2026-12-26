@@ -1,39 +1,34 @@
 import 'dart:convert';
 import 'dart:io' as io;
-import 'package:flutter/foundation.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
-import 'web_file_saver.dart';
-import '../utils/bidi_text.dart';
 
-/// Central Unified File Save Service for Sorour Logistics ERP (Task I).
-/// 
-/// ⚡ PROTOCOL: Mandatory Save File Location Dialog Protocol (قاعدة فتح نافذة حوارية إلزامية لتحديد مكان حفظ وتنزيل الملفات)
-/// - All file exports and downloads (Excel, PDF, PNG, CSV, TSV) MUST prompt the user via a native modal dialog
-///   allowing explicit selection of the download directory and custom file name.
-/// - Silent downloads directly into default downloads or temp folders without user confirmation are STRICTLY FORBIDDEN.
-/// - Uses [FilePicker.saveFile] with `lockParentWindow: true` on Desktop to guarantee the dialog appears modally in front.
-/// - Uses File System Access API (`window.showSaveFilePicker`) on Chromium Web browsers with graceful AbortError cancel handling.
-/// - Falls back gracefully to anchor download with an informative toast on non-supporting browsers (Firefox, Safari, mobile).
-/// - Standardizes file naming convention: `[Stage Name] - [Import File Name or Code].[ext]`.
-/// - If cancelled, safely returns `null` without throwing errors or showing failed snackbars.
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../utils/bidi_text.dart';
+import 'file_save_notifications.dart';
+import 'web_file_saver.dart';
+
+/// Central unified file save service for Sorour Logistics ERP.
+///
+/// All file exports and downloads (XLSX, PDF, PNG, CSV, TSV) must route
+/// through [exportAndSaveFile] so users always get a native "Save As" dialog:
+/// - Desktop: [FilePicker.saveFile] with `lockParentWindow: true`, written once.
+/// - Chromium Web: File System Access API (`window.showSaveFilePicker`).
+///   Cancel (`AbortError`) returns `null` without triggering a fallback download.
+/// - Unsupported Web browsers: falls back to `<a download>` with a notice toast.
 class FileSaveHelper {
   /// Sanitizes string to be valid across Windows, Linux, macOS, and Web filesystems.
-  /// Strips invalid characters: / \ : * ? " < > | and redundant spaces.
   static String sanitizeFileName(String name) {
     var sanitized = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
     sanitized = sanitized.replaceAll(RegExp(r'\s+'), ' ');
     sanitized = sanitized.replaceAll(RegExp(r'-+'), '-');
     sanitized = sanitized.trim();
-    if (sanitized.isEmpty) {
-      sanitized = 'Export';
-    }
-    return sanitized;
+    return sanitized.isEmpty ? 'Export' : sanitized;
   }
 
   /// Builds a unified file name following the project standard:
   /// `[Stage Name] - [Import File Name or Code].[extension]`
-  /// e.g. `CargoX Blockchain & ACI Hub - PET Stock (IMP-2026-0004).xlsx`
   static String buildExportFileName({
     required String stageName,
     required String importFileNameOrCode,
@@ -41,46 +36,203 @@ class FileSaveHelper {
   }) {
     final cleanStage = sanitizeFileName(stageName);
     final cleanFile = sanitizeFileName(importFileNameOrCode);
-    final cleanExt = extension.replaceAll('.', '').trim().toLowerCase();
+    final cleanExt = _cleanExt(extension);
     return '$cleanStage - $cleanFile.$cleanExt';
   }
 
-  /// Unified Export & Save method used by all screens and modules when bytes are already in memory.
+  /// Encodes text as UTF-8, stripping bidi isolates and any leading BOMs first,
+  /// then prepending exactly one UTF-8 BOM iff [addUtf8Bom] is `true`.
+  @visibleForTesting
+  static List<int> encodeTextWithSingleBom(
+    String textContent, {
+    bool addUtf8Bom = true,
+  }) =>
+      _encodeTextWithSingleBom(textContent, addUtf8Bom: addUtf8Bom);
+
+  static List<int> _encodeTextWithSingleBom(
+    String textContent, {
+    bool addUtf8Bom = true,
+  }) {
+    var clean = stripBidiIsolates(textContent);
+    while (clean.startsWith('\uFEFF')) {
+      clean = clean.substring(1);
+    }
+    return utf8.encode(addUtf8Bom ? '\uFEFF$clean' : clean);
+  }
+
+  static String _cleanExt(String ext) =>
+      ext.replaceAll('.', '').trim().toLowerCase();
+
+  static String _inferExtension(
+    String fileName,
+    List<String>? allowedExtensions,
+  ) {
+    if (allowedExtensions != null && allowedExtensions.isNotEmpty) {
+      return _cleanExt(allowedExtensions.first);
+    }
+    final dot = fileName.lastIndexOf('.');
+    if (dot >= 0 && dot < fileName.length - 1) {
+      return _cleanExt(fileName.substring(dot + 1));
+    }
+    return '';
+  }
+
+  static List<String> _normalizeExtensions(
+    String cleanExt,
+    List<String>? allowedExtensions,
+  ) {
+    if (allowedExtensions != null && allowedExtensions.isNotEmpty) {
+      return allowedExtensions
+          .map(_cleanExt)
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false);
+    }
+    return cleanExt.isNotEmpty ? <String>[cleanExt] : const <String>[];
+  }
+
+  /// Single unified export and save entry point for bytes, text, or lazy fetches.
+  ///
+  /// Exactly one of [bytes], [textContent], or [fetchBytes] should be provided.
+  /// When [fetchBytes] is provided on Chromium Web, the Save As picker opens
+  /// immediately inside the click gesture before awaiting [fetchBytes].
   static Future<String?> exportAndSaveFile({
     required BuildContext? context,
-    required List<int> bytes,
-    required String stageName,
-    required String importFileNameOrCode,
+    List<int>? bytes,
+    String? textContent,
+    Future<List<int>> Function()? fetchBytes,
+    String? stageName,
+    String? importFileNameOrCode,
     required String extension,
+    String? defaultFileName,
+    List<String>? allowedExtensions,
+    bool addUtf8Bom = true,
     String? customDialogTitle,
     bool showNotification = true,
   }) async {
-    final fileName = buildExportFileName(
-      stageName: stageName,
-      importFileNameOrCode: importFileNameOrCode,
-      extension: extension,
-    );
-    final cleanExt = extension.replaceAll('.', '').trim().toLowerCase();
-    return saveBytes(
-      context: context,
-      bytes: bytes,
-      defaultFileName: fileName,
-      dialogTitle: customDialogTitle ?? 'تحديد مكان حفظ وتنزيل ملف $cleanExt (Save File As)',
-      allowedExtensions: [cleanExt],
-      showNotification: showNotification,
-    );
+    final sourceCount = (bytes != null ? 1 : 0) +
+        (textContent != null ? 1 : 0) +
+        (fetchBytes != null ? 1 : 0);
+    if (sourceCount != 1) {
+      throw ArgumentError(
+        'Provide exactly one of bytes, textContent, or fetchBytes.',
+      );
+    }
+
+    final cleanExt = _cleanExt(extension);
+    final resolvedExtensions = _normalizeExtensions(cleanExt, allowedExtensions);
+    final rawFileName =
+        (defaultFileName != null && defaultFileName.trim().isNotEmpty)
+            ? defaultFileName
+            : buildExportFileName(
+                stageName: stageName ?? 'Export',
+                importFileNameOrCode: importFileNameOrCode ?? 'File',
+                extension: cleanExt.isNotEmpty ? cleanExt : 'bin',
+              );
+    final sanitizedDefaultName = sanitizeFileName(rawFileName);
+    final dialogTitle = customDialogTitle ??
+        FileSaveNotifications.defaultDialogTitle(context, cleanExt);
+
+    List<int> resolveImmediateBytes() =>
+        bytes ?? _encodeTextWithSingleBom(textContent!, addUtf8Bom: addUtf8Bom);
+
+    try {
+      String? finalPath;
+      int byteLength;
+
+      if (kIsWeb) {
+        if (WebFileSaver.isSupported) {
+          if (fetchBytes != null) {
+            final fileHandle = await WebFileSaver.openFilePicker(
+              fileName: sanitizedDefaultName,
+              allowedExtensions: resolvedExtensions,
+            );
+            if (fileHandle == null) return null;
+            final fetched = await fetchBytes();
+            final savedName = await WebFileSaver.writeToFileHandle(
+              fileHandle: fileHandle,
+              bytes: fetched,
+              mimeType: FileSaveNotifications.mimeTypeForExt(cleanExt),
+            );
+            if (savedName == null) {
+              throw StateError('Failed to write file handle');
+            }
+            finalPath =
+                savedName.isNotEmpty ? savedName : sanitizedDefaultName;
+            byteLength = fetched.length;
+          } else {
+            final immediateBytes = resolveImmediateBytes();
+            final savedName = await WebFileSaver.saveFileWithPicker(
+              bytes: immediateBytes,
+              fileName: sanitizedDefaultName,
+              allowedExtensions: resolvedExtensions,
+            );
+            // User cancelled Save As dialog: do NOT fall back to <a download>.
+            if (savedName == null) return null;
+            finalPath = savedName;
+            byteLength = immediateBytes.length;
+          }
+        } else {
+          final fallbackBytes = fetchBytes != null
+              ? await fetchBytes()
+              : resolveImmediateBytes();
+          WebFileSaver.triggerFallbackDownload(
+            bytes: fallbackBytes,
+            fileName: sanitizedDefaultName,
+          );
+          finalPath = sanitizedDefaultName;
+          byteLength = fallbackBytes.length;
+          if (context != null && context.mounted) {
+            FileSaveNotifications.showFallbackNotice(context);
+          }
+        }
+      } else {
+        // Desktop: do NOT pass bytes to FilePicker.saveFile to avoid double writes.
+        final savePath = await FilePicker.saveFile(
+          dialogTitle: dialogTitle,
+          fileName: sanitizedDefaultName,
+          type: resolvedExtensions.isNotEmpty ? FileType.custom : FileType.any,
+          allowedExtensions:
+              resolvedExtensions.isNotEmpty ? resolvedExtensions : null,
+          lockParentWindow: true,
+        );
+        if (savePath == null || savePath.trim().isEmpty) return null;
+
+        var desktopPath = savePath.trim();
+        if (resolvedExtensions.isNotEmpty) {
+          final hasValidExt = resolvedExtensions.any(
+            (ext) => desktopPath.toLowerCase().endsWith('.$ext'),
+          );
+          if (!hasValidExt) {
+            desktopPath = '$desktopPath.${resolvedExtensions.first}';
+          }
+        }
+
+        final desktopBytes =
+            fetchBytes != null ? await fetchBytes() : resolveImmediateBytes();
+        await io.File(desktopPath).writeAsBytes(desktopBytes);
+        finalPath = desktopPath;
+        byteLength = desktopBytes.length;
+      }
+
+      if (showNotification && context != null && context.mounted) {
+        FileSaveNotifications.showSavedNotification(
+          context: context,
+          finalPath: finalPath,
+          fallbackFileName: sanitizedDefaultName,
+          byteLength: byteLength,
+          onOpenFolder: openContainingFolder,
+        );
+      }
+      return finalPath;
+    } catch (e) {
+      if (context != null && context.mounted) {
+        FileSaveNotifications.showSaveError(context, e);
+      }
+      return null;
+    }
   }
 
-  /// Opens the native "Save As" file picker IMMEDIATELY within the user click gesture,
-  /// then calls [fetchBytes] to download/generate the data, and saves it directly to the
-  /// selected file path / file handle.
-  ///
-  /// ⚡ Why this is needed:
-  /// On Chromium Web browsers, `window.showSaveFilePicker()` strictly requires an active user gesture.
-  /// Any asynchronous `await` (such as a network call to fetch bytes) causes the browser to expire the
-  /// gesture context, resulting in `SecurityError` and silent fallback to automatic downloads.
-  /// Calling this method directly in `onPressed` guarantees the picker dialog opens modally before
-  /// the network request, preserving the gesture on Web, while on Desktop prompting native FilePicker.
+  /// Thin wrapper forwarding to [exportAndSaveFile] with a lazy [fetchBytes] callback.
   static Future<String?> exportWithPickerAndFetch({
     required BuildContext? context,
     required String stageName,
@@ -89,166 +241,18 @@ class FileSaveHelper {
     required Future<List<int>> Function() fetchBytes,
     String? customDialogTitle,
     bool showNotification = true,
-  }) async {
-    final fileName = buildExportFileName(
-      stageName: stageName,
-      importFileNameOrCode: importFileNameOrCode,
-      extension: extension,
-    );
-    final cleanExt = extension.replaceAll('.', '').trim().toLowerCase();
-    final sanitizedDefaultName = sanitizeFileName(fileName);
-    final dialogTitle = customDialogTitle ?? 'تحديد مكان حفظ وتنزيل ملف $cleanExt (Save File As)';
+  }) =>
+      exportAndSaveFile(
+        context: context,
+        fetchBytes: fetchBytes,
+        stageName: stageName,
+        importFileNameOrCode: importFileNameOrCode,
+        extension: extension,
+        customDialogTitle: customDialogTitle,
+        showNotification: showNotification,
+      );
 
-    try {
-      String? finalPath;
-
-      if (kIsWeb) {
-        if (WebFileSaver.isSupported) {
-          // 1. Prompt native Save As file picker immediately within the user gesture!
-          final fileHandle = await WebFileSaver.openFilePicker(
-            fileName: sanitizedDefaultName,
-            allowedExtensions: [cleanExt],
-          );
-
-          // If user cancelled the picker dialog:
-          if (fileHandle == null) {
-            return null;
-          }
-
-          // 2. User chose save location and clicked Save! Now fetch the bytes:
-          final bytes = await fetchBytes();
-
-          // 3. Write bytes to the chosen handle:
-          final savedName = await WebFileSaver.writeToFileHandle(
-            fileHandle: fileHandle,
-            bytes: bytes,
-            mimeType: _mimeTypeForExt(cleanExt),
-          );
-          finalPath = (savedName != null && savedName.isNotEmpty) ? savedName : sanitizedDefaultName;
-        } else {
-          // Fallback on browsers not supporting showSaveFilePicker (Firefox, Safari, mobile)
-          final bytes = await fetchBytes();
-          WebFileSaver.triggerFallbackDownload(
-            bytes: bytes,
-            fileName: sanitizedDefaultName,
-          );
-          finalPath = sanitizedDefaultName;
-        }
-      } else {
-        // Desktop Environment (Windows, macOS, Linux)
-        final savePath = await FilePicker.saveFile(
-          dialogTitle: dialogTitle,
-          fileName: sanitizedDefaultName,
-          type: FileType.custom,
-          allowedExtensions: [cleanExt],
-          lockParentWindow: true,
-        );
-
-        if (savePath == null || savePath.trim().isEmpty) {
-          return null;
-        }
-
-        var desktopPath = savePath.trim();
-        if (!desktopPath.toLowerCase().endsWith('.$cleanExt')) {
-          desktopPath = '$desktopPath.$cleanExt';
-        }
-
-        final bytes = await fetchBytes();
-        final file = io.File(desktopPath);
-        await file.writeAsBytes(bytes);
-        finalPath = desktopPath;
-      }
-
-      // Show notification
-      if (showNotification && context != null && context.mounted) {
-        final fileNameOnly = finalPath.contains('/') || finalPath.contains(r'\')
-            ? (finalPath.split(RegExp(r'[\\/]')).last)
-            : sanitizedDefaultName;
-
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFF27AE60),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            margin: const EdgeInsets.all(16),
-            duration: const Duration(seconds: 5),
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_outline, color: Colors.white, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'تم حفظ وتنزيل الملف بنجاح',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      Text(
-                        fileNameOnly,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            action: (!kIsWeb && io.Platform.isWindows)
-                ? SnackBarAction(
-                    label: 'فتح المجلد',
-                    textColor: Colors.amberAccent,
-                    onPressed: () {
-                      openContainingFolder(finalPath!);
-                    },
-                  )
-                : null,
-          ),
-        );
-      }
-
-      return finalPath;
-    } catch (e) {
-      if (context != null && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFFC0392B),
-            content: Text('خطأ أثناء حفظ الملف: $e'),
-          ),
-        );
-      }
-      return null;
-    }
-  }
-
-  static String _mimeTypeForExt(String ext) {
-    final clean = ext.replaceAll('.', '').toLowerCase().trim();
-    switch (clean) {
-      case 'xlsx':
-        return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      case 'xls':
-        return 'application/vnd.ms-excel';
-      case 'pdf':
-        return 'application/pdf';
-      case 'csv':
-        return 'text/csv';
-      case 'zip':
-        return 'application/zip';
-      case 'png':
-        return 'image/png';
-      case 'jpg':
-      case 'jpeg':
-        return 'image/jpeg';
-      default:
-        return 'application/octet-stream';
-    }
-  }
-
-
-  /// Prompts the user with a native FilePicker save dialog (Desktop) or triggers
-  /// native File System Access API / browser download (Web), writing the file safely without platform crashes.
+  /// Thin wrapper forwarding to [exportAndSaveFile] for in-memory binary bytes.
   static Future<String?> saveBytes({
     required BuildContext? context,
     required List<int> bytes,
@@ -256,183 +260,18 @@ class FileSaveHelper {
     required String dialogTitle,
     List<String>? allowedExtensions,
     bool showNotification = true,
-  }) async {
-    try {
-      final sanitizedDefaultName = sanitizeFileName(defaultFileName);
-      String? finalPath;
+  }) =>
+      exportAndSaveFile(
+        context: context,
+        bytes: bytes,
+        defaultFileName: defaultFileName,
+        extension: _inferExtension(defaultFileName, allowedExtensions),
+        customDialogTitle: dialogTitle,
+        allowedExtensions: allowedExtensions,
+        showNotification: showNotification,
+      );
 
-      if (kIsWeb) {
-        // 1. Web Environment — File System Access API with Graceful Fallback
-        if (WebFileSaver.isSupported) {
-          final savedName = await WebFileSaver.saveFileWithPicker(
-            bytes: bytes,
-            fileName: sanitizedDefaultName,
-            allowedExtensions: allowedExtensions,
-          );
-          // null means: user cancelled (AbortError) OR SecurityError (gesture chain broken by prior await).
-          // In both cases we fall through to the fallback download below.
-          if (savedName == null) {
-            // Trigger anchor fallback download so the file is still saved
-            WebFileSaver.triggerFallbackDownload(
-              bytes: bytes,
-              fileName: sanitizedDefaultName,
-            );
-            finalPath = sanitizedDefaultName;
-
-            // Inform user (only if SecurityError — we can't distinguish, so always show a gentle note)
-            if (context != null && context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  backgroundColor: Color(0xFFE67E22), // AppTheme.orange
-                  behavior: SnackBarBehavior.floating,
-                  duration: Duration(seconds: 4),
-                  content: Row(
-                    children: [
-                      Icon(Icons.info_outline, color: Colors.white, size: 20),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'تم حفظ الملف في مجلد التنزيلات (Downloads) — متصفحك لا يدعم اختيار مجلد الحفظ في هذا السياق',
-                          style: TextStyle(color: Colors.white, fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-          } else {
-            finalPath = savedName;
-          }
-        } else {
-          // Unsupported Web Browser (Firefox, Safari, Mobile) -> fallback to <a download>
-          WebFileSaver.triggerFallbackDownload(
-            bytes: bytes,
-            fileName: sanitizedDefaultName,
-          );
-          finalPath = sanitizedDefaultName;
-
-          // Inform user why dialog didn't appear
-          if (context != null && context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                backgroundColor: Color(0xFFE67E22), // AppTheme.orange
-                behavior: SnackBarBehavior.floating,
-                duration: Duration(seconds: 4),
-                content: Row(
-                  children: [
-                    Icon(Icons.info_outline, color: Colors.white, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'متصفحك لا يدعم اختيار مجلد الحفظ — تم حفظ الملف في مجلد التنزيلات (Downloads)',
-                        style: TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-        }
-      } else {
-        // 2. Desktop Environment (Windows, macOS, Linux) — Native Modal FilePicker
-        final savePath = await FilePicker.saveFile(
-          dialogTitle: dialogTitle,
-          fileName: sanitizedDefaultName,
-          type: (allowedExtensions != null && allowedExtensions.isNotEmpty)
-              ? FileType.custom
-              : FileType.any,
-          allowedExtensions: allowedExtensions,
-          bytes: Uint8List.fromList(bytes),
-          lockParentWindow: true,
-        );
-
-        // User cancelled the dialog
-        if (savePath == null || savePath.trim().isEmpty) {
-          return null;
-        }
-
-        var desktopPath = savePath.trim();
-        if (allowedExtensions != null && allowedExtensions.isNotEmpty) {
-          final primaryExt = allowedExtensions.first.toLowerCase().replaceAll('.', '');
-          final hasValidExt = allowedExtensions.any((ext) => desktopPath.toLowerCase().endsWith('.${ext.toLowerCase().replaceAll('.', '')}'));
-          if (!hasValidExt) {
-            desktopPath = '$desktopPath.$primaryExt';
-          }
-        }
-
-        final file = io.File(desktopPath);
-        await file.writeAsBytes(bytes);
-        finalPath = desktopPath;
-      }
-
-      // 3. Show Professional Notification with "Open Folder" Action
-      if (showNotification && context != null && context.mounted) {
-        final fileNameOnly = finalPath.contains('/') || finalPath.contains(r'\')
-            ? (finalPath.split(RegExp(r'[\\/]')).last)
-            : sanitizedDefaultName;
-        final fileSizeKb = (bytes.length / 1024).toStringAsFixed(1);
-
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFF27AE60),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            margin: const EdgeInsets.all(16),
-            duration: const Duration(seconds: 5),
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_outline, color: Colors.white, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'تم حفظ وتنزيل الملف بنجاح ($fileSizeKb KB)',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      Text(
-                        fileNameOnly,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            action: (!kIsWeb && io.Platform.isWindows)
-                ? SnackBarAction(
-                    label: 'فتح المجلد',
-                    textColor: Colors.amberAccent,
-                    onPressed: () {
-                      openContainingFolder(finalPath!);
-                    },
-                  )
-                : null,
-          ),
-        );
-      }
-
-      return finalPath;
-    } catch (e) {
-      if (context != null && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFFC0392B),
-            content: Text('خطأ أثناء حفظ الملف: $e'),
-          ),
-        );
-      }
-      return null;
-    }
-  }
-
-  /// Prompts the user to save a text or CSV string (with UTF-8 BOM for Excel compatibility)
+  /// Thin wrapper forwarding to [exportAndSaveFile] for text or CSV content.
   static Future<String?> saveText({
     required BuildContext? context,
     required String textContent,
@@ -441,21 +280,21 @@ class FileSaveHelper {
     List<String>? allowedExtensions,
     bool addUtf8Bom = true,
     bool showNotification = true,
-  }) async {
-    final clean = stripBidiIsolates(textContent);
-    final rawString = addUtf8Bom ? '\uFEFF$clean' : clean;
-    final bytes = utf8.encode(rawString);
-    return saveBytes(
+  }) {
+    final exts = allowedExtensions ?? const ['csv', 'txt'];
+    return exportAndSaveFile(
       context: context,
-      bytes: bytes,
+      textContent: textContent,
       defaultFileName: defaultFileName,
-      dialogTitle: dialogTitle,
-      allowedExtensions: allowedExtensions ?? ['csv', 'txt'],
+      extension: _inferExtension(defaultFileName, exts),
+      customDialogTitle: dialogTitle,
+      allowedExtensions: exts,
+      addUtf8Bom: addUtf8Bom,
       showNotification: showNotification,
     );
   }
 
-  /// Opens the folder containing the saved file and selects/highlights it in Windows Explorer (Desktop only)
+  /// Opens the folder containing the saved file and selects it on Desktop.
   static void openContainingFolder(String filePath) {
     if (kIsWeb) return;
     try {
@@ -464,8 +303,7 @@ class FileSaveHelper {
       } else if (io.Platform.isMacOS) {
         io.Process.run('open', ['-R', filePath]);
       } else if (io.Platform.isLinux) {
-        final parentDir = io.File(filePath).parent.path;
-        io.Process.run('xdg-open', [parentDir]);
+        io.Process.run('xdg-open', [io.File(filePath).parent.path]);
       }
     } catch (_) {}
   }

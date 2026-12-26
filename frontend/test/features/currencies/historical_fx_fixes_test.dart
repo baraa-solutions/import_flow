@@ -194,7 +194,15 @@ void main() {
       expect(rateRequests.first.queryParameters['rate_type'], 'commercial');
       expect(rateRequests.first.queryParameters['as_of_date'], '2026-10-15');
       expect(
-        tester.widget<TextFormField>(find.byKey(const Key('settlementRateField'))).controller!.text,
+        tester
+            .widget<TextFormField>(
+              find.descendant(
+                of: find.byKey(const Key('settlementRateField')),
+                matching: find.byType(TextFormField),
+              ),
+            )
+            .controller!
+            .text,
         '49.25',
       );
       expect(
@@ -243,7 +251,7 @@ void main() {
     });
   });
 
-  group('TASK-CURR-001: PoFormRateResolver local cache noticeAr', () {
+  group('TASK-CURR-001: PoFormRateResolver local cache localizedNotice', () {
     final currencies = [
       CurrencyModel(
         currencyId: 2,
@@ -269,7 +277,7 @@ void main() {
       ),
     ];
 
-    test('local cache hit returns formatted backend-matching noticeAr', () {
+    test('local cache hit returns formatted localized noticeAr and noticeEn', () {
       final res = PoFormRateResolver.resolveExchangeRate(
         currencyId: 2,
         currencies: currencies,
@@ -279,19 +287,33 @@ void main() {
       expect(res.rateText, '48.5');
       expect(res.dateStr, '2026-03-01');
       expect(
+        res.noticeEn,
+        'Commercial bank rate effective 2026-03-01: 1 USD = 48.5000 EGP',
+      );
+      expect(
+        res.localizedNotice(false),
+        'Commercial bank rate effective 2026-03-01: 1 USD = 48.5000 EGP',
+      );
+      expect(
         res.noticeAr,
+        'السعر التجاري بالبنك المعلن بتاريخ 2026-03-01: 1 USD = 48.5000 ج.م',
+      );
+      expect(
+        res.localizedNotice(true),
         'السعر التجاري بالبنك المعلن بتاريخ 2026-03-01: 1 USD = 48.5000 ج.م',
       );
     });
 
-    test('date before all rates returns hasRate false and null noticeAr', () {
+    test('date before all rates returns hasRate false and null notices', () {
       final res = PoFormRateResolver.resolveExchangeRate(
         currencyId: 2,
         currencies: currencies,
         orderDate: DateTime(2025, 12, 1),
       );
       expect(res.hasRate, isFalse);
+      expect(res.noticeEn, isNull);
       expect(res.noticeAr, isNull);
+      expect(res.localizedNotice(false), isNull);
       expect(res.dateStr, '2025-12-01');
     });
   });

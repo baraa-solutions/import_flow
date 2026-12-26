@@ -111,7 +111,7 @@ class _DashboardTopControlBarState extends State<DashboardTopControlBar> {
 
     return SelectionArea(
       child: Container(
-        constraints: const BoxConstraints(minHeight: 52, maxHeight: 56),
+        constraints: const BoxConstraints(minHeight: 52),
         padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
           color: barBg,

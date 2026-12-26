@@ -127,6 +127,7 @@ class ApiConstants {
   static String get shipmentUpdates => '$baseUrl/shipment-updates';
   static String get routeIntelligence => '$baseUrl/route-intelligence';
   static String get integrations => '$baseUrl/integrations';
+  static String get nafezaTariffsParseAndSync => '$integrations/nafeza/tariffs/parse-and-sync';
   static String get experienceGuide => '$baseUrl/experience-guide';
   static String get aiAssistant => '$baseUrl/ai-assistant';
   static String get aiAssistantStatus => '$aiAssistant/status';

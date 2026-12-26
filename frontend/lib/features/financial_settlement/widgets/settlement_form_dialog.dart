@@ -4,33 +4,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/copyable_data_helper.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../currencies/providers/currencies_provider.dart';
-import '../../import_files/models/import_file_model.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../models/financial_settlement_model.dart';
 import '../providers/financial_settlement_provider.dart';
 import 'settlement_form_actions_bar.dart';
 import 'settlement_form_item_section.dart';
 import 'settlement_form_payload_helper.dart';
+import 'settlement_form_text_field.dart';
 import 'settlement_ui.dart';
 
 export 'settlement_form_payload_helper.dart';
-
-/// Resolves the historical FX lookup date from the selected import file.
-/// Prefers [ImportFileModel.customsReleasedAt], then [ImportFileModel.form46Date].
-/// Returns `null` when neither date is available (never fabricates `DateTime.now()`).
-DateTime? resolveSettlementFxAsOfDate(ImportFileModel? file) {
-  if (file == null) return null;
-  for (final raw in [file.customsReleasedAt, file.form46Date]) {
-    final text = raw?.trim();
-    if (text == null || text.isEmpty) continue;
-    final parsed = DateTime.tryParse(text);
-    if (parsed != null) return DateTime(parsed.year, parsed.month, parsed.day);
-  }
-  return null;
-}
+export 'settlement_form_text_field.dart' show resolveSettlementFxAsOfDate;
 
 /// Add / clone dialog for a landed-cost settlement. A clone copies the source
 /// lines but must target a different import file (one active settlement per file).
@@ -114,24 +100,6 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
     super.dispose();
   }
 
-  InputDecoration _decoration(String label, TextEditingController controller, {String? helperText}) {
-    return InputDecoration(
-      labelText: label,
-      helperText: helperText,
-      helperMaxLines: 2,
-      border: const OutlineInputBorder(),
-      suffixIcon: IconButton(
-        icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
-        tooltip: context.l10n.financialSettlementCopyFieldTooltip,
-        onPressed: () => CopyHelper.copy(
-          context,
-          controller.text,
-          customMessage: context.l10n.financialSettlementCopyFieldTooltip,
-        ),
-      ),
-    );
-  }
-
   String? _required(String? v) =>
       (v == null || v.trim().isEmpty) ? context.l10n.settlementFieldRequired : null;
 
@@ -156,39 +124,19 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
     return (n == null || n <= 0) ? context.l10n.settlementExchangeRateRequired : null;
   }
 
-  Widget _row(bool compact, List<Widget> children, {List<int>? flex}) {
-    if (compact) {
-      return Column(
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            children[i],
-          ],
-        ],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(flex: flex != null ? flex[i] : 1, child: children[i]),
-        ],
-      ],
-    );
-  }
+  Widget _row(bool compact, List<Widget> children, {List<int>? flex}) =>
+      SettlementFormFieldRow(compact: compact, flex: flex, children: children);
 
   Widget _text(String label, TextEditingController c,
-      {String? Function(String?)? validator, bool numeric = false, Key? key, String? helperText}) {
-    return TextFormField(
-      key: key,
-      controller: c,
-      validator: validator,
-      keyboardType: numeric ? const TextInputType.numberWithOptions(decimal: true) : null,
-      decoration: _decoration(label, c, helperText: helperText),
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-    );
-  }
+      {String? Function(String?)? validator, bool numeric = false, Key? key, String? helperText}) =>
+      SettlementFormTextField(
+        fieldKey: key,
+        label: label,
+        controller: c,
+        validator: validator,
+        numeric: numeric,
+        helperText: helperText,
+      );
 
   Future<void> _lookupHistoricalRate(String currencyCode) async {
     final files = ref.read(importFilesProvider).valueOrNull ?? [];
@@ -211,9 +159,11 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
           rateType: 'commercial',
         );
     if (res != null && res.rate > 0 && mounted && _currency == currencyCode) {
+      final isAr = context.l10n.isArabic;
+      final note = res.localizedNote(isAr).trim();
       setState(() {
         _rateCtrl.text = res.rate.toString();
-        _rateNotice = res.noteAr;
+        _rateNotice = note.isNotEmpty ? note : null;
       });
     }
   }
@@ -282,15 +232,15 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
     Widget header(String text, Color color) =>
         SettlementSectionHeader(title: text, color: color);
 
-    return AlertDialog(
-      actionsOverflowButtonSpacing: 8,
-      actionsOverflowDirection: VerticalDirection.down,
-      title: Text(widget.isCloneDraft
-          ? '${l10n.financialSettlementDialogTitle} — ${l10n.cloneFinancialSettlementDialogTitle}'
-          : l10n.financialSettlementDialogTitle),
-      content: SizedBox(
-        width: dialogWidth,
-        child: SelectionArea(
+    return SelectionArea(
+      child: AlertDialog(
+        actionsOverflowButtonSpacing: 8,
+        actionsOverflowDirection: VerticalDirection.down,
+        title: Text(widget.isCloneDraft
+            ? '${l10n.financialSettlementDialogTitle} — ${l10n.cloneFinancialSettlementDialogTitle}'
+            : l10n.financialSettlementDialogTitle),
+        content: SizedBox(
+          width: dialogWidth,
           child: Form(
             key: _formKey,
             child: SingleChildScrollView(
@@ -412,8 +362,7 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
             ),
           ),
         ),
-      ),
-      actions: [
+        actions: [
         SettlementFormActionsBar(
           isLoading: _isLoading,
           onLiveReload: () {
@@ -432,9 +381,10 @@ class _SettlementFormDialogState extends ConsumerState<SettlementFormDialog> {
             });
           },
           onCancel: () => Navigator.pop(context),
-          onSave: _save,
-        ),
-      ],
+        onSave: _save,
+      ),
+    ],
+    ),
     );
   }
 }

@@ -357,17 +357,40 @@ class TestHistoricalExchangeRatesPricing:
         assert res_customs.rate == 52.80
         assert res_customs.effective_date == date(2026, 9, 1)
         assert "الجمركي الرسمي" in res_customs.note_ar
+        assert res_customs.note_en == "Official customs rate effective 2026-09-01: 1 EUR = 52.8000 EGP"
 
         res_comm = service.get_rate_as_of(code="EUR", as_of_date=date(2026, 9, 10), rate_type="commercial")
         assert res_comm.rate == 53.50
         assert "التجاري بالبنك" in res_comm.note_ar
+        assert res_comm.note_en == "Commercial bank rate effective 2026-09-01: 1 EUR = 53.5000 EGP"
 
         # Query on 2026-09-20 (should pick 2026-09-15 rate)
         res_latest = service.get_rate_as_of(code="EUR", as_of_date=date(2026, 9, 20), rate_type="customs")
         assert res_latest.rate == 53.40
         assert res_latest.effective_date == date(2026, 9, 15)
+        assert res_latest.note_en == "Official customs rate effective 2026-09-15: 1 EUR = 53.4000 EGP"
 
         # Base currency EGP
         res_egp = service.get_rate_as_of(code="EGP", as_of_date=date(2026, 9, 10))
         assert res_egp.rate == 1.0
+        assert res_egp.note_ar == "العملة الأساسية (الجنيه المصري = 1.0000 ج.م)"
+        assert res_egp.note_en == "Base currency (Egyptian Pound = 1.0000 EGP)"
+
+    def test_get_rate_as_of_missing_rate_raises_404_without_fabricated_rate(self, db_session):
+        from fastapi import HTTPException
+
+        service = CurrencyService(db_session)
+        service.create_currency(CurrencyCreate(
+            currency_code="JPY",
+            currency_name="Japanese Yen",
+            currency_symbol="¥",
+        ))
+
+        with pytest.raises(HTTPException) as exc_info:
+            service.get_rate_as_of(code="JPY", as_of_date=date(2026, 9, 10), rate_type="customs")
+        assert exc_info.value.status_code == 404
+
+        with pytest.raises(HTTPException) as exc_missing:
+            service.get_rate_as_of(code="ZZZ", as_of_date=date(2026, 9, 10), rate_type="customs")
+        assert exc_missing.value.status_code == 404
 

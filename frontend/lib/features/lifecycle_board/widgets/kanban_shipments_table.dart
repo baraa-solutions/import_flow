@@ -37,6 +37,7 @@ class KanbanShipmentsTable extends StatelessWidget {
         storageKey: 'lifecycle_board_shipments_table',
         data: shipments,
         rowHeight: 64,
+        isScrollable: true,
         columns: [
           EnterpriseColumn<ShipmentStageCardModel>(
             id: 'shipmentName',
@@ -94,13 +95,13 @@ class KanbanShipmentsTable extends StatelessWidget {
                               LtrText(
                                 s.importFileCode,
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: AppTheme.white,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 11.0,
                                 ),
                               ),
                               const SizedBox(width: 3),
-                              const Icon(Icons.copy_rounded, size: 9, color: Colors.white70),
+                              Icon(Icons.copy_rounded, size: 9, color: AppTheme.white.withValues(alpha: 0.7)),
                             ],
                           ),
                         ),
@@ -133,7 +134,7 @@ class KanbanShipmentsTable extends StatelessWidget {
                 cleanPrevStep,
                 style: TextStyle(
                   fontSize: 11.0,
-                  color: isDark ? AppTheme.darkTextSecondary : Colors.grey.shade500,
+                  color: AppTheme.textMutedOf(context),
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -227,7 +228,7 @@ class KanbanShipmentsTable extends StatelessWidget {
               s.supplierName,
               style: TextStyle(
                 fontSize: 11.0,
-                color: isDark ? AppTheme.darkTextSecondary : Colors.grey.shade800,
+                color: isDark ? AppTheme.darkTextSecondary : AppTheme.textPrimary,
               ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -256,7 +257,7 @@ class KanbanShipmentsTable extends StatelessWidget {
             cellBuilder: (context, s, index) => Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               decoration: BoxDecoration(
-                color: isDark ? AppTheme.darkSurface : Colors.grey.shade200,
+                color: isDark ? AppTheme.darkSurface : AppTheme.cloudWhite,
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
@@ -264,7 +265,7 @@ class KanbanShipmentsTable extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11.0,
                   fontWeight: FontWeight.w600,
-                  color: isDark ? AppTheme.darkTextSecondary : Colors.grey.shade800,
+                  color: isDark ? AppTheme.darkTextSecondary : AppTheme.textPrimary,
                 ),
               ),
             ),
@@ -299,7 +300,7 @@ class KanbanShipmentsTable extends StatelessWidget {
               s.localizedNotes(l10n) ?? l10n.notesUnderFollowupFallback,
               style: TextStyle(
                 fontSize: 11.0,
-                color: isDark ? AppTheme.darkTextSecondary : Colors.grey.shade700,
+                color: isDark ? AppTheme.darkTextSecondary : AppTheme.textCaptionLight,
               ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -314,8 +315,11 @@ class KanbanShipmentsTable extends StatelessWidget {
             cellBuilder: (context, s, index) {
               final phaseStr = kLifecycleStepPhases[s.stepCode] ?? '1';
               final phaseId = int.tryParse(phaseStr) ?? 1;
-              final p = phases.firstWhere((ph) => ph.phaseId == phaseId, orElse: () => phases[0]);
-              final stepColor = parseHexColor(p.colorHex);
+              final matchedPhase = phases.where((ph) => ph.phaseId == phaseId).firstOrNull ??
+                  phases.firstOrNull;
+              final stepColor = matchedPhase != null
+                  ? parseHexColor(matchedPhase.colorHex)
+                  : AppTheme.cobalt;
 
               return Row(
                 mainAxisSize: MainAxisSize.min,

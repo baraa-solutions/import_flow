@@ -3,25 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/stored_text.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../currencies/providers/currencies_provider.dart';
 import '../../customs_tariff/models/customs_tariff_model.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../models/customs_declaration_assessment.dart';
 import '../services/customs_declaration46_calculator.dart';
-import 'customs_declaration46/declaration46_actions_bar.dart';
-import 'customs_declaration46/declaration46_attributes_card.dart';
 import 'customs_declaration46/declaration46_calculation_helper.dart';
-import 'customs_declaration46/declaration46_exemption_card.dart';
 import 'customs_declaration46/declaration46_form_controllers.dart';
 import 'customs_declaration46/declaration46_form_service.dart';
-import 'customs_declaration46/declaration46_header_card.dart';
-import 'customs_declaration46/declaration46_regulatory_card.dart';
 import 'customs_declaration46/declaration46_save_delegate.dart';
-import 'customs_declaration46/declaration46_variance_reason_card.dart';
-import 'form46_figures_panel.dart';
-import 'form46_three_column_panel.dart';
-import 'form46_variance_bar.dart';
-import 'idoc_ui_b.dart';
+import 'customs_declaration46_form_sections.dart';
+import 'customs_declaration46_study_loader.dart';
 
 class CustomsDeclaration46FormTab extends ConsumerStatefulWidget {
   final int? initialImportFileId;
@@ -154,18 +145,38 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
     }
     final data = CustomsDeclaration46FormService.loadForFile(ref, fileId);
     setState(() => _applyFormData(data));
-    if (data.figures?.totalDutiesEgp == null) {
-      _resolveStudyFromEngine(fileId, data);
-    }
+    _resolveStudyFromEngine(fileId, data);
   }
 
   Future<void> _resolveStudyFromEngine(int fileId, Form46LoadedData baseData) async {
     final seq = ++_studyCalcSeq;
+    // Resolve dated customs FX rate for the declaration date rather than latest rate.
+    final datedRate = await fetchDatedCustomsRateForFile(
+      ref,
+      fileId,
+      declarationDate: baseData.declarationDate,
+    );
+    if (!mounted || seq != _studyCalcSeq || _selectedImportFileId != fileId) return;
+
+    Form46Figures? effectiveBaseline = baseData.figures;
+    if (datedRate != null) {
+      effectiveBaseline = copyForm46FiguresWithRate(baseData.figures, datedRate);
+      setState(() {
+        _studyFigures = effectiveBaseline;
+        if (baseData.revisedExchangeRate == null) {
+          _c.revisedFxRateCtrl.text = datedRate.toStringAsFixed(4);
+        }
+        _figuresMissing = _figuresMissing.where((m) => m != 'fx_rate').toList();
+      });
+    }
+
+    if (baseData.figures?.totalDutiesEgp != null) return;
+
     final engineFigures = await CustomsDeclaration46FormService.resolveStudyFromEngine(
       ref,
       fileId,
       declarationDate: baseData.declarationDate,
-      baseline: baseData.figures,
+      baseline: effectiveBaseline,
     );
     if (!mounted || seq != _studyCalcSeq || _selectedImportFileId != fileId) return;
     if (engineFigures == null || engineFigures.totalDutiesEgp == null) return;
@@ -181,6 +192,23 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
   }
 
   Future<void> _recalculateRevisedEstimate() async {
+    final parsedRevisedFx = double.tryParse(_c.revisedFxRateCtrl.text);
+    final effectiveFallbackFx = (parsedRevisedFx != null && parsedRevisedFx > 0)
+        ? parsedRevisedFx
+        : _studyFigures?.exchangeRate;
+    if (effectiveFallbackFx == null || effectiveFallbackFx <= 0) {
+      ++_revisedCalcSeq;
+      setState(() {
+        _revisedIsLocalEstimate = false;
+        _c.revisedCifCtrl.clear();
+        _c.revisedDutyCtrl.clear();
+        _c.revisedVatCtrl.clear();
+        _c.revisedOtherFeesCtrl.clear();
+        _c.revisedTotalDutiesCtrl.clear();
+      });
+      return;
+    }
+
     final seq = ++_revisedCalcSeq;
     final res = await Declaration46CalculationHelper.resolveRevisedForForm(
       ref: ref,
@@ -188,7 +216,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       matchedTariffs: _matchedTariffs,
       declarationDate: _declarationDate,
       fobForeign: _studyFigures?.fobForeign ?? 0.0,
-      fallbackFxRate: _studyFigures?.exchangeRate ?? 1.0,
+      fallbackFxRate: effectiveFallbackFx,
       appliedDutyRate: _appliedDutyRate,
     );
     if (!mounted || seq != _revisedCalcSeq) return;
@@ -237,26 +265,25 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       currentDate: _declarationDate,
       onDatePicked: (picked) async {
         final selectedFileId = _selectedImportFileId;
+        final isAr = context.l10n.isArabic;
         setState(() {
           _declarationDate = picked;
           _c.submissionDateCtrl.text = picked.toIso8601String().substring(0, 10);
           _revisedFxRateNote = null;
         });
-        final files = ref.read(importFilesProvider).valueOrNull ?? [];
-        final matchedFile = selectedFileId != null
-            ? files.where((f) => f.importFileId == selectedFileId).firstOrNull
-            : null;
-        final curr = matchedFile?.estimatedCostCurrency ?? 'USD';
-        final res = await ref.read(currenciesProvider.notifier).fetchHistoricalRate(
-            currencyCode: curr, asOfDate: picked, rateType: 'customs');
-        if (res != null &&
-            res.rate > 0 &&
+        final fx = await fetchRevisedFxForPickedDate(
+          ref,
+          selectedFileId: selectedFileId,
+          picked: picked,
+          isAr: isAr,
+        );
+        if (fx != null &&
             mounted &&
             _selectedImportFileId == selectedFileId &&
             _declarationDate == picked) {
           setState(() {
-            _c.revisedFxRateCtrl.text = res.rate.toStringAsFixed(4);
-            _revisedFxRateNote = res.noteAr.trim().isNotEmpty ? res.noteAr.trim() : null;
+            _c.revisedFxRateCtrl.text = fx.rate.toStringAsFixed(4);
+            _revisedFxRateNote = fx.note;
           });
           _recalculateRevisedEstimate();
         }
@@ -287,28 +314,17 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
     }
   }
 
-  void _copyDeclarationAsTsv(AppLocalizations l) {
-    CustomsDeclaration46FormService.copyDeclarationAsTsv(
-      context: context,
-      ref: ref,
-      l: l,
-      importFileId: _selectedImportFileId,
-      declaration46No: _c.declaration46NoCtrl.text,
-      submissionDate: _c.submissionDateCtrl.text,
-      acidNumber: _c.acidNumberCtrl.text,
-      form4Number: _c.form4NumberCtrl.text,
-      blNumber: _c.blNumberCtrl.text,
-      selectedOffice: _selectedOffice,
-      selectedChannel: _selectedChannel,
-      cifTotal: _c.customsValueEgpCtrl.text,
-      dutyRate: _c.importDutyEgpCtrl.text,
-      vatRate: _c.vatEgpCtrl.text,
-      totalDuties: _c.totalDutyAndTaxesCtrl.text,
-      hasExemption: _hasExemption,
-      appliedDutyRate: _appliedDutyRate,
-      miss: _miss,
-    );
-  }
+  void _copyDeclarationAsTsv(AppLocalizations l) =>
+      CustomsDeclaration46FormService.copyDeclarationAsTsv(
+        context: context, ref: ref, l: l, importFileId: _selectedImportFileId,
+        declaration46No: _c.declaration46NoCtrl.text, submissionDate: _c.submissionDateCtrl.text,
+        acidNumber: _c.acidNumberCtrl.text, form4Number: _c.form4NumberCtrl.text,
+        blNumber: _c.blNumberCtrl.text, selectedOffice: _selectedOffice,
+        selectedChannel: _selectedChannel, cifTotal: _c.customsValueEgpCtrl.text,
+        dutyRate: _c.importDutyEgpCtrl.text, vatRate: _c.vatEgpCtrl.text,
+        totalDuties: _c.totalDutyAndTaxesCtrl.text, hasExemption: _hasExemption,
+        appliedDutyRate: _appliedDutyRate, miss: _miss,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -325,21 +341,16 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Declaration46HeaderCard(
+                Declaration46HeaderAndAttributes(
+                  controllers: _c,
                   selectedImportFileId: _selectedImportFileId,
                   importFiles: importFiles,
-                  onImportFileSelected: _onImportFileSelected,
-                  onOpenSearchAndClone: widget.onOpenSearchAndClone,
-                ),
-                const SizedBox(height: 20),
-                Declaration46AttributesCard(
-                  declaration46NoCtrl: _c.declaration46NoCtrl,
-                  submissionDateCtrl: _c.submissionDateCtrl,
-                  acidNumberCtrl: _c.acidNumberCtrl,
-                  form4NumberCtrl: _c.form4NumberCtrl,
-                  blNumberCtrl: _c.blNumberCtrl,
                   selectedOffice: _selectedOffice,
                   selectedChannel: _selectedChannel,
+                  figuresMissing: _figuresMissing,
+                  maxWidth: constraints.maxWidth,
+                  onImportFileSelected: _onImportFileSelected,
+                  onOpenSearchAndClone: widget.onOpenSearchAndClone,
                   onOfficeChanged: (val) {
                     if (val != null) setState(() => _selectedOffice = val);
                   },
@@ -347,92 +358,30 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
                     if (val != null) setState(() => _selectedChannel = val);
                   },
                   onSelectDate: _selectSubmissionDate,
-                  maxWidth: constraints.maxWidth,
-                ),
-                if (_selectedImportFileId != null && _figuresMissing.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  IdocBNotice(
-                    key: const Key('decl46FiguresMissingBanner'),
-                    severity: AppSeverity.danger,
-                    message: Form46FiguresPanel.missingItemsText(l, _figuresMissing),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Form46VarianceBar(
-                  studyTotal: double.tryParse(_c.totalDutyAndTaxesCtrl.text),
-                  revisedTotal: double.tryParse(_c.revisedTotalDutiesCtrl.text),
-                  actualTotal: double.tryParse(_c.actualTotalDutiesCtrl.text),
                 ),
                 const SizedBox(height: 16),
-                Form46ThreeColumnPanel(
+                Declaration46ComparisonAndActions(
+                  controllers: _c,
+                  selectedImportFileId: _selectedImportFileId,
+                  currentFile: currentFile,
                   studyFigures: _studyFigures,
-                  appliedTariff: _matchedTariffs.firstOrNull,
-                  revisedFxRateCtrl: _c.revisedFxRateCtrl,
-                  approvedFreightCtrl: _c.approvedFreightCtrl,
-                  actualInsuranceCtrl: _c.actualInsuranceCtrl,
-                  dischargeExpensesCtrl: _c.dischargeExpensesCtrl,
-                  newCustomsFeesCtrl: _c.newCustomsFeesCtrl,
-                  revisedCifCtrl: _c.revisedCifCtrl,
-                  revisedDutyCtrl: _c.revisedDutyCtrl,
-                  revisedVatCtrl: _c.revisedVatCtrl,
-                  revisedOtherFeesCtrl: _c.revisedOtherFeesCtrl,
-                  revisedTotalDutiesCtrl: _c.revisedTotalDutiesCtrl,
-                  onRevisedVariableChanged: _recalculateRevisedEstimate,
+                  matchedTariffs: _matchedTariffs,
+                  selectedOffice: _selectedOffice,
+                  selectedChannel: _selectedChannel,
+                  hasExemption: _hasExemption,
+                  appliedDutyRate: _appliedDutyRate,
+                  regulatoryApprovals: _regulatoryApprovals,
+                  over10: over10,
+                  miss: _miss,
                   revisedIsLocalEstimate: _revisedIsLocalEstimate,
                   revisedFxRateNote: _revisedFxRateNote,
-                  actualCifCtrl: _c.actualCifCtrl,
-                  actualDutyCtrl: _c.actualDutyCtrl,
-                  actualVatCtrl: _c.actualVatCtrl,
-                  actualOtherFeesCtrl: _c.actualOtherFeesCtrl,
-                  actualTotalDutiesCtrl: _c.actualTotalDutiesCtrl,
-                  nafezaClaimNoCtrl: _c.nafezaClaimNoCtrl,
-                  nafezaClaimDateCtrl: _c.nafezaClaimDateCtrl,
+                  isSavingDeclaration: _isSavingDeclaration,
+                  onRevisedVariableChanged: _recalculateRevisedEstimate,
                   onActualComponentChanged: _recalculateActualTotal,
                   onNafezaDataExtracted: _onNafezaDataExtracted,
-                ),
-                const SizedBox(height: 16),
-                Declaration46VarianceReasonCard(
-                  over10: over10,
-                  controller: _c.dutyVarianceReasonCtrl,
-                ),
-                const SizedBox(height: 16),
-                if (_selectedImportFileId != null) ...[
-                  Declaration46ExemptionCard(
-                    hasExemption: _hasExemption,
-                    appliedDutyRate: _appliedDutyRate,
-                    miss: _miss,
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (_regulatoryApprovals.isNotEmpty) ...[
-                  Declaration46RegulatoryCard(
-                    regulatoryApprovals: _regulatoryApprovals,
-                    selectedImportFile: currentFile,
-                    declaration46No: _c.declaration46NoCtrl.text,
-                    submissionDate: _c.submissionDateCtrl.text,
-                  ),
-                  const SizedBox(height: 20),
-                ],
-                Declaration46ActionsBar(
-                  isSavingDeclaration: _isSavingDeclaration,
                   onSave: () => _saveDeclaration46(l),
                   onCopyTsv: () => _copyDeclarationAsTsv(l),
                   onOpenSearchAndClone: widget.onOpenSearchAndClone,
-                  currentFile: currentFile,
-                  declaration46No: _c.declaration46NoCtrl.text,
-                  submissionDate: _c.submissionDateCtrl.text,
-                  selectedOffice: _selectedOffice,
-                  selectedChannel: _selectedChannel,
-                  acidNumber: _c.acidNumberCtrl.text,
-                  form4Number: _c.form4NumberCtrl.text,
-                  blNumber: _c.blNumberCtrl.text,
-                  cifTotal: _c.customsValueEgpCtrl.text,
-                  dutyRate: _c.importDutyEgpCtrl.text,
-                  vatRate: _c.vatEgpCtrl.text,
-                  totalDuties: _c.totalDutyAndTaxesCtrl.text,
-                  hasExemption: _hasExemption,
-                  appliedDutyRate: _appliedDutyRate,
-                  miss: _miss,
                 ),
               ],
             );

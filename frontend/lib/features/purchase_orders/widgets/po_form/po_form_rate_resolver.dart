@@ -11,6 +11,7 @@ class PoExchangeRateResolution {
   final String? currencyCode;
   final String? dateStr;
   final String? noticeAr;
+  final String? noticeEn;
 
   const PoExchangeRateResolution({
     required this.rateText,
@@ -18,7 +19,18 @@ class PoExchangeRateResolution {
     this.currencyCode,
     this.dateStr,
     this.noticeAr,
+    this.noticeEn,
   });
+
+  /// Returns the localized rate notice without leaking Arabic into English mode.
+  String? localizedNotice(bool isAr) {
+    if (isAr) {
+      final ar = noticeAr?.trim();
+      return (ar != null && ar.isNotEmpty) ? ar : null;
+    }
+    final en = noticeEn?.trim();
+    return (en != null && en.isNotEmpty) ? en : null;
+  }
 }
 
 /// Helper to synchronously and asynchronously resolve exchange rates for Purchase Orders.
@@ -42,12 +54,16 @@ class PoFormRateResolver {
       final noticeAr = effectiveDate.isNotEmpty
           ? 'السعر التجاري بالبنك المعلن بتاريخ $effectiveDate: 1 $code = ${rateVal.toStringAsFixed(4)} ج.م'
           : 'السعر التجاري المسجل: 1 $code = ${rateVal.toStringAsFixed(4)} ج.م';
+      final noticeEn = effectiveDate.isNotEmpty
+          ? 'Commercial bank rate effective $effectiveDate: 1 $code = ${rateVal.toStringAsFixed(4)} EGP'
+          : 'Commercial bank rate recorded: 1 $code = ${rateVal.toStringAsFixed(4)} EGP';
       return PoExchangeRateResolution(
         rateText: rateVal.toString(),
         hasRate: true,
         currencyCode: code,
         dateStr: effectiveDate.isNotEmpty ? effectiveDate : null,
         noticeAr: noticeAr,
+        noticeEn: noticeEn,
       );
     }
     final dateStr = '${orderDate.year.toString().padLeft(4, '0')}-${orderDate.month.toString().padLeft(2, '0')}-${orderDate.day.toString().padLeft(2, '0')}';
@@ -59,6 +75,7 @@ class PoFormRateResolver {
     required int? currencyId,
     required List<CurrencyModel> currencies,
     required DateTime orderDate,
+    bool isAr = false,
   }) async {
     final syncRes = resolveExchangeRate(
       currencyId: currencyId,
@@ -75,10 +92,14 @@ class PoFormRateResolver {
       rateType: 'commercial',
     );
     if (fetched != null && fetched.rate > 0) {
+      final localized = fetched.localizedNote(isAr).trim();
       return PoExchangeRateResolution(
         rateText: fetched.rate.toString(),
         hasRate: true,
-        noticeAr: fetched.noteAr,
+        currencyCode: fetched.currencyCode,
+        dateStr: fetched.effectiveDate.isNotEmpty ? fetched.effectiveDate : null,
+        noticeAr: isAr && localized.isNotEmpty ? localized : null,
+        noticeEn: !isAr && localized.isNotEmpty ? localized : fetched.noteEn,
       );
     }
     return syncRes;

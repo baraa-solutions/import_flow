@@ -146,7 +146,7 @@ void _attachAuthInterceptors(
             );
 
             if (outcome == TokenRefreshOutcome.success) {
-              if (error.requestOptions.data is FormData || error.requestOptions.data is Stream) {
+              if (error.requestOptions.data is Stream) {
                 return handler.next(error.copyWith(message: kSessionRenewedRetryMessage));
               }
               final updatedAuth = ref.read(authProvider);

@@ -11817,6 +11817,100 @@ abstract class AppLocalizations {
   String get tariffValidityFilterActive;
   String get tariffValidityFilterExpired;
   String get settlementFxDateMissingNotice;
+
+  // ── Form 46 Column & Estimate Badges (Track D) ─────────────────────────────
+  String get form46LocalEstimateBadge;
+  String get form46ColumnABadge;
+  String get form46ColumnBBadge;
+  String get form46ColumnCBadge;
+
+  // ── Smart Upload Module & Preview ──────────────────────────────────────────
+  String get smartUploadModulePurchaseOrder;
+  String get smartUploadModuleCommercialInvoice;
+  String get smartUploadModulePackingList;
+  String get smartUploadModuleImportFile;
+  String get smartUploadModuleCargoShipping;
+  String get smartUploadModuleCustomsClearance;
+  String get smartUploadModuleNafezaDeclaration;
+  String get smartUploadModuleFreightQuotation;
+  String get smartUploadModuleFreightBooking;
+  String get smartUploadModuleCustomsConsultation;
+  String get smartUploadModuleCooCertificate;
+  String get smartUploadModuleInspectionCertificate;
+  String get smartUploadModuleFinancialDocument;
+  String get smartUploadModuleWarehouseReceiving;
+  String get smartUploadModuleDemurrage;
+  String get smartUploadReadFilesError;
+  String smartUploadBundledFiles(int count, String firstName);
+  String get smartUploadPreparingFile;
+  String get smartUploadStep1Label;
+  String smartUploadPreparingPercent(int percent);
+  String smartUploadExtractingTitle(String moduleName);
+  String get smartUploadCancelledByUser;
+  String get smartUploadCompletePercent;
+  String get smartUploadCancelledNotice;
+  String smartUploadExtractionFailedError(String details);
+  String smartUploadUploadingPercent(int percent);
+  String get smartUploadStep2Label;
+  String smartUploadUploadingShort(int percent);
+  String smartUploadUploadingMultiPercent(int count, int percent);
+  String get smartUploadMatchingMultiPercent;
+  String smartUploadServerError(String statusCode);
+  String smartUploadTooltip(String moduleName);
+  String smartUploadExtractingPercent(int percent);
+  String get smartUploadDefaultLabel;
+  String get smartUploadPresetHsCode;
+  String get smartUploadPresetAcidNumber;
+  String get smartUploadPresetBlNumber;
+  String get smartUploadPresetContainerNumber;
+  String get smartUploadPresetLoadingPort;
+  String get smartUploadPresetDischargePort;
+  String get smartUploadPresetCarrierName;
+  String get smartUploadPresetLcNumber;
+  String get smartUploadPresetPaymentTerms;
+  String get smartUploadPresetNotes;
+  String get smartUploadPresetCustom;
+  String get smartUploadAddCustomFieldTitle;
+  String get smartUploadAddCustomFieldSubtitle;
+  String get smartUploadFieldTypeLabel;
+  String get smartUploadNewFieldNameLabel;
+  String get smartUploadNewFieldNameHint;
+  String get smartUploadFieldValueLabel;
+  String get smartUploadFieldValueHint;
+  String get smartUploadAddToFieldsBtn;
+  String smartUploadEditValueTitle(String fieldName);
+  String get smartUploadCopyHeader;
+  String get smartUploadCopyFileLabel;
+  String get smartUploadCopyConfidenceLabel;
+  String get smartUploadManualReviewRequired;
+  String get smartUploadUnverifiableSumWarning;
+  String get smartUploadSumMismatchFallback;
+  String get smartUploadAmbiguousNumberFormatWarning;
+  String smartUploadRegisteredWithCode(String code);
+  String get smartUploadRegisteredInSystem;
+  String get smartUploadSupplierUnverifiedTooltip;
+  String smartUploadCompanyRegisteredWithCode(String code);
+  String get smartUploadCompanyRegisteredInSystem;
+  String get smartUploadCompanyUnverifiedTooltip;
+  String get smartUploadNoDataExtracted;
+  String get smartUploadSendToCustomsCalc;
+  String get smartUploadApplyForReview;
+  String get smartUploadApplyToForm;
+  String get smartUploadEmptyListValue;
+  String smartUploadListItemsCount(int count);
+  String get smartUploadCopyNameTooltip;
+  String get smartUploadRegisterBtn;
+  String get smartUploadEditFieldTooltip;
+  String get smartUploadDeleteFieldTooltip;
+  String get smartUploadListSeparator;
+
+  // ── File Save Helper & Notifications ───────────────────────────────────────
+  String fileSaveDialogTitle(String ext);
+  String get fileSaveDialogTitleGeneric;
+  String get fileSaveBrowserFallbackNotice;
+  String fileSaveSuccessWithSize(String fileName, String sizeKb);
+  String get fileSaveOpenFolderAction;
+  String fileSaveError(String error);
 }
 
 

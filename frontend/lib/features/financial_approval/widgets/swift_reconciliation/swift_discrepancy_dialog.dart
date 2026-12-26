@@ -119,7 +119,9 @@ class _SwiftDiscrepancyDialogState
           rateType: 'commercial',
         );
     if (mounted) {
-      setState(() => _fxRateNotice = res?.noteAr);
+      final isAr = context.l10n.isArabic;
+      final note = res?.localizedNote(isAr);
+      setState(() => _fxRateNotice = (note != null && note.isNotEmpty) ? note : null);
     }
   }
 

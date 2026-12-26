@@ -44,19 +44,21 @@ class MatrixTierColumn extends StatelessWidget {
 
     return Column(
       key: ValueKey('matrix-tier-${phase.phaseId}-${stepCodes.isEmpty ? 'empty' : stepCodes.first}'),
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final stepCode in stepCodes)
-          MatrixStepCell(
-            phaseId: phase.phaseId,
-            stepCode: stepCode,
-            count: phase.stepCounts[stepCode] ?? 0,
-            accentColor: accentColor,
-            isSelected: selectedStepCode == stepCode,
-            height: cellHeight,
-            maxLines: maxLines,
-            gateState: gateState,
-            onSelectStep: onSelectStep,
+          Expanded(
+            child: MatrixStepCell(
+              phaseId: phase.phaseId,
+              stepCode: stepCode,
+              count: phase.stepCounts[stepCode] ?? 0,
+              accentColor: accentColor,
+              isSelected: selectedStepCode == stepCode,
+              height: cellHeight,
+              maxLines: maxLines,
+              gateState: gateState,
+              onSelectStep: onSelectStep,
+            ),
           ),
       ],
     );

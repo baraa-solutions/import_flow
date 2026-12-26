@@ -189,7 +189,7 @@ class _ExecutiveKpiCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 74, maxHeight: 82),
+      constraints: const BoxConstraints(minHeight: 74),
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -225,9 +225,9 @@ class _ExecutiveKpiCard extends StatelessWidget {
                 ),
               ),
 
-              // Card Content with strict 8px directional padding
+              // Card Content with compact directional padding so 1.0x fits ~79px and 1.25x scales without overflow
               Padding(
-                padding: const EdgeInsetsDirectional.all(8.0),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 8.0, vertical: 6.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/widgets.dart';
 import '../models/integration_status_model.dart';
 import '../providers/integration_status_provider.dart';
 
@@ -116,12 +117,12 @@ class IntegrationStatusPanel extends ConsumerWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: Colors.grey.shade300),
+        side: BorderSide(color: AppTheme.borderOf(context)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: statusAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: AppLoadingState.inline()),
           error: (err, _) => Text('تعذر تحميل حالة التكاملات / Could not load integration status: $err',
               style: const TextStyle(color: AppTheme.crimson)),
           data: (status) => IntegrationStatusTable(status: status),
@@ -157,7 +158,7 @@ class IntegrationStatusTable extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(p.message,
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                      style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryOf(context)),
                       overflow: TextOverflow.ellipsis,
                       maxLines: 2),
                 ),

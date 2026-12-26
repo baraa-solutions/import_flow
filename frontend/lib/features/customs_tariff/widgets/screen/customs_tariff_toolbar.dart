@@ -4,6 +4,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/action_toolbar.dart';
+import '../../../../core/widgets/buttons/app_button.dart';
 import '../../providers/customs_tariff_provider.dart';
 
 class CustomsTariffToolbar extends StatelessWidget {
@@ -47,49 +48,25 @@ class CustomsTariffToolbar extends StatelessWidget {
 
     return ActionToolbar(
       primaryActions: [
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.cobalt,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          icon: Icon(Icons.add, size: density.buttonIconSize),
-          label: Text(
-            l10n.addTariffManualBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
+        AppButton(
+          label: l10n.addTariffManualBtn,
+          icon: Icons.add,
+          variant: AppButtonVariant.primary,
+          size: AppButtonSize.small,
           onPressed: onAddManual,
         ),
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.orange,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          icon: Icon(Icons.auto_fix_high, size: density.buttonIconSize),
-          label: Text(
-            l10n.smartNafezaDiffEngineBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
+        AppButton(
+          label: l10n.smartNafezaDiffEngineBtn,
+          icon: Icons.auto_fix_high,
+          variant: AppButtonVariant.warning,
+          size: AppButtonSize.small,
           onPressed: onSmartNafeza,
         ),
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.emerald,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          icon: Icon(Icons.calculate, size: density.buttonIconSize),
-          label: Text(
-            l10n.dutyCalculatorBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
+        AppButton(
+          label: l10n.dutyCalculatorBtn,
+          icon: Icons.calculate,
+          variant: AppButtonVariant.success,
+          size: AppButtonSize.small,
           onPressed: onDutyCalculator,
         ),
       ],

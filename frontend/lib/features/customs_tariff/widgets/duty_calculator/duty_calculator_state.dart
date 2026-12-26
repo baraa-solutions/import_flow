@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/localization/locale_provider.dart';
 import '../../../currencies/providers/currencies_provider.dart';
 import '../../providers/customs_tariff_provider.dart';
 import 'duty_calc_payload_helper.dart';
@@ -145,7 +146,9 @@ class DutyCalculatorState extends ChangeNotifier {
           );
       if (res != null && res.rate > 0) {
         exchangeRateCtrl.text = res.rate.toStringAsFixed(4);
-        exchangeRateNotice = res.noteAr;
+        final isAr = ref.read(localeProvider).languageCode == 'ar';
+        final note = res.localizedNote(isAr);
+        exchangeRateNotice = note.isNotEmpty ? note : null;
       } else {
         final dateStr =
             '${declarationDate.year}-${declarationDate.month.toString().padLeft(2, '0')}-${declarationDate.day.toString().padLeft(2, '0')}';

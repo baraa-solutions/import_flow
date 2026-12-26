@@ -204,26 +204,35 @@ class _LifecycleOperationsDashboardViewState
   }
 
   Widget _buildExecutionTabSwitcher(bool isDark, bool isArabic) {
-    return Row(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _buildTabBtn(
-          index: 0,
-          label: isArabic
-              ? 'جدول تنفيذ شحنات المرحلة (بيانات تفصيلية)'
-              : 'Stage Shipments Execution Table (Detailed)',
-          icon: Icons.table_chart_outlined,
-          isDark: isDark,
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _buildTabBtn(
+              index: 0,
+              label: isArabic
+                  ? 'جدول تنفيذ شحنات المرحلة (بيانات تفصيلية)'
+                  : 'Stage Shipments Execution Table (Detailed)',
+              icon: Icons.table_chart_outlined,
+              isDark: isDark,
+            ),
+            _buildTabBtn(
+              index: 1,
+              label: isArabic
+                  ? 'كابينة الشحنة المركزة والإجراءات العاجلة'
+                  : 'Focused Shipment Cockpit & Urgent Actions',
+              icon: Icons.dashboard_outlined,
+              isDark: isDark,
+            ),
+          ],
         ),
-        const SizedBox(width: 8),
-        _buildTabBtn(
-          index: 1,
-          label: isArabic
-              ? 'كابينة الشحنة المركزة والإجراءات العاجلة'
-              : 'Focused Shipment Cockpit & Urgent Actions',
-          icon: Icons.dashboard_outlined,
-          isDark: isDark,
-        ),
-        const Spacer(),
         if (_selectedPhaseId != null || _selectedStepCode != null)
           AppButton(
             label: isArabic ? 'إلغاء تصفية المرحلة' : 'Clear Phase Filter',

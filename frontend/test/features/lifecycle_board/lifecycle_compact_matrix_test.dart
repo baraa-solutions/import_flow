@@ -12,6 +12,7 @@ import 'package:frontend/features/lifecycle_board/providers/lifecycle_board_prov
 import 'package:frontend/features/lifecycle_board/providers/live_polling_provider.dart';
 import 'package:frontend/features/lifecycle_board/widgets/kanban_phases_view.dart';
 import 'package:frontend/features/lifecycle_board/widgets/lifecycle_compact_matrix.dart';
+import 'package:frontend/features/lifecycle_board/widgets/matrix/lifecycle_phase_matrix.dart';
 import 'package:frontend/features/lifecycle_board/widgets/split_tier_phase_card.dart';
 import 'package:frontend/features/lifecycle_board/widgets/stacked_dual_phase_card.dart';
 import 'package:frontend/features/lifecycle_board/widgets/standard_phase_card.dart';
@@ -284,29 +285,29 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(LifecycleCompactMatrix), findsOneWidget);
+      expect(find.byType(LifecyclePhaseMatrix), findsOneWidget);
       expect(find.widgetWithText(LtrText, 'IMP-2026-001'), findsOneWidget);
       expect(find.widgetWithText(LtrText, 'IMP-2026-002'), findsOneWidget);
       expect(find.widgetWithText(LtrText, 'IMP-2026-003'), findsOneWidget);
 
-      await tester.ensureVisible(find.text(phases[0].titleAr));
-      await tester.tap(find.text(phases[0].titleAr));
+      await tester.ensureVisible(find.byKey(const ValueKey('matrix-phase-header-1')));
+      await tester.tap(find.byKey(const ValueKey('matrix-phase-header-1')));
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(LtrText, 'IMP-2026-001'), findsOneWidget);
       expect(find.widgetWithText(LtrText, 'IMP-2026-002'), findsNothing);
       expect(find.widgetWithText(LtrText, 'IMP-2026-003'), findsNothing);
 
-      await tester.ensureVisible(find.byIcon(Icons.all_inclusive));
-      await tester.tap(find.byIcon(Icons.all_inclusive));
+      await tester.ensureVisible(find.byKey(const ValueKey('matrix-show-all')));
+      await tester.tap(find.byKey(const ValueKey('matrix-show-all')));
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(LtrText, 'IMP-2026-001'), findsOneWidget);
       expect(find.widgetWithText(LtrText, 'IMP-2026-002'), findsOneWidget);
       expect(find.widgetWithText(LtrText, 'IMP-2026-003'), findsOneWidget);
 
-      await tester.ensureVisible(find.text(phases[1].titleAr));
-      await tester.tap(find.text(phases[1].titleAr));
+      await tester.ensureVisible(find.byKey(const ValueKey('matrix-phase-header-2')));
+      await tester.tap(find.byKey(const ValueKey('matrix-phase-header-2')));
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(LtrText, 'IMP-2026-001'), findsNothing);
