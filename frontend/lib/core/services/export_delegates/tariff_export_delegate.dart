@@ -5,12 +5,37 @@ import 'package:printing/printing.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
 
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/customs_tariff/models/customs_tariff_model.dart';
 
 class TariffExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildTariffsExportFileName({
+    String extension = 'csv',
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'التعريفة_الجمركية' : 'Customs_Tariffs',
+      extension: extension,
+    );
+  }
+
+  static String buildTariffPdfFileName(
+    CustomsTariffModel tariff, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: tariff.hsCode.replaceAll('.', '_'),
+      docType: resolver.isArabic ? 'بطاقة_بند_جمركي' : 'Customs_Tariff',
+      extension: 'pdf',
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 5. CUSTOMS TARIFF SCHEDULE & HS CODES (MD-008)
@@ -212,14 +237,15 @@ class TariffExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (format) async => pdf.save(),
-      name: 'Customs_Tariff_${tariff.hsCode.replaceAll(".", "_")}.pdf',
+      name: buildTariffPdfFileName(tariff),
     );
   }
 
   static Future<String?> exportTariffsToExcel(
     BuildContext context,
-    List<CustomsTariffModel> tariffs,
-  ) async {
+    List<CustomsTariffModel> tariffs, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) async {
     final buffer = StringBuffer();
     // UTF-8 BOM
     buffer.write('\uFEFF');
@@ -231,7 +257,7 @@ class TariffExportDelegate {
       );
     }
 
-    final filename = 'Customs_Tariffs_${_formatDate(DateTime.now())}.csv';
+    final filename = buildTariffsExportFileName(extension: 'csv', lang: lang);
     return FileSaveHelper.saveText(
       context: context,
       textContent: buffer.toString(),

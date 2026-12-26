@@ -5,12 +5,40 @@ import 'package:printing/printing.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
 
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/audit_logs/models/audit_log_model.dart';
 
 class AuditLogExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildAuditLogsExportFileName({
+    String extension = 'csv',
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'سجلات_التدقيق' : 'AuditLogs',
+      extension: extension,
+    );
+  }
+
+  static String buildAuditLogPdfFileName(
+    AuditLogModel log, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    final entity = (log.entityCode != null && log.entityCode!.trim().isNotEmpty)
+        ? log.entityCode!.trim()
+        : '${log.entityType}_${log.logId}';
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: entity,
+      docType: resolver.isArabic ? 'حركة_تدقيق_${log.action}' : 'AuditLog_${log.action}',
+      extension: 'pdf',
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 8. AUDIT LOGS & OPERATIONAL HISTORY (سجلات التدقيق وتتبع العمليات)
@@ -211,7 +239,7 @@ class AuditLogExportDelegate {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text('تم استخراج هذه الوثيقة من نظام Sorour Logistics ERP', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
-                    pw.Text('تاريخ الطباعة: ${DateTime.now().toString().split(".")[0]}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
+                    pw.Text('تاريخ الطباعة: ${formatDateSafe(DateTime.now())}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
                   ],
                 ),
               ],
@@ -223,7 +251,7 @@ class AuditLogExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (format) async => pdf.save(),
-      name: 'AuditLog_${log.logId}_${log.action}.pdf',
+      name: buildAuditLogPdfFileName(log),
     );
   }
 
@@ -296,7 +324,7 @@ class AuditLogExportDelegate {
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
                       pw.Text('تم استخراج هذه الوثيقة من نظام Sorour Logistics ERP', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
-                      pw.Text('تاريخ الطباعة: ${DateTime.now().toString().split(".")[0]}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
+                      pw.Text('تاريخ الطباعة: ${formatDateSafe(DateTime.now())}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
                     ],
                   ),
                 ],
@@ -309,14 +337,15 @@ class AuditLogExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (format) async => pdf.save(),
-      name: 'AuditLogs_${_formatDate(DateTime.now())}.pdf',
+      name: buildAuditLogsExportFileName(extension: 'pdf'),
     );
   }
 
   static Future<String?> exportAuditLogsToExcel(
     BuildContext context,
-    List<AuditLogModel> logs,
-  ) async {
+    List<AuditLogModel> logs, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) async {
     final buffer = StringBuffer();
     // UTF-8 BOM for Arabic support
     buffer.write('\uFEFF');
@@ -338,7 +367,7 @@ class AuditLogExportDelegate {
       buffer.writeln('$id,$act,$entity,$code,$summary,$by,$time');
     }
 
-    final filename = 'AuditLogs_${_formatDate(DateTime.now())}.csv';
+    final filename = buildAuditLogsExportFileName(extension: 'csv', lang: lang);
     return FileSaveHelper.saveText(
       context: context,
       textContent: buffer.toString(),
