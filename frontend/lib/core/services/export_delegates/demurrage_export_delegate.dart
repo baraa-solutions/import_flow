@@ -59,11 +59,10 @@ class DemurrageExportDelegate {
   // 13. DEMURRAGE, DETENTION & PORT STORAGE (غرامات الحاويات وأرضيات الموانئ)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  static Future<void> exportDemurrageTrackingsToExcel(
-    BuildContext context,
+  static String buildTrackingsCsv(
     List<DemurrageTrackingModel> trackings, {
     bool isAr = true,
-  }) async {
+  }) {
     final headers = [
       isAr ? 'كود التتبع' : 'Tracking Code',
       isAr ? 'رقم بوليصة الشحن' : 'Bill of Lading No',
@@ -105,16 +104,24 @@ class DemurrageExportDelegate {
     }).toList();
 
     final csvContent = StringBuffer();
-    csvContent.writeln('\uFEFF${headers.map((h) => '"$h"').join(',')}');
+    csvContent.writeln(headers.map((h) => '"$h"').join(','));
     for (final r in rows) {
       csvContent.writeln(r.map((c) => '"${c.replaceAll('"', '""')}"').join(','));
     }
+    return csvContent.toString();
+  }
 
+  static Future<void> exportDemurrageTrackingsToExcel(
+    BuildContext context,
+    List<DemurrageTrackingModel> trackings, {
+    bool isAr = true,
+  }) async {
+    final csvText = buildTrackingsCsv(trackings, isAr: isAr);
     final filename = buildTrackingsExportFileName(extension: 'csv', isAr: isAr);
     if (!context.mounted) return;
-    await FileSaveHelper.saveBytes(
+    await FileSaveHelper.saveText(
       context: context,
-      bytes: csvContent.toString().codeUnits,
+      textContent: csvText,
       defaultFileName: filename,
       dialogTitle: isAr ? 'تصدير جلسات تتبع الحاويات' : 'Export Container Trackings',
       allowedExtensions: ['csv', 'xlsx'],
@@ -554,11 +561,10 @@ _Generated via Sorour Logistics ERP_
     return generateDemurrageTrackingWhatsAppText(tracking, isAr: isAr);
   }
 
-  static Future<void> exportDemurragePoliciesToExcel(
-    BuildContext context,
+  static String buildPoliciesCsv(
     List<DemurragePolicyModel> policies, {
     bool isAr = true,
-  }) async {
+  }) {
     final headers = [
       isAr ? 'الخط الملاحي' : 'Shipping Line',
       isAr ? 'نوع الحاوية' : 'Container Type',
@@ -582,16 +588,24 @@ _Generated via Sorour Logistics ERP_
     }).toList();
 
     final csvContent = StringBuffer();
-    csvContent.writeln('\uFEFF${headers.map((h) => '"$h"').join(',')}');
+    csvContent.writeln(headers.map((h) => '"$h"').join(','));
     for (final r in rows) {
       csvContent.writeln(r.map((c) => '"${c.replaceAll('"', '""')}"').join(','));
     }
+    return csvContent.toString();
+  }
 
+  static Future<void> exportDemurragePoliciesToExcel(
+    BuildContext context,
+    List<DemurragePolicyModel> policies, {
+    bool isAr = true,
+  }) async {
+    final csvText = buildPoliciesCsv(policies, isAr: isAr);
     final filename = buildPoliciesExportFileName(extension: 'csv', isAr: isAr);
     if (!context.mounted) return;
-    await FileSaveHelper.saveBytes(
+    await FileSaveHelper.saveText(
       context: context,
-      bytes: csvContent.toString().codeUnits,
+      textContent: csvText,
       defaultFileName: filename,
       dialogTitle: isAr ? 'تصدير سياسات الخطوط الملاحية' : 'Export Carrier Policies',
       allowedExtensions: ['csv', 'xlsx'],
