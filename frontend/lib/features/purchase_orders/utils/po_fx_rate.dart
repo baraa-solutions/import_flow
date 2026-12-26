@@ -4,12 +4,15 @@ import '../../currencies/models/currency_model.dart';
 /// Enforces the requirement that commercial rates are picked strictly by order date
 /// and never defaulted (e.g. date before all rates returns null, never first rate).
 class PoFxRateHelper {
-  /// Picks the latest active commercial exchange rate on or before [orderDate].
+  /// Picks the latest active commercial [ExchangeRateModel] entry on or before [orderDate].
   ///
   /// - If [orderDate] is before all available rates, returns null.
-  /// - If [orderDate] matches a rate's effective date exactly, returns that rate.
-  /// - If [orderDate] is between rates, returns the previous (most recent prior) rate.
-  static double? pickCommercialRate(List<ExchangeRateModel>? rates, DateTime orderDate) {
+  /// - If [orderDate] matches a rate's effective date exactly, returns that entry.
+  /// - If [orderDate] is between rates, returns the previous (most recent prior) entry.
+  static ExchangeRateModel? pickCommercialRateEntry(
+    List<ExchangeRateModel>? rates,
+    DateTime orderDate,
+  ) {
     if (rates == null || rates.isEmpty) return null;
 
     final orderDateStr =
@@ -20,12 +23,20 @@ class PoFxRateHelper {
 
     for (final r in sortedRates) {
       if (r.effectiveDate.compareTo(orderDateStr) <= 0) {
-        return r.commercialRate;
+        return r;
       }
     }
 
     return null;
   }
+
+  /// Picks the latest active commercial exchange rate on or before [orderDate].
+  ///
+  /// - If [orderDate] is before all available rates, returns null.
+  /// - If [orderDate] matches a rate's effective date exactly, returns that rate.
+  /// - If [orderDate] is between rates, returns the previous (most recent prior) rate.
+  static double? pickCommercialRate(List<ExchangeRateModel>? rates, DateTime orderDate) =>
+      pickCommercialRateEntry(rates, orderDate)?.commercialRate;
 }
 
 /// Standalone top-level alias for convenience and direct test imports.

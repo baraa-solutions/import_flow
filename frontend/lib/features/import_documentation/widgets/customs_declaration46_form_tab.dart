@@ -63,6 +63,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
   int _revisedCalcSeq = 0;
   int _studyCalcSeq = 0;
   bool _revisedIsLocalEstimate = false;
+  String? _revisedFxRateNote;
   String? _existingActualDutySource;
 
   String get _miss => context.l10n.idocBMissing;
@@ -131,6 +132,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
     _hasExemption = data.hasExemption;
     _regulatoryApprovals = data.regulatoryApprovals;
     _revisedIsLocalEstimate = data.revisedIsLocalEstimate;
+    _revisedFxRateNote = null;
     _existingActualDutySource = data.actualDutySource;
     _c.applyFormData(data);
   }
@@ -144,7 +146,9 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       setState(() {
         _studyFigures = null; _matchedTariffs = []; _regulatoryApprovals = [];
         _hasExemption = false; _appliedDutyRate = null; _figuresMissing = const [];
-        _revisedIsLocalEstimate = false; _existingActualDutySource = null;
+        _revisedIsLocalEstimate = false;
+        _revisedFxRateNote = null;
+        _existingActualDutySource = null;
       });
       return;
     }
@@ -232,22 +236,29 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       context: context,
       currentDate: _declarationDate,
       onDatePicked: (picked) async {
+        final selectedFileId = _selectedImportFileId;
         setState(() {
           _declarationDate = picked;
           _c.submissionDateCtrl.text = picked.toIso8601String().substring(0, 10);
+          _revisedFxRateNote = null;
         });
         final files = ref.read(importFilesProvider).valueOrNull ?? [];
-        final matchedFile = _selectedImportFileId != null
-            ? files.where((f) => f.importFileId == _selectedImportFileId).firstOrNull
+        final matchedFile = selectedFileId != null
+            ? files.where((f) => f.importFileId == selectedFileId).firstOrNull
             : null;
         final curr = matchedFile?.estimatedCostCurrency ?? 'USD';
         final res = await ref.read(currenciesProvider.notifier).fetchHistoricalRate(
             currencyCode: curr, asOfDate: picked, rateType: 'customs');
-        if (res != null && res.rate > 0 && mounted) {
+        if (res != null &&
+            res.rate > 0 &&
+            mounted &&
+            _selectedImportFileId == selectedFileId &&
+            _declarationDate == picked) {
           setState(() {
             _c.revisedFxRateCtrl.text = res.rate.toStringAsFixed(4);
-            _recalculateRevisedEstimate();
+            _revisedFxRateNote = res.noteAr.trim().isNotEmpty ? res.noteAr.trim() : null;
           });
+          _recalculateRevisedEstimate();
         }
       },
     );
@@ -368,6 +379,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
                   revisedTotalDutiesCtrl: _c.revisedTotalDutiesCtrl,
                   onRevisedVariableChanged: _recalculateRevisedEstimate,
                   revisedIsLocalEstimate: _revisedIsLocalEstimate,
+                  revisedFxRateNote: _revisedFxRateNote,
                   actualCifCtrl: _c.actualCifCtrl,
                   actualDutyCtrl: _c.actualDutyCtrl,
                   actualVatCtrl: _c.actualVatCtrl,
