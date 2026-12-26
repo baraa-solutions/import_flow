@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 
 
@@ -54,44 +55,52 @@ class BaseExtractor(ABC):
             or extracted.get("number_format_ambiguous")
             or extracted.get("has_non_preferential_origin")
             or extracted.get("requires_review")
+            or extracted.get("verification_status") == "mismatch"
         ):
             score = min(score, 0.75)
         return score
 
     @staticmethod
-    def evaluate_items_sum_consistency(extracted: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """
-        Checks whether the sum of extracted line item totals matches the document header total
-        without auto-correcting any value.
+    def _to_decimal(val: Any) -> Optional[Decimal]:
+        if val is None or isinstance(val, bool):
+            return None
+        try:
+            return Decimal(str(val).strip())
+        except (InvalidOperation, ValueError, TypeError):
+            return None
 
-        Returns a structured warning dict when a mismatch is detected, or None when consistent
-        or insufficient data exists to verify.
+    @staticmethod
+    def verify_items_sum_status(extracted: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Strictly verifies whether the sum of extracted line item totals matches the document header total
+        using exact Decimal arithmetic and currency-precision rounding tolerance only (never percentage tolerance).
+
+        Distinguishes three explicit states:
+          - ``"matched"``: line totals sum matches header total within currency-rounding tolerance.
+          - ``"mismatch"``: line totals sum differs from header total beyond tolerance (includes structured warning).
+          - ``"unverifiable"``: missing items, missing header total, or missing line totals (NEVER treated as matched).
         """
         if not isinstance(extracted, dict):
-            return None
+            return {"status": "unverifiable", "reason": "invalid_payload", "warning": None}
         items = extracted.get("items") or []
         if not isinstance(items, list) or not items:
-            return None
+            return {"status": "unverifiable", "reason": "missing_items", "warning": None}
 
-        header_total = None
+        header_total: Optional[Decimal] = None
+        header_key = ""
         for key in ("total_amount", "invoice_value", "subtotal"):
-            raw = extracted.get(key)
-            if raw is not None:
-                try:
-                    val = float(raw)
-                except (TypeError, ValueError):
-                    continue
-                if val > 0:
-                    header_total = val
-                    header_key = key
-                    break
+            dec = BaseExtractor._to_decimal(extracted.get(key))
+            if dec is not None and dec > Decimal("0"):
+                header_total = dec
+                header_key = key
+                break
         if header_total is None:
-            return None
+            return {"status": "unverifiable", "reason": "missing_header_total", "warning": None}
 
-        sum_net = 0.0
-        sum_customs = 0.0
-        has_any_line_total = False
-        has_any_customs = False
+        sum_net = Decimal("0")
+        sum_customs = Decimal("0")
+        net_line_count = 0
+        customs_line_count = 0
         for it in items:
             if not isinstance(it, dict):
                 continue
@@ -100,43 +109,63 @@ class BaseExtractor(ABC):
                 tp = it.get("net_price")
             if tp is None:
                 tp = it.get("amount")
-            if tp is not None:
-                try:
-                    sum_net += float(tp)
-                    has_any_line_total = True
-                except (TypeError, ValueError):
-                    pass
-            cv = it.get("customs_value")
-            if cv is not None:
-                try:
-                    sum_customs += float(cv)
-                    has_any_customs = True
-                except (TypeError, ValueError):
-                    pass
+            dec_tp = BaseExtractor._to_decimal(tp)
+            if dec_tp is not None:
+                sum_net += dec_tp
+                net_line_count += 1
+            dec_cv = BaseExtractor._to_decimal(it.get("customs_value"))
+            if dec_cv is not None:
+                sum_customs += dec_cv
+                customs_line_count += 1
 
-        if not has_any_line_total and not has_any_customs:
-            return None
+        if net_line_count == 0 and customs_line_count == 0:
+            return {"status": "unverifiable", "reason": "missing_line_totals", "warning": None}
 
-        tol = max(0.05, 0.005 * header_total)
-        net_ok = has_any_line_total and abs(sum_net - header_total) <= tol
-        cv_ok = has_any_customs and abs(sum_customs - header_total) <= tol
+        # Strict currency-precision rounding bound: max 0.01 per valid line (capped at 1.00).
+        # Never uses a percentage of header_total (e.g., 283.53 on 60,000 is ALWAYS a mismatch).
+        def _line_tol(count: int) -> Decimal:
+            return min(Decimal("1.00"), max(Decimal("0.01"), Decimal("0.01") * count))
+
+        net_tol = _line_tol(net_line_count)
+        cv_tol = _line_tol(customs_line_count)
+        net_ok = net_line_count > 0 and abs(sum_net - header_total) <= net_tol
+        cv_ok = customs_line_count > 0 and abs(sum_customs - header_total) <= cv_tol
         if net_ok or cv_ok:
-            return None
+            return {"status": "matched", "reason": None, "warning": None}
 
-        diff = round(header_total - (sum_customs if has_any_customs else sum_net), 2)
-        return {
+        compare_sum = sum_customs if customs_line_count > 0 else sum_net
+        tol = cv_tol if customs_line_count > 0 else net_tol
+        q2 = Decimal("0.01")
+        diff = (header_total - compare_sum).quantize(q2, rounding=ROUND_HALF_UP)
+        header_r = header_total.quantize(q2, rounding=ROUND_HALF_UP)
+        net_r = sum_net.quantize(q2, rounding=ROUND_HALF_UP)
+        cv_r = sum_customs.quantize(q2, rounding=ROUND_HALF_UP) if customs_line_count > 0 else None
+        warn = {
             "code": "ITEMS_TOTAL_MISMATCH",
             "header_field": header_key,
-            "header_total": round(header_total, 2),
-            "items_total": round(sum_net, 2),
-            "items_customs_total": round(sum_customs, 2) if has_any_customs else None,
-            "difference": diff,
-            "tolerance": round(tol, 2),
+            "header_total": float(header_r),
+            "items_total": float(net_r),
+            "items_customs_total": float(cv_r) if cv_r is not None else None,
+            "difference": float(diff),
+            "tolerance": float(tol),
             "message": (
-                f"Items sum ({round(sum_net, 2)}) does not match {header_key} "
-                f"({round(header_total, 2)}); diff={diff}. Manual review required — no auto-correction applied."
+                f"Items sum ({net_r}) does not match {header_key} "
+                f"({header_r}); diff={diff}. Manual review required — no auto-correction applied."
             ),
         }
+        return {"status": "mismatch", "reason": "total_difference_exceeds_precision_tolerance", "warning": warn}
+
+    @staticmethod
+    def evaluate_items_sum_consistency(extracted: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Checks whether the sum of extracted line item totals matches the document header total
+        without auto-correcting any value.
+
+        Returns a structured warning dict when a mismatch is detected, or None when matched
+        or unverifiable. Use ``verify_items_sum_status`` when you need to distinguish
+        ``"unverifiable"`` from ``"matched"``.
+        """
+        return BaseExtractor.verify_items_sum_status(extracted)["warning"]
 
     @staticmethod
     def detect_non_preferential_origin(raw_text: str, extracted: Dict[str, Any]) -> Optional[Dict[str, Any]]:
