@@ -339,3 +339,125 @@ def test_pypdf_fallback_mixed_pdf_reports_honest_warning(monkeypatch):
     assert meta["ocr_pages"] == 0
     assert meta["has_unrecovered_low_text_pages"] is True
     assert "pdf_ocr_skipped_pymupdf_unavailable" in meta["warnings"]
+
+
+def test_pypdf_fallback_all_scanned_pdf_enforces_page_cap_and_long_edge_budget(monkeypatch):
+    # 5 scanned pages (> MAX_OCR_PDF_PAGES = 3) with PyMuPDF unavailable.
+    pdf_bytes = _build_pdf_bytes([None, None, None, None, None])
+    real_import = builtins.__import__
+
+    def _block_fitz(name, *args, **kwargs):
+        if name == "fitz":
+            raise ImportError("PyMuPDF blocked for synthetic fallback cap test")
+        return real_import(name, *args, **kwargs)
+
+    import modules.common.ocr_engine as common_ocr
+    import pypdfium2 as pdfium
+
+    render_scales: List[float] = []
+    rendered_sizes: List[tuple] = []
+
+    class _FakeBitmap:
+        def __init__(self, size):
+            self._size = size
+
+        def to_pil(self):
+            return Image.new("RGB", self._size, color=(255, 255, 255))
+
+    class _FakePage:
+        def __init__(self, idx: int):
+            self._idx = idx
+
+        def get_size(self):
+            # Oversized page (5000 x 3000 pt) exceeds MAX_OCR_LONG_EDGE_PX at default scale=2.5.
+            return (5000.0, 3000.0)
+
+        def render(self, scale: float = 1.0):
+            render_scales.append(scale)
+            size = (max(1, int(round(5000.0 * scale))), max(1, int(round(3000.0 * scale))))
+            rendered_sizes.append(size)
+            return _FakeBitmap(size)
+
+    class _FakePdfDocument:
+        def __init__(self, _bytes: bytes):
+            self._pages = [_FakePage(i) for i in range(5)]
+
+        def __len__(self):
+            return len(self._pages)
+
+        def get_page(self, idx: int):
+            return self._pages[idx]
+
+    def _fake_engine(img_np):
+        h, w = img_np.shape[:2]
+        assert max(w, h) <= ocr_service.MAX_OCR_LONG_EDGE_PX
+        return (
+            [([[10, 10], [200, 10], [200, 30], [10, 30]], f"Synthetic scanned page text {w}x{h}", 0.99)],
+            None,
+        )
+
+    monkeypatch.setattr(builtins, "__import__", _block_fitz)
+    monkeypatch.setattr(pdfium, "PdfDocument", _FakePdfDocument)
+    monkeypatch.setattr(common_ocr, "get_shared_ocr_engine", lambda: _fake_engine)
+
+    raw_text, spatial_boxes = ocr_service.extract_text_and_boxes_from_uploaded_file(
+        "synthetic_pypdf_all_scanned_cap.pdf", pdf_bytes
+    )
+
+    assert len(render_scales) == ocr_service.MAX_OCR_PDF_PAGES
+    assert all(scale <= ocr_service.MAX_OCR_LONG_EDGE_PX / 5000.0 + 1e-9 for scale in render_scales)
+    assert all(max(w, h) <= ocr_service.MAX_OCR_LONG_EDGE_PX for w, h in rendered_sizes)
+    assert "--- PAGE 1 ---" in raw_text
+    assert "--- PAGE 3 ---" in raw_text
+    assert "--- PAGE 4 ---" not in raw_text
+
+    meta = spatial_boxes["_extraction_meta"]
+    assert meta["text_source"] == "ocr"
+    assert meta["pages_total"] == 5
+    assert meta["pages_processed"] == 5
+    assert meta["text_page_numbers"] == []
+    assert meta["low_text_page_numbers"] == [1, 2, 3, 4, 5]
+    assert meta["ocr_attempted_pages"] == 3
+    assert meta["ocr_page_numbers"] == [1, 2, 3]
+    assert meta["ocr_pages"] == 3
+    assert meta["has_unrecovered_low_text_pages"] is True
+    assert "page_4_ocr_skipped_page_cap" in meta["warnings"]
+    assert "page_5_ocr_skipped_page_cap" in meta["warnings"]
+
+
+def test_pypdf_fallback_all_scanned_no_ocr_text_still_reports_skipped_pages(monkeypatch):
+    pdf_bytes = _build_pdf_bytes([None, None, None, None])
+    real_import = builtins.__import__
+
+    def _block_fitz(name, *args, **kwargs):
+        if name == "fitz":
+            raise ImportError("PyMuPDF blocked for synthetic empty OCR test")
+        return real_import(name, *args, **kwargs)
+
+    seen_kwargs: List[dict] = []
+
+    def _empty_ocr(filename: str, content_bytes: bytes, two_column_table: bool = False, **kwargs) -> str:
+        seen_kwargs.append(kwargs)
+        return ""
+
+    monkeypatch.setattr(builtins, "__import__", _block_fitz)
+    monkeypatch.setattr(ocr_service, "_ocr_pdf_or_image", _empty_ocr)
+
+    _, spatial_boxes = ocr_service.extract_text_and_boxes_from_uploaded_file(
+        "synthetic_pypdf_empty_ocr.pdf", pdf_bytes
+    )
+
+    assert seen_kwargs == [
+        {
+            "max_pages": ocr_service.MAX_OCR_PDF_PAGES,
+            "max_long_edge_px": ocr_service.MAX_OCR_LONG_EDGE_PX,
+        }
+    ]
+    meta = spatial_boxes["_extraction_meta"]
+    assert meta["text_source"] == "none"
+    assert meta["ocr_attempted_pages"] == 3
+    assert meta["ocr_page_numbers"] == []
+    assert meta["ocr_pages"] == 0
+    assert meta["has_unrecovered_low_text_pages"] is True
+    assert "pdf_ocr_no_text" in meta["warnings"]
+    assert "page_4_ocr_skipped_page_cap" in meta["warnings"]

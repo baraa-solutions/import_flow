@@ -147,20 +147,25 @@ def _extract_pdf_pypdf_fallback(
         text_content = "\n\n".join(parts)
         if meta["low_text_page_numbers"]:
             if not meta["text_page_numbers"]:
-                # Entire document lacks embedded text: attempt legacy whole-PDF OCR fallback.
-                meta["ocr_attempted_pages"] = min(len(meta["low_text_page_numbers"]), MAX_OCR_PDF_PAGES)
-                ocr_text = _ocr_pdf_or_image(filename, content_bytes, two_column_table=two_column_table)
+                # Entire document lacks embedded text: attempt bounded whole-PDF OCR fallback.
+                ocr_target_pages = list(meta["low_text_page_numbers"][:MAX_OCR_PDF_PAGES])
+                meta["ocr_attempted_pages"] = len(ocr_target_pages)
+                ocr_text = _ocr_pdf_or_image(
+                    filename,
+                    content_bytes,
+                    two_column_table=two_column_table,
+                    max_pages=MAX_OCR_PDF_PAGES,
+                    max_long_edge_px=MAX_OCR_LONG_EDGE_PX,
+                )
                 if _meaningful_char_count(ocr_text) > _meaningful_char_count(text_content):
                     text_content = ocr_text
-                    meta["ocr_page_numbers"] = list(meta["low_text_page_numbers"][:MAX_OCR_PDF_PAGES])
-                    if len(meta["low_text_page_numbers"]) > MAX_OCR_PDF_PAGES:
-                        meta["has_unrecovered_low_text_pages"] = True
-                        meta["warnings"].append(
-                            f"ocr_page_cap_reached: max {MAX_OCR_PDF_PAGES} scanned pages processed"
-                        )
+                    meta["ocr_page_numbers"] = ocr_target_pages
                 else:
                     meta["has_unrecovered_low_text_pages"] = True
                     meta["warnings"].append("pdf_ocr_no_text")
+                for skipped_page in meta["low_text_page_numbers"][MAX_OCR_PDF_PAGES:]:
+                    meta["has_unrecovered_low_text_pages"] = True
+                    meta["warnings"].append(f"page_{skipped_page}_ocr_skipped_page_cap")
             else:
                 # Mixed PDF cannot do selective per-page raster OCR without PyMuPDF.
                 meta["has_unrecovered_low_text_pages"] = True
@@ -320,7 +325,13 @@ def _group_ocr_boxes_into_lines(ocr_res, y_threshold: float = 15.0) -> List[str]
     return lines
 
 
-def _ocr_pdf_or_image(filename: str, content_bytes: bytes, two_column_table: bool = False) -> str:
+def _ocr_pdf_or_image(
+    filename: str,
+    content_bytes: bytes,
+    two_column_table: bool = False,
+    max_pages: Optional[int] = None,
+    max_long_edge_px: Optional[int] = None,
+) -> str:
     """
     High-accuracy optical character recognition (OCR) for scanned PDFs and images.
     Uses ArabicRapidOCREngine as the primary engine with RTL support and spatial line grouping,
@@ -333,7 +344,12 @@ def _ocr_pdf_or_image(filename: str, content_bytes: bytes, two_column_table: boo
     # 1. Primary Engine: Arabic RapidOCR Engine with RTL and spatial line grouping
     try:
         from modules.import_documentation.arabic_ocr_engine import extract_arabic_ocr_text
-        result_text = extract_arabic_ocr_text(filename, content_bytes, two_column_table=is_two_col)
+        ocr_kwargs: Dict[str, Any] = {"two_column_table": is_two_col}
+        if max_pages is not None:
+            ocr_kwargs["max_pages"] = max_pages
+        if max_long_edge_px is not None:
+            ocr_kwargs["max_long_edge_px"] = max_long_edge_px
+        result_text = extract_arabic_ocr_text(filename, content_bytes, **ocr_kwargs)
     except Exception as e:
         logger.warning(f"Arabic OCR engine failed for '{filename}': {e}")
         result_text = ""

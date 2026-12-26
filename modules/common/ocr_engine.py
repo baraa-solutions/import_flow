@@ -214,10 +214,33 @@ def process_image_boxes_to_lines(
     return lines
 
 
-def extract_arabic_ocr_text(filename: str, content_bytes: bytes, two_column_table: bool = False) -> str:
+def _clamp_image_long_edge(pil_img: Image.Image, max_long_edge_px: Optional[int]) -> Image.Image:
+    """Downscale a PIL image proportionally when its long edge exceeds max_long_edge_px."""
+    if max_long_edge_px is None or max_long_edge_px <= 0:
+        return pil_img
+    w_px, h_px = pil_img.size
+    long_edge_px = max(w_px, h_px, 1)
+    if long_edge_px <= max_long_edge_px:
+        return pil_img
+    ratio = float(max_long_edge_px) / long_edge_px
+    new_size = (max(1, int(round(w_px * ratio))), max(1, int(round(h_px * ratio))))
+    return pil_img.resize(new_size)
+
+
+def extract_arabic_ocr_text(
+    filename: str,
+    content_bytes: bytes,
+    two_column_table: bool = False,
+    max_pages: Optional[int] = 8,
+    max_long_edge_px: Optional[int] = None,
+) -> str:
     """
     Performs full OCR on a document (PDF or Image) using the shared RapidOCR engine.
     Returns cleaned, multi-line structured text suitable for quotation and document extractors.
+
+    Optional ``max_pages`` caps PDF pages processed (default 8 for backwards compatibility;
+    ``None`` processes all pages). Optional ``max_long_edge_px`` clamps PDF render scale and
+    image dimensions so the longest edge never exceeds that pixel budget.
     """
     engine = get_shared_ocr_engine()
     if engine is None:
@@ -232,20 +255,28 @@ def extract_arabic_ocr_text(filename: str, content_bytes: bytes, two_column_tabl
         if lower.endswith(".pdf"):
             import pypdfium2 as pdfium
             pdf = pdfium.PdfDocument(content_bytes)
-            max_pages = min(len(pdf), 8)
-            for i in range(max_pages):
+            page_limit = len(pdf) if max_pages is None else max(0, int(max_pages))
+            num_pages = min(len(pdf), page_limit)
+            for i in range(num_pages):
                 page = pdf.get_page(i)
-                pil_img = page.render(scale=2.5).to_pil()
+                scale = 2.5
+                if max_long_edge_px is not None and max_long_edge_px > 0:
+                    w_pt, h_pt = page.get_size()
+                    long_edge_pt = max(float(w_pt), float(h_pt), 1.0)
+                    scale = min(scale, float(max_long_edge_px) / long_edge_pt)
+                pil_img = page.render(scale=scale).to_pil()
+                pil_img = _clamp_image_long_edge(pil_img, max_long_edge_px)
                 img_np = np.array(pil_img)
                 ocr_res, _ = engine(img_np)
                 if ocr_res:
                     page_lines = process_image_boxes_to_lines(ocr_res, y_threshold=y_thresh, two_column_table=two_column_table)
-                    if max_pages > 1:
+                    if num_pages > 1:
                         extracted_lines.append(f"--- PAGE {i+1} ---")
                     extracted_lines.extend(page_lines)
 
         elif lower.endswith((".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp")):
             pil_img = Image.open(io.BytesIO(content_bytes)).convert("RGB")
+            pil_img = _clamp_image_long_edge(pil_img, max_long_edge_px)
             img_np = np.array(pil_img)
             ocr_res, _ = engine(img_np)
             if ocr_res:
