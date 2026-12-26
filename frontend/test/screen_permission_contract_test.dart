@@ -168,11 +168,11 @@ void main() {
     }
 
     // 3. Verify restricted screens 59, 66, 67, 69 stay restricted.
+    // Screen 69 requires `audit_logs.view` (granted to ADMIN, GENERAL_MANAGER, AUDITOR_VIEWER).
     bool op59 = true, op66 = true, op67 = true, op69 = true;
-    bool gm59 = true, gm66 = false, gm67 = false, gm69 = false;
     await tester.pumpWidget(
       ProviderScope(
-        key: const ValueKey('restricted'),
+        key: const ValueKey('restricted_op'),
         overrides: [
           authProvider.overrideWith((ref) => _FakeAuthNotifier(AuthState(user: _makeUser('LOGISTICS_OPERATOR'), token: 'test-token', isAuthenticated: true))),
           currentPermissionsProvider.overrideWith(
@@ -187,6 +187,31 @@ void main() {
               op66 = HomeSidebarNavList.canAccessScreenForUser(ref, op, 66);
               op67 = HomeSidebarNavList.canAccessScreenForUser(ref, op, 67);
               op69 = HomeSidebarNavList.canAccessScreenForUser(ref, op, 69);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(op59, isFalse);
+    expect(op66, isFalse);
+    expect(op67, isFalse);
+    expect(op69, isFalse);
+
+    bool gm59 = true, gm66 = false, gm67 = false, gm69 = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('restricted_gm'),
+        overrides: [
+          authProvider.overrideWith((ref) => _FakeAuthNotifier(AuthState(user: _makeUser('GENERAL_MANAGER'), token: 'test-token', isAuthenticated: true))),
+          currentPermissionsProvider.overrideWith(
+            (ref) async => const PermissionSet({'users.view', 'users.manage', 'reports.view', 'audit_logs.view'}),
+          ),
+        ],
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) {
               final gm = _makeUser('GENERAL_MANAGER');
               gm59 = HomeSidebarNavList.canAccessScreenForUser(ref, gm, 59);
               gm66 = HomeSidebarNavList.canAccessScreenForUser(ref, gm, 66);
@@ -199,10 +224,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(op59, isFalse);
-    expect(op66, isFalse);
-    expect(op67, isFalse);
-    expect(op69, isFalse);
     expect(gm59, isFalse);
     expect(gm66, isTrue);
     expect(gm67, isTrue);

@@ -233,8 +233,8 @@ class CustomsExportService {
     buffer.writeln('🏛️ ${l.nafezaDeclarationBreakdown}:');
     if (nafezaResult == null) {
       buffer.writeln(isArabic
-          ? '  ⚠️ التفصيل غير متاح — سجل محفوظ بالإجمالي المعروف فقط: ${displayGrandTotal.toStringAsFixed(2)} $egpLabel'
-          : '  ⚠️ Breakdown unavailable — legacy record with known total only: ${displayGrandTotal.toStringAsFixed(2)} $egpLabel');
+          ? '  [تنبيه] التفصيل غير متاح — سجل محفوظ بالإجمالي المعروف فقط: ${displayGrandTotal.toStringAsFixed(2)} $egpLabel'
+          : '  [Warning] Breakdown unavailable — legacy record with known total only: ${displayGrandTotal.toStringAsFixed(2)} $egpLabel');
     } else {
       for (final g in nafezaResult.groups) {
         buffer.writeln('  • ${l.nafezaCollectionPrefix} ${g.groupName}: ${g.totalAmount.toStringAsFixed(2)} $egpLabel');
