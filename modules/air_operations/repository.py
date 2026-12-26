@@ -224,7 +224,17 @@ class AirFreightRepository:
         if not session:
             return None
         update_data = payload.model_dump(exclude_unset=True)
+        if "status" in update_data and update_data["status"] != session.status:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=409, detail="Use the AWB decision endpoint to change review status.")
+        if update_data.keys() - {"notes", "status"}:
+            session.broker_approval_status = session.importer_approval_status = "PENDING"
+            session.broker_approved_by = session.importer_approved_by = None
+            session.broker_approved_at = session.importer_approved_at = None
+            session.is_blocked_for_clearance = True
+            session.status = "PENDING_REVIEW"
         for key, value in update_data.items():
-            setattr(session, key, value)
+            if key != "status":
+                setattr(session, key, value)
         self.db.flush()
         return session

@@ -2656,6 +2656,14 @@ def _issue_release(
     """Shared CL-04 guards + write. ``payload`` is a CustomsFinalReleaseSubmit or a CompleteReleaseSubmit."""
     validate_not_released(record, imp_file)
     validate_acid_not_expired_for_release(imp_file)
+    from modules.air_operations.model import AirOperationReviewSession
+
+    if db.query(AirOperationReviewSession.session_id).filter(
+        AirOperationReviewSession.import_file_id == imp_file.import_file_id,
+        AirOperationReviewSession.is_active.is_(True),
+        AirOperationReviewSession.is_blocked_for_clearance.is_(True),
+    ).first() is not None:
+        raise HTTPException(status_code=409, detail="The active draft AWB requires independent approvals.")
     validate_release_not_quarantined(record)
     validate_release_payment(record)
     validate_release_regulatory_requirements(db, imp_file.import_file_id)
