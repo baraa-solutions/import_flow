@@ -9,7 +9,51 @@ import '../../../core/network/api_client.dart';
 import '../services/customs_exemption_engine.dart';
 
 
+/// Validity filter options for the Customs Tariff schedule screen.
+enum CustomsTariffValidityFilter {
+  all,
+  active,
+  expired,
+}
+
+/// Returns a date-only [DateTime] (midnight) for deterministic validity comparisons.
+DateTime _dateOnly(DateTime value) => DateTime(value.year, value.month, value.day);
+
+/// Checks whether [tariff] matches [filter] as of [asOfDate] (defaults to today).
+///
+/// Active matches `effective_from <= today && (effective_to == null || effective_to >= today)`
+/// and excludes deactivated (`isActive == false`) rows to stay consistent with the status badge.
+/// Expired matches `effective_to != null && effective_to < today`.
+bool matchesTariffValidityFilter(
+  CustomsTariffModel tariff,
+  CustomsTariffValidityFilter filter, {
+  DateTime? asOfDate,
+}) {
+  if (filter == CustomsTariffValidityFilter.all) return true;
+  final today = _dateOnly(asOfDate ?? DateTime.now());
+  final from = _dateOnly(tariff.effectiveFrom);
+  final to = tariff.effectiveTo != null ? _dateOnly(tariff.effectiveTo!) : null;
+  if (filter == CustomsTariffValidityFilter.active) {
+    return tariff.isActive && !from.isAfter(today) && (to == null || !to.isBefore(today));
+  }
+  return to != null && to.isBefore(today);
+}
+
+/// Filters [tariffs] using [matchesTariffValidityFilter].
+List<CustomsTariffModel> filterTariffsByValidity(
+  List<CustomsTariffModel> tariffs,
+  CustomsTariffValidityFilter filter, {
+  DateTime? asOfDate,
+}) {
+  if (filter == CustomsTariffValidityFilter.all) return tariffs;
+  return tariffs
+      .where((t) => matchesTariffValidityFilter(t, filter, asOfDate: asOfDate))
+      .toList();
+}
+
 final showInactiveCustomsTariffsProvider = StateProvider<bool>((ref) => false);
+final customsTariffValidityFilterProvider =
+    StateProvider<CustomsTariffValidityFilter>((ref) => CustomsTariffValidityFilter.all);
 final customsTariffSearchQueryProvider = StateProvider<String>((ref) => '');
 
 final customsExemptionEngineProvider = Provider<CustomsExemptionEngine>((ref) {

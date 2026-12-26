@@ -57,6 +57,7 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
     final l10n = context.l10n;
     final tariffsAsync = ref.watch(customsTariffProvider);
     final showInactive = ref.watch(showInactiveCustomsTariffsProvider);
+    final validityFilter = ref.watch(customsTariffValidityFilterProvider);
     final density = ref.watch(displayDensityProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -119,6 +120,7 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
                       density: density,
                       searchController: _searchController,
                       showInactive: showInactive,
+                      validityFilter: validityFilter,
                       hasTariffs: (tariffsAsync.valueOrNull ?? []).isNotEmpty,
                       onAddManual: () => showTariffDialog(context, ref, initialModeIndex: 1),
                       onSmartNafeza: () => showTariffDialog(context, ref, initialModeIndex: 0),
@@ -148,6 +150,9 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
                       onToggleShowInactive: (val) {
                         ref.read(showInactiveCustomsTariffsProvider.notifier).state = val;
                       },
+                      onValidityFilterChanged: (val) {
+                        ref.read(customsTariffValidityFilterProvider.notifier).state = val;
+                      },
                       onRefresh: () => ref.read(customsTariffProvider.notifier).fetchTariffs(),
                       onCopyTsv: () => CustomsTariffExportHelper.copyTariffsTsv(
                         context,
@@ -164,9 +169,10 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
                         ),
                         data: (tariffs) {
                           final query = _searchController.text.trim().toLowerCase().replaceAll('.', '');
+                          final validityFiltered = filterTariffsByValidity(tariffs, validityFilter);
                           final filteredTariffs = query.isEmpty
-                              ? tariffs
-                              : tariffs.where((t) {
+                              ? validityFiltered
+                              : validityFiltered.where((t) {
                                   final hsClean = t.hsCode.toLowerCase().replaceAll('.', '');
                                   final desc = t.hsDescription.toLowerCase();
                                   final cat = t.categorySearchText;

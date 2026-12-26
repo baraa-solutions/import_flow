@@ -4,11 +4,13 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/action_toolbar.dart';
+import '../../providers/customs_tariff_provider.dart';
 
 class CustomsTariffToolbar extends StatelessWidget {
   final DisplayDensityMode density;
   final TextEditingController searchController;
   final bool showInactive;
+  final CustomsTariffValidityFilter validityFilter;
   final bool hasTariffs;
   final VoidCallback onAddManual;
   final VoidCallback onSmartNafeza;
@@ -16,6 +18,7 @@ class CustomsTariffToolbar extends StatelessWidget {
   final ValueChanged<String> onMoreActionSelected;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<bool> onToggleShowInactive;
+  final ValueChanged<CustomsTariffValidityFilter>? onValidityFilterChanged;
   final VoidCallback onRefresh;
   final VoidCallback onCopyTsv;
 
@@ -24,6 +27,7 @@ class CustomsTariffToolbar extends StatelessWidget {
     required this.density,
     required this.searchController,
     required this.showInactive,
+    this.validityFilter = CustomsTariffValidityFilter.all,
     required this.hasTariffs,
     required this.onAddManual,
     required this.onSmartNafeza,
@@ -31,6 +35,7 @@ class CustomsTariffToolbar extends StatelessWidget {
     required this.onMoreActionSelected,
     required this.onSearchChanged,
     required this.onToggleShowInactive,
+    this.onValidityFilterChanged,
     required this.onRefresh,
     required this.onCopyTsv,
   });
@@ -97,6 +102,8 @@ class CustomsTariffToolbar extends StatelessWidget {
       searchHint: l10n.searchTariffsHint,
       onSearchChanged: onSearchChanged,
       filters: [
+        if (onValidityFilterChanged != null)
+          _buildValidityFilterControl(context),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -143,6 +150,73 @@ class CustomsTariffToolbar extends StatelessWidget {
             onPressed: onCopyTsv,
           ),
       ],
+    );
+  }
+
+  Widget _buildValidityFilterControl(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final labelStyle = TextStyle(
+      fontSize: density.buttonFontSize - 1,
+      fontWeight: FontWeight.w600,
+    );
+    final selectedBg = switch (validityFilter) {
+      CustomsTariffValidityFilter.active =>
+        AppTheme.severityBackgroundOf(context, AppSeverity.success),
+      CustomsTariffValidityFilter.expired =>
+        AppTheme.severityBackgroundOf(context, AppSeverity.danger),
+      CustomsTariffValidityFilter.all => AppTheme.cobalt.withValues(alpha: 0.14),
+    };
+    final selectedFg = switch (validityFilter) {
+      CustomsTariffValidityFilter.active =>
+        AppTheme.severityForegroundOf(context, AppSeverity.success),
+      CustomsTariffValidityFilter.expired =>
+        AppTheme.severityForegroundOf(context, AppSeverity.danger),
+      CustomsTariffValidityFilter.all => AppTheme.cobalt,
+    };
+
+    return SizedBox(
+      height: density.buttonHeight,
+      child: SegmentedButton<CustomsTariffValidityFilter>(
+        key: const Key('tariffValidityFilter'),
+        showSelectedIcon: false,
+        style: ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const WidgetStatePropertyAll(
+            EdgeInsetsDirectional.symmetric(horizontal: 10),
+          ),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: AppTheme.borderOf(context)),
+          ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          ),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return selectedBg;
+            return AppTheme.surfaceAltOf(context);
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return selectedFg;
+            return AppTheme.textSecondaryOf(context);
+          }),
+        ),
+        segments: [
+          ButtonSegment(
+            value: CustomsTariffValidityFilter.all,
+            label: Text(isRtl ? 'الكل' : 'All', style: labelStyle),
+          ),
+          ButtonSegment(
+            value: CustomsTariffValidityFilter.active,
+            label: Text(isRtl ? 'سارية' : 'Active', style: labelStyle),
+          ),
+          ButtonSegment(
+            value: CustomsTariffValidityFilter.expired,
+            label: Text(isRtl ? 'منتهية' : 'Expired', style: labelStyle),
+          ),
+        ],
+        selected: {validityFilter},
+        onSelectionChanged: (selection) => onValidityFilterChanged?.call(selection.first),
+      ),
     );
   }
 }
