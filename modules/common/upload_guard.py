@@ -117,3 +117,35 @@ async def read_upload_bytes(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
     validate_content_signature(ext, content)
     return content
+
+
+def read_limited_sync(file: UploadFile, max_bytes: int) -> bytes:
+    """Synchronous bounded read for threadpooled ``def`` upload routes; 413 as soon as it exceeds max_bytes."""
+    chunks = []
+    total = 0
+    while True:
+        chunk = file.file.read(UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"File exceeds the maximum allowed size of {max_bytes // (1024 * 1024)} MB.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def read_upload_bytes_sync(
+    file: UploadFile,
+    allowed_extensions: Iterable[str],
+    max_bytes: int = DEFAULT_MAX_UPLOAD_BYTES,
+) -> bytes:
+    """Synchronous extension allow-list + bounded read + signature check for ``def`` routes."""
+    ext = validate_upload_extension(file.filename, allowed_extensions)
+    content = read_limited_sync(file, max_bytes)
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
+    validate_content_signature(ext, content)
+    return content

@@ -1,7 +1,7 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, Response, status
-from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes
+from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes_sync
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from sqlalchemy.orm import Session
@@ -87,10 +87,9 @@ def download_locations_excel_template():
 
 
 @router.post("/import-excel", dependencies=[Depends(require_permission("master_data.edit"))])
-async def import_excel_locations(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    file_bytes = await read_upload_bytes(file, EXCEL_EXTENSIONS)
-    from starlette.concurrency import run_in_threadpool
-    return await run_in_threadpool(_import_locations_bytes, file_bytes, db)
+def import_excel_locations(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
+    return _import_locations_bytes(file_bytes, db)
 
 
 def _import_locations_bytes(file_bytes: bytes, db: Session):

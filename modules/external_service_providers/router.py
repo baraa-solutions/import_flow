@@ -1,6 +1,6 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
-from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes
+from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes_sync
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from modules.users.model import User
@@ -88,12 +88,12 @@ def download_partners_excel_template():
 
 
 @router.post("/import-excel", dependencies=[Depends(require_permission("master_data.edit"))])
-async def import_excel_partners(
+def import_excel_partners(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
 ):
-    file_bytes = await read_upload_bytes(file, EXCEL_EXTENSIONS)
+    file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
     cols = ['partner_name', 'partner_type', 'tax_id', 'commercial_register']
     rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
 

@@ -141,3 +141,17 @@ def test_scanned_pdf_arabic_extraction_accuracy(tmp_path):
         ocr_text = extract_arabic_ocr_text(pdf_file.name, pdf_bytes)
         assert len(ocr_text) > 20, "OCR text is unexpectedly short"
         assert "اسكندرية" in ocr_text or "ACC" in ocr_text or "تخليص" in ocr_text
+
+
+def test_contact_fax_footer_not_extracted_as_expense():
+    """Contact / fax lines containing multiple numeric segments must never become expense rows."""
+    sample = "\n".join([
+        "اتعاب تخليص: 2500 EGP",
+        "ت/فاكس :72222 -222233 223+",
+        "Phone / Fax: 12345 - 67890",
+    ])
+    extractor = CustomsBrokerQuotationExtractor()
+    result = extractor.extract(sample, {})
+    names = [item.get("item_name", "") for item in result.get("expenses_catalog", [])]
+    assert not any("فاكس" in n or "fax" in n.lower() or "phone" in n.lower() for n in names)
+    assert any("تخليص" in n for n in names)

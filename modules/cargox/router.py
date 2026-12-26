@@ -4,7 +4,7 @@ FastAPI Router for CargoX & ACI Dispatch Hub (CGX-001)
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes
+from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes, read_upload_bytes_sync
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from database.models import User
@@ -187,7 +187,7 @@ def generate_standard_invoice_excel(
 
 
 @router.post("/standard-invoice/parse", response_model=StandardInvoicePayload, dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
-async def parse_supplier_invoice_excel(
+def parse_supplier_invoice_excel(
     file: UploadFile = File(...),
     current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
@@ -195,7 +195,7 @@ async def parse_supplier_invoice_excel(
     Upload and parse supplier's completed Excel Commercial Invoice template
     using openpyxl Defined Names and the InvoiceItems table.
     """
-    file_bytes = await read_upload_bytes(file, EXCEL_EXTENSIONS, max_bytes=20 * 1024 * 1024)
+    file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS, max_bytes=20 * 1024 * 1024)
     return CargoXStandardInvoiceService.parse_excel_file(file_bytes)
 
 

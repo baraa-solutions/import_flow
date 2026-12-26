@@ -1206,12 +1206,23 @@ class CustomsBrokerQuotationExtractor(BaseExtractor):
                any(kw in line for kw in ["السادة:", "السادة شركة", "عناية:", "تاريخ العرض", "صلاحية العرض", "ساري حتى:"]):
                 continue
 
+            # Never split contact / header / footer lines (e.g. "ت/فاكس : 72222 - 222233 223+") as priced expenses.
+            if any(kw in line.lower() for kw in ("هاتف", "فاكس", "تلفون", "تليفون", "موبايل", "phone", "fax", "mobile", "email")):
+                continue
+
             # Sub-task 4.3: Try multi-value cell splitting first
             split_items = self._try_split_multi_value_line(line, current_section)
             if split_items:
                 for s_item in split_items:
-                    if s_item["item_name"] not in seen_names:
-                        seen_names.add(s_item["item_name"])
+                    s_name = s_item["item_name"].strip()
+                    if (
+                        len(s_name) < 3
+                        or s_name in _EXACT_IGNORE_LABELS
+                        or any(kw in s_name.lower() for kw in ignore_keywords)
+                    ):
+                        continue
+                    if s_name not in seen_names:
+                        seen_names.add(s_name)
                         catalog.append(s_item)
                 continue
 
