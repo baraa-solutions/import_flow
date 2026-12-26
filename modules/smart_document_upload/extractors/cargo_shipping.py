@@ -11,6 +11,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+from modules.import_documentation.ai_parser_core import _parse_flexible_number, detect_document_number_format
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ class CargoShippingExtractor(BaseExtractor):
 
     def extract(self, raw_text: str, spatial_boxes: dict) -> Dict[str, Any]:
         text = (raw_text or "").replace("\r", "\n")
+        self._doc_number_format = detect_document_number_format(text)
+        self._ambiguous_numbers: List[str] = []
 
         # 1. Detect Ocean B/L vs Air Waybill
         is_air = bool(re.search(r"\b(?:AIR\s*WAYBILL|AWB|AIR\s*CARGO|FLIGHT\s*(?:NO|NUMBER)?|AIRPORT)\b", text, re.IGNORECASE))
@@ -157,6 +160,18 @@ class CargoShippingExtractor(BaseExtractor):
         }
         if extraction_warn or "extraction_warning" in bl_fields:
             result["extraction_warning"] = extraction_warn or bl_fields.get("extraction_warning")
+        if self._ambiguous_numbers:
+            amb = sorted(set(self._ambiguous_numbers))
+            result["ambiguous_numbers"] = amb
+            result["number_format_ambiguous"] = True
+            result["requires_review"] = True
+            warns = list(result.get("extraction_warnings") or [])
+            warns.append({
+                "code": "NUMBER_FORMAT_AMBIGUOUS",
+                "values": amb,
+                "message": f"Ambiguous number format detected ({', '.join(amb[:5])}). Manual review required.",
+            })
+            result["extraction_warnings"] = warns
         return result
 
     def _fallback_extract(self, text: str, is_air: bool = False) -> Dict[str, Any]:
@@ -181,10 +196,20 @@ class CargoShippingExtractor(BaseExtractor):
     def _parse_float(self, val: Any) -> Optional[float]:
         if val is None:
             return None
-        try:
-            return float(str(val).replace(",", "").strip())
-        except ValueError:
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            return float(val)
+        raw = str(val).strip()
+        if not raw:
             return None
+        doc_fmt = getattr(self, "_doc_number_format", "AMBIGUOUS")
+        amb_list = getattr(self, "_ambiguous_numbers", None)
+        if amb_list is None:
+            amb_list = []
+            self._ambiguous_numbers = amb_list
+        parsed = _parse_flexible_number(raw, doc_format=doc_fmt, ambiguities=amb_list)
+        if parsed is None:
+            return None
+        return float(parsed)
 
     def _extract_containers(self, bl_fields: dict, text: str = "") -> List[Dict[str, Any]]:
         """Extract container list from parsed B/L fields or regex from raw text."""

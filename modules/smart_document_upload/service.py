@@ -701,12 +701,14 @@ def extract_commercial_invoice_service(
         spatial_boxes = {}
     extractor = CommercialInvoiceExtractor()
     extracted = extractor.extract(raw_text or "", spatial_boxes)
+    _run_universal_safety_checks(raw_text or "", extracted)
     return {
         "document_type": "Commercial Invoice",
         "filename": filename,
         "extracted_fields": extracted,
         "items": extracted.get("items", []),
         "items_count": len(extracted.get("items", [])),
+        **_warning_summary_fields(extracted),
     }
 
 
@@ -730,6 +732,7 @@ def extract_bill_of_lading_service(
         "extracted_fields": extracted,
         "containers": extracted.get("containers", []),
         "containers_count": len(extracted.get("containers", [])),
+        **_warning_summary_fields(extracted),
     }
 
 
