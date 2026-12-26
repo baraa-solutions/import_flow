@@ -1,6 +1,6 @@
 """Synthetic unit tests for P01 runtime safety fixes: V03, V06, V12."""
 
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -161,6 +161,139 @@ def test_v06_explicit_manual_source_adds_departure_delay_once():
     assert booking.departure_delay_days == 3
     # Planned ETA Oct 1 + 3 delay + 7 warehouse = Oct 11
     assert booking.expected_warehouse_arrival_date == datetime(2026, 10, 11, 0, 0)
+
+
+def test_v06_estimated_eta_with_zero_transit_still_adds_departure_delay_once():
+    booking = ShipmentBooking(
+        etd=datetime(2026, 8, 1, 8, 0),
+        eta=datetime(2026, 8, 1, 8, 0),  # ETD-derived same-day ETA (transit_time_days == 0)
+        eta_source=ETA_SOURCE_ESTIMATED,
+        atd=datetime(2026, 8, 5, 8, 0),  # 4 days late vs ETD
+        transit_time_days=0,
+        total_transit_days=0,
+        expected_warehouse_days=7,
+    )
+    calculate_transit_time_and_costs(booking)
+
+    assert booking.eta_source == ETA_SOURCE_ESTIMATED
+    assert booking.transit_time_days == 0
+    assert booking.departure_delay_days == 4
+    # Must add departure_delay_days once instead of silently dropping it: Aug 1 + 4 delay + 7 warehouse = Aug 12
+    assert booking.expected_warehouse_arrival_date == datetime(2026, 8, 12, 8, 0)
+
+    # Re-running stays idempotent
+    calculate_transit_time_and_costs(booking)
+    assert booking.departure_delay_days == 4
+    assert booking.expected_warehouse_arrival_date == datetime(2026, 8, 12, 8, 0)
+
+
+def test_v06_confirm_departure_with_estimated_zero_transit_preserves_delay(monkeypatch):
+    from modules.freight_booking import service as fb_service
+    from modules.freight_booking.schemas import ShipmentDepartureConfirm
+
+    booking = ShipmentBooking(
+        booking_id=77,
+        booking_code="BKG-V06-ZERO",
+        status="Confirmed",
+        etd=datetime(2026, 8, 1, 8, 0),
+        eta=datetime(2026, 8, 1, 8, 0),
+        eta_source=ETA_SOURCE_ESTIMATED,
+        transit_time_days=0,
+        total_transit_days=0,
+        expected_warehouse_days=7,
+    )
+
+    class _NoOpDB:
+        def commit(self):
+            pass
+
+        def refresh(self, _obj):
+            pass
+
+    monkeypatch.setattr(fb_service, "get_booking_service", lambda db, bid: booking)
+    monkeypatch.setattr(fb_service.validators, "validate_can_depart", lambda b: None)
+    monkeypatch.setattr(fb_service, "cairo_today", lambda: date(2026, 8, 10))
+    monkeypatch.setattr(fb_service, "_sync_import_file_on_departure", lambda db, b: None)
+    monkeypatch.setattr(fb_service, "best_effort", lambda *args, **kwargs: None)
+
+    payload = ShipmentDepartureConfirm(
+        actual_departure_date=datetime(2026, 8, 5, 8, 0),
+        shipped_on_board_date=date(2026, 8, 5),
+        bill_of_lading_no="BL-V06-ZERO",
+    )
+    updated = fb_service.confirm_departure_and_bol_service(_NoOpDB(), 77, payload, user="tester")
+
+    assert updated.atd == datetime(2026, 8, 5, 8, 0)
+    assert updated.departure_delay_days == 4
+    # ETD-derived zero-transit ETA is preserved AND delay is applied to warehouse arrival
+    assert updated.eta == datetime(2026, 8, 1, 8, 0)
+    assert updated.expected_warehouse_arrival_date == datetime(2026, 8, 12, 8, 0)
+
+
+def test_v06_confirm_leg_actual_schedule_syncs_atd_before_recalculating_estimated_eta(monkeypatch):
+    from modules.freight_booking import service as fb_service
+
+    booking = ShipmentBooking(
+        booking_id=88,
+        booking_code="BKG-V06-LEG",
+        import_file_id=None,
+        status="Confirmed",
+        etd=datetime(2026, 8, 1, 8, 0),
+        eta=datetime(2026, 8, 16, 8, 0),  # Previously derived from ETD + 15 days
+        eta_source=ETA_SOURCE_ESTIMATED,
+        transit_time_days=15,
+        total_transit_days=15,
+        atd=None,
+        routing_legs_data=[
+            {
+                "leg_sequence": 1,
+                "planned_etd": "2026-08-01T08:00:00",
+                "planned_eta": None,
+                "transit_days": 15,
+                "dwell_days": 0,
+                "status": "Planned",
+            }
+        ],
+    )
+
+    class _FakeTrackingQuery:
+        def filter(self, *args, **kwargs):
+            return self
+
+        def first(self):
+            return None
+
+    class _FakeLegDB:
+        def commit(self):
+            pass
+
+        def refresh(self, _obj):
+            pass
+
+        def query(self, _model):
+            return _FakeTrackingQuery()
+
+    monkeypatch.setattr(fb_service, "get_booking_service", lambda db, bid: booking)
+
+    updated = fb_service.confirm_leg_actual_schedule(
+        db=_FakeLegDB(),
+        booking_id=88,
+        leg_sequence=1,
+        actual_atd=datetime(2026, 8, 5, 8, 0),  # 4 days late
+    )
+
+    # ATD must be synced BEFORE recalculation so ETD-derived ETA refreshes to ATD + 15 = Aug 20
+    assert updated.atd == datetime(2026, 8, 5, 8, 0)
+    assert updated.eta_source == ETA_SOURCE_ESTIMATED
+    assert updated.eta == datetime(2026, 8, 20, 8, 0)
+    assert updated.expected_warehouse_arrival_date == datetime(2026, 9, 2, 8, 0)  # Aug 20 + 13 site days
+
+    # Subsequent single-leg recalculation must keep ATD-derived ETA and not drop/double-count delay
+    updated.routing_legs_data = []
+    updated.expected_warehouse_days = 7
+    calculate_transit_time_and_costs(updated)
+    assert updated.departure_delay_days == 4
+    assert updated.expected_warehouse_arrival_date == datetime(2026, 8, 27, 8, 0)
 
 
 # ---------------------------------------------------------------------------

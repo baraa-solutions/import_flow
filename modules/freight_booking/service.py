@@ -149,9 +149,12 @@ def calculate_transit_time_and_costs(booking: ShipmentBooking, db: Optional[Sess
         # Calculate expected warehouse arrival date based on ETA + warehouse lead days
         wh_days = booking.expected_warehouse_days if booking.expected_warehouse_days is not None else 7
         if booking.eta:
-            # Avoid double-counting departure delay when ETA was already derived from ATD + transit
+            # Avoid double-counting departure delay only when ETA was actually derived from ATD + positive transit.
+            has_positive_transit = (booking.transit_time_days or booking.total_transit_days or 0) > 0
             eta_includes_delay = eta_derived_from_atd or (
-                booking.eta_source == ETA_SOURCE_ESTIMATED and booking.atd is not None
+                booking.eta_source == ETA_SOURCE_ESTIMATED
+                and booking.atd is not None
+                and has_positive_transit
             )
             delay_adjustment = 0 if eta_includes_delay else (booking.departure_delay_days or 0)
             adjusted_eta = booking.eta + timedelta(days=delay_adjustment)
@@ -1369,11 +1372,16 @@ def confirm_leg_actual_schedule(
                 legs[idx] = l
 
         booking.routing_legs_data = [dict(l) for l in legs]
-        calculate_transit_time_and_costs(booking, db=db)
 
-        # If first leg, sync ATD on main booking
+        # If first leg, sync ATD on main booking BEFORE recalculating so ETD-derived ETA is refreshed from ATD.
         if leg_sequence == 1 and act_atd and not booking.atd:
             booking.atd = act_atd
+            if booking.eta_source == ETA_SOURCE_ESTIMATED and (
+                booking.transit_time_days or booking.total_transit_days or 0
+            ) > 0:
+                booking.eta = None
+
+        calculate_transit_time_and_costs(booking, db=db)
 
         # If last leg and ATA is set, sync ATA on main booking
         sorted_legs = sorted(legs, key=lambda x: x.get("leg_sequence", 0))
