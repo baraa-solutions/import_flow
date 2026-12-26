@@ -403,3 +403,9 @@ def test_pre_push_to_dev_uses_remote_dev_base_when_available(repo):
     assert guard.cmd_pre_push(repo, iter(lines), run=runner) == 0
     pytest_call = next(c for c in runner.calls if c[1:3] == ["-m", "pytest"])
     assert "tests/unit/test_suppliers_service.py" in pytest_call
+    # Also works when pushing via `git push origin HEAD:dev` (local_ref == "HEAD").
+    runner_head = FakeRunner()
+    lines_head = [f"HEAD {'a' * 40} refs/heads/dev {'b' * 40}\n"]
+    assert guard.cmd_pre_push(repo, iter(lines_head), run=runner_head) == 0
+    pytest_call_head = next(c for c in runner_head.calls if c[1:3] == ["-m", "pytest"])
+    assert "tests/unit/test_suppliers_service.py" in pytest_call_head

@@ -499,7 +499,7 @@ def cmd_pre_push(project_dir: Path, ref_lines: TextIO, run: Runner = subprocess.
     if any(ref != head_ref for ref in refs):
         print(f"pre-push: the gate checks the checked-out branch ({head_ref}); pushing {', '.join(refs)}.")
     base: Optional[str] = None
-    if refs == ["refs/heads/dev"] or (head_ref == "refs/heads/dev" and all(r == "refs/heads/dev" for r in refs)):
+    if head_ref == "refs/heads/dev" and all(r in ("refs/heads/dev", "HEAD") for r in refs):
         dev_base = f"{_company_remote(project_dir) or 'origin'}/dev"
         if _ref_exists(project_dir, dev_base):
             base = dev_base
