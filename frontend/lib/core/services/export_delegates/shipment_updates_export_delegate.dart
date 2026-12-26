@@ -2,15 +2,49 @@ import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
-
-
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/shipment_updates/models/shipment_update_model.dart';
 
 class ShipmentUpdatesExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildFileName({
+    String? shipmentCode,
+    required String extension,
+    bool isAr = true,
+  }) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    final rawEntity = (shipmentCode != null && shipmentCode.trim().isNotEmpty)
+        ? shipmentCode.trim()
+        : 'Sorour_Logistics';
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: rawEntity,
+      docType: isAr ? 'تحديثات_الشحنات' : 'Shipment_Updates',
+      extension: extension,
+    );
+  }
+
+  static String buildSlipFileName({
+    required String updateCode,
+    bool isAr = true,
+  }) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    final rawEntity = updateCode.trim().isNotEmpty
+        ? updateCode.trim()
+        : 'Sorour_Logistics';
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: rawEntity,
+      docType: isAr ? 'تحديث_الشحنة' : 'Shipment_Update',
+      extension: 'pdf',
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 11. OPERATIONAL & DAILY SHIPMENT UPDATES (سجلات التحديث اليومي ومتابعة الشحنات)
@@ -23,7 +57,7 @@ class ShipmentUpdatesExportDelegate {
     bool isAr = true,
   }) async {
     const bom = '\uFEFF';
-    final timestamp = DateTime.now().toString().split('.')[0];
+    final timestamp = formatDateSafe(DateTime.now());
     final title = isAr
         ? (shipmentCode != null ? 'سجل متابعة وتحديثات الشحنة ($shipmentCode)' : 'سجل التحديثات التشغيلية واليومية')
         : (shipmentCode != null ? 'Shipment Updates Log ($shipmentCode)' : 'Operational & Daily Shipment Updates Log');
@@ -66,7 +100,7 @@ class ShipmentUpdatesExportDelegate {
       final cells = [
         log.updateCode,
         log.importFileCode,
-        log.logDate,
+        formatDateSafe(log.logDate),
         log.updateCategory,
         log.targetPhase,
         log.phaseStatus,
@@ -81,10 +115,11 @@ class ShipmentUpdatesExportDelegate {
     }).toList();
 
     final csvContent = '$bom$metaHeader\n$headerRow\n${rows.join('\n')}';
-    final prefix = shipmentCode != null && shipmentCode.isNotEmpty
-        ? 'ShipmentUpdates_${shipmentCode.replaceAll(RegExp(r'[^\w\-]'), '_')}'
-        : 'ShipmentUpdates';
-    final filename = '${prefix}_${_formatDate(DateTime.now())}.csv';
+    final filename = buildFileName(
+      shipmentCode: shipmentCode,
+      extension: 'csv',
+      isAr: isAr,
+    );
 
     if (!context.mounted) return;
     await FileSaveHelper.saveText(
@@ -145,7 +180,7 @@ class ShipmentUpdatesExportDelegate {
                     ],
                   ),
                   pw.Text(
-                    DateTime.now().toString().split('.')[0],
+                    formatDateSafe(DateTime.now()),
                     style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
                   ),
                 ],
@@ -199,7 +234,7 @@ class ShipmentUpdatesExportDelegate {
                           ),
                           pw.Padding(
                             padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-                            child: pw.Text(log.logDate, style: const pw.TextStyle(fontSize: 7.5), textAlign: isAr ? pw.TextAlign.right : pw.TextAlign.left),
+                            child: pw.Text(formatDateSafe(log.logDate), style: const pw.TextStyle(fontSize: 7.5), textAlign: isAr ? pw.TextAlign.right : pw.TextAlign.left),
                           ),
                           pw.Padding(
                             padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
@@ -248,10 +283,11 @@ class ShipmentUpdatesExportDelegate {
     );
 
     final bytes = await pdf.save();
-    final prefix = shipmentCode != null && shipmentCode.isNotEmpty
-        ? 'ShipmentUpdates_${shipmentCode.replaceAll(RegExp(r'[^\w\-]'), '_')}'
-        : 'ShipmentUpdates';
-    final filename = '${prefix}_${_formatDate(DateTime.now())}.pdf';
+    final filename = buildFileName(
+      shipmentCode: shipmentCode,
+      extension: 'pdf',
+      isAr: isAr,
+    );
     if (!context.mounted) return;
     await FileSaveHelper.saveBytes(
       context: context,
@@ -330,7 +366,7 @@ class ShipmentUpdatesExportDelegate {
                       pw.Row(
                         children: [
                           pw.Expanded(child: pw.Text('${isAr ? "رقم ملف الشحنة" : "Shipment Code"}: ${log.importFileCode}', style: const pw.TextStyle(fontSize: 10))),
-                          pw.Expanded(child: pw.Text('${isAr ? "التاريخ" : "Date"}: ${log.logDate}', style: const pw.TextStyle(fontSize: 10))),
+                          pw.Expanded(child: pw.Text('${isAr ? "التاريخ" : "Date"}: ${formatDateSafe(log.logDate)}', style: const pw.TextStyle(fontSize: 10))),
                         ],
                       ),
                       pw.SizedBox(height: 8),
@@ -379,7 +415,7 @@ class ShipmentUpdatesExportDelegate {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(isAr ? 'وثيقة صادرة عن نظام سرور للخدمات اللوجستية' : 'Issued by Sorour Logistics ERP System', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
-                    pw.Text('${isAr ? "تاريخ الطباعة" : "Printed"}: ${DateTime.now().toString().split(".")[0]}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                    pw.Text('${isAr ? "تاريخ الطباعة" : "Printed"}: ${formatDateSafe(DateTime.now())}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
                   ],
                 ),
               ],
@@ -391,7 +427,7 @@ class ShipmentUpdatesExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'ShipmentUpdate_${log.updateCode}.pdf',
+      name: buildSlipFileName(updateCode: log.updateCode, isAr: isAr),
     );
   }
 
