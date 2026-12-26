@@ -4,6 +4,7 @@ FastAPI Router for CargoX & ACI Dispatch Hub (CGX-001)
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from database.models import User
@@ -101,7 +102,7 @@ def seal_and_transfer_to_customs(
     return CargoXService.seal_and_transfer_to_customs(db, envelope_id, request, updated_by=current_user.username)
 
 
-@router.post("/envelopes/{envelope_id}/verify-acid", response_model=CargoXAcidVerificationReport)
+@router.post("/envelopes/{envelope_id}/verify-acid", response_model=CargoXAcidVerificationReport, dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
 def verify_envelope_acid_consistency(
     envelope_id: int,
     db: Session = Depends(get_db),
@@ -185,23 +186,8 @@ def generate_standard_invoice_excel(
     )
 
 
-_MAX_EXCEL_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB, aligned with smart_document_upload
-
-
-def _read_limited_excel_upload(file: UploadFile) -> bytes:
-    """Read an uploaded Excel stream up to _MAX_EXCEL_UPLOAD_BYTES + 1; raise 413 if exceeded."""
-    content = file.file.read(_MAX_EXCEL_UPLOAD_BYTES + 1)
-    if len(content) > _MAX_EXCEL_UPLOAD_BYTES:
-        name = (file.filename or "invoice.xlsx").strip() or "invoice.xlsx"
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"حجم الملف '{name}' يتجاوز الحد الأقصى المسموح به ({_MAX_EXCEL_UPLOAD_BYTES // (1024 * 1024)} ميجابايت).",
-        )
-    return content
-
-
-@router.post("/standard-invoice/parse", response_model=StandardInvoicePayload)
-def parse_supplier_invoice_excel(
+@router.post("/standard-invoice/parse", response_model=StandardInvoicePayload, dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
+async def parse_supplier_invoice_excel(
     file: UploadFile = File(...),
     current_user: User = Depends(require_permission("cargox_nafeza.view")),
 ):
@@ -209,11 +195,11 @@ def parse_supplier_invoice_excel(
     Upload and parse supplier's completed Excel Commercial Invoice template
     using openpyxl Defined Names and the InvoiceItems table.
     """
-    file_bytes = _read_limited_excel_upload(file)
+    file_bytes = await read_upload_bytes(file, EXCEL_EXTENSIONS, max_bytes=20 * 1024 * 1024)
     return CargoXStandardInvoiceService.parse_excel_file(file_bytes)
 
 
-@router.post("/standard-invoice/compare/{import_file_id}", response_model=StandardInvoiceComparisonResponse)
+@router.post("/standard-invoice/compare/{import_file_id}", response_model=StandardInvoiceComparisonResponse, dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
 def compare_standard_invoice(
     import_file_id: int,
     supplier_data: StandardInvoicePayload,
@@ -227,7 +213,7 @@ def compare_standard_invoice(
 
 
 @router.post("/standard-invoice/compare-excel/{import_file_id}", response_model=StandardInvoiceComparisonResponse)
-def compare_standard_invoice_excel_file(
+async def compare_standard_invoice_excel_file(
     import_file_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -237,7 +223,7 @@ def compare_standard_invoice_excel_file(
     Upload a supplier Commercial Invoice Excel (.xlsx), validate it is non-empty and uncorrupted,
     and compare against the system-generated CargoX Excel baseline + W1.1 SWIFT rule before approval.
     """
-    file_bytes = _read_limited_excel_upload(file)
+    file_bytes = await read_upload_bytes(file, EXCEL_EXTENSIONS, max_bytes=20 * 1024 * 1024)
     return CargoXStandardInvoiceService.compare_uploaded_excel_with_system(db, import_file_id, file_bytes)
 
 
@@ -346,7 +332,7 @@ from .excel_invoice_service import (
 from .excel_packing_list_service import generate_packing_list_excel_bytes
 
 
-@router.post("/standard-invoice/extract/{import_file_id}", response_model=ExtractionResponse)
+@router.post("/standard-invoice/extract/{import_file_id}", response_model=ExtractionResponse, dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
 def extract_invoice_multi_mode(
     import_file_id: int,
     request: ExtractionRequest,
@@ -365,7 +351,7 @@ def extract_invoice_multi_mode(
     return CargoXExtractionEngine.extract(db, import_file_id, request)
 
 
-@router.post("/standard-invoice/generate-zip/{import_file_id}")
+@router.post("/standard-invoice/generate-zip/{import_file_id}", dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
 def generate_invoice_zip(
     import_file_id: int,
     request: ExtractionRequest,
@@ -607,7 +593,7 @@ def export_customs_track_packing_list_excel(
 # CGX-004: Dual Extraction Engine Endpoints
 # ============================================================================
 
-@router.post("/standard-invoice/extract-dual/{import_file_id}", response_model=DualExtractionResponse)
+@router.post("/standard-invoice/extract-dual/{import_file_id}", response_model=DualExtractionResponse, dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
 def extract_dual_mode(
     import_file_id: int,
     request: DualExtractionRequest,
@@ -624,7 +610,7 @@ def extract_dual_mode(
     return CargoXDualExtractionEngine.extract_dual(db, import_file_id, request)
 
 
-@router.post("/standard-invoice/generate-dual-zip/{import_file_id}")
+@router.post("/standard-invoice/generate-dual-zip/{import_file_id}", dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
 def generate_dual_zip(
     import_file_id: int,
     request: DualExtractionRequest,

@@ -5,16 +5,19 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/display_name_resolver.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../import_files/models/import_file_model.dart';
 import '../../import_files/providers/import_files_provider.dart';
+import '../../import_files/providers/payment_pathway_provider.dart';
 import '../models/lifecycle_board_model.dart';
 import '../providers/lifecycle_board_provider.dart';
 import '../providers/live_polling_provider.dart';
 import 'kanban_shipments_table.dart';
 import 'kanban_table_top_bar.dart';
 import 'lifecycle_board_helpers.dart';
-import 'lifecycle_compact_matrix.dart';
+import 'matrix/lifecycle_matrix_layout.dart';
+import 'matrix/lifecycle_phase_matrix.dart';
 
-/// 9-Phase Kanban Board view of the Lifecycle Board.
+/// 6-Phase Kanban Board view of the Lifecycle Board (capped 3-step matrix + execution table).
 class KanbanPhasesView extends ConsumerStatefulWidget {
   final VoidCallback onRefresh;
 
@@ -33,12 +36,10 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
   int? _selectedPhaseId;
 
   final TextEditingController _searchController = TextEditingController();
-  final ScrollController _topPhasesScrollController = ScrollController();
 
   @override
   void dispose() {
     _searchController.dispose();
-    _topPhasesScrollController.dispose();
     super.dispose();
   }
 
@@ -46,6 +47,10 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final boardAsync = ref.watch(lifecycleBoardSummaryProvider);
+    // Each live poll tick also refreshes the focused file's payment-gate locks (no stale lock).
+    ref.listen(livePollingProvider, (previous, next) {
+      if (previous != null && next.hasValue) ref.invalidate(paymentPathwayStatusProvider);
+    });
 
     return SelectionArea(
       child: boardAsync.when(
@@ -62,11 +67,10 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
-              AppButton(
+              ElevatedButton.icon(
                 onPressed: widget.onRefresh,
-                icon: Icons.refresh,
-                label: l10n.retry,
-                variant: AppButtonVariant.primary,
+                icon: const Icon(Icons.refresh),
+                label: Text(l10n.retry),
               ),
             ],
           ),
@@ -74,7 +78,6 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
         data: (boardData) {
           final allShipments = boardData.allShipments;
           final isAr = Directionality.of(context) == TextDirection.rtl;
-          final isDark = Theme.of(context).brightness == Brightness.dark;
           final allImportFiles = ref.watch(importFilesProvider).valueOrNull ?? [];
 
           final filteredShipments = allShipments.where((s) {
@@ -112,38 +115,32 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
 
           return Column(
             children: [
-              // UPPER 1/3: 7-Column Capped 3-Step Symmetrical Lifecycle Matrix
+              // UPPER STRIP: capped 3-step symmetrical phase matrix (no horizontal scroll at 1366px)
               Container(
-                color: isDark ? AppTheme.darkCardBackground : AppTheme.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: LifecycleCompactMatrix(
+                color: AppTheme.surfaceOf(context),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 6),
+                child: LifecyclePhaseMatrix(
                   phases: boardData.phases,
                   totalActiveFiles: boardData.totalActiveFiles,
                   selectedPhaseId: _selectedPhaseId,
                   selectedStepCode: _selectedStepCode,
-                  scrollController: _topPhasesScrollController,
-                  onSelectPhase: (phaseId) {
-                    setState(() {
-                      _selectedPhaseId = phaseId;
-                      _selectedStepCode = null;
-                    });
-                  },
-                  onSelectStep: (phaseId, stepCode) {
-                    setState(() {
-                      _selectedPhaseId = phaseId;
-                      _selectedStepCode = stepCode;
-                    });
-                  },
-                  onSelectAll: () {
-                    setState(() {
-                      _selectedPhaseId = null;
-                      _selectedStepCode = null;
-                    });
-                  },
+                  gateState: _focusedGateState(filteredShipments, allImportFiles),
+                  onSelectPhase: (phaseId) => setState(() {
+                    _selectedPhaseId = phaseId;
+                    _selectedStepCode = null;
+                  }),
+                  onSelectStep: (phaseId, stepCode) => setState(() {
+                    _selectedPhaseId = phaseId;
+                    _selectedStepCode = stepCode;
+                  }),
+                  onShowAll: () => setState(() {
+                    _selectedPhaseId = null;
+                    _selectedStepCode = null;
+                  }),
                 ),
               ),
 
-              Divider(height: 1, color: AppTheme.border.withValues(alpha: 0.5)),
+              Divider(height: 1, color: AppTheme.borderOf(context)),
 
               // LOWER 2/3: Shipment Stage Execution Table
               Expanded(
@@ -178,6 +175,24 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
     );
   }
 
+  /// Payment gates / waived stages of the single shipment in focus (the filter
+  /// narrowed to one file); empty otherwise. The pathway provider is autoDispose,
+  /// so it refetches live whenever a file comes into focus.
+  LifecycleMatrixGateState _focusedGateState(
+    List<ShipmentStageCardModel> filteredShipments,
+    List<ImportFileModel> allImportFiles,
+  ) {
+    if (filteredShipments.length != 1) return LifecycleMatrixGateState.empty;
+    final shipment = filteredShipments.single;
+    final file = allImportFiles.where((f) => f.importFileCode == shipment.importFileCode).firstOrNull;
+    final pathway = file == null ? null : ref.watch(paymentPathwayStatusProvider(file.importFileId)).valueOrNull;
+    return LifecycleMatrixGateState(
+      importFileCode: shipment.importFileCode,
+      pathway: pathway,
+      skippedStepCodes: shipment.skippedStepCodes.toSet(),
+    );
+  }
+
   Widget _buildEmptyState(AppLocalizations l10n) {
     return Center(
       child: Padding(
@@ -185,16 +200,16 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.folder_open_outlined, size: 44, color: AppTheme.border),
+            Icon(Icons.folder_open_outlined, size: 44, color: AppTheme.textMutedOf(context)),
             const SizedBox(height: 8),
             Text(
               l10n.noShipmentsInStage,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textSecondaryOf(context)),
             ),
             const SizedBox(height: 3),
             Text(
               l10n.noShipmentsInStageDesc,
-              style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+              style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context)),
             ),
           ],
         ),

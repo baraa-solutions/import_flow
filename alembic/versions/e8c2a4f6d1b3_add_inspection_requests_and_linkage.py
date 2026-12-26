@@ -1,7 +1,7 @@
 """add pre-shipment inspection requests and linkage to document review
 
 Revision ID: e8c2a4f6d1b3
-Revises: d5f1a3c7e9b2
+Revises: f43be29cd186
 Create Date: 2026-11-17 21:40:00.000000
 
 Adds:
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'e8c2a4f6d1b3'
-down_revision: Union[str, Sequence[str], None] = 'd5f1a3c7e9b2'
+down_revision: Union[str, Sequence[str], None] = 'f43be29cd186'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -100,6 +100,7 @@ PERMISSIONS_CATALOG = [
     {"code": "master_data.create", "module": "master_data", "action": "create", "en": "Create Master Data", "ar": "إضافة سجلات البيانات المرجعية الأساسية", "desc": "Can create companies, suppliers, partners, currencies, incoterms, and expense catalog entries"},
     {"code": "master_data.edit", "module": "master_data", "action": "edit", "en": "Edit Master Data", "ar": "تعديل البيانات المرجعية الأساسية", "desc": "Can modify companies, suppliers, ports, currencies, incoterms, and expense catalog entries"},
     {"code": "master_data.delete", "module": "master_data", "action": "delete", "en": "Delete / Restore Master Data", "ar": "حذف واستعادة البيانات المرجعية الأساسية", "desc": "Can soft-delete and restore companies, suppliers, partners, currencies, incoterms, and expense catalog entries"},
+    {"code": "business_partners.manage", "module": "master_data", "action": "manage", "en": "Manage Business Partners", "ar": "إدارة الشركات المستوردة والموردين ومقدمي الخدمات", "desc": "Create, edit, deactivate and restore importing companies, foreign suppliers and external service providers"},
 
     # 16. Users & Security
     {"code": "users.view", "module": "users_and_security", "action": "view", "en": "View Users & Roles", "ar": "استعراض قائمة المستخدمين والأدوار", "desc": "Can view users list and role assignments"},
@@ -220,7 +221,7 @@ ROLES_CONFIG = [
             "warehouse_receiving.view",
             "demurrage_detention.view",
             "quotations.view", "quotations.manage",
-            "master_data.view", "master_data.create", "master_data.edit",
+            "master_data.view", "master_data.create", "master_data.edit", "business_partners.manage",
             "users.view",
             "audit_logs.view",
             "reports.view",
@@ -263,7 +264,7 @@ ROLES_CONFIG = [
             "warehouse_receiving.view", "warehouse_receiving.receive",
             "demurrage_detention.view", "demurrage_detention.manage",
             "quotations.view", "quotations.manage",
-            "master_data.view", "master_data.create",
+            "master_data.view", "master_data.create", "business_partners.manage",
             "reports.view",
             "logistics_rules.view", "logistics_rules.create",
             "bank_form4.view", "bank_form4.manage",
@@ -513,6 +514,9 @@ DERIVED_GRANTS: Dict[str, str] = {
     "smart_checklists.override": "import_files.close",
     "vessel_tracking.view": "cargo_shipping.view",
     "vessel_tracking.manage": "cargo_shipping.update",
+
+    # Partner master data was open to every logged-in user: custom roles that edit master data keep it.
+    "business_partners.manage": "master_data.edit",
 }
 
 

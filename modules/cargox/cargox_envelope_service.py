@@ -26,9 +26,10 @@ from .cargox_blockchain_service import CargoXBlockchainService, normalize_pki_si
 from .mock_mode import is_cargox_mock_mode, is_effective_mock_mode
 from .pki_signer import CargoXPKISigner
 from ..integrations.cargox_client import CargoXIntegrationClient
+from ..integrations.pki_signer import PKISignerService
+from ..integrations.integration_mode import IntegrationModeError
 from ..import_files.model import ImportFile
 from modules.common.system_messages import msg, render_en
-from modules.common.file_tracking import set_file_tracking
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,8 @@ class CargoXEnvelopeService:
         CargoXValidators.validate_envelope_creation(payload)
 
         envelope_code = CargoXRepository.get_next_code(db)
-        client = CargoXIntegrationClient(mode=payload.mode)
+        # Mode from server settings, never from the request (Production Mock Guard, NLv0Dpj5).
+        client = CargoXIntegrationClient()
 
         # Call CargoX Integration Client
         doc_type_names = [d.doc_type for d in (payload.documents or [])]
@@ -60,6 +62,11 @@ class CargoXEnvelopeService:
                     foreign_exporter_cargox_id=payload.supplier_cargox_id or "CARGOX-EXPORTER",
                     document_types=doc_type_names,
                 )
+            except IntegrationModeError as exc:
+                # Guard refused the call (e.g. MOCK in the production build): keep the local envelope
+                # record, but without any blockchain hash or signature pretending it was sent.
+                logger.warning("CargoX envelope %s not sent: %s", envelope_code, exc.detail)
+                cx_res = {}
             except HTTPException:
                 raise
             except Exception as exc:
@@ -105,6 +112,7 @@ class CargoXEnvelopeService:
             status=envelope_status,
             blockchain_tx_hash=cx_res.get("blockchain_tx_hash"),
             pki_signature=pki_sig_str,
+            integration_mode=cx_res.get("integration_mode"),
             is_acid_verified=is_verified,
             all_documents_sealed=False,
             is_mock=is_mock,
@@ -238,15 +246,16 @@ class CargoXEnvelopeService:
         bl_num = request.bl_number or envelope.bl_number or f"BL-EGY-{uuid.uuid4().hex[:8].upper()}"
         envelope.bl_number = bl_num
 
-        is_mock = is_effective_mock_mode(getattr(request, "mode", None))
-
-        client = CargoXIntegrationClient(mode=request.mode)
+        # Mode from server settings; the guard raises (HTTP 503) before any state change when the
+        # configured mode may not run, so a production build never seals from a mock client.
+        client = CargoXIntegrationClient()
+        is_mock = client.mode == "MOCK"
         transfer_res = client.transfer_envelope_to_customs(
             envelope_id=envelope.envelope_code,
             bl_number=bl_num,
         )
 
-        signer = CargoXPKISigner(mode=request.mode)
+        signer = PKISignerService()
         pki_sig = signer.sign_payload({
             "envelope_code": envelope.envelope_code,
             "acid_number": envelope.acid_number,
@@ -268,6 +277,8 @@ class CargoXEnvelopeService:
         envelope.pki_signature = normalize_pki_signature(pki_sig)
         envelope.is_mock = is_mock
         envelope.is_simulated = is_mock
+
+        envelope.integration_mode = client.mode
         envelope.updated_by = updated_by
 
         # Build Manifest Snapshot with explicit simulation marker
@@ -306,7 +317,14 @@ class CargoXEnvelopeService:
             message="تم إغلاق وتوثيق مظروف CargoX والتوقيع الإلكتروني بنجاح وتحويل المستندات لمصلحة الجمارك المصرية (Nafeza)." if not is_mock else "تمت محاكاة إغلاق وتوثيق مظروف CargoX في وضع التجربة (SIMULATION MODE).",
             mock=is_mock,
             is_simulated=is_mock,
+            integration_mode=client.mode,
         )
+
+    @staticmethod
+    def _seal_message(is_simulated: bool) -> str:
+        if is_simulated:
+            return "محاكاة فقط: تم تسجيل الإغلاق محلياً ولم يتم إرسال أي شيء فعلياً إلى CargoX أو نافذة."
+        return "تم إغلاق وتوثيق مظروف CargoX والتوقيع الإلكتروني بنجاح وتحويل المستندات لمصلحة الجمارك المصرية (Nafeza)."
 
     @staticmethod
     def _handle_cargox_seal_transfer_workflow(

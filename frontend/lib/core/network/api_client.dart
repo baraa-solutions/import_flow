@@ -29,6 +29,9 @@ String? _extractBearerToken(Object? rawHeader) {
   return token.isEmpty ? null : token;
 }
 
+const String kSessionRenewedRetryMessage =
+    'تم تجديد الجلسة تلقائياً. يرجى إعادة المحاولة.';
+
 dynamic _cloneRetryBody(dynamic data) {
   if (data is FormData) {
     return data.clone();
@@ -143,6 +146,9 @@ void _attachAuthInterceptors(
             );
 
             if (outcome == TokenRefreshOutcome.success) {
+              if (error.requestOptions.data is FormData || error.requestOptions.data is Stream) {
+                return handler.next(error.copyWith(message: kSessionRenewedRetryMessage));
+              }
               final updatedAuth = ref.read(authProvider);
               final newToken = updatedAuth.token;
               if (newToken != null && newToken.isNotEmpty) {

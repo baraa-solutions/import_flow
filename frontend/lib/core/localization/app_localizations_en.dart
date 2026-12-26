@@ -5351,6 +5351,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String totalActiveShipmentsCount(dynamic files, dynamic stages) => 'Total Active Shipments: $files Files ($stages Stages)';
   @override String get showAllPhasesBtn => 'Show All Phases';
   @override String get allShipmentsAllPhases => 'All Shipments Across All Phases';
+  @override String matrixPaymentGateLocked(String gateLabel, String fileCode) => 'Payment gate locked ($fileCode): $gateLabel';
+  @override String matrixPendingMilestones(String milestones) => 'Pending payment milestones: $milestones';
+  @override String get matrixStepWaived => 'Waived (stage skipped for this file)';
+  @override String get matrixAllPhasesShort => 'All Phases';
   @override String get searchLifecycleTableHint => 'Search by file code, supplier, PO, or notes...';
   @override String shipmentsCountFormatted(dynamic count) => '$count Shipments';
   @override String get colShipmentCode => 'File Code';
@@ -8210,6 +8214,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String hsEffectiveToPrefix(String to) => 'to $to';
   @override
   String get hsEffectiveActiveRecord => '(Approved Live Record)';
+  @override
+  String get tariffEffectiveFromLabel => 'Effective From';
+  @override
+  String get tariffEffectiveToLabel => 'Effective To (optional)';
+  @override
+  String get tariffEffectiveToAfterFromError => 'Effective To must be after Effective From';
+  @override
+  String get tariffRateChangeNewVersionHint =>
+      'Rates changed: a new version starts on this date and the current one closes the day before';
+  @override
+  String tariffValidSince(String date) => 'In force since $date';
+  @override
+  String tariffExpiredOn(String date) => 'Expired on $date';
+  @override
+  String tariffStartsOn(String date) => 'Starts on $date';
   @override
   String get hsDiffHistoryAction => 'Evolution & Diffs Analysis ➔';
   @override
@@ -13548,6 +13567,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get settlementClo01PartyBroker => 'Broker & Port';
   @override String get settlementClo01PartyTransport => 'Inland Transport';
   @override String get settlementClo01PartyDemurrage => 'Demurrage Charges';
+  @override String get settlementClo01PartyBank => 'Bank & Financing';
   @override String get settlementClo01NoInvoices => 'No invoices recorded for this party';
   @override String get settlementClo01ColInvoice => 'Invoice No / Reference';
   @override String get settlementClo01ColParty => 'Party / Creditor';

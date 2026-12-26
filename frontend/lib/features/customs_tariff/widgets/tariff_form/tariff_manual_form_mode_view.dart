@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
@@ -20,6 +21,7 @@ class TariffManualFormModeView extends StatelessWidget {
   final TextEditingController authCtrl;
   final TextEditingController priorApprovalCtrl;
   final TextEditingController notesCtrl;
+  final ValueListenable<bool>? rateChangeNotice;
   final TextEditingController? effectiveFromCtrl;
   final TextEditingController? effectiveToCtrl;
   final TextEditingController? decreeRefCtrl;
@@ -46,6 +48,7 @@ class TariffManualFormModeView extends StatelessWidget {
     required this.authCtrl,
     required this.priorApprovalCtrl,
     required this.notesCtrl,
+    this.rateChangeNotice,
     this.effectiveFromCtrl,
     this.effectiveToCtrl,
     this.decreeRefCtrl,
@@ -251,6 +254,13 @@ class TariffManualFormModeView extends StatelessWidget {
                 Text(l10n.requiresInspectionCheckbox, style: const TextStyle(fontSize: 12)),
               ],
             ),
+            if (rateChangeNotice != null)
+              ValueListenableBuilder<bool>(
+                valueListenable: rateChangeNotice!,
+                builder: (context, changed, _) => changed
+                    ? Text(l10n.tariffRateChangeNewVersionHint)
+                    : const SizedBox.shrink(),
+              ),
             if (effectiveFromCtrl != null && effectiveToCtrl != null && decreeRefCtrl != null)
               TariffValiditySection(
                 effectiveFromCtrl: effectiveFromCtrl!,

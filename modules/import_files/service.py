@@ -5,6 +5,7 @@ Decomposed into focused domain sub-services:
 - import_file_lifecycle_service.py: Creation, formulas, transitions, cloning, batches, freight RFQ.
 - import_file_hold_service.py: Hold codes, reasons, regulatory locks, halts, and release validations.
 - import_file_cost_service.py: Master reports, landed cost summaries, customs duty references, export rows.
+- import_file_payment_pathway_service.py: Payment pathway milestone gates and their status.
 
 This coordinator file provides 100% backward compatibility for router.py, submodules, and tests.
 """

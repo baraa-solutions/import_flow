@@ -43,7 +43,7 @@ def get_letter_templates_endpoint():
     response_model=FormalLetterResponse,
     status_code=status.HTTP_201_CREATED,
     summary="توليد وميكنة خطاب رسمي معتمد ببيانات الشحنة وحفظه بالسجل",
-    dependencies=[Depends(require_any_permission("import_documentation.upload", "import_documentation.approve", "bank_form4.manage"))],
+    dependencies=[Depends(require_permission("import_documentation.upload"))],
 )
 def generate_formal_letter_endpoint(req: FormalLetterGenerateRequest, db: Session = Depends(get_db)):
     return generate_formal_letter_service(db, req)

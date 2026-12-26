@@ -424,7 +424,3 @@ def validate_payment_pathway_allows_booking(db: Session, import_file: Any, step_
     if file_past_step(import_file, step_code):
         return
     enforce_payment_pathway_gate(db, import_file, to_step=step_code)
-
-
-
-

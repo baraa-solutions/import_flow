@@ -2,6 +2,7 @@ from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from modules.common.upload_guard import TEXT_EXTENSIONS, read_upload_bytes, safe_filename
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -415,24 +416,12 @@ def create_preferential_agreement(
 
 
 @customs_tariff_router.post("/upload-excel", dependencies=[can_edit])
-def upload_customs_tariffs(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_customs_tariffs(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """
     Upload CSV file containing Nafeza/Egyptian Customs Tariffs (HS Codes) for bulk creation or update.
     """
-    filename = file.filename or ""
-    if not filename.lower().endswith(".csv"):
-        raise HTTPException(
-            status_code=400,
-            detail="صيغة الملف غير مدعومة، يرجى رفع ملف CSV.",
-        )
-    max_size = 5 * 1024 * 1024
-    contents = file.file.read(max_size + 1)
-    if len(contents) > max_size:
-        raise HTTPException(
-            status_code=413,
-            detail="حجم الملف يتجاوز الحد المسموح (5 ميجابايت).",
-        )
-    res = bulk_import_tariffs_service(db, contents, filename)
+    contents = await read_upload_bytes(file, {".csv"}, max_bytes=5 * 1024 * 1024)
+    res = bulk_import_tariffs_service(db, contents, safe_filename(file.filename, "uploaded.csv"))
     memory_cache.clear_prefix("customs_tariff:")
     return res
 

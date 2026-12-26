@@ -1,3 +1,4 @@
+import '../../../core/widgets/certificate_expiry.dart' as company;
 import 'package:flutter/material.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
@@ -15,6 +16,7 @@ class SuppliersDataTable extends StatelessWidget {
   final void Function(SupplierModel supplier) onHistory;
   final void Function(SupplierModel supplier)? onRouteIntelligence;
   final void Function(SupplierModel supplier)? onScorecard;
+  final void Function(SupplierModel supplier)? onLedger;
   final void Function(SupplierModel supplier)? onGoeicVerification;
 
   const SuppliersDataTable({
@@ -27,6 +29,7 @@ class SuppliersDataTable extends StatelessWidget {
     required this.onHistory,
     this.onRouteIntelligence,
     this.onScorecard,
+    this.onLedger,
     this.onGoeicVerification,
   });
 
@@ -131,6 +134,12 @@ class SuppliersDataTable extends StatelessWidget {
                     tooltip: l10n.supplierScorecardBtnTooltip,
                     onPressed: () => onScorecard!(supplier),
                   ),
+                if (onLedger != null)
+                  IconButton(
+                    icon: const Icon(Icons.account_balance_wallet_outlined, color: AppTheme.charcoal, size: 20),
+                    tooltip: l10n.supplierLedgerBtnTooltip,
+                    onPressed: () => onLedger!(supplier),
+                  ),
                 if (onGoeicVerification != null)
                   IconButton(
                     icon: const Icon(Icons.verified_user_outlined, color: AppTheme.emerald, size: 20),
@@ -219,6 +228,15 @@ class SuppliersDataTable extends StatelessWidget {
                       l10n.supplierRowMeta(supplier.foreignExporterId, supplier.cargoxPlatformId, supplier.address, supplier.brands),
                       style: TextStyle(fontSize: 13, color: AppTheme.textMutedOf(context)),
                     ),
+                    if (supplier.soonestCertificateExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      company.CertificateExpiryBadge(
+                        key: ValueKey('supplierCertExpiry_${supplier.supplierId}'),
+                        expiry: supplier.soonestCertificateExpiry,
+                        isArabic: Localizations.localeOf(context).languageCode == 'ar',
+                        prefix: Localizations.localeOf(context).languageCode == 'ar' ? 'الشهادات' : 'Certificates',
+                      ),
+                    ],
                   ],
                 ),
               ),

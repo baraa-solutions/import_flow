@@ -117,6 +117,8 @@ class LogisticsInvoiceResponse(BaseModel):
     invoice_code: str
     version: int = Field(1, description="Optimistic locking record version")
     shipment_id: int
+    import_file_code: Optional[str] = None
+    project_names: Optional[str] = None
     bl_number: Optional[str] = None
     partner_id: int
     partner_type: str

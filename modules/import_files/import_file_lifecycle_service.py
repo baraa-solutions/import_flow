@@ -30,6 +30,7 @@ from modules.import_files.schemas import (
 from modules.import_files.model import ImportFile
 import modules.import_files.repository as repo
 import modules.import_files.validators as validators
+from modules.trade_finance import payment_pathway
 from modules.audit_logs.service import AuditLogService
 from modules.common import cargo_math, enum_codes
 from modules.common.record_version import bump_version_only, check_version_precondition, verify_and_bump_version

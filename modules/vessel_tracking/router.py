@@ -6,11 +6,15 @@ geodesic telemetry logging, 72h SLA review follow-up, and voyage route simulatio
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from modules.auth.permissions import require_permission
+from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.auth.permissions import require_permission
 from modules.users.model import User
+
+from modules.auth.router import get_current_user
 from modules.vessel_tracking.schemas import (
     VesselCreate,
     VesselResponse,
@@ -166,6 +170,7 @@ def confirm_port_arrival(
     response_model=VesselPositionResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Ingest AIS or satellite live telemetry position for a vessel",
+    dependencies=[Depends(require_permission("cargo_shipping.update"))],
 )
 def record_telemetry_position(
     payload: VesselPositionCreate,
@@ -186,6 +191,7 @@ def record_telemetry_position(
     "/simulate-step/{import_file_id}",
     response_model=ShipmentTrackingResponse,
     summary="Advance vessel location along voyage vector towards POD (Simulation)",
+    dependencies=[Depends(require_permission("cargo_shipping.update"))],
 )
 def simulate_vessel_step(
     import_file_id: int,
@@ -231,6 +237,7 @@ def sync_demurrage_clock(
     response_model=VesselResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a new vessel or return existing vessel by IMO",
+    dependencies=[Depends(require_permission("cargo_shipping.update"))],
 )
 def register_vessel(
     payload: VesselCreate,

@@ -527,6 +527,9 @@ ENABLE_STARTUP_DRIFT_CHECK: bool = os.getenv(
 
 ADMIN_INITIAL_PASSWORD = resolve_admin_initial_password(IS_PRODUCTION_BUILD)
 
+JWT_REFRESH_GRACE_PERIOD_SECONDS = int(os.getenv("JWT_REFRESH_GRACE_PERIOD_SECONDS", str(86400 * 14)))
+
+
 def resolve_jwt_access_token_expire_seconds() -> int:
     """Resolve and validate JWT_ACCESS_TOKEN_EXPIRE_SECONDS within [900, 5400] seconds (R-01)."""
     raw = os.getenv("JWT_ACCESS_TOKEN_EXPIRE_SECONDS", "5400").strip()
@@ -547,6 +550,21 @@ def resolve_jwt_access_token_expire_seconds() -> int:
 JWT_ACCESS_TOKEN_EXPIRE_SECONDS: int = resolve_jwt_access_token_expire_seconds()
 JWT_REFRESH_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRE_SECONDS", str(86400 * 14)))
 REFRESH_REUSE_GRACE_SECONDS = int(os.getenv("REFRESH_REUSE_GRACE_SECONDS", "10"))
+
+# CORS allow-list: exact origins from CORS_ALLOWED_ORIGINS (comma separated, e.g. a hosted web build), plus
+# localhost / private-network origins (desktop app, LAN web build) unless CORS_ALLOW_PRIVATE_NETWORK_ORIGINS=false.
+# A wildcard ("*") or "null" entry is ignored: credentials are never echoed to an arbitrary origin.
+def parse_cors_allowed_origins(raw: str) -> tuple:
+    origins = []
+    for item in (raw or "").split(","):
+        origin = item.strip().rstrip("/")
+        if origin and origin not in ("*", "null") and origin.startswith(("http://", "https://")):
+            origins.append(origin)
+    return tuple(dict.fromkeys(origins))
+
+
+CORS_ALLOWED_ORIGINS = parse_cors_allowed_origins(os.getenv("CORS_ALLOWED_ORIGINS", ""))
+CORS_ALLOW_PRIVATE_NETWORK_ORIGINS = os.getenv("CORS_ALLOW_PRIVATE_NETWORK_ORIGINS", "true").lower() in ("true", "1")
 
 # Trusted reverse proxy IPs (for X-Forwarded-For evaluation in login limiter)
 raw_trusted = os.getenv("TRUSTED_PROXY_IPS", "")

@@ -3,6 +3,8 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from modules.auth.permissions import require_permission
 from modules.auth.router import get_current_user
+from modules.auth.permissions import require_permission
+from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -45,6 +47,8 @@ from .service import (
 # Router
 # ==================================================
 
+MASTER_DATA_EDIT = "master_data.edit"
+
 incoterms_router = APIRouter(prefix="/api/v1", tags=["Incoterms"], dependencies=[Depends(get_current_user)])
 
 
@@ -54,9 +58,9 @@ incoterms_router = APIRouter(prefix="/api/v1", tags=["Incoterms"], dependencies=
 
 @incoterms_router.post("/incoterms", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.create"))])
 @incoterms_router.post("/incoterms/", response_model=IncotermResponse, include_in_schema=False, dependencies=[Depends(require_permission("master_data.create"))])
-def create_incoterm(data: IncotermCreate, db: Session = Depends(get_db)):
+def create_incoterm(data: IncotermCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     try:
-        res = create_incoterm_service(db, data)
+        res = create_incoterm_service(db, data, actor=current_user.username)
         memory_cache.clear_prefix("incoterms:")
         return res
     except ValueError as e:
@@ -147,9 +151,9 @@ def get_incoterm(incoterm_id: int, db: Session = Depends(get_db)):
 
 
 @incoterms_router.put("/incoterms/{incoterm_id}", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.edit"))])
-def update_incoterm(incoterm_id: int, data: IncotermUpdate, db: Session = Depends(get_db)):
+def update_incoterm(incoterm_id: int, data: IncotermUpdate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     try:
-        res = update_incoterm_service(db, incoterm_id, data)
+        res = update_incoterm_service(db, incoterm_id, data, actor=current_user.username)
         memory_cache.clear_prefix("incoterms:")
         return res
     except ValueError as e:
@@ -176,9 +180,9 @@ def restore_incoterm(incoterm_id: int, db: Session = Depends(get_db)):
 
 @incoterms_router.post("/cost-items", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.create"))])
 @incoterms_router.post("/cost-items/", response_model=CostItemResponse, include_in_schema=False, dependencies=[Depends(require_permission("master_data.create"))])
-def create_cost_item(data: CostItemCreate, db: Session = Depends(get_db)):
+def create_cost_item(data: CostItemCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     try:
-        return create_cost_item_service(db, data)
+        return create_cost_item_service(db, data, actor=current_user.username)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -201,9 +205,9 @@ def get_cost_item(cost_item_id: int, db: Session = Depends(get_db)):
 
 
 @incoterms_router.put("/cost-items/{cost_item_id}", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.edit"))])
-def update_cost_item(cost_item_id: int, data: CostItemUpdate, db: Session = Depends(get_db)):
+def update_cost_item(cost_item_id: int, data: CostItemUpdate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     try:
-        res = update_cost_item_service(db, cost_item_id, data)
+        res = update_cost_item_service(db, cost_item_id, data, actor=current_user.username)
         memory_cache.clear_prefix("incoterms:")
         return res
     except ValueError as e:
@@ -240,10 +244,12 @@ def restore_cost_item(cost_item_id: int, db: Session = Depends(get_db)):
     dependencies=[Depends(require_permission("master_data.create"))],
 )
 def create_responsibility(
-    data: IncotermResponsibilityCreate, db: Session = Depends(get_db)
+    data: IncotermResponsibilityCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(MASTER_DATA_EDIT)),
 ):
     try:
-        res = create_responsibility_service(db, data)
+        res = create_responsibility_service(db, data, actor=current_user.username)
         memory_cache.clear_prefix("incoterms:")
         return res
     except ValueError as e:
@@ -292,9 +298,10 @@ def update_responsibility(
     responsibility_id: int,
     data: IncotermResponsibilityUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(MASTER_DATA_EDIT)),
 ):
     try:
-        res = update_responsibility_service(db, responsibility_id, data)
+        res = update_responsibility_service(db, responsibility_id, data, actor=current_user.username)
         memory_cache.clear_prefix("incoterms:")
         return res
     except ValueError as e:
@@ -306,7 +313,7 @@ def update_responsibility(
     response_model=IncotermResponsibilityResponse,
     dependencies=[Depends(require_permission("master_data.delete"))],
 )
-def delete_responsibility(responsibility_id: int, db: Session = Depends(get_db)):
+def delete_responsibility(responsibility_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission(MASTER_DATA_EDIT))):
     res = delete_responsibility_service(db, responsibility_id)
     memory_cache.clear_prefix("incoterms:")
     return res

@@ -18,8 +18,14 @@ from .schemas import (
     GOEICComplianceCheckRequest,
     GOEICComplianceCheckResponse,
     AccreditedInspectionBody,
+    IntegrationProviderStatus,
+    IntegrationStatusResponse,
 )
 from .nafeza_client import NafezaIntegrationClient, get_tracking_integration_status
+
+from .integration_mode import integration_status_report
+from utils.db_safety import is_frozen_build
+from .nafeza_client import NafezaIntegrationClient
 from .cargox_client import CargoXIntegrationClient
 from .pki_signer import PKISignerService
 from .goeic_client import GOEICIntegrationClient
@@ -27,75 +33,63 @@ from .goeic_client import GOEICIntegrationClient
 router = APIRouter(prefix="/api/v1/integrations", tags=["Nafeza, CargoX, GOEIC & Customs Integrations"], dependencies=[Depends(get_current_user)])
 
 
-def _annotate_simulated_result(result: dict, mode: str, channel_name: str) -> dict:
-    """Explicitly mark MOCK integration responses so callers never treat simulated payloads as live submissions."""
-    if str(mode or "MOCK").upper() == "MOCK":
-        annotated = dict(result)
-        annotated["is_simulated"] = True
-        annotated["integration_status"] = "SIMULATED_LOCAL_ONLY"
-        annotated["warning"] = (
-            f"{channel_name} is running in MOCK mode; no real external transmission occurred."
-        )
-        return annotated
-    return result
+# The integration mode is read from server settings (Production Mock Guard, NLv0Dpj5); the deprecated
+# ``mode`` field of the request bodies is ignored so a client can never pick the mode itself.
+
+@router.get("/status", response_model=IntegrationStatusResponse)
+def get_integration_status():
+    """Per-provider integration mode for the Flutter Integration Status panel and simulation badges."""
+    providers = [IntegrationProviderStatus(**vars(item)) for item in integration_status_report()]
+    return IntegrationStatusResponse(
+        is_production_build=is_frozen_build(),
+        any_simulated=any(p.is_simulated for p in providers),
+        providers=providers,
+    )
 
 
-@router.post("/nafeza/request-acid")
-def request_acid_from_nafeza(
-    request: ACIDLiveRequest,
-    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
-):
-    client = NafezaIntegrationClient(mode=request.mode)
-    res = client.request_acid_number(
+@router.post("/nafeza/request-acid", dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
+def request_acid_from_nafeza(request: ACIDLiveRequest):
+    client = NafezaIntegrationClient()
+    return client.request_acid_number(
         importer_id=request.importer_id,
         exporter_id=request.exporter_id,
         exporter_country_code=request.exporter_country_code,
         tariff_hs_codes=request.tariff_hs_codes,
         invoice_value_usd=request.invoice_value_usd,
     )
-    return _annotate_simulated_result(res, request.mode, "Nafeza ACID")
 
 
-@router.post("/cargox/create-envelope")
-def create_cargox_envelope(
-    request: CargoXEnvelopeLiveRequest,
-    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
-):
-    client = CargoXIntegrationClient(mode=request.mode)
-    res = client.create_envelope(
+@router.post("/cargox/create-envelope", dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
+def create_cargox_envelope(request: CargoXEnvelopeLiveRequest):
+    client = CargoXIntegrationClient()
+    return client.create_envelope(
         acid_number=request.acid_number,
         importer_company_code=request.importer_company_code,
         foreign_exporter_cargox_id=request.foreign_exporter_cargox_id,
         document_types=request.document_types,
     )
-    return _annotate_simulated_result(res, request.mode, "CargoX Blockchain")
 
 
-@router.post("/cargox/transfer-envelope")
-def transfer_cargox_envelope(
-    request: CargoXTransferLiveRequest,
-    current_user: User = Depends(require_permission("cargox_nafeza.manage")),
-):
-    client = CargoXIntegrationClient(mode=request.mode)
-    res = client.transfer_envelope_to_customs(
+@router.post("/cargox/transfer-envelope", dependencies=[Depends(require_permission("cargox_nafeza.manage"))])
+def transfer_cargox_envelope(request: CargoXTransferLiveRequest):
+    client = CargoXIntegrationClient()
+    return client.transfer_envelope_to_customs(
         envelope_id=request.envelope_id,
         bl_number=request.bl_number,
     )
-    return _annotate_simulated_result(res, request.mode, "CargoX Transfer")
 
 
 @router.post("/pki/sign-payload", dependencies=[Depends(require_admin)])
 def sign_payload_with_pki(request: PKISignPayloadRequest):
-    signer = PKISignerService(mode=request.mode)
-    res = signer.sign_payload(request.payload_data)
-    return _annotate_simulated_result(res, request.mode, "PKI Signer")
+    signer = PKISignerService()
+    return signer.sign_payload(request.payload_data)
 
 
 # =========================================================================
 # INT-NAFEZA-008: Nafeza Tariff & Exchange Rate Endpoints
 # =========================================================================
 
-@router.post("/nafeza/tariffs/parse-and-sync", response_model=NafezaTariffSyncResponse)
+@router.post("/nafeza/tariffs/parse-and-sync", response_model=NafezaTariffSyncResponse, dependencies=[Depends(require_permission("customs_tariff.edit"))])
 def parse_and_sync_nafeza_tariff(
     request: NafezaTariffParseRequest,
     db: Session = Depends(get_db),
@@ -106,7 +100,7 @@ def parse_and_sync_nafeza_tariff(
     يستقبل النص المنسوخ من موقع نافذة ويستخرج البند، الوصف، الضرائب والرسوم،
     والاتفاقيات التفضيلية والتخفيضات ويقوم بحفظها وتحديثها في قاعدة البيانات.
     """
-    client = NafezaIntegrationClient(mode=request.mode)
+    client = NafezaIntegrationClient()
     return client.parse_and_sync_tariff(db, request.raw_text)
 
 
@@ -123,7 +117,7 @@ def get_nafeza_tariff_details(
     return client.lookup_tariff_by_hs_code(db, hs_code)
 
 
-@router.post("/nafeza/exchange-rates/sync", response_model=CustomsExchangeRateSyncResponse)
+@router.post("/nafeza/exchange-rates/sync", response_model=CustomsExchangeRateSyncResponse, dependencies=[Depends(require_permission("master_data.edit"))])
 def sync_customs_exchange_rates(
     rates_override: Optional[dict] = None,
     db: Session = Depends(get_db),
@@ -153,7 +147,7 @@ def get_latest_customs_exchange_rates(
 # INT-GOEIC-009: GOEIC Quality Inspection & Factory Registration Endpoints
 # =========================================================================
 
-@router.post("/goeic/verify-compliance", response_model=GOEICComplianceCheckResponse)
+@router.post("/goeic/verify-compliance", response_model=GOEICComplianceCheckResponse, dependencies=[Depends(require_permission("customs_clearance.update"))])
 def verify_goeic_compliance(
     request: GOEICComplianceCheckRequest,
     db: Session = Depends(get_db),

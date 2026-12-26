@@ -63,6 +63,14 @@ def _run_with_connection(connection) -> None:
         transaction_per_migration=True,
     )
 
+    from database.merge_source_guard import check_merge_source
+
+    # Inspector reads can start an implicit SQLAlchemy transaction. Close only the
+    # transaction opened here so Alembic still owns each migration transaction.
+    already_in_transaction = connection.in_transaction()
+    check_merge_source(connection)
+    if not already_in_transaction and connection.in_transaction():
+        connection.rollback()
     with context.begin_transaction():
         context.run_migrations()
 

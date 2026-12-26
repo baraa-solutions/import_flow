@@ -29,7 +29,8 @@ DATA_DIR = _DEFAULT_DATA_DIR
 MAPPINGS_FILE = _DEFAULT_MAPPINGS_FILE
 _LEGACY_FALLBACK_ENABLED = True
 
-_EASTERN_TO_WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+# Arabic-Indic (U+0660..) and Extended / Persian (U+06F0..) digits, both seen in scanned Egyptian rate cards.
+_EASTERN_TO_WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
 
 def normalize_arabic_indic_numerals(text: str) -> str:

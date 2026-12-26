@@ -166,6 +166,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  static bool tokenExpiresWithin(String token, Duration window) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return true;
+      final normalized = base64Url.normalize(parts[1]);
+      final payloadBytes = base64Url.decode(normalized);
+      final payload = jsonDecode(utf8.decode(payloadBytes)) as Map<String, dynamic>;
+      final exp = payload['exp'];
+      if (exp == null) return true;
+      final expSec = exp is int ? exp : int.tryParse(exp.toString()) ?? 0;
+      final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      return nowSec >= (expSec - window.inSeconds);
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> _initFromStorage() async {
     try {
       final savedToken = await _storage.read(key: _tokenKey);

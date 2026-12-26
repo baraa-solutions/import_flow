@@ -1,8 +1,12 @@
-"""importflow core features sync: payment pathway, net fob snapshot, supplier subledger
+"""foreign vendor multi-currency sub-ledger, credit limit governance and aging (Trello GzFff0Pc)
+
+Adds ``supplier_ledger_entries`` (system-generated supplier account movements per currency),
+``supplier_credit_overrides`` (ADMIN overrides of a BLOCK credit limit) and the credit limit currency / policy
+columns on ``suppliers``. Existing suppliers keep ``credit_limit`` (0 = no limit) with policy BLOCK.
 
 Revision ID: d5f1a3c7e9b2
-Revises: aa33cc55ee77
-Create Date: 2026-11-16 02:00:00.000000
+Revises: c4a8e2f6b1d3
+Create Date: 2026-11-12 18:00:00.000000
 
 """
 from typing import Sequence, Union
@@ -13,37 +17,15 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'd5f1a3c7e9b2'
-down_revision: Union[str, Sequence[str], None] = 'aa33cc55ee77'
+down_revision: Union[str, Sequence[str], None] = 'c4a8e2f6b1d3'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
-
-FILES = 'import_files'
-INSTRUMENTS = 'import_finance_instruments'
-TERM_INDEX = 'ix_import_files_payment_term'
-UNIQUE_INSTRUMENT = 'uq_finance_instrument_active_per_file'
-TERMS_SQL = "'ADVANCE_PAYMENT', 'LC', 'CAD', 'OPEN_ACCOUNT'"
-ACTIVE_PRIMARY = "is_active = 1 AND status != 'CANCELLED'"
-
-FOB_COLUMNS = (
-    ('fob_currency', 'VARCHAR(10)', None),
-    ('fob_foreign_amount', 'FLOAT', 'fob_foreign_amount IS NULL OR fob_foreign_amount >= 0'),
-    ('fob_exchange_rate', 'FLOAT', 'fob_exchange_rate IS NULL OR fob_exchange_rate > 0'),
-    ('fob_total_egp', 'FLOAT', 'fob_total_egp IS NULL OR fob_total_egp >= 0'),
-    ('financing_markup_amount', 'FLOAT', 'financing_markup_amount IS NULL OR financing_markup_amount >= 0'),
-    ('financing_markup_egp', 'FLOAT', 'financing_markup_egp IS NULL OR financing_markup_egp >= 0'),
-    ('fob_rate_source', 'VARCHAR(40)', None),
-    ('fob_rate_date', 'DATE', None),
-    ('fob_customs_exchange_rate', 'FLOAT', None),
-    ('fob_customs_value_egp', 'FLOAT', None),
-    ('fob_unrealized_fx_egp', 'FLOAT', None),
-    ('fob_valued_at', 'DATETIME', None),
-    ('fob_valued_by', 'VARCHAR(100)', None),
-)
 
 LEDGER = 'supplier_ledger_entries'
 OVERRIDES = 'supplier_credit_overrides'
 SUPPLIERS = 'suppliers'
 
+# (column, SQL) added to suppliers. Column-level CHECK so SQLite can DROP the column on downgrade.
 SUPPLIER_COLUMNS = (
     ('credit_limit_currency', 'VARCHAR(10)'),
     ('credit_limit_policy',
@@ -52,62 +34,14 @@ SUPPLIER_COLUMNS = (
 )
 
 
-def _columns(inspector, table: str) -> set:
-    return {c['name'] for c in inspector.get_columns(table)}
-
-
-def _indexes(inspector, table: str) -> set:
-    return {ix['name'] for ix in inspector.get_indexes(table)}
-
-
 def upgrade() -> None:
-    bind = op.get_bind()
-    inspector = sa.inspect(bind)
-    tables = set(inspector.get_table_names())
+    inspector = sa.inspect(op.get_bind())
+    tables = inspector.get_table_names()
 
-    # 1. Exclusive payment pathway (import_files.payment_term + unique active instrument)
-    if FILES in tables:
-        file_cols = _columns(inspector, FILES)
-        if 'payment_term' not in file_cols:
-            op.execute(
-                f"ALTER TABLE {FILES} ADD COLUMN payment_term VARCHAR(20) "
-                f"CONSTRAINT ck_import_files_payment_term "
-                f"CHECK (payment_term IS NULL OR payment_term IN ({TERMS_SQL}))"
-            )
-        if TERM_INDEX not in _indexes(inspector, FILES):
-            op.create_index(TERM_INDEX, FILES, ['payment_term'], unique=False)
-
-        # 2. Net FOB valuation snapshot columns
-        for name, sql_type, check in FOB_COLUMNS:
-            if name in file_cols:
-                continue
-            clause = f" CONSTRAINT ck_{FILES}_{name} CHECK ({check})" if check else ""
-            op.execute(f"ALTER TABLE {FILES} ADD COLUMN {name} {sql_type}{clause}")
-
-    if INSTRUMENTS in tables and UNIQUE_INSTRUMENT not in _indexes(inspector, INSTRUMENTS):
-        duplicates = bind.execute(sa.text(
-            f"SELECT import_file_id FROM {INSTRUMENTS} WHERE {ACTIVE_PRIMARY} "
-            f"GROUP BY import_file_id HAVING COUNT(*) > 1"
-        )).fetchall()
-        if duplicates:
-            print(
-                f"[d5f1a3c7e9b2] skipped {UNIQUE_INSTRUMENT}: import files with several active instruments: "
-                f"{[row[0] for row in duplicates]}"
-            )
-        else:
-            op.create_index(
-                UNIQUE_INSTRUMENT,
-                INSTRUMENTS,
-                ['import_file_id'],
-                unique=True,
-                sqlite_where=sa.text(ACTIVE_PRIMARY),
-            )
-
-    # 3. Foreign vendor subledger & credit limit governance
     if SUPPLIERS in tables:
-        sup_cols = _columns(inspector, SUPPLIERS)
+        existing = {c['name'] for c in inspector.get_columns(SUPPLIERS)}
         for name, sql in SUPPLIER_COLUMNS:
-            if name not in sup_cols:
+            if name not in existing:
                 op.execute(f"ALTER TABLE {SUPPLIERS} ADD COLUMN {name} {sql}")
 
     if LEDGER not in tables:
@@ -185,27 +119,13 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     inspector = sa.inspect(op.get_bind())
-    tables = set(inspector.get_table_names())
-
+    tables = inspector.get_table_names()
     if OVERRIDES in tables:
         op.drop_table(OVERRIDES)
     if LEDGER in tables:
         op.drop_table(LEDGER)
     if SUPPLIERS in tables:
-        existing = _columns(inspector, SUPPLIERS)
+        existing = {c['name'] for c in inspector.get_columns(SUPPLIERS)}
         for name, _sql in reversed(SUPPLIER_COLUMNS):
             if name in existing:
                 op.execute(f"ALTER TABLE {SUPPLIERS} DROP COLUMN {name}")
-
-    if INSTRUMENTS in tables and UNIQUE_INSTRUMENT in _indexes(inspector, INSTRUMENTS):
-        op.drop_index(UNIQUE_INSTRUMENT, table_name=INSTRUMENTS)
-
-    if FILES in tables:
-        file_cols = _columns(inspector, FILES)
-        for name, _sql_type, _check in reversed(FOB_COLUMNS):
-            if name in file_cols:
-                op.execute(f"ALTER TABLE {FILES} DROP COLUMN {name}")
-        if TERM_INDEX in _indexes(inspector, FILES):
-            op.drop_index(TERM_INDEX, table_name=FILES)
-        if 'payment_term' in file_cols:
-            op.execute(f"ALTER TABLE {FILES} DROP COLUMN payment_term")

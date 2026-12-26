@@ -11,6 +11,13 @@ import httpx
 from fastapi import HTTPException, status
 
 from .pki_signer import PKISignerService
+from .integration_mode import (
+    IntegrationProvider,
+    ensure_mode_allowed,
+    select_integration_mode,
+    simulation_flags,
+)
+
 from modules.cargox.mock_mode import is_cargox_mock_mode
 from modules.common.secrets_config import sanitize_log_message
 
@@ -676,16 +683,11 @@ class NafezaIntegrationClient:
     """
 
     def __init__(self, mode: Optional[str] = None, api_key: Optional[str] = None):
-        if mode:
-            self.mode = mode.strip().upper()  # MOCK, STAGING, PRODUCTION
-        else:
-            env_mode = os.getenv("NAFEZA_INTEGRATION_MODE", "").strip().upper()
-            if env_mode in ("PRODUCTION", "LIVE") and not is_cargox_mock_mode():
-                self.mode = "PRODUCTION"
-            else:
-                self.mode = "MOCK" if is_cargox_mock_mode() else "PRODUCTION"
-        self.api_key = (api_key if api_key is not None else os.getenv("NAFEZA_API_KEY", "")).strip()
-        self.signer = PKISignerService(mode=self.mode)
+        # Mode comes from settings (NAFEZA_INTEGRATION_MODE); ``mode`` is an override for code/tests only.
+        self.integration_mode = select_integration_mode(IntegrationProvider.NAFEZA, mode)
+        self.mode = self.integration_mode.value
+        self.api_key = api_key or os.getenv("NAFEZA_API_KEY")
+        self.signer = PKISignerService(mode=mode)
 
     def request_acid_number(
         self,
@@ -696,8 +698,9 @@ class NafezaIntegrationClient:
         invoice_value_usd: float,
     ) -> Dict[str, Any]:
         """
-        Submits ACID Request to Nafeza Gate.
+        Submits ACID Request to Nafeza Gate (simulated in MOCK mode; refused in the production build).
         """
+        ensure_mode_allowed(IntegrationProvider.NAFEZA, self.integration_mode)
         payload = {
             "importer_id": importer_id,
             "exporter_id": exporter_id,
@@ -729,10 +732,8 @@ class NafezaIntegrationClient:
             "expiry_date": validity_end,
             "nafeza_reference_id": f"NAF-REQ-{uuid.uuid4().hex[:8].upper()}",
             "pki_signature": pki_sig,
-            "integration_mode": "MOCK",
-            "mock": True,
-            "is_simulated": True,
-            "message": "ACID Number issued under SIMULATION MODE.",
+            **simulation_flags(self.integration_mode),
+            "message": "SIMULATED ACID number - nothing was sent to Nafeza.",
         }
 
     def verify_webhook_signature(

@@ -14,7 +14,7 @@ import jwt
 
 logger = logging.getLogger(__name__)
 
-from settings import SECRET_KEY, JWT_ACCESS_TOKEN_EXPIRE_SECONDS
+from settings import SECRET_KEY, JWT_ACCESS_TOKEN_EXPIRE_SECONDS, JWT_REFRESH_GRACE_PERIOD_SECONDS
 
 
 def validate_password_strength(password: str) -> Tuple[bool, Optional[str]]:
@@ -200,6 +200,22 @@ def hash_refresh_token(token: str) -> str:
 
 
 # ─── Token Revocation & Server-Side Session Invalidation ─────────────────────
+
+from datetime import timedelta
+
+
+def revocation_expiry(exp_ts: Optional[int]) -> datetime:
+    """
+    How long a revoked token must stay blacklisted: until it can no longer be used anywhere, i.e. its own
+    expiry PLUS the refresh grace period (an expired token is still accepted by /auth/refresh inside that
+    window, so purging the entry at `exp` would let a refreshed or logged-out token be replayed).
+    """
+    if exp_ts:
+        base = datetime.fromtimestamp(int(exp_ts), tz=timezone.utc)
+    else:
+        base = datetime.now(timezone.utc) + timedelta(seconds=JWT_ACCESS_TOKEN_EXPIRE_SECONDS)
+    return base + timedelta(seconds=JWT_REFRESH_GRACE_PERIOD_SECONDS)
+
 
 def hash_token(token: str) -> str:
     """Returns SHA-256 hash of an access JWT token string for revocation blacklist."""

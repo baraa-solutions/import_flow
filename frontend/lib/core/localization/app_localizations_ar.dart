@@ -5351,6 +5351,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String totalActiveShipmentsCount(dynamic files, dynamic stages) => 'إجمالي الشحنات: $files ملف ($stages مرحلة)';
   @override String get showAllPhasesBtn => 'عرض كافة المراحل';
   @override String get allShipmentsAllPhases => 'كافة الشحنات في جميع المراحل';
+  @override String matrixPaymentGateLocked(String gateLabel, String fileCode) => 'بوابة السداد مغلقة ($fileCode): $gateLabel';
+  @override String matrixPendingMilestones(String milestones) => 'مراحل سداد معلقة: $milestones';
+  @override String get matrixStepWaived => 'متجاوزة (تم تخطي المرحلة لهذا الملف)';
+  @override String get matrixAllPhasesShort => 'كل المراحل';
   @override String get searchLifecycleTableHint => 'بحث بكود الشحنة، المورد، أمر الشراء، أو الملاحظات...';
   @override String shipmentsCountFormatted(dynamic count) => '$count شحنة';
   @override String get colShipmentCode => 'كود الشحنة';
@@ -8211,6 +8215,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String hsEffectiveToPrefix(String to) => 'إلى $to';
   @override
   String get hsEffectiveActiveRecord => '(سجل معتمد)';
+  @override
+  String get tariffEffectiveFromLabel => 'تاريخ بدء السريان';
+  @override
+  String get tariffEffectiveToLabel => 'تاريخ نهاية السريان (اختياري)';
+  @override
+  String get tariffEffectiveToAfterFromError => 'تاريخ نهاية السريان يجب أن يكون بعد تاريخ البدء';
+  @override
+  String get tariffRateChangeNewVersionHint =>
+      'النسب اتغيرت: هيتعمل إصدار جديد يبدأ من التاريخ ده، والإصدار الحالي هيتقفل في اليوم اللي قبله';
+  @override
+  String tariffValidSince(String date) => 'سارية من $date';
+  @override
+  String tariffExpiredOn(String date) => 'منتهية في $date';
+  @override
+  String tariffStartsOn(String date) => 'تبدأ في $date';
   @override
   String get hsDiffHistoryAction => 'تحليل الاختلافات والتاريخ ➔';
   @override
@@ -13549,6 +13568,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get settlementClo01PartyBroker => 'المخلص والميناء';
   @override String get settlementClo01PartyTransport => 'النقل الداخلي';
   @override String get settlementClo01PartyDemurrage => 'غرامات التأخير';
+  @override String get settlementClo01PartyBank => 'البنك والتمويل';
   @override String get settlementClo01NoInvoices => 'لا توجد فواتير مسجلة ضمن هذه الجهة';
   @override String get settlementClo01ColInvoice => 'رقم الفاتورة / المرجع';
   @override String get settlementClo01ColParty => 'الجهة والدائن';

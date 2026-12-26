@@ -30,7 +30,7 @@ router = APIRouter(
     response_model=WhatIfSimulationResponse,
     status_code=status.HTTP_200_OK,
     summary="Run Logistics & Currency What-If Simulation",
-    dependencies=[Depends(require_any_permission("import_files.view", "financial_settlement.view"))],
+    dependencies=[Depends(require_permission("shipping_scenarios.manage"))],
 )
 def run_what_if_simulation_endpoint(
     request: WhatIfSimulationRequest,
@@ -68,7 +68,7 @@ def get_fx_exposure_endpoint(
     response_model=SavedScenarioResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Save a Simulation Scenario for Executive Decision & Audit",
-    dependencies=[Depends(require_permission("financial_settlement.calculate"))],
+    dependencies=[Depends(require_permission("shipping_scenarios.manage"))],
 )
 def save_scenario_endpoint(
     payload: SavedScenarioCreate,

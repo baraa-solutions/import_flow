@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
-from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
+from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 
 from database.database import get_db

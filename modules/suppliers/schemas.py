@@ -21,6 +21,11 @@ def _parse_json_list_field(value: Any) -> Any:
     return value
 
 
+# Credit limit governance fields (Trello GzFff0Pc): set only through PUT /suppliers/{id}/credit-limit
+# (trade_finance.manage + validate_credit_limit_settings); the generic create / update ignore them.
+CREDIT_GOVERNED_FIELDS: frozenset = frozenset({"credit_limit", "credit_limit_currency", "credit_limit_policy"})
+
+
 # ==================================================
 # Base Schema
 # ==================================================
@@ -88,6 +93,10 @@ class SupplierBase(BaseModel):
     global_brand_number: str | None = None
     has_iso_9001: bool = False
     iso_9001_number: str | None = None
+    wipo_expiry: date | None = None
+    euipo_expiry: date | None = None
+    global_brand_expiry: date | None = None
+    iso_9001_expiry: date | None = None
 
     nafeza_token_expiry: date | None = None
     wipo_expiry: date | None = None
@@ -190,6 +199,10 @@ class SupplierUpdate(BaseModel):
     global_brand_number: str | None = None
     has_iso_9001: bool | None = None
     iso_9001_number: str | None = None
+    wipo_expiry: date | None = None
+    euipo_expiry: date | None = None
+    global_brand_expiry: date | None = None
+    iso_9001_expiry: date | None = None
 
     nafeza_token_expiry: date | None = None
     wipo_expiry: date | None = None

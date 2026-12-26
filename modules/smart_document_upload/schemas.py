@@ -78,6 +78,10 @@ class SmartUploadResponse(BaseModel):
     extraction_meta: List[Dict[str, Any]] = Field(default_factory=list)
     number_format_ambiguous: Optional[bool] = None
 
+    # ── Universal Entity Extractor diagnostics ──────────────────────────────
+    fields_found: Optional[List[str]] = None              # recognized entity fields (master-data modules only)
+    document_text_info: Optional[Dict[str, Any]] = None   # kind / method (text_layer|ocr|mixed) / OCR engine / pages
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Upload Session list/detail

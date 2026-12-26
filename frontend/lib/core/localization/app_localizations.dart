@@ -5388,6 +5388,10 @@ abstract class AppLocalizations {
   String totalActiveShipmentsCount(dynamic files, dynamic stages);
   String get showAllPhasesBtn;
   String get allShipmentsAllPhases;
+  String matrixPaymentGateLocked(String gateLabel, String fileCode);
+  String matrixPendingMilestones(String milestones);
+  String get matrixStepWaived;
+  String get matrixAllPhasesShort;
   String get searchLifecycleTableHint;
   String shipmentsCountFormatted(dynamic count);
   String get colShipmentCode;
@@ -6877,6 +6881,13 @@ abstract class AppLocalizations {
   String hsEffectiveFromPrefix(String from);
   String hsEffectiveToPrefix(String to);
   String get hsEffectiveActiveRecord;
+  String get tariffEffectiveFromLabel;
+  String get tariffEffectiveToLabel;
+  String get tariffEffectiveToAfterFromError;
+  String get tariffRateChangeNewVersionHint;
+  String tariffValidSince(String date);
+  String tariffExpiredOn(String date);
+  String tariffStartsOn(String date);
   String get hsDiffHistoryAction;
   String get hsTabTaxRates;
   String get hsTabAgreements;
@@ -10721,6 +10732,7 @@ abstract class AppLocalizations {
   String get settlementClo01PartyBroker;
   String get settlementClo01PartyTransport;
   String get settlementClo01PartyDemurrage;
+  String get settlementClo01PartyBank;
   String get settlementClo01NoInvoices;
   String get settlementClo01ColInvoice;
   String get settlementClo01ColParty;

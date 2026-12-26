@@ -3,6 +3,8 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from modules.auth.permissions import require_permission
 from modules.users.model import User
+
+from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -17,12 +19,8 @@ container_loader_router = APIRouter(prefix="/api/v1/container-loader", tags=["Co
 can_view = require_permission("container_loader.view")
 
 
-@container_loader_router.post("/evaluate", response_model=ContainerLoaderEvaluationResult)
-def evaluate_container_loading(
-    request: ContainerLoaderRequest,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(can_view),
-):
+@container_loader_router.post("/evaluate", response_model=ContainerLoaderEvaluationResult, dependencies=[Depends(require_permission("cbm.manage"))])
+def evaluate_container_loading(request: ContainerLoaderRequest, db: Session = Depends(get_db)):
     """
     Smart 2D/3D Container Loader Recommendation Engine Endpoint.
     Evaluates cargo payload weight, volume CBM, package 3D dimensions, door opening limits,

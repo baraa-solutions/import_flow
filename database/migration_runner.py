@@ -104,6 +104,9 @@ def inspect_db_state(engine: Engine) -> DbStateReport:
     head = _single_head(script)
 
     with engine.connect() as conn:
+        from database.merge_source_guard import check_merge_source
+
+        check_merge_source(conn)
         tables = inspect(conn).get_table_names()
         user_tables = [t for t in tables if not t.lower().startswith("sqlite_") and t != VERSION_TABLE]
         rows = []

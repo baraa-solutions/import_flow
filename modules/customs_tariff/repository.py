@@ -112,6 +112,17 @@ def update_tariff(db: Session, tariff_id: int, data: dict) -> Optional[CustomsTa
     return tariff
 
 
+def carried_over_effective_to(current_tariff: CustomsTariff, new_effective_from: date) -> Optional[date]:
+    """
+    End date a new version inherits when the caller did not send one: the current version's
+    planned (decree) end, as long as it is not before the new version's start; otherwise open-ended.
+    """
+    current_end = current_tariff.effective_to
+    if current_end is not None and current_end >= new_effective_from:
+        return current_end
+    return None
+
+
 def archive_and_create_new_tariff_version(
     db: Session, current_tariff: CustomsTariff, new_data: dict, effective_date: date
 ) -> CustomsTariff:
@@ -120,6 +131,7 @@ def archive_and_create_new_tariff_version(
     1. في حالة نفس تاريخ البداية (same-day): يتم التحديث في السجل الحالي مباشرة لتفادي خطأ قيد التفرد.
     2. في حالة تاريخ لاحق: إغلاق السجل القديم بتحديد effective_to = effective_date - 1 يوم وإنشاء سجل جديد فعّال.
     3. الحفاظ على تاريخ سريان الاتفاقيات التفضيلية بإغلاق السابقة واستنساخ السارية للإصدار الجديد.
+    4. لو effective_to مش متبعت، الإصدار الجديد بيورث تاريخ النهاية المخطط للإصدار الحالي.
     """
     if current_tariff.effective_from == effective_date:
         for key, val in new_data.items():
@@ -129,8 +141,18 @@ def archive_and_create_new_tariff_version(
         db.flush()
         return current_tariff
 
+
+    # Read before the current version is closed below (closing overwrites its effective_to).
+    new_effective_to = (
+        new_data["effective_to"]
+        if "effective_to" in new_data
+        else carried_over_effective_to(current_tariff, effective_date)
+    )
     if effective_date > current_tariff.effective_from:
-        current_tariff.effective_to = effective_date - timedelta(days=1)
+        closing_date = effective_date - timedelta(days=1)
+        # Never extend a version that already ended earlier: that would rewrite its history.
+        if current_tariff.effective_to is None or current_tariff.effective_to > closing_date:
+            current_tariff.effective_to = closing_date
     else:
         current_tariff.effective_to = effective_date
     current_tariff.is_active = False
@@ -152,7 +174,7 @@ def archive_and_create_new_tariff_version(
         "prior_approval_note": new_data.get("prior_approval_note", current_tariff.prior_approval_note),
         "decree_reference": new_data.get("decree_reference", getattr(current_tariff, "decree_reference", None)),
         "effective_from": effective_date,
-        "effective_to": new_data.get("effective_to", None),
+        "effective_to": new_effective_to,
         "source_url": new_data.get("source_url", current_tariff.source_url),
         "last_verified_date": date.today(),
         "verified_by": new_data.get("verified_by", getattr(current_tariff, "verified_by", "System Admin")),

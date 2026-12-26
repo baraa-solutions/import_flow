@@ -8,6 +8,7 @@ import '../../core/widgets/buttons/app_button.dart';
 import '../../core/widgets/import_file_scope_selector.dart';
 import '../../core/widgets/master_data_toolbar.dart';
 import '../../core/widgets/page_header.dart';
+import '../air_freight/widgets/air_freight_panel.dart';
 import 'multimodal_freight_provider.dart';
 import 'widgets/air_freight_details_card.dart';
 import 'widgets/lcl_consolidation_card.dart';
@@ -159,6 +160,14 @@ class _MultimodalFreightScreenState extends ConsumerState<MultimodalFreightScree
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (_selectedModeIndex == 0)
+                                SizedBox(
+                                  height: MediaQuery.sizeOf(context).height * .72,
+                                  child: AirFreightPanel(
+                                    key: ValueKey('air_freight_panel_$fileId'),
+                                    importFileId: fileId,
+                                  ),
+                                ),
                               cardWidget,
                               SizedBox(height: density.byDensity(16.0, 10.0, 6.0)),
                               Card(

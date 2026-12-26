@@ -259,8 +259,9 @@ def aggregate_shipment_invoices_service(
 
     invoices: List[AggregatedInvoiceItemSchema] = []
 
-    # 1. Commercial Goods Invoices (FOB / CIF from PO & Invoices Data)
-    # Query Paid supplier payment requests for this import file (ACC2-T07)
+    # 1. Commercial Goods: the single net FOB valuation (Trello qJZNzixC). One "Commercial Goods" row per invoice
+    # (net goods value at the FX anchor rate) plus a separate "Supplier Financing Markup" row when the invoice
+    # carries a financing markup. Supplier payments only settle these rows; they are never added as a cost.
     import sqlalchemy as sa
     from modules.financial_approval.model import PaymentRequestSession
 
@@ -415,6 +416,13 @@ def aggregate_shipment_invoices_service(
         db=db,
         import_file_id=import_file_id,
     )
+
+    # Trade-finance costs (Pillar 3): bank charges of the file's financing instruments and realized FX
+    # variance are part of the actual landed cost, allocated like other overheads (Value-Based).
+    invoices.extend(_trade_finance_cost_invoices(db, import_file_id))
+
+    # Zero double-counting guarantee: the goods value is in the ledger exactly once (qJZNzixC).
+    ensure_no_fob_double_count(invoices, valuation)
 
     # Summarize by party
     parties_map: Dict[str, Dict[str, Any]] = {}

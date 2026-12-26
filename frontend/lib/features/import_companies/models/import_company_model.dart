@@ -1,3 +1,4 @@
+import '../../../core/utils/certificate_expiry.dart';
 import '../../../../core/models/whitelist_models.dart';
 
 String? _fmt(DateTime? dt) => dt?.toIso8601String().split('T')[0];
@@ -375,4 +376,10 @@ class ImportCompanyModel {
     'certifications': certifications.toJson(),
     ...certifications.toLegacyJson(),
   };
+  DateTime? get soonestCertificateExpiry => CertificateExpiry.soonest([
+        nafezaTokenExpiry, if (hasWipo) wipoExpiry,
+        if (hasEuipo) euipoExpiry,
+        if (hasGlobalBrand) globalBrandExpiry,
+        if (hasIso9001) iso9001Expiry,
+      ]);
 }

@@ -38,7 +38,7 @@ def get_supplier_intelligence_endpoint(supplier_id: int, db: Session = Depends(g
     response_model=OperationalNoteItem,
     status_code=status.HTTP_201_CREATED,
     summary="تسجيل ملاحظة تشغيلية أو تحذير تفاوضي لمسار ومورد",
-    dependencies=[Depends(require_any_permission("master_data.edit", "import_files.edit"))],
+    dependencies=[Depends(require_permission("logistics_rules.create"))],
 )
 def create_operational_note_endpoint(req: RouteOperationalNoteCreate, db: Session = Depends(get_db)):
     return add_route_operational_note_service(db, req)

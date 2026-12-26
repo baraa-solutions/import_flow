@@ -143,16 +143,7 @@ def mark_notification_as_read(
     current_user: User = Depends(get_current_user),
 ):
     service = NotificationService(db)
-    existing = service.get_by_id(notification_id)
-    if existing is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="الإشعار غير موجود.")
-    allowed = _allowed_target_roles(current_user)
-    if allowed is not None and (existing.target_role or "ALL").upper() not in allowed:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="غير مصرح بتعديل إشعار خاص بدور آخر.",
-        )
-    updated = service.mark_read(notification_id)
+    updated = service.mark_read(notification_id, user=current_user)
     return updated
 
 
@@ -163,10 +154,7 @@ def mark_all_notifications_as_read(
     current_user: User = Depends(get_current_user),
 ):
     service = NotificationService(db)
-    count = service.mark_all_read(
-        target_role=target_role,
-        allowed_roles=_allowed_target_roles(current_user),
-    )
+    count = service.mark_all_read(target_role=target_role, user=current_user)
     return {"message": "All notifications marked as read", "count": count}
 
 

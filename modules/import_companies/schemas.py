@@ -21,6 +21,10 @@ def _parse_json_list_field(value: Any) -> Any:
     return value
 
 
+
+from pydantic import model_validator
+
+
 # ==========================================================
 # Base Schema
 # ==========================================================

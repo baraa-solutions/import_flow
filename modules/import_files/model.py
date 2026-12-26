@@ -85,15 +85,23 @@ class ImportFile(Base):
     road_cmr_number = Column(String(100), nullable=True)
     border_port_name = Column(String(100), nullable=True)
     incoterm_code = Column(String(20), nullable=False, default="FOB") # FOB, CIF, CFR, etc.
+    # Exclusive payment pathway (trade_finance.payment_pathway): ADVANCE_PAYMENT, LC, CAD, OPEN_ACCOUNT.
+    # Empty until known (GP-001); locked once an instrument or payment request of the pathway exists.
+    # Column-level CHECK (same as migration a7c1e9d3f5b2) so SQLite can still DROP the column on downgrade.
     payment_term = Column(
         String(20),
         CheckConstraint(
             "payment_term IS NULL OR payment_term IN ('ADVANCE_PAYMENT', 'LC', 'CAD', 'OPEN_ACCOUNT')",
-            name="payment_term",
+            name="payment_term",  # naming convention -> ck_import_files_payment_term
         ),
         nullable=True,
         index=True,
     )
+    # Single net FOB valuation snapshot (financial_settlement.fob_valuation_service, Trello qJZNzixC).
+    # Written by CLO-01 confirm / CLO-02 approve / revaluation; one snapshot per file. Net FOB excludes the
+    # supplier financing markup and commercial discount. fob_currency / fob_foreign_amount / fob_exchange_rate
+    # stay NULL for a multi-currency file (fob_total_egp is always the EGP sum). Column-level CHECKs (same as
+    # migration c4e8a2f6b1d9) so SQLite can DROP the columns on downgrade.
     fob_currency = Column(String(10), nullable=True)
     fob_foreign_amount = Column(
         Float, CheckConstraint("fob_foreign_amount IS NULL OR fob_foreign_amount >= 0", name="fob_foreign_amount"),
@@ -116,11 +124,11 @@ class ImportFile(Base):
         CheckConstraint("financing_markup_egp IS NULL OR financing_markup_egp >= 0", name="financing_markup_egp"),
         nullable=True,
     )
-    fob_rate_source = Column(String(40), nullable=True)
+    fob_rate_source = Column(String(40), nullable=True)  # FX anchor: SWIFT_REMITTANCE, LC_MARGIN_COVER, ...
     fob_rate_date = Column(Date, nullable=True)
-    fob_customs_exchange_rate = Column(Float, nullable=True)
-    fob_customs_value_egp = Column(Float, nullable=True)
-    fob_unrealized_fx_egp = Column(Float, nullable=True)
+    fob_customs_exchange_rate = Column(Float, nullable=True)  # customs rate on the Form 46 date
+    fob_customs_value_egp = Column(Float, nullable=True)  # customs FOB base (net FOB x customs rate)
+    fob_unrealized_fx_egp = Column(Float, nullable=True)  # Open Account mark-to-market (reported only)
     fob_valued_at = Column(DateTime, nullable=True)
     fob_valued_by = Column(String(100), nullable=True)
     priority = Column(String(20), nullable=False, default="High") # Low, Medium, High, Critical

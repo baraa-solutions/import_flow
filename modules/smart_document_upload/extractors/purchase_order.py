@@ -7,7 +7,7 @@ European numbering support, tariff registration compliance, and packing metrics.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
 from modules.import_documentation.document_blocks import numbered_invoice_blocks, parcel_pairs
@@ -29,6 +29,13 @@ _DESC_STOP_RE = re.compile(
 )
 _ORDER_REF_LABEL_RE = re.compile(r"^(?:your\s+order|our\s+order(?:\s+confirmation)?|vs\.?\s+ordine|ns\.?\s+conferma)$", re.IGNORECASE)
 _ORDER_REF_LINE_RE = re.compile(r"^(?:bolla|ddt|r\d{2}\s+\d+\s+date|\d+\s+date\s+\d)", re.IGNORECASE)
+
+
+def _same_number(a: Any, b: Any) -> bool:
+    try:
+        return abs(float(a) - float(b)) < 0.005
+    except (TypeError, ValueError):
+        return False
 
 
 class PurchaseOrderExtractor(BaseExtractor):
@@ -421,6 +428,58 @@ class PurchaseOrderExtractor(BaseExtractor):
             if match and not row.get("hs_code") and match.get("hs_code"):
                 row["hs_code"] = match["hs_code"]
         return packing_items
+
+    # ─── Two-pass PI / PL reconciliation ──────────────────────────────────────
+
+    _PACKING_HEADING = re.compile(r"^\s*(?:PACKING\s*(?:&\s*WEIGHT\s*)?LIST|قائمة\s+(?:ال)?تعبئة)\b", re.MULTILINE | re.IGNORECASE)
+    _COLOR_CODE_ROW = re.compile(r"^\s*(YH-\d{3,4}|[A-Z]{2,4}-\d{3,5})\s+(.+)$", re.MULTILINE | re.IGNORECASE)
+    _PLACEHOLDER_CODE = re.compile(r"^(?:ITEM|HTS)-", re.IGNORECASE)
+
+    def _split_invoice_and_packing(self, text: str) -> Tuple[str, str]:
+        """(invoice part, packing-list part). The packing part is empty when the document has no
+        packing-list heading after some invoice content."""
+        match = self._PACKING_HEADING.search(text)
+        if not match or not text[: match.start()].strip():
+            return text, ""
+        return text[: match.start()], text[match.start():]
+
+    def _color_code_packing_rows(self, packing_text: str) -> Dict[str, Dict[str, float]]:
+        """Per-code packing metrics from rows "CODE CTNS PCS GW NW CBM" (first row per code wins)."""
+        rows: Dict[str, Dict[str, float]] = {}
+        for m in self._COLOR_CODE_ROW.finditer(packing_text):
+            code = m.group(1).strip().upper()
+            nums = [BaseExtractor.parse_numeric_str(n) for n in re.findall(r"\d+(?:[.,]\d+)?", m.group(2))]
+            if code in rows or len(nums) < 2:
+                continue
+            row = {"qty_pkg": nums[0], "qty_pcs": nums[1]}
+            if len(nums) >= 5:
+                row.update(gross=nums[2], net=nums[3], cbm=nums[4])
+            rows[code] = row
+        return rows
+
+    def _reconcile_line_items(self, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """One line per physical item. A repeated real code with the same quantity and the same (or a missing)
+        unit price is the same item seen again (e.g. in the packing-list table): its fields only fill gaps of
+        the first row. Placeholder codes (ITEM-001, HTS-...) and same-code lines with another quantity or price
+        (separate invoice lines, e.g. two deliveries of one article) are kept."""
+        merged: List[Dict[str, Any]] = []
+        by_code: Dict[str, Dict[str, Any]] = {}
+        for item in items:
+            code = str(item.get("item_code") or "").strip().upper()
+            first = by_code.get(code)
+            same_item = first is not None and _same_number(item.get("quantity"), first.get("quantity")) and (
+                not item.get("unit_price") or not first.get("unit_price")
+                or _same_number(item["unit_price"], first["unit_price"])
+            )
+            if code and not self._PLACEHOLDER_CODE.match(code) and same_item:
+                for key, value in item.items():
+                    if first.get(key) in (None, "", 0, 0.0) and value not in (None, ""):
+                        first[key] = value
+                continue
+            if code and code not in by_code:
+                by_code[code] = item
+            merged.append(item)
+        return merged
 
     def _extract_total_amount(self, text: str) -> Optional[float]:
         # 1. Net to pay EUR 42.472,35 / Total net incl. surcharge (European multi-page invoices)
@@ -992,7 +1051,7 @@ class PurchaseOrderExtractor(BaseExtractor):
                 item["hs_code_status"] = "registered"
                 item["hs_code_warning"] = None
 
-        return items
+        return self._reconcile_line_items(items)[:50]
 
     def _clean_commodity_description(self, raw_desc: str) -> str:
         lines = [l.strip() for l in raw_desc.splitlines() if l.strip()]

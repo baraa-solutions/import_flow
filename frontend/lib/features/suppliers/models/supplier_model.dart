@@ -1,3 +1,4 @@
+import '../../../core/utils/certificate_expiry.dart';
 import '../../../../core/models/whitelist_models.dart';
 
 class SupplierModel {
@@ -272,4 +273,10 @@ class SupplierModel {
           : null,
     };
   }
+  DateTime? get soonestCertificateExpiry => CertificateExpiry.soonest([
+        if (hasWipo) wipoExpiry,
+        if (hasEuipo) euipoExpiry,
+        if (hasGlobalBrand) globalBrandExpiry,
+        if (hasIso9001) iso9001Expiry,
+      ]);
 }

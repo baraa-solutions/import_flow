@@ -51,6 +51,10 @@ class ImportCompany(Base):
         nullable=False
     )
 
+    foreign_exporter_registration_type = Column(
+        String(100)
+    )
+
     # ==================================================
     # Importer ID
     # ==================================================
