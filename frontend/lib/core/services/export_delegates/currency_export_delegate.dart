@@ -5,12 +5,37 @@ import 'package:printing/printing.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
 
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/currencies/models/currency_model.dart';
 
 class CurrencyExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildCurrenciesExportFileName({
+    String extension = 'csv',
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'العملات_وأسعار_الصرف' : 'Currencies',
+      extension: extension,
+    );
+  }
+
+  static String buildCurrencyPdfFileName(
+    CurrencyModel currency, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: currency.currencyCode,
+      docType: resolver.isArabic ? 'بطاقة_عملة' : 'Currency_Profile',
+      extension: 'pdf',
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 7. CURRENCIES & EXCHANGE RATES (العملات وأسعار الصرف)
@@ -210,7 +235,7 @@ class CurrencyExportDelegate {
                     data: currency.exchangeRates!.take(10).map((r) {
                       final diff = r.commercialRate - r.customsRate;
                       return [
-                        r.effectiveDate,
+                        formatDateSafe(r.effectiveDate),
                         '${r.commercialRate.toStringAsFixed(4)} جنيه',
                         '${r.customsRate.toStringAsFixed(4)} جنيه',
                         '${diff >= 0 ? "+" : ""}${diff.toStringAsFixed(4)}',
@@ -232,7 +257,7 @@ class CurrencyExportDelegate {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text('تم استخراج هذه الوثيقة من نظام Sorour Logistics ERP', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
-                    pw.Text('تاريخ الطباعة: ${DateTime.now().toString().split(".")[0]}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
+                    pw.Text('تاريخ الطباعة: ${formatDateSafe(DateTime.now())}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
                   ],
                 ),
               ],
@@ -244,14 +269,15 @@ class CurrencyExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (format) async => pdf.save(),
-      name: 'Currency_${currency.currencyCode}.pdf',
+      name: buildCurrencyPdfFileName(currency),
     );
   }
 
   static Future<String?> exportCurrenciesToExcel(
     BuildContext context,
-    List<CurrencyModel> currencies,
-  ) async {
+    List<CurrencyModel> currencies, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) async {
     final buffer = StringBuffer();
     // UTF-8 BOM for Arabic support
     buffer.write('\uFEFF');
@@ -274,7 +300,7 @@ class CurrencyExportDelegate {
       buffer.writeln('$code,$name,$symbol,$isBase,$commRate,$custRate,$decimals,$status');
     }
 
-    final filename = 'Currencies_${_formatDate(DateTime.now())}.csv';
+    final filename = buildCurrenciesExportFileName(extension: 'csv', lang: lang);
     return FileSaveHelper.saveText(
       context: context,
       textContent: buffer.toString(),

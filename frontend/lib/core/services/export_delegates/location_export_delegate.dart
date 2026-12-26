@@ -5,12 +5,37 @@ import 'package:printing/printing.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
 
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/transport_locations/models/transport_location_model.dart';
 
 class LocationExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildLocationsExportFileName({
+    String extension = 'csv',
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'دليل_الموانئ_والمنافذ' : 'Transport_Locations',
+      extension: extension,
+    );
+  }
+
+  static String buildLocationPdfFileName(
+    TransportLocationModel location, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: location.unLocode,
+      docType: resolver.isArabic ? 'بطاقة_ميناء' : 'Location_Profile',
+      extension: 'pdf',
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 6. PORTS & TRANSPORT LOCATIONS (الموانئ والمنافذ الجمركية)
@@ -126,7 +151,7 @@ class LocationExportDelegate {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text('تم استخراج هذه الوثيقة من نظام Sorour Logistics ERP', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
-                    pw.Text('تاريخ الطباعة: ${DateTime.now().toString().split(".")[0]}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
+                    pw.Text('تاريخ الطباعة: ${formatDateSafe(DateTime.now())}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
                   ],
                 ),
               ],
@@ -138,14 +163,15 @@ class LocationExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (format) async => pdf.save(),
-      name: 'Location_${location.unLocode}.pdf',
+      name: buildLocationPdfFileName(location),
     );
   }
 
   static Future<String?> exportLocationsToExcel(
     BuildContext context,
-    List<TransportLocationModel> locations,
-  ) async {
+    List<TransportLocationModel> locations, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) async {
     final buffer = StringBuffer();
     // UTF-8 BOM for Arabic support
     buffer.write('\uFEFF');
@@ -167,7 +193,7 @@ class LocationExportDelegate {
       buffer.writeln('$code,$name,$type,$country,$city,$status,$notes');
     }
 
-    final filename = 'Transport_Locations_${_formatDate(DateTime.now())}.csv';
+    final filename = buildLocationsExportFileName(extension: 'csv', lang: lang);
     return FileSaveHelper.saveText(
       context: context,
       textContent: buffer.toString(),

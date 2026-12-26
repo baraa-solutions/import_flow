@@ -212,13 +212,13 @@ class ExportLanguageResolver {
     required String extension,
   }) {
     final cleanCompany = companyOrEntityName
+        .trim()
         .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
-        .replaceAll(RegExp(r'\s+'), '_')
-        .trim();
+        .replaceAll(RegExp(r'\s+'), '_');
     final cleanDoc = docType
+        .trim()
         .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
-        .replaceAll(RegExp(r'\s+'), '_')
-        .trim();
+        .replaceAll(RegExp(r'\s+'), '_');
     final date = formatDate(DateTime.now());
     final ext = extension.startsWith('.') ? extension.substring(1) : extension;
     final comp = cleanCompany.isNotEmpty ? cleanCompany : (isArabic ? 'الشركة' : 'Company');

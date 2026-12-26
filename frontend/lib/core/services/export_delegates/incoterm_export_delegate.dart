@@ -5,12 +5,26 @@ import 'package:printing/printing.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
 
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/incoterms/models/incoterm_model.dart';
 
 class IncotermExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildIncotermExportFileName(
+    IncotermModel incoterm, {
+    String extension = 'csv',
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: incoterm.incotermCode,
+      docType: resolver.isArabic ? 'شرط_تجارة' : 'Incoterm',
+      extension: extension,
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 4. INCOTERMS RULES & RESPONSIBILITY MATRIX (MD-006)
@@ -182,7 +196,7 @@ class IncotermExportDelegate {
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Text('تاريخ الطباعة: ${DateTime.now().toString().substring(0, 19)}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                    pw.Text('تاريخ الطباعة: ${formatDateSafe(DateTime.now())}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
                     pw.Text('Sorour Logistics ERP Enterprise System', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
                   ],
                 ),
@@ -195,15 +209,16 @@ class IncotermExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (format) async => pdf.save(),
-      name: 'MasterData_Incoterm_${incoterm.incotermCode}',
+      name: buildIncotermExportFileName(incoterm, extension: 'pdf'),
     );
   }
 
   static Future<String?> exportIncotermToExcel(
     BuildContext context,
     IncotermModel incoterm,
-    List<IncotermResponsibilityModel> responsibilities,
-  ) async {
+    List<IncotermResponsibilityModel> responsibilities, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) async {
     final buffer = StringBuffer();
     buffer.write('\uFEFF');
 
@@ -237,7 +252,7 @@ class IncotermExportDelegate {
       buffer.writeln('"${(r.costItemName ?? "-").replaceAll('"', '""')}","${r.costCategory ?? "-"}","$party",${r.includedInIncoterm ? "نعم" : "لا"},"${(r.notes ?? "-").replaceAll('"', '""')}"');
     }
 
-    final filename = 'Incoterm_${incoterm.incotermCode}_${_formatDate(DateTime.now())}.csv';
+    final filename = buildIncotermExportFileName(incoterm, extension: 'csv', lang: lang);
     return FileSaveHelper.saveText(
       context: context,
       textContent: buffer.toString(),

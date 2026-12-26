@@ -5,12 +5,55 @@ import 'package:printing/printing.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
 
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/import_requirements/models/import_requirement_model.dart';
 
 class ImportRequirementsExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildRequirementsExportFileName({
+    String extension = 'csv',
+    bool isAr = true,
+  }) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'المتطلبات_الرقابية' : 'Import_Requirements',
+      extension: extension,
+    );
+  }
+
+  static String buildRequirementsRegistryPdfFileName({bool isAr = true}) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'سجل_المتطلبات_الرقابية' : 'Import_Requirements_Registry',
+      extension: 'pdf',
+    );
+  }
+
+  static String buildRequirementSlipPdfFileName(
+    ImportRequirementModel req, {
+    bool isAr = true,
+  }) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    final entity = (req.importFileCode != null && req.importFileCode!.trim().isNotEmpty)
+        ? req.importFileCode!.trim()
+        : req.assessmentCode;
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: entity,
+      docType: resolver.isArabic ? 'إشعار_متطلبات_رقابية' : 'Requirement_Slip',
+      extension: 'pdf',
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 12. IMPORT REQUIREMENTS & REGULATORY ENGINE (تقييم متطلبات الاستيراد)
@@ -83,7 +126,7 @@ class ImportRequirementsExportDelegate {
       ].join(','));
     }
 
-    final filename = 'Import_Requirements_${_formatDate(DateTime.now())}.csv';
+    final filename = buildRequirementsExportFileName(extension: 'csv', isAr: isAr);
     return FileSaveHelper.saveText(
       context: context,
       textContent: buffer.toString(),
@@ -199,7 +242,7 @@ class ImportRequirementsExportDelegate {
                       style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
                     ),
                     pw.Text(
-                      '${isAr ? "تاريخ الطباعة" : "Printed"}: ${DateTime.now().toString().split(".")[0]}',
+                      '${isAr ? "تاريخ الطباعة" : "Printed"}: ${formatDateSafe(DateTime.now())}',
                       style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
                     ),
                   ],
@@ -212,7 +255,7 @@ class ImportRequirementsExportDelegate {
     );
 
     final bytes = await pdf.save();
-    final filename = 'Import_Requirements_Registry_${_formatDate(DateTime.now())}.pdf';
+    final filename = buildRequirementsRegistryPdfFileName(isAr: isAr);
     if (!context.mounted) return;
     await FileSaveHelper.saveBytes(
       context: context,
@@ -409,7 +452,7 @@ class ImportRequirementsExportDelegate {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text('${isAr ? "المقيّم المسؤول" : "Assessed By"}: ${req.assessedBy}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F386A'))),
-                    pw.Text('${isAr ? "تاريخ التقييم" : "Date"}: ${req.createdAt.toString().split(".")[0]}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                    pw.Text('${isAr ? "تاريخ التقييم" : "Date"}: ${formatDateSafe(req.createdAt)}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
                     pw.Text(isAr ? 'سرور للخدمات اللوجستية — نظام الالتزام الاستيرادي' : 'Sorour Logistics ERP System', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
                   ],
                 ),
@@ -422,7 +465,7 @@ class ImportRequirementsExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'RequirementSlip_${req.assessmentCode}.pdf',
+      name: buildRequirementSlipPdfFileName(req, isAr: isAr),
     );
   }
 

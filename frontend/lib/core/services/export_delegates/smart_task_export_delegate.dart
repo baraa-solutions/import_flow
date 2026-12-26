@@ -5,12 +5,37 @@ import 'package:printing/printing.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
 
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/smart_tasks/models/smart_task_model.dart';
 
 class SmartTaskExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildSmartTasksExportFileName({
+    String extension = 'csv',
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'المهام_الذكية' : 'SmartTasks',
+      extension: extension,
+    );
+  }
+
+  static String buildSmartTaskPdfFileName(
+    SmartTaskModel task, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) {
+    final resolver = ExportLanguageResolver(lang: lang);
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: task.taskCode,
+      docType: resolver.isArabic ? 'بطاقة_مهمة' : 'SmartTask',
+      extension: 'pdf',
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 9. SMART TASKS & PRIORITY REMINDERS (المهام الذكية ومحرك التذكيرات)
@@ -172,13 +197,13 @@ class SmartTaskExportDelegate {
                     pw.TableRow(
                       children: [
                         pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text('تاريخ الاستحقاق والإنجاز', style: const pw.TextStyle(fontSize: 9))),
-                        pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(task.dueDate ?? '-', style: const pw.TextStyle(fontSize: 9))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(formatDateSafe(task.dueDate), style: const pw.TextStyle(fontSize: 9))),
                       ],
                     ),
                     pw.TableRow(
                       children: [
                         pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text('تاريخ إطلاق التنبيه والتذكير', style: const pw.TextStyle(fontSize: 9))),
-                        pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(task.reminderDate ?? '-', style: const pw.TextStyle(fontSize: 9))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(formatDateSafe(task.reminderDate), style: const pw.TextStyle(fontSize: 9))),
                       ],
                     ),
                     pw.TableRow(
@@ -209,7 +234,7 @@ class SmartTaskExportDelegate {
                   child: pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
-                      pw.Text('تاريخ الإنشاء: ${task.createdAt}', style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 8)),
+                      pw.Text('تاريخ الإنشاء: ${formatDateSafe(task.createdAt)}', style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 8)),
                       pw.Text('أنشئت بواسطة: ${task.createdBy}', style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 8)),
                     ],
                   ),
@@ -222,7 +247,7 @@ class SmartTaskExportDelegate {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text('تم استخراج هذه الوثيقة من نظام Sorour Logistics ERP', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
-                    pw.Text('تاريخ الطباعة: ${DateTime.now().toString().split(".")[0]}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
+                    pw.Text('تاريخ الطباعة: ${formatDateSafe(DateTime.now())}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
                   ],
                 ),
               ],
@@ -234,7 +259,7 @@ class SmartTaskExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (format) async => pdf.save(),
-      name: 'SmartTask_${task.taskCode}.pdf',
+      name: buildSmartTaskPdfFileName(task),
     );
   }
 
@@ -292,7 +317,7 @@ class SmartTaskExportDelegate {
                         t.importFileCode ?? 'عام',
                         t.priority,
                         t.reminderType,
-                        t.dueDate ?? '-',
+                        formatDateSafe(t.dueDate),
                         t.status,
                         t.assignedUser,
                       ];
@@ -309,7 +334,7 @@ class SmartTaskExportDelegate {
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
                       pw.Text('تم استخراج هذا التقرير من نظام Sorour Logistics ERP', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
-                      pw.Text('تاريخ الطباعة: ${DateTime.now().toString().split(".")[0]}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
+                      pw.Text('تاريخ الطباعة: ${formatDateSafe(DateTime.now())}', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 8)),
                     ],
                   ),
                 ],
@@ -322,14 +347,15 @@ class SmartTaskExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (format) async => pdf.save(),
-      name: 'SmartTasks_Report_${_formatDate(DateTime.now())}.pdf',
+      name: buildSmartTasksExportFileName(extension: 'pdf'),
     );
   }
 
   static Future<String?> exportSmartTasksToExcel(
     BuildContext context,
-    List<SmartTaskModel> tasks,
-  ) async {
+    List<SmartTaskModel> tasks, {
+    ExportLanguage lang = ExportLanguage.ar,
+  }) async {
     final buffer = StringBuffer();
     // UTF-8 BOM for Arabic support in Excel
     buffer.write('\uFEFF');
@@ -359,7 +385,7 @@ class SmartTaskExportDelegate {
       buffer.writeln('$code,$type,$title,$desc,$fileCode,$phase,$priority,$reminder,$due,$alertDate,$status,$user,$notes,$createdAt,$createdBy');
     }
 
-    final filename = 'SmartTasks_${_formatDate(DateTime.now())}.csv';
+    final filename = buildSmartTasksExportFileName(extension: 'csv', lang: lang);
     return FileSaveHelper.saveText(
       context: context,
       textContent: buffer.toString(),
@@ -384,7 +410,7 @@ class SmartTaskExportDelegate {
     b.writeln('⚡ *الأولوية:* ${task.priority}');
     b.writeln('🔔 *محرك التذكير:* ${task.reminderType}');
     if (task.dueDate != null) {
-      b.writeln('📅 *تاريخ الاستحقاق:* ${task.dueDate}');
+      b.writeln('📅 *تاريخ الاستحقاق:* ${formatDateSafe(task.dueDate)}');
     }
     b.writeln('🚦 *الحالة:* ${task.status}');
     b.writeln('👤 *المسؤول:* ${task.assignedUser}');
@@ -412,7 +438,7 @@ class SmartTaskExportDelegate {
     b.writeln('- الأولوية: ${task.priority}');
     b.writeln('- محرك التذكير: ${task.reminderType}');
     if (task.dueDate != null) {
-      b.writeln('- تاريخ الاستحقاق: ${task.dueDate}');
+      b.writeln('- تاريخ الاستحقاق: ${formatDateSafe(task.dueDate)}');
     }
     b.writeln('- الحالة الحالية: ${task.status}');
     b.writeln('- المستخدم المكلف: ${task.assignedUser}');

@@ -5,22 +5,64 @@ import 'package:printing/printing.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
 
+import 'package:frontend/core/export/export_language.dart';
+import 'package:frontend/core/export/export_language_resolver.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
 import 'package:frontend/features/demurrage_detention/models/demurrage_model.dart';
 
 class DemurrageExportDelegate {
   static String formatDateSafe(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
-  static String _formatDate(dynamic dt) => MasterDataExportService.formatDateSafe(dt);
+
+  static String buildTrackingsExportFileName({
+    String extension = 'csv',
+    bool isAr = true,
+  }) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'تتبع_غرامات_الحاويات' : 'Demurrage_Trackings',
+      extension: extension,
+    );
+  }
+
+  static String buildTrackingSlipPdfFileName(
+    DemurrageTrackingModel tracking, {
+    bool isAr = true,
+  }) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: tracking.trackingCode,
+      docType: resolver.isArabic ? 'إذن_غرامات_حاويات' : 'Demurrage_Slip',
+      extension: 'pdf',
+    );
+  }
+
+  static String buildPoliciesExportFileName({
+    String extension = 'csv',
+    bool isAr = true,
+  }) {
+    final resolver = ExportLanguageResolver(
+      lang: isAr ? ExportLanguage.ar : ExportLanguage.en,
+    );
+    return resolver.buildDynamicFileName(
+      companyOrEntityName: 'Sorour_Logistics',
+      docType: resolver.isArabic ? 'سياسات_غرامات_الخطوط' : 'Carrier_Demurrage_Policies',
+      extension: extension,
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 13. DEMURRAGE, DETENTION & PORT STORAGE (غرامات الحاويات وأرضيات الموانئ)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  static Future<void> exportDemurrageTrackingsToExcel(
-    BuildContext context,
+  static String buildTrackingsCsv(
     List<DemurrageTrackingModel> trackings, {
     bool isAr = true,
-  }) async {
+  }) {
     final headers = [
       isAr ? 'كود التتبع' : 'Tracking Code',
       isAr ? 'رقم بوليصة الشحن' : 'Bill of Lading No',
@@ -46,9 +88,9 @@ class DemurrageExportDelegate {
         t.billOfLadingNo,
         t.carrierName,
         t.portName,
-        t.dischargeDate,
-        t.gateOutDate ?? (isAr ? 'لم تخرج بعد' : 'Not Gated Out'),
-        t.emptyReturnDate ?? (isAr ? 'لم تُعد بعد' : 'Not Returned'),
+        formatDateSafe(t.dischargeDate),
+        t.gateOutDate != null ? formatDateSafe(t.gateOutDate) : (isAr ? 'لم تخرج بعد' : 'Not Gated Out'),
+        t.emptyReturnDate != null ? formatDateSafe(t.emptyReturnDate) : (isAr ? 'لم تُعد بعد' : 'Not Returned'),
         t.containers.length.toString(),
         t.totalDemurrageFx.toStringAsFixed(2),
         t.totalDetentionFx.toStringAsFixed(2),
@@ -62,16 +104,24 @@ class DemurrageExportDelegate {
     }).toList();
 
     final csvContent = StringBuffer();
-    csvContent.writeln('\uFEFF${headers.map((h) => '"$h"').join(',')}');
+    csvContent.writeln(headers.map((h) => '"$h"').join(','));
     for (final r in rows) {
       csvContent.writeln(r.map((c) => '"${c.replaceAll('"', '""')}"').join(','));
     }
+    return csvContent.toString();
+  }
 
-    final filename = 'Demurrage_Trackings_${_formatDate(DateTime.now())}.csv';
+  static Future<void> exportDemurrageTrackingsToExcel(
+    BuildContext context,
+    List<DemurrageTrackingModel> trackings, {
+    bool isAr = true,
+  }) async {
+    final csvText = buildTrackingsCsv(trackings, isAr: isAr);
+    final filename = buildTrackingsExportFileName(extension: 'csv', isAr: isAr);
     if (!context.mounted) return;
-    await FileSaveHelper.saveBytes(
+    await FileSaveHelper.saveText(
       context: context,
-      bytes: csvContent.toString().codeUnits,
+      textContent: csvText,
       defaultFileName: filename,
       dialogTitle: isAr ? 'تصدير جلسات تتبع الحاويات' : 'Export Container Trackings',
       allowedExtensions: ['csv', 'xlsx'],
@@ -170,9 +220,9 @@ class DemurrageExportDelegate {
                           _pdfDemDataCell(t.billOfLadingNo, isAr),
                           _pdfDemDataCell(t.carrierName, isAr),
                           _pdfDemDataCell(t.portName, isAr),
-                          _pdfDemDataCell(t.dischargeDate, isAr),
-                          _pdfDemDataCell(t.gateOutDate ?? '-', isAr),
-                          _pdfDemDataCell(t.emptyReturnDate ?? '-', isAr),
+                          _pdfDemDataCell(formatDateSafe(t.dischargeDate), isAr),
+                          _pdfDemDataCell(formatDateSafe(t.gateOutDate), isAr),
+                          _pdfDemDataCell(formatDateSafe(t.emptyReturnDate), isAr),
                           _pdfDemDataCell(t.containers.length.toString(), isAr),
                           _pdfDemDataCell('${t.totalCostEgp.toStringAsFixed(2)} ${isAr ? "ج.م" : "EGP"}', isAr, color: t.totalCostEgp > 0 ? PdfColor.fromHex('#C0392B') : PdfColor.fromHex('#27AE60')),
                           _pdfDemDataCell(t.status, isAr),
@@ -190,7 +240,7 @@ class DemurrageExportDelegate {
                       style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
                     ),
                     pw.Text(
-                      '${isAr ? "تاريخ الطباعة" : "Printed"}: ${DateTime.now().toString().split(".")[0]}',
+                      '${isAr ? "تاريخ الطباعة" : "Printed"}: ${formatDateSafe(DateTime.now())}',
                       style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
                     ),
                   ],
@@ -203,7 +253,7 @@ class DemurrageExportDelegate {
     );
 
     final bytes = await pdf.save();
-    final filename = 'Demurrage_Trackings_${_formatDate(DateTime.now())}.pdf';
+    final filename = buildTrackingsExportFileName(extension: 'pdf', isAr: isAr);
     if (!context.mounted) return;
     await FileSaveHelper.saveBytes(
       context: context,
@@ -293,14 +343,14 @@ class DemurrageExportDelegate {
                       pw.Row(
                         children: [
                           pw.Expanded(child: pw.Text('${isAr ? "ميناء الوصول" : "Arrival Port"}: ${tracking.portName}', style: const pw.TextStyle(fontSize: 10))),
-                          pw.Expanded(child: pw.Text('${isAr ? "تاريخ التفريغ" : "Discharge Date"}: ${tracking.dischargeDate}', style: const pw.TextStyle(fontSize: 10))),
+                          pw.Expanded(child: pw.Text('${isAr ? "تاريخ التفريغ" : "Discharge Date"}: ${formatDateSafe(tracking.dischargeDate)}', style: const pw.TextStyle(fontSize: 10))),
                         ],
                       ),
                       pw.SizedBox(height: 6),
                       pw.Row(
                         children: [
-                          pw.Expanded(child: pw.Text('${isAr ? "خروج البوابة" : "Gate-Out"}: ${tracking.gateOutDate ?? (isAr ? "لم تخرج بعد" : "Not Gated Out")}', style: const pw.TextStyle(fontSize: 10))),
-                          pw.Expanded(child: pw.Text('${isAr ? "إعادة الفارغ" : "Empty Return"}: ${tracking.emptyReturnDate ?? (isAr ? "لم تُعد بعد" : "Not Returned")}', style: const pw.TextStyle(fontSize: 10))),
+                          pw.Expanded(child: pw.Text('${isAr ? "خروج البوابة" : "Gate-Out"}: ${tracking.gateOutDate != null ? formatDateSafe(tracking.gateOutDate) : (isAr ? "لم تخرج بعد" : "Not Gated Out")}', style: const pw.TextStyle(fontSize: 10))),
+                          pw.Expanded(child: pw.Text('${isAr ? "إعادة الفارغ" : "Empty Return"}: ${tracking.emptyReturnDate != null ? formatDateSafe(tracking.emptyReturnDate) : (isAr ? "لم تُعد بعد" : "Not Returned")}', style: const pw.TextStyle(fontSize: 10))),
                         ],
                       ),
                       pw.SizedBox(height: 6),
@@ -445,7 +495,7 @@ class DemurrageExportDelegate {
                       style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F386A')),
                     ),
                     pw.Text(
-                      '${isAr ? "تاريخ الإصدار" : "Issued"}: ${DateTime.now().toString().split(".")[0]}',
+                      '${isAr ? "تاريخ الإصدار" : "Issued"}: ${formatDateSafe(DateTime.now())}',
                       style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
                     ),
                     pw.Text(
@@ -463,7 +513,7 @@ class DemurrageExportDelegate {
 
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'DemurrageSlip_${tracking.trackingCode}.pdf',
+      name: buildTrackingSlipPdfFileName(tracking, isAr: isAr),
     );
   }
 
@@ -475,9 +525,9 @@ class DemurrageExportDelegate {
 📦 *بوليصة الشحن:* ${tracking.billOfLadingNo}
 🚢 *الخط الملاحي:* ${tracking.carrierName}
 ⚓ *ميناء الوصول:* ${tracking.portName}
-📅 *تاريخ التفريغ:* ${tracking.dischargeDate}
-🚚 *خروج البوابة:* ${tracking.gateOutDate ?? "لم تخرج بعد"}
-🔄 *إعادة الفارغ:* ${tracking.emptyReturnDate ?? "لم تُعد بعد"}
+📅 *تاريخ التفريغ:* ${formatDateSafe(tracking.dischargeDate)}
+🚚 *خروج البوابة:* ${tracking.gateOutDate != null ? formatDateSafe(tracking.gateOutDate) : "لم تخرج بعد"}
+🔄 *إعادة الفارغ:* ${tracking.emptyReturnDate != null ? formatDateSafe(tracking.emptyReturnDate) : "لم تُعد بعد"}
 🔢 *عدد الحاويات:* ${tracking.containers.length}
 💰 *إجمالي الغرامات:* ${tracking.totalCostEgp.toStringAsFixed(2)} جنيه مصري
 📊 *الحالة التشغيلية:* ${tracking.status}
@@ -490,9 +540,9 @@ _تم الإنشاء عبر نظام سرور للخدمات اللوجستية_
 📦 *Bill of Lading:* ${tracking.billOfLadingNo}
 🚢 *Shipping Line:* ${tracking.carrierName}
 ⚓ *Arrival Port:* ${tracking.portName}
-📅 *Discharge Date:* ${tracking.dischargeDate}
-🚚 *Gate-Out:* ${tracking.gateOutDate ?? "Not Gated Out"}
-🔄 *Empty Return:* ${tracking.emptyReturnDate ?? "Not Returned"}
+📅 *Discharge Date:* ${formatDateSafe(tracking.dischargeDate)}
+🚚 *Gate-Out:* ${tracking.gateOutDate != null ? formatDateSafe(tracking.gateOutDate) : "Not Gated Out"}
+🔄 *Empty Return:* ${tracking.emptyReturnDate != null ? formatDateSafe(tracking.emptyReturnDate) : "Not Returned"}
 🔢 *Containers Count:* ${tracking.containers.length}
 💰 *Total Accrued Cost:* ${tracking.totalCostEgp.toStringAsFixed(2)} EGP
 📊 *Status:* ${tracking.status}
@@ -511,11 +561,10 @@ _Generated via Sorour Logistics ERP_
     return generateDemurrageTrackingWhatsAppText(tracking, isAr: isAr);
   }
 
-  static Future<void> exportDemurragePoliciesToExcel(
-    BuildContext context,
+  static String buildPoliciesCsv(
     List<DemurragePolicyModel> policies, {
     bool isAr = true,
-  }) async {
+  }) {
     final headers = [
       isAr ? 'الخط الملاحي' : 'Shipping Line',
       isAr ? 'نوع الحاوية' : 'Container Type',
@@ -539,16 +588,24 @@ _Generated via Sorour Logistics ERP_
     }).toList();
 
     final csvContent = StringBuffer();
-    csvContent.writeln('\uFEFF${headers.map((h) => '"$h"').join(',')}');
+    csvContent.writeln(headers.map((h) => '"$h"').join(','));
     for (final r in rows) {
       csvContent.writeln(r.map((c) => '"${c.replaceAll('"', '""')}"').join(','));
     }
+    return csvContent.toString();
+  }
 
-    final filename = 'Carrier_Demurrage_Policies_${_formatDate(DateTime.now())}.csv';
+  static Future<void> exportDemurragePoliciesToExcel(
+    BuildContext context,
+    List<DemurragePolicyModel> policies, {
+    bool isAr = true,
+  }) async {
+    final csvText = buildPoliciesCsv(policies, isAr: isAr);
+    final filename = buildPoliciesExportFileName(extension: 'csv', isAr: isAr);
     if (!context.mounted) return;
-    await FileSaveHelper.saveBytes(
+    await FileSaveHelper.saveText(
       context: context,
-      bytes: csvContent.toString().codeUnits,
+      textContent: csvText,
       defaultFileName: filename,
       dialogTitle: isAr ? 'تصدير سياسات الخطوط الملاحية' : 'Export Carrier Policies',
       allowedExtensions: ['csv', 'xlsx'],
