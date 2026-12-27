@@ -3353,6 +3353,24 @@
       "note"
     ]
   },
+  "INVALID_ENTITY_ID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INVALID_ENTITY_TYPE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INVALID_REASON": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "INVOICES_ALREADY_SETTLED": {
     "params": [
       "import_file_code",
@@ -3840,6 +3858,12 @@
       "allowed",
       "field"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "LOCK_SERVICE_UNAVAILABLE": {
+    "params": [],
     "parts": [
       "note"
     ]

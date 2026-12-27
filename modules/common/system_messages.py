@@ -2229,6 +2229,18 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "RECORD_LOCK_IDLE_WARNING": {
         "note": "Your edit lock on {entity_type}:{entity_id} will expire soon due to inactivity ({remaining_seconds}s remaining).",
     },
+    "INVALID_ENTITY_TYPE": {
+        "note": "Invalid entity type identifier.",
+    },
+    "INVALID_ENTITY_ID": {
+        "note": "Invalid record identifier.",
+    },
+    "INVALID_REASON": {
+        "note": "A valid reason is required to force-unlock this record.",
+    },
+    "LOCK_SERVICE_UNAVAILABLE": {
+        "note": "Edit lock service is temporarily unavailable. Please retry.",
+    },
 }
 
 

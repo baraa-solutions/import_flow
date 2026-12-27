@@ -2395,4 +2395,16 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'RECORD_LOCK_IDLE_WARNING': {
     'note': 'سينتهي قفل التعديل للسجل ({entity_type}:{entity_id}) قريباً بسبب عدم النشاط (متبقٍ {remaining_seconds} ثانية).',
   },
+  'INVALID_ENTITY_TYPE': {
+    'note': 'معرّف نوع الكيان غير صالح.',
+  },
+  'INVALID_ENTITY_ID': {
+    'note': 'معرّف السجل غير صالح.',
+  },
+  'INVALID_REASON': {
+    'note': 'يرجى إدخال سبب صالح لفك القفل قسرياً.',
+  },
+  'LOCK_SERVICE_UNAVAILABLE': {
+    'note': 'خدمة قفل التعديل غير متاحة مؤقتاً. يرجى المحاولة مرة أخرى.',
+  },
 };
