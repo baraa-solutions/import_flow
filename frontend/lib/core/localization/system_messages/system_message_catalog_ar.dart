@@ -2568,4 +2568,22 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'PACKING_LOT_UNIT_INVALID': {
     'note': 'يجب أن يشير سجل الدفعة إلى وحدة مناولة نشطة داخل نفس قائمة التعبئة.',
   },
+  'DELIVERY_NOTE_NOT_FOUND': {
+    'note': 'إشعار التسليم غير موجود.',
+  },
+  'DELIVERY_NOTE_LOCKED': {
+    'note': 'لا يمكن تعديل أو حذف إشعارات التسليم المؤكدة أو المستبدلة أو الملغاة.',
+  },
+  'DELIVERY_NOTE_INVALID_REF': {
+    'note': 'المستند أو الإصدار أو المورد أو ملف الاستيراد أو سطر الفاتورة أو سطر أمر الشراء المرجعي غير موجود.',
+  },
+  'DELIVERY_NOTE_LINE_NOT_FOUND': {
+    'note': 'سطر إشعار التسليم غير موجود.',
+  },
+  'DELIVERY_NOTE_DUPLICATE_LINE_NO': {
+    'note': 'يوجد بالفعل سطر بنفس الرقم (line_no) في إشعار التسليم.',
+  },
+  'DELIVERY_NOTE_HANDLING_UNIT_INVALID': {
+    'note': 'يجب أن يشير معرّف وحدة المناولة (handling_unit_id) إلى وحدة مناولة موجودة ونشطة.',
+  },
 };

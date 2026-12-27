@@ -1316,6 +1316,42 @@
       "note"
     ]
   },
+  "DELIVERY_NOTE_DUPLICATE_LINE_NO": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DELIVERY_NOTE_HANDLING_UNIT_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DELIVERY_NOTE_INVALID_REF": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DELIVERY_NOTE_LINE_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DELIVERY_NOTE_LOCKED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DELIVERY_NOTE_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "DOCUMENT_FIELDS_INCOMPLETE": {
     "params": [],
     "parts": [
