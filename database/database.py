@@ -2,12 +2,11 @@ import logging
 import os
 from pathlib import Path
 from typing import Optional
-from urllib.parse import unquote
 
 from sqlalchemy import MetaData, create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-from utils.db_safety import app_base_dir
+from utils.db_safety import app_base_dir, sqlite_path_from_url
 
 logger = logging.getLogger(__name__)
 
@@ -16,38 +15,8 @@ BASE_DIR = app_base_dir()
 
 
 def _sqlite_path_from_url(database_url: Optional[str], base_dir: Optional[Path] = None) -> Optional[Path]:
-    """Extract a filesystem Path from a SQLite DATABASE_URL, or None for non-SQLite / in-memory URLs."""
-    if not database_url:
-        return None
-    raw = database_url.strip()
-    if "://" not in raw:
-        return None
-    scheme, rest = raw.split("://", 1)
-    if scheme.lower().split("+", 1)[0] != "sqlite":
-        return None
-    path_part = unquote(rest.split("#", 1)[0].split("?", 1)[0])
-    if path_part.lstrip("/").lower().startswith("file:"):
-        path_part = path_part.lstrip("/")[5:]
-    if not path_part or path_part == "/" or path_part.lower() in (":memory:", "/:memory:"):
-        return None
-    if path_part.startswith("/") and not path_part.startswith("//"):
-        candidate = path_part[1:]
-    elif path_part.startswith("//"):
-        stripped = path_part.lstrip("/")
-        if len(stripped) >= 2 and stripped[1] == ":" and stripped[0].isalpha():
-            candidate = stripped
-        else:
-            candidate = "/" + stripped
-    else:
-        candidate = path_part
-    if len(candidate) >= 3 and candidate[0] == "/" and candidate[1].isalpha() and candidate[2] == ":":
-        candidate = candidate[1:]
-    if not candidate or candidate.lower() == ":memory:":
-        return None
-    p = Path(candidate)
-    if not p.is_absolute():
-        p = (base_dir if base_dir is not None else BASE_DIR) / p
-    return p
+    """Compatibility wrapper around utils.db_safety.sqlite_path_from_url."""
+    return sqlite_path_from_url(database_url, base_dir=base_dir if base_dir is not None else BASE_DIR)
 
 
 def _same_file_fail_closed(a: Path, b: Path) -> bool:
@@ -70,9 +39,8 @@ def assert_not_live_db_during_tests(db_path: object) -> None:
     raw = str(db_path).strip()
     if not raw or raw.lower() == ":memory:":
         return
-    target = Path(raw)
-    if not target.is_absolute():
-        target = BASE_DIR / target
+    raw_target = Path(raw)
+    candidate_targets = [raw_target] if raw_target.is_absolute() else [BASE_DIR / raw_target, Path.cwd() / raw_target]
 
     protected_paths = [
         app_base_dir() / "sorour_logistics.db",
@@ -81,17 +49,18 @@ def assert_not_live_db_during_tests(db_path: object) -> None:
     try:
         from scripts.db_script_guard import installed_app_db_paths
         protected_paths.extend(installed_app_db_paths())
-    except Exception:
+    except ImportError:
         # In minimal/frozen environments scripts/ may not be bundled; repo root check still holds.
         pass
 
-    for live in protected_paths:
-        if _same_file_fail_closed(target, live):
-            raise RuntimeError(
-                f"Refusing to access live database '{target}' during tests "
-                "(PYTEST_CURRENT_TEST or IMPORTFLOW_TEST_MODE=1 is active). "
-                "Point DATABASE_PATH / DATABASE_URL to an isolated temporary copy."
-            )
+    for target in candidate_targets:
+        for live in protected_paths:
+            if _same_file_fail_closed(target, live):
+                raise RuntimeError(
+                    f"Refusing to access live database '{target}' during tests "
+                    "(PYTEST_CURRENT_TEST or IMPORTFLOW_TEST_MODE=1 is active). "
+                    "Point DATABASE_PATH / DATABASE_URL to an isolated temporary copy."
+                )
 
 
 _env_db_path = os.getenv("DATABASE_PATH")
@@ -114,8 +83,13 @@ IS_SQLITE = DATABASE_URL.lower().split("://", 1)[0].split("+", 1)[0] == "sqlite"
 # Create Engine with Optimized Connection Pooling for Concurrency
 if IS_SQLITE:
     _engine_sqlite_path = _sqlite_path_from_url(DATABASE_URL, base_dir=BASE_DIR)
+    _engine_sqlite_cwd_path = _sqlite_path_from_url(DATABASE_URL, base_dir=Path.cwd())
     if _engine_sqlite_path is not None:
         assert_not_live_db_during_tests(_engine_sqlite_path)
+    if _engine_sqlite_cwd_path is not None and (
+        _engine_sqlite_path is None or not _same_file_fail_closed(_engine_sqlite_cwd_path, _engine_sqlite_path)
+    ):
+        assert_not_live_db_during_tests(_engine_sqlite_cwd_path)
 
     engine = create_engine(
         DATABASE_URL,
@@ -134,6 +108,10 @@ if IS_SQLITE:
     def _set_sqlite_pragma(dbapi_connection, connection_record):
         if _engine_sqlite_path is not None:
             assert_not_live_db_during_tests(_engine_sqlite_path)
+        if _engine_sqlite_cwd_path is not None and (
+            _engine_sqlite_path is None or not _same_file_fail_closed(_engine_sqlite_cwd_path, _engine_sqlite_path)
+        ):
+            assert_not_live_db_during_tests(_engine_sqlite_cwd_path)
         cursor = dbapi_connection.cursor()
         try:
             # WAL mode allows concurrent readers while writing

@@ -23,6 +23,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping, MutableMapping, Optional, Union
+from urllib.parse import unquote
 
 logger = logging.getLogger("db_safety")
 
@@ -72,6 +73,41 @@ def app_base_dir() -> Path:
     if is_frozen_build():
         return Path(sys.executable).resolve().parent
     return REPO_ROOT
+
+
+def sqlite_path_from_url(database_url: Optional[str], *, base_dir: Optional[Path] = None) -> Optional[Path]:
+    """Parse a SQLite DATABASE_URL into a filesystem Path; return None for non-SQLite or in-memory URLs."""
+    if not database_url:
+        return None
+    raw = database_url.strip()
+    if "://" not in raw:
+        return None
+    scheme, rest = raw.split("://", 1)
+    if scheme.lower().split("+", 1)[0] != "sqlite":
+        return None
+    path_part = unquote(rest.split("#", 1)[0].split("?", 1)[0])
+    if path_part.lstrip("/").lower().startswith("file:"):
+        path_part = path_part.lstrip("/")[5:]
+    if not path_part or path_part == "/" or path_part.lower() in (":memory:", "/:memory:"):
+        return None
+    if path_part.startswith("/") and not path_part.startswith("//"):
+        candidate = path_part[1:]
+    elif path_part.startswith("//"):
+        stripped = path_part.lstrip("/")
+        if len(stripped) >= 2 and stripped[1] == ":" and stripped[0].isalpha():
+            candidate = stripped
+        else:
+            candidate = "/" + stripped
+    else:
+        candidate = path_part
+    if len(candidate) >= 3 and candidate[0] == "/" and candidate[1].isalpha() and candidate[2] == ":":
+        candidate = candidate[1:]
+    if not candidate or candidate.lower() == ":memory:":
+        return None
+    p = Path(candidate)
+    if not p.is_absolute():
+        p = (base_dir if base_dir is not None else app_base_dir()) / p
+    return p
 
 
 def user_config_dir() -> Path:

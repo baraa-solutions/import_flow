@@ -251,16 +251,20 @@ class ProductionSyncService:
         3. Preserves 100% of user data in target_db (never deletes or overwrites existing user operational rows).
         4. Reference/Master data tables are safely updated/upserted.
         """
-        if not target_db.exists():
-            sqlite_online_backup(src_db, target_db)
-            return {
-                "status": "copied_fresh",
-                "tables_added": 0,
-                "columns_added": 0,
-                "rows_merged": 0,
-                "excluded_tables_skipped": [],
-                "errors": [],
-            }
+        target_was_missing = not target_db.exists()
+        if target_was_missing:
+            # Validate all source table policies BEFORE creating target_db, and NEVER raw-copy
+            # EXCLUDE tables (users, tokens, email_settings, alembic_version, etc.).
+            conn_check = sqlite3.connect(src_db)
+            try:
+                cur_check = conn_check.cursor()
+                cur_check.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+                for (tbl_name,) in cur_check.fetchall():
+                    require_sync_policy(tbl_name)
+            finally:
+                conn_check.close()
+            target_db.parent.mkdir(parents=True, exist_ok=True)
+            sqlite3.connect(target_db).close()
 
         conn_src = sqlite3.connect(src_db)
         conn_tgt = sqlite3.connect(target_db)
@@ -406,8 +410,9 @@ class ProductionSyncService:
             conn_src.close()
             conn_tgt.close()
 
+        result_status = "migrated_with_errors" if errors else ("copied_fresh" if target_was_missing else "migrated_safely")
         return {
-            "status": "migrated_safely" if not errors else "migrated_with_errors",
+            "status": result_status,
             "tables_added": tables_added,
             "columns_added": columns_added,
             "rows_merged": rows_merged,
@@ -542,6 +547,8 @@ class ProductionSyncService:
         STANDALONE_DIR.mkdir(parents=True, exist_ok=True)
 
         migration_res = self._smart_non_destructive_migrate(DEV_DB, PROD_DB)
+        migration_errors = list(migration_res.get("errors") or [])
+        has_primary_errors = bool(migration_errors) or migration_res.get("status") == "migrated_with_errors"
 
         other_dist_dbs = [
             DIST_DIR / "sorour_logistics.db",
@@ -549,46 +556,86 @@ class ProductionSyncService:
             DIST_DIR / "ImportFlow_Standalone" / "sorour_logistics.db",
             DIST_DIR / "Sorour_Logistics_Desktop" / "sorour_logistics.db",
         ]
+        alt_db_errors: List[Dict[str, Any]] = []
         for alt_db in other_dist_dbs:
             if alt_db.exists() and alt_db.resolve() != PROD_DB.resolve():
                 try:
-                    self._smart_non_destructive_migrate(DEV_DB, alt_db)
-                except Exception:
-                    pass
+                    alt_res = self._smart_non_destructive_migrate(DEV_DB, alt_db)
+                    if alt_res.get("status") == "migrated_with_errors" or alt_res.get("errors"):
+                        alt_db_errors.append(
+                            {
+                                "db": str(alt_db),
+                                "status": alt_res.get("status"),
+                                "errors": alt_res.get("errors", []),
+                            }
+                        )
+                        logger.warning(
+                            "Alt DB sync finished with errors for %s: %s",
+                            alt_db,
+                            alt_res.get("errors"),
+                        )
+                except Exception as exc:
+                    logger.warning(
+                        "Failed to sync secondary dist DB %s: %s",
+                        alt_db,
+                        exc,
+                        exc_info=True,
+                    )
+                    alt_db_errors.append({"db": str(alt_db), "error": str(exc)})
 
-        try:
-            import version_manager
-            version_manager.bump_version("patch")
-        except Exception:
-            pass
+        overall_success = not has_primary_errors and not alt_db_errors
+        action_status = "SUCCESS" if overall_success else "PARTIAL_FAILURE"
+
+        if not has_primary_errors:
+            try:
+                import version_manager
+                version_manager.bump_version("patch")
+            except Exception as exc:
+                logger.warning("Could not bump version after sync_dev_to_prod: %s", exc)
 
         stats = self._get_db_stats(PROD_DB)
 
         try:
             self.repo.create_log(
                 action_type="PUSH_TO_PROD",
-                status="SUCCESS",
+                status=action_status,
                 backup_path=str(dev_backup.filepath),
                 records_count=stats.total_records,
                 tables_count=stats.tables_count,
-                notes=f"Safe non-destructive sync completed: {migration_res}",
+                notes=(
+                    f"Safe non-destructive sync status={action_status}: "
+                    f"primary={migration_res}, alt_db_errors={alt_db_errors}"
+                ),
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Could not record PUSH_TO_PROD sync log: %s", exc)
+
+        details: Dict[str, Any] = {
+            "prod_size_kb": stats.size_kb,
+            "prod_path": str(PROD_DB),
+            "migration_summary": migration_res,
+        }
+        if alt_db_errors:
+            details["alt_db_sync_errors"] = alt_db_errors
+
+        if overall_success:
+            message = "تمت المزامنة وتطبيق التحديثات بأمان 100% مع الحفاظ التام على بيانات التشغيل المسجلة!"
+        else:
+            err_count = len(migration_errors) + len(alt_db_errors)
+            message = (
+                f"اكتملت المزامنة بأخطاء ({err_count}). "
+                "يرجى مراجعة migration_summary و alt_db_sync_errors قبل الاعتماد على القاعدة."
+            )
 
         return SyncActionResponseSchema(
-            success=True,
+            success=overall_success,
             action="PUSH_TO_PROD",
-            message="تمت المزامنة وتطبيق التحديثات بأمان 100% مع الحفاظ التام على بيانات التشغيل المسجلة!",
+            message=message,
             timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             backup_file=prod_backup_str or dev_backup.filename,
             affected_tables_count=stats.tables_count,
             total_records_synced=stats.total_records,
-            details={
-                "prod_size_kb": stats.size_kb,
-                "prod_path": str(PROD_DB),
-                "migration_summary": migration_res,
-            },
+            details=details,
         )
 
     def pull_prod_to_dev(self) -> SyncActionResponseSchema:
@@ -614,24 +661,35 @@ class ProductionSyncService:
         prod_backup = self.create_safety_backup(PROD_DB, "prod_snapshot")
 
         migration_res = self._smart_non_destructive_migrate(PROD_DB, DEV_DB, preserve_target_user_data=False)
+        migration_errors = list(migration_res.get("errors") or [])
+        overall_success = not migration_errors and migration_res.get("status") != "migrated_with_errors"
+        action_status = "SUCCESS" if overall_success else "PARTIAL_FAILURE"
         stats = self._get_db_stats(DEV_DB)
 
         try:
             self.repo.create_log(
                 action_type="PULL_TO_DEV",
-                status="SUCCESS",
+                status=action_status,
                 backup_path=str(prod_backup.filepath),
                 records_count=stats.total_records,
                 tables_count=stats.tables_count,
-                notes=f"Safe pull from prod to dev completed: {migration_res}",
+                notes=f"Safe pull from prod to dev status={action_status}: {migration_res}",
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Could not record PULL_TO_DEV sync log: %s", exc)
+
+        if overall_success:
+            message = "تم سحب ودمج بيانات البرودكشن الفعلية بنجاح إلى بيئة التطوير دون أي فقدان للبيانات!"
+        else:
+            message = (
+                f"اكتمل سحب البيانات بأخطاء ({len(migration_errors)}). "
+                "يرجى مراجعة migration_summary قبل الاعتماد على القاعدة."
+            )
 
         return SyncActionResponseSchema(
-            success=True,
+            success=overall_success,
             action="PULL_TO_DEV",
-            message="تم سحب ودمج بيانات البرودكشن الفعلية بنجاح إلى بيئة التطوير دون أي فقدان للبيانات!",
+            message=message,
             timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             backup_file=dev_backup.filename,
             affected_tables_count=stats.tables_count,

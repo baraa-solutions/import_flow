@@ -180,6 +180,38 @@ def test_guard_live_db_paths_detects_relative_database_url_against_repo_root(mon
     assert any(guard.same_file_fail_closed(p, rel_target) for p in live)
 
 
+def test_guard_live_db_paths_detects_relative_database_url_from_non_root_cwd(tmp_path, monkeypatch):
+    non_root = tmp_path / "subdir_cwd"
+    non_root.mkdir()
+    cwd_target = _create_sqlite_db(non_root / "relative_cwd_test.db")
+    monkeypatch.chdir(non_root)
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///relative_cwd_test.db")
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setattr(guard, "default_db_path", lambda: tmp_path / "other_live.db")
+    monkeypatch.setattr(guard, "_registry_app_dirs", lambda: [])
+    assert guard.is_live_db(cwd_target) is True
+    with pytest.raises(guard.UnsafeTargetError):
+        guard.guard_programmatic_target(cwd_target)
+
+
+def test_assert_not_live_db_detects_relative_path_from_non_root_cwd(tmp_path, monkeypatch):
+    monkeypatch.setenv("IMPORTFLOW_TEST_MODE", "1")
+    monkeypatch.chdir(REPO_ROOT / "scripts")
+    with pytest.raises(RuntimeError, match="Refusing to access live database"):
+        db_module.assert_not_live_db_during_tests("../sorour_logistics.db")
+
+
+def test_sqlite_path_from_url_is_shared_canonical_helper():
+    from utils.db_safety import sqlite_path_from_url
+
+    assert guard._sqlite_path_from_url("sqlite:///foo.db", base_dir=REPO_ROOT) == sqlite_path_from_url(
+        "sqlite:///foo.db", base_dir=REPO_ROOT
+    )
+    assert db_module._sqlite_path_from_url("sqlite:///foo.db", base_dir=REPO_ROOT) == sqlite_path_from_url(
+        "sqlite:///foo.db", base_dir=REPO_ROOT
+    )
+
+
 def test_guard_live_db_paths_ignores_memory_and_postgres_urls(tmp_path, monkeypatch):
     other = _create_sqlite_db(tmp_path / "safe_copy.db")
     monkeypatch.setattr(guard, "default_db_path", lambda: tmp_path / "other_live.db")
