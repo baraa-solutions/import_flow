@@ -146,7 +146,7 @@ def test_freeze_screens_registry_against_reference(frozen_ref):
         )
 
     # Check allowed additions in B
-    allowed_additions = frozen_ref.get("allowed_b_additional_screens", [88, 89, 90])
+    allowed_additions = frozen_ref.get("allowed_b_additional_screens", [88, 89, 90, 91, 92])
     if len(screens) > 88:
         for extra_idx in range(88, len(screens)):
             assert extra_idx in allowed_additions, (
@@ -156,6 +156,10 @@ def test_freeze_screens_registry_against_reference(frozen_ref):
         assert screens[88] == "AirFreightScreen"
         assert screens[89] == "PulseScreen"
         assert screens[90] == "CertificatesCenterScreen"
+        if len(screens) > 91:
+            assert screens[91] == "DocumentValidityRulesScreen"
+        if len(screens) > 92:
+            assert screens[92] == "DocumentValidityReportScreen"
 
 
 def test_freeze_sidebar_screen_placements_and_agreed_deviations(frozen_ref):

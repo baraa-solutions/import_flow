@@ -226,14 +226,21 @@ class TestBE45LegacyRows:
             "ALTER TABLE cargo_insurance_certificates ADD COLUMN arrival_alert_sent_at DATETIME",
             "ALTER TABLE cargo_insurance_certificates ADD COLUMN invoice_currency VARCHAR(10)",
         ]
-        for stmt in w24_add_columns:
+        # Simulate Phase 3 migration adding open-policy validity date columns onto legacy rows
+        phase3_add_columns = [
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN open_policy_valid_from DATE",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN open_policy_valid_to DATE",
+            "ALTER TABLE cargo_insurance_certificates ADD COLUMN policy_issue_date DATE",
+        ]
+        for stmt in (*w24_add_columns, *phase3_add_columns):
             db_session.execute(text(stmt))
         db_session.commit()
 
         raw_row = db_session.execute(text("""
             SELECT is_deferred, expected_issuance_date, deferral_reason, deferred_at,
                    deferred_by, activated_at, activated_by, cif_premium_rate_pct,
-                   arrival_alert_sent_at, invoice_currency
+                   arrival_alert_sent_at, invoice_currency,
+                   open_policy_valid_from, open_policy_valid_to, policy_issue_date
             FROM cargo_insurance_certificates
             WHERE certificate_code = 'INS-LEGACY-001'
         """)).mappings().one()
@@ -248,6 +255,9 @@ class TestBE45LegacyRows:
             "cif_premium_rate_pct",
             "arrival_alert_sent_at",
             "invoice_currency",
+            "open_policy_valid_from",
+            "open_policy_valid_to",
+            "policy_issue_date",
         ):
             assert raw_row[nullable_col] is None
 
@@ -275,6 +285,9 @@ class TestBE45LegacyRows:
             "cif_premium_rate_pct",
             "arrival_alert_sent_at",
             "invoice_currency",
+            "open_policy_valid_from",
+            "open_policy_valid_to",
+            "policy_issue_date",
         ):
             assert legacy_item[nullable_col] is None
 
