@@ -239,6 +239,14 @@ from modules.supplier_documents.model import (
     SupplierMaterialCode,
 )
 from modules.supplier_documents.router import router as supplier_documents_router
+from modules.supplier_invoices.model import (
+    PoLineInvoiceAllocation,
+    SupplierInvoice,
+    SupplierInvoiceCharge,
+    SupplierInvoiceLine,
+    SupplierInvoiceSwiftException,
+)
+from modules.supplier_invoices.router import router as supplier_invoices_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -619,6 +627,7 @@ app.include_router(supplier_refunds_router)
 app.include_router(record_locks_router)
 app.include_router(document_validity_router)
 app.include_router(supplier_documents_router)
+app.include_router(supplier_invoices_router)
 
 
 

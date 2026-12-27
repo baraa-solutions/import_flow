@@ -136,6 +136,23 @@ class Form4ValueMatchSummary(BaseModel):
     warnings: List[str] = []
 
 
+class SupplierInvoiceSwiftExceptionSummary(BaseModel):
+    exception_id: int
+    invoice_id: int
+    invoice_number: Optional[str] = None
+    invoice_role: Optional[str] = None
+    invoice_amount_fx: float
+    swift_amount_fx: float
+    difference_fx: float
+    currency_code: str
+    reason: str
+    attachment_path: str
+    invoice_created_by: str
+    approved_by: str
+    approved_at: Optional[datetime] = None
+    alert_notification_id: Optional[int] = None
+
+
 @read_model
 class BankForm4Response(LegacyRowTolerantModel):
     form4_id: int
@@ -165,6 +182,7 @@ class BankForm4Response(LegacyRowTolerantModel):
     timeline: Optional[Dict[str, Any]] = None
     sequence_findings: Optional[List[Dict[str, Any]]] = None
     value_match_summary: Optional[Form4ValueMatchSummary] = None
+    supplier_invoice_swift_exceptions: List[SupplierInvoiceSwiftExceptionSummary] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 

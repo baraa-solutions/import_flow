@@ -410,7 +410,9 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> c1d4e7f2a8b5 (record_locks pessimistic edit lock table)
     # -> d2e5f8a1b3c7 (phase 3 document_validity_rules, gafta_member_countries, origin & insurance validity cols)
     # -> e3f6a9b2c4d8 (batch 1 stage 1 supplier documents, versions, aliases, material codes, UOM conversions)
-    assert script.get_revision(HEAD_REVISION).down_revision == "d2e5f8a1b3c7"
+    # -> f4a7b0c3d5e9 (batch 1 stage 2 supplier invoices, lines, charges, po line allocations, swift exceptions)
+    assert script.get_revision(HEAD_REVISION).down_revision == "e3f6a9b2c4d8"
+    assert script.get_revision("e3f6a9b2c4d8").down_revision == "d2e5f8a1b3c7"
     assert script.get_revision("d2e5f8a1b3c7").down_revision == "c1d4e7f2a8b5"
     assert script.get_revision("c1d4e7f2a8b5").down_revision == "f7c2e1a9d4b6"
     assert script.get_revision("f7c2e1a9d4b6").down_revision == "be26ad451c39"

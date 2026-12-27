@@ -2458,4 +2458,75 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'ITEM_UOM_CONVERSION_FACTOR_INVALID': {
     'note': 'يجب أن يكون معامل تحويل وحدة القياس أكبر من الصفر.',
   },
+  'SUPPLIER_INVOICE_NOT_FOUND': {
+    'note': 'فاتورة المورد غير موجودة.',
+  },
+  'SUPPLIER_INVOICE_LINE_NOT_FOUND': {
+    'note': 'بند فاتورة المورد غير موجود.',
+  },
+  'SUPPLIER_INVOICE_CHARGE_NOT_FOUND': {
+    'note': 'رسوم فاتورة المورد غير موجودة.',
+  },
+  'SUPPLIER_INVOICE_ALLOCATION_NOT_FOUND': {
+    'note': 'تخصيص بند أمر الشراء على الفاتورة غير موجود.',
+  },
+  'SUPPLIER_INVOICE_INVALID_REF': {
+    'note': 'المورد أو ملف الاستيراد أو المستند أو أمر الشراء أو بند أمر الشراء أو الصنف أو الكتالوج غير موجود.',
+  },
+  'SUPPLIER_INVOICE_DUPLICATE_NUMBER': {
+    'note': 'توجد فاتورة مورد نشطة بنفس النوع ورقم الفاتورة الموحّد لهذا المورد بالفعل.',
+  },
+  'SUPPLIER_INVOICE_LOCKED': {
+    'note': 'لا يمكن تعديل الفاتورة المعتمدة أو المستبدلة أو الملغاة في مكانها؛ أنشئ مراجعة جديدة بدلاً من ذلك.',
+  },
+  'SUPPLIER_INVOICE_PROFORMA_IMMUTABLE': {
+    'note': 'الفاتورة المبدئية (Proforma) خط أساس غير قابل للاستبدال أو التحويل في مكانه.',
+  },
+  'SUPPLIER_INVOICE_PROFORMA_REF_INVALID': {
+    'note': 'يجب أن يشير parent_proforma_invoice_id إلى فاتورة مبدئية (PROFORMA) نشطة.',
+  },
+  'SUPPLIER_INVOICE_CURRENCY_INVALID': {
+    'note': 'يجب أن يكون currency_code رمز عملة ISO 4217 صالحاً من 3 أحرف.',
+  },
+  'SUPPLIER_INVOICE_LINE_DUPLICATE_NO': {
+    'note': 'يوجد بند بنفس الرقم line_no على هذه الفاتورة بالفعل.',
+  },
+  'SUPPLIER_INVOICE_ALLOCATION_DUPLICATE': {
+    'note': 'يوجد تخصيص مسبق بين بند أمر الشراء وبند الفاتورة هذا.',
+  },
+  'MISSING_DOCUMENT_SPLIT': {
+    'note': 'فاتورة CIF/DDP تفتقر لبنود منفصلة للشحن (FREIGHT) أو التأمين (INSURANCE)؛ محتاج مستند ولا يتم تخمين التقسيم.',
+  },
+  'SUPPLIER_INVOICE_EXCEEDS_SWIFT': {
+    'note': 'إجمالي الفاتورة {invoice_number} ({invoice_amount} {currency_code}) يتجاوز تحويلات السويفت المرتبطة ({swift_amount} {currency_code}) بفارق {difference_amount}؛ تم إبقاؤها كمسودة مع تنبيه مستمر ومهمة.',
+  },
+  'SUPPLIER_INVOICE_SWIFT_MISMATCH_ALERT': {
+    'title': 'فاتورة مورد تتجاوز تحويلات السويفت المرتبطة: {invoice_number}',
+    'body': 'الفاتورة {invoice_number} ({invoice_amount} {currency_code}) تتجاوز تحويلات السويفت المرتبطة ({swift_amount} {currency_code}) بفارق {difference_amount} {currency_code}. يظل التنبيه نشطاً حتى التسوية.',
+  },
+  'SUPPLIER_INVOICE_SWIFT_MISMATCH_TASK': {
+    'title': 'طلب تحويل بنكي لفرق الفاتورة عن السويفت ({invoice_number})',
+    'body': 'تتجاوز الفاتورة {invoice_number} تحويلات السويفت المرتبطة بمبلغ {difference_amount} {currency_code}. اطلب تحويلاً بنكياً لتغطية الفرق.',
+  },
+  'SUPPLIER_INVOICE_OVERRIDE_SOD_VIOLATION': {
+    'note': 'فصل المهام: لا يجوز لمنشئ الفاتورة اعتماد استثناء تنفيذي لفارق السويفت على فاتورته.',
+  },
+  'SUPPLIER_INVOICE_OVERRIDE_EVIDENCE_REQUIRED': {
+    'note': 'الاستثناء التنفيذي لفارق السويفت يتطلب سبباً غير فارغ ومسار مرفق إلزامياً.',
+  },
+  'SUPPLIER_INVOICE_PROFORMA_INCREASE_DOCS_REQUIRED': {
+    'note': 'إجمالي الفاتورة النهائية أكبر من الفاتورة المبدئية؛ رقم طلب المشتريات ومرفق المراسلات إلزاميان.',
+  },
+  'SUPPLIER_INVOICE_SHORTFALL_RESOLUTION_REQUIRED': {
+    'note': 'إجمالي الفاتورة النهائية أقل من الفاتورة المبدئية؛ سبب الفرق ونوع المعالجة (REFUND أو SECOND_SHIPMENT) إلزاميان.',
+  },
+  'SUPPLIER_INVOICE_SHORTFALL_NOT_FOUND': {
+    'note': 'الفاتورة لا تمثل نقصاً عن فاتورة مبدئية مرتبطة.',
+  },
+  'SUPPLIER_INVOICE_REFUND_CREATED': {
+    'note': 'تم تسجيل مستحق استرداد من المورد {refund_code} لنقص الفاتورة ({amount} {currency_code}).',
+  },
+  'SUPPLIER_INVOICE_REVISION_CREATED': {
+    'note': 'تم إنشاء المراجعة رقم {revision_no} للفاتورة؛ وتم وسم النسخة السابقة كـ SUPERSEDED.',
+  },
 };

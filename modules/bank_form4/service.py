@@ -14,6 +14,7 @@ from modules.bank_form4.schemas import (
     Form4AdvanceRequest,
     Form4ValueMatchSummary,
     NafezaTransmissionUpdate,
+    SupplierInvoiceSwiftExceptionSummary,
 )
 from modules.bank_form4.bank_package_service import (
     enforce_bank_package_for_form4_advance,
@@ -413,12 +414,58 @@ class BankForm4Service:
             strict_package_check=True,
         )
 
+    def _list_swift_exceptions_for_file(
+        self, import_file_id: Optional[int]
+    ) -> List[SupplierInvoiceSwiftExceptionSummary]:
+        if import_file_id is None:
+            return []
+        from modules.supplier_invoices.model import (
+            SupplierInvoice,
+            SupplierInvoiceSwiftException,
+        )
+
+        rows = (
+            self.db.query(SupplierInvoiceSwiftException, SupplierInvoice)
+            .join(
+                SupplierInvoice,
+                SupplierInvoice.invoice_id == SupplierInvoiceSwiftException.invoice_id,
+            )
+            .filter(
+                SupplierInvoiceSwiftException.import_file_id == import_file_id,
+                SupplierInvoiceSwiftException.is_active.is_(True),
+            )
+            .order_by(SupplierInvoiceSwiftException.exception_id.desc())
+            .all()
+        )
+        return [
+            SupplierInvoiceSwiftExceptionSummary(
+                exception_id=exc.exception_id,
+                invoice_id=exc.invoice_id,
+                invoice_number=inv.invoice_number,
+                invoice_role=inv.invoice_role,
+                invoice_amount_fx=float(exc.invoice_amount_fx or 0.0),
+                swift_amount_fx=float(exc.swift_amount_fx or 0.0),
+                difference_fx=float(exc.difference_fx or 0.0),
+                currency_code=exc.currency_code,
+                reason=exc.reason,
+                attachment_path=exc.attachment_path,
+                invoice_created_by=exc.invoice_created_by,
+                approved_by=exc.approved_by,
+                approved_at=exc.approved_at,
+                alert_notification_id=exc.alert_notification_id,
+            )
+            for exc, inv in rows
+        ]
+
     def to_response(self, record: BankForm4Record) -> BankForm4Response:
         res = BankForm4Response.model_validate(record)
         res.value_match_summary = self.get_file_value_match(
             record.import_file_id,
             form4_amount=record.fx_amount,
             form4_currency=record.currency,
+        )
+        res.supplier_invoice_swift_exceptions = self._list_swift_exceptions_for_file(
+            record.import_file_id
         )
         return res
 

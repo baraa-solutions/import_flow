@@ -3986,6 +3986,12 @@
       "note"
     ]
   },
+  "MISSING_DOCUMENT_SPLIT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "MIXED_TABLE_NUMBER_FORMAT": {
     "params": [],
     "parts": [
@@ -5644,6 +5650,162 @@
     "params": [],
     "parts": [
       "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_ALLOCATION_DUPLICATE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_ALLOCATION_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_CHARGE_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_CURRENCY_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_DUPLICATE_NUMBER": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_EXCEEDS_SWIFT": {
+    "params": [
+      "currency_code",
+      "difference_amount",
+      "invoice_amount",
+      "invoice_number",
+      "swift_amount"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_INVALID_REF": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_LINE_DUPLICATE_NO": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_LINE_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_LOCKED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_OVERRIDE_EVIDENCE_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_OVERRIDE_SOD_VIOLATION": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_PROFORMA_IMMUTABLE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_PROFORMA_INCREASE_DOCS_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_PROFORMA_REF_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_REFUND_CREATED": {
+    "params": [
+      "amount",
+      "currency_code",
+      "refund_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_REVISION_CREATED": {
+    "params": [
+      "revision_no"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_SHORTFALL_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_SHORTFALL_RESOLUTION_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_INVOICE_SWIFT_MISMATCH_ALERT": {
+    "params": [
+      "currency_code",
+      "difference_amount",
+      "invoice_amount",
+      "invoice_number",
+      "swift_amount"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "SUPPLIER_INVOICE_SWIFT_MISMATCH_TASK": {
+    "params": [
+      "currency_code",
+      "difference_amount",
+      "invoice_number"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "SUPPLIER_LEDGER_EGP_PAYMENT_NOT_CONVERTED": {

@@ -2458,4 +2458,75 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'ITEM_UOM_CONVERSION_FACTOR_INVALID': {
     'note': 'UOM conversion factor must be strictly greater than zero.',
   },
+  'SUPPLIER_INVOICE_NOT_FOUND': {
+    'note': 'Supplier invoice not found.',
+  },
+  'SUPPLIER_INVOICE_LINE_NOT_FOUND': {
+    'note': 'Supplier invoice line not found.',
+  },
+  'SUPPLIER_INVOICE_CHARGE_NOT_FOUND': {
+    'note': 'Supplier invoice charge not found.',
+  },
+  'SUPPLIER_INVOICE_ALLOCATION_NOT_FOUND': {
+    'note': 'PO line invoice allocation not found.',
+  },
+  'SUPPLIER_INVOICE_INVALID_REF': {
+    'note': 'Referenced supplier, import file, document, PO, PO line item, master item, or catalog entry was not found.',
+  },
+  'SUPPLIER_INVOICE_DUPLICATE_NUMBER': {
+    'note': 'An active supplier invoice with this role and normalized invoice number already exists for this supplier.',
+  },
+  'SUPPLIER_INVOICE_LOCKED': {
+    'note': 'Approved, superseded, or cancelled supplier invoices cannot be edited in place; create a new revision instead.',
+  },
+  'SUPPLIER_INVOICE_PROFORMA_IMMUTABLE': {
+    'note': 'Proforma invoices are immutable baselines and cannot be replaced or converted in place.',
+  },
+  'SUPPLIER_INVOICE_PROFORMA_REF_INVALID': {
+    'note': 'parent_proforma_invoice_id must reference an active PROFORMA invoice.',
+  },
+  'SUPPLIER_INVOICE_CURRENCY_INVALID': {
+    'note': 'currency_code must be a valid 3-letter ISO 4217 currency code.',
+  },
+  'SUPPLIER_INVOICE_LINE_DUPLICATE_NO': {
+    'note': 'A line with this line_no already exists on the invoice.',
+  },
+  'SUPPLIER_INVOICE_ALLOCATION_DUPLICATE': {
+    'note': 'An allocation between this PO line item and invoice line already exists.',
+  },
+  'MISSING_DOCUMENT_SPLIT': {
+    'note': 'CIF/DDP invoice is missing separate FREIGHT and/or INSURANCE charge entries; split amounts were not invented.',
+  },
+  'SUPPLIER_INVOICE_EXCEEDS_SWIFT': {
+    'note': 'Invoice {invoice_number} total ({invoice_amount} {currency_code}) exceeds linked SWIFT transfers ({swift_amount} {currency_code}) by {difference_amount}; kept as DRAFT with persistent alert and task.',
+  },
+  'SUPPLIER_INVOICE_SWIFT_MISMATCH_ALERT': {
+    'title': 'Supplier invoice exceeds linked SWIFT transfers: {invoice_number}',
+    'body': 'Invoice {invoice_number} ({invoice_amount} {currency_code}) exceeds linked SWIFT transfers ({swift_amount} {currency_code}) by {difference_amount} {currency_code}. Persistent until settled.',
+  },
+  'SUPPLIER_INVOICE_SWIFT_MISMATCH_TASK': {
+    'title': 'Request bank transfer for invoice-SWIFT difference ({invoice_number})',
+    'body': 'Invoice {invoice_number} exceeds linked SWIFT transfers by {difference_amount} {currency_code}. Request bank transfer to cover the difference.',
+  },
+  'SUPPLIER_INVOICE_OVERRIDE_SOD_VIOLATION': {
+    'note': 'Segregation of duties: the invoice creator cannot grant an executive SWIFT mismatch override on their own invoice.',
+  },
+  'SUPPLIER_INVOICE_OVERRIDE_EVIDENCE_REQUIRED': {
+    'note': 'Executive SWIFT mismatch override requires both a non-empty reason and attachment_path.',
+  },
+  'SUPPLIER_INVOICE_PROFORMA_INCREASE_DOCS_REQUIRED': {
+    'note': 'Final invoice total exceeds the linked Proforma; both procurement_request_ref and correspondence_attachment_path are mandatory.',
+  },
+  'SUPPLIER_INVOICE_SHORTFALL_RESOLUTION_REQUIRED': {
+    'note': 'Final invoice total is below the linked Proforma; variance_reason_notes and shortfall_resolution_type (REFUND or SECOND_SHIPMENT) are mandatory.',
+  },
+  'SUPPLIER_INVOICE_SHORTFALL_NOT_FOUND': {
+    'note': 'Invoice does not represent a shortfall against a linked Proforma invoice.',
+  },
+  'SUPPLIER_INVOICE_REFUND_CREATED': {
+    'note': 'Supplier refund receivable {refund_code} recorded for invoice shortfall ({amount} {currency_code}).',
+  },
+  'SUPPLIER_INVOICE_REVISION_CREATED': {
+    'note': 'Invoice revision {revision_no} created; previous revision marked SUPERSEDED.',
+  },
 };

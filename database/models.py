@@ -94,4 +94,11 @@ from modules.supplier_documents.model import (
     SupplierCodeAlias,
     SupplierMaterialCode,
 )
+from modules.supplier_invoices.model import (
+    PoLineInvoiceAllocation,
+    SupplierInvoice,
+    SupplierInvoiceCharge,
+    SupplierInvoiceLine,
+    SupplierInvoiceSwiftException,
+)
 
