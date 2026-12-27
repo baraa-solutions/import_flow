@@ -139,7 +139,7 @@ class ImportSupplierDocument(Base):
     versions = relationship(
         "ImportSupplierDocumentVersion",
         back_populates="document",
-        cascade="all, delete-orphan",
+        cascade="save-update, merge",
         order_by="ImportSupplierDocumentVersion.version_no.asc()",
     )
 

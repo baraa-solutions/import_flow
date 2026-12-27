@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from modules.audit_logs.service import AuditLogService
-from modules.common.concurrency import cas_update
+from modules.common.concurrency import begin_write_tx, cas_update
 
 from .model import (
     ImportSupplierDocument,
@@ -133,6 +133,10 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _is_unique_violation(exc: IntegrityError) -> bool:
+    return "unique" in str(getattr(exc, "orig", exc)).lower()
+
+
 class SupplierDocumentsService:
     def __init__(self, db: Session):
         self.db = db
@@ -204,9 +208,11 @@ class SupplierDocumentsService:
         )
         try:
             doc = self.repo.add_document(doc)
-        except IntegrityError:
+        except IntegrityError as exc:
             self.db.rollback()
-            raise sd_error(409, "SUPPLIER_DOC_UID_EXISTS")
+            if _is_unique_violation(exc):
+                raise sd_error(409, "SUPPLIER_DOC_UID_EXISTS") from exc
+            raise
 
         self.audit.log_activity(
             entity_type="ImportSupplierDocument",
@@ -312,14 +318,22 @@ class SupplierDocumentsService:
         *,
         actor: str,
     ) -> ImportSupplierDocumentVersion:
-        doc = self.get_document(document_id)
         sha256 = normalize_sha256(payload.file_sha256)
+        begin_write_tx(self.db)
+
+        doc = self.repo.get_document(document_id)
+        if doc is None or not doc.is_active:
+            self.db.rollback()
+            raise sd_error(404, "SUPPLIER_DOC_NOT_FOUND")
 
         if payload.supersedes_version_id is not None:
             prior = self.repo.get_version(payload.supersedes_version_id)
             if prior is None or prior.document_id != document_id:
+                self.db.rollback()
                 raise sd_error(422, "SUPPLIER_DOC_SUPERSEDES_INVALID")
 
+        doc_uid = doc.document_uid
+        expected_doc_version = int(doc.version)
         next_no = self.repo.next_version_no(document_id)
         ver = ImportSupplierDocumentVersion(
             document_id=document_id,
@@ -338,15 +352,42 @@ class SupplierDocumentsService:
             review_status=payload.review_status,
             created_by=actor,
         )
-        if payload.set_as_current:
-            doc.updated_at = _now()
-            doc.updated_by = actor
-        ver = self.repo.add_version(doc, ver, set_as_current=payload.set_as_current)
+        try:
+            ver = self.repo.add_version(
+                doc,
+                ver,
+                set_as_current=payload.set_as_current,
+                commit=False,
+            )
+            if payload.set_as_current:
+                cas_update(
+                    self.db,
+                    ImportSupplierDocument,
+                    document_id,
+                    {
+                        "current_version_id": ver.version_id,
+                        "updated_at": _now(),
+                        "updated_by": actor,
+                    },
+                    expected_version=expected_doc_version,
+                    extra_where=[ImportSupplierDocument.is_active.is_(True)],
+                    entity_name="ImportSupplierDocument",
+                    pk_column=ImportSupplierDocument.document_id,
+                    current_user_name=actor,
+                    not_found_detail={"code": "SUPPLIER_DOC_NOT_FOUND", "message": "Supplier document not found."},
+                )
+            self.db.commit()
+            self.db.refresh(ver)
+        except IntegrityError as exc:
+            self.db.rollback()
+            if _is_unique_violation(exc):
+                raise sd_error(409, "CONCURRENCY_CONFLICT") from exc
+            raise
 
         self.audit.log_activity(
             entity_type="ImportSupplierDocumentVersion",
             entity_id=int(ver.version_id),
-            entity_code=f"{doc.document_uid}#v{ver.version_no}",
+            entity_code=f"{doc_uid}#v{ver.version_no}",
             action="CREATE",
             performed_by=actor,
             old_data=None,
@@ -385,8 +426,11 @@ class SupplierDocumentsService:
         actor: str,
     ) -> SupplierCodeAlias:
         self._validate_supplier_ref(payload.supplier_id)
-        if self.repo.get_catalog_entry(payload.catalog_id) is None:
+        catalog_entry = self.repo.get_catalog_entry(payload.catalog_id)
+        if catalog_entry is None:
             raise sd_error(404, "SUPPLIER_DOC_INVALID_REF")
+        if catalog_entry.supplier_id != payload.supplier_id:
+            raise sd_error(422, "SUPPLIER_DOC_INVALID_REF")
 
         normalized = normalize_code(payload.alias_code)
         assert normalized is not None
@@ -406,9 +450,11 @@ class SupplierDocumentsService:
         )
         try:
             row = self.repo.add_code_alias(row)
-        except IntegrityError:
+        except IntegrityError as exc:
             self.db.rollback()
-            raise sd_error(409, "SUPPLIER_CODE_ALIAS_EXISTS")
+            if _is_unique_violation(exc):
+                raise sd_error(409, "SUPPLIER_CODE_ALIAS_EXISTS") from exc
+            raise
 
         self.audit.log_activity(
             entity_type="SupplierCodeAlias",
@@ -433,8 +479,11 @@ class SupplierDocumentsService:
         expected_version = data.pop("expected_version", None)
 
         if "catalog_id" in data and data["catalog_id"] is not None:
-            if self.repo.get_catalog_entry(data["catalog_id"]) is None:
+            catalog_entry = self.repo.get_catalog_entry(data["catalog_id"])
+            if catalog_entry is None:
                 raise sd_error(404, "SUPPLIER_DOC_INVALID_REF")
+            if catalog_entry.supplier_id != row.supplier_id:
+                raise sd_error(422, "SUPPLIER_DOC_INVALID_REF")
 
         if "alias_code" in data and data["alias_code"] is not None:
             normalized = normalize_code(data["alias_code"])
@@ -462,9 +511,11 @@ class SupplierDocumentsService:
                 not_found_detail={"code": "SUPPLIER_CODE_ALIAS_NOT_FOUND", "message": "Supplier code alias not found."},
             )
             self.db.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             self.db.rollback()
-            raise sd_error(409, "SUPPLIER_CODE_ALIAS_EXISTS")
+            if _is_unique_violation(exc):
+                raise sd_error(409, "SUPPLIER_CODE_ALIAS_EXISTS") from exc
+            raise
 
         updated = self.get_code_alias(alias_id)
         self.audit.log_activity(
@@ -558,9 +609,11 @@ class SupplierDocumentsService:
         )
         try:
             row = self.repo.add_material_code(row)
-        except IntegrityError:
+        except IntegrityError as exc:
             self.db.rollback()
-            raise sd_error(409, "SUPPLIER_MATERIAL_CODE_EXISTS")
+            if _is_unique_violation(exc):
+                raise sd_error(409, "SUPPLIER_MATERIAL_CODE_EXISTS") from exc
+            raise
 
         self.audit.log_activity(
             entity_type="SupplierMaterialCode",
@@ -612,9 +665,11 @@ class SupplierDocumentsService:
                 not_found_detail={"code": "SUPPLIER_MATERIAL_CODE_NOT_FOUND", "message": "Supplier material code not found."},
             )
             self.db.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             self.db.rollback()
-            raise sd_error(409, "SUPPLIER_MATERIAL_CODE_EXISTS")
+            if _is_unique_violation(exc):
+                raise sd_error(409, "SUPPLIER_MATERIAL_CODE_EXISTS") from exc
+            raise
 
         updated = self.get_material_code(material_code_id)
         self.audit.log_activity(

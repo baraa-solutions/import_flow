@@ -132,13 +132,15 @@ class SupplierDocumentsRepository:
         ver: ImportSupplierDocumentVersion,
         *,
         set_as_current: bool,
+        commit: bool = True,
     ) -> ImportSupplierDocumentVersion:
         self.db.add(ver)
         self.db.flush()
-        if set_as_current:
+        if set_as_current and commit:
             doc.current_version_id = ver.version_id
-        self.db.commit()
-        self.db.refresh(ver)
+        if commit:
+            self.db.commit()
+            self.db.refresh(ver)
         return ver
 
     # ── Supplier Code Aliases ────────────────────────────────────────────────

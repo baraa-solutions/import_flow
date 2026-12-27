@@ -261,9 +261,10 @@ def test_supplier_document_crud_versions_optimistic_lock_and_audit(env):
     assert v2["version_no"] == 2
     assert v2["supersedes_version_id"] == v1["version_id"]
 
-    # Document current_version_id updated to v2
+    # Document current_version_id updated to v2 and version bumped (1 -> 2 -> 3)
     got = client.get(f"/api/v1/supplier-documents/{doc_id}", headers=admin).json()
     assert got["current_version_id"] == v2["version_id"]
+    assert got["version"] == 3
 
     # Version list returns both append-only rows in order
     versions_resp = client.get(f"/api/v1/supplier-documents/{doc_id}/versions", headers=admin)
@@ -286,33 +287,33 @@ def test_supplier_document_crud_versions_optimistic_lock_and_audit(env):
     finally:
         db.close()
 
-    # Update with matching expected_version bumps version to 2
+    # Update with matching expected_version bumps version to 4
     upd = client.put(
         f"/api/v1/supplier-documents/{doc_id}",
-        json={"lifecycle_status": "ACTIVE", "expected_version": 1},
+        json={"lifecycle_status": "ACTIVE", "expected_version": 3},
         headers=admin,
     )
     assert upd.status_code == 200, upd.text
     assert upd.json()["lifecycle_status"] == "ACTIVE"
-    assert upd.json()["version"] == 2
+    assert upd.json()["version"] == 4
 
     # Update with stale expected_version returns 409 conflict
     conflict = client.put(
         f"/api/v1/supplier-documents/{doc_id}",
-        json={"lifecycle_status": "ARCHIVED", "expected_version": 1},
+        json={"lifecycle_status": "ARCHIVED", "expected_version": 3},
         headers=admin,
     )
     assert conflict.status_code == 409
 
     # Soft delete with stale version -> 409, matching version -> 200
     del_conflict = client.delete(
-        f"/api/v1/supplier-documents/{doc_id}?expected_version=1",
+        f"/api/v1/supplier-documents/{doc_id}?expected_version=3",
         headers=admin,
     )
     assert del_conflict.status_code == 409
 
     del_ok = client.delete(
-        f"/api/v1/supplier-documents/{doc_id}?expected_version=2",
+        f"/api/v1/supplier-documents/{doc_id}?expected_version=4",
         headers=admin,
     )
     assert del_ok.status_code == 200
@@ -591,3 +592,203 @@ def test_alembic_roundtrip_preserves_legacy_catalog_rows(tmp_path: Path):
             assert conn.execute(text("SELECT COUNT(*) FROM item_supplier_catalog")).scalar() == 2
     finally:
         engine.dispose()
+
+
+def test_explicit_null_on_not_null_update_fields_returns_422(env):
+    client = env["client"]
+    admin = env["admin_headers"]
+
+    doc = client.post(
+        "/api/v1/supplier-documents",
+        json={"doc_category": "COMMERCIAL", "lifecycle_status": "DRAFT"},
+        headers=admin,
+    )
+    assert doc.status_code == 201, doc.text
+    doc_id = doc.json()["document_id"]
+
+    for field in ("doc_category", "lifecycle_status"):
+        resp = client.put(
+            f"/api/v1/supplier-documents/{doc_id}",
+            json={field: None},
+            headers=admin,
+        )
+        assert resp.status_code == 422, f"{field}: {resp.status_code} {resp.text}"
+
+    alias = client.post(
+        "/api/v1/supplier-documents/code-aliases",
+        json={
+            "catalog_id": env["cat1_id"],
+            "supplier_id": env["supplier_id"],
+            "alias_code": "NULL-TEST-1",
+            "code_role": "SUPPLIER",
+        },
+        headers=admin,
+    )
+    assert alias.status_code == 201, alias.text
+    alias_id = alias.json()["alias_id"]
+
+    for field in ("catalog_id", "alias_code", "code_role"):
+        resp = client.put(
+            f"/api/v1/supplier-documents/code-aliases/{alias_id}",
+            json={field: None},
+            headers=admin,
+        )
+        assert resp.status_code == 422, f"{field}: {resp.status_code} {resp.text}"
+
+    mat = client.post(
+        "/api/v1/supplier-documents/material-codes",
+        json={"supplier_id": env["supplier_id"], "material_code": "MAT-NULL-1"},
+        headers=admin,
+    )
+    assert mat.status_code == 201, mat.text
+    mat_id = mat.json()["material_code_id"]
+
+    resp = client.put(
+        f"/api/v1/supplier-documents/material-codes/{mat_id}",
+        json={"material_code": None},
+        headers=admin,
+    )
+    assert resp.status_code == 422, resp.text
+
+    uom = client.post(
+        "/api/v1/supplier-documents/uom-conversions",
+        json={
+            "master_item_id": env["item1_id"],
+            "supplier_id": env["supplier_id"],
+            "from_uom_code": "CTN",
+            "to_uom_code": "PCS",
+            "factor": "10",
+            "is_verified": False,
+        },
+        headers=admin,
+    )
+    assert uom.status_code == 201, uom.text
+    conv_id = uom.json()["conversion_id"]
+
+    for field in ("from_uom_code", "to_uom_code", "factor", "is_verified"):
+        resp = client.put(
+            f"/api/v1/supplier-documents/uom-conversions/{conv_id}",
+            json={field: None},
+            headers=admin,
+        )
+        assert resp.status_code == 422, f"{field}: {resp.status_code} {resp.text}"
+
+
+def test_code_alias_rejects_cross_supplier_catalog_link(env):
+    client = env["client"]
+    admin = env["admin_headers"]
+    db = env["SessionLocal"]()
+    try:
+        cat_other = ItemSupplierCatalog(
+            item_id=env["item1_id"],
+            supplier_id=env["supplier2_id"],
+            supplier_item_code="OTHER-SUP-100",
+        )
+        db.add(cat_other)
+        db.commit()
+        db.refresh(cat_other)
+        other_catalog_id = cat_other.catalog_id
+    finally:
+        db.close()
+
+    # Create with catalog belonging to another supplier -> 422
+    bad_create = client.post(
+        "/api/v1/supplier-documents/code-aliases",
+        json={
+            "catalog_id": other_catalog_id,
+            "supplier_id": env["supplier_id"],
+            "alias_code": "XSUP-1",
+            "code_role": "SUPPLIER",
+        },
+        headers=admin,
+    )
+    assert bad_create.status_code == 422, bad_create.text
+    assert bad_create.json()["detail"]["code"] == "SUPPLIER_DOC_INVALID_REF"
+
+    # Valid create for matching supplier succeeds
+    ok = client.post(
+        "/api/v1/supplier-documents/code-aliases",
+        json={
+            "catalog_id": env["cat1_id"],
+            "supplier_id": env["supplier_id"],
+            "alias_code": "XSUP-1",
+            "code_role": "SUPPLIER",
+        },
+        headers=admin,
+    )
+    assert ok.status_code == 201, ok.text
+    alias_id = ok.json()["alias_id"]
+
+    # Update to catalog belonging to another supplier -> 422
+    bad_update = client.put(
+        f"/api/v1/supplier-documents/code-aliases/{alias_id}",
+        json={"catalog_id": other_catalog_id},
+        headers=admin,
+    )
+    assert bad_update.status_code == 422, bad_update.text
+    assert bad_update.json()["detail"]["code"] == "SUPPLIER_DOC_INVALID_REF"
+
+
+def test_append_version_rejects_inactive_doc_and_bumps_parent_version(env):
+    client = env["client"]
+    admin = env["admin_headers"]
+
+    create_resp = client.post(
+        "/api/v1/supplier-documents",
+        json={"doc_category": "PROFORMA"},
+        headers=admin,
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    doc_id = create_resp.json()["document_id"]
+    assert create_resp.json()["version"] == 1
+
+    # Appending with set_as_current=True bumps parent version (1 -> 2)
+    v1_resp = client.post(
+        f"/api/v1/supplier-documents/{doc_id}/versions",
+        json={"source_channel": "MANUAL_UPLOAD", "set_as_current": True},
+        headers=admin,
+    )
+    assert v1_resp.status_code == 201, v1_resp.text
+    v1_id = v1_resp.json()["version_id"]
+
+    got = client.get(f"/api/v1/supplier-documents/{doc_id}", headers=admin).json()
+    assert got["current_version_id"] == v1_id
+    assert got["version"] == 2
+
+    # Stale expected_version=1 on PUT now fails with 409
+    stale_put = client.put(
+        f"/api/v1/supplier-documents/{doc_id}",
+        json={"lifecycle_status": "ACTIVE", "expected_version": 1},
+        headers=admin,
+    )
+    assert stale_put.status_code == 409, stale_put.text
+
+    # Appending with set_as_current=False leaves parent version and current_version_id unchanged
+    v2_resp = client.post(
+        f"/api/v1/supplier-documents/{doc_id}/versions",
+        json={"source_channel": "EMAIL", "set_as_current": False},
+        headers=admin,
+    )
+    assert v2_resp.status_code == 201, v2_resp.text
+    got_after_v2 = client.get(f"/api/v1/supplier-documents/{doc_id}", headers=admin).json()
+    assert got_after_v2["current_version_id"] == v1_id
+    assert got_after_v2["version"] == 2
+
+    # Soft delete doc, then verify append_version rejects it with 404 SUPPLIER_DOC_NOT_FOUND
+    del_resp = client.delete(
+        f"/api/v1/supplier-documents/{doc_id}?expected_version=2",
+        headers=admin,
+    )
+    assert del_resp.status_code == 200, del_resp.text
+
+    v3_resp = client.post(
+        f"/api/v1/supplier-documents/{doc_id}/versions",
+        json={"source_channel": "MANUAL_UPLOAD"},
+        headers=admin,
+    )
+    assert v3_resp.status_code == 404, v3_resp.text
+    assert v3_resp.json()["detail"]["code"] == "SUPPLIER_DOC_NOT_FOUND"
+
+    # Version list still has only the 2 versions added while active
+    versions = client.get(f"/api/v1/supplier-documents/{doc_id}/versions", headers=admin).json()
+    assert [v["version_no"] for v in versions["items"]] == [1, 2]

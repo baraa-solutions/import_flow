@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DocCategory = Literal[
     "PROFORMA",
@@ -65,6 +65,13 @@ class SupplierDocumentUpdate(BaseModel):
             return None
         cleaned = value.strip()
         return cleaned or None
+
+    @model_validator(mode="after")
+    def _reject_explicit_nulls(self) -> "SupplierDocumentUpdate":
+        for field in ("doc_category", "lifecycle_status"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
 
 
 class SupplierDocumentVersionCreate(BaseModel):
@@ -168,6 +175,13 @@ class SupplierCodeAliasUpdate(BaseModel):
             raise ValueError("alias_code cannot be empty")
         return cleaned
 
+    @model_validator(mode="after")
+    def _reject_explicit_nulls(self) -> "SupplierCodeAliasUpdate":
+        for field in ("catalog_id", "alias_code", "code_role"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
+
 
 class SupplierCodeAliasResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -228,6 +242,13 @@ class SupplierMaterialCodeUpdate(BaseModel):
         if not cleaned:
             raise ValueError("material_code cannot be empty")
         return cleaned
+
+    @model_validator(mode="after")
+    def _reject_explicit_nulls(self) -> "SupplierMaterialCodeUpdate":
+        for field in ("material_code",):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
 
 
 class SupplierMaterialCodeResponse(BaseModel):
@@ -296,6 +317,13 @@ class ItemUomConversionUpdate(BaseModel):
         if not cleaned:
             raise ValueError("UOM code cannot be empty")
         return cleaned
+
+    @model_validator(mode="after")
+    def _reject_explicit_nulls(self) -> "ItemUomConversionUpdate":
+        for field in ("from_uom_code", "to_uom_code", "factor", "is_verified"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
 
 
 class ItemUomConversionResponse(BaseModel):
