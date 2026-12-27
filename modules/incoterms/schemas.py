@@ -141,6 +141,7 @@ class IncotermResponsibilityResponse(BaseModel):
     responsible_party: str
     included_in_incoterm: bool
     notes: Optional[str]
+    is_active: bool
     created_at: datetime
     updated_at: datetime
 
@@ -165,6 +166,7 @@ class IncotermResponsibilityResponse(BaseModel):
             "responsible_party": getattr(data, "responsible_party", None),
             "included_in_incoterm": getattr(data, "included_in_incoterm", False),
             "notes": getattr(data, "notes", None),
+            "is_active": getattr(data, "is_active", True),
             "created_at": getattr(data, "created_at", None),
             "updated_at": getattr(data, "updated_at", None),
             "incoterm_code": incoterm.incoterm_code if incoterm else getattr(data, "incoterm_code", None),

@@ -1,8 +1,14 @@
 from fastapi import HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from modules.common.name_normalizer import check_duplicate_name
+from modules.common.name_normalizer import build_candidate_name_filters, check_duplicate_name
 from .model import ImportCompany
+from .repository import (
+    importer_id_exists,
+    registration_number_exists,
+    vat_id_exists,
+)
 from .schemas import ImportCompanyCreate
 
 
@@ -17,9 +23,13 @@ def validate_company(
             detail="اسم الشركة المستوردة مطلوب."
         )
 
-    # 2. Strict Duplicate Name Detection (Active & Inactive Companies)
-    all_companies = db.query(ImportCompany).all()
-    existing_names = [c.importer_name for c in all_companies if c.importer_name]
+    # 2. Strict Duplicate Name Detection (Active & Inactive Companies) via filtered SQL candidates
+    candidate_rows = (
+        db.query(ImportCompany.importer_name)
+        .filter(or_(*build_candidate_name_filters(ImportCompany.importer_name, company_data.importer_name)))
+        .all()
+    )
+    existing_names = [row[0] for row in candidate_rows if row[0]]
     matched_name = check_duplicate_name(company_data.importer_name, existing_names)
 
     if matched_name:
@@ -66,29 +76,26 @@ def validate_company(
                 detail="تاريخ انتهاء السجل التجاري مطلوب للمستورد المحلي."
             )
 
-        # Uniqueness checks for Local Importer
+        # Uniqueness checks via optimized SQL EXISTS queries
         imp_id = str(company_data.importer_id).strip()
-        duplicate_imp = next((c for c in all_companies if c.importer_id == imp_id), None)
-        if duplicate_imp:
+        if importer_id_exists(db, imp_id):
             raise HTTPException(
                 status_code=400,
-                detail=f"عفواً! رقم كود المستورد '{imp_id}' مسجل بالفعل للشركة: '{duplicate_imp.importer_name}'."
+                detail=f"عفواً! رقم كود المستورد '{imp_id}' مسجل بالفعل لشركة أخرى."
             )
 
         vat = str(company_data.vat_id).strip()
-        duplicate_vat = next((c for c in all_companies if c.vat_id == vat), None)
-        if duplicate_vat:
+        if vat_id_exists(db, vat):
             raise HTTPException(
                 status_code=400,
-                detail=f"عفواً! رقم التسجيل الضريبي '{vat}' مسجل بالفعل للشركة: '{duplicate_vat.importer_name}'."
+                detail=f"عفواً! رقم التسجيل الضريبي '{vat}' مسجل بالفعل لشركة أخرى."
             )
 
         reg_num = str(company_data.registration_number).strip()
-        duplicate_reg = next((c for c in all_companies if c.registration_number == reg_num), None)
-        if duplicate_reg:
+        if registration_number_exists(db, reg_num):
             raise HTTPException(
                 status_code=400,
-                detail=f"عفواً! رقم السجل التجاري '{reg_num}' مسجل بالفعل للشركة: '{duplicate_reg.importer_name}'."
+                detail=f"عفواً! رقم السجل التجاري '{reg_num}' مسجل بالفعل لشركة أخرى."
             )
 
     elif entity_type == "FOREIGN_EXPORTER":

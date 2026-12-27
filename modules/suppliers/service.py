@@ -68,7 +68,12 @@ def add_days_to_renew(supplier: Supplier) -> Supplier:
 # Create Supplier Service
 # ==================================================
 
-def create_supplier_service(db: Session, supplier_data: SupplierCreate, actor: str = SYSTEM_ACTOR) -> Supplier:
+def create_supplier_service(
+    db: Session,
+    supplier_data: SupplierCreate,
+    actor: str = SYSTEM_ACTOR,
+    commit: bool = True,
+) -> Supplier:
     from .validators import validate_supplier
     validate_supplier(db, supplier_data)
     if supplier_data.white_list_registered:
@@ -79,6 +84,7 @@ def create_supplier_service(db: Session, supplier_data: SupplierCreate, actor: s
 
     explicit_code = bool(getattr(supplier_data, "supplier_code", None))
     exporter_id_supplied = bool((supplier_data.foreign_exporter_id or "").strip())
+    resolved_actor = resolve_actor(actor)
 
     supplier = None
     for attempt in range(3):
@@ -102,26 +108,49 @@ def create_supplier_service(db: Session, supplier_data: SupplierCreate, actor: s
                 parse_registered_industries(supplier_dict.get("white_list_registered_industries"))
             )
 
-        supplier_dict["created_by"] = resolve_actor(actor)
-        supplier_dict["updated_by"] = resolve_actor(actor)
+        supplier_dict["created_by"] = resolved_actor
+        supplier_dict["updated_by"] = resolved_actor
 
         try:
-            supplier = create_supplier(db, supplier_dict)
+            supplier = create_supplier(db, supplier_dict, commit=commit)
             break
         except IntegrityError:
+            if not commit:
+                raise
             db.rollback()
             if attempt == 2 or explicit_code:
                 raise
 
-    AuditLogService(db).log_activity(
-        entity_type="Supplier",
-        entity_id=supplier.supplier_id,
-        entity_code=supplier.supplier_code,
-        action="CREATE",
-        performed_by=resolve_actor(actor),
-        new_data={"company_name": supplier.company_name, "foreign_exporter_id": supplier.foreign_exporter_id, "foreign_exporter_country_code": supplier.foreign_exporter_country_code}
-    )
-    
+    audit_payload = {
+        "company_name": supplier.company_name,
+        "foreign_exporter_id": supplier.foreign_exporter_id,
+        "foreign_exporter_country_code": supplier.foreign_exporter_country_code,
+    }
+    if commit:
+        AuditLogService(db).log_activity(
+            entity_type="Supplier",
+            entity_id=supplier.supplier_id,
+            entity_code=supplier.supplier_code,
+            action="CREATE",
+            performed_by=resolved_actor,
+            new_data=audit_payload,
+        )
+    else:
+        import json
+        from modules.audit_logs.model import AuditLog
+        db.add(
+            AuditLog(
+                entity_type="Supplier",
+                entity_id=supplier.supplier_id,
+                entity_code=supplier.supplier_code,
+                action="CREATE",
+                changes_summary="Created new Supplier record",
+                new_values=json.dumps(audit_payload, default=str),
+                performed_by=resolved_actor,
+            )
+        )
+        db.flush()
+
     return supplier
 
 

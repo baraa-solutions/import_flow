@@ -85,14 +85,17 @@ class TestMasterDataExportImportHelper(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             MasterDataExportImportHelper.parse_excel_file(b"", ["col1"])
         self.assertEqual(ctx.exception.status_code, 400)
-        self.assertIn("empty", ctx.exception.detail.lower())
+        self.assertEqual(ctx.exception.detail["code"], "MD_IMPORT_CORRUPT_FILE")
+        self.assertIn("فارغ", ctx.exception.detail["message"])
 
     def test_parse_excel_file_corrupt_raises_400(self):
         corrupt_bytes = b"This is not a valid zip or excel file binary stream"
         with self.assertRaises(HTTPException) as ctx:
             MasterDataExportImportHelper.parse_excel_file(corrupt_bytes, ["col1"])
         self.assertEqual(ctx.exception.status_code, 400)
-        self.assertIn("invalid or corrupted", ctx.exception.detail.lower())
+        self.assertEqual(ctx.exception.detail["code"], "MD_IMPORT_CORRUPT_FILE")
+        self.assertIn("تالف", ctx.exception.detail["message"])
+        self.assertNotIn("BadZipFile", str(ctx.exception.detail))
 
     def test_parse_excel_file_oversized_raises_413(self):
         fake_data = b"x" * 1024
@@ -100,7 +103,8 @@ class TestMasterDataExportImportHelper(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             MasterDataExportImportHelper.parse_excel_file(fake_data, ["col1"], max_size_bytes=512)
         self.assertEqual(ctx.exception.status_code, 413)
-        self.assertIn("exceeds maximum allowed limit", ctx.exception.detail.lower())
+        self.assertEqual(ctx.exception.detail["code"], "MD_IMPORT_TOO_LARGE")
+        self.assertIn("يتجاوز الحد الأقصى", ctx.exception.detail["message"])
 
     def test_export_to_excel(self):
         headers = ["Code", "Description", "Value"]
@@ -181,7 +185,10 @@ class TestMasterDataExportImportHelper(unittest.TestCase):
             MasterDataExportImportHelper.execute_atomic_import(db, rows, row_processor)
 
         self.assertEqual(ctx.exception.status_code, 400)
-        self.assertIn("Corrupt data in row!", str(ctx.exception.detail))
+        self.assertEqual(ctx.exception.detail["code"], "MD_IMPORT_ROW_FAILED")
+        self.assertEqual(ctx.exception.detail["imported_count"], 0)
+        self.assertEqual(ctx.exception.detail["errors"], ["Row 4: خطأ غير متوقع في السطر 4."])
+        self.assertNotIn("Corrupt data in row!", str(ctx.exception.detail))
         # Critical verification of All-or-Nothing atomicity: 0 items must be persisted
         self.assertEqual(db.query(DummyModel).count(), 0)
         db.close()

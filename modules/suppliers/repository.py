@@ -59,11 +59,14 @@ def get_paginated_suppliers(
 # Create Supplier
 # ==================================================
 
-def create_supplier(db: Session, supplier_data: dict) -> Supplier:
+def create_supplier(db: Session, supplier_data: dict, commit: bool = True) -> Supplier:
     supplier = Supplier(**supplier_data)
     db.add(supplier)
-    db.commit()
-    db.refresh(supplier)
+    if commit:
+        db.commit()
+        db.refresh(supplier)
+    else:
+        db.flush()
 
     return supplier
 

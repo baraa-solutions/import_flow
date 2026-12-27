@@ -2365,4 +2365,19 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'FOB_INVOICE_DATE_CONFLICT': {
     'note': 'Conflicting invoice date fields were found during FOB valuation; reconcile date and invoice_date before proceeding.',
   },
+  'MD_IMPORT_FILE_TYPE': {
+    'note': 'Unsupported file type for master data import. Only .xlsx files are allowed.',
+  },
+  'MD_IMPORT_TOO_LARGE': {
+    'note': 'Uploaded file exceeds the maximum allowed size for master data import (5 MB).',
+  },
+  'MD_IMPORT_CORRUPT_FILE': {
+    'note': 'Invalid or corrupted Excel spreadsheet (.xlsx).',
+  },
+  'MD_IMPORT_ROW_FAILED': {
+    'note': 'Unexpected error while importing row {row_num}.',
+  },
+  'MD_IMPORT_FAILED': {
+    'note': 'Unexpected error during master data import. All changes were rolled back.',
+  },
 };

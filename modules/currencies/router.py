@@ -218,9 +218,10 @@ def restore_currency(
 def add_exchange_rate(
     data: ExchangeRateCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = CurrencyService(db)
-    return service.add_exchange_rate(data)
+    return service.add_exchange_rate(data, actor=current_user.username)
 
 
 @router.post(

@@ -9,6 +9,7 @@ from typing import Dict, List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
+from modules.common.audit_stamp import SYSTEM_ACTOR, set_created_info, set_updated_info
 from modules.expense_catalog.model import ExpenseCatalog
 from modules.expense_catalog.schemas import ExpenseCatalogCreate, ExpenseCatalogUpdate
 
@@ -45,7 +46,7 @@ class ExpenseCatalogRepository:
         return query.order_by(ExpenseCatalog.category, ExpenseCatalog.code).offset(skip).limit(limit).all()
 
     @staticmethod
-    def create(db: Session, schema: ExpenseCatalogCreate) -> ExpenseCatalog:
+    def create(db: Session, schema: ExpenseCatalogCreate, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
         # Normalize code
         code_normalized = schema.code.strip().upper()
         # Clean patterns
@@ -66,25 +67,27 @@ class ExpenseCatalogRepository:
             recognition_patterns=patterns,
             is_active=schema.is_active,
         )
+        set_created_info(obj, actor)
         db.add(obj)
         db.commit()
         db.refresh(obj)
         return obj
 
     @staticmethod
-    def update(db: Session, db_obj: ExpenseCatalog, schema: ExpenseCatalogUpdate) -> ExpenseCatalog:
+    def update(db: Session, db_obj: ExpenseCatalog, schema: ExpenseCatalogUpdate, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
         data = schema.model_dump(exclude_unset=True)
         if "recognition_patterns" in data and data["recognition_patterns"] is not None:
             clean_patterns = [p.strip() for p in data["recognition_patterns"] if p and p.strip()]
             data["recognition_patterns"] = clean_patterns
         for field, value in data.items():
             setattr(db_obj, field, value)
+        set_updated_info(db_obj, actor)
         db.commit()
         db.refresh(db_obj)
         return db_obj
 
     @staticmethod
-    def add_pattern(db: Session, code: str, pattern: str) -> Optional[ExpenseCatalog]:
+    def add_pattern(db: Session, code: str, pattern: str, actor: str = SYSTEM_ACTOR) -> Optional[ExpenseCatalog]:
         clean_pat = pattern.strip()
         if not clean_pat:
             return None
@@ -95,6 +98,15 @@ class ExpenseCatalogRepository:
         if clean_pat not in current:
             current.append(clean_pat)
             obj.recognition_patterns = current
+            set_updated_info(obj, actor)
             db.commit()
             db.refresh(obj)
         return obj
+
+    @staticmethod
+    def deactivate(db: Session, db_obj: ExpenseCatalog, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
+        db_obj.is_active = False
+        set_updated_info(db_obj, actor)
+        db.commit()
+        db.refresh(db_obj)
+        return db_obj

@@ -3882,6 +3882,38 @@
       "note"
     ]
   },
+  "MD_IMPORT_CORRUPT_FILE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "MD_IMPORT_FAILED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "MD_IMPORT_FILE_TYPE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "MD_IMPORT_ROW_FAILED": {
+    "params": [
+      "row_num"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "MD_IMPORT_TOO_LARGE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "MIXED_TABLE_NUMBER_FORMAT": {
     "params": [],
     "parts": [

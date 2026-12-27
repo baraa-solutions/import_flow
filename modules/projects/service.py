@@ -3,6 +3,7 @@ from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.audit_stamp import SYSTEM_ACTOR
 from modules.projects.model import Project
 from modules.projects.repository import ProjectRepository
 from modules.projects.schemas import ProjectCreate, ProjectResponse, ProjectUpdate
@@ -351,14 +352,14 @@ class ProjectService:
             )
         return self._to_response(project)
 
-    def create(self, data: ProjectCreate) -> ProjectResponse:
-        if data.project_code:
+    def create(self, data: ProjectCreate, actor: str = SYSTEM_ACTOR, commit: bool = True) -> ProjectResponse:
+        if data.project_code and data.project_code.strip():
             self.validator.validate_unique_code(data.project_code)
         self.validator.validate_foreign_keys(data.company_id, data.supplier_id, data.incoterm_id)
-        project = self.repo.create(data)
+        project = self.repo.create(data, commit=commit, actor=actor)
         return self._to_response(project)
 
-    def update(self, project_id: int, data: ProjectUpdate) -> ProjectResponse:
+    def update(self, project_id: int, data: ProjectUpdate, actor: str = SYSTEM_ACTOR) -> ProjectResponse:
         project = self.repo.get_by_id(project_id)
         if not project:
             raise HTTPException(
@@ -372,25 +373,25 @@ class ProjectService:
             i_id = data.incoterm_id or project.incoterm_id
             self.validator.validate_foreign_keys(c_id, s_id, i_id)
 
-        updated = self.repo.update(project, data)
+        updated = self.repo.update(project, data, actor=actor)
         return self._to_response(updated)
 
-    def soft_delete(self, project_id: int) -> ProjectResponse:
+    def soft_delete(self, project_id: int, actor: str = SYSTEM_ACTOR) -> ProjectResponse:
         project = self.repo.get_by_id(project_id)
         if not project:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Project with ID {project_id} not found.",
             )
-        deleted = self.repo.soft_delete(project)
+        deleted = self.repo.soft_delete(project, actor=actor)
         return self._to_response(deleted)
 
-    def restore(self, project_id: int) -> ProjectResponse:
+    def restore(self, project_id: int, actor: str = SYSTEM_ACTOR) -> ProjectResponse:
         project = self.repo.get_by_id(project_id)
         if not project:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Project with ID {project_id} not found.",
             )
-        restored = self.repo.restore(project)
+        restored = self.repo.restore(project, actor=actor)
         return self._to_response(restored)

@@ -1,8 +1,11 @@
 import io
+import logging
+import re
 from datetime import datetime, date
 from typing import List, Dict, Any, Optional
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from pydantic import ValidationError
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -10,7 +13,36 @@ from reportlab.lib import colors
 from fastapi import Response, HTTPException, status
 from contextlib import contextmanager
 from typing import Callable
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
+
+_ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
+_UNSAFE_ERROR_MARKERS = (
+    "traceback",
+    "sqlite",
+    "sqlalchemy",
+    "integrityerror",
+    "operationalerror",
+    "programmingerror",
+    "select ",
+    "insert ",
+    "update ",
+    "delete ",
+    "constraint failed",
+    "foreign key",
+)
+
+
+def _is_safe_arabic_validation_message(message: str) -> bool:
+    """Allows only short, user-facing Arabic validation messages to reach API clients."""
+    if not message or not _ARABIC_CHAR_RE.search(message):
+        return False
+    lowered = message.lower()
+    if any(marker in lowered for marker in _UNSAFE_ERROR_MARKERS):
+        return False
+    return len(message) <= 300
 
 
 class MasterDataExportImportHelper:
@@ -115,56 +147,84 @@ class MasterDataExportImportHelper:
         return buf.getvalue()
 
     MAX_EXCEL_FILE_SIZE: int = 20 * 1024 * 1024  # 20 MB
+    MASTER_DATA_MAX_EXCEL_FILE_SIZE: int = 5 * 1024 * 1024  # 5 MB
 
     @staticmethod
     def parse_excel_file(
         file_bytes: bytes,
         required_columns: List[str],
         max_size_bytes: int = MAX_EXCEL_FILE_SIZE,
+        *,
+        max_bytes: Optional[int] = None,
+        xlsx_only: bool = False,
     ) -> List[Dict[str, Any]]:
+        effective_max = max_bytes if max_bytes is not None else max_size_bytes
+
         if not file_bytes:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uploaded Excel file is empty.",
+                detail={
+                    "code": "MD_IMPORT_CORRUPT_FILE",
+                    "message": "ملف الإكسيل المرفوع فارغ.",
+                },
             )
 
-        if len(file_bytes) > max_size_bytes:
-            max_mb = max_size_bytes / (1024 * 1024)
+        if len(file_bytes) > effective_max:
+            max_mb = max(1, effective_max // (1024 * 1024)) if effective_max >= 1024 * 1024 else effective_max / (1024 * 1024)
             raise HTTPException(
                 status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                detail=f"Excel file size ({len(file_bytes) / (1024 * 1024):.1f} MB) exceeds maximum allowed limit of {max_mb:.0f} MB.",
+                detail={
+                    "code": "MD_IMPORT_TOO_LARGE",
+                    "message": f"حجم ملف الإكسيل يتجاوز الحد الأقصى المسموح به ({max_mb} ميجابايت).",
+                },
+            )
+
+        if xlsx_only and not file_bytes.startswith(b"PK\x03\x04"):
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail={
+                    "code": "MD_IMPORT_FILE_TYPE",
+                    "message": "محتوى الملف لا يطابق صيغة ملف Excel (.xlsx).",
+                },
             )
 
         try:
             wb = openpyxl.load_workbook(filename=io.BytesIO(file_bytes), data_only=True)
-        except Exception as e:
+        except Exception:
+            logger.warning("Failed to parse uploaded Excel spreadsheet", exc_info=True)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid or corrupted Excel spreadsheet: {str(e)}",
+                detail={
+                    "code": "MD_IMPORT_CORRUPT_FILE",
+                    "message": "ملف الإكسيل (.xlsx) غير صالح أو تالف.",
+                },
             )
 
-        ws = wb.active
-        if ws is None:
-            return []
+        try:
+            ws = wb.active
+            if ws is None:
+                return []
 
-        rows = list(ws.iter_rows(values_only=True))
-        if not rows:
-            return []
+            rows = list(ws.iter_rows(values_only=True))
+            if not rows:
+                return []
 
-        headers = [str(h).strip() if h is not None else "" for h in rows[0]]
-        
-        parsed_data = []
-        for row in rows[1:]:
-            if not any(row):
-                continue
-            row_dict = {}
-            for idx, h in enumerate(headers):
-                if h and idx < len(row):
-                    val = row[idx]
-                    row_dict[h] = str(val).strip() if val is not None else ""
-            parsed_data.append(row_dict)
+            headers = [str(h).strip() if h is not None else "" for h in rows[0]]
 
-        return parsed_data
+            parsed_data = []
+            for row in rows[1:]:
+                if not any(row):
+                    continue
+                row_dict = {}
+                for idx, h in enumerate(headers):
+                    if h and idx < len(row):
+                        val = row[idx]
+                        row_dict[h] = str(val).strip() if val is not None else ""
+                parsed_data.append(row_dict)
+
+            return parsed_data
+        finally:
+            wb.close()
 
     @staticmethod
     @contextmanager
@@ -187,16 +247,23 @@ class MasterDataExportImportHelper:
         db: Session,
         rows: List[Dict[str, Any]],
         process_row_fn: Callable[[int, Dict[str, Any]], Any],
+        *,
+        commit: bool = True,
+        entity_label: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Executes an atomic import (All-or-Nothing) using an isolated transaction savepoint.
+        Executes an atomic import (All-or-Nothing) using a single transaction or savepoint.
         If ANY row fails validation or DB insertion, the entire batch is rolled back immediately,
-        guaranteeing zero partial records remain committed in the database.
+        guaranteeing zero partial records remain in the database.
+        When ``commit=True`` (default) and the session was already inside a transaction
+        (e.g. from ``get_current_user``), the outer transaction is also committed once all rows succeed.
+        Never leaks raw exception text to clients; unexpected errors are logged server-side.
         """
         if not rows:
-            return {"message": "No rows to import.", "imported_count": 0, "errors": []}
+            return {"message": "لا توجد صفوف للاستيراد.", "imported_count": 0, "errors": []}
 
         errors: List[str] = []
+        first_failed_row: Optional[int] = None
         is_nested = db.in_transaction()
         savepoint = db.begin_nested() if is_nested else db.begin()
         imported_count = 0
@@ -206,23 +273,76 @@ class MasterDataExportImportHelper:
                 try:
                     process_row_fn(idx, row)
                     imported_count += 1
-                except Exception as ex:
-                    errors.append(f"Row {idx}: {str(ex)}")
+                except HTTPException as ex:
+                    if first_failed_row is None:
+                        first_failed_row = idx
+                    detail = ex.detail
+                    if isinstance(detail, dict):
+                        msg_text = str(detail.get("message") or "").strip()
+                    else:
+                        msg_text = str(detail or "").strip()
+                    if _is_safe_arabic_validation_message(msg_text):
+                        errors.append(f"Row {idx}: {msg_text}")
+                    else:
+                        logger.warning("Import row %d HTTPException (%s): %s", idx, ex.status_code, detail)
+                        errors.append(f"Row {idx}: خطأ غير متوقع في السطر {idx}.")
+                except ValidationError as ex:
+                    if first_failed_row is None:
+                        first_failed_row = idx
+                    field_names = sorted({
+                        ".".join(str(p) for p in err.get("loc", ()))
+                        for err in ex.errors()
+                        if err.get("loc")
+                    })
+                    logger.warning("Import row %d Pydantic ValidationError: %s", idx, ex.errors())
+                    if field_names:
+                        errors.append(f"Row {idx}: قيم غير صالحة في الحقول ({', '.join(field_names)}).")
+                    else:
+                        errors.append(f"Row {idx}: بيانات غير صالحة في السطر {idx}.")
+                except ValueError as ex:
+                    if first_failed_row is None:
+                        first_failed_row = idx
+                    msg_text = str(ex).strip()
+                    if _is_safe_arabic_validation_message(msg_text):
+                        errors.append(f"Row {idx}: {msg_text}")
+                    else:
+                        logger.warning("Import row %d ValueError: %s", idx, ex)
+                        errors.append(f"Row {idx}: خطأ غير متوقع في السطر {idx}.")
+                except SQLAlchemyError:
+                    if first_failed_row is None:
+                        first_failed_row = idx
+                    logger.exception("Database error importing row %d; aborting batch", idx)
+                    errors.append(f"Row {idx}: خطأ غير متوقع في السطر {idx}.")
+                    # Session may be in PendingRollback state; stop iterating and roll back batch.
+                    break
+                except Exception:
+                    if first_failed_row is None:
+                        first_failed_row = idx
+                    logger.exception("Unexpected error importing row %d", idx)
+                    errors.append(f"Row {idx}: خطأ غير متوقع في السطر {idx}.")
 
             if errors:
                 savepoint.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail={
-                        "message": f"Import aborted: {len(errors)} error(s) encountered. All changes were rolled back (All-or-Nothing).",
+                        "code": "MD_IMPORT_ROW_FAILED",
+                        "row_num": first_failed_row,
+                        "message": f"تم إلغاء الاستيراد: تم العثور على {len(errors)} خطأ. تم التراجع عن جميع التغييرات.",
                         "errors": errors,
                         "imported_count": 0,
                     },
                 )
 
-            savepoint.commit()
+            if is_nested:
+                savepoint.commit()
+                if commit:
+                    db.commit()
+            elif commit:
+                savepoint.commit()
+            label_suffix = f" ({entity_label})" if entity_label else ""
             return {
-                "message": f"Successfully imported {imported_count} records.",
+                "message": f"تم استيراد {imported_count} سجل بنجاح{label_suffix}.",
                 "imported_count": imported_count,
                 "errors": [],
             }
@@ -230,14 +350,16 @@ class MasterDataExportImportHelper:
             if getattr(savepoint, "is_active", False):
                 savepoint.rollback()
             raise
-        except Exception as e:
+        except Exception:
             if getattr(savepoint, "is_active", False):
                 savepoint.rollback()
+            logger.exception("Unexpected error during atomic master-data import")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={
-                    "message": f"Unexpected error during import: {str(e)}. All changes rolled back.",
-                    "errors": [str(e)],
+                    "code": "MD_IMPORT_FAILED",
+                    "message": "حدث خطأ غير متوقع أثناء استيراد البيانات الأساسية. تم التراجع عن جميع التغييرات.",
+                    "errors": ["حدث خطأ غير متوقع أثناء الاستيراد. تم التراجع عن جميع التغييرات."],
                     "imported_count": 0,
                 },
             )

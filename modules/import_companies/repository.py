@@ -64,7 +64,8 @@ def get_paginated_companies(
 
 def create_company(
     db: Session,
-    company_data: ImportCompanyCreate
+    company_data: ImportCompanyCreate,
+    commit: bool = True,
 ) -> ImportCompany:
     from utils.crypto_utils import encrypt_secret_text
 
@@ -114,8 +115,11 @@ def create_company(
     )
 
     db.add(company)
-    db.commit()
-    db.refresh(company)
+    if commit:
+        db.commit()
+        db.refresh(company)
+    else:
+        db.flush()
 
     return company
 

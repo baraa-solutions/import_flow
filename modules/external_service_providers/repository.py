@@ -133,25 +133,50 @@ class ExternalServiceProviderRepository:
         last = self.db.query(ExternalServiceProvider.provider_id).order_by(ExternalServiceProvider.provider_id.desc()).first()
         return last[0] if last else 0
 
-    def create(self, partner_data: PartnerCreate, partner_code: str, actor: str = SYSTEM_ACTOR) -> ExternalServiceProvider:
+    def create(
+        self,
+        partner_data: PartnerCreate,
+        partner_code: str,
+        actor: str = SYSTEM_ACTOR,
+        commit: bool = True,
+    ) -> ExternalServiceProvider:
         db_obj = ExternalServiceProvider(
             partner_code=partner_code,
             **partner_data.model_dump()
         )
         set_created_info(db_obj, actor)
         self.db.add(db_obj)
-        self.db.commit()
-        self.db.refresh(db_obj)
+        resolved_actor = resolve_actor(actor)
+        audit_payload = {"partner_name": db_obj.partner_name, "partner_type": db_obj.partner_type}
 
-        from modules.audit_logs.service import AuditLogService
-        AuditLogService(self.db).log_activity(
-            entity_type="ExternalServiceProvider",
-            entity_id=db_obj.provider_id,
-            entity_code=db_obj.partner_code,
-            action="CREATE",
-            performed_by=resolve_actor(actor),
-            new_data={"partner_name": db_obj.partner_name, "partner_type": db_obj.partner_type}
-        )
+        if commit:
+            self.db.commit()
+            self.db.refresh(db_obj)
+            from modules.audit_logs.service import AuditLogService
+            AuditLogService(self.db).log_activity(
+                entity_type="ExternalServiceProvider",
+                entity_id=db_obj.provider_id,
+                entity_code=db_obj.partner_code,
+                action="CREATE",
+                performed_by=resolved_actor,
+                new_data=audit_payload,
+            )
+        else:
+            import json
+            from modules.audit_logs.model import AuditLog
+            self.db.flush()
+            self.db.add(
+                AuditLog(
+                    entity_type="ExternalServiceProvider",
+                    entity_id=db_obj.provider_id,
+                    entity_code=db_obj.partner_code,
+                    action="CREATE",
+                    changes_summary="Created new ExternalServiceProvider record",
+                    new_values=json.dumps(audit_payload, default=str),
+                    performed_by=resolved_actor,
+                )
+            )
+            self.db.flush()
 
         return db_obj
 

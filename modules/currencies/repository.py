@@ -1,5 +1,5 @@
 from datetime import date
-from modules.common.audit_stamp import SYSTEM_ACTOR, set_created_info
+from modules.common.audit_stamp import SYSTEM_ACTOR, resolve_actor, set_created_info
 from typing import List, Optional
 
 from sqlalchemy import or_
@@ -82,7 +82,12 @@ class CurrencyRepository:
         return currency
 
     # Exchange Rates
-    def add_exchange_rate(self, data: ExchangeRateCreate, bump_replaced_version: bool = True) -> ExchangeRate:
+    def add_exchange_rate(
+        self,
+        data: ExchangeRateCreate,
+        bump_replaced_version: bool = True,
+        actor: str = SYSTEM_ACTOR,
+    ) -> ExchangeRate:
         if data.replace:
             updates = {"is_active": False}
             if bump_replaced_version:
@@ -101,7 +106,7 @@ class CurrencyRepository:
             commercial_rate=data.commercial_rate,
             customs_rate=data.customs_rate,
             effective_date=data.effective_date,
-            created_by=data.created_by or "System",
+            created_by=resolve_actor(actor),
             is_active=True,
         )
         self.db.add(rate)

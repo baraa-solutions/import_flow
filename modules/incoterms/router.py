@@ -310,7 +310,11 @@ def update_responsibility(
     response_model=IncotermResponsibilityResponse,
     dependencies=[Depends(require_permission("master_data.delete"))],
 )
-def delete_responsibility(responsibility_id: int, db: Session = Depends(get_db)):
-    res = delete_responsibility_service(db, responsibility_id)
+def delete_responsibility(
+    responsibility_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    res = delete_responsibility_service(db, responsibility_id, actor=current_user.username)
     memory_cache.clear_prefix("incoterms:")
     return res

@@ -1,6 +1,9 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
-from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes_sync
+from modules.common.upload_guard import (
+    MASTER_DATA_MAX_UPLOAD_BYTES,
+    read_master_data_excel_upload,
+)
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from modules.users.model import User
@@ -91,45 +94,55 @@ def import_excel_partners(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
+    file_bytes = read_master_data_excel_upload(file)
     cols = ['partner_name', 'partner_type', 'tax_id', 'commercial_register']
-    rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
+    rows = MasterDataExportImportHelper.parse_excel_file(
+        file_bytes,
+        cols,
+        max_size_bytes=MASTER_DATA_MAX_UPLOAD_BYTES,
+        xlsx_only=True,
+    )
 
     service = ExternalServiceProviderService(db)
-    imported_count = 0
-    errors = []
 
-    for idx, r in enumerate(rows, start=2):
-        try:
-            name = r.get('partner_name')
-            p_type = r.get('partner_type') or 'Bank'
+    def _process_row(idx: int, r: dict) -> None:
+        name = (r.get('partner_name') or "").strip()
+        p_type = (r.get('partner_type') or "").strip()
 
-            if not name:
-                errors.append(f"Row {idx}: Missing required partner_name.")
-                continue
-
-            schema = PartnerCreate(
-                partner_name=name,
-                partner_type=p_type,
-                tax_id=r.get('tax_id'),
-                commercial_register=r.get('commercial_register'),
-                contact_person=r.get('contact_person'),
-                phone=r.get('phone'),
-                mobile=r.get('mobile'),
-                fax=r.get('fax'),
-                email=r.get('email'),
-                secondary_email=r.get('secondary_email'),
-                website=r.get('website'),
-                address=r.get('address'),
-                country=r.get('country') or 'Egypt',
-                notes=r.get('notes'),
+        missing = [
+            f for f, v in (
+                ("partner_name", name),
+                ("partner_type", p_type),
             )
-            service.create_partner(schema, actor=current_user.username)
-            imported_count += 1
-        except Exception as e:
-            errors.append(f"Row {idx}: {str(e)}")
+            if not v
+        ]
+        if missing:
+            raise ValueError(f"حقول مطلوبة مفقودة: {', '.join(missing)}.")
 
-    return {"message": f"Successfully imported {imported_count} partners & banks.", "errors": errors}
+        schema = PartnerCreate(
+            partner_name=name,
+            partner_type=p_type,
+            tax_id=(r.get('tax_id') or "").strip() or None,
+            commercial_register=(r.get('commercial_register') or "").strip() or None,
+            contact_person=(r.get('contact_person') or "").strip() or None,
+            phone=(r.get('phone') or "").strip() or None,
+            mobile=(r.get('mobile') or "").strip() or None,
+            fax=(r.get('fax') or "").strip() or None,
+            email=(r.get('email') or "").strip() or None,
+            secondary_email=(r.get('secondary_email') or "").strip() or None,
+            website=(r.get('website') or "").strip() or None,
+            address=(r.get('address') or "").strip() or None,
+            country=(r.get('country') or "").strip() or None,
+            notes=(r.get('notes') or "").strip() or None,
+        )
+        service.create_partner(schema, actor=current_user.username, commit=False)
+
+    return MasterDataExportImportHelper.execute_atomic_import(
+        db,
+        rows,
+        _process_row,
+        entity_label="الشركاء والبنوك",
+    )
 
 
 @router.get("/export-csv", dependencies=[Depends(require_permission("master_data.view"))])

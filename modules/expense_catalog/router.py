@@ -9,6 +9,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from modules.auth.permissions import require_permission
 from modules.auth.router import get_current_user
+from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -57,8 +58,9 @@ def list_expense_catalog(
 def create_expense_catalog_item(
     schema: ExpenseCatalogCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    return ExpenseCatalogService.create_item(db, schema)
+    return ExpenseCatalogService.create_item(db, schema, actor=current_user.username)
 
 
 @router.get(
@@ -84,8 +86,9 @@ def update_expense_catalog_item(
     code: str,
     schema: ExpenseCatalogUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    return ExpenseCatalogService.update_item(db, code, schema)
+    return ExpenseCatalogService.update_item(db, code, schema, actor=current_user.username)
 
 
 @router.post(
@@ -98,8 +101,9 @@ def add_recognition_pattern(
     code: str,
     payload: AddPatternRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    return ExpenseCatalogService.add_pattern(db, code, payload.pattern)
+    return ExpenseCatalogService.add_pattern(db, code, payload.pattern, actor=current_user.username)
 
 
 @router.delete(
@@ -111,8 +115,9 @@ def add_recognition_pattern(
 def delete_expense_catalog_item(
     code: str,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    return ExpenseCatalogService.deactivate_item(db, code)
+    return ExpenseCatalogService.deactivate_item(db, code, actor=current_user.username)
 
 
 # ── Broker Mapping Memory Endpoints (M1-4) ──
