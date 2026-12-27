@@ -2568,4 +2568,22 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'PACKING_LOT_UNIT_INVALID': {
     'note': 'handling_unit_id must reference an active handling unit in the same packing list.',
   },
+  'DELIVERY_NOTE_NOT_FOUND': {
+    'note': 'Delivery note not found.',
+  },
+  'DELIVERY_NOTE_LOCKED': {
+    'note': 'Confirmed, superseded, or cancelled delivery notes cannot be modified or deleted.',
+  },
+  'DELIVERY_NOTE_INVALID_REF': {
+    'note': 'Referenced document, version, supplier, import file, invoice line, or PO line item was not found.',
+  },
+  'DELIVERY_NOTE_LINE_NOT_FOUND': {
+    'note': 'Delivery note line not found.',
+  },
+  'DELIVERY_NOTE_DUPLICATE_LINE_NO': {
+    'note': 'A delivery note line with this line_no already exists on the delivery note.',
+  },
+  'DELIVERY_NOTE_HANDLING_UNIT_INVALID': {
+    'note': 'handling_unit_id must reference an existing active handling unit.',
+  },
 };

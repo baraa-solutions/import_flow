@@ -107,4 +107,8 @@ from modules.packing_lists.model import (
     PackingList,
     PackingLotRecord,
 )
+from modules.delivery_notes.model import (
+    DeliveryNote,
+    DeliveryNoteLine,
+)
 
