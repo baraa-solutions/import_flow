@@ -856,8 +856,9 @@ def test_settlement_audit_rows_for_all_transitions(db):
     )
 
     # 5. Approve
+    db.refresh(rec)
     fs.approve_actual_landed_cost_service(
-        db, ApproveActualLandedCostRequest(import_file_id=imp.import_file_id), actor="audit_user"
+        db, ApproveActualLandedCostRequest(import_file_id=imp.import_file_id, version=rec.version), actor="audit_user"
     )
 
     # Check AuditLog entries

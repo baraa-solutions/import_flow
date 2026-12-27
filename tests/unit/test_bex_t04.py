@@ -278,12 +278,13 @@ def test_migration_f7c2e1a9d4b6_roundtrip_on_temp_db(tmp_path: Path, monkeypatch
     monkeypatch.setenv("DATABASE_PATH", str(db_file))
 
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["f7c2e1a9d4b6"]
+    assert len(script.get_heads()) == 1
+    assert "f7c2e1a9d4b6" in {rev.revision for rev in script.walk_revisions()}
     assert script.get_revision("f7c2e1a9d4b6").down_revision == "be26ad451c39"
 
     # Stamp at previous head on a fresh isolated temp DB with a pre-migration
     # incoterm_responsibilities table (without is_active), then verify
-    # upgrade head -> downgrade -1 -> upgrade head roundtrip cleanly.
+    # upgrade -> downgrade -> re-upgrade roundtrip for f7c2e1a9d4b6 cleanly.
     engine = create_engine(db_url)
     try:
         with engine.begin() as conn:
@@ -318,19 +319,19 @@ def test_migration_f7c2e1a9d4b6_roundtrip_on_temp_db(tmp_path: Path, monkeypatch
             assert "is_active" not in cols_before
 
         command.stamp(cfg, "be26ad451c39")
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "f7c2e1a9d4b6")
         with engine.connect() as conn:
             cols_after_up = {c["name"] for c in inspect(conn).get_columns("incoterm_responsibilities")}
             assert "is_active" in cols_after_up
             val = conn.execute(text("SELECT is_active FROM incoterm_responsibilities LIMIT 1")).scalar()
             assert val in (1, True)
 
-        command.downgrade(cfg, "-1")
+        command.downgrade(cfg, "be26ad451c39")
         with engine.connect() as conn:
             cols_after_down = {c["name"] for c in inspect(conn).get_columns("incoterm_responsibilities")}
             assert "is_active" not in cols_after_down
 
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "f7c2e1a9d4b6")
         with engine.connect() as conn:
             cols_after_reup = {c["name"] for c in inspect(conn).get_columns("incoterm_responsibilities")}
             assert "is_active" in cols_after_reup

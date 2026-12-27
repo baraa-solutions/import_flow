@@ -407,7 +407,9 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> c4a8e2f6b1d3 (air shipment records & draft AWB reviews)
     # -> d5f1a3c7e9b2 (supplier sub-ledger, credit limit governance) -> be26ad451c39
     # -> f7c2e1a9d4b6 (incoterm_responsibilities is_active soft delete)
-    assert script.get_revision(HEAD_REVISION).down_revision == "be26ad451c39"
+    # -> c1d4e7f2a8b5 (record_locks pessimistic edit lock table)
+    assert script.get_revision(HEAD_REVISION).down_revision == "f7c2e1a9d4b6"
+    assert script.get_revision("f7c2e1a9d4b6").down_revision == "be26ad451c39"
     assert script.get_revision("be26ad451c39").down_revision == "d5f1a3c7e9b2"
     assert script.get_revision("d5f1a3c7e9b2").down_revision == "c4a8e2f6b1d3"
     assert script.get_revision("c4a8e2f6b1d3").down_revision == "c4e8a2f6b1d9"

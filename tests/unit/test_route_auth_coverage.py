@@ -70,6 +70,11 @@ AUTH_ONLY_ALLOWLIST: Dict[Tuple[str, str], str] = {
     ("GET", "/api/v1/production-sync/check-update"): "Read-only local version metadata alias (no outbound request).",
     ("GET", "/api/v1/production-sync/installer-info"): "Read-only local installer manifest metadata.",
     ("GET", "/api/v1/smart-upload/modules"): "Read-only static SUPPORTED_MODULES metadata for UI initialization.",
+    # Collaborative edit-lock endpoints scoped to the authenticated caller (admin force-unlock requires records.force_unlock).
+    ("GET", "/api/v1/record-locks/status"): "Self-service lock status check; never leaks lock_token to non-owners.",
+    ("POST", "/api/v1/record-locks/acquire"): "Self-service edit-lock acquire for the authenticated caller.",
+    ("POST", "/api/v1/record-locks/heartbeat"): "Self-service edit-lock heartbeat requiring caller ownership + token.",
+    ("POST", "/api/v1/record-locks/release"): "Self-service edit-lock release requiring caller ownership + token.",
 }
 
 AUTH_CALLABLE_NAMES = {

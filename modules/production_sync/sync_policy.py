@@ -58,6 +58,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     "alembic_version": SyncPolicy.EXCLUDE,
     "email_settings": SyncPolicy.EXCLUDE,
     "production_sync_logs": SyncPolicy.EXCLUDE,
+    "record_locks": SyncPolicy.EXCLUDE,
     "refresh_tokens": SyncPolicy.EXCLUDE,
     "revoked_tokens": SyncPolicy.EXCLUDE,
     # --------------------------------------------------------- REFERENCE_UPSERT

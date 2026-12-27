@@ -315,6 +315,7 @@ class TestLifecycleStageSkipping:
 
         # Update to postal courier parcel (weight 20 kg, $900)
         update_payload = ImportFileUpdate(
+            version=file_obj.version,
             shipment_sub_mode="Express Courier",
             courier_operator="Aramex",
             packing_lists_data=[{"pl_no": "PL-1", "gross_weight_kg": 20.0, "cbm": 0.1}],

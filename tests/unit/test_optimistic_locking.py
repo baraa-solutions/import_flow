@@ -440,7 +440,10 @@ def test_multi_threaded_concurrency_sqlite_wal(temp_wal_db: tuple[sessionmaker, 
     verify_db.close()
 
 
-def test_real_http_endpoints_optimistic_locking_all_five_domains(temp_wal_db: tuple[sessionmaker, str]):
+def test_real_http_endpoints_optimistic_locking_all_five_domains(
+    temp_wal_db: tuple[sessionmaker, str],
+    monkeypatch: pytest.MonkeyPatch,
+):
     """
     Real HTTP TestClient verification for all 5 domain entities:
     - PUT   /api/v1/import-files/{id}
@@ -514,10 +517,17 @@ def test_real_http_endpoints_optimistic_locking_all_five_domains(temp_wal_db: tu
         assert "last_updated_at" in err
         assert "last_updated_by" in err
 
-        # Legacy unversioned client compatibility
+        # Strict mode default rejects unversioned PUT with HTTP 422
+        res_strict = client.put(f"/api/v1/import-files/{file_id}", json={"notes": "Unversioned strict write"})
+        assert res_strict.status_code == 422, res_strict.text
+        assert res_strict.json()["detail"]["code"] == "VERSION_REQUIRED"
+
+        # Legacy unversioned client compatibility when explicitly opted into permissive mode
+        monkeypatch.setenv("REQUIRE_RECORD_VERSION", "false")
         res_legacy = client.put(f"/api/v1/import-files/{file_id}", json={"notes": "Legacy client write"})
         assert res_legacy.status_code == 200, res_legacy.text
         assert res_legacy.json()["version"] == 3
+        monkeypatch.delenv("REQUIRE_RECORD_VERSION", raising=False)
 
         # 2. Financial Settlement
         db = sm()

@@ -42,6 +42,7 @@ from modules.users.model import User, Role, Permission, RolePermission, UserPerm
 from modules.auth.revoked_token_model import RevokedToken
 from modules.auth.refresh_token_model import RefreshToken
 from modules.common.concurrency import ConcurrencyConflictLog
+from modules.record_locks.model import RecordLock
 from modules.audit_logs.model import AuditLog
 from modules.incoterms.model import Incoterm, CostItem, IncotermResponsibility
 from modules.customs_tariff.model import CustomsTariff
@@ -226,6 +227,8 @@ from modules.certifications.router import center_router as certifications_center
 from modules.goeic.router import goeic_router
 from modules.compliance.router import compliance_router
 from modules.supplier_refunds.router import router as supplier_refunds_router
+from modules.record_locks.route_guard import EditLockEnforcementMiddleware
+from modules.record_locks.router import router as record_locks_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -366,6 +369,7 @@ class PathNormalizationMiddleware:
                     scope["raw_path"] = new_path.encode("ascii")
         await self.app(scope, receive, send)
 
+app.add_middleware(EditLockEnforcementMiddleware, fastapi_app=app)
 app.add_middleware(PathNormalizationMiddleware)
 
 # ==================================================
@@ -602,6 +606,7 @@ app.include_router(goeic_router)
 app.include_router(compliance_router)
 app.include_router(ai_assistant_router)
 app.include_router(supplier_refunds_router)
+app.include_router(record_locks_router)
 
 
 

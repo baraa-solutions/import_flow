@@ -1106,7 +1106,7 @@ def test_authorized_crud_returns_exact_success_codes(client, rbac_db):
         client.put(
             f"/api/v1/currencies/{cur_id}",
             headers=hdrs["FINANCE_OFFICER"],
-            json={"currency_name": "Japanese Yen Updated"},
+            json={"currency_name": "Japanese Yen Updated", "version": cur_create.json()["version"]},
         ).status_code
         == 200
     )

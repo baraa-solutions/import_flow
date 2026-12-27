@@ -3353,6 +3353,24 @@
       "note"
     ]
   },
+  "INVALID_ENTITY_ID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INVALID_ENTITY_TYPE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INVALID_REASON": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "INVOICES_ALREADY_SETTLED": {
     "params": [
       "import_file_code",
@@ -3840,6 +3858,12 @@
       "allowed",
       "field"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "LOCK_SERVICE_UNAVAILABLE": {
+    "params": [],
     "parts": [
       "note"
     ]
@@ -5043,6 +5067,55 @@
   "RECALC_SOFT_VARIANCE": {
     "params": [
       "threshold"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "RECORD_FORCE_UNLOCKED": {
+    "params": [
+      "entity_id",
+      "entity_type",
+      "reason",
+      "unlocked_by"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "RECORD_LOCKED_BY_ANOTHER_USER": {
+    "params": [
+      "entity_id",
+      "entity_type",
+      "locked_by_name"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "RECORD_LOCK_EXPIRED": {
+    "params": [
+      "entity_id",
+      "entity_type"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "RECORD_LOCK_IDLE_WARNING": {
+    "params": [
+      "entity_id",
+      "entity_type",
+      "remaining_seconds"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "RECORD_LOCK_REQUIRED": {
+    "params": [
+      "entity_id",
+      "entity_type"
     ],
     "parts": [
       "note"

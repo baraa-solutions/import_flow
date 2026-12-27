@@ -450,7 +450,7 @@ class TestMultiPoImportFileServicesAPI:
         created = service.create_import_file_service(db_session, payload, current_user="TestUser")
 
         # Try updating to add PO 104 (Delta Trading / Company 2)
-        update_payload = ImportFileUpdate(po_ids=[101, 104])
+        update_payload = ImportFileUpdate(po_ids=[101, 104], version=created.version)
         with pytest.raises(HTTPException) as exc_info:
             service.update_import_file_service(db_session, created.import_file_id, update_payload)
         assert exc_info.value.status_code == 400
@@ -470,7 +470,7 @@ class TestMultiPoImportFileServicesAPI:
         created = service.create_import_file_service(db_session, payload, current_user="TestUser")
 
         # Try changing supplier to 2 without clearing po_ids
-        update_payload = ImportFileUpdate(supplier_id=2, supplier_name="Schneider Electric")
+        update_payload = ImportFileUpdate(supplier_id=2, supplier_name="Schneider Electric", version=created.version)
         with pytest.raises(HTTPException) as exc_info:
             service.update_import_file_service(db_session, created.import_file_id, update_payload)
         assert exc_info.value.status_code == 400

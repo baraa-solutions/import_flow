@@ -122,6 +122,7 @@ class TestCurrenciesBackend:
             customs_rate=48.60,
             effective_date=date(2026, 10, 1),
             replace=True,
+            version=rate1.version,
         ))
         assert rate2.commercial_rate == 48.60
 
@@ -165,6 +166,6 @@ class TestCurrenciesBackend:
             decimal_places=2,
         ))
         with pytest.raises(HTTPException) as exc_info2:
-            service.update_currency(usd.currency_id, CurrencyUpdate(is_base_currency=True))
+            service.update_currency(usd.currency_id, CurrencyUpdate(is_base_currency=True, version=usd.version))
         assert exc_info2.value.status_code == 409
         assert exc_info2.value.detail["code"] == "CURRENCY_BASE_EXISTS"

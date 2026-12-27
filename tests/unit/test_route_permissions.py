@@ -37,6 +37,10 @@ SELF_SERVICE_WRITE_ROUTES: Set[Tuple[str, str]] = {
     ("POST", "/api/v1/auth/me/change-password"),
     ("PATCH", "/api/v1/notifications/{notification_id}/read"),
     ("POST", "/api/v1/notifications/mark-all-read"),
+    # Collaborative edit-lock lifecycle for the caller's own session token (force-unlock requires records.force_unlock).
+    ("POST", "/api/v1/record-locks/acquire"),
+    ("POST", "/api/v1/record-locks/heartbeat"),
+    ("POST", "/api/v1/record-locks/release"),
 }
 
 # require_bank_link_actor (customs_clearance/router.py:90-109) enforces customs_clearance.update OR

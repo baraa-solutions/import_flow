@@ -15,6 +15,124 @@ const String _kAuthRetriedExtraKey = '_auth_retried';
 const String _kProactiveRefreshTransientFailKey =
     '_proactive_refresh_transient_fail';
 
+/// HTTP header used to send the active pessimistic edit-lock token.
+const String kEditLockTokenHeader = 'X-Edit-Lock-Token';
+
+/// Optional `RequestOptions.extra` key specifying which keyed lock token to attach.
+const String kEditLockKeyExtra = 'edit_lock_key';
+
+/// Signature for resolving an edit-lock token dynamically per outgoing request.
+typedef EditLockTokenResolver = String? Function(RequestOptions options);
+
+/// Registry hook allowing edit-lock controllers/screens to register active
+/// `X-Edit-Lock-Token` values without coupling [api_client.dart] to feature code.
+class EditLockTokenRegistry {
+  String? _activeToken;
+  EditLockTokenResolver? _resolver;
+  final Map<String, String> _keyedTokens = <String, String>{};
+
+  /// Registers a dynamic per-request resolver (checked before fallback token).
+  void setResolver(EditLockTokenResolver? resolver) {
+    _resolver = resolver;
+  }
+
+  /// Sets or clears a fallback active token for the currently edited record.
+  void setActiveToken(String? token) {
+    final cleaned = token?.trim();
+    _activeToken = (cleaned == null || cleaned.isEmpty) ? null : cleaned;
+  }
+
+  /// Clears the fallback active token only if it matches [token].
+  void clearActiveToken(String? token) {
+    if (token == null) return;
+    if (_activeToken == token.trim()) {
+      _activeToken = null;
+    }
+  }
+
+  /// Registers a lock token under a logical record key (e.g. `import_file:42`).
+  void registerKeyedToken(String key, String token) {
+    final cleaned = token.trim();
+    if (cleaned.isEmpty) return;
+    _keyedTokens[key] = cleaned;
+  }
+
+  /// Removes a keyed lock token (optionally only when matching [expectedToken]).
+  void unregisterKeyedToken(String key, {String? expectedToken}) {
+    if (expectedToken != null && _keyedTokens[key] != expectedToken.trim()) {
+      return;
+    }
+    _keyedTokens.remove(key);
+  }
+
+  /// Returns the registered token for [key], if any.
+  String? tokenForKey(String key) => _keyedTokens[key];
+
+  /// Resolves the `X-Edit-Lock-Token` to attach for [options], or `null`.
+  String? resolve(RequestOptions options) {
+    final extraKey = options.extra[kEditLockKeyExtra]?.toString();
+    if (extraKey != null && extraKey.isNotEmpty) {
+      final keyed = _keyedTokens[extraKey]?.trim();
+      if (keyed != null && keyed.isNotEmpty) {
+        return keyed;
+      }
+    }
+    final resolved = _resolver?.call(options)?.trim();
+    if (resolved != null && resolved.isNotEmpty) {
+      return resolved;
+    }
+    final fallback = _activeToken?.trim();
+    if (fallback != null && fallback.isNotEmpty) {
+      return fallback;
+    }
+    return null;
+  }
+
+  /// Clears all registered hooks and tokens.
+  void clearAll() {
+    _activeToken = null;
+    _resolver = null;
+    _keyedTokens.clear();
+  }
+}
+
+/// Shared registry used by [dioProvider] and [uploadDioProvider] to attach
+/// `X-Edit-Lock-Token` headers when an edit lock is active.
+final editLockTokenRegistryProvider = Provider<EditLockTokenRegistry>(
+  (ref) => EditLockTokenRegistry(),
+);
+
+bool _isEditLockExcludedPath(String rawPath) {
+  if (_isAuthRefreshExcludedPath(rawPath)) return true;
+  final cleanPath = rawPath.split('?').first.toLowerCase();
+  return cleanPath.startsWith('record-locks/') ||
+      cleanPath.startsWith('/record-locks/') ||
+      cleanPath.contains('/record-locks/');
+}
+
+bool _isMutatingMethod(String method) {
+  switch (method.toUpperCase()) {
+    case 'POST':
+    case 'PUT':
+    case 'PATCH':
+    case 'DELETE':
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool _hasHeaderIgnoreCase(Map<String, dynamic> headers, String headerName) {
+  final target = headerName.toLowerCase();
+  for (final entry in headers.entries) {
+    if (entry.key.toLowerCase() == target) {
+      final value = entry.value?.toString().trim();
+      return value != null && value.isNotEmpty;
+    }
+  }
+  return false;
+}
+
 bool _isAuthRefreshExcludedPath(String rawPath) {
   final cleanPath = rawPath.split('?').first.toLowerCase();
   return cleanPath == 'auth/login' ||
@@ -149,6 +267,16 @@ void _attachAuthInterceptors(
           if (authState.user != null) {
             options.headers['x-user-role'] = authState.user!.role;
             options.headers['x-user-name'] = authState.user!.username;
+          }
+          // Attach active pessimistic edit-lock token when registered for this request.
+          if (!_isEditLockExcludedPath(options.path) &&
+              !_hasHeaderIgnoreCase(options.headers, kEditLockTokenHeader) &&
+              (_isMutatingMethod(options.method) ||
+                  options.extra.containsKey(kEditLockKeyExtra))) {
+            final lockToken = ref.read(editLockTokenRegistryProvider).resolve(options);
+            if (lockToken != null && lockToken.isNotEmpty) {
+              options.headers[kEditLockTokenHeader] = lockToken;
+            }
           }
           // Inject Correlation ID & Client Version
           final reqId =
@@ -302,7 +430,7 @@ void _attachAuthInterceptors(
           if (data is Map && data.containsKey('detail')) {
             error = error.copyWith(
               // Structured details ({code, message}) surface their message.
-              message: ApiError.isPasswordChangeRequired(error)
+              message: (ApiError.isPasswordChangeRequired(error) || statusCode == 423)
                   ? ApiError.message(error)
                   : data['detail'].toString(),
             );

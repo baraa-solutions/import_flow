@@ -286,11 +286,12 @@ def test_one_valid_po_allows_transition_and_blocks_unlinking_after_threshold(db_
     assert res["current_step_code"] == "STEP_02"
 
     # Attempting to clear all POs after advancing past STEP_01 is blocked
+    db_session.refresh(created)
     with pytest.raises(HTTPException) as exc_clear:
         import_file_service.update_import_file_service(
             db_session,
             created.import_file_id,
-            ImportFileUpdate(po_ids=[]),
+            ImportFileUpdate(po_ids=[], version=created.version),
         )
     assert exc_clear.value.status_code == 400
     assert exc_clear.value.detail["code"] == "IF_PO_REQUIRED"

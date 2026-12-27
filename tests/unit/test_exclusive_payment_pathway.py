@@ -130,7 +130,7 @@ def test_ambiguous_or_missing_po_terms_are_not_inherited(db):
 def test_linking_a_po_fills_an_empty_pathway(db):
     po = _seed_po(db, "PO-PT-5", "CAD / Cash Against Documents")
     imp = seed_file(db)
-    updated = update_import_file_service(db, imp.import_file_id, ImportFileUpdate(po_ids=[po.po_id]))
+    updated = update_import_file_service(db, imp.import_file_id, ImportFileUpdate(po_ids=[po.po_id], version=imp.version))
     assert updated.payment_term == "CAD"
 
 
@@ -230,15 +230,15 @@ def test_pathway_change_blocked_while_financing_exists(db):
     imp = seed_file(db)
     _instrument(db, imp.import_file_id, "LC")
     with pytest.raises(HTTPException) as exc:
-        update_import_file_service(db, imp.import_file_id, ImportFileUpdate(payment_term="ADVANCE_PAYMENT"))
+        update_import_file_service(db, imp.import_file_id, ImportFileUpdate(payment_term="ADVANCE_PAYMENT", version=imp.version))
     assert exc.value.status_code == 409 and _code(exc) == "PAYMENT_PATHWAY_LOCKED"
     with pytest.raises(HTTPException):
-        update_import_file_service(db, imp.import_file_id, ImportFileUpdate(payment_term=None))
+        update_import_file_service(db, imp.import_file_id, ImportFileUpdate(payment_term=None, version=imp.version))
 
 
 def test_pathway_change_allowed_without_financing(db):
     imp = seed_file(db, payment_term="LC")
-    updated = update_import_file_service(db, imp.import_file_id, ImportFileUpdate(payment_term="CAD"))
+    updated = update_import_file_service(db, imp.import_file_id, ImportFileUpdate(payment_term="CAD", version=imp.version))
     assert updated.payment_term == "CAD"
 
 

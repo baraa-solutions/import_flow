@@ -2380,4 +2380,31 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'MD_IMPORT_FAILED': {
     'note': 'حدث خطأ غير متوقع أثناء استيراد البيانات الأساسية. تم التراجع عن جميع التغييرات.',
   },
+  'RECORD_LOCKED_BY_ANOTHER_USER': {
+    'note': 'هذا السجل ({entity_type}:{entity_id}) مقفول حالياً للتعديل بواسطة {locked_by_name}.',
+  },
+  'RECORD_LOCK_EXPIRED': {
+    'note': 'انتهت صلاحية قفل التعديل للسجل ({entity_type}:{entity_id}) أو تم فكه. يرجى إعادة فتح السجل للحصول على قفل جديد.',
+  },
+  'RECORD_LOCK_REQUIRED': {
+    'note': 'يجب الحصول على قفل تعديل نشط قبل حفظ التغييرات على السجل ({entity_type}:{entity_id}).',
+  },
+  'RECORD_FORCE_UNLOCKED': {
+    'note': 'تم فك قفل التعديل للسجل ({entity_type}:{entity_id}) قسرياً بواسطة {unlocked_by}. السبب: {reason}',
+  },
+  'RECORD_LOCK_IDLE_WARNING': {
+    'note': 'سينتهي قفل التعديل للسجل ({entity_type}:{entity_id}) قريباً بسبب عدم النشاط (متبقٍ {remaining_seconds} ثانية).',
+  },
+  'INVALID_ENTITY_TYPE': {
+    'note': 'معرّف نوع الكيان غير صالح.',
+  },
+  'INVALID_ENTITY_ID': {
+    'note': 'معرّف السجل غير صالح.',
+  },
+  'INVALID_REASON': {
+    'note': 'يرجى إدخال سبب صالح لفك القفل قسرياً.',
+  },
+  'LOCK_SERVICE_UNAVAILABLE': {
+    'note': 'خدمة قفل التعديل غير متاحة مؤقتاً. يرجى المحاولة مرة أخرى.',
+  },
 };

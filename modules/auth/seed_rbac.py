@@ -186,6 +186,9 @@ PERMISSIONS_CATALOG = [
     {"code": "smart_checklists.override", "module": "smart_checklists", "action": "override", "en": "Override Mandatory Checklist Items", "ar": "تجاوز بنود قائمة التحقق الإلزامية", "desc": "Grant conditional waivers for mandatory checklist items with justification and audit logging"},
     {"code": "vessel_tracking.view", "module": "vessel_tracking", "action": "view", "en": "View Vessel Tracking Radar", "ar": "عرض رادار تتبع البواخر المباشر", "desc": "View live AIS radar overview, shipment tracking sessions, and vessel position history"},
     {"code": "vessel_tracking.manage", "module": "vessel_tracking", "action": "manage", "en": "Manage Vessel Tracking", "ar": "إدارة تتبع البواخر وتأكيد الوصول", "desc": "Record follow-ups, confirm port arrival, ingest AIS telemetry, simulate voyages, register vessels, and sync demurrage clocks"},
+
+    # 34. Pessimistic Edit Locks (ADMIN-only via "*" wildcard)
+    {"code": "records.force_unlock", "module": "record_locks", "action": "force_unlock", "en": "Force Unlock Edit Lock", "ar": "فك قفل التعديل قسرياً", "desc": "Can force-release another user's active edit lock with a mandatory reason and audit log"},
 ]
 
 

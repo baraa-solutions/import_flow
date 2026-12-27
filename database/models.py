@@ -84,5 +84,6 @@ from modules.broker_custody.model import CustomsBrokerAdvance, BrokerSettlementR
 from modules.air_operations.model import AirOperationRecord, AirOperationReviewSession
 from modules.auth.revoked_token_model import RevokedToken
 from modules.common.concurrency import ConcurrencyConflictLog
+from modules.record_locks.model import RecordLock
 from modules.goeic.model import CompanyGoeicRegistration, CompanyRegistrationStep
 

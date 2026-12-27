@@ -360,7 +360,7 @@ def test_reopen_shipment_allows_settlement_modification(db: Session):
     assert reopened.status != "Closed"
 
     # Now PUT succeeds
-    update_payload = FinancialSettlementUpdate(notes="Updated after shipment reopen")
+    update_payload = FinancialSettlementUpdate(notes="Updated after shipment reopen", version=settlement.version)
     updated = fs_service.update_settlement_service(
         db, settlement.settlement_id, update_payload, actor="Accountant"
     )

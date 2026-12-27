@@ -108,7 +108,7 @@ def test_sensitive_tables_are_never_reference_upsert():
 
 def test_excluded_tables_never_appear_in_preserved_master_or_operational():
     excluded = get_excluded_tables()
-    assert {"alembic_version", "email_settings", "refresh_tokens", "revoked_tokens", "production_sync_logs"} == excluded
+    assert {"alembic_version", "email_settings", "refresh_tokens", "revoked_tokens", "production_sync_logs", "record_locks"} == excluded
     assert excluded.isdisjoint(get_preserved_master_tables())
     assert excluded.isdisjoint(get_operational_tables())
 
