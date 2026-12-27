@@ -2407,4 +2407,22 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'LOCK_SERVICE_UNAVAILABLE': {
     'note': 'Edit lock service is temporarily unavailable. Please retry.',
   },
+  'GAFTA_OWNER_APPROVAL_REQUIRED': {
+    'note': 'Owner approval is required to promote a TEMPORARY record to CONFIRMED.',
+  },
+  'DOC_VALIDITY_RULE_NOT_FOUND': {
+    'note': 'Document validity rule not found.',
+  },
+  'DOC_VALIDITY_RULE_EXISTS': {
+    'note': 'A document validity rule with this code already exists.',
+  },
+  'GAFTA_COUNTRY_NOT_FOUND': {
+    'note': 'GAFTA member country not found.',
+  },
+  'INSPECTION_REQUEST_ID_REQUIRED': {
+    'note': 'An originating inspection request ID is required for new inspection certificate reviews.',
+  },
+  'INVALID_OPEN_POLICY_DATE_RANGE': {
+    'note': 'Open policy valid-to date must be on or after the valid-from date.',
+  },
 };

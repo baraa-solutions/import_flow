@@ -1541,12 +1541,23 @@ def test_w23b_inspection_ilac_all_exception_gate_scenarios(client, db_session):
         is_active=True,
     )
     db_session.add(imp2)
+    req2 = InspectionRequest(
+        request_code="INSP-W23-02",
+        import_file_id=2,
+        inspection_body_id=10,
+        inspection_body_name="SGS",
+        inspection_scope="ILAC_COC",
+        status="Issued",
+        is_active=True,
+    )
+    db_session.add(req2)
     db_session.commit()
     clean_res = client.post(
         "/api/v1/import-documentation/inspection",
         headers=officer_headers,
         json={
             "import_file_id": 2,
+            "inspection_request_id": req2.request_id,
             "inspection_type": "COC (Certificate of Conformity)",
             "inspection_agency": "SGS",
             "certificate_number": "SGS-CLEAN-2",

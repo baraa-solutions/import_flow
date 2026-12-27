@@ -129,9 +129,32 @@ def test_coo_review_discrepancy_with_valid_reason_saves_and_updates_duplicate(db
 
 
 def test_inspection_review_discrepancy_requires_reason_and_updates_duplicate(db_session):
+    from modules.inspection_requests.model import InspectionRequest
+    from modules.external_service_providers.model import ExternalServiceProvider
+
+    agency = ExternalServiceProvider(
+        provider_id=10,
+        partner_code="PRV-ANTI-SGS",
+        partner_name="SGS",
+        partner_type="Inspection Agency",
+        is_active=True,
+    )
+    insp_req = InspectionRequest(
+        request_code="REQ-ANTI-0001",
+        import_file_id=1,
+        inspection_body_id=10,
+        inspection_body_name="SGS",
+        inspection_scope="ILAC_COC",
+        status="Issued",
+        is_active=True,
+    )
+    db_session.add_all([agency, insp_req])
+    db_session.commit()
+
     # 1. Missing reason raises 400
     schema_err = InspectionCertificateReviewCreate(
         import_file_id=1,
+        inspection_request_id=insp_req.request_id,
         inspection_type="COC (Certificate of Conformity)",
         inspection_agency="SGS",
         certificate_number="SGS-001",
@@ -147,6 +170,7 @@ def test_inspection_review_discrepancy_requires_reason_and_updates_duplicate(db_
     # 2. FIX-W2.3-b: plain override_reason without manager_override=True is rejected (400); GM manager_override=True succeeds
     schema_ok = InspectionCertificateReviewCreate(
         import_file_id=1,
+        inspection_request_id=insp_req.request_id,
         inspection_type="COC (Certificate of Conformity)",
         inspection_agency="SGS",
         certificate_number="SGS-001",
@@ -190,8 +214,21 @@ def test_inspection_review_discrepancy_requires_reason_and_updates_duplicate(db_
     assert saved.override_reason == "Physical test report verified by GOEIC approved laboratory"
 
     # 3. Duplicate prevention update with complete matching draft_input_data (clean, no discrepancies)
+    insp_req_tuv = InspectionRequest(
+        request_code="REQ-ANTI-0002",
+        import_file_id=1,
+        inspection_body_id=10,
+        inspection_body_name="TUV",
+        inspection_scope="ILAC_COC",
+        status="Issued",
+        is_active=True,
+    )
+    db_session.add(insp_req_tuv)
+    db_session.commit()
+
     schema_update = InspectionCertificateReviewCreate(
         import_file_id=1,
+        inspection_request_id=insp_req_tuv.request_id,
         inspection_type="COC (Certificate of Conformity)",
         inspection_agency="TUV",
         certificate_number="TUV-002",

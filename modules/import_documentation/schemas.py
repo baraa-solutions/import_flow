@@ -811,6 +811,8 @@ class CertificateOfOriginReviewBase(BaseModel):
     certificate_number: str = "DRAFT-COO"
     serial_number: Optional[str] = None
     is_issued_retrospectively: Optional[bool] = False
+    eur1_revised_rules: Optional[bool] = None
+    origin_regime: Optional[str] = Field(default=None, max_length=60)
     marks_and_numbers: Optional[str] = None
     exporter_name: Optional[str] = "N/A"
     importer_name: Optional[str] = "N/A"
@@ -850,6 +852,8 @@ class CertificateOfOriginReviewUpdate(BaseModel):
     certificate_number: Optional[str] = None
     serial_number: Optional[str] = None
     is_issued_retrospectively: Optional[bool] = None
+    eur1_revised_rules: Optional[bool] = None
+    origin_regime: Optional[str] = Field(default=None, max_length=60)
     marks_and_numbers: Optional[str] = None
     exporter_name: Optional[str] = None
     importer_name: Optional[str] = None
@@ -970,7 +974,7 @@ class InspectionCertificateReviewUpdate(BaseModel):
 class InspectionCertificateReviewResponse(InspectionCertificateReviewBase):
     inspection_review_id: int
     inspection_review_code: str
-    originating_request_code: Optional[str] = None
+    originating_request_code: Optional[str] = "غير محدد"
     originating_request_status: Optional[str] = None
     originating_request_agency: Optional[str] = None
     requested_inspection_date: Optional[date] = None
@@ -984,6 +988,13 @@ class InspectionCertificateReviewResponse(InspectionCertificateReviewBase):
     updated_at: datetime
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
+
+    @field_validator("originating_request_code", mode="before")
+    @classmethod
+    def _default_legacy_request_code(cls, v: Any) -> str:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return "غير محدد"
+        return v
 
     model_config = ConfigDict(from_attributes=True)
 

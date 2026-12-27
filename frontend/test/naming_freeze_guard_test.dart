@@ -120,8 +120,8 @@ void main() {
       expect(ar.lifecyclePhaseName(6, '', ''), equals('الاستلام المخزني والتكلفة الإجمالية'));
     });
 
-    test('kHomeScreenRegistry matches canonical screens 0..87 with allowed additions 88, 89, 90', () {
-      expect(kHomeScreenRegistry.length, equals(91));
+    test('kHomeScreenRegistry matches canonical screens 0..87 with allowed additions 88..92', () {
+      expect(kHomeScreenRegistry.length, equals(93));
       final List<dynamic> canonicalScreens = frozenRef['screens'] as List<dynamic>;
       expect(canonicalScreens.length, equals(88));
 
@@ -135,6 +135,10 @@ void main() {
       expect(kHomeScreenRegistry[89].runtimeType.toString(), equals('PulseScreen'));
       // Screen 90 is CertificatesCenterScreen
       expect(kHomeScreenRegistry[90].runtimeType.toString(), equals('CertificatesCenterScreen'));
+      // Screen 91 is DocumentValidityRulesScreen
+      expect(kHomeScreenRegistry[91].runtimeType.toString(), equals('DocumentValidityRulesScreen'));
+      // Screen 92 is DocumentValidityReportScreen
+      expect(kHomeScreenRegistry[92].runtimeType.toString(), equals('DocumentValidityReportScreen'));
 
       for (int i = 0; i < 88; i++) {
         final expectedWidget = canonicalScreens[i]['widget'];

@@ -408,7 +408,9 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> d5f1a3c7e9b2 (supplier sub-ledger, credit limit governance) -> be26ad451c39
     # -> f7c2e1a9d4b6 (incoterm_responsibilities is_active soft delete)
     # -> c1d4e7f2a8b5 (record_locks pessimistic edit lock table)
-    assert script.get_revision(HEAD_REVISION).down_revision == "f7c2e1a9d4b6"
+    # -> d2e5f8a1b3c7 (phase 3 document_validity_rules, gafta_member_countries, origin & insurance validity cols)
+    assert script.get_revision(HEAD_REVISION).down_revision == "c1d4e7f2a8b5"
+    assert script.get_revision("c1d4e7f2a8b5").down_revision == "f7c2e1a9d4b6"
     assert script.get_revision("f7c2e1a9d4b6").down_revision == "be26ad451c39"
     assert script.get_revision("be26ad451c39").down_revision == "d5f1a3c7e9b2"
     assert script.get_revision("d5f1a3c7e9b2").down_revision == "c4a8e2f6b1d3"

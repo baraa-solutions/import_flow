@@ -101,6 +101,8 @@ String getLocalizedTabTitle(BuildContext context, int routeIndex, String fallbac
     case 88: return isArabic ? 'عمليات الشحن الجوي وبوليصة AWB' : 'Air Freight & Draft AWB';
     case 89: return isArabic ? 'نبضة اليوم' : "Today's Pulse";
     case 90: return isArabic ? 'المركز الموحد للشهادات' : 'Unified Certificates Center';
+    case 91: return isArabic ? 'قواعد صلاحية المستندات ودول جافتا' : 'Document Validity Rules & GAFTA';
+    case 92: return isArabic ? 'تقرير صلاحية المستندات' : 'Document Validity Report';
     default: return fallbackTitle;
   }
 }

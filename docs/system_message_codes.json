@@ -2294,6 +2294,18 @@
       "note"
     ]
   },
+  "DOC_VALIDITY_RULE_EXISTS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_VALIDITY_RULE_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "DUPLICATE_DIMENSION": {
     "params": [],
     "parts": [
@@ -3119,6 +3131,18 @@
       "body"
     ]
   },
+  "GAFTA_COUNTRY_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "GAFTA_OWNER_APPROVAL_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "GRACE_PERIOD": {
     "params": [],
     "parts": [
@@ -3270,6 +3294,12 @@
       "note"
     ]
   },
+  "INSPECTION_REQUEST_ID_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "INS_CIF_ZERO_OR_INVALID": {
     "params": [],
     "parts": [
@@ -3360,6 +3390,12 @@
     ]
   },
   "INVALID_ENTITY_TYPE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "INVALID_OPEN_POLICY_DATE_RANGE": {
     "params": [],
     "parts": [
       "note"

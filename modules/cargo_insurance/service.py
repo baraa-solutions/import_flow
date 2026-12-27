@@ -292,6 +292,17 @@ def _blank_to_none(value: Optional[str]) -> Optional[str]:
     return value.strip() if value and value.strip() else None
 
 
+def _validate_open_policy_dates(valid_from: Optional[date], valid_to: Optional[date]) -> None:
+    if valid_from is not None and valid_to is not None and valid_to < valid_from:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "INVALID_OPEN_POLICY_DATE_RANGE",
+                "message": "تاريخ انتهاء البوليصة المفتوحة يجب أن يكون مساويًا أو لاحقًا لتاريخ بدايتها.",
+            },
+        )
+
+
 class CargoInsuranceService:
     def __init__(self, db: Session):
         self.db = db
@@ -312,6 +323,7 @@ class CargoInsuranceService:
         current_user: str = "system",
     ) -> CargoInsuranceCertificate:
         validate_cargo_insurance_create(data)
+        _validate_open_policy_dates(data.open_policy_valid_from, data.open_policy_valid_to)
         if data.import_file_id:
             existing = self.repo.get_active_for_file(data.import_file_id)
             validate_no_active_certificate_for_file(existing)
@@ -403,6 +415,9 @@ class CargoInsuranceService:
                 gross_weight_kg=data.gross_weight_kg,
                 survey_agent_in_destination=_blank_to_none(data.survey_agent_in_destination),
                 claims_payable_at=_blank_to_none(data.claims_payable_at),
+                open_policy_valid_from=data.open_policy_valid_from,
+                open_policy_valid_to=data.open_policy_valid_to,
+                policy_issue_date=data.policy_issue_date,
                 status="DRAFT",
                 remarks=data.remarks,
                 created_by=current_user,
@@ -459,6 +474,9 @@ class CargoInsuranceService:
         cert = self.get_certificate(certificate_id)
         validate_certificate_editable(cert.status, cert.certificate_code)
         update_dict = validate_cargo_insurance_update(data, not_null_columns(CargoInsuranceCertificate))
+        eff_valid_from = update_dict["open_policy_valid_from"] if "open_policy_valid_from" in update_dict else cert.open_policy_valid_from
+        eff_valid_to = update_dict["open_policy_valid_to"] if "open_policy_valid_to" in update_dict else cert.open_policy_valid_to
+        _validate_open_policy_dates(eff_valid_from, eff_valid_to)
         rates = load_insurance_rates(self.db)
         configured = {
             "markup_percentage": rates.markup,

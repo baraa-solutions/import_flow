@@ -187,10 +187,12 @@ const _generalManagerPerms = PermissionSet({
 });
 
 void main() {
-  testWidgets('Screen 90 (CertificatesCenterScreen) remains registered in kHomeScreenRegistry',
+  testWidgets('Screens 90, 91, 92 remain registered in kHomeScreenRegistry',
       (WidgetTester tester) async {
-    expect(kHomeScreenRegistry.length, greaterThan(90));
+    expect(kHomeScreenRegistry.length, greaterThan(92));
     expect(kHomeScreenRegistry[90].runtimeType.toString(), 'CertificatesCenterScreen');
+    expect(kHomeScreenRegistry[91].runtimeType.toString(), 'DocumentValidityRulesScreen');
+    expect(kHomeScreenRegistry[92].runtimeType.toString(), 'DocumentValidityReportScreen');
   });
 
   testWidgets('CUSTOMS_BROKER sees customs/ACID/cert90 hubs & items, hides finance/warehouse/admin items',
@@ -226,10 +228,11 @@ void main() {
     expect(find.text('Finance Approvals & Budget'), findsNothing);
     expect(find.text('Trade Finance & Letters of Credit'), findsNothing);
 
-    // Verify Screen 90 & master_data.view reference screens (32, 34) in Master Data (RBAC-176 alignment)
+    // Verify Screen 90, 91 & master_data.view reference screens (32, 34) in Master Data (RBAC-176 alignment)
     await tester.tap(find.text('Master Data & Tables'));
     await tester.pumpAndSettle();
     expect(find.text('Unified Certificates Center'), findsOneWidget);
+    expect(find.text('Document Validity Rules & GAFTA'), findsOneWidget);
     expect(find.text('Customs Tariff & HS Explorer'), findsOneWidget);
     expect(find.text('Import Companies'), findsOneWidget);
     expect(find.text('Partners & Banks'), findsOneWidget);
@@ -301,13 +304,15 @@ void main() {
     await tester.tap(find.text('Master Data & Tables'));
     await tester.pumpAndSettle();
     expect(find.text('Unified Certificates Center'), findsOneWidget);
+    expect(find.text('Document Validity Rules & GAFTA'), findsOneWidget);
     expect(find.text('Regulatory Requirements Matrix'), findsOneWidget);
     expect(find.text('Preferential Trade Agreements'), findsOneWidget);
 
-    // Collapse Master Data or tap Dashboard & Reports to inspect System items (39, 59, 66, 67, 69)
+    // Collapse Master Data or tap Dashboard & Reports to inspect System items (39, 59, 66, 67, 69, 92)
     await tester.ensureVisible(find.text('Dashboard & Reports'));
     await tester.tap(find.text('Dashboard & Reports'));
     await tester.pumpAndSettle();
+    expect(find.text('Document Validity Report'), findsOneWidget);
     expect(find.text('System Audit Logs'), findsOneWidget);
     expect(find.text('Users & Permissions'), findsOneWidget);
     expect(find.text('System Observability & Health'), findsOneWidget);
@@ -328,6 +333,8 @@ void main() {
     expect(find.text('6. Inbound & Closure'), findsNothing);
     expect(find.text('Dashboard & Reports'), findsNothing);
     expect(find.text('Unified Certificates Center'), findsNothing);
+    expect(find.text('Document Validity Rules & GAFTA'), findsNothing);
+    expect(find.text('Document Validity Report'), findsNothing);
     expect(find.text('Operational Dashboard'), findsNothing);
   });
 

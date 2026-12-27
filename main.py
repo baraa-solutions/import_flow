@@ -229,6 +229,8 @@ from modules.compliance.router import compliance_router
 from modules.supplier_refunds.router import router as supplier_refunds_router
 from modules.record_locks.route_guard import EditLockEnforcementMiddleware
 from modules.record_locks.router import router as record_locks_router
+from modules.document_validity.model import DocumentValidityRule, GaftaMemberCountry
+from modules.document_validity.router import router as document_validity_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -607,6 +609,7 @@ app.include_router(compliance_router)
 app.include_router(ai_assistant_router)
 app.include_router(supplier_refunds_router)
 app.include_router(record_locks_router)
+app.include_router(document_validity_router)
 
 
 

@@ -47,6 +47,8 @@ import '../../production_sync/screens/production_sync_screen.dart';
 import '../../projects/screens/projects_screen.dart';
 import '../../pulse/screens/pulse_screen.dart';
 import '../../certifications/screens/certificates_center_screen.dart';
+import '../../document_validity/screens/document_validity_rules_screen.dart';
+import '../../document_validity/screens/document_validity_report_screen.dart';
 import '../../purchase_orders/screens/purchase_orders_screen.dart';
 import '../../shipment_inquiry/screens/shipment_inquiry_screen.dart';
 import '../../shipment_updates/screens/shipment_update_engine_screen.dart';
@@ -271,4 +273,10 @@ const List<Widget> kHomeScreenRegistry = [
 
   // 90: Unified Certificates Center (G-39)
   CertificatesCenterScreen(key: ValueKey('certificates_center_screen')),
+
+  // 91: Document Validity Rules & GAFTA Member Countries (Phase 3)
+  DocumentValidityRulesScreen(key: ValueKey('document_validity_rules_screen')),
+
+  // 92: Document Validity Report & Export (Phase 3)
+  DocumentValidityReportScreen(key: ValueKey('document_validity_report_screen')),
 ];
