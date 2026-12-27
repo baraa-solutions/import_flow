@@ -329,7 +329,7 @@ ROLES_CONFIG = [
             "multimodal_freight.view", "multimodal_freight.manage", "multimodal_freight.approve",
             "customs_regimes.view",
             "trade_agreements.view",
-            "supplier_invoices.view", "supplier_invoices.manage", "supplier_invoices.approve",
+            "supplier_invoices.view", "supplier_invoices.manage",
         ],
     },
     {
