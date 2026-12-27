@@ -419,12 +419,14 @@ def test_one_time_role_grants_only_grant_view_after_pre_w28_historical_batches()
         "2026-12-19-rbac176-master-data-edit-grants": {"master_data.edit"},
     }
     wave14_financial_perms = {"trade_finance.view", "broker_custody.view", "legal_claims.view"}
+    # Owner Decision #3: multimodal_freight.manage is granted strictly to air_freight.manage
+    # holders (ADMIN, GENERAL_MANAGER, LOGISTICS_OPERATOR, OPERATIONS_MANAGER) with zero widening.
+    owner_approved_mm_manage_holders = {"GENERAL_MANAGER", "LOGISTICS_OPERATOR", "OPERATIONS_MANAGER"}
     wave14_non_view_perms = {
         "regulatory_matrix.manage",
         "trade_finance.manage",
         "container_tracking.manage",
         "split_shipments.manage",
-        "multimodal_freight.manage",
         "customs_regimes.manage",
         "customs_regimes.settle",
         "trade_agreements.manage",
@@ -466,6 +468,10 @@ def test_one_time_role_grants_only_grant_view_after_pre_w28_historical_batches()
             assert not (role_map[existing_role] & wave14_financial_perms), (
                 f"ROLES_CONFIG[{existing_role}] must not hold financial views: "
                 f"{role_map[existing_role] & wave14_financial_perms}"
+            )
+        if existing_role not in owner_approved_mm_manage_holders:
+            assert "multimodal_freight.manage" not in role_map[existing_role], (
+                f"ROLES_CONFIG[{existing_role}] must not hold multimodal_freight.manage (Owner Decision #3)"
             )
 
 

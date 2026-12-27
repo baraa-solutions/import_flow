@@ -1686,6 +1686,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "AIR_REVIEW_NOT_FOUND": {
         "note": "Draft AWB review {awb_review_id} was not found.",
     },
+    "AIR_REVIEW_SOD_VIOLATION": {
+        "note": "Segregation of duties violation: the creator of an AWB review session cannot approve or decide it.",
+    },
     "AIR_REVIEW_ALREADY_DECIDED": {
         "note": "This draft AWB review is already closed ({status}).",
     },

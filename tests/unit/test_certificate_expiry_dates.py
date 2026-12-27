@@ -22,7 +22,10 @@ def db():
 
 def test_company_expiries_are_saved_returned_and_updated(db):
     company = create_import_company(db, ImportCompanyCreate(
-        importer_name="Archi Brands", importer_id="IMP-EXP-1", vat_id="V-EXP-1", registration_number="R-EXP-1",
+        importer_name="Archi Brands",
+        importer_id="IMP-EXP-1", importer_id_expiry=date(2030, 1, 1),
+        vat_id="V-EXP-1", vat_id_expiry=date(2030, 1, 1),
+        registration_number="R-EXP-1", registration_expiry=date(2030, 1, 1),
         has_wipo=True, wipo_number="1234567", wipo_expiry=date(2026, 12, 1),
         nafeza_token_expiry=date(2026, 10, 1),
     ))

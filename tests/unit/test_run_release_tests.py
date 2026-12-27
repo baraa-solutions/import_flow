@@ -5,6 +5,7 @@ A fake runner stands in for pytest and flutter, so these tests never run the rea
 """
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -82,6 +83,11 @@ def _fake_flutter(monkeypatch):
     monkeypatch.setattr(gate.shutil, "which", lambda name: "C:/flutter/bin/flutter.bat" if name == "flutter" else None)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_heavy_lock(monkeypatch, tmp_path):
+    monkeypatch.setenv("IMPORTFLOW_HEAVY_LOCK", str(tmp_path / "isolated" / "heavy.lock"))
+
+
 def _result(repo: Path) -> dict:
     head = _git(repo, "rev-parse", "HEAD")
     return json.loads((repo / ".release" / f"tests_{head}.json").read_text(encoding="utf-8"))
@@ -107,7 +113,7 @@ def test_backend_runs_first_then_flutter_never_together(repo):
     assert len(runner.calls) == 2
     backend, flutter = runner.calls
     assert backend["cmd"][1:3] == ["-m", "pytest"] and backend["cwd"] == repo
-    assert flutter["cmd"][1:7] == ["test", "--no-pub", "-j", "2", "--timeout", "120s"] and flutter["cwd"] == repo / "frontend"
+    assert flutter["cmd"][1:7] == ["test", "--no-pub", "-j", gate.FLUTTER_CONCURRENCY, "--timeout", "120s"] and flutter["cwd"] == repo / "frontend"
     assert "--reporter" in flutter["cmd"]
 
 
@@ -178,3 +184,198 @@ def test_parse_junit_single_suite_root(tmp_path):
 
 def test_release_dir_is_git_ignored():
     assert ".release/" in (PROJECT_DIR / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+# ─── heavy lock lifecycle ─────────────────────────────────────────────────────
+
+def test_heavy_lock_acquire_format_and_release(tmp_path):
+    lock = tmp_path / "locks" / "heavy.lock"
+    pid = gate.acquire_heavy_lock(lock, command="python run_release_tests.py")
+    assert pid == os.getpid()
+    text = lock.read_text(encoding="utf-8")
+    assert "Session: run_release_tests" in text
+    assert "Command: python run_release_tests.py" in text
+    assert "AcquiredAtUtc: " in text
+    assert f"PID: {os.getpid()}" in text
+    assert gate.release_heavy_lock(lock, expected_pid=pid) is True
+    assert not lock.exists()
+
+
+def test_main_refuses_when_live_pid_holds_lock(repo, tmp_path, capsys):
+    lock = tmp_path / "locks" / "heavy.lock"
+    lock.parent.mkdir(parents=True)
+    live_pid = os.getpid()
+    body = f"Session: A\nCommand: pytest\nAcquiredAtUtc: 2026-12-26T22:00:00Z\nPID: {live_pid}\n"
+    lock.write_text(body, encoding="utf-8")
+
+    runner = FakeRunner()
+    assert gate.main([], project_dir=repo, run=runner, lock_path=lock) == 2
+    assert runner.calls == []
+    assert lock.read_text(encoding="utf-8") == body
+    assert f"live PID {live_pid}" in capsys.readouterr().err
+
+
+def test_stale_dead_pid_lock_is_archived_and_acquired(tmp_path, monkeypatch, capsys):
+    lock = tmp_path / "locks" / "heavy.lock"
+    lock.parent.mkdir(parents=True)
+    dead_pid = 999999
+    stale_body = f"Session: B\nCommand: flutter test\nAcquiredAtUtc: 2026-12-26T20:00:00Z\nPID: {dead_pid}\n"
+    lock.write_text(stale_body, encoding="utf-8")
+    monkeypatch.setattr(gate, "_is_pid_alive", lambda pid: False if pid == dead_pid else True)
+
+    owner_pid = gate.acquire_heavy_lock(lock)
+    assert owner_pid == os.getpid()
+    assert f"PID: {os.getpid()}" in lock.read_text(encoding="utf-8")
+
+    archived = list((lock.parent / "archive").glob(f"*_PID{dead_pid}_heavy.lock"))
+    assert len(archived) == 1
+    assert archived[0].read_text(encoding="utf-8") == stale_body
+    assert f"dead PID {dead_pid}" in capsys.readouterr().out
+
+    assert gate.release_heavy_lock(lock, expected_pid=owner_pid) is True
+    assert not lock.exists()
+
+
+def test_archive_stale_lock_permission_error_raises_gate_error(tmp_path, monkeypatch):
+    lock = tmp_path / "locks" / "heavy.lock"
+    lock.parent.mkdir(parents=True)
+    dead_pid = 999999
+    stale_body = f"Session: B\nCommand: pytest\nAcquiredAtUtc: 2026-12-26T20:00:00Z\nPID: {dead_pid}\n"
+    lock.write_text(stale_body, encoding="utf-8")
+    monkeypatch.setattr(gate, "_is_pid_alive", lambda pid: False if pid == dead_pid else True)
+
+    def _deny_replace(src, dst):
+        raise PermissionError(13, "Access denied", str(src))
+
+    monkeypatch.setattr(gate.os, "replace", _deny_replace)
+
+    with pytest.raises(gate.GateError, match="cannot archive stale heavy lock"):
+        gate.acquire_heavy_lock(lock)
+    assert lock.read_text(encoding="utf-8") == stale_body
+
+
+@pytest.mark.parametrize("bad_body", [
+    "garbage without pid",
+    "Session: A\nPID: not-a-number\n",
+    "Session: A\nPID: 0\n",
+    "",
+])
+def test_malformed_lock_is_refused_and_never_stolen(tmp_path, bad_body):
+    lock = tmp_path / "locks" / "heavy.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text(bad_body, encoding="utf-8")
+
+    with pytest.raises(gate.GateError, match="without a valid PID"):
+        gate.acquire_heavy_lock(lock)
+    assert lock.read_text(encoding="utf-8") == bad_body
+
+
+def test_uncertain_pid_state_is_refused_and_never_stolen(tmp_path, monkeypatch):
+    lock = tmp_path / "locks" / "heavy.lock"
+    lock.parent.mkdir(parents=True)
+    body = "Session: C\nCommand: build\nAcquiredAtUtc: 2026-12-26T21:00:00Z\nPID: 4242\n"
+    lock.write_text(body, encoding="utf-8")
+    monkeypatch.setattr(gate, "_is_pid_alive", lambda pid: None)
+
+    with pytest.raises(gate.GateError, match="uncertain"):
+        gate.acquire_heavy_lock(lock)
+    assert lock.read_text(encoding="utf-8") == body
+
+
+def test_release_does_not_delete_lock_owned_by_another_pid(tmp_path, capsys):
+    lock = tmp_path / "locks" / "heavy.lock"
+    lock.parent.mkdir(parents=True)
+    body = "Session: other\nCommand: x\nAcquiredAtUtc: 2026-12-26T22:00:00Z\nPID: 12345\n"
+    lock.write_text(body, encoding="utf-8")
+
+    assert gate.release_heavy_lock(lock, expected_pid=99999) is False
+    assert lock.read_text(encoding="utf-8") == body
+    assert "not releasing heavy lock" in capsys.readouterr().err
+
+
+def test_main_releases_lock_in_finally_on_runner_exception(repo, tmp_path):
+    lock = tmp_path / "locks" / "heavy.lock"
+
+    class Boom(FakeRunner):
+        def __call__(self, cmd, **kwargs):
+            assert lock.exists()
+            raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        gate.main([], project_dir=repo, run=Boom(), lock_path=lock)
+    assert not lock.exists()
+
+
+# ─── failure extraction ───────────────────────────────────────────────────────
+
+def test_extract_junit_failures_captures_names_messages_and_respects_limit(tmp_path):
+    xml = (
+        '<testsuites><testsuite tests="4" failures="2" errors="1" skipped="0">'
+        '<testcase classname="tests.unit.test_a" name="test_ok"/>'
+        '<testcase classname="tests.unit.test_a" name="test_bad">'
+        '<failure message="AssertionError: expected 1&#10;second line">trace</failure>'
+        '</testcase>'
+        '<testcase classname="tests.unit.test_b" name="test_boom">'
+        '<error>RuntimeError: exploded\nmore details</error>'
+        '</testcase>'
+        '<testcase classname="tests.unit.test_c" name="test_third">'
+        '<failure message="ValueError: nope"/>'
+        '</testcase>'
+        '</testsuite></testsuites>'
+    )
+    f = tmp_path / "junit.xml"
+    f.write_text(xml, encoding="utf-8")
+
+    failures = gate.extract_junit_failures(f)
+    assert failures == [
+        {"test": "tests.unit.test_a::test_bad", "message": "AssertionError: expected 1"},
+        {"test": "tests.unit.test_b::test_boom", "message": "RuntimeError: exploded"},
+        {"test": "tests.unit.test_c::test_third", "message": "ValueError: nope"},
+    ]
+    assert len(gate.extract_junit_failures(f, limit=2)) == 2
+
+
+def test_extract_flutter_failures_captures_names_messages_and_respects_limit():
+    lines = [
+        json.dumps({"type": "testStart", "test": {"id": 1, "name": "loading test"}}),
+        json.dumps({"type": "testDone", "testID": 1, "result": "success", "hidden": True, "skipped": False}),
+        json.dumps({"type": "testStart", "test": {"id": 2, "name": "passing widget"}}),
+        json.dumps({"type": "testDone", "testID": 2, "result": "success", "hidden": False, "skipped": False}),
+        json.dumps({"type": "testStart", "test": {"id": 3, "name": "broken widget"}}),
+        json.dumps({"type": "error", "testID": 3, "error": "Expected: true\nActual: false"}),
+        json.dumps({"type": "testDone", "testID": 3, "result": "failure", "hidden": False, "skipped": False}),
+        json.dumps({"type": "testStart", "test": {"id": 4, "name": "crashing service"}}),
+        json.dumps({"type": "error", "testID": 4, "error": "Bad state: closed\nstack"}),
+        json.dumps({"type": "testDone", "testID": 4, "result": "error", "hidden": False, "skipped": False}),
+        json.dumps({"type": "testStart", "test": {"id": 5, "name": "skipped test"}}),
+        json.dumps({"type": "testDone", "testID": 5, "result": "success", "hidden": False, "skipped": True}),
+    ]
+    failures = gate.extract_flutter_failures(lines)
+    assert failures == [
+        {"test": "broken widget", "message": "Expected: true"},
+        {"test": "crashing service", "message": "Bad state: closed"},
+    ]
+    assert len(gate.extract_flutter_failures(lines, limit=1)) == 1
+
+
+def test_main_prints_and_records_failure_names(repo, capsys):
+    junit = (
+        '<testsuites><testsuite tests="2" failures="1" errors="0" skipped="0">'
+        '<testcase classname="t.mod" name="test_pass"/>'
+        '<testcase classname="t.mod" name="test_fail"><failure message="boom&#10;more"/></testcase>'
+        '</testsuite></testsuites>'
+    )
+    flutter_out = "\n".join([
+        json.dumps({"type": "testStart", "test": {"id": 10, "name": "widget fails"}}),
+        json.dumps({"type": "error", "testID": 10, "error": "overflow error\ndetails"}),
+        json.dumps({"type": "testDone", "testID": 10, "result": "failure", "hidden": False, "skipped": False}),
+    ]) + "\n"
+    runner = FakeRunner(junit=junit, backend_exit=1, flutter_out=flutter_out, flutter_exit=1)
+    assert gate.main([], project_dir=repo, run=runner) == 1
+
+    result = _result(repo)
+    assert result["backend"]["failures"] == [{"test": "t.mod::test_fail", "message": "boom"}]
+    assert result["flutter"]["failures"] == [{"test": "widget fails", "message": "overflow error"}]
+    out = capsys.readouterr().out
+    assert "t.mod::test_fail" in out and "boom" in out
+    assert "widget fails" in out and "overflow error" in out

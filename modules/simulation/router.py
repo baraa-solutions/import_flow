@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from modules.auth.permissions import require_any_permission, require_permission
 from modules.auth.router import get_current_user
+from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -30,7 +31,7 @@ router = APIRouter(
     response_model=WhatIfSimulationResponse,
     status_code=status.HTTP_200_OK,
     summary="Run Logistics & Currency What-If Simulation",
-    dependencies=[Depends(require_permission("shipping_scenarios.manage"))],
+    dependencies=[Depends(require_permission("import_files.view"))],
 )
 def run_what_if_simulation_endpoint(
     request: WhatIfSimulationRequest,
@@ -73,9 +74,12 @@ def get_fx_exposure_endpoint(
 def save_scenario_endpoint(
     payload: SavedScenarioCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Persists a simulated what-if scenario to the database."""
-    return service.save_scenario_service(db=db, payload=payload)
+    return service.save_scenario_service(
+        db=db, payload=payload, current_user=current_user.username
+    )
 
 
 @router.get(

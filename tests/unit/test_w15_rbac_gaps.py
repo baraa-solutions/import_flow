@@ -30,7 +30,7 @@ from modules.users.model import Permission, Role, RolePermission, User
 
 ROUTER_MODULES = [
     "modules.bank_form4.router",
-    "modules.air_freight.router",
+    "modules.air_operations.router",
     "modules.compliance.router",
     "modules.container_loader.router",
     "modules.smart_checklists.router",
@@ -55,12 +55,12 @@ ROUTE_PERMISSION_MATRIX = [
     ("POST", "/api/v1/bank-form4/1/nafeza-transmission", "bank_form4.manage"),
     ("POST", "/api/v1/bank-form4/1/advance", "bank_form4.manage"),
     ("DELETE", "/api/v1/bank-form4/1", "bank_form4.manage"),
-    # G-29: Air Freight & Draft AWB
-    ("POST", "/api/v1/air-freight/records", "air_freight.manage"),
-    ("GET", "/api/v1/air-freight/records", "air_freight.view"),
-    ("GET", "/api/v1/air-freight/records/1", "air_freight.view"),
-    ("PUT", "/api/v1/air-freight/records/1", "air_freight.manage"),
-    ("DELETE", "/api/v1/air-freight/records/1", "air_freight.manage"),
+    # G-29: Air Freight Operations & Draft AWB (modules.air_operations.router)
+    ("POST", "/api/v1/air-freight/operations/records", "air_freight.manage"),
+    ("GET", "/api/v1/air-freight/operations/records", "air_freight.view"),
+    ("GET", "/api/v1/air-freight/operations/records/1", "air_freight.view"),
+    ("PUT", "/api/v1/air-freight/operations/records/1", "air_freight.manage"),
+    ("DELETE", "/api/v1/air-freight/operations/records/1", "air_freight.manage"),
     ("POST", "/api/v1/air-freight/draft-awb-sessions", "air_freight.manage"),
     ("GET", "/api/v1/air-freight/draft-awb-sessions", "air_freight.view"),
     ("GET", "/api/v1/air-freight/draft-awb-sessions/1", "air_freight.view"),
@@ -73,6 +73,7 @@ ROUTE_PERMISSION_MATRIX = [
     ("GET", "/api/v1/container-loader/specs", "container_loader.view"),
     # G-31: Smart Checklists
     ("GET", f"/api/v1/import-files/{FILE_ID}/checklist", "smart_checklists.view"),
+    ("POST", f"/api/v1/import-files/{FILE_ID}/checklist/initialize", "smart_checklists.manage"),
     ("POST", f"/api/v1/import-files/{FILE_ID}/checklist/auto-sync", "smart_checklists.manage"),
     ("PATCH", f"/api/v1/import-files/{FILE_ID}/checklist/1/toggle", "smart_checklists.manage"),
     ("POST", f"/api/v1/import-files/{FILE_ID}/checklist/1/override", "smart_checklists.override"),
@@ -320,7 +321,7 @@ def test_route_matrix_matches_actual_route_permissions(app):
             for method in route.methods:
                 actual[(method, sample_path)] = code
     expected = {(method, path.split("?")[0]): perm for method, path, perm in ROUTE_PERMISSION_MATRIX}
-    assert len(actual) == 44
+    assert len(actual) == 45
     assert actual == expected
     assert set(expected.values()) <= catalog
 
@@ -393,17 +394,17 @@ def test_bank_form4_finance_can_manage_and_customs_is_read_only(client, finance,
     assert client.delete(f"/api/v1/bank-form4/{created.json()['form4_id']}", headers=customs).status_code == 403
 
 
-def test_air_freight_operator_crud_and_draft_awb_dual_approval(client, operator):
+def test_air_freight_operator_crud_and_draft_awb_dual_approval(client, session_factory, operator):
     record = client.post(
-        "/api/v1/air-freight/records",
+        "/api/v1/air-freight/operations/records",
         headers=operator,
         json={"import_file_id": FILE_ID, "master_awb": "MSW15-001", "airline_name": "EgyptAir", "actual_weight_kg": 500.0},
     )
     assert record.status_code == 201, record.text
     record_id = record.json()["record_id"]
-    assert client.get("/api/v1/air-freight/records", headers=operator).status_code == 200
-    assert client.get(f"/api/v1/air-freight/records/{record_id}", headers=operator).status_code == 200
-    assert client.put(f"/api/v1/air-freight/records/{record_id}", headers=operator, json={"status": "BOOKED"}).status_code == 200
+    assert client.get("/api/v1/air-freight/operations/records", headers=operator).status_code == 200
+    assert client.get(f"/api/v1/air-freight/operations/records/{record_id}", headers=operator).status_code == 200
+    assert client.put(f"/api/v1/air-freight/operations/records/{record_id}", headers=operator, json={"status": "BOOKED"}).status_code == 200
 
     session = client.post(
         "/api/v1/air-freight/draft-awb-sessions",
@@ -418,17 +419,56 @@ def test_air_freight_operator_crud_and_draft_awb_dual_approval(client, operator)
     assert client.get(f"/api/v1/air-freight/draft-awb-sessions/{session_id}", headers=operator).status_code == 200
     assert client.put(f"/api/v1/air-freight/draft-awb-sessions/{session_id}", headers=operator, json={"notes": "Checked"}).status_code == 200
 
-    for role in ("BROKER", "IMPORTER"):
-        approved = client.post(
-            f"/api/v1/air-freight/draft-awb-sessions/{session_id}/approve",
-            headers=operator,
-            json={"approver_role": role, "decision": "APPROVED"},
+    # Operator (IMPORTER side) cannot submit BROKER approval (SoD + role match).
+    wrong_role = client.post(
+        f"/api/v1/air-freight/draft-awb-sessions/{session_id}/approve",
+        headers=operator,
+        json={"approver_role": "BROKER", "decision": "APPROVED"},
+    )
+    assert wrong_role.status_code == 403
+
+    imp_ok = client.post(
+        f"/api/v1/air-freight/draft-awb-sessions/{session_id}/approve",
+        headers=operator,
+        json={"approver_role": "IMPORTER", "decision": "APPROVED"},
+    )
+    assert imp_ok.status_code == 200, imp_ok.text
+    assert imp_ok.json()["is_blocked_for_clearance"] is True
+
+    # Independent CUSTOMS_BROKER user with explicit air_freight.approve completes dual approval.
+    from modules.users.model import UserPermission
+
+    db = session_factory()
+    try:
+        broker_role = db.query(Role).filter(Role.role_code == "CUSTOMS_BROKER").one()
+        approve_perm = db.query(Permission).filter(Permission.permission_code == "air_freight.approve").one()
+        broker_user = User(
+            username="w15_broker_awb",
+            email="w15_broker_awb@test.com",
+            full_name="W15 Broker",
+            hashed_password=hash_password("Password123"),
+            role=broker_role.role_code,
+            role_id=broker_role.role_id,
+            is_active=True,
         )
-        assert approved.status_code == 200, approved.text
+        db.add(broker_user)
+        db.flush()
+        db.add(UserPermission(user_id=broker_user.user_id, permission_id=approve_perm.permission_id, is_granted=True))
+        db.commit()
+        broker_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(broker_user.user_id), 'role': broker_user.role})}"}
+    finally:
+        db.close()
+
+    approved = client.post(
+        f"/api/v1/air-freight/draft-awb-sessions/{session_id}/approve",
+        headers=broker_headers,
+        json={"approver_role": "BROKER", "decision": "APPROVED"},
+    )
+    assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "APPROVED"
     assert approved.json()["is_blocked_for_clearance"] is False
 
-    assert client.delete(f"/api/v1/air-freight/records/{record_id}", headers=operator).status_code == 204
+    assert client.delete(f"/api/v1/air-freight/operations/records/{record_id}", headers=operator).status_code == 204
 
 
 def test_air_freight_approval_requires_approve_permission(client, session_factory, operator):
@@ -478,7 +518,22 @@ def test_compliance_and_container_loader_permitted_roles(client, customs, audito
 
 
 def test_smart_checklists_read_manage_and_override_separation(client, operator, customs, auditor):
-    summary = client.get(f"/api/v1/import-files/{FILE_ID}/checklist", headers=auditor)
+    # Read-only GET on uninitialized file does NOT seed and fails closed.
+    uninit = client.get(f"/api/v1/import-files/{FILE_ID}/checklist", headers=auditor)
+    assert uninit.status_code == 200, uninit.text
+    assert uninit.json()["total_items"] == 0
+    assert uninit.json()["is_gate_blocked"] is True
+
+    # Read-only enforce-gate fails closed (409) without seeding on uninitialized file.
+    uninit_gate = client.post(f"/api/v1/import-files/{FILE_ID}/checklist/enforce-gate?target_phase=IN_TRANSIT", headers=auditor)
+    assert uninit_gate.status_code == 409
+    assert uninit_gate.json()["detail"]["code"] == "CHECKLIST_NOT_INITIALIZED"
+
+    # AUDITOR_VIEWER cannot initialize checklists (requires smart_checklists.manage).
+    assert client.post(f"/api/v1/import-files/{FILE_ID}/checklist/initialize", headers=auditor).status_code == 403
+
+    # Explicit initialization by operator seeds the checklist.
+    summary = client.post(f"/api/v1/import-files/{FILE_ID}/checklist/initialize", headers=operator)
     assert summary.status_code == 200, summary.text
     assert summary.json()["total_items"] > 0
     item_id = summary.json()["items"][0]["item_id"]
@@ -486,6 +541,7 @@ def test_smart_checklists_read_manage_and_override_separation(client, operator, 
     assert client.get(f"/api/v1/import-files/{FILE_ID}/checklist/gatekeeper-status?target_phase=IN_TRANSIT", headers=customs).status_code == 200
     gate = client.post(f"/api/v1/import-files/{FILE_ID}/checklist/enforce-gate?target_phase=IN_TRANSIT", headers=auditor)
     assert gate.status_code == 409  # blocked by pending mandatory items, proving view auth passed
+    assert gate.json()["detail"]["code"] == "CHECKLIST_GATE_BLOCKED"
 
     toggled = client.patch(f"/api/v1/import-files/{FILE_ID}/checklist/{item_id}/toggle", headers=customs, json={"status": "PASSED", "notes": "Verified"})
     assert toggled.status_code == 200
@@ -504,6 +560,11 @@ def test_smart_checklists_read_manage_and_override_separation(client, operator, 
     resolved = client.post(f"/api/v1/import-files/{FILE_ID}/checklist/resolve-all", headers=operator)
     assert resolved.status_code == 200
     assert resolved.json()["is_gate_blocked"] is False
+
+    # After initialization + resolving all mandatory items, enforce-gate passes read-only under view permission.
+    gate_clear = client.post(f"/api/v1/import-files/{FILE_ID}/checklist/enforce-gate?target_phase=IN_TRANSIT", headers=auditor)
+    assert gate_clear.status_code == 200, gate_clear.text
+    assert gate_clear.json()["can_advance"] is True
 
 
 def test_vessel_tracking_operator_lifecycle_and_customs_read_only(client, operator, customs):
@@ -539,7 +600,7 @@ def test_vessel_tracking_operator_lifecycle_and_customs_read_only(client, operat
 
 def test_auditor_viewer_can_read_but_cannot_write_any_module(client, auditor):
     assert client.get("/api/v1/bank-form4", headers=auditor).status_code == 200
-    assert client.get("/api/v1/air-freight/records", headers=auditor).status_code == 200
+    assert client.get("/api/v1/air-freight/operations/records", headers=auditor).status_code == 200
     assert client.get("/api/v1/vessel-tracking/radar/overview", headers=auditor).status_code == 200
 
     for method, path, permission in ROUTE_PERMISSION_MATRIX:

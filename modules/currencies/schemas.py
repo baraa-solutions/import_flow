@@ -122,6 +122,7 @@ class HistoricalRateResponse(BaseModel):
     as_of_date: Optional[date] = Field(None, description="Target query date requested")
     rate_id: Optional[int] = Field(None, description="Database exchange_rate_id snapshot")
     note_ar: str = Field(..., description="Formatted Arabic informational note for UI banners")
+    note_en: Optional[str] = Field(None, description="Formatted English informational note for UI banners")
 
 
 # ─── Central Bank of Egypt (CBE) Sync & Excel Import Schemas ──────────────────

@@ -14661,6 +14661,100 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get tariffValidityFilterActive => 'Active';
   @override String get tariffValidityFilterExpired => 'Expired';
   @override String get settlementFxDateMissingNotice => 'No release or declaration date on the selected file — please enter the exchange rate manually';
+
+  // ── Form 46 Column & Estimate Badges (Track D) ─────────────────────────────
+  @override String get form46LocalEstimateBadge => 'Local Estimate';
+  @override String get form46ColumnABadge => 'Column A';
+  @override String get form46ColumnBBadge => 'Column B';
+  @override String get form46ColumnCBadge => 'Column C';
+
+  // ── Smart Upload Module & Preview ──────────────────────────────────────────
+  @override String get smartUploadModulePurchaseOrder => 'Purchase Order';
+  @override String get smartUploadModuleCommercialInvoice => 'Commercial Invoice';
+  @override String get smartUploadModulePackingList => 'Packing & Weight List';
+  @override String get smartUploadModuleImportFile => 'Import File';
+  @override String get smartUploadModuleCargoShipping => 'Cargo Shipping';
+  @override String get smartUploadModuleCustomsClearance => 'Customs Clearance';
+  @override String get smartUploadModuleNafezaDeclaration => 'Nafeza Declaration';
+  @override String get smartUploadModuleFreightQuotation => 'Freight Quotation';
+  @override String get smartUploadModuleFreightBooking => 'Freight Booking';
+  @override String get smartUploadModuleCustomsConsultation => 'Customs Consultation';
+  @override String get smartUploadModuleCooCertificate => 'Certificate of Origin';
+  @override String get smartUploadModuleInspectionCertificate => 'Inspection Certificate';
+  @override String get smartUploadModuleFinancialDocument => 'Financial Document';
+  @override String get smartUploadModuleWarehouseReceiving => 'Warehouse Receiving';
+  @override String get smartUploadModuleDemurrage => 'Demurrage';
+  @override String get smartUploadReadFilesError => 'Could not read the selected files. Please try again.';
+  @override String smartUploadBundledFiles(int count, String firstName) => '$count bundled documents ($firstName)';
+  @override String get smartUploadPreparingFile => 'Preparing file and reading digital content...';
+  @override String get smartUploadStep1Label => 'Step 1 of 4: Inspecting and preparing document';
+  @override String smartUploadPreparingPercent(int percent) => 'Preparing file $percent%...';
+  @override String smartUploadExtractingTitle(String moduleName) => 'Extracting Data: $moduleName';
+  @override String get smartUploadCancelledByUser => 'Extraction cancelled by user';
+  @override String get smartUploadCompletePercent => 'Completed 100%';
+  @override String get smartUploadCancelledNotice => 'Processing and extraction cancelled as requested';
+  @override String smartUploadExtractionFailedError(String details) => 'Failed to extract data: $details';
+  @override String smartUploadUploadingPercent(int percent) => 'Uploading document to smart processing server ($percent%)...';
+  @override String get smartUploadStep2Label => 'Step 2 of 4: Uploading document';
+  @override String smartUploadUploadingShort(int percent) => 'Uploading: $percent%';
+  @override String smartUploadUploadingMultiPercent(int count, int percent) => 'Uploading $count files: $percent%';
+  @override String get smartUploadMatchingMultiPercent => 'Processing and matching: 80%';
+  @override String smartUploadServerError(String statusCode) => 'Server connection error ($statusCode)';
+  @override String smartUploadTooltip(String moduleName) => 'Upload $moduleName';
+  @override String smartUploadExtractingPercent(int percent) => 'Extracting $percent%';
+  @override String get smartUploadDefaultLabel => 'Upload Document';
+  @override String get smartUploadPresetHsCode => 'Customs Tariff Item (HS Code)';
+  @override String get smartUploadPresetAcidNumber => 'Advance Cargo Info (ACID)';
+  @override String get smartUploadPresetBlNumber => 'Bill of Lading Number';
+  @override String get smartUploadPresetContainerNumber => 'Container Number';
+  @override String get smartUploadPresetLoadingPort => 'Port of Loading';
+  @override String get smartUploadPresetDischargePort => 'Port of Discharge';
+  @override String get smartUploadPresetCarrierName => 'Shipping Line or Carrier';
+  @override String get smartUploadPresetLcNumber => 'Letter of Credit Number';
+  @override String get smartUploadPresetPaymentTerms => 'Payment Terms';
+  @override String get smartUploadPresetNotes => 'Special Notes & Terms';
+  @override String get smartUploadPresetCustom => 'Additional Custom Field';
+  @override String get smartUploadAddCustomFieldTitle => 'Add Custom Field Manually';
+  @override String get smartUploadAddCustomFieldSubtitle => 'Select field type or enter custom field:';
+  @override String get smartUploadFieldTypeLabel => 'Field Type';
+  @override String get smartUploadNewFieldNameLabel => 'New Field Name';
+  @override String get smartUploadNewFieldNameHint => 'e.g., vessel_name or cert_number';
+  @override String get smartUploadFieldValueLabel => 'Field Value';
+  @override String get smartUploadFieldValueHint => 'Enter value to add to form...';
+  @override String get smartUploadAddToFieldsBtn => 'Add to Fields';
+  @override String smartUploadEditValueTitle(String fieldName) => 'Edit value: $fieldName';
+  @override String get smartUploadCopyHeader => '--- Smart Extraction Data ---';
+  @override String get smartUploadCopyFileLabel => 'File';
+  @override String get smartUploadCopyConfidenceLabel => 'Confidence';
+  @override String get smartUploadManualReviewRequired => 'Manual review required before final approval';
+  @override String get smartUploadUnverifiableSumWarning => 'Unable to verify line-item sum against header total.';
+  @override String get smartUploadSumMismatchFallback => 'Items total mismatch detected.';
+  @override String get smartUploadAmbiguousNumberFormatWarning => 'Ambiguous number format (EU/US) — please verify separators manually.';
+  @override String smartUploadRegisteredWithCode(String code) => 'Registered with code: $code';
+  @override String get smartUploadRegisteredInSystem => 'Registered in system';
+  @override String get smartUploadSupplierUnverifiedTooltip => 'Not found in suppliers — Registration required';
+  @override String smartUploadCompanyRegisteredWithCode(String code) => 'Registered with code: $code';
+  @override String get smartUploadCompanyRegisteredInSystem => 'Registered in system';
+  @override String get smartUploadCompanyUnverifiedTooltip => 'Not found in importing companies — Registration required';
+  @override String get smartUploadNoDataExtracted => 'No data was extracted from this file.\nEnsure the file contains readable text.';
+  @override String get smartUploadSendToCustomsCalc => 'Send to Customs Calculator';
+  @override String get smartUploadApplyForReview => 'Apply for Review (Warnings)';
+  @override String get smartUploadApplyToForm => 'Apply to Form';
+  @override String get smartUploadEmptyListValue => '(empty)';
+  @override String smartUploadListItemsCount(int count) => '$count items';
+  @override String get smartUploadCopyNameTooltip => 'Copy name';
+  @override String get smartUploadRegisterBtn => 'Register';
+  @override String get smartUploadEditFieldTooltip => 'Edit field';
+  @override String get smartUploadDeleteFieldTooltip => 'Delete field';
+  @override String get smartUploadListSeparator => ', ';
+
+  // ── File Save Helper & Notifications ───────────────────────────────────────
+  @override String fileSaveDialogTitle(String ext) => 'Select Save Location ($ext)';
+  @override String get fileSaveDialogTitleGeneric => 'Select Save Location';
+  @override String get fileSaveBrowserFallbackNotice => 'Your browser does not support folder selection. File downloaded to Downloads.';
+  @override String fileSaveSuccessWithSize(String fileName, String sizeKb) => 'File saved successfully: $fileName ($sizeKb KB)';
+  @override String get fileSaveOpenFolderAction => 'Open Folder';
+  @override String fileSaveError(String error) => 'Error saving file: $error';
 }
 
 

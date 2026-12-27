@@ -38,6 +38,7 @@ from utils.db_safety import (  # noqa: E402
     backups_dir_for,
     default_db_path,
     sqlite_online_backup,
+    sqlite_path_from_url,
     unique_backup_name,
 )
 
@@ -184,18 +185,43 @@ def installed_app_db_paths() -> List[Path]:
     return paths
 
 
+def _sqlite_path_from_url(database_url: Optional[str], *, base_dir: Path = ROOT_DIR) -> Optional[Path]:
+    """Compatibility wrapper around utils.db_safety.sqlite_path_from_url."""
+    return sqlite_path_from_url(database_url, base_dir=base_dir)
+
+
+def _append_unique_path(paths: List[Path], candidate: Optional[Path]) -> None:
+    if candidate is None:
+        return
+    if not any(same_file_fail_closed(candidate, existing) for existing in paths):
+        paths.append(candidate)
+
+
 def live_db_paths() -> List[Path]:
-    """Databases a script must never change without --confirm: the configured app database and the
-    installed production copies."""
-    paths = [default_db_path()]
+    """Databases a script must never change without --confirm: the configured app database
+    (via default path, DATABASE_PATH, DATABASE_URL, or loaded database.database.DB_PATH)
+    and the installed production copies.
+
+    Relative SQLite URLs are resolved against BOTH ROOT_DIR and the current working directory
+    so running a script from a non-root CWD can never bypass the guard.
+    """
+    paths: List[Path] = []
+    _append_unique_path(paths, default_db_path())
     env_path = os.getenv("DATABASE_PATH")
     if env_path:
-        paths.append(Path(env_path))
+        _append_unique_path(paths, Path(env_path))
+    env_url = os.getenv("DATABASE_URL")
+    for base in (ROOT_DIR, Path.cwd()):
+        _append_unique_path(paths, sqlite_path_from_url(env_url, base_dir=base))
     database_module = sys.modules.get("database.database")
     configured = getattr(database_module, "DB_PATH", None) if database_module else None
     if configured:
-        paths.append(Path(configured))
-    paths.extend(installed_app_db_paths())
+        _append_unique_path(paths, Path(configured))
+    configured_url = getattr(database_module, "DATABASE_URL", None) if database_module else None
+    for base in (ROOT_DIR, Path.cwd()):
+        _append_unique_path(paths, sqlite_path_from_url(configured_url, base_dir=base))
+    for installed in installed_app_db_paths():
+        _append_unique_path(paths, installed)
     return paths
 
 

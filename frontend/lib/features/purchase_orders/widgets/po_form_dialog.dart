@@ -203,15 +203,17 @@ class POFormDialogState extends ConsumerState<POFormDialog> {
   }
 
   Future<void> updateExchangeRate(int? currencyId, List<CurrencyModel> currencies) async {
-    final res = await PoFormExtractor.resolveExchangeRateAsync(
+    final isAr = context.l10n.isArabic;
+    final res = await PoFormRateResolver.resolveExchangeRateAsync(
       ref: ref,
       currencyId: currencyId,
       currencies: currencies,
       orderDate: selectedOrderDate,
+      isAr: isAr,
     );
     rateCtrl.text = res.rateText;
     if (mounted) {
-      setState(() => rateHelperText = res.noticeAr ?? (res.hasRate || res.currencyCode == null
+      setState(() => rateHelperText = res.localizedNotice(isAr) ?? (res.hasRate || res.currencyCode == null
           ? null
           : context.l10n.poNoExchangeRateForDate(res.currencyCode!, res.dateStr!)));
     }
@@ -281,7 +283,34 @@ class POFormDialogState extends ConsumerState<POFormDialog> {
     }
   }
 
+  double? _parseValidRate() {
+    final parsed = double.tryParse(rateCtrl.text.trim());
+    if (parsed == null || !parsed.isFinite || parsed <= 0) return null;
+    return parsed;
+  }
+
   Future<void> _submitForm() async {
+    final parsedRate = _parseValidRate();
+    if (parsedRate == null) {
+      _formKey.currentState?.validate();
+      if (selectedProjectId == null ||
+          selectedCompanyId == null ||
+          selectedSupplierId == null ||
+          selectedIncotermId == null ||
+          selectedCurrencyId == null ||
+          selectedPaymentTerms == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppTheme.snackBar(
+            context,
+            context.l10n.isArabic
+                ? 'الرجاء التأكد من اختيار المشروع والشركة والمورد وشروط الشحن والعملة وطريقة الدفع'
+                : 'Please select project, company, supplier, incoterm, currency, and payment terms',
+            severity: AppSeverity.danger,
+          ),
+        );
+      }
+      return;
+    }
     await PoFormSubmitter.submit(
       context: context,
       ref: ref,
@@ -297,7 +326,7 @@ class POFormDialogState extends ConsumerState<POFormDialog> {
       incotermId: selectedIncotermId,
       currencyId: selectedCurrencyId,
       orderDate: selectedOrderDate,
-      rate: double.tryParse(rateCtrl.text.trim()) ?? 1.0,
+      rate: parsedRate,
       paymentTerms: selectedPaymentTerms,
       status: selectedStatus,
       rawNotes: notesCtrl.text,
@@ -314,6 +343,11 @@ class POFormDialogState extends ConsumerState<POFormDialog> {
   }
 
   void _showReportPreview() {
+    final parsedRate = _parseValidRate();
+    if (parsedRate == null) {
+      _formKey.currentState?.validate();
+      return;
+    }
     PoFormPreviewHelper.showReport(
       context: context,
       ref: ref,
@@ -324,7 +358,7 @@ class POFormDialogState extends ConsumerState<POFormDialog> {
       supplierId: selectedSupplierId,
       incotermId: selectedIncotermId,
       currencyId: selectedCurrencyId,
-      exchangeRate: double.tryParse(rateCtrl.text.trim()) ?? 1.0,
+      exchangeRate: parsedRate,
       countryOfOrigin: selectedCountryOfOrigin,
       paymentTerms: selectedPaymentTerms,
       projectId: selectedProjectId,

@@ -206,7 +206,7 @@ void main() {
 
   group('Auto Access Token Refresh & Edge Cases', () {
     test('Concurrent 401 requests coalesce into ONE refresh and retry each request ONCE', () async {
-      final expiredJwt = _makeJwt(expOffsetSeconds: 20, tag: 'expired_short');
+      final expiredJwt = _makeJwt(expOffsetSeconds: 3600, tag: 'expired_short');
       final freshJwt = _makeJwt(expOffsetSeconds: 11940, tag: 'v2');
       const r1 = 'refresh_token_one';
       const r2 = 'refresh_token_two';
@@ -278,7 +278,7 @@ void main() {
     });
 
     test('Binary export/download (ResponseType.bytes) and multipart FormData upload retry cleanly after 401', () async {
-      final tOld = _makeJwt(expOffsetSeconds: 20, tag: 'old_exp');
+      final tOld = _makeJwt(expOffsetSeconds: 3600, tag: 'old_exp');
       final tNew = _makeJwt(expOffsetSeconds: 11940, tag: 'fresh');
       const r1 = 'rt_initial';
       const r2 = 'rt_rotated';
@@ -395,7 +395,7 @@ void main() {
     });
 
     test('Login & refresh paths never trigger 401 interceptor loop; retried 401 stops after 1 retry', () async {
-      final t1 = _makeJwt(expOffsetSeconds: 100);
+      final t1 = _makeJwt(expOffsetSeconds: 3600);
       final t2 = _makeJwt(expOffsetSeconds: 11940, tag: 't2');
       final storage = _SharedMockSecureStorage({
         'importflow_jwt_token': t1,
@@ -455,7 +455,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       for (final failCode in [401, 403]) {
-        final t1 = _makeJwt(expOffsetSeconds: 120);
+        final t1 = _makeJwt(expOffsetSeconds: 3600);
         final storage = _SharedMockSecureStorage({
           'importflow_jwt_token': t1,
           'importflow_refresh_token': 'revoked_rt_$failCode',
@@ -515,7 +515,7 @@ void main() {
     });
 
     test('Network failure and HTTP 5xx during /auth/refresh DO NOT log user out', () async {
-      final t1 = _makeJwt(expOffsetSeconds: 120);
+      final t1 = _makeJwt(expOffsetSeconds: 3600);
       final t2 = _makeJwt(expOffsetSeconds: 11940, tag: 'recovered');
       const r1 = 'rt_keep_alive';
 
@@ -587,7 +587,7 @@ void main() {
     });
 
     test('Two tabs sharing storage & strict single-use rotation server never race and never leak tokens in logs', () async {
-      final t1 = _makeJwt(expOffsetSeconds: 120, tag: 't1');
+      final t1 = _makeJwt(expOffsetSeconds: 3600, tag: 't1');
       final t2 = _makeJwt(expOffsetSeconds: 11940, tag: 't2');
       const r1 = 'secret_single_use_rt_1';
       const r2 = 'secret_single_use_rt_2';
@@ -705,6 +705,104 @@ void main() {
       } finally {
         debugPrint = origDebugPrint;
       }
+    });
+
+    test('Two tabs proactive refresh within 2-minute window adopts peer token and avoids REUSE_DETECTED', () async {
+      final t1 = _makeJwt(expOffsetSeconds: 60, tag: 'expiring_soon');
+      final t2 = _makeJwt(expOffsetSeconds: 3600, tag: 'proactive_v2');
+      const r1 = 'proactive_single_use_rt_1';
+      const r2 = 'proactive_single_use_rt_2';
+
+      final sharedStorage = _SharedMockSecureStorage({
+        'importflow_jwt_token': t1,
+        'importflow_refresh_token': r1,
+        'importflow_user_profile': jsonEncode(_adminUserJson()),
+      });
+      final bus = _SharedTabBus();
+      addTearDown(bus.dispose);
+
+      var currentServerRefresh = r1;
+      var serverRefreshCalls = 0;
+
+      Dio buildAuthDio() {
+        final d = Dio();
+        d.httpClientAdapter = _FakeHttpAdapter((options, bytes) async {
+          if (options.path.endsWith('/auth/me')) {
+            return _jsonBody(_adminUserJson());
+          }
+          if (options.path.endsWith('/auth/refresh')) {
+            serverRefreshCalls++;
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+            final decoded = jsonDecode(utf8.decode(bytes ?? const [])) as Map<String, dynamic>;
+            if (decoded['refresh_token'] != currentServerRefresh) {
+              return _jsonBody({'detail': 'REUSE_DETECTED'}, statusCode: 401);
+            }
+            currentServerRefresh = r2;
+            return _jsonBody({
+              'access_token': t2,
+              'refresh_token': r2,
+              'token_type': 'bearer',
+              'expires_in': 3600,
+              'user': _adminUserJson(),
+            });
+          }
+          return _jsonBody({}, statusCode: 404);
+        });
+        return d;
+      }
+
+      final tab1Container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(
+            (ref) => AuthNotifier(buildAuthDio(), sharedStorage, tabCoordinator: _PeerTabCoordinator(bus, 'tab_p1')),
+          ),
+        ],
+      );
+      final tab2Container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(
+            (ref) => AuthNotifier(buildAuthDio(), sharedStorage, tabCoordinator: _PeerTabCoordinator(bus, 'tab_p2')),
+          ),
+        ],
+      );
+      addTearDown(tab1Container.dispose);
+      addTearDown(tab2Container.dispose);
+
+      tab1Container.read(authProvider);
+      tab2Container.read(authProvider);
+      await _settleInit();
+
+      final dio1 = tab1Container.read(dioProvider);
+      final dio2 = tab2Container.read(dioProvider);
+      final seenAuthHeaders = <String?>[];
+
+      void wireAppApi(Dio d) {
+        d.httpClientAdapter = _FakeHttpAdapter((options, _) async {
+          seenAuthHeaders.add(options.headers['Authorization'] as String?);
+          if (options.headers['Authorization'] == 'Bearer $t2') {
+            return _jsonBody({'ok': true});
+          }
+          return _jsonBody({'detail': 'Expired'}, statusCode: 401);
+        });
+      }
+
+      wireAppApi(dio1);
+      wireAppApi(dio2);
+
+      // Both tabs fire requests with t1 expiring in 60s -> proactive ensureFreshToken()
+      // passes failedAccessToken: t1 so tab 2 adopts t2 from storage with zero reuse error.
+      final responses = await Future.wait([
+        dio1.get('/import-files'),
+        dio2.get('/purchase-orders'),
+      ]);
+
+      expect(responses.map((r) => r.statusCode).toList(), equals([200, 200]));
+      expect(serverRefreshCalls, equals(1));
+      expect(seenAuthHeaders, equals(['Bearer $t2', 'Bearer $t2']));
+      expect(tab1Container.read(authProvider).token, equals(t2));
+      expect(tab2Container.read(authProvider).token, equals(t2));
+      expect(tab1Container.read(authProvider).refreshToken, equals(r2));
+      expect(tab2Container.read(authProvider).refreshToken, equals(r2));
     });
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/services/file_save_helper.dart';
 
@@ -63,6 +65,47 @@ void main() {
       expect(
         fileName,
         equals('Container Load Planner - PET Stock (IMP-2026-0004) - Stacking Sim.xlsx'),
+      );
+    });
+  });
+
+  group('Single UTF-8 BOM & Unified Entry Point Validation', () {
+    test('encodeTextWithSingleBom emits exactly one BOM even with duplicate leading BOMs', () {
+      const doubleBomWithBidi = '\u2066\uFEFF\uFEFFكود,اسم\n1,اختبار\u2069';
+      final bytes = FileSaveHelper.encodeTextWithSingleBom(
+        doubleBomWithBidi,
+        addUtf8Bom: true,
+      );
+
+      final expectedPayload = utf8.encode('كود,اسم\n1,اختبار');
+      expect(bytes, equals([0xEF, 0xBB, 0xBF, ...expectedPayload]));
+    });
+
+    test('encodeTextWithSingleBom strips all leading BOMs when addUtf8Bom is false', () {
+      final bytes = FileSaveHelper.encodeTextWithSingleBom(
+        '\uFEFF\uFEFFhello',
+        addUtf8Bom: false,
+      );
+      expect(bytes, equals(utf8.encode('hello')));
+    });
+
+    test('exportAndSaveFile throws ArgumentError when source count is not 1', () async {
+      await expectLater(
+        () => FileSaveHelper.exportAndSaveFile(
+          context: null,
+          extension: 'csv',
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      await expectLater(
+        () => FileSaveHelper.exportAndSaveFile(
+          context: null,
+          bytes: const [1, 2, 3],
+          textContent: 'abc',
+          extension: 'csv',
+        ),
+        throwsA(isA<ArgumentError>()),
       );
     });
   });

@@ -292,14 +292,18 @@ def test_change_password_success_clears_flag_and_unlocks_routes(forced_client):
     assert old.status_code == 401
 
 
-@pytest.mark.parametrize("current,new,expected", [
-    ("Wrong-Password-1", NEW_PASSWORD, MSG_CURRENT_PASSWORD_WRONG),
-    ("", NEW_PASSWORD, MSG_CURRENT_PASSWORD_WRONG),
-    (DEFAULT_PASSWORD, DEFAULT_PASSWORD, MSG_NEW_PASSWORD_SAME),
-    (DEFAULT_PASSWORD, "short1", "كلمة المرور يجب أن تتكون من 8 أحرف على الأقل."),
-    (DEFAULT_PASSWORD, "onlyletters", "كلمة المرور يجب أن تحتوي على رقم واحد على الأقل."),
-    (DEFAULT_PASSWORD, "12345678", "كلمة المرور يجب أن تحتوي على حرف أبجدي واحد على الأقل."),
-])
+@pytest.mark.parametrize(
+    "current,new,expected",
+    [
+        ("Wrong-Password-1", NEW_PASSWORD, MSG_CURRENT_PASSWORD_WRONG),
+        ("", NEW_PASSWORD, MSG_CURRENT_PASSWORD_WRONG),
+        (DEFAULT_PASSWORD, DEFAULT_PASSWORD, MSG_NEW_PASSWORD_SAME),
+        (DEFAULT_PASSWORD, "short1", "كلمة المرور يجب أن تتكون من 8 أحرف على الأقل."),
+        (DEFAULT_PASSWORD, "onlyletters", "كلمة المرور يجب أن تحتوي على رقم واحد على الأقل."),
+        (DEFAULT_PASSWORD, "12345678", "كلمة المرور يجب أن تحتوي على حرف أبجدي واحد على الأقل."),
+    ],
+    ids=["wrong_current", "empty_current", "same_as_current", "too_short", "no_digit", "no_letter"],
+)
 def test_change_password_rejections_keep_the_flag(forced_client, current, new, expected):
     client, factory, user_id, _ = forced_client
     res = client.post(CHANGE_URL, json={"current_password": current, "new_password": new})

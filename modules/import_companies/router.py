@@ -23,8 +23,6 @@ from .service import update_import_company
 from .service import delete_import_company
 from .service import restore_import_company
 
-PARTNERS_MANAGE = "business_partners.manage"
-
 
 # ==================================================
 # Router
@@ -49,7 +47,7 @@ import_router = APIRouter(
 def create_company(
     company: ImportCompanyCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
 
     return create_import_company(
@@ -141,7 +139,7 @@ def download_excel_template():
 def import_excel_companies(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
     cols = ['importer_name', 'address', 'country', 'importer_id', 'importer_id_expiry', 'vat_id', 'vat_id_expiry', 'registration_number', 'registration_expiry', 'phone', 'email']
@@ -314,7 +312,7 @@ def update_company(
     company_id: int,
     company: ImportCompanyUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
 
     updated_company = update_import_company(
@@ -345,7 +343,7 @@ def update_company(
 def delete_company(
     company_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
 
     deleted_company = delete_import_company(
@@ -375,7 +373,7 @@ def delete_company(
 def restore_company(
     company_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
 
     restored_company = restore_import_company(

@@ -9,8 +9,6 @@ from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.common.pagination import Page, PageParams
-from modules.auth.permissions import require_permission
-from modules.users.model import User
 from .ledger_service import (
     supplier_aging_report_service,
     supplier_aging_service,
@@ -44,8 +42,6 @@ from .service import (
     get_supplier_scorecard_service,
 )
 
-PARTNERS_MANAGE = "business_partners.manage"
-
 # ==================================================
 # Router Setup
 # ==================================================
@@ -70,7 +66,7 @@ supplier_router = APIRouter(
 def create_supplier(
     supplier: SupplierCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     created = create_supplier_service(db, supplier, actor=current_user.username)
     if not created:
@@ -165,7 +161,7 @@ def download_suppliers_excel_template():
 def import_excel_suppliers(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
     cols = ['company_name', 'supplier_type', 'registration_type', 'foreign_exporter_id', 'foreign_exporter_country', 'foreign_exporter_country_code', 'address']
@@ -452,7 +448,7 @@ def update_supplier(
     supplier_id: int,
     supplier_data: SupplierUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     updated = update_supplier_service(db, supplier_id, supplier_data, actor=current_user.username)
     if not updated:
@@ -475,7 +471,7 @@ def update_supplier(
 def delete_supplier(
     supplier_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     deleted = delete_supplier_service(db, supplier_id, actor=current_user.username)
     if not deleted:
@@ -498,7 +494,7 @@ def delete_supplier(
 def restore_supplier(
     supplier_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     restored = restore_supplier_service(db, supplier_id, actor=current_user.username)
     if not restored:

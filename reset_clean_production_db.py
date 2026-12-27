@@ -31,6 +31,10 @@ ROOT_DIR = Path(__file__).resolve().parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from modules.production_sync.sync_policy import (  # noqa: E402
+    get_operational_tables,
+    get_preserved_master_tables,
+)
 from scripts.db_script_guard import (  # noqa: E402
     add_target_arguments,
     guard_target,
@@ -40,72 +44,13 @@ from scripts.db_script_guard import (  # noqa: E402
 SCRIPT_TAG = "reset_clean_production_db"
 BACKUPS_DIR = ROOT_DIR / "backups"
 
-MASTER_TABLES = [
-    "package_types",
-    "units_of_measure",
-    "preferential_agreements",
-    "transport_locations",
-    "customs_tariffs",
-    "fee_codes",
-    "clearance_expense_types",
-    "expense_catalog",
-    "cost_items",
-    "incoterm_responsibilities",
-    "incoterms",
-    "currencies",
-    "exchange_rates",
-    "roles",
-    "permissions",
-    "role_permissions",
-    "budget_variance_settings",
-    "email_settings",
-    "recalculation_dependency_map",
-    "guide_entries",
-    "guide_entry_scopes",
-]
+# Tables handled with custom seeding logic below (not bulk-copied verbatim from snapshot).
+_CUSTOM_SEEDED_TABLES = frozenset({"external_service_providers"})
+# Tables re-seeded with a minimal required row (single admin) rather than remaining at 0 rows.
+_REQUIRED_SEEDED_OPERATIONAL_TABLES = frozenset({"users"})
 
-OPERATIONAL_TABLES = [
-    "import_companies",
-    "suppliers",
-    "projects",
-    "purchase_orders",
-    "po_line_items",
-    "packing_list_items",
-    "import_files",
-    "import_file_checklist_items",
-    "import_requirement_assessments",
-    "payment_request_sessions",
-    "import_budget_approvals",
-    "acid_registration_sessions",
-    "cargo_shipping_records",
-    "cargox_customs_invoice_tracks",
-    "shipment_bookings",
-    "shipment_stage_activity",
-    "shipping_evaluation_sessions",
-    "shipping_scenario_items",
-    "customs_consultation_sessions",
-    "customs_checklist_items",
-    "broker_price_lists",
-    "broker_price_list_items",
-    "customs_broker_quote_items",
-    "draft_bl_review_sessions",
-    "po_packing_reconciliation_sessions",
-    "smart_tasks",
-    "system_notifications",
-    "upload_sessions",
-    "inbound_email_logs",
-    "swift_extraction_batches",
-    "swift_extraction_fields",
-    "recalculation_logs",
-    "audit_logs",
-    "production_sync_logs",
-    "inland_transport_bookings",
-    "warehouse_receiving_records",
-    "landed_cost_settlements",
-    "clearance_expense_invoices",
-    "customs_clearance_records",
-    "import_file_closures",
-]
+MASTER_TABLES = sorted(get_preserved_master_tables() - _CUSTOM_SEEDED_TABLES)
+OPERATIONAL_TABLES = sorted(get_operational_tables())
 
 
 def find_best_reference_snapshot(backups_dir: Optional[Path] = None, exclude: Optional[Path] = None) -> Path:
@@ -272,6 +217,8 @@ def build_clean_production_db(
     print("--------------------------------------------------------------------------------")
     all_clean = True
     for op in OPERATIONAL_TABLES:
+        if op in _REQUIRED_SEEDED_OPERATIONAL_TABLES:
+            continue
         try:
             cur.execute(f"SELECT count(*) FROM {op}")
             cnt = cur.fetchone()[0]
@@ -280,8 +227,9 @@ def build_clean_production_db(
                 all_clean = False
             else:
                 print(f" - {op:<30}: 0 (Clean)")
-        except Exception:
-            pass
+        except Exception as e:
+            print(f" [FAIL] {op} verification error: {e}")
+            all_clean = False
 
     conn.close()
 

@@ -513,7 +513,9 @@ def test_clean_db_alembic_downgrade_then_upgrade(tmp_path):
     cfg.attributes["url"] = db_url
     cfg.attributes["configure_logger"] = False
     sd = ScriptDirectory.from_config(cfg)
-    assert sd.get_heads() == ["a3c7e1b9d4f2"]
+    heads = sd.get_heads()
+    assert len(heads) == 1, f"Expected a single Alembic head, got {heads}"
+    head = heads[0]
 
     command.stamp(cfg, "e9b4c2d1f0a3")
     command.upgrade(cfg, "9f4c2a1b8e7d")
@@ -522,7 +524,7 @@ def test_clean_db_alembic_downgrade_then_upgrade(tmp_path):
     eng.dispose()
     assert "duty_breakdown_json" in cols_after_mid
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, head)
     eng = create_engine(db_url)
     clr_cols_after_up = {c["name"] for c in inspect(eng).get_columns("customs_clearance_records")}
     eng.dispose()
@@ -536,7 +538,7 @@ def test_clean_db_alembic_downgrade_then_upgrade(tmp_path):
     assert "duty_breakdown_json" not in cols_after_down
     assert "actual_duty_source" not in clr_cols_after_down
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, head)
     eng = create_engine(db_url)
     cols_after_reup = {c["name"] for c in inspect(eng).get_columns("customs_consultation_sessions")}
     clr_cols_after_reup = {c["name"] for c in inspect(eng).get_columns("customs_clearance_records")}

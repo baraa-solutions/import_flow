@@ -257,9 +257,29 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  /// Default lead time before JWT expiry to trigger proactive renewal.
+  static const Duration proactiveRefreshWindow = Duration(minutes: 2);
+
   /// Refreshes token with concurrency coalescing (boolean convenience wrapper).
   Future<bool> refreshToken() async {
     return (await refreshTokenDetailed()) == TokenRefreshOutcome.success;
+  }
+
+  /// Ensures the current access token is not within [window] of expiring.
+  ///
+  /// Passes `failedAccessToken: token` into [refreshTokenDetailed] so cross-tab
+  /// lock and storage adoption prevent refresh-token reuse detection races.
+  Future<TokenRefreshOutcome> ensureFreshToken({
+    Duration window = proactiveRefreshWindow,
+  }) {
+    final token = state.token;
+    if (!state.isAuthenticated || token == null || token.isEmpty) {
+      return Future.value(TokenRefreshOutcome.success);
+    }
+    if (!tokenExpiresWithin(token, window)) {
+      return Future.value(TokenRefreshOutcome.success);
+    }
+    return refreshTokenDetailed(failedAccessToken: token);
   }
 
   /// Refreshes the access token with in-process Completer coalescing, cross-tab

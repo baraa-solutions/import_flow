@@ -14,6 +14,7 @@ class HistoricalExchangeRateResult {
   final String asOfDate;
   final int? rateId;
   final String noteAr;
+  final String? noteEn;
 
   const HistoricalExchangeRateResult({
     required this.currencyCode,
@@ -24,18 +25,34 @@ class HistoricalExchangeRateResult {
     required this.asOfDate,
     this.rateId,
     required this.noteAr,
+    this.noteEn,
   });
 
+  /// Returns the localized audit note without leaking Arabic into English mode.
+  String localizedNote(bool isAr) {
+    if (isAr) return noteAr;
+    final en = noteEn?.trim();
+    if (en != null && en.isNotEmpty) return en;
+    return '';
+  }
+
   factory HistoricalExchangeRateResult.fromJson(Map<String, dynamic> json) {
+    final parsedRate = (json['rate'] as num?)?.toDouble();
+    if (parsedRate == null || parsedRate <= 0) {
+      throw const FormatException(
+        'Missing or invalid exchange rate in server response',
+      );
+    }
     return HistoricalExchangeRateResult(
       currencyCode: json['currency_code']?.toString() ?? '',
       currencyName: json['currency_name']?.toString() ?? '',
       rateType: json['rate_type']?.toString() ?? 'customs',
-      rate: (json['rate'] as num?)?.toDouble() ?? 1.0,
+      rate: parsedRate,
       effectiveDate: json['effective_date']?.toString() ?? '',
       asOfDate: json['as_of_date']?.toString() ?? '',
       rateId: json['rate_id'] as int?,
       noteAr: json['note_ar']?.toString() ?? '',
+      noteEn: json['note_en']?.toString(),
     );
   }
 }
@@ -71,14 +88,10 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
         queryParams['search'] = search;
       }
 
-      final response = await _dio.get(
-        '${ApiConstants.baseUrl}/currencies',
-        queryParameters: queryParams,
-        cancelToken: _cancelToken,
-      );
+      final response = await _dio.get('${ApiConstants.baseUrl}/currencies',
+          queryParameters: queryParams, cancelToken: _cancelToken);
       final List data = response.data as List;
-      final currencies = data.map((json) => CurrencyModel.fromJson(json)).toList();
-      state = AsyncValue.data(currencies);
+      state = AsyncValue.data(data.map((json) => CurrencyModel.fromJson(json)).toList());
     } catch (err, stack) {
       if (err is DioException && CancelToken.isCancel(err)) return;
       state = AsyncValue.error(err, stack);
@@ -87,10 +100,7 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
 
   Future<bool> createCurrency(CurrencyModel model) async {
     try {
-      await _dio.post(
-        '${ApiConstants.baseUrl}/currencies',
-        data: model.toJson(),
-      );
+      await _dio.post('${ApiConstants.baseUrl}/currencies', data: model.toJson());
       await fetchCurrencies();
       return true;
     } catch (err) {
@@ -100,10 +110,7 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
 
   Future<bool> updateCurrency(int id, Map<String, dynamic> data) async {
     try {
-      await _dio.put(
-        '${ApiConstants.baseUrl}/currencies/$id',
-        data: data,
-      );
+      await _dio.put('${ApiConstants.baseUrl}/currencies/$id', data: data);
       await fetchCurrencies();
       return true;
     } catch (err) {
@@ -130,14 +137,8 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
 
   Future<bool> addExchangeRate(ExchangeRateModel rate, {bool replace = false}) async {
     try {
-      final payload = {
-        ...rate.toJson(),
-        'replace': replace,
-      };
-      await _dio.post(
-        '${ApiConstants.baseUrl}/currencies/rates',
-        data: payload,
-      );
+      await _dio.post('${ApiConstants.baseUrl}/currencies/rates',
+          data: {...rate.toJson(), 'replace': replace});
       await fetchCurrencies();
       return true;
     } catch (err) {
@@ -233,13 +234,14 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
     if (code == 'EGP') {
       return HistoricalExchangeRateResult(
         currencyCode: 'EGP',
-        currencyName: 'الجنيه المصري',
+        currencyName: 'EGP',
         rateType: rateType,
         rate: 1.0,
         effectiveDate: dateStr,
         asOfDate: dateStr,
         rateId: null,
-        noteAr: 'العملة الأساسية (الجنيه المصري = 1.0000 ج.م)',
+        noteAr: '',
+        noteEn: 'Base currency (1.0000 EGP)',
       );
     }
 
@@ -256,6 +258,8 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
         return HistoricalExchangeRateResult.fromJson(
             response.data as Map<String, dynamic>);
       }
+    } on FormatException {
+      rethrow;
     } catch (_) {
       // Fallback using local list state if available
       final list = state.valueOrNull ?? [];
@@ -265,7 +269,7 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
           ? (match?.latestCommercialRate ?? match?.latestCustomsRate)
           : (match?.latestCustomsRate ?? match?.latestCommercialRate);
       if (fallbackRate != null && fallbackRate > 0) {
-        final label = rateType == 'customs' ? 'الجمركي' : 'التجاري';
+        final labelEn = rateType == 'customs' ? 'Official customs' : 'Commercial bank';
         return HistoricalExchangeRateResult(
           currencyCode: code,
           currencyName: match?.currencyName ?? code,
@@ -274,8 +278,9 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
           effectiveDate: dateStr,
           asOfDate: dateStr,
           rateId: null,
-          noteAr:
-              'السعر $label المسجل: 1 $code = ${fallbackRate.toStringAsFixed(4)} ج.م',
+          noteAr: '',
+          noteEn:
+              '$labelEn rate recorded: 1 $code = ${fallbackRate.toStringAsFixed(4)} EGP',
         );
       }
     }
@@ -289,15 +294,10 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
     required double settlementRate,
   }) async {
     try {
-      final response = await _dio.post(
-        '${ApiConstants.baseUrl}/currencies/gain-loss',
-        data: {
-          'foreign_amount': foreignAmount,
-          'currency_code': currencyCode,
-          'initial_rate': initialRate,
-          'settlement_rate': settlementRate,
-        },
-      );
+      final response = await _dio.post('${ApiConstants.baseUrl}/currencies/gain-loss', data: {
+        'foreign_amount': foreignAmount, 'currency_code': currencyCode,
+        'initial_rate': initialRate, 'settlement_rate': settlementRate,
+      });
       return response.data as Map<String, dynamic>;
     } catch (err) {
       return null;

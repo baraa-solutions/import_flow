@@ -76,14 +76,23 @@ def test_seed_default_parameters_is_insert_only(db):
 def test_default_parameters_count_and_insurance_fixed_currency_default(db):
     # Derived count:
     # 1 (AIR_VOLUMETRIC_KG_PER_CBM)
+    # + 4 (air-freight suite: AIR_VOLUMETRIC_DIVISOR, COURIER_VOLUMETRIC_DIVISOR,
+    #      AIR_FREE_STORAGE_DAYS, AIR_AWB_WEIGHT_TOLERANCE_PCT)
     # + 10 (9 existing INSURANCE_* + INSURANCE_FIXED_AMOUNTS_CURRENCY)
     # + 10 (DD_*)
     # + 7 (settlement.*)
     # + 2 (VAT_STANDARD_RATE, DEFAULT_TARIFF_VAT_RATE)
     # + 1 (EXTERNAL_LLM_PARSING_ENABLED)
     # + 1 (ETA_ALERT_THRESHOLD_DAYS)
-    # = 32
-    assert len(sp.DEFAULT_PARAMETERS) == 32
+    # = 36
+    assert len(sp.DEFAULT_PARAMETERS) == 36
+    for air_key in (
+        "AIR_VOLUMETRIC_DIVISOR",
+        "COURIER_VOLUMETRIC_DIVISOR",
+        "AIR_FREE_STORAGE_DAYS",
+        "AIR_AWB_WEIGHT_TOLERANCE_PCT",
+    ):
+        assert air_key in sp.DEFAULT_PARAMETERS
     assert "INSURANCE_FIXED_AMOUNTS_CURRENCY" in sp.DEFAULT_PARAMETERS
     val, desc = sp.DEFAULT_PARAMETERS["INSURANCE_FIXED_AMOUNTS_CURRENCY"]
     assert val == "USD"

@@ -25,9 +25,10 @@ from .schemas import (
 
 router = APIRouter(prefix="/api/v1/air-freight", tags=["Air Freight & AWB"])
 
-# Air freight is part of multimodal freight operations: same permissions (no new RBAC seed needed).
+# Air freight is part of multimodal freight operations: same permissions.
 can_view = require_permission("multimodal_freight.view")
 can_manage = require_permission("multimodal_freight.manage")
+can_approve = require_permission("multimodal_freight.approve")
 
 
 def _out(db: Session, record: AirShipmentRecord) -> AirShipmentRecordResponse:
@@ -114,6 +115,6 @@ def decide_review(
     awb_review_id: int,
     payload: DraftAwbReviewDecision,
     db: Session = Depends(get_db),
-    current_user: User = Depends(can_manage),
+    current_user: User = Depends(can_approve),
 ):
     return service.decide_review(db, awb_review_id, payload, current_user.username)

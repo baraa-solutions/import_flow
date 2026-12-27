@@ -32,6 +32,7 @@ _logger = logging.getLogger("integrations.mode")
 
 ALLOW_MOCK_ENV = "ALLOW_MOCK_INTEGRATIONS"
 _TRUE_VALUES = {"1", "true", "yes", "on"}
+_FALSE_VALUES = {"0", "false", "no", "off"}
 
 
 class IntegrationProvider(str, Enum):
@@ -110,9 +111,27 @@ def mode_env_key(provider: IntegrationProvider) -> str:
     return f"{provider.value}_INTEGRATION_MODE"
 
 
+_CARGOX_MOCK_ENV_PROVIDERS = frozenset({
+    IntegrationProvider.CARGOX,
+    IntegrationProvider.NAFEZA,
+    IntegrationProvider.PKI,
+})
+
+
 def configured_mode(provider: IntegrationProvider) -> IntegrationMode:
-    """Mode configured in settings for the provider (env / .env), MOCK when unset."""
-    return parse_integration_mode(os.getenv(mode_env_key(provider)))
+    """Mode configured in settings for the provider (env / .env).
+
+    When ``<PROVIDER>_INTEGRATION_MODE`` is unset and ``CARGOX_MOCK_MODE`` is explicitly
+    disabled (false/0/no/off) for CargoX/Nafeza/PKI, fail closed to ``LIVE`` so callers hit
+    ``IntegrationAdapterUnavailableError`` instead of silently falling back to ``MOCK``."""
+    raw = os.getenv(mode_env_key(provider))
+    if raw and raw.strip():
+        return parse_integration_mode(raw)
+    if provider in _CARGOX_MOCK_ENV_PROVIDERS:
+        raw_mock = os.getenv("CARGOX_MOCK_MODE", "").strip().lower()
+        if raw_mock in _FALSE_VALUES:
+            return IntegrationMode.LIVE
+    return IntegrationMode.MOCK
 
 
 def mock_integrations_allowed() -> bool:
@@ -175,6 +194,7 @@ def simulation_flags(mode: IntegrationMode) -> Dict[str, Any]:
     return {
         "integration_mode": mode.value,
         "is_simulated": simulated,
+        "mock": simulated,
         "simulation_notice": SIMULATION_NOTICE_EN if simulated else None,
     }
 

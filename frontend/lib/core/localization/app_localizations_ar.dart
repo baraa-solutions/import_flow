@@ -14662,6 +14662,100 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get tariffValidityFilterActive => 'سارية';
   @override String get tariffValidityFilterExpired => 'منتهية';
   @override String get settlementFxDateMissingNotice => 'لا يوجد تاريخ إفراج أو بيان جمركي بالملف المحدد — يرجى إدخال سعر الصرف يدوياً';
+
+  // ── Form 46 Column & Estimate Badges (Track D) ─────────────────────────────
+  @override String get form46LocalEstimateBadge => 'تقدير محلي';
+  @override String get form46ColumnABadge => 'العمود أ';
+  @override String get form46ColumnBBadge => 'العمود ب';
+  @override String get form46ColumnCBadge => 'العمود ج';
+
+  // ── Smart Upload Module & Preview ──────────────────────────────────────────
+  @override String get smartUploadModulePurchaseOrder => 'أمر الشراء';
+  @override String get smartUploadModuleCommercialInvoice => 'الفاتورة التجارية / المبدئية';
+  @override String get smartUploadModulePackingList => 'بيان التعبئة والوزن';
+  @override String get smartUploadModuleImportFile => 'ملف الاستيراد';
+  @override String get smartUploadModuleCargoShipping => 'بيانات الشحنة وبوليصة الشحن';
+  @override String get smartUploadModuleCustomsClearance => 'الإقرار الجمركي';
+  @override String get smartUploadModuleNafezaDeclaration => 'بيان نافذة الجمركي';
+  @override String get smartUploadModuleFreightQuotation => 'عرض سعر الشحن';
+  @override String get smartUploadModuleFreightBooking => 'تأكيد الحجز';
+  @override String get smartUploadModuleCustomsConsultation => 'الاستشارة الجمركية';
+  @override String get smartUploadModuleCooCertificate => 'شهادة المنشأ';
+  @override String get smartUploadModuleInspectionCertificate => 'شهادة الفحص';
+  @override String get smartUploadModuleFinancialDocument => 'مستند مالي';
+  @override String get smartUploadModuleWarehouseReceiving => 'استلام المستودع';
+  @override String get smartUploadModuleDemurrage => 'رسوم الوقوف';
+  @override String get smartUploadReadFilesError => 'تعذر قراءة الملفات المحددة. يرجى المحاولة مرة أخرى.';
+  @override String smartUploadBundledFiles(int count, String firstName) => '$count مستندات مجمعة ($firstName)';
+  @override String get smartUploadPreparingFile => 'جاري تهيئة الملف وقراءة المحتوى الرقمي...';
+  @override String get smartUploadStep1Label => 'المرحلة 1 من 4: فحص وتهيئة المستند';
+  @override String smartUploadPreparingPercent(int percent) => 'جاري تحضير الملف $percent%...';
+  @override String smartUploadExtractingTitle(String moduleName) => 'جاري استخراج بيانات $moduleName';
+  @override String get smartUploadCancelledByUser => 'تم إلغاء عملية الاستخراج بواسطة المستخدم';
+  @override String get smartUploadCompletePercent => 'اكتمل بنجاح 100%';
+  @override String get smartUploadCancelledNotice => 'تم إلغاء عملية المعالجة والاستخراج بناءً على طلبك';
+  @override String smartUploadExtractionFailedError(String details) => 'فشل استخراج البيانات: $details';
+  @override String smartUploadUploadingPercent(int percent) => 'جاري رفع المستند إلى خادم المعالجة الذكية ($percent%)...';
+  @override String get smartUploadStep2Label => 'المرحلة 2 من 4: رفع المستند';
+  @override String smartUploadUploadingShort(int percent) => 'جاري الرفع: $percent%';
+  @override String smartUploadUploadingMultiPercent(int count, int percent) => 'جاري رفع $count ملفات: $percent%';
+  @override String get smartUploadMatchingMultiPercent => 'جاري المعالجة والمطابقة: 80%';
+  @override String smartUploadServerError(String statusCode) => 'خطأ في الاتصال بالخادم ($statusCode)';
+  @override String smartUploadTooltip(String moduleName) => 'رفع $moduleName';
+  @override String smartUploadExtractingPercent(int percent) => 'جاري الاستخراج $percent%';
+  @override String get smartUploadDefaultLabel => 'رفع وثيقة';
+  @override String get smartUploadPresetHsCode => 'بند التعريفة الجمركية';
+  @override String get smartUploadPresetAcidNumber => 'رقم إقرار الشحنة المسبق نافذة';
+  @override String get smartUploadPresetBlNumber => 'رقم بوليصة الشحن';
+  @override String get smartUploadPresetContainerNumber => 'رقم الحاوية';
+  @override String get smartUploadPresetLoadingPort => 'ميناء الشحن والتحميل';
+  @override String get smartUploadPresetDischargePort => 'ميناء الوصول والتفريغ';
+  @override String get smartUploadPresetCarrierName => 'اسم الناقل والخط الملاحي';
+  @override String get smartUploadPresetLcNumber => 'رقم الاعتماد المستندي';
+  @override String get smartUploadPresetPaymentTerms => 'شروط السداد والدفع';
+  @override String get smartUploadPresetNotes => 'ملاحظات وشروط خاصة';
+  @override String get smartUploadPresetCustom => 'بيان مخصص إضافي';
+  @override String get smartUploadAddCustomFieldTitle => 'إضافة بيان إضافي يدوياً';
+  @override String get smartUploadAddCustomFieldSubtitle => 'اختر نوع البيان أو أدخل بياناً مخصصاً:';
+  @override String get smartUploadFieldTypeLabel => 'نوع البيان المطلوب إضافته';
+  @override String get smartUploadNewFieldNameLabel => 'اسم البيان الجديد';
+  @override String get smartUploadNewFieldNameHint => 'مثلاً: اسم_السفينة أو رقم_الشهادة';
+  @override String get smartUploadFieldValueLabel => 'قيمة البيان';
+  @override String get smartUploadFieldValueHint => 'أدخل القيمة المراد إضافتها للنموذج...';
+  @override String get smartUploadAddToFieldsBtn => 'إضافة للبيانات';
+  @override String smartUploadEditValueTitle(String fieldName) => 'تعديل قيمة: $fieldName';
+  @override String get smartUploadCopyHeader => '--- بيانات الاستخراج الذكي ---';
+  @override String get smartUploadCopyFileLabel => 'الملف';
+  @override String get smartUploadCopyConfidenceLabel => 'معدل الثقة';
+  @override String get smartUploadManualReviewRequired => 'يتطلب مراجعة يدوية قبل الاعتماد النهائي';
+  @override String get smartUploadUnverifiableSumWarning => 'تعذر التحقق من تطابق إجمالي البنود مع الإجمالي العام.';
+  @override String get smartUploadSumMismatchFallback => 'يوجد فرق بين مجموع البنود وإجمالي المستند.';
+  @override String get smartUploadAmbiguousNumberFormatWarning => 'تنسيق أرقام غامض — يرجى مراجعة الفواصل والأرقام يدوياً.';
+  @override String smartUploadRegisteredWithCode(String code) => 'مسجل بالكود: $code';
+  @override String get smartUploadRegisteredInSystem => 'مسجل في النظام';
+  @override String get smartUploadSupplierUnverifiedTooltip => 'غير موجود في الموردين — يلزم التسجيل';
+  @override String smartUploadCompanyRegisteredWithCode(String code) => 'مسجلة بالكود: $code';
+  @override String get smartUploadCompanyRegisteredInSystem => 'مسجلة في النظام';
+  @override String get smartUploadCompanyUnverifiedTooltip => 'غير موجودة في الشركات المستوردة — يلزم التسجيل';
+  @override String get smartUploadNoDataExtracted => 'لم يتم استخراج أي بيانات من هذا الملف.\nتأكد من أن الملف يحتوي على نص قابل للقراءة.';
+  @override String get smartUploadSendToCustomsCalc => 'ترحيل لحاسبة الجمارك';
+  @override String get smartUploadApplyForReview => 'تعبئة للمراجعة (توجد تحذيرات)';
+  @override String get smartUploadApplyToForm => 'تعبئة النموذج';
+  @override String get smartUploadEmptyListValue => '(فارغ)';
+  @override String smartUploadListItemsCount(int count) => '$count عنصر';
+  @override String get smartUploadCopyNameTooltip => 'نسخ الاسم';
+  @override String get smartUploadRegisterBtn => 'سجّل';
+  @override String get smartUploadEditFieldTooltip => 'تعديل البيان';
+  @override String get smartUploadDeleteFieldTooltip => 'حذف البيان';
+  @override String get smartUploadListSeparator => '، ';
+
+  // ── File Save Helper & Notifications ───────────────────────────────────────
+  @override String fileSaveDialogTitle(String ext) => 'تحديد مكان حفظ الملف ($ext)';
+  @override String get fileSaveDialogTitleGeneric => 'تحديد مكان حفظ الملف';
+  @override String get fileSaveBrowserFallbackNotice => 'متصفحك لا يدعم اختيار مجلد الحفظ، تم تنزيل الملف في مجلد التنزيلات';
+  @override String fileSaveSuccessWithSize(String fileName, String sizeKb) => 'تم حفظ الملف بنجاح: $fileName ($sizeKb KB)';
+  @override String get fileSaveOpenFolderAction => 'فتح المجلد';
+  @override String fileSaveError(String error) => 'خطأ أثناء حفظ الملف: $error';
 }
 
 

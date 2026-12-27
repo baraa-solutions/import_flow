@@ -75,13 +75,13 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
                 if (states.contains(WidgetState.selected)) {
                   return AppTheme.cobalt;
                 }
-                return Colors.white12;
+                return AppTheme.white.withValues(alpha: 0.12);
               }),
               foregroundColor: WidgetStateProperty.resolveWith((states) {
                 if (states.contains(WidgetState.selected)) {
-                  return Colors.white;
+                  return AppTheme.white;
                 }
-                return Colors.white70;
+                return AppTheme.white.withValues(alpha: 0.70);
               }),
             ),
             segments: [
@@ -134,8 +134,8 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
                             ref: ref,
                             actionValue: val,
                             moduleEndpoint: 'customs-tariff',
-                            entityNameAr: 'التعريفة الجمركية',
-                            entityNameEn: 'Customs Tariff Schedule',
+                            entityNameAr: l10n.customsTariffScreenTitle,
+                            entityNameEn: l10n.customsTariffScreenTitle,
                             entityFilePrefix: 'Customs_Tariff_Schedule',
                             onCopyTsv: () => CustomsTariffExportHelper.copyTariffsTsv(
                               context,

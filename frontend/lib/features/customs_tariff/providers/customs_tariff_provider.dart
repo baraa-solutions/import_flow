@@ -1,12 +1,12 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
+import '../../../core/localization/locale_provider.dart';
+import '../../../core/network/api_client.dart';
 import '../../audit_logs/providers/audit_logs_provider.dart';
 import '../models/customs_tariff_model.dart';
-import '../../../core/network/api_client.dart';
-
-
 import '../services/customs_exemption_engine.dart';
+import 'customs_tariff_error_formatter.dart';
 
 
 /// Validity filter options for the Customs Tariff schedule screen.
@@ -123,43 +123,19 @@ class CustomsTariffNotifier
     }
   }
 
-  String _formatDioError(dynamic e, String defaultMsg) {
-    if (e is DioException) {
-      final data = e.response?.data;
-      if (data is Map) {
-        final detail = data['detail'];
-        if (detail is String) return detail;
-        if (detail is Map && detail['message'] != null) return detail['message'].toString();
-        if (detail is List) {
-          final lines = <String>[];
-          for (var item in detail) {
-            if (item is Map) {
-              final loc = (item['loc'] as List?)
-                      ?.where((p) => p.toString() != 'body')
-                      .join(' ➔ ') ??
-                  '';
-              final msg = item['msg']?.toString() ?? item.toString();
-              lines.add(loc.isNotEmpty ? '• $loc: $msg' : '• $msg');
-            } else {
-              lines.add('• ${item.toString()}');
-            }
-          }
-          return 'أخطاء في التحقق من البيانات:\n${lines.join('\n')}';
-        }
-        if (data['message'] != null) return data['message'].toString();
-        return data.toString();
-      }
-      if (e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.receiveTimeout) {
-        return 'انتهت مهلة الاتصال بالخادم. يرجى التأكد من تشغيل السيرفر.';
-      }
-      if (e.type == DioExceptionType.connectionError) {
-        return 'تعذر الاتصال بخادم الباك إند (${ApiConstants.serverUrl}). يرجى التأكد من تشغيل السيرفر.';
-      }
-      return e.message ?? defaultMsg;
+  bool get _isArabic {
+    try {
+      return ref.read(localeProvider).languageCode == 'ar';
+    } catch (_) {
+      return false;
     }
-    return '$defaultMsg\nالتفاصيل: ${e.toString()}';
   }
+
+  String _formatDioError(dynamic e, CustomsTariffErrorOp op) =>
+      formatCustomsTariffDioError(e, op, isArabic: _isArabic);
+
+  String _formatUnexpected(CustomsTariffErrorOp op, Object e) =>
+      formatCustomsTariffUnexpectedError(op, e, isArabic: _isArabic);
 
   Future<String?> createTariff(Map<String, dynamic> data) async {
     try {
@@ -171,9 +147,9 @@ class CustomsTariffNotifier
       await fetchTariffs();
       return null;
     } on DioException catch (e) {
-      return _formatDioError(e, 'فشل في إضافة البند الجمركي.');
+      return _formatDioError(e, CustomsTariffErrorOp.createTariff);
     } catch (e) {
-      return 'حدث خطأ أثناء الإضافة:\n$e';
+      return _formatUnexpected(CustomsTariffErrorOp.createTariff, e);
     }
   }
 
@@ -187,9 +163,9 @@ class CustomsTariffNotifier
       await fetchTariffs();
       return null;
     } on DioException catch (e) {
-      return _formatDioError(e, 'فشل في تحديث البند الجمركي.');
+      return _formatDioError(e, CustomsTariffErrorOp.updateTariff);
     } catch (e) {
-      return 'حدث خطأ أثناء التحديث:\n$e';
+      return _formatUnexpected(CustomsTariffErrorOp.updateTariff, e);
     }
   }
 
@@ -231,9 +207,9 @@ class CustomsTariffNotifier
       );
       return CustomsDutyBreakdownModel.fromJson(response.data);
     } on DioException catch (e) {
-      throw Exception(_formatDioError(e, 'فشل في احتساب الضريبة الجمركية.'));
+      throw Exception(_formatDioError(e, CustomsTariffErrorOp.estimateDuty));
     } catch (e) {
-      throw Exception('حدث خطأ أثناء الحساب: $e');
+      throw Exception(_formatUnexpected(CustomsTariffErrorOp.estimateDuty, e));
     }
   }
 
@@ -245,9 +221,9 @@ class CustomsTariffNotifier
       );
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
-      throw Exception(_formatDioError(e, 'فشل في احتساب الرسوم للأصناف المتعددة.'));
+      throw Exception(_formatDioError(e, CustomsTariffErrorOp.estimateMultiItem));
     } catch (e) {
-      throw Exception('حدث خطأ أثناء الحساب: $e');
+      throw Exception(_formatUnexpected(CustomsTariffErrorOp.estimateMultiItem, e));
     }
   }
 
@@ -262,9 +238,9 @@ class CustomsTariffNotifier
       );
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
-      throw Exception(_formatDioError(e, 'فشل في محاكاة واحتساب الرسوم الجمركية لملف الاستيراد.'));
+      throw Exception(_formatDioError(e, CustomsTariffErrorOp.simulateImportFile));
     } catch (e) {
-      throw Exception('حدث خطأ أثناء محاكاة الرسوم لملف الاستيراد: $e');
+      throw Exception(_formatUnexpected(CustomsTariffErrorOp.simulateImportFile, e));
     }
   }
 
@@ -281,9 +257,9 @@ class CustomsTariffNotifier
       await fetchTariffs();
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
-      throw _formatDioError(e, 'فشل في رفع ملف الإكسيل.');
+      throw _formatDioError(e, CustomsTariffErrorOp.uploadExcel);
     } catch (e) {
-      throw 'حدث خطأ أثناء رفع الملف:\n$e';
+      throw _formatUnexpected(CustomsTariffErrorOp.uploadExcel, e);
     }
   }
 
@@ -291,16 +267,16 @@ class CustomsTariffNotifier
   Future<Map<String, dynamic>?> parseAndSyncNafezaTariff(String rawText) async {
     try {
       final response = await _dio.post(
-        '/integrations/nafeza/tariffs/parse-and-sync',
+        ApiConstants.nafezaTariffsParseAndSync,
         data: {'raw_text': rawText},
       );
       ref.invalidate(systemAuditLogsProvider);
       await fetchTariffs();
       return response.data is Map<String, dynamic> ? response.data as Map<String, dynamic> : null;
     } on DioException catch (e) {
-      throw Exception(_formatDioError(e, 'فشل في استخراج البيانات ومزامنة جدول التعريفة والاتفاقيات.'));
+      throw Exception(_formatDioError(e, CustomsTariffErrorOp.parseAndSyncNafeza));
     } catch (e) {
-      throw Exception('حدث خطأ أثناء مزامنة التعريفة: $e');
+      throw Exception(_formatUnexpected(CustomsTariffErrorOp.parseAndSyncNafeza, e));
     }
   }
 
@@ -314,9 +290,9 @@ class CustomsTariffNotifier
       await fetchTariffs();
       return null;
     } on DioException catch (e) {
-      return _formatDioError(e, 'فشل في التحقق/تحديث البند الجمركي.');
+      return _formatDioError(e, CustomsTariffErrorOp.verifyTariff);
     } catch (e) {
-      return 'حدث خطأ أثناء التحقق:\n$e';
+      return _formatUnexpected(CustomsTariffErrorOp.verifyTariff, e);
     }
   }
 
@@ -341,9 +317,9 @@ class CustomsTariffNotifier
       await fetchTariffs();
       return null;
     } on DioException catch (e) {
-      return _formatDioError(e, 'فشل في إضافة الاتفاقية التفضيلية.');
+      return _formatDioError(e, CustomsTariffErrorOp.createAgreement);
     } catch (e) {
-      return 'حدث خطأ أثناء إضافة الاتفاقية:\n$e';
+      return _formatUnexpected(CustomsTariffErrorOp.createAgreement, e);
     }
   }
 
@@ -355,9 +331,9 @@ class CustomsTariffNotifier
       );
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
-      throw _formatDioError(e, 'فشل في تحليل نص البند الجمركي.');
+      throw _formatDioError(e, CustomsTariffErrorOp.parseSmartText);
     } catch (e) {
-      throw 'حدث خطأ أثناء تحليل النص:\n$e';
+      throw _formatUnexpected(CustomsTariffErrorOp.parseSmartText, e);
     }
   }
 
@@ -371,9 +347,9 @@ class CustomsTariffNotifier
       await fetchTariffs();
       return null;
     } on DioException catch (e) {
-      return _formatDioError(e, 'فشل في حفظ البند الجمركي بالاتفاقيات.');
+      return _formatDioError(e, CustomsTariffErrorOp.saveWithAgreements);
     } catch (e) {
-      return 'حدث خطأ أثناء الحفظ:\n$e';
+      return _formatUnexpected(CustomsTariffErrorOp.saveWithAgreements, e);
     }
   }
 

@@ -58,8 +58,10 @@ class TestProductionSyncBackend(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
         dev_conn = sqlite3.connect(self.dev_db)
-        dev_conn.execute("CREATE TABLE IF NOT EXISTS _test_sync_tbl (id INTEGER PRIMARY KEY, name TEXT);")
-        dev_conn.execute("INSERT OR IGNORE INTO _test_sync_tbl VALUES (1, 'initial');")
+        dev_conn.execute(
+            "CREATE TABLE IF NOT EXISTS currencies (currency_id INTEGER PRIMARY KEY, currency_name TEXT);"
+        )
+        dev_conn.execute("INSERT OR IGNORE INTO currencies VALUES (1, 'initial');")
         dev_conn.commit()
         dev_conn.close()
 
@@ -104,7 +106,7 @@ class TestProductionSyncBackend(unittest.TestCase):
         self.assertTrue(self.prod_db.exists())
         self.assertTrue(str(res.details["prod_path"]).startswith(str(self.tmp_root)))
         conn = sqlite3.connect(self.prod_db)
-        rows = conn.execute("SELECT id, name FROM _test_sync_tbl;").fetchall()
+        rows = conn.execute("SELECT currency_id, currency_name FROM currencies;").fetchall()
         conn.close()
         self.assertEqual(rows, [(1, "initial")])
 
@@ -139,16 +141,20 @@ class TestProductionSyncBackend(unittest.TestCase):
 
             # Create src
             conn_src = sqlite3.connect(src_path)
-            conn_src.execute("CREATE TABLE test_items (id INTEGER PRIMARY KEY, name TEXT, value INTEGER);")
-            conn_src.execute("INSERT INTO test_items VALUES (1, 'Updated Name', 999);")
-            conn_src.execute("INSERT INTO test_items VALUES (2, 'New Item', 200);")
+            conn_src.execute(
+                "CREATE TABLE currencies (currency_id INTEGER PRIMARY KEY, currency_name TEXT, decimal_places INTEGER);"
+            )
+            conn_src.execute("INSERT INTO currencies VALUES (1, 'Updated Name', 4);")
+            conn_src.execute("INSERT INTO currencies VALUES (2, 'New Item', 2);")
             conn_src.commit()
             conn_src.close()
 
-            # Create tgt with old value for id=1
+            # Create tgt with old value for currency_id=1
             conn_tgt = sqlite3.connect(tgt_path)
-            conn_tgt.execute("CREATE TABLE test_items (id INTEGER PRIMARY KEY, name TEXT, value INTEGER);")
-            conn_tgt.execute("INSERT INTO test_items VALUES (1, 'Old Name', 100);")
+            conn_tgt.execute(
+                "CREATE TABLE currencies (currency_id INTEGER PRIMARY KEY, currency_name TEXT, decimal_places INTEGER);"
+            )
+            conn_tgt.execute("INSERT INTO currencies VALUES (1, 'Old Name', 2);")
             conn_tgt.commit()
             conn_tgt.close()
 
@@ -158,12 +164,14 @@ class TestProductionSyncBackend(unittest.TestCase):
 
             # Check target has updated row
             conn_tgt = sqlite3.connect(tgt_path)
-            rows = conn_tgt.execute("SELECT id, name, value FROM test_items ORDER BY id;").fetchall()
+            rows = conn_tgt.execute(
+                "SELECT currency_id, currency_name, decimal_places FROM currencies ORDER BY currency_id;"
+            ).fetchall()
             conn_tgt.close()
 
             self.assertEqual(len(rows), 2)
-            self.assertEqual(rows[0], (1, 'Updated Name', 999))
-            self.assertEqual(rows[1], (2, 'New Item', 200))
+            self.assertEqual(rows[0], (1, 'Updated Name', 4))
+            self.assertEqual(rows[1], (2, 'New Item', 2))
 
     def test_smart_non_destructive_migrate_protects_operational_user_data(self):
         """Verify that user-entered operational data in target is NOT overwritten by Dev test data."""
@@ -419,6 +427,126 @@ class TestProductionSyncBackend(unittest.TestCase):
                 os.environ.pop("DATABASE_PATH", None)
             else:
                 os.environ["DATABASE_PATH"] = old_env
+
+    def test_copied_fresh_never_copies_exclude_tables(self):
+        """When target_db does not exist yet, EXCLUDE tables must never be copied into it."""
+        src_path = self.tmp_root / "fresh_src.db"
+        tgt_path = self.tmp_root / "fresh_out" / "prod.db"
+
+        conn_src = sqlite3.connect(src_path)
+        conn_src.execute("CREATE TABLE currencies (currency_id INTEGER PRIMARY KEY, currency_name TEXT);")
+        conn_src.execute("INSERT INTO currencies VALUES (1, 'USD');")
+        conn_src.execute("CREATE TABLE email_settings (id INTEGER PRIMARY KEY, smtp_host TEXT);")
+        conn_src.execute("INSERT INTO email_settings VALUES (1, 'smtp.secret');")
+        conn_src.execute("CREATE TABLE refresh_tokens (id INTEGER PRIMARY KEY, token_hash TEXT);")
+        conn_src.execute("INSERT INTO refresh_tokens VALUES (1, 'secret_hash');")
+        conn_src.execute("CREATE TABLE revoked_tokens (id INTEGER PRIMARY KEY, jti TEXT);")
+        conn_src.execute("INSERT INTO revoked_tokens VALUES (1, 'revoked_jti');")
+        conn_src.execute("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY);")
+        conn_src.execute("INSERT INTO alembic_version VALUES ('be26ad451c39');")
+        conn_src.execute("CREATE TABLE production_sync_logs (log_id INTEGER PRIMARY KEY, notes TEXT);")
+        conn_src.execute("INSERT INTO production_sync_logs VALUES (1, 'dev_log');")
+        conn_src.commit()
+        conn_src.close()
+
+        res = self.service._smart_non_destructive_migrate(src_path, tgt_path)
+        self.assertEqual(res["status"], "copied_fresh")
+        self.assertEqual(
+            res["excluded_tables_skipped"],
+            ["alembic_version", "email_settings", "production_sync_logs", "refresh_tokens", "revoked_tokens"],
+        )
+
+        conn_tgt = sqlite3.connect(tgt_path)
+        tables = {
+            r[0]
+            for r in conn_tgt.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+        }
+        rows = conn_tgt.execute("SELECT currency_id, currency_name FROM currencies;").fetchall()
+        conn_tgt.close()
+
+        self.assertEqual(tables, {"currencies"})
+        self.assertEqual(rows, [(1, "USD")])
+
+    def test_copied_fresh_fails_closed_before_creating_target_on_unknown_table(self):
+        """An unclassified table in src_db must abort before creating target_db."""
+        src_path = self.tmp_root / "unknown_src.db"
+        tgt_path = self.tmp_root / "never_created" / "prod.db"
+        conn_src = sqlite3.connect(src_path)
+        conn_src.execute("CREATE TABLE mystery_unclassified_table (id INTEGER PRIMARY KEY);")
+        conn_src.commit()
+        conn_src.close()
+
+        with self.assertRaises(RuntimeError):
+            self.service._smart_non_destructive_migrate(src_path, tgt_path)
+        self.assertFalse(tgt_path.exists())
+
+    @patch("version_manager.bump_version")
+    def test_sync_dev_to_prod_reports_failure_on_migrated_with_errors(self, mock_bump):
+        """sync_dev_to_prod must report success=False and PARTIAL_FAILURE when migration has errors."""
+        err_result = {
+            "status": "migrated_with_errors",
+            "tables_added": 0,
+            "columns_added": 0,
+            "rows_merged": 0,
+            "excluded_tables_skipped": [],
+            "errors": [{"stage": "row_sync", "table": "currencies", "error": "boom"}],
+        }
+        with patch.object(self.service, "_smart_non_destructive_migrate", return_value=err_result):
+            res = self.service.sync_dev_to_prod()
+        self.assertFalse(res.success)
+        mock_bump.assert_not_called()
+        logs = self.service.repo.get_recent_logs(limit=5)
+        push_logs = [lg for lg in logs if lg.action_type == "PUSH_TO_PROD"]
+        self.assertTrue(push_logs)
+        self.assertEqual(push_logs[0].status, "PARTIAL_FAILURE")
+
+    @patch("version_manager.bump_version")
+    def test_sync_dev_to_prod_surfaces_alt_dist_db_errors(self, mock_bump):
+        """Errors syncing secondary dist DBs must be reported in details['alt_db_sync_errors']."""
+        alt_db = self.tmp_root / "dist" / "sorour_logistics.db"
+        alt_db.parent.mkdir(parents=True, exist_ok=True)
+        sqlite3.connect(alt_db).close()
+
+        def _fake_migrate(src, tgt, preserve_target_user_data=True):
+            if Path(tgt).resolve() == alt_db.resolve():
+                raise RuntimeError("alt db locked")
+            return {
+                "status": "migrated_safely",
+                "tables_added": 0,
+                "columns_added": 0,
+                "rows_merged": 0,
+                "excluded_tables_skipped": [],
+                "errors": [],
+            }
+
+        with patch.object(self.service, "_smart_non_destructive_migrate", side_effect=_fake_migrate):
+            res = self.service.sync_dev_to_prod()
+
+        self.assertFalse(res.success)
+        self.assertIn("alt_db_sync_errors", res.details)
+        self.assertEqual(len(res.details["alt_db_sync_errors"]), 1)
+        self.assertIn("alt db locked", res.details["alt_db_sync_errors"][0]["error"])
+
+    def test_pull_prod_to_dev_reports_failure_on_migrated_with_errors(self):
+        """pull_prod_to_dev must report success=False and PARTIAL_FAILURE when migration has errors."""
+        self.prod_db.parent.mkdir(parents=True, exist_ok=True)
+        sqlite3.connect(self.prod_db).close()
+        err_result = {
+            "status": "migrated_with_errors",
+            "tables_added": 0,
+            "columns_added": 0,
+            "rows_merged": 0,
+            "excluded_tables_skipped": [],
+            "errors": [{"stage": "alter_table", "table": "currencies", "error": "schema fail"}],
+        }
+        with patch.object(self.service, "_smart_non_destructive_migrate", return_value=err_result):
+            res = self.service.pull_prod_to_dev()
+        self.assertFalse(res.success)
+        logs = self.service.repo.get_recent_logs(limit=5)
+        pull_logs = [lg for lg in logs if lg.action_type == "PULL_TO_DEV"]
+        self.assertTrue(pull_logs)
+        self.assertEqual(pull_logs[0].status, "PARTIAL_FAILURE")
+
 
 
 

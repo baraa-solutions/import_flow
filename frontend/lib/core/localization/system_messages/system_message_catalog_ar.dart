@@ -50,6 +50,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'AIR_REVIEW_NOT_FOUND': {
     'note': 'جلسة مراجعة البوليصة الجوية رقم {awb_review_id} غير موجودة.',
   },
+  'AIR_REVIEW_SOD_VIOLATION': {
+    'note': 'مخالفة فصل المهام: لا يمكن لمنشئ جلسة مراجعة بوليصة الشحن الجوي اعتمادها أو البت فيها.',
+  },
   'AIR_REVIEW_WEIGHT_OUT_OF_TOLERANCE': {
     'note': 'الحقل {field} في المسودة {draft_value} كجم يختلف عن سجل الشحنة {system_value} كجم بأكثر من {tolerance_pct}%.',
   },

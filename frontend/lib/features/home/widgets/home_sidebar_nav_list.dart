@@ -105,7 +105,7 @@ const Map<int, _ScreenAccessRule> _kScreenAccessRules = {
   85: _ScreenAccessRule(anyOf: ['cargo_shipping.view']),
   86: _ScreenAccessRule(anyOf: ['customs_clearance.view']),
   87: _ScreenAccessRule(anyOf: ['purchase_orders.view']),
-  88: _ScreenAccessRule(anyOf: ['air_freight.view']),
+  88: _ScreenAccessRule(anyOf: ['multimodal_freight.view']),
   89: _ScreenAccessRule(anyOf: ['import_files.view']),
   90: _ScreenAccessRule(anyOf: ['master_data.view']),
 };

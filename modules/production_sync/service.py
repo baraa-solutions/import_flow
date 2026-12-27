@@ -1,4 +1,3 @@
-from modules.production_sync.validators import validate_sql_identifier, validate_table_ddl
 """
 Production Sync Service
 Contains enterprise-grade, non-destructive database synchronization, comparison,
@@ -7,6 +6,7 @@ schema migration, and safety backup logic preserving 100% of production user dat
 import json
 import logging
 import os
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -41,14 +41,46 @@ from modules.production_sync.schemas import (
     RemoteUpdateCheckSchema,
     InstallerInfoSchema,
 )
+from modules.production_sync.sync_policy import (
+    SyncPolicy,
+    require_sync_policy,
+)
 from modules.production_sync.validators import (
     resolve_backup_file,
     validate_db_exists,
     validate_not_production_build,
     validate_restore_target,
+    validate_sql_identifier,
+    validate_table_ddl,
 )
 
 logger = logging.getLogger("production_sync")
+
+# SEC-07: Explicit allowlist of SQLite/SQLAlchemy column type affinities for ALTER TABLE ADD COLUMN.
+_ALLOWED_SQLITE_COL_TYPE_RE = re.compile(
+    r"^(?:"
+    r"INTEGER|INT|BIGINT|SMALLINT|TINYINT"
+    r"|TEXT|CLOB|JSON"
+    r"|REAL|FLOAT|DOUBLE(?:\s+PRECISION)?"
+    r"|BLOB"
+    r"|BOOLEAN|BOOL"
+    r"|DATE|DATETIME|TIMESTAMP|TIME"
+    r"|NUMERIC(?:\(\s*\d{1,3}\s*(?:,\s*\d{1,3}\s*)?\))?"
+    r"|DECIMAL(?:\(\s*\d{1,3}\s*(?:,\s*\d{1,3}\s*)?\))?"
+    r"|VARCHAR(?:\(\s*\d{1,5}\s*\))?"
+    r"|CHAR(?:\(\s*\d{1,5}\s*\))?"
+    r"|NVARCHAR(?:\(\s*\d{1,5}\s*\))?"
+    r")$",
+    re.IGNORECASE,
+)
+
+
+def _validate_sqlite_column_type(col_type: str) -> str:
+    """Validate a column type string against an explicit SQLite affinity allowlist (SEC-07)."""
+    raw = (col_type or "").strip()
+    if not raw or not _ALLOWED_SQLITE_COL_TYPE_RE.match(raw):
+        raise ValueError(f"Disallowed or unsafe SQLite column type for ALTER TABLE: {col_type!r}")
+    return raw.upper()
 
 # Own backups carry PRODUCTION_SYNC_PREFIX; retention only ever prunes that family (R9).
 BACKUP_RETENTION = 50
@@ -219,81 +251,66 @@ class ProductionSyncService:
         3. Preserves 100% of user data in target_db (never deletes or overwrites existing user operational rows).
         4. Reference/Master data tables are safely updated/upserted.
         """
-        if not target_db.exists():
-            sqlite_online_backup(src_db, target_db)
-            return {"status": "copied_fresh", "tables_added": 0, "columns_added": 0, "rows_merged": 0}
+        target_was_missing = not target_db.exists()
+        if target_was_missing:
+            # Validate all source table policies BEFORE creating target_db, and NEVER raw-copy
+            # EXCLUDE tables (users, tokens, email_settings, alembic_version, etc.).
+            conn_check = sqlite3.connect(src_db)
+            try:
+                cur_check = conn_check.cursor()
+                cur_check.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+                for (tbl_name,) in cur_check.fetchall():
+                    require_sync_policy(tbl_name)
+            finally:
+                conn_check.close()
+            target_db.parent.mkdir(parents=True, exist_ok=True)
+            sqlite3.connect(target_db).close()
 
         conn_src = sqlite3.connect(src_db)
-        conn_src.execute("PRAGMA journal_mode = WAL;")
-        cur_src = conn_src.cursor()
-
         conn_tgt = sqlite3.connect(target_db)
-        conn_tgt.execute("PRAGMA journal_mode = WAL;")
-        cur_tgt = conn_tgt.cursor()
-
-        cur_tgt.execute("PRAGMA foreign_keys = OFF;")
-        cur_tgt.execute("BEGIN TRANSACTION;")
-
-        # 1. Fetch tables
-        cur_src.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
-        src_tables = cur_src.fetchall()
-
-        cur_tgt.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
-        tgt_table_names = set(r[0] for r in cur_tgt.fetchall())
-
         tables_added = 0
         columns_added = 0
         rows_merged = 0
+        excluded_tables_skipped: List[str] = []
+        errors: List[Dict[str, str]] = []
 
-        # Operational tables where user data must NEVER be overwritten
-        OPERATIONAL_TABLES = {
-            "import_files",
-            "purchase_orders",
-            "purchase_order_items",
-            "commercial_invoices",
-            "commercial_invoice_items",
-            "shipments",
-            "shipment_containers",
-            "shipment_packages",
-            "customs_declarations",
-            "customs_declaration_items",
-            "customs_declaration_receipts",
-            "landed_cost_calculations",
-            "landed_cost_items",
-            "clearance_operations",
-            "clearance_expenses",
-            "shipping_quotes",
-            "shipping_quote_options",
-            "cargo_insurance_certificates",
-            "inspection_certificates",
-            "shipment_tracking_events",
-            "shipment_documents",
-            "importing_companies",
-            "importing_company_documents",
-            "suppliers",
-            "supplier_contacts",
-            "supplier_documents",
-            "service_partners",
-            "service_partner_contacts",
-            "projects",
-            "project_documents",
-            "activity_logs",
-            "audit_trail_logs",
-            "acid_validity_logs",
-            "system_notifications",
-        }
+        try:
+            conn_src.execute("PRAGMA journal_mode = WAL;")
+            cur_src = conn_src.cursor()
 
-        # Step 1: Create missing tables
-        for tbl_name, tbl_sql in src_tables:
-            if tbl_name not in tgt_table_names:
-                if tbl_sql:
+            conn_tgt.execute("PRAGMA journal_mode = WAL;")
+            cur_tgt = conn_tgt.cursor()
+
+            # 1. Fetch tables and fail-closed on ANY unclassified table before mutating target.
+            cur_src.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+            src_tables = cur_src.fetchall()
+
+            table_policies: Dict[str, SyncPolicy] = {}
+            for tbl_name, _ in src_tables:
+                table_policies[tbl_name] = require_sync_policy(tbl_name)
+
+            cur_tgt.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+            tgt_table_names = set(r[0] for r in cur_tgt.fetchall())
+
+            cur_tgt.execute("PRAGMA foreign_keys = OFF;")
+            cur_tgt.execute("BEGIN TRANSACTION;")
+
+            # Step 1: Create missing tables (never create EXCLUDE tables).
+            for tbl_name, tbl_sql in src_tables:
+                policy = table_policies[tbl_name]
+                if policy is SyncPolicy.EXCLUDE:
+                    excluded_tables_skipped.append(tbl_name)
+                    continue
+                if tbl_name not in tgt_table_names and tbl_sql:
                     cur_tgt.execute(validate_table_ddl(tbl_sql))
                     tables_added += 1
                     tgt_table_names.add(tbl_name)
 
-        # Step 2: Add missing columns (ALTER TABLE ADD COLUMN)
-        for tbl_name, _ in src_tables:
-            if tbl_name in tgt_table_names:
+            # Step 2: Add missing columns (ALTER TABLE ADD COLUMN) with SEC-07 type allowlist.
+            for tbl_name, _ in src_tables:
+                policy = table_policies[tbl_name]
+                if policy is SyncPolicy.EXCLUDE or tbl_name not in tgt_table_names:
+                    continue
                 try:
                     safe_tbl = validate_sql_identifier(tbl_name)
                     cur_src.execute(f'PRAGMA table_info("{safe_tbl}");')
@@ -305,72 +322,102 @@ class ProductionSyncService:
                     for col_name, col_type in src_cols.items():
                         if col_name not in tgt_cols:
                             safe_col = validate_sql_identifier(col_name)
-                            cur_tgt.execute(f'ALTER TABLE "{safe_tbl}" ADD COLUMN "{safe_col}" {col_type};')
-                            columns_added += 1
-                except Exception:
-                    pass
-
-        # Step 3: Synchronize and upsert rows
-        for tbl_name, _ in src_tables:
-            try:
-                safe_tbl = validate_sql_identifier(tbl_name)
-                cur_src.execute(f'PRAGMA table_info("{safe_tbl}");')
-                src_cols = [row[1] for row in cur_src.fetchall()]
-                
-                cur_tgt.execute(f'PRAGMA table_info("{safe_tbl}");')
-                tgt_cols = set(row[1] for row in cur_tgt.fetchall())
-                
-                common_cols = [c for c in src_cols if c in tgt_cols]
-                if not common_cols:
-                    continue
-
-                # SEC-02: Verify columns against SQLAlchemy Base metadata if registered,
-                # and apply strict identifier validation & quoting to prevent SQL injection.
-                safe_common_cols = []
-                for c in common_cols:
-                    safe_c = validate_sql_identifier(c)
-                    if safe_tbl in Base.metadata.tables:
-                        model_cols = Base.metadata.tables[safe_tbl].columns.keys()
-                        if safe_c not in model_cols:
-                            logger.warning(
-                                "Column %s in table %s is not defined in SQLAlchemy Base metadata",
-                                safe_c,
-                                safe_tbl,
+                            safe_col_type = _validate_sqlite_column_type(col_type)
+                            cur_tgt.execute(
+                                f'ALTER TABLE "{safe_tbl}" ADD COLUMN "{safe_col}" {safe_col_type};'
                             )
-                    safe_common_cols.append(safe_c)
-
-                if not safe_common_cols:
-                    continue
-
-                cols_str = ", ".join([f'"{c}"' for c in safe_common_cols])
-                placeholders = ", ".join(["?"] * len(safe_common_cols))
-
-                cur_src.execute(f'SELECT {cols_str} FROM "{safe_tbl}";')
-                src_rows = cur_src.fetchall()
-
-                is_operational = tbl_name in OPERATIONAL_TABLES
-                insert_verb = "INSERT OR IGNORE" if (preserve_target_user_data and is_operational) else "INSERT OR REPLACE"
-
-                for row in src_rows:
-                    cur_tgt.execute(
-                        f'{insert_verb} INTO "{safe_tbl}" ({cols_str}) VALUES ({placeholders});',
-                        tuple(row),
+                            columns_added += 1
+                except sqlite3.Error as exc:
+                    logger.error(
+                        "Schema migration (ALTER TABLE) failed for table %s: %s",
+                        tbl_name,
+                        exc,
+                        exc_info=True,
                     )
-                    if cur_tgt.rowcount > 0:
-                        rows_merged += 1
-            except Exception:
-                pass
+                    errors.append({"stage": "alter_table", "table": tbl_name, "error": str(exc)})
 
-        conn_tgt.commit()
-        cur_tgt.execute("PRAGMA foreign_keys = ON;")
-        conn_src.close()
-        conn_tgt.close()
+            # Step 3: Synchronize rows according to canonical SyncPolicy.
+            for tbl_name, _ in src_tables:
+                policy = table_policies[tbl_name]
+                if policy is SyncPolicy.EXCLUDE:
+                    continue
+                try:
+                    safe_tbl = validate_sql_identifier(tbl_name)
+                    cur_src.execute(f'PRAGMA table_info("{safe_tbl}");')
+                    src_cols = [row[1] for row in cur_src.fetchall()]
 
+                    cur_tgt.execute(f'PRAGMA table_info("{safe_tbl}");')
+                    tgt_cols = set(row[1] for row in cur_tgt.fetchall())
+
+                    common_cols = [c for c in src_cols if c in tgt_cols]
+                    if not common_cols:
+                        continue
+
+                    # SEC-02: Verify columns against SQLAlchemy Base metadata if registered,
+                    # and apply strict identifier validation & quoting to prevent SQL injection.
+                    safe_common_cols = []
+                    for c in common_cols:
+                        safe_c = validate_sql_identifier(c)
+                        if safe_tbl in Base.metadata.tables:
+                            model_cols = Base.metadata.tables[safe_tbl].columns.keys()
+                            if safe_c not in model_cols:
+                                logger.warning(
+                                    "Column %s in table %s is not defined in SQLAlchemy Base metadata",
+                                    safe_c,
+                                    safe_tbl,
+                                )
+                        safe_common_cols.append(safe_c)
+
+                    if not safe_common_cols:
+                        continue
+
+                    cols_str = ", ".join([f'"{c}"' for c in safe_common_cols])
+                    placeholders = ", ".join(["?"] * len(safe_common_cols))
+
+                    cur_src.execute(f'SELECT {cols_str} FROM "{safe_tbl}";')
+                    src_rows = cur_src.fetchall()
+
+                    if policy is SyncPolicy.REFERENCE_UPSERT:
+                        insert_verb = "INSERT OR REPLACE"
+                    elif policy in (SyncPolicy.OPERATIONAL, SyncPolicy.SEED_ONCE):
+                        insert_verb = "INSERT OR IGNORE" if preserve_target_user_data else "INSERT OR REPLACE"
+                    else:
+                        raise RuntimeError(f"Unsupported SyncPolicy {policy!r} for table '{tbl_name}'.")
+
+                    for row in src_rows:
+                        cur_tgt.execute(
+                            f'{insert_verb} INTO "{safe_tbl}" ({cols_str}) VALUES ({placeholders});',
+                            tuple(row),
+                        )
+                        if cur_tgt.rowcount > 0:
+                            rows_merged += 1
+                except sqlite3.Error as exc:
+                    logger.error(
+                        "Row synchronization failed for table %s: %s",
+                        tbl_name,
+                        exc,
+                        exc_info=True,
+                    )
+                    errors.append({"stage": "row_sync", "table": tbl_name, "error": str(exc)})
+
+            conn_tgt.commit()
+            cur_tgt.execute("PRAGMA foreign_keys = ON;")
+        except Exception:
+            if conn_tgt.in_transaction:
+                conn_tgt.rollback()
+            raise
+        finally:
+            conn_src.close()
+            conn_tgt.close()
+
+        result_status = "migrated_with_errors" if errors else ("copied_fresh" if target_was_missing else "migrated_safely")
         return {
-            "status": "migrated_safely",
+            "status": result_status,
             "tables_added": tables_added,
             "columns_added": columns_added,
             "rows_merged": rows_merged,
+            "excluded_tables_skipped": sorted(excluded_tables_skipped),
+            "errors": errors,
         }
 
     def _get_table_columns(self, db_path: Path) -> Dict[str, List[str]]:
@@ -500,6 +547,8 @@ class ProductionSyncService:
         STANDALONE_DIR.mkdir(parents=True, exist_ok=True)
 
         migration_res = self._smart_non_destructive_migrate(DEV_DB, PROD_DB)
+        migration_errors = list(migration_res.get("errors") or [])
+        has_primary_errors = bool(migration_errors) or migration_res.get("status") == "migrated_with_errors"
 
         other_dist_dbs = [
             DIST_DIR / "sorour_logistics.db",
@@ -507,46 +556,86 @@ class ProductionSyncService:
             DIST_DIR / "ImportFlow_Standalone" / "sorour_logistics.db",
             DIST_DIR / "Sorour_Logistics_Desktop" / "sorour_logistics.db",
         ]
+        alt_db_errors: List[Dict[str, Any]] = []
         for alt_db in other_dist_dbs:
             if alt_db.exists() and alt_db.resolve() != PROD_DB.resolve():
                 try:
-                    self._smart_non_destructive_migrate(DEV_DB, alt_db)
-                except Exception:
-                    pass
+                    alt_res = self._smart_non_destructive_migrate(DEV_DB, alt_db)
+                    if alt_res.get("status") == "migrated_with_errors" or alt_res.get("errors"):
+                        alt_db_errors.append(
+                            {
+                                "db": str(alt_db),
+                                "status": alt_res.get("status"),
+                                "errors": alt_res.get("errors", []),
+                            }
+                        )
+                        logger.warning(
+                            "Alt DB sync finished with errors for %s: %s",
+                            alt_db,
+                            alt_res.get("errors"),
+                        )
+                except Exception as exc:
+                    logger.warning(
+                        "Failed to sync secondary dist DB %s: %s",
+                        alt_db,
+                        exc,
+                        exc_info=True,
+                    )
+                    alt_db_errors.append({"db": str(alt_db), "error": str(exc)})
 
-        try:
-            import version_manager
-            version_manager.bump_version("patch")
-        except Exception:
-            pass
+        overall_success = not has_primary_errors and not alt_db_errors
+        action_status = "SUCCESS" if overall_success else "PARTIAL_FAILURE"
+
+        if not has_primary_errors:
+            try:
+                import version_manager
+                version_manager.bump_version("patch")
+            except Exception as exc:
+                logger.warning("Could not bump version after sync_dev_to_prod: %s", exc)
 
         stats = self._get_db_stats(PROD_DB)
 
         try:
             self.repo.create_log(
                 action_type="PUSH_TO_PROD",
-                status="SUCCESS",
+                status=action_status,
                 backup_path=str(dev_backup.filepath),
                 records_count=stats.total_records,
                 tables_count=stats.tables_count,
-                notes=f"Safe non-destructive sync completed: {migration_res}",
+                notes=(
+                    f"Safe non-destructive sync status={action_status}: "
+                    f"primary={migration_res}, alt_db_errors={alt_db_errors}"
+                ),
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Could not record PUSH_TO_PROD sync log: %s", exc)
+
+        details: Dict[str, Any] = {
+            "prod_size_kb": stats.size_kb,
+            "prod_path": str(PROD_DB),
+            "migration_summary": migration_res,
+        }
+        if alt_db_errors:
+            details["alt_db_sync_errors"] = alt_db_errors
+
+        if overall_success:
+            message = "تمت المزامنة وتطبيق التحديثات بأمان 100% مع الحفاظ التام على بيانات التشغيل المسجلة!"
+        else:
+            err_count = len(migration_errors) + len(alt_db_errors)
+            message = (
+                f"اكتملت المزامنة بأخطاء ({err_count}). "
+                "يرجى مراجعة migration_summary و alt_db_sync_errors قبل الاعتماد على القاعدة."
+            )
 
         return SyncActionResponseSchema(
-            success=True,
+            success=overall_success,
             action="PUSH_TO_PROD",
-            message="تمت المزامنة وتطبيق التحديثات بأمان 100% مع الحفاظ التام على بيانات التشغيل المسجلة!",
+            message=message,
             timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             backup_file=prod_backup_str or dev_backup.filename,
             affected_tables_count=stats.tables_count,
             total_records_synced=stats.total_records,
-            details={
-                "prod_size_kb": stats.size_kb,
-                "prod_path": str(PROD_DB),
-                "migration_summary": migration_res,
-            },
+            details=details,
         )
 
     def pull_prod_to_dev(self) -> SyncActionResponseSchema:
@@ -572,24 +661,35 @@ class ProductionSyncService:
         prod_backup = self.create_safety_backup(PROD_DB, "prod_snapshot")
 
         migration_res = self._smart_non_destructive_migrate(PROD_DB, DEV_DB, preserve_target_user_data=False)
+        migration_errors = list(migration_res.get("errors") or [])
+        overall_success = not migration_errors and migration_res.get("status") != "migrated_with_errors"
+        action_status = "SUCCESS" if overall_success else "PARTIAL_FAILURE"
         stats = self._get_db_stats(DEV_DB)
 
         try:
             self.repo.create_log(
                 action_type="PULL_TO_DEV",
-                status="SUCCESS",
+                status=action_status,
                 backup_path=str(prod_backup.filepath),
                 records_count=stats.total_records,
                 tables_count=stats.tables_count,
-                notes=f"Safe pull from prod to dev completed: {migration_res}",
+                notes=f"Safe pull from prod to dev status={action_status}: {migration_res}",
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Could not record PULL_TO_DEV sync log: %s", exc)
+
+        if overall_success:
+            message = "تم سحب ودمج بيانات البرودكشن الفعلية بنجاح إلى بيئة التطوير دون أي فقدان للبيانات!"
+        else:
+            message = (
+                f"اكتمل سحب البيانات بأخطاء ({len(migration_errors)}). "
+                "يرجى مراجعة migration_summary قبل الاعتماد على القاعدة."
+            )
 
         return SyncActionResponseSchema(
-            success=True,
+            success=overall_success,
             action="PULL_TO_DEV",
-            message="تم سحب ودمج بيانات البرودكشن الفعلية بنجاح إلى بيئة التطوير دون أي فقدان للبيانات!",
+            message=message,
             timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             backup_file=dev_backup.filename,
             affected_tables_count=stats.tables_count,

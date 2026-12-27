@@ -61,9 +61,9 @@ class ProjectFormPartiesSection extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: Colors.grey.shade50,
+            color: AppTheme.surfaceAltOf(context),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.grey.shade300),
+            border: Border.all(color: AppTheme.borderOf(context)),
           ),
           child: companies.isEmpty
               ? Text(l10n.noDataFound, style: const TextStyle(color: AppTheme.textMuted))
@@ -98,6 +98,8 @@ class ProjectFormPartiesSection extends StatelessWidget {
               child: SearchableDropdownField<int?>(
                 value: selectedSupplierId,
                 labelText: l10n.primarySupplierLabel,
+                isRequired: true,
+                validator: (v) => v == null ? l10n.fieldRequired : null,
                 items: suppliers
                     .map((s) => SearchableDropdownItem<int?>(
                           value: s.supplierId,
@@ -112,6 +114,8 @@ class ProjectFormPartiesSection extends StatelessWidget {
               child: SearchableDropdownField<int?>(
                 value: selectedIncotermId,
                 labelText: l10n.defaultIncotermLabel,
+                isRequired: true,
+                validator: (v) => v == null ? l10n.fieldRequired : null,
                 items: incoterms
                     .map((i) => SearchableDropdownItem<int?>(
                           value: i.incotermId,

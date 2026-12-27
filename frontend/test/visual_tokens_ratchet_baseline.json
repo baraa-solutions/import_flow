@@ -34,66 +34,6 @@
     "colors": 0,
     "emoji": 6
   },
-  "lib/core/services/export_delegates/audit_log_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 5
-  },
-  "lib/core/services/export_delegates/company_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 22
-  },
-  "lib/core/services/export_delegates/currency_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 8
-  },
-  "lib/core/services/export_delegates/demurrage_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 20
-  },
-  "lib/core/services/export_delegates/import_requirements_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 14
-  },
-  "lib/core/services/export_delegates/incoterm_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 8
-  },
-  "lib/core/services/export_delegates/location_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 9
-  },
-  "lib/core/services/export_delegates/partner_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 22
-  },
-  "lib/core/services/export_delegates/smart_task_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 10
-  },
-  "lib/core/services/export_delegates/supplier_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 20
-  },
-  "lib/core/services/export_delegates/tariff_export_delegate.dart": {
-    "hex": 0,
-    "colors": 0,
-    "emoji": 10
-  },
-  "lib/core/services/file_save_helper.dart": {
-    "hex": 6,
-    "colors": 12,
-    "emoji": 0
-  },
   "lib/core/utils/container_requirement_engine.dart": {
     "hex": 0,
     "colors": 0,
@@ -413,11 +353,6 @@
     "hex": 0,
     "colors": 19,
     "emoji": 0
-  },
-  "lib/core/widgets/smart_upload_button.dart": {
-    "hex": 0,
-    "colors": 18,
-    "emoji": 5
   },
   "lib/core/widgets/stage_notes_card.dart": {
     "hex": 0,
@@ -1199,11 +1134,6 @@
     "colors": 1,
     "emoji": 0
   },
-  "lib/features/customs_tariff/screens/customs_tariff_screen.dart": {
-    "hex": 0,
-    "colors": 3,
-    "emoji": 0
-  },
   "lib/features/customs_tariff/screens/hs_code_search_screen.dart": {
     "hex": 0,
     "colors": 2,
@@ -1317,11 +1247,6 @@
   "lib/features/customs_tariff/widgets/screen/customs_tariff_table.dart": {
     "hex": 2,
     "colors": 9,
-    "emoji": 0
-  },
-  "lib/features/customs_tariff/widgets/screen/customs_tariff_toolbar.dart": {
-    "hex": 0,
-    "colors": 3,
     "emoji": 0
   },
   "lib/features/customs_tariff/widgets/tariff_form/tariff_dialog_mode_selector.dart": {
@@ -1824,11 +1749,6 @@
     "colors": 1,
     "emoji": 0
   },
-  "lib/features/import_documentation/widgets/form46_three_column_panel.dart": {
-    "hex": 0,
-    "colors": 2,
-    "emoji": 0
-  },
   "lib/features/import_documentation/widgets/form46_variance_bar.dart": {
     "hex": 0,
     "colors": 1,
@@ -2319,11 +2239,6 @@
     "colors": 11,
     "emoji": 0
   },
-  "lib/features/logistics_invoices/widgets/insurance_policy_dialog.dart": {
-    "hex": 2,
-    "colors": 2,
-    "emoji": 0
-  },
   "lib/features/logistics_invoices/widgets/invoice_form/invoice_form_header.dart": {
     "hex": 0,
     "colors": 1,
@@ -2590,11 +2505,6 @@
     "emoji": 0
   },
   "lib/features/projects/widgets/project_form/project_form_budget_section.dart": {
-    "hex": 0,
-    "colors": 2,
-    "emoji": 0
-  },
-  "lib/features/projects/widgets/project_form/project_form_parties_section.dart": {
     "hex": 0,
     "colors": 2,
     "emoji": 0

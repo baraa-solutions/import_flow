@@ -91,7 +91,7 @@ def test_bank_charges_are_aggregated_as_paid_bank_rows(db):
     _charge(db, inst, 999.0, active=False)
     db.commit()
 
-    rows = _rows(db, imp, "BANK-")
+    rows = _rows(db, imp, "TMF-CHG-")
     assert sorted(r.amount_egp for r in rows) == [750.0, 2500.0]
     assert all(r.party_type == "BANK" and r.payment_status == "PAID" for r in rows)
     assert {r.category for r in rows} == {"Bank & Financing Charges"}
@@ -105,7 +105,7 @@ def test_realized_fx_loss_and_gain_are_aggregated_unsettled_is_skipped(db):
     _fx(db, inst, 5000.0, settled=False)
     db.commit()
 
-    rows = _rows(db, imp, "FXV-")
+    rows = _rows(db, imp, "TMF-FX-")
     assert sorted(r.amount_egp for r in rows) == [-1000.0, 3000.0]
     assert {r.category for r in rows} == {"Realized FX Variance"}
 
@@ -115,7 +115,7 @@ def test_cancelled_instruments_are_ignored(db):
     inst = _lc(db, imp, status="CANCELLED")
     _charge(db, inst, 2500.0)
     db.commit()
-    assert _rows(db, imp, "BANK-") == []
+    assert _rows(db, imp, "TMF-CHG-") == []
 
 
 def test_actual_landed_cost_includes_trade_finance_costs(db):

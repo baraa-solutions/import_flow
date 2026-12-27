@@ -350,6 +350,7 @@ class CurrencyService:
                 as_of_date=target_date,
                 rate_id=None,
                 note_ar="العملة الأساسية (الجنيه المصري = 1.0000 ج.م)",
+                note_en="Base currency (Egyptian Pound = 1.0000 EGP)",
             )
 
         currency = self.repo.get_currency_by_code(clean_code)
@@ -362,10 +363,6 @@ class CurrencyService:
         target_date = as_of_date or date.today()
         rate_obj = self.repo.get_latest_rate(currency.currency_id, target_date=target_date)
         if not rate_obj:
-            # Fallback to absolute latest if no rate recorded prior to target_date
-            rate_obj = self.repo.get_latest_rate(currency.currency_id, target_date=None)
-
-        if not rate_obj:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"لا يوجد سعر صرف مسجل للعملة '{clean_code}' حتى تاريخ {target_date}.",
@@ -374,7 +371,9 @@ class CurrencyService:
         is_customs = rate_type.lower() == "customs"
         rate_val = float(rate_obj.customs_rate) if is_customs else float(rate_obj.commercial_rate)
         rate_type_label = "الجمركي الرسمي" if is_customs else "التجاري بالبنك"
+        rate_type_label_en = "Official customs" if is_customs else "Commercial bank"
         note_ar = f"السعر {rate_type_label} المعلن بتاريخ {rate_obj.effective_date}: 1 {clean_code} = {rate_val:.4f} ج.م"
+        note_en = f"{rate_type_label_en} rate effective {rate_obj.effective_date}: 1 {clean_code} = {rate_val:.4f} EGP"
 
         return HistoricalRateResponse(
             currency_code=currency.currency_code,
@@ -385,6 +384,7 @@ class CurrencyService:
             as_of_date=target_date,
             rate_id=rate_obj.rate_id,
             note_ar=note_ar,
+            note_en=note_en,
         )
 
     # ─── Central Bank of Egypt (CBE) Live Sync & Excel Import ──────────────────

@@ -8,34 +8,43 @@ Backfill and Data Cleansing Script for P0 Data Foundations (TASK-DB-03 to TASK-D
 5. Verifies schema integrity and database consistency.
 """
 
+import argparse
 import os
 import sys
-import shutil
 import json
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 # Ensure project root is in sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
     pass
 
-from database.database import SessionLocal, engine
+from scripts.db_script_guard import (  # noqa: E402
+    add_target_arguments,
+    guard_target,
+    run_cli_action,
+    take_verified_backup,
+)
 from modules.import_files.model import ImportFile
 from modules.lifecycle_board.sync_engine import LifecycleAutoSyncEngine
 from modules.lifecycle_board.model import ShipmentTimelineSnapshot
 from modules.freight_booking.model import ShipmentBooking, ShipmentEtaTrackingLog
 
-DB_PATH = "sorour_logistics.db"
-BACKUP_PATH = "sorour_logistics.db.backup_p0"
 
-
-def backup_database():
-    print(f"📦 Backing up {DB_PATH} to {BACKUP_PATH}...")
-    shutil.copy2(DB_PATH, BACKUP_PATH)
-    print("✅ Backup completed successfully.")
+def backup_database(db_path, backups_dir=None):
+    print(f"📦 Taking verified online backup of {db_path}...")
+    result = take_verified_backup(db_path, tag="backfill_p0_data_foundations", backups_dir=backups_dir)
+    print(f"✅ Backup completed successfully: {result.path}")
+    return result
 
 
 def cleanse_misleading_invoices_data(db):
@@ -194,47 +203,70 @@ def seed_vessel_eta_tracking_logs(db):
     print(f"✅ Successfully seeded {len(tracking_data)} periodic ETA tracking logs for booking {booking.booking_code}.")
 
 
-def verify_results(db):
+def verify_results(db, db_path):
     print("🔍 Verifying database counts after backfill...")
-    con = sqlite3.connect(DB_PATH)
-    cur = con.cursor()
+    con = sqlite3.connect(str(db_path))
+    try:
+        cur = con.cursor()
 
-    snapshots_count = cur.execute("SELECT COUNT(*) FROM shipment_timeline_snapshots").fetchone()[0]
-    eta_logs_count = cur.execute("SELECT COUNT(*) FROM shipment_eta_tracking_logs").fetchone()[0]
-    file4_invoices = cur.execute("SELECT invoices_data FROM import_files WHERE import_file_id = 4").fetchone()[0]
+        snapshots_count = cur.execute("SELECT COUNT(*) FROM shipment_timeline_snapshots").fetchone()[0]
+        eta_logs_count = cur.execute("SELECT COUNT(*) FROM shipment_eta_tracking_logs").fetchone()[0]
+        file4_invoices = cur.execute("SELECT invoices_data FROM import_files WHERE import_file_id = 4").fetchone()[0]
 
-    print(f"  - shipment_timeline_snapshots count: {snapshots_count} (Expected: 125)")
-    print(f"  - shipment_eta_tracking_logs count: {eta_logs_count} (Expected: >= 7)")
-    print(f"  - File 4 invoices_data: {file4_invoices}")
+        print(f"  - shipment_timeline_snapshots count: {snapshots_count} (Expected: 125)")
+        print(f"  - shipment_eta_tracking_logs count: {eta_logs_count} (Expected: >= 7)")
+        print(f"  - File 4 invoices_data: {file4_invoices}")
 
-    assert snapshots_count == 125, f"Expected 125 snapshots, got {snapshots_count}"
-    assert eta_logs_count >= 7, f"Expected >= 7 tracking logs, got {eta_logs_count}"
-    assert "43704" in file4_invoices, f"Expected 43704 in file 4 invoices_data, got {file4_invoices}"
-    assert "32000" not in file4_invoices, f"Found stale 32000 in file 4 invoices_data!"
+        assert snapshots_count == 125, f"Expected 125 snapshots, got {snapshots_count}"
+        assert eta_logs_count >= 7, f"Expected >= 7 tracking logs, got {eta_logs_count}"
+        assert "43704" in file4_invoices, f"Expected 43704 in file 4 invoices_data, got {file4_invoices}"
+        assert "32000" not in file4_invoices, f"Found stale 32000 in file 4 invoices_data!"
 
-    print("🎉 ALL CHECKS PASSED PERFECTLY!")
+        print("🎉 ALL CHECKS PASSED PERFECTLY!")
+    finally:
+        con.close()
 
 
-def main():
+def run_backfill(db_path=None, *, confirm: bool = False, backups_dir=None):
+    guard_target(db_path, confirm=confirm, tag="backfill_p0_data_foundations", backups_dir=backups_dir)
+    target = Path(db_path)
+
     print("=" * 80)
     print("STARTING P0 DATA FOUNDATIONS BACKFILL & CLEANSING")
     print("=" * 80)
 
-    backup_database()
-
-    db = SessionLocal()
+    target_engine = create_engine(f"sqlite:///{target.resolve().as_posix()}", connect_args={"check_same_thread": False})
+    target_session_cls = sessionmaker(bind=target_engine)
+    db = target_session_cls()
     try:
         cleanse_misleading_invoices_data(db)
         backfill_timeline_snapshots(db)
         seed_vessel_eta_tracking_logs(db)
-        verify_results(db)
+        verify_results(db, db_path=target)
     finally:
         db.close()
+        target_engine.dispose()
 
     print("=" * 80)
     print("P0 DATA FOUNDATIONS BACKFILL & CLEANSING COMPLETED SUCCESSFULLY")
     print("=" * 80)
 
 
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Backfill and data cleansing script for P0 data foundations."
+    )
+    add_target_arguments(parser, target_help="Target SQLite database path")
+    parser.add_argument(
+        "--confirm-live", dest="confirm", action="store_true",
+        help="Alias for --confirm: confirm modifying the target database (a verified backup is taken first)",
+    )
+    args = parser.parse_args(argv)
+    return run_cli_action(
+        args,
+        lambda target, backups_dir: run_backfill(target, confirm=True, backups_dir=backups_dir),
+    )
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -13,6 +13,7 @@ from database.database import Base
 from modules.import_files.model import ImportFile
 from modules.smart_checklists.model import ImportFileChecklistItem
 from modules.smart_checklists.service import (
+    initialize_checklist,
     get_checklist_summary,
     check_gatekeeper,
     enforce_gatekeeper_transition,
@@ -49,7 +50,21 @@ def test_gatekeeper_enforcement_blocks_and_passes(db_session):
     db_session.commit()
     db_session.refresh(file)
 
-    # 2. Initially, pre-shipment checklist items are pending, so target_phase='IN_TRANSIT' should block
+    # 2a. Uninitialized file must fail closed without auto-seeding
+    uninit_gate = check_gatekeeper(db_session, file.import_file_id, "IN_TRANSIT")
+    assert uninit_gate.can_advance is False
+    assert uninit_gate.blocking_count == 1
+    assert any("CHECKLIST_NOT_INITIALIZED" in q for q in uninit_gate.blocking_questions)
+    with pytest.raises(HTTPException) as uninit_exc:
+        enforce_gatekeeper_transition(db_session, file.import_file_id, "IN_TRANSIT")
+    assert uninit_exc.value.status_code == 409
+    assert uninit_exc.value.detail["code"] == "CHECKLIST_NOT_INITIALIZED"
+    assert db_session.query(ImportFileChecklistItem).filter(
+        ImportFileChecklistItem.import_file_id == file.import_file_id
+    ).count() == 0
+
+    # 2b. Explicitly initialize, then pre-shipment checklist items are pending -> block
+    initialize_checklist(db_session, file.import_file_id)
     gate = check_gatekeeper(db_session, file.import_file_id, "IN_TRANSIT")
     assert gate.can_advance is False
     assert gate.blocking_count > 0
@@ -96,6 +111,7 @@ def test_checklist_notifications_in_expiry_checker(db_session):
     db_session.commit()
     db_session.refresh(file)
 
+    initialize_checklist(db_session, file.import_file_id)
     checker = ExpiryCheckerService(db_session)
     notifs = checker.check_all_expiries()
     
@@ -119,7 +135,14 @@ def test_resolve_all_checklist_items_clears_all_pending(db_session):
     db_session.commit()
     db_session.refresh(file)
 
-    # Initial summary seeds all checklist items
+    # Uninitialized read-only summary fails closed without seeding
+    uninit_summary = get_checklist_summary(db_session, file.import_file_id)
+    assert uninit_summary.total_items == 0
+    assert uninit_summary.is_gate_blocked is True
+    assert any("CHECKLIST_NOT_INITIALIZED" in q for q in uninit_summary.blocking_questions)
+
+    # Explicit initialization seeds all checklist items
+    initialize_checklist(db_session, file.import_file_id)
     summary = get_checklist_summary(db_session, file.import_file_id)
     assert summary.pending_items > 0
 

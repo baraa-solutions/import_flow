@@ -55,7 +55,13 @@ void main() {
       'settlementWeightField',
       'settlementCbmField',
     ]) {
-      final field = tester.widget<TextFormField>(find.byKey(Key(key)));
+      final keyed = find.byKey(Key(key));
+      final widget = tester.widget(keyed);
+      final field = widget is TextFormField
+          ? widget
+          : tester.widget<TextFormField>(
+              find.descendant(of: keyed, matching: find.byType(TextFormField)),
+            );
       expect(field.controller!.text, isEmpty, reason: key);
     }
 

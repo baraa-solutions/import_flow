@@ -65,7 +65,7 @@ class ImportCompaniesFilterToolbar extends ConsumerWidget {
       return [
         codeText,
         c.importerName,
-        c.importerId ?? '-',
+        c.importerId ?? '—',
         c.importerIdExpiry?.toIso8601String().split('T')[0] ?? '-',
         c.vatId ?? '-',
         c.vatIdExpiry?.toIso8601String().split('T')[0] ?? '-',
@@ -101,7 +101,7 @@ class ImportCompaniesFilterToolbar extends ConsumerWidget {
       '${l10n.companyNameLabel.replaceAll('*', '').trim()}: ${c.importerName}',
       if (c.companyId != null) '${l10n.importCompaniesTsvHeaderCode}: ${c.companyId}',
       '${l10n.statusCol}: $statusText',
-      '${l10n.importerCardIdRowLabel}: ${c.importerId ?? "-"} (${c.importerIdExpiry != null ? l10n.expiryDateLabel(c.importerIdExpiry!.toIso8601String().split("T")[0]) : "-"})',
+      '${l10n.importerCardIdRowLabel}: ${c.importerId ?? "—"} (${c.importerIdExpiry != null ? l10n.expiryDateLabel(c.importerIdExpiry!.toIso8601String().split("T")[0]) : "-"})',
       '${l10n.vatTaxIdRowLabel}: ${c.vatId ?? "-"} (${c.vatIdExpiry != null ? l10n.expiryDateLabel(c.vatIdExpiry!.toIso8601String().split("T")[0]) : "-"})',
       '${l10n.commercialRegRowLabel}: ${c.registrationNumber ?? "-"} (${c.registrationExpiry != null ? l10n.expiryDateLabel(c.registrationExpiry!.toIso8601String().split("T")[0]) : "-"})',
       '${l10n.countryRowLabel}: $countryText',

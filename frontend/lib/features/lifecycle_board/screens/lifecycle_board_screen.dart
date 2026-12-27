@@ -7,13 +7,12 @@ import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../import_files/providers/payment_pathway_provider.dart';
 import '../../notifications/providers/notifications_provider.dart';
-import '../../operational_dashboard/widgets/lifecycle_operations_dashboard_view.dart';
 import '../providers/lifecycle_board_provider.dart';
 import '../providers/live_polling_provider.dart';
+import '../widgets/kanban_phases_view.dart';
 import '../widgets/live_radar_view.dart';
 
 /// Coordinator screen for the Import Lifecycle Operations Board and Live Logistics Radar.
-/// Screen 48: "Shipment Lifecycle Operations Board (6 Phases / 25 Steps)"
 class LifecycleBoardScreen extends ConsumerStatefulWidget {
   const LifecycleBoardScreen({super.key});
 
@@ -95,18 +94,12 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
     final l10n = context.l10n;
     final density = ref.watch(displayDensityProvider);
 
-    final isArabic = Directionality.of(context) == TextDirection.rtl;
-
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: PageHeader(
         icon: _viewModeIndex == 0 ? Icons.view_kanban_outlined : Icons.radar_outlined,
         iconColor: AppTheme.cobalt,
-        title: _viewModeIndex == 0
-            ? (isArabic
-                ? 'لوحة تتبع ومتابعة مراحل الشحنات التفاعلية المباشرة (6 مراحل و 25 خطوة)'
-                : 'Shipment Lifecycle Operations Board (6 Phases & 25 Steps)')
-            : l10n.viewModeLiveRadar,
+        title: _viewModeIndex == 0 ? l10n.lifecycleBoardTitle : l10n.viewModeLiveRadar,
         elevation: 2,
         actions: [
           // Dual View Switcher Segmented Control
@@ -122,9 +115,7 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
               children: [
                 _buildViewModeTab(
                   index: 0,
-                  label: isArabic
-                      ? 'لوحة مراحل العمليات (6 مراحل)'
-                      : 'Operations Lifecycle Board (6 Phases)',
+                  label: l10n.viewModeKanbanPhases,
                   icon: Icons.view_kanban_outlined,
                 ),
                 _buildViewModeTab(
@@ -172,7 +163,8 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '\u200E${seconds}s\u200E',
+                            '${seconds}s',
+                            textDirection: TextDirection.ltr,
                             style: TextStyle(
                               fontSize: 11.0,
                               color: seconds <= 10 ? AppTheme.orange : AppTheme.white.withValues(alpha: 0.6),
@@ -187,11 +179,9 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
                   ),
             const SizedBox(width: 4),
           ],
-          AppButton(
-            label: l10n.refreshLiveBoardTooltip,
-            icon: Icons.refresh,
-            variant: AppButtonVariant.outline,
-            size: AppButtonSize.small,
+          IconButton(
+            icon: Icon(Icons.refresh, color: AppTheme.white, size: density.buttonIconSize),
+            tooltip: l10n.refreshLiveBoardTooltip,
             onPressed: _refreshAll,
           ),
           const SizedBox(width: 6),
@@ -201,7 +191,7 @@ class _LifecycleBoardScreenState extends ConsumerState<LifecycleBoardScreen> {
       ),
       body: SelectionArea(
         child: _viewModeIndex == 0
-            ? LifecycleOperationsDashboardView(onRefresh: _refreshAll)
+            ? KanbanPhasesView(onRefresh: _refreshAll)
             : LiveRadarView(onRefresh: _refreshAll),
       ),
     );

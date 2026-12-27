@@ -163,6 +163,8 @@ class TestSH03CargoXDigitalTransfer:
         from unittest.mock import patch
 
         monkeypatch.setenv("CARGOX_MOCK_MODE", "false")
+        monkeypatch.setenv("CARGOX_INTEGRATION_MODE", "LIVE")
+        monkeypatch.setenv("PKI_INTEGRATION_MODE", "LIVE")
         monkeypatch.setenv("EGY_TRUST_PKI_KEY", "test_production_pki_hardware_secret")
 
         payload = CargoXEnvelopeCreate(
@@ -190,31 +192,41 @@ class TestSH03CargoXDigitalTransfer:
                     verified_against_acid=True,
                 ),
             ],
-            mode="PRODUCTION",
         )
         with patch(
             "modules.cargox.cargox_envelope_service.CargoXIntegrationClient.create_envelope",
             return_value={
                 "status": "ENVELOPE_CREATED",
                 "blockchain_tx_hash": "0x" + "a" * 64,
-                "pki_signature": {"pki_mode": "PRODUCTION", "mock": False, "is_simulated": False, "signature_b64": "PROD_SIG"},
+                "pki_signature": {"pki_mode": "LIVE", "mock": False, "is_simulated": False, "signature_b64": "PROD_SIG"},
             },
         ):
             envelope = CargoXService.create_envelope(db_session, payload, created_by="Kamal")
 
-        with patch(
-            "modules.cargox.cargox_envelope_service.CargoXIntegrationClient.transfer_envelope_to_customs",
-            return_value={
-                "status": "TRANSFERRED_TO_EGYPTIAN_CUSTOMS",
-                "confirmation_receipt": "MTS-REC-PROD-001",
-                "mock": False,
-                "is_simulated": False,
-            },
+        with (
+            patch(
+                "modules.cargox.cargox_envelope_service.CargoXIntegrationClient.transfer_envelope_to_customs",
+                return_value={
+                    "status": "TRANSFERRED_TO_EGYPTIAN_CUSTOMS",
+                    "confirmation_receipt": "MTS-REC-PROD-001",
+                    "mock": False,
+                    "is_simulated": False,
+                },
+            ),
+            patch(
+                "modules.cargox.cargox_envelope_service.PKISignerService.sign_payload",
+                return_value={
+                    "pki_mode": "LIVE",
+                    "mock": False,
+                    "is_simulated": False,
+                    "signature_b64": "PROD_SIG",
+                },
+            ),
         ):
             transfer_res = CargoXService.seal_and_transfer_to_customs(
                 db_session,
                 envelope.envelope_id,
-                CargoXSealAndTransferRequest(bl_number="MEDUST991122", mode="PRODUCTION"),
+                CargoXSealAndTransferRequest(bl_number="MEDUST991122"),
                 updated_by="Kamal",
             )
 
@@ -292,6 +304,8 @@ class TestSH03CargoXDigitalTransfer:
         from unittest.mock import patch
 
         monkeypatch.setenv("CARGOX_MOCK_MODE", "false")
+        monkeypatch.setenv("CARGOX_INTEGRATION_MODE", "LIVE")
+        monkeypatch.setenv("PKI_INTEGRATION_MODE", "LIVE")
         monkeypatch.setenv("EGY_TRUST_PKI_KEY", "test_production_pki_hardware_secret")
 
         payload = CargoXEnvelopeCreate(
@@ -319,30 +333,40 @@ class TestSH03CargoXDigitalTransfer:
                     verified_against_acid=True,
                 ),
             ],
-            mode="PRODUCTION",
         )
         with patch(
             "modules.cargox.cargox_envelope_service.CargoXIntegrationClient.create_envelope",
             return_value={
                 "status": "ENVELOPE_CREATED",
                 "blockchain_tx_hash": "0x" + "b" * 64,
-                "pki_signature": {"pki_mode": "PRODUCTION", "mock": False, "is_simulated": False, "signature_b64": "PROD_SIG"},
+                "pki_signature": {"pki_mode": "LIVE", "mock": False, "is_simulated": False, "signature_b64": "PROD_SIG"},
             },
         ):
             envelope = CargoXService.create_envelope(db_session, payload)
 
-        with patch(
-            "modules.cargox.cargox_envelope_service.CargoXIntegrationClient.transfer_envelope_to_customs",
-            return_value={
-                "status": "TRANSFERRED_TO_EGYPTIAN_CUSTOMS",
-                "confirmation_receipt": "MTS-REC-PROD-002",
-                "mock": False,
-                "is_simulated": False,
-            },
+        with (
+            patch(
+                "modules.cargox.cargox_envelope_service.CargoXIntegrationClient.transfer_envelope_to_customs",
+                return_value={
+                    "status": "TRANSFERRED_TO_EGYPTIAN_CUSTOMS",
+                    "confirmation_receipt": "MTS-REC-PROD-002",
+                    "mock": False,
+                    "is_simulated": False,
+                },
+            ),
+            patch(
+                "modules.cargox.cargox_envelope_service.PKISignerService.sign_payload",
+                return_value={
+                    "pki_mode": "LIVE",
+                    "mock": False,
+                    "is_simulated": False,
+                    "signature_b64": "PROD_SIG",
+                },
+            ),
         ):
             res = client.post(
                 f"/api/v1/cargox/envelopes/{envelope.envelope_id}/seal-and-transfer",
-                json={"bl_number": "MEDUST991122", "mode": "PRODUCTION"},
+                json={"bl_number": "MEDUST991122"},
             )
         assert res.status_code == 200
         data = res.json()

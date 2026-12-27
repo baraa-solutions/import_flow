@@ -16,8 +16,8 @@ Strictly adheres to:
 """
 
 import os
+import sqlite3
 import sys
-import shutil
 import tempfile
 import argparse
 from pathlib import Path
@@ -574,25 +574,49 @@ def _execute_e2e(temp_db_path: Path) -> int:
     return 0 if all_passed else 1
 
 
-def run_e2e_on_db_copy(target_db_path: str = None) -> int:
-    canonical_db = PROJECT_ROOT / "sorour_logistics.db"
+def _backup_readonly_sqlite(src: Path, dest: Path) -> None:
+    """Copy src to dest safely using SQLite online backup API from a read-only URI connection."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    src_uri = f"{src.resolve().as_uri()}?mode=ro"
+    src_conn = sqlite3.connect(src_uri, uri=True, timeout=30)
+    try:
+        dst_conn = sqlite3.connect(str(dest), timeout=30)
+        try:
+            src_conn.backup(dst_conn)
+            dst_conn.execute("PRAGMA journal_mode=DELETE;")
+            dst_conn.commit()
+        finally:
+            dst_conn.close()
+    finally:
+        src_conn.close()
+
+
+def run_e2e_on_db_copy(target_db_path: str = None, *, source_db_path: str = None) -> int:
+    from scripts.db_script_guard import UnsafeTargetError, is_live_db, same_file_fail_closed
+
+    canonical_db = Path(source_db_path).resolve() if source_db_path else (PROJECT_ROOT / "sorour_logistics.db")
     if not canonical_db.exists():
         print(f"ERROR: Active database {canonical_db} not found!")
         sys.exit(1)
 
     if target_db_path:
         db_path = Path(target_db_path).resolve()
+        if same_file_fail_closed(db_path, canonical_db) or is_live_db(db_path):
+            raise UnsafeTargetError(
+                f"Refusing to run mutating E2E validation directly on live database {db_path}. "
+                "Provide an isolated copy path or omit --db-path to use a temp directory."
+            )
         if not db_path.exists():
-            shutil.copy2(canonical_db, db_path)
-            print(f"Copied {canonical_db} -> {db_path} ({db_path.stat().st_size:,} bytes)")
+            _backup_readonly_sqlite(canonical_db, db_path)
+            print(f"Backed up (online, read-only source) {canonical_db} -> {db_path} ({db_path.stat().st_size:,} bytes)")
         else:
             print(f"Using provided database copy at {db_path} ({db_path.stat().st_size:,} bytes)")
         return _execute_e2e(db_path)
     else:
         with tempfile.TemporaryDirectory(prefix="e2e_ref_shipment_") as temp_dir:
             temp_db_path = Path(temp_dir) / "sorour_logistics_e2e_copy.db"
-            shutil.copy2(canonical_db, temp_db_path)
-            print(f"Copied {canonical_db} -> {temp_db_path} ({temp_db_path.stat().st_size:,} bytes)")
+            _backup_readonly_sqlite(canonical_db, temp_db_path)
+            print(f"Backed up (online, read-only source) {canonical_db} -> {temp_db_path} ({temp_db_path.stat().st_size:,} bytes)")
             return _execute_e2e(temp_db_path)
 
 

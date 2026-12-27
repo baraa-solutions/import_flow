@@ -94,10 +94,14 @@ class TestDevelopmentSimulation:
         payload = {"a": 1}
         sig = signer.sign_payload(payload)
         assert sig["is_simulated"] is True
-        assert signer.verify_signature(payload, sig["signature_b64"]) is True
-        assert signer.verify_signature({"a": 2}, sig["signature_b64"]) is False
-        assert signer.verify_signature(payload, "Zm9vYmFy") is False
-        assert signer.verify_signature(payload, "") is False
+        res = signer.verify_signature(payload, sig["signature_b64"])
+        assert not res
+        assert res["verified"] is False
+        assert res["status"] == "SIMULATED"
+        assert res["is_simulated"] is True
+        for alt_payload, alt_sig in (({"a": 2}, sig["signature_b64"]), (payload, "Zm9vYmFy"), (payload, "")):
+            alt_res = signer.verify_signature(alt_payload, alt_sig)
+            assert not alt_res and alt_res["verified"] is False and alt_res["is_simulated"] is True
 
 
 class TestProductionBuildBlocksMocks:
@@ -157,7 +161,8 @@ class TestNoFakeLiveMode:
 class TestWebhookVerification:
     @pytest.mark.parametrize("signature", ["", "short", "x" * 11, "a" * 256, "sha256=deadbeef" * 4])
     def test_any_fake_signature_rejected(self, development_build, signature):
-        assert NafezaIntegrationClient().verify_webhook_signature("{}", signature) is False
+        res = NafezaIntegrationClient().verify_webhook_signature("{}", signature)
+        assert not res and res["valid"] is False
 
 
 class TestStatusReport:
