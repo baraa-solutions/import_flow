@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException, Response, status
 from sqlalchemy.orm import Session
 
+from modules.common.audit_stamp import SYSTEM_ACTOR
 from modules.common.pagination import PageParams
 from modules.transport_locations.model import TransportLocation
 from modules.transport_locations.repository import TransportLocationRepository
@@ -58,18 +59,18 @@ class TransportLocationService:
             )
         return location
 
-    def create(self, data: TransportLocationCreate, commit: bool = True) -> TransportLocation:
+    def create(self, data: TransportLocationCreate, commit: bool = True, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         self.validator.validate_no_duplicate_locode(data.un_locode)
-        return self.repo.create(data, commit=commit)
+        return self.repo.create(data, commit=commit, actor=actor)
 
-    def update(self, location_id: int, data: TransportLocationUpdate) -> TransportLocation:
+    def update(self, location_id: int, data: TransportLocationUpdate, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         location = self.get_by_id(location_id)
-        return self.repo.update(location, data)
+        return self.repo.update(location, data, actor=actor)
 
-    def soft_delete(self, location_id: int) -> TransportLocation:
+    def soft_delete(self, location_id: int, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         location = self.get_by_id(location_id)
-        return self.repo.soft_delete(location)
+        return self.repo.soft_delete(location, actor=actor)
 
-    def restore(self, location_id: int) -> TransportLocation:
+    def restore(self, location_id: int, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         location = self.get_by_id(location_id)
-        return self.repo.restore(location)
+        return self.repo.restore(location, actor=actor)

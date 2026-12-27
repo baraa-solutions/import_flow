@@ -3,6 +3,7 @@ from fastapi import Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from modules.common.audit_stamp import SYSTEM_ACTOR, set_created_info, set_updated_info
 from modules.common.pagination import PageParams, like_term, paginate
 from modules.transport_locations.model import TransportLocation
 from modules.transport_locations.schemas import TransportLocationCreate, TransportLocationUpdate
@@ -110,7 +111,7 @@ class TransportLocationRepository:
             response=response,
         )
 
-    def create(self, data: TransportLocationCreate, commit: bool = True) -> TransportLocation:
+    def create(self, data: TransportLocationCreate, commit: bool = True, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         location = TransportLocation(
             un_locode=data.un_locode.upper().strip(),
             location_name=data.location_name.strip(),
@@ -120,6 +121,7 @@ class TransportLocationRepository:
             notes=data.notes.strip() if data.notes else None,
             is_active=True,
         )
+        set_created_info(location, actor)
         self.db.add(location)
         if commit:
             self.db.commit()
@@ -128,25 +130,28 @@ class TransportLocationRepository:
             self.db.flush()
         return location
 
-    def update(self, location: TransportLocation, data: TransportLocationUpdate) -> TransportLocation:
+    def update(self, location: TransportLocation, data: TransportLocationUpdate, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         update_data = data.model_dump(exclude_unset=True)
         for field, value in update_data.items():
             if value is not None and isinstance(value, str):
                 value = value.strip()
             setattr(location, field, value)
 
+        set_updated_info(location, actor)
         self.db.commit()
         self.db.refresh(location)
         return location
 
-    def soft_delete(self, location: TransportLocation) -> TransportLocation:
+    def soft_delete(self, location: TransportLocation, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         location.is_active = False
+        set_updated_info(location, actor)
         self.db.commit()
         self.db.refresh(location)
         return location
 
-    def restore(self, location: TransportLocation) -> TransportLocation:
+    def restore(self, location: TransportLocation, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         location.is_active = True
+        set_updated_info(location, actor)
         self.db.commit()
         self.db.refresh(location)
         return location

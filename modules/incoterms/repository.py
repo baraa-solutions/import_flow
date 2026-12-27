@@ -2,6 +2,7 @@ from typing import List, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
+from modules.common.audit_stamp import SYSTEM_ACTOR, set_updated_info
 from .model import CostItem, Incoterm, IncotermResponsibility
 
 
@@ -120,21 +121,27 @@ def get_responsibility_by_pair(
     ).first()
 
 
-def get_all_responsibilities(db: Session) -> List[IncotermResponsibility]:
-    return (
-        db.query(IncotermResponsibility)
-        .options(joinedload(IncotermResponsibility.incoterm), joinedload(IncotermResponsibility.cost_item))
-        .all()
+def get_all_responsibilities(db: Session, include_inactive: bool = False) -> List[IncotermResponsibility]:
+    query = db.query(IncotermResponsibility).options(
+        joinedload(IncotermResponsibility.incoterm),
+        joinedload(IncotermResponsibility.cost_item),
     )
+    if not include_inactive:
+        query = query.filter(IncotermResponsibility.is_active == True)
+    return query.all()
 
 
-def get_matrix_for_incoterm(db: Session, incoterm_id: int) -> List[IncotermResponsibility]:
-    return (
+def get_matrix_for_incoterm(
+    db: Session, incoterm_id: int, include_inactive: bool = False
+) -> List[IncotermResponsibility]:
+    query = (
         db.query(IncotermResponsibility)
         .options(joinedload(IncotermResponsibility.incoterm), joinedload(IncotermResponsibility.cost_item))
         .filter(IncotermResponsibility.incoterm_id == incoterm_id)
-        .all()
     )
+    if not include_inactive:
+        query = query.filter(IncotermResponsibility.is_active == True)
+    return query.all()
 
 
 
@@ -159,10 +166,14 @@ def update_responsibility(
     return responsibility
 
 
-def delete_responsibility(db: Session, responsibility_id: int) -> Optional[IncotermResponsibility]:
+def delete_responsibility(
+    db: Session, responsibility_id: int, actor: str = SYSTEM_ACTOR
+) -> Optional[IncotermResponsibility]:
     responsibility = get_responsibility_by_id(db, responsibility_id)
     if not responsibility:
         return None
-    db.delete(responsibility)
+    responsibility.is_active = False
+    set_updated_info(responsibility, actor)
     db.commit()
+    db.refresh(responsibility)
     return responsibility

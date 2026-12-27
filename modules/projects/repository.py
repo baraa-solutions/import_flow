@@ -5,6 +5,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
 
+from modules.common.audit_stamp import SYSTEM_ACTOR, set_created_info, set_updated_info
 from modules.common.sequence_generator import next_yearly_code
 from modules.projects.model import Project
 from modules.projects.schemas import ProjectCreate, ProjectUpdate
@@ -71,7 +72,7 @@ class ProjectRepository:
 
         return query.order_by(Project.created_at.desc()).all()
 
-    def create(self, data: ProjectCreate, commit: bool = True) -> Project:
+    def create(self, data: ProjectCreate, commit: bool = True, actor: str = SYSTEM_ACTOR) -> Project:
         explicit_code = bool(data.project_code and data.project_code.strip())
 
         primary_cid = data.company_id
@@ -104,6 +105,7 @@ class ProjectRepository:
                 notes=data.notes.strip() if data.notes else None,
                 is_active=True,
             )
+            set_created_info(project, actor)
             self.db.add(project)
             if not commit:
                 self.db.flush()
@@ -117,7 +119,7 @@ class ProjectRepository:
                 if attempt == 2 or explicit_code:
                     raise
 
-    def update(self, project: Project, data: ProjectUpdate) -> Project:
+    def update(self, project: Project, data: ProjectUpdate, actor: str = SYSTEM_ACTOR) -> Project:
         update_data = data.model_dump(exclude_unset=True)
 
         if "company_ids" in update_data and update_data["company_ids"]:
@@ -131,18 +133,21 @@ class ProjectRepository:
                 value = value.strip()
             setattr(project, field, value)
 
+        set_updated_info(project, actor)
         self.db.commit()
         self.db.refresh(project)
         return project
 
-    def soft_delete(self, project: Project) -> Project:
+    def soft_delete(self, project: Project, actor: str = SYSTEM_ACTOR) -> Project:
         project.is_active = False
+        set_updated_info(project, actor)
         self.db.commit()
         self.db.refresh(project)
         return project
 
-    def restore(self, project: Project) -> Project:
+    def restore(self, project: Project, actor: str = SYSTEM_ACTOR) -> Project:
         project.is_active = True
+        set_updated_info(project, actor)
         self.db.commit()
         self.db.refresh(project)
         return project

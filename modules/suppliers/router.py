@@ -1,7 +1,10 @@
 from datetime import date
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes_sync
+from modules.common.upload_guard import (
+    MASTER_DATA_MAX_UPLOAD_BYTES,
+    read_master_data_excel_upload,
+)
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from modules.users.model import User
@@ -163,50 +166,70 @@ def import_excel_suppliers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
-    cols = ['company_name', 'supplier_type', 'registration_type', 'foreign_exporter_id', 'foreign_exporter_country', 'foreign_exporter_country_code', 'address']
-    rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
+    file_bytes = read_master_data_excel_upload(file)
+    cols = [
+        'company_name', 'supplier_type', 'registration_type', 'foreign_exporter_id',
+        'foreign_exporter_country', 'foreign_exporter_country_code', 'address',
+    ]
+    rows = MasterDataExportImportHelper.parse_excel_file(
+        file_bytes,
+        cols,
+        max_size_bytes=MASTER_DATA_MAX_UPLOAD_BYTES,
+        xlsx_only=True,
+    )
 
-    imported_count = 0
-    errors = []
+    def _process_row(idx: int, r: dict) -> None:
+        c_name = (r.get('company_name') or "").strip()
+        s_type = (r.get('supplier_type') or "").strip()
+        reg_type = (r.get('registration_type') or "").strip()
+        exp_id = (r.get('foreign_exporter_id') or "").strip()
+        c_country = (r.get('foreign_exporter_country') or "").strip()
+        c_code = (r.get('foreign_exporter_country_code') or "").strip()
+        address = (r.get('address') or "").strip()
 
-    for idx, r in enumerate(rows, start=2):
-        try:
-            c_name = r.get('company_name')
-            exp_id = r.get('foreign_exporter_id')
-            c_country = r.get('foreign_exporter_country') or 'China'
-            c_code = r.get('foreign_exporter_country_code') or 'CN'
-
-            if not c_name or not exp_id:
-                errors.append(f"Row {idx}: Missing required company_name or foreign_exporter_id.")
-                continue
-
-            schema = SupplierCreate(
-                company_name=c_name,
-                supplier_type=r.get('supplier_type') or 'Manufacturer',
-                registration_type=r.get('registration_type') or 'Factory Registration',
-                foreign_exporter_id=exp_id,
-                foreign_exporter_country=c_country,
-                foreign_exporter_country_code=c_code,
-                address=r.get('address') or 'Main Industrial Zone',
-                phone=r.get('phone'),
-                mobile=r.get('mobile'),
-                fax=r.get('fax'),
-                email=r.get('email'),
-                secondary_email=r.get('secondary_email'),
-                website=r.get('website'),
-                has_iso=MasterDataExportImportHelper.parse_bool_safe(r.get('has_iso')),
-                registered_decree_43=MasterDataExportImportHelper.parse_bool_safe(r.get('registered_decree_43')),
-                white_list_registered=MasterDataExportImportHelper.parse_bool_safe(r.get('white_list_registered')),
-                brands=r.get('brands'),
-                notes=r.get('notes'),
+        missing = [
+            f for f, v in (
+                ("company_name", c_name),
+                ("supplier_type", s_type),
+                ("registration_type", reg_type),
+                ("foreign_exporter_id", exp_id),
+                ("foreign_exporter_country", c_country),
+                ("foreign_exporter_country_code", c_code),
+                ("address", address),
             )
-            create_supplier_service(db, schema, actor=current_user.username)
-            imported_count += 1
-        except Exception as e:
-            errors.append(f"Row {idx}: {str(e)}")
+            if not v
+        ]
+        if missing:
+            raise ValueError(f"حقول مطلوبة مفقودة: {', '.join(missing)}.")
 
-    return {"message": f"Successfully imported {imported_count} foreign suppliers.", "errors": errors}
+        schema = SupplierCreate(
+            company_name=c_name,
+            supplier_type=s_type,
+            registration_type=reg_type,
+            foreign_exporter_id=exp_id,
+            foreign_exporter_country=c_country,
+            foreign_exporter_country_code=c_code,
+            address=address,
+            phone=(r.get('phone') or "").strip() or None,
+            mobile=(r.get('mobile') or "").strip() or None,
+            fax=(r.get('fax') or "").strip() or None,
+            email=(r.get('email') or "").strip() or None,
+            secondary_email=(r.get('secondary_email') or "").strip() or None,
+            website=(r.get('website') or "").strip() or None,
+            has_iso=MasterDataExportImportHelper.parse_bool_safe(r.get('has_iso')),
+            registered_decree_43=MasterDataExportImportHelper.parse_bool_safe(r.get('registered_decree_43')),
+            white_list_registered=MasterDataExportImportHelper.parse_bool_safe(r.get('white_list_registered')),
+            brands=(r.get('brands') or "").strip() or None,
+            notes=(r.get('notes') or "").strip() or None,
+        )
+        create_supplier_service(db, schema, actor=current_user.username, commit=False)
+
+    return MasterDataExportImportHelper.execute_atomic_import(
+        db,
+        rows,
+        _process_row,
+        entity_label="الموردين الأجانب",
+    )
 
 
 @supplier_router.get("/export-csv", dependencies=[Depends(require_permission("master_data.view"))])

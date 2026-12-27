@@ -1,6 +1,9 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes_sync
+from modules.common.upload_guard import (
+    MASTER_DATA_MAX_UPLOAD_BYTES,
+    read_master_data_excel_upload,
+)
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
 from modules.users.model import User
@@ -141,44 +144,74 @@ def import_excel_companies(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
-    cols = ['importer_name', 'address', 'country', 'importer_id', 'importer_id_expiry', 'vat_id', 'vat_id_expiry', 'registration_number', 'registration_expiry', 'phone', 'email']
-    rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
+    file_bytes = read_master_data_excel_upload(file)
+    cols = [
+        'importer_name', 'address', 'country', 'importer_id', 'importer_id_expiry',
+        'vat_id', 'vat_id_expiry', 'registration_number', 'registration_expiry', 'phone', 'email'
+    ]
+    rows = MasterDataExportImportHelper.parse_excel_file(
+        file_bytes,
+        cols,
+        max_size_bytes=MASTER_DATA_MAX_UPLOAD_BYTES,
+        xlsx_only=True,
+    )
 
-    imported_count = 0
-    errors = []
+    def _require_date(row: dict, field_name: str, label_ar: str) -> date:
+        raw = (row.get(field_name) or "").strip()
+        if not raw:
+            raise ValueError(f"الحقل المطلوب '{label_ar}' ({field_name}) مفقود.")
+        parsed = MasterDataExportImportHelper.parse_date_safe(raw)
+        if parsed is None:
+            raise ValueError(f"قيمة تاريخ غير صالحة في الحقل '{label_ar}' ({field_name}). الصيغة المطلوبة: YYYY-MM-DD.")
+        return parsed
 
-    for idx, r in enumerate(rows, start=2):
-        try:
-            name = r.get('importer_name')
-            imp_id = r.get('importer_id')
-            vat_id = r.get('vat_id')
-            reg_num = r.get('registration_number')
+    def _process_row(idx: int, r: dict) -> None:
+        name = (r.get('importer_name') or "").strip()
+        address = (r.get('address') or "").strip()
+        country = (r.get('country') or "").strip()
+        imp_id = (r.get('importer_id') or "").strip()
+        vat_id = (r.get('vat_id') or "").strip()
+        reg_num = (r.get('registration_number') or "").strip()
 
-            if not name or not imp_id or not vat_id or not reg_num:
-                errors.append(f"Row {idx}: Missing required fields (importer_name, importer_id, vat_id, registration_number).")
-                continue
-
-            default_expiry = date(2027, 12, 31)
-            schema = ImportCompanyCreate(
-                importer_name=name,
-                address=r.get('address') or 'Cairo, Egypt',
-                country=r.get('country') or 'Egypt',
-                importer_id=imp_id,
-                importer_id_expiry=MasterDataExportImportHelper.parse_date_safe(r.get('importer_id_expiry'), default_expiry),
-                vat_id=vat_id,
-                vat_id_expiry=MasterDataExportImportHelper.parse_date_safe(r.get('vat_id_expiry'), default_expiry),
-                registration_number=reg_num,
-                registration_expiry=MasterDataExportImportHelper.parse_date_safe(r.get('registration_expiry'), default_expiry),
-                phone=r.get('phone'),
-                email=r.get('email'),
+        missing = [
+            f for f, v in (
+                ("importer_name", name),
+                ("address", address),
+                ("country", country),
+                ("importer_id", imp_id),
+                ("vat_id", vat_id),
+                ("registration_number", reg_num),
             )
-            create_import_company(db, schema, actor=current_user.username)
-            imported_count += 1
-        except Exception as e:
-            errors.append(f"Row {idx}: {str(e)}")
+            if not v
+        ]
+        if missing:
+            raise ValueError(f"حقول مطلوبة مفقودة: {', '.join(missing)}.")
 
-    return {"message": f"Successfully imported {imported_count} import companies.", "errors": errors}
+        imp_expiry = _require_date(r, 'importer_id_expiry', 'انتهاء البطاقة الاستيرادية')
+        vat_expiry = _require_date(r, 'vat_id_expiry', 'انتهاء البطاقة الضريبية')
+        reg_expiry = _require_date(r, 'registration_expiry', 'انتهاء السجل التجاري')
+
+        schema = ImportCompanyCreate(
+            importer_name=name,
+            address=address,
+            country=country,
+            importer_id=imp_id,
+            importer_id_expiry=imp_expiry,
+            vat_id=vat_id,
+            vat_id_expiry=vat_expiry,
+            registration_number=reg_num,
+            registration_expiry=reg_expiry,
+            phone=(r.get('phone') or "").strip() or None,
+            email=(r.get('email') or "").strip() or None,
+        )
+        create_import_company(db, schema, actor=current_user.username, commit=False)
+
+    return MasterDataExportImportHelper.execute_atomic_import(
+        db,
+        rows,
+        _process_row,
+        entity_label="شركات الاستيراد",
+    )
 
 
 @import_router.get("/export-csv", dependencies=[Depends(require_permission("master_data.view"))])

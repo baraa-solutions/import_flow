@@ -157,7 +157,7 @@ class CurrencyService:
         clear_currency_cache()
         return restored
 
-    def add_exchange_rate(self, data: ExchangeRateCreate) -> ExchangeRateResponse:
+    def add_exchange_rate(self, data: ExchangeRateCreate, actor: str = SYSTEM_ACTOR) -> ExchangeRateResponse:
         self.validator.validate_currency_exists(data.currency_id)
         self.validator.validate_no_active_rate(data.currency_id, data.effective_date, replace=data.replace)
         replaced_via_cas = False
@@ -175,7 +175,7 @@ class CurrencyService:
                 from modules.common.record_version import verify_and_bump_version
                 verify_and_bump_version(existing_rate, data.version, table_name="exchange_rates", db=self.db)
                 replaced_via_cas = True
-        rate = self.repo.add_exchange_rate(data, bump_replaced_version=not replaced_via_cas)
+        rate = self.repo.add_exchange_rate(data, bump_replaced_version=not replaced_via_cas, actor=actor)
         clear_currency_cache()
         return ExchangeRateResponse(
             rate_id=rate.rate_id,

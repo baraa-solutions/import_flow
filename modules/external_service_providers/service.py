@@ -51,10 +51,15 @@ class ExternalServiceProviderService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner not found")
         return partner
 
-    def create_partner(self, data: PartnerCreate, actor: str = SYSTEM_ACTOR) -> PartnerResponse:
+    def create_partner(
+        self,
+        data: PartnerCreate,
+        actor: str = SYSTEM_ACTOR,
+        commit: bool = True,
+    ) -> PartnerResponse:
         self.validator.validate_create(data)
         partner_code = self.generate_partner_code()
-        return self.repository.create(data, partner_code=partner_code, actor=actor)
+        return self.repository.create(data, partner_code=partner_code, actor=actor, commit=commit)
 
     def update_partner(self, provider_id: int, data: PartnerUpdate, actor: str = SYSTEM_ACTOR) -> PartnerResponse:
         partner = self.repository.update(provider_id, data, actor=actor)

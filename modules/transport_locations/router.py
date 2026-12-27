@@ -1,9 +1,14 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, Response, status
-from modules.common.upload_guard import EXCEL_EXTENSIONS, read_upload_bytes_sync
+from modules.common.audit_stamp import SYSTEM_ACTOR
+from modules.common.upload_guard import (
+    MASTER_DATA_MAX_UPLOAD_BYTES,
+    read_master_data_excel_upload,
+)
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
+from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -87,25 +92,44 @@ def download_locations_excel_template():
 
 
 @router.post("/import-excel", dependencies=[Depends(require_permission("master_data.edit"))])
-def import_excel_locations(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
-    return _import_locations_bytes(file_bytes, db)
+def import_excel_locations(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    file_bytes = read_master_data_excel_upload(file)
+    return _import_locations_bytes(file_bytes, db, actor=current_user.username)
 
 
-def _import_locations_bytes(file_bytes: bytes, db: Session):
+def _import_locations_bytes(file_bytes: bytes, db: Session, actor: str = SYSTEM_ACTOR):
     cols = ['location_name', 'un_locode', 'location_type', 'country', 'city']
-    rows = MasterDataExportImportHelper.parse_excel_file(file_bytes, cols)
+    rows = MasterDataExportImportHelper.parse_excel_file(
+        file_bytes,
+        cols,
+        max_size_bytes=MASTER_DATA_MAX_UPLOAD_BYTES,
+        xlsx_only=True,
+    )
     service = TransportLocationService(db)
 
     def process_row(idx: int, r: dict):
-        name = r.get('location_name')
-        locode = r.get('un_locode')
-        l_type = r.get('location_type') or 'Sea Port'
-        c_country = r.get('country') or 'Egypt'
-        c_city = r.get('city') or 'Alexandria'
+        name = (r.get('location_name') or '').strip()
+        locode = (r.get('un_locode') or '').strip()
+        l_type = (r.get('location_type') or '').strip()
+        c_country = (r.get('country') or '').strip()
+        c_city = (r.get('city') or '').strip()
 
-        if not name or not locode:
-            raise ValueError("Missing required location_name or un_locode.")
+        missing = [
+            f for f, v in (
+                ("location_name", name),
+                ("un_locode", locode),
+                ("location_type", l_type),
+                ("country", c_country),
+                ("city", c_city),
+            )
+            if not v
+        ]
+        if missing:
+            raise ValueError(f"حقول مطلوبة مفقودة: {', '.join(missing)}.")
 
         schema = TransportLocationCreate(
             location_name=name,
@@ -113,11 +137,16 @@ def _import_locations_bytes(file_bytes: bytes, db: Session):
             location_type=l_type,
             country=c_country,
             city=c_city,
-            notes=r.get('notes'),
+            notes=(r.get('notes') or '').strip() or None,
         )
-        service.create(schema, commit=False)
+        service.create(schema, commit=False, actor=actor)
 
-    result = MasterDataExportImportHelper.execute_atomic_import(db, rows, process_row)
+    result = MasterDataExportImportHelper.execute_atomic_import(
+        db,
+        rows,
+        process_row,
+        entity_label="مواقع النقل والموانئ",
+    )
     memory_cache.clear_prefix("transport_locations:")
     return result
 
@@ -212,9 +241,10 @@ def get_location_by_id(
 def create_location(
     data: TransportLocationCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = TransportLocationService(db)
-    res = service.create(data)
+    res = service.create(data, actor=current_user.username)
     memory_cache.clear_prefix("transport_locations:")
     return res
 
@@ -224,9 +254,10 @@ def update_location(
     location_id: int,
     data: TransportLocationUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = TransportLocationService(db)
-    res = service.update(location_id, data)
+    res = service.update(location_id, data, actor=current_user.username)
     memory_cache.clear_prefix("transport_locations:")
     return res
 
@@ -235,9 +266,10 @@ def update_location(
 def soft_delete_location(
     location_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = TransportLocationService(db)
-    res = service.soft_delete(location_id)
+    res = service.soft_delete(location_id, actor=current_user.username)
     memory_cache.clear_prefix("transport_locations:")
     return res
 
@@ -246,8 +278,9 @@ def soft_delete_location(
 def restore_location(
     location_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     service = TransportLocationService(db)
-    res = service.restore(location_id)
+    res = service.restore(location_id, actor=current_user.username)
     memory_cache.clear_prefix("transport_locations:")
     return res

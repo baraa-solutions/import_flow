@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
+from modules.common.audit_stamp import SYSTEM_ACTOR
 from modules.expense_catalog.model import ExpenseCatalog
 from modules.expense_catalog.schemas import ExpenseCatalogCreate, ExpenseCatalogUpdate
 from modules.expense_catalog.repository import ExpenseCatalogRepository
@@ -54,24 +55,24 @@ class ExpenseCatalogService:
         return item
 
     @staticmethod
-    def create_item(db: Session, schema: ExpenseCatalogCreate) -> ExpenseCatalog:
+    def create_item(db: Session, schema: ExpenseCatalogCreate, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
         schema.code = ExpenseCatalogValidator.validate_code_format(schema.code)
         schema.category = ExpenseCatalogValidator.validate_category(schema.category)
         schema.unit_type = ExpenseCatalogValidator.validate_unit_type(schema.unit_type)
         ExpenseCatalogValidator.validate_unique_code(db, schema.code)
-        return ExpenseCatalogRepository.create(db, schema)
+        return ExpenseCatalogRepository.create(db, schema, actor=actor)
 
     @staticmethod
-    def update_item(db: Session, code: str, schema: ExpenseCatalogUpdate) -> ExpenseCatalog:
+    def update_item(db: Session, code: str, schema: ExpenseCatalogUpdate, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
         item = ExpenseCatalogService.get_item(db, code)
         if schema.category is not None:
             schema.category = ExpenseCatalogValidator.validate_category(schema.category)
         if schema.unit_type is not None:
             schema.unit_type = ExpenseCatalogValidator.validate_unit_type(schema.unit_type)
-        return ExpenseCatalogRepository.update(db, item, schema)
+        return ExpenseCatalogRepository.update(db, item, schema, actor=actor)
 
     @staticmethod
-    def add_pattern(db: Session, code: str, pattern: str) -> ExpenseCatalog:
+    def add_pattern(db: Session, code: str, pattern: str, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
         clean_pat = pattern.strip()
         if not clean_pat:
             raise HTTPException(
@@ -79,16 +80,13 @@ class ExpenseCatalogService:
                 detail="Recognition pattern cannot be empty.",
             )
         item = ExpenseCatalogService.get_item(db, code)
-        updated = ExpenseCatalogRepository.add_pattern(db, code, clean_pat)
+        updated = ExpenseCatalogRepository.add_pattern(db, code, clean_pat, actor=actor)
         return updated or item
 
     @staticmethod
-    def deactivate_item(db: Session, code: str) -> ExpenseCatalog:
+    def deactivate_item(db: Session, code: str, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
         item = ExpenseCatalogService.get_item(db, code)
-        item.is_active = False
-        db.commit()
-        db.refresh(item)
-        return item
+        return ExpenseCatalogRepository.deactivate(db, item, actor=actor)
 
     @staticmethod
     def find_matching_item(

@@ -109,6 +109,7 @@ def _sync_white_list_goeic_registration(
     db: Session,
     company: ImportCompany,
     updated_by: Optional[str] = None,
+    commit: bool = True,
 ) -> None:
     """Links ImportCompany White List dynamic fields with the GOEIC WHITE_LIST_770 register."""
     reg = get_registration_by_type(db, company.company_id, GoeicRegistrationType.WHITE_LIST_770)
@@ -119,7 +120,10 @@ def _sync_white_list_goeic_registration(
             reg.approved_hs_codes = None
             if updated_by:
                 reg.updated_by = updated_by
-            db.commit()
+            if commit:
+                db.commit()
+            else:
+                db.flush()
         return
 
     if reg is None:
@@ -149,13 +153,17 @@ def _sync_white_list_goeic_registration(
     reg.approved_hs_codes = serialize_json_entries(all_hs)
     if updated_by:
         reg.updated_by = updated_by
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
 
 
 def create_import_company(
     db: Session,
     company_data: ImportCompanyCreate,
     actor: str = SYSTEM_ACTOR,
+    commit: bool = True,
 ) -> ImportCompany:
     """Validates domain business rules and creates a new ImportCompany record."""
     validate_company(db, company_data)
@@ -170,23 +178,41 @@ def create_import_company(
     })
 
     # The audit actor comes from the authenticated user, never from the request body.
-    company_data = company_data.model_copy(update={"created_by": resolve_actor(actor)})
-    result = create_company(db, company_data)
-    _sync_white_list_goeic_registration(db, result, updated_by=company_data.created_by)
-    AuditLogService(db).log_activity(
-        entity_type="ImportCompany",
-        entity_id=result.company_id,
-        entity_code=result.importer_id or f"IMP-{result.company_id}",
-        action="CREATE",
-        performed_by=resolve_actor(actor),
-        new_data={
-            "importer_name": result.importer_name,
-            "entity_type": result.entity_type,
-            "importer_id": result.importer_id,
-            "vat_id": result.vat_id,
-            "has_nafeza_token": result.has_nafeza_token,
-        }
-    )
+    resolved_actor = resolve_actor(actor)
+    company_data = company_data.model_copy(update={"created_by": resolved_actor})
+    result = create_company(db, company_data, commit=commit)
+    _sync_white_list_goeic_registration(db, result, updated_by=resolved_actor, commit=commit)
+    audit_payload = {
+        "importer_name": result.importer_name,
+        "entity_type": result.entity_type,
+        "importer_id": result.importer_id,
+        "vat_id": result.vat_id,
+        "has_nafeza_token": result.has_nafeza_token,
+    }
+    if commit:
+        AuditLogService(db).log_activity(
+            entity_type="ImportCompany",
+            entity_id=result.company_id,
+            entity_code=result.importer_id or f"IMP-{result.company_id}",
+            action="CREATE",
+            performed_by=resolved_actor,
+            new_data=audit_payload,
+        )
+    else:
+        import json
+        from modules.audit_logs.model import AuditLog
+        db.add(
+            AuditLog(
+                entity_type="ImportCompany",
+                entity_id=result.company_id,
+                entity_code=result.importer_id or f"IMP-{result.company_id}",
+                action="CREATE",
+                changes_summary="Created new ImportCompany record",
+                new_values=json.dumps(audit_payload, default=str),
+                performed_by=resolved_actor,
+            )
+        )
+        db.flush()
     return add_days_to_renew(result)
 
 

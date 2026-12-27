@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -104,6 +104,9 @@ class IncotermResponsibility(Base):
     included_in_incoterm = Column(Boolean, default=False, nullable=False)
 
     notes = Column(String(300), nullable=True)
+
+    # Soft Delete
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("1"))
 
     # Audit Trail
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

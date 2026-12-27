@@ -166,15 +166,17 @@ def create_responsibility_service(
     return repository.create_responsibility(db, {**data.model_dump(), **_created_fields(actor)})
 
 
-def get_all_responsibilities_service(db: Session) -> List[IncotermResponsibility]:
-    return repository.get_all_responsibilities(db)
+def get_all_responsibilities_service(
+    db: Session, include_inactive: bool = False
+) -> List[IncotermResponsibility]:
+    return repository.get_all_responsibilities(db, include_inactive=include_inactive)
 
 
 def get_matrix_for_incoterm_service(
-    db: Session, incoterm_id: int
+    db: Session, incoterm_id: int, include_inactive: bool = False
 ) -> List[IncotermResponsibility]:
     validate_incoterm_exists(db, incoterm_id)
-    return repository.get_matrix_for_incoterm(db, incoterm_id)
+    return repository.get_matrix_for_incoterm(db, incoterm_id, include_inactive=include_inactive)
 
 
 def update_responsibility_service(
@@ -190,9 +192,9 @@ def update_responsibility_service(
 
 
 def delete_responsibility_service(
-    db: Session, responsibility_id: int
+    db: Session, responsibility_id: int, actor: str = SYSTEM_ACTOR
 ) -> IncotermResponsibility:
     responsibility = repository.get_responsibility_by_id(db, responsibility_id)
     if not responsibility:
         raise HTTPException(status_code=404, detail="Responsibility record not found")
-    return repository.delete_responsibility(db, responsibility_id)
+    return repository.delete_responsibility(db, responsibility_id, actor=resolve_actor(actor))

@@ -1,9 +1,49 @@
+import re
 from fastapi import HTTPException
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from modules.common.name_normalizer import check_duplicate_name
 from .model import Supplier
+from .repository import foreign_exporter_id_exists
 from .schemas import SupplierCreate
+
+_NAME_STOPWORDS = {
+    "co", "ltd", "limited", "inc", "corp", "corporation", "llc", "spa", "gmbh", "company", "group", "factory",
+    "trade", "trading", "international", "holding", "holdings", "industries", "industrial",
+    "شركة", "مؤسسة", "مصنع", "مجموعة", "محدودة", "ذمم", "ذ", "م", "تجارية", "صناعية", "استيراد", "تصدير",
+}
+
+
+def _candidate_name_filters(name: str):
+    """Builds conservative SQL LIKE filters from significant tokens so stopwords don't hide duplicates."""
+    text = re.sub(r"[^\w\s\u0600-\u06FF]", " ", (name or "").lower().strip())
+    words = [w for w in text.split() if len(w) >= 2]
+    significant = [w for w in words if w not in _NAME_STOPWORDS]
+    tokens: list[str] = []
+    if significant:
+        tokens.append(significant[0][:4])
+        if len(significant) >= 2:
+            tokens.append(significant[1][:4])
+    elif words:
+        tokens.append(words[0][:4])
+
+    if words and words[0] not in _NAME_STOPWORDS and len(words[0]) >= 3:
+        raw_prefix = text[:4].strip()
+        if len(raw_prefix) >= 3:
+            tokens.append(raw_prefix)
+
+    seen: set[str] = set()
+    filters = []
+    for tok in tokens:
+        escaped = tok.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pat = f"%{escaped}%"
+        if pat not in seen:
+            seen.add(pat)
+            filters.append(Supplier.company_name.ilike(pat, escape="\\"))
+    if not filters:
+        filters.append(func.lower(Supplier.company_name) == (name or "").strip().lower())
+    return filters
 
 
 def validate_supplier(
@@ -17,27 +57,30 @@ def validate_supplier(
             detail="اسم الشركة / المورد الأجنبي مطلوب."
         )
 
-    # 2. Strict Duplicate Name Detection (Active & Inactive Suppliers)
-    all_suppliers = db.query(Supplier).all()
-    existing_names = [s.company_name for s in all_suppliers if s.company_name]
+    # 2. Strict Duplicate Name Detection (Active & Inactive Suppliers) via filtered SQL candidates
+    candidate_rows = (
+        db.query(Supplier.company_name, Supplier.supplier_code)
+        .filter(or_(*_candidate_name_filters(supplier.company_name)))
+        .all()
+    )
+    existing_names = [row[0] for row in candidate_rows if row[0]]
     matched_name = check_duplicate_name(supplier.company_name, existing_names)
 
     if matched_name:
-        existing_obj = next((s for s in all_suppliers if s.company_name == matched_name), None)
-        code_info = f" (كود المورد: {existing_obj.supplier_code})" if existing_obj else ""
+        matched_code = next((row[1] for row in candidate_rows if row[0] == matched_name), None)
+        code_info = f" (كود المورد: {matched_code})" if matched_code else ""
         raise HTTPException(
             status_code=400,
             detail=f"عفواً! المورد الأجنبي '{supplier.company_name.strip()}' مسجل بالفعل بالنظام من قبل باسم متطابق أو تشابه كبير: '{matched_name}'{code_info}. لا يمكن تكرار تسجيل الموردين."
         )
 
-    # 3. Duplicate Exporter ID check
+    # 3. Duplicate Exporter ID check via optimized SQL EXISTS query
     exp_id = (supplier.foreign_exporter_id or "").strip()
     if exp_id and not exp_id.startswith("EXP-SUP-"):
-        duplicate_exporter = next((s for s in all_suppliers if s.foreign_exporter_id == exp_id), None)
-        if duplicate_exporter:
+        if foreign_exporter_id_exists(db, exp_id):
             raise HTTPException(
                 status_code=400,
-                detail=f"عفواً! رقم السجل / المعرف الضريبي للمورد الأجنبي '{exp_id}' مسجل بالفعل للنظام من قبل باسم: '{duplicate_exporter.company_name}'."
+                detail=f"عفواً! رقم السجل / المعرف الضريبي للمورد الأجنبي '{exp_id}' مسجل بالفعل بالنظام لمورد آخر."
             )
 
 
