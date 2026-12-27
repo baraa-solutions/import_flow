@@ -1,7 +1,8 @@
 """Focused RBAC & SoD tests for Owner Rules #2 and #4.
 
 Covers:
-1. ``multimodal_freight.approve`` catalog + zero-widening role matrix + derived migration from ``air_freight.approve``.
+1. ``multimodal_freight.manage`` and ``multimodal_freight.approve`` catalog + zero-widening role matrix
+   (exact match with ``air_freight.manage`` / ``air_freight.approve``) + derived migration in ``DERIVED_GRANTS``.
 2. ``POST /api/v1/air-freight/reviews/{awb_review_id}/decision`` requires ``multimodal_freight.approve`` (not ``.manage``)
    and enforces Segregation of Duties (creator cannot approve or reject their own review).
 3. ``POST /api/v1/freight-data/calculate-dual-demurrage`` is pure read/calc (zero DB writes) under ``demurrage_detention.view``.
@@ -27,7 +28,7 @@ from modules.air_freight.model import AirShipmentRecord, DraftAwbReviewSession
 from modules.air_freight.schemas import DraftAwbReviewDecision
 from modules.auth.permissions import invalidate_permission_cache
 from modules.auth.security import create_access_token, hash_password
-from modules.auth.seed_rbac import PERMISSIONS_CATALOG, ROLES_CONFIG, seed_rbac
+from modules.auth.seed_rbac import DERIVED_GRANTS, PERMISSIONS_CATALOG, ROLES_CONFIG, seed_rbac
 from fastapi import HTTPException
 from modules.common.errors import CodedHTTPException
 from modules.freight_data_connector import router as freight_data_router_module
@@ -207,19 +208,99 @@ def _seed_review(factory, created_by: str) -> int:
 
 def test_multimodal_freight_approve_catalog_and_zero_widening_matrix():
     catalog = {entry["code"] for entry in PERMISSIONS_CATALOG}
+    assert "multimodal_freight.manage" in catalog
     assert "multimodal_freight.approve" in catalog
 
+    assert DERIVED_GRANTS["multimodal_freight.manage"] == "air_freight.manage"
+    assert DERIVED_GRANTS["multimodal_freight.approve"] == "air_freight.approve"
+
     role_perms = {r["code"]: set(r["permissions"]) for r in ROLES_CONFIG}
-    expected_approve_holders = {"GENERAL_MANAGER", "LOGISTICS_OPERATOR", "OPERATIONS_MANAGER"}
+    expected_manage_roles = {"ADMIN", "GENERAL_MANAGER", "LOGISTICS_OPERATOR", "OPERATIONS_MANAGER"}
+    expected_approve_roles = {"ADMIN", "GENERAL_MANAGER", "LOGISTICS_OPERATOR", "OPERATIONS_MANAGER"}
+
+    mm_manage_roles = {
+        code for code, perms in role_perms.items() if "*" in perms or "multimodal_freight.manage" in perms
+    }
+    af_manage_roles = {
+        code for code, perms in role_perms.items() if "*" in perms or "air_freight.manage" in perms
+    }
+    mm_approve_roles = {
+        code for code, perms in role_perms.items() if "*" in perms or "multimodal_freight.approve" in perms
+    }
+    af_approve_roles = {
+        code for code, perms in role_perms.items() if "*" in perms or "air_freight.approve" in perms
+    }
+
+    assert mm_manage_roles == af_manage_roles == expected_manage_roles
+    assert mm_approve_roles == af_approve_roles == expected_approve_roles
+
     for role_code, perms in role_perms.items():
         if role_code == "ADMIN":
             continue
-        if role_code in expected_approve_holders:
-            assert "multimodal_freight.approve" in perms, f"{role_code} missing multimodal_freight.approve"
-        else:
-            assert "multimodal_freight.approve" not in perms, f"{role_code} must NOT hold multimodal_freight.approve"
         assert ("multimodal_freight.view" in perms) == ("air_freight.view" in perms)
-        assert "multimodal_freight.manage" not in perms
+        assert ("multimodal_freight.manage" in perms) == ("air_freight.manage" in perms)
+        assert ("multimodal_freight.approve" in perms) == ("air_freight.approve" in perms)
+
+    for forbidden_role in (
+        "CUSTOMS_OFFICER",
+        "FINANCE_OFFICER",
+        "AUDITOR_VIEWER",
+        "CUSTOMS_BROKER",
+        "WAREHOUSE_KEEPER",
+    ):
+        assert "multimodal_freight.manage" not in role_perms[forbidden_role]
+        assert "multimodal_freight.approve" not in role_perms[forbidden_role]
+
+
+def test_seed_rbac_derives_multimodal_manage_strictly_from_air_freight_manage():
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine)
+    db = SessionLocal()
+    try:
+        seed_rbac(db)
+        # Simulate pre-upgrade DB: drop multimodal_freight.manage while keeping air_freight.manage grants.
+        mm_manage = db.query(Permission).filter_by(permission_code="multimodal_freight.manage").one()
+        af_manage = db.query(Permission).filter_by(permission_code="air_freight.manage").one()
+        db.query(RolePermission).filter_by(permission_id=mm_manage.permission_id).delete()
+        db.query(UserPermission).filter_by(permission_id=mm_manage.permission_id).delete()
+        db.delete(mm_manage)
+
+        custom_role = Role(role_code="CUSTOM_AWB_MANAGER", name_en="Custom", name_ar="مخصص", is_active=True)
+        db.add(custom_role)
+        db.flush()
+        db.add(RolePermission(role_id=custom_role.role_id, permission_id=af_manage.permission_id))
+        db.commit()
+
+        seed_rbac(db)
+        mm_manage_new = db.query(Permission).filter_by(permission_code="multimodal_freight.manage").one()
+        holder_roles = {
+            r.role_code
+            for r in db.query(Role)
+            .join(RolePermission, RolePermission.role_id == Role.role_id)
+            .filter(RolePermission.permission_id == mm_manage_new.permission_id)
+            .all()
+        }
+        af_holder_roles = {
+            r.role_code
+            for r in db.query(Role)
+            .join(RolePermission, RolePermission.role_id == Role.role_id)
+            .filter(RolePermission.permission_id == af_manage.permission_id)
+            .all()
+        }
+        assert "CUSTOM_AWB_MANAGER" in holder_roles
+        for forbidden_role in (
+            "CUSTOMS_OFFICER",
+            "FINANCE_OFFICER",
+            "AUDITOR_VIEWER",
+            "CUSTOMS_BROKER",
+            "WAREHOUSE_KEEPER",
+        ):
+            assert forbidden_role not in holder_roles
+        assert holder_roles == af_holder_roles
+    finally:
+        db.close()
+        engine.dispose()
 
 
 def test_seed_rbac_derives_multimodal_approve_strictly_from_air_freight_approve():

@@ -92,7 +92,7 @@ class ImportCompaniesDataTable extends StatelessWidget {
             value.isEmpty ? '-' : value,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
           ),
-          if (value.isNotEmpty && value != '-') ...[
+          if (value.isNotEmpty && value != '-' && value != '—') ...[
             const SizedBox(width: 4),
             Tooltip(
               message: '${l10n.importCompaniesCopyFieldTooltip}: $label',
@@ -218,7 +218,7 @@ class ImportCompaniesDataTable extends StatelessWidget {
                         _buildCopyableIdBadge(
                           context: context,
                           label: l10n.importerCardIdLabelShort,
-                          value: company.importerId ?? '-',
+                          value: company.importerId ?? '—',
                           icon: Icons.badge_outlined,
                         ),
                         _buildCopyableIdBadge(

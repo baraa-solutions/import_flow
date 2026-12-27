@@ -26,6 +26,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional, Sequence, Union
+from urllib.parse import unquote
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -184,17 +185,61 @@ def installed_app_db_paths() -> List[Path]:
     return paths
 
 
+def _sqlite_path_from_url(database_url: Optional[str], *, base_dir: Path = ROOT_DIR) -> Optional[Path]:
+    """Parse a SQLite DATABASE_URL into a filesystem Path; return None for non-SQLite or in-memory URLs."""
+    if not database_url:
+        return None
+    raw = database_url.strip()
+    if "://" not in raw:
+        return None
+    scheme, rest = raw.split("://", 1)
+    if scheme.lower().split("+", 1)[0] != "sqlite":
+        return None
+    path_part = unquote(rest.split("#", 1)[0].split("?", 1)[0])
+    if path_part.lstrip("/").lower().startswith("file:"):
+        path_part = path_part.lstrip("/")[5:]
+    if not path_part or path_part == "/" or path_part.lower() in (":memory:", "/:memory:"):
+        return None
+    if path_part.startswith("/") and not path_part.startswith("//"):
+        candidate = path_part[1:]
+    elif path_part.startswith("//"):
+        stripped = path_part.lstrip("/")
+        if len(stripped) >= 2 and stripped[1] == ":" and stripped[0].isalpha():
+            candidate = stripped
+        else:
+            candidate = "/" + stripped
+    else:
+        candidate = path_part
+    if len(candidate) >= 3 and candidate[0] == "/" and candidate[1].isalpha() and candidate[2] == ":":
+        candidate = candidate[1:]
+    if not candidate or candidate.lower() == ":memory:":
+        return None
+    p = Path(candidate)
+    if not p.is_absolute():
+        p = base_dir / p
+    return p
+
+
 def live_db_paths() -> List[Path]:
-    """Databases a script must never change without --confirm: the configured app database and the
-    installed production copies."""
+    """Databases a script must never change without --confirm: the configured app database
+    (via default path, DATABASE_PATH, DATABASE_URL, or loaded database.database.DB_PATH)
+    and the installed production copies."""
     paths = [default_db_path()]
     env_path = os.getenv("DATABASE_PATH")
     if env_path:
         paths.append(Path(env_path))
+    env_url = os.getenv("DATABASE_URL")
+    url_path = _sqlite_path_from_url(env_url, base_dir=ROOT_DIR)
+    if url_path is not None:
+        paths.append(url_path)
     database_module = sys.modules.get("database.database")
     configured = getattr(database_module, "DB_PATH", None) if database_module else None
     if configured:
         paths.append(Path(configured))
+    configured_url = getattr(database_module, "DATABASE_URL", None) if database_module else None
+    configured_url_path = _sqlite_path_from_url(configured_url, base_dir=ROOT_DIR)
+    if configured_url_path is not None:
+        paths.append(configured_url_path)
     paths.extend(installed_app_db_paths())
     return paths
 

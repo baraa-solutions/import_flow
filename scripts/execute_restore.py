@@ -1,21 +1,58 @@
+import argparse
+from contextlib import closing
+from pathlib import Path
 import sqlite3
-import shutil
-from datetime import datetime
+import sys
 
-def restore_requested_tables():
-    target_db = "sorour_logistics.db"
-    standalone_db = "dist/Sorour_Logistics_Standalone/sorour_logistics.db"
-    backup_db_1 = "backups/manual_prod_backup_before_replace_20261105_005303.db"
-    backup_db_2 = "sorour_logistics_OLD.db.db"
-    
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    safety_backup = f"backups/pre_restore_ports_partners_currencies_{timestamp}.db"
-    shutil.copy2(target_db, safety_backup)
-    print(f"Safety backup created: {safety_backup}")
-    
-    with sqlite3.connect(target_db) as conn, \
-         sqlite3.connect(backup_db_1) as b1, \
-         sqlite3.connect(backup_db_2) as b2:
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from scripts.db_script_guard import (  # noqa: E402
+    PRE_RESTORE_BACKUP_PREFIX,
+    UnsafeTargetError,
+    add_target_arguments,
+    guard_target,
+    run_cli_action,
+)
+from utils.db_safety import sqlite_online_backup  # noqa: E402
+
+
+def restore_requested_tables(
+    db_path=None,
+    *,
+    backup_db_1=None,
+    backup_db_2=None,
+    standalone_db=None,
+    confirm: bool = False,
+    backups_dir=None,
+):
+    forbid = [p for p in (backup_db_1, backup_db_2) if p is not None]
+    backup = guard_target(
+        db_path,
+        confirm=confirm,
+        tag="execute_restore",
+        backup_prefix=PRE_RESTORE_BACKUP_PREFIX,
+        backups_dir=backups_dir,
+        forbid=forbid,
+    )
+    target_db = Path(db_path)
+
+    if not backup_db_1 or not backup_db_2:
+        raise UnsafeTargetError("Explicit --backup-1 and --backup-2 paths are required for restore.")
+    b1_path = Path(backup_db_1)
+    b2_path = Path(backup_db_2)
+    if not b1_path.is_file():
+        raise UnsafeTargetError(f"Backup source 1 does not exist: {b1_path}")
+    if not b2_path.is_file():
+        raise UnsafeTargetError(f"Backup source 2 does not exist: {b2_path}")
+
+    if backup is not None:
+        print(f"Safety backup verified: {backup.path}")
+
+    with closing(sqlite3.connect(str(target_db))) as conn, \
+         closing(sqlite3.connect(f"{b1_path.resolve().as_uri()}?mode=ro", uri=True)) as b1, \
+         closing(sqlite3.connect(f"{b2_path.resolve().as_uri()}?mode=ro", uri=True)) as b2:
         
         conn.row_factory = sqlite3.Row
         b1.row_factory = sqlite3.Row
@@ -215,9 +252,49 @@ def restore_requested_tables():
         conn.commit()
         print("\nDatabase transaction successfully committed!")
         
-    # Copy updated DB to Standalone release folder
-    shutil.copy2(target_db, standalone_db)
-    print(f"Updated database synchronized to {standalone_db}")
+    # Optionally sync updated DB to an explicitly specified standalone release DB
+    if standalone_db:
+        sync_dest = Path(standalone_db)
+        guard_target(
+            sync_dest,
+            confirm=confirm,
+            tag="execute_restore_sync",
+            backup_prefix=PRE_RESTORE_BACKUP_PREFIX,
+            backups_dir=backups_dir,
+            forbid=(target_db, b1_path, b2_path),
+        )
+        sqlite_online_backup(target_db, sync_dest, overwrite=True)
+        print(f"Updated database synchronized to {sync_dest}")
 
-if __name__ == '__main__':
-    restore_requested_tables()
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Restore currencies, exchange rates, partners, and carrier tariffs into an explicit target DB."
+    )
+    add_target_arguments(parser, target_help="Target SQLite database path")
+    parser.add_argument(
+        "--confirm-live", dest="confirm", action="store_true",
+        help="Alias for --confirm: confirm modifying the target database (a verified backup is taken first)",
+    )
+    parser.add_argument("--backup-1", dest="backup_db_1", default=None, metavar="PATH", help="Primary backup DB source (read-only)")
+    parser.add_argument("--backup-2", dest="backup_db_2", default=None, metavar="PATH", help="Secondary backup DB source (read-only)")
+    parser.add_argument(
+        "--sync-standalone", dest="standalone_db", default=None, metavar="PATH",
+        help="Optional explicit standalone DB copy to update after restore",
+    )
+    args = parser.parse_args(argv)
+    return run_cli_action(
+        args,
+        lambda target, backups_dir: restore_requested_tables(
+            target,
+            backup_db_1=args.backup_db_1,
+            backup_db_2=args.backup_db_2,
+            standalone_db=args.standalone_db,
+            confirm=True,
+            backups_dir=backups_dir,
+        ),
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

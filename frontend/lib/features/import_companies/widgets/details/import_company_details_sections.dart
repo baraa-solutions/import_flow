@@ -40,7 +40,7 @@ class ImportCompanyDetailsSections extends StatelessWidget {
     required int daysRemaining,
   }) {
     final l10n = context.l10n;
-    final displayValue = value != null && value.isNotEmpty ? value : '-';
+    final displayValue = value != null && value.isNotEmpty ? value : '—';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -61,7 +61,7 @@ class ImportCompanyDetailsSections extends StatelessWidget {
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.charcoal),
                     ),
                   ),
-                  if (displayValue != '-') ...[
+                  if (displayValue != '—') ...[
                     const SizedBox(width: 6),
                     Tooltip(
                       message: '${l10n.importCompaniesCopyFieldTooltip}: $label',

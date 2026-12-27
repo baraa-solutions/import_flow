@@ -58,8 +58,10 @@ class TestProductionSyncBackend(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
         dev_conn = sqlite3.connect(self.dev_db)
-        dev_conn.execute("CREATE TABLE IF NOT EXISTS _test_sync_tbl (id INTEGER PRIMARY KEY, name TEXT);")
-        dev_conn.execute("INSERT OR IGNORE INTO _test_sync_tbl VALUES (1, 'initial');")
+        dev_conn.execute(
+            "CREATE TABLE IF NOT EXISTS currencies (currency_id INTEGER PRIMARY KEY, currency_name TEXT);"
+        )
+        dev_conn.execute("INSERT OR IGNORE INTO currencies VALUES (1, 'initial');")
         dev_conn.commit()
         dev_conn.close()
 
@@ -104,7 +106,7 @@ class TestProductionSyncBackend(unittest.TestCase):
         self.assertTrue(self.prod_db.exists())
         self.assertTrue(str(res.details["prod_path"]).startswith(str(self.tmp_root)))
         conn = sqlite3.connect(self.prod_db)
-        rows = conn.execute("SELECT id, name FROM _test_sync_tbl;").fetchall()
+        rows = conn.execute("SELECT currency_id, currency_name FROM currencies;").fetchall()
         conn.close()
         self.assertEqual(rows, [(1, "initial")])
 
@@ -139,16 +141,20 @@ class TestProductionSyncBackend(unittest.TestCase):
 
             # Create src
             conn_src = sqlite3.connect(src_path)
-            conn_src.execute("CREATE TABLE test_items (id INTEGER PRIMARY KEY, name TEXT, value INTEGER);")
-            conn_src.execute("INSERT INTO test_items VALUES (1, 'Updated Name', 999);")
-            conn_src.execute("INSERT INTO test_items VALUES (2, 'New Item', 200);")
+            conn_src.execute(
+                "CREATE TABLE currencies (currency_id INTEGER PRIMARY KEY, currency_name TEXT, decimal_places INTEGER);"
+            )
+            conn_src.execute("INSERT INTO currencies VALUES (1, 'Updated Name', 4);")
+            conn_src.execute("INSERT INTO currencies VALUES (2, 'New Item', 2);")
             conn_src.commit()
             conn_src.close()
 
-            # Create tgt with old value for id=1
+            # Create tgt with old value for currency_id=1
             conn_tgt = sqlite3.connect(tgt_path)
-            conn_tgt.execute("CREATE TABLE test_items (id INTEGER PRIMARY KEY, name TEXT, value INTEGER);")
-            conn_tgt.execute("INSERT INTO test_items VALUES (1, 'Old Name', 100);")
+            conn_tgt.execute(
+                "CREATE TABLE currencies (currency_id INTEGER PRIMARY KEY, currency_name TEXT, decimal_places INTEGER);"
+            )
+            conn_tgt.execute("INSERT INTO currencies VALUES (1, 'Old Name', 2);")
             conn_tgt.commit()
             conn_tgt.close()
 
@@ -158,12 +164,14 @@ class TestProductionSyncBackend(unittest.TestCase):
 
             # Check target has updated row
             conn_tgt = sqlite3.connect(tgt_path)
-            rows = conn_tgt.execute("SELECT id, name, value FROM test_items ORDER BY id;").fetchall()
+            rows = conn_tgt.execute(
+                "SELECT currency_id, currency_name, decimal_places FROM currencies ORDER BY currency_id;"
+            ).fetchall()
             conn_tgt.close()
 
             self.assertEqual(len(rows), 2)
-            self.assertEqual(rows[0], (1, 'Updated Name', 999))
-            self.assertEqual(rows[1], (2, 'New Item', 200))
+            self.assertEqual(rows[0], (1, 'Updated Name', 4))
+            self.assertEqual(rows[1], (2, 'New Item', 2))
 
     def test_smart_non_destructive_migrate_protects_operational_user_data(self):
         """Verify that user-entered operational data in target is NOT overwritten by Dev test data."""
