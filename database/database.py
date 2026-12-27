@@ -6,7 +6,7 @@ from typing import Optional
 from sqlalchemy import MetaData, create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-from utils.db_safety import app_base_dir, sqlite_path_from_url
+from utils.db_safety import app_base_dir, is_frozen_build, sqlite_path_from_url
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +43,11 @@ def assert_not_live_db_during_tests(db_path: object) -> None:
     candidate_targets = [raw_target] if raw_target.is_absolute() else [BASE_DIR / raw_target, Path.cwd() / raw_target]
 
     protected_paths = [
-        app_base_dir() / "sorour_logistics.db",
         Path(__file__).resolve().parent.parent / "sorour_logistics.db",
     ]
+    base_dir_db = app_base_dir() / "sorour_logistics.db"
+    if not is_frozen_build() or base_dir_db.exists():
+        protected_paths.append(base_dir_db)
     try:
         from scripts.db_script_guard import installed_app_db_paths
         protected_paths.extend(installed_app_db_paths())

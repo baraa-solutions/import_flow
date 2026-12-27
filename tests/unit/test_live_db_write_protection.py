@@ -81,6 +81,17 @@ def test_assert_not_live_db_refuses_installed_production_db(tmp_path, monkeypatc
         db_module.assert_not_live_db_during_tests(installed_db)
 
 
+def test_assert_not_live_db_refuses_existing_frozen_exe_db(tmp_path, monkeypatch):
+    fake_exe_dir = tmp_path / "custom_prod"
+    live_db = _create_sqlite_db(fake_exe_dir / "sorour_logistics.db")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(fake_exe_dir / "backend.exe"))
+    monkeypatch.setattr(guard, "_registry_app_dirs", lambda: [])
+    monkeypatch.setenv("IMPORTFLOW_TEST_MODE", "1")
+    with pytest.raises(RuntimeError, match="Refusing to access live database"):
+        db_module.assert_not_live_db_during_tests(live_db)
+
+
 def test_assert_not_live_db_allows_tmp_db_and_memory(tmp_path, monkeypatch):
     scratch = tmp_path / "scratch.db"
     monkeypatch.setenv("IMPORTFLOW_TEST_MODE", "1")
