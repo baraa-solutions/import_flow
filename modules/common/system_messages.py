@@ -2260,6 +2260,40 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "INVALID_OPEN_POLICY_DATE_RANGE": {
         "note": "Open policy valid-to date must be on or after the valid-from date.",
     },
+    # ── Supplier documents & catalog hygiene (DEC-EXT-06/07 Stage 1) ──────────
+    "SUPPLIER_DOC_NOT_FOUND": {
+        "note": "Supplier document not found.",
+    },
+    "SUPPLIER_DOC_UID_EXISTS": {
+        "note": "A supplier document with this UID already exists.",
+    },
+    "SUPPLIER_DOC_INVALID_REF": {
+        "note": "Referenced supplier, import file, catalog entry, or master item was not found.",
+    },
+    "SUPPLIER_DOC_VERSION_SHA_INVALID": {
+        "note": "file_sha256 must be a valid 64-character hexadecimal SHA-256 digest.",
+    },
+    "SUPPLIER_DOC_SUPERSEDES_INVALID": {
+        "note": "supersedes_version_id must refer to an existing version of the same document.",
+    },
+    "SUPPLIER_CODE_ALIAS_NOT_FOUND": {
+        "note": "Supplier code alias not found.",
+    },
+    "SUPPLIER_CODE_ALIAS_EXISTS": {
+        "note": "An active supplier code alias with this normalized code already exists for this supplier.",
+    },
+    "SUPPLIER_MATERIAL_CODE_NOT_FOUND": {
+        "note": "Supplier material code not found.",
+    },
+    "SUPPLIER_MATERIAL_CODE_EXISTS": {
+        "note": "An active supplier material code with this normalized code already exists for this supplier.",
+    },
+    "ITEM_UOM_CONVERSION_NOT_FOUND": {
+        "note": "Item UOM conversion not found.",
+    },
+    "ITEM_UOM_CONVERSION_FACTOR_INVALID": {
+        "note": "UOM conversion factor must be strictly greater than zero.",
+    },
 }
 
 

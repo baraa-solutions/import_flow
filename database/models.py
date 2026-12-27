@@ -87,4 +87,11 @@ from modules.common.concurrency import ConcurrencyConflictLog
 from modules.record_locks.model import RecordLock
 from modules.goeic.model import CompanyGoeicRegistration, CompanyRegistrationStep
 from modules.document_validity.model import DocumentValidityRule, GaftaMemberCountry
+from modules.supplier_documents.model import (
+    ImportSupplierDocument,
+    ImportSupplierDocumentVersion,
+    ItemUomConversion,
+    SupplierCodeAlias,
+    SupplierMaterialCode,
+)
 

@@ -2425,4 +2425,37 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'INVALID_OPEN_POLICY_DATE_RANGE': {
     'note': 'تاريخ انتهاء البوليصة المفتوحة يجب أن يكون مساويًا أو لاحقًا لتاريخ بدايتها.',
   },
+  'SUPPLIER_DOC_NOT_FOUND': {
+    'note': 'مستند المورد غير موجود.',
+  },
+  'SUPPLIER_DOC_UID_EXISTS': {
+    'note': 'يوجد مستند مورد بنفس المعرّف الفريد (UID) بالفعل.',
+  },
+  'SUPPLIER_DOC_INVALID_REF': {
+    'note': 'المورد أو ملف الاستيراد أو بند الكتالوج أو الصنف المرجعي غير موجود.',
+  },
+  'SUPPLIER_DOC_VERSION_SHA_INVALID': {
+    'note': 'قيمة البصمة file_sha256 يجب أن تكون 64 حرفاً ست عشرياً صالحاً.',
+  },
+  'SUPPLIER_DOC_SUPERSEDES_INVALID': {
+    'note': 'يجب أن يشير supersedes_version_id إلى إصدار قائم لنفس المستند.',
+  },
+  'SUPPLIER_CODE_ALIAS_NOT_FOUND': {
+    'note': 'الكود البديل للمورد غير موجود.',
+  },
+  'SUPPLIER_CODE_ALIAS_EXISTS': {
+    'note': 'يوجد كود بديل نشط بنفس القيمة الموحّدة لهذا المورد بالفعل.',
+  },
+  'SUPPLIER_MATERIAL_CODE_NOT_FOUND': {
+    'note': 'كود الخامة للمورد غير موجود.',
+  },
+  'SUPPLIER_MATERIAL_CODE_EXISTS': {
+    'note': 'يوجد كود خامة نشط بنفس القيمة الموحّدة لهذا المورد بالفعل.',
+  },
+  'ITEM_UOM_CONVERSION_NOT_FOUND': {
+    'note': 'معامل تحويل وحدة القياس غير موجود.',
+  },
+  'ITEM_UOM_CONVERSION_FACTOR_INVALID': {
+    'note': 'يجب أن يكون معامل تحويل وحدة القياس أكبر من الصفر.',
+  },
 };
