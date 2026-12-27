@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.permissions import require_permission
+from modules.auth.permissions import is_admin_user, require_permission
 from modules.users.model import User
 
 from .schemas import (
@@ -50,6 +50,7 @@ def create_document_validity_rule(
     return DocumentValidityService(db).create_rule(
         payload,
         performed_by=current_user.username,
+        is_owner=is_admin_user(current_user),
     )
 
 
@@ -64,18 +65,22 @@ def update_document_validity_rule(
         rule_id,
         payload,
         performed_by=current_user.username,
+        is_owner=is_admin_user(current_user),
     )
 
 
 @router.delete("/rules/{rule_id}", response_model=DocumentValidityRuleResponse)
 def delete_document_validity_rule(
     rule_id: int,
+    owner_approved: bool = Query(False),
     current_user: User = Depends(require_permission("master_data.edit")),
     db: Session = Depends(get_db),
 ):
     return DocumentValidityService(db).soft_delete_rule(
         rule_id,
         performed_by=current_user.username,
+        is_owner=is_admin_user(current_user),
+        owner_approved=owner_approved,
     )
 
 
@@ -99,6 +104,7 @@ def update_gafta_member(
         country_code,
         payload,
         performed_by=current_user.username,
+        is_owner=is_admin_user(current_user),
     )
 
 

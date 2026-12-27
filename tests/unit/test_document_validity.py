@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
-from sqlalchemy import create_engine
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
 import main
@@ -47,6 +49,7 @@ PHASE3_CODES = (
     "DOC_VALIDITY_RULE_EXISTS",
     "GAFTA_COUNTRY_NOT_FOUND",
     "INSPECTION_REQUEST_ID_REQUIRED",
+    "INVALID_OPEN_POLICY_DATE_RANGE",
 )
 
 
@@ -336,9 +339,26 @@ def test_rules_crud_audit_log_and_owner_approval(dv_env):
     assert promoted.json()["verification_status"] == "CONFIRMED"
     assert promoted.json()["validity_days"] == 120
 
-    # Soft delete -> 200
-    deleted = client.delete(
+    # Mutating a substantive field on an already-CONFIRMED rule WITHOUT owner_approved -> 403
+    blocked_confirmed_edit = client.put(
         f"/api/v1/document-validity/rules/{rule_id}",
+        json={"validity_days": 180},
+        headers=_auth(tokens["admin"]),
+    )
+    assert blocked_confirmed_edit.status_code == 403
+    assert blocked_confirmed_edit.json()["detail"]["code"] == "GAFTA_OWNER_APPROVAL_REQUIRED"
+
+    # Soft delete of already-CONFIRMED rule WITHOUT owner_approved=true -> 403
+    blocked_delete = client.delete(
+        f"/api/v1/document-validity/rules/{rule_id}",
+        headers=_auth(tokens["admin"]),
+    )
+    assert blocked_delete.status_code == 403
+    assert blocked_delete.json()["detail"]["code"] == "GAFTA_OWNER_APPROVAL_REQUIRED"
+
+    # Soft delete WITH owner_approved=true -> 200
+    deleted = client.delete(
+        f"/api/v1/document-validity/rules/{rule_id}?owner_approved=true",
         headers=_auth(tokens["admin"]),
     )
     assert deleted.status_code == 200
@@ -420,6 +440,15 @@ def test_gafta_update_guard_and_evaluator_rules(dv_env):
     assert ok.status_code == 200
     assert ok.json()["rule_status"] == "CONFIRMED"
     assert ok.json()["verified_at"] is not None
+
+    # Mutating a substantive field on an already-CONFIRMED GAFTA member WITHOUT owner_approved -> 403
+    blocked_confirmed_gafta = client.put(
+        "/api/v1/document-validity/gafta-members/EG",
+        json={"source": "Unapproved Override"},
+        headers=_auth(tokens["admin"]),
+    )
+    assert blocked_confirmed_gafta.status_code == 403
+    assert blocked_confirmed_gafta.json()["detail"]["code"] == "GAFTA_OWNER_APPROVAL_REQUIRED"
 
     db = SessionLocal()
     try:
@@ -652,12 +681,20 @@ def test_report_aggregation_filters_and_excel_export(dv_env):
     }
     by_doc = {item["document_number"]: item for item in data["items"]}
     assert by_doc["EUR1-998"]["validity_status"] == "MISSING_DATE"
+    assert by_doc["EUR1-998"]["is_legacy_unlinked_inspection"] is False
+    assert by_doc["EUR1-998"]["verification_status"] == "TEMPORARY"
     assert by_doc["POL-OPEN-77"]["validity_status"] == "EXPIRING_SOON"
     assert by_doc["POL-OPEN-77"]["days_remaining"] == 7
+    assert by_doc["POL-OPEN-77"]["is_legacy_unlinked_inspection"] is False
+    assert by_doc["POL-OPEN-77"]["verification_status"] == "TEMPORARY"
     assert by_doc["COC-LEGACY-1"]["validity_status"] == "EXPIRED"
     assert by_doc["COC-LEGACY-1"]["originating_request_code"] == LEGACY_UNSPECIFIED_AR
+    assert by_doc["COC-LEGACY-1"]["is_legacy_unlinked_inspection"] is True
+    assert by_doc["COC-LEGACY-1"]["verification_status"] == "TEMPORARY"
     assert by_doc["COC-VALID-2"]["validity_status"] == "VALID"
     assert by_doc["COC-VALID-2"]["originating_request_code"] == "IR-DV-2026-01"
+    assert by_doc["COC-VALID-2"]["is_legacy_unlinked_inspection"] is False
+    assert by_doc["COC-VALID-2"]["verification_status"] == "TEMPORARY"
 
     # Filters
     f_status = client.get(
@@ -741,3 +778,293 @@ def test_rbac_blocks_unauthorized_and_unauthenticated(dv_env, monkeypatch):
         ).status_code
         == 403
     )
+
+
+def test_non_admin_with_master_data_edit_cannot_bypass_owner_approval(dv_env):
+    client = dv_env["client"]
+    tokens = dv_env["tokens"]
+    SessionLocal = dv_env["SessionLocal"]
+
+    db = SessionLocal()
+    try:
+        roles = {r.role_code: r for r in db.query(Role).all()}
+        perms = {p.permission_code: p for p in db.query(Permission).all()}
+        md_editor = User(
+            username="dv_md_editor",
+            email="dv_md_editor@example.com",
+            hashed_password="x",
+            full_name="DV MD Editor",
+            role="AUDITOR_VIEWER",
+            role_id=roles["AUDITOR_VIEWER"].role_id,
+            is_active=True,
+        )
+        db.add(md_editor)
+        db.flush()
+        for perm_code in ("master_data.view", "master_data.edit"):
+            db.add(
+                UserPermission(
+                    user_id=md_editor.user_id,
+                    permission_id=perms[perm_code].permission_id,
+                    is_granted=True,
+                )
+            )
+        db.commit()
+        db.refresh(md_editor)
+        md_editor_token = create_access_token(
+            {"sub": str(md_editor.user_id), "tv": md_editor.token_version or 0}
+        )
+    finally:
+        db.close()
+
+    # Seed GAFTA members + create a TEMPORARY rule that md_editor tries to promote
+    assert client.post("/api/v1/document-validity/seed", headers=_auth(tokens["admin"])).status_code == 200
+    created_temp = client.post(
+        "/api/v1/document-validity/rules",
+        json={
+            "rule_code": "NON_ADMIN_TEMP",
+            "document_type": "COO",
+            "rule_name_ar": "قاعدة مؤقتة",
+            "rule_name_en": "Temp Rule",
+            "verification_status": "TEMPORARY",
+        },
+        headers=_auth(md_editor_token),
+    )
+    assert created_temp.status_code == 201
+    temp_rule_id = created_temp.json()["rule_id"]
+
+    # Non-ADMIN sending owner_approved=true on POST /rules (CONFIRMED) -> 403
+    r_post = client.post(
+        "/api/v1/document-validity/rules",
+        json={
+            "rule_code": "SPOOF_CONFIRMED",
+            "document_type": "COO",
+            "rule_name_ar": "محاولة تجاوز",
+            "rule_name_en": "Spoof Confirmed",
+            "verification_status": "CONFIRMED",
+            "owner_approved": True,
+        },
+        headers=_auth(md_editor_token),
+    )
+    assert r_post.status_code == 403
+    assert r_post.json()["detail"]["code"] == "GAFTA_OWNER_APPROVAL_REQUIRED"
+
+    # Non-ADMIN sending owner_approved=true on PUT /rules/{id} -> 403
+    r_put = client.put(
+        f"/api/v1/document-validity/rules/{temp_rule_id}",
+        json={"verification_status": "CONFIRMED", "owner_approved": True},
+        headers=_auth(md_editor_token),
+    )
+    assert r_put.status_code == 403
+    assert r_put.json()["detail"]["code"] == "GAFTA_OWNER_APPROVAL_REQUIRED"
+
+    # Admin confirms the rule, then non-ADMIN tries DELETE /rules/{id}?owner_approved=true -> 403
+    assert (
+        client.put(
+            f"/api/v1/document-validity/rules/{temp_rule_id}",
+            json={"verification_status": "CONFIRMED", "owner_approved": True},
+            headers=_auth(tokens["admin"]),
+        ).status_code
+        == 200
+    )
+    r_del = client.delete(
+        f"/api/v1/document-validity/rules/{temp_rule_id}?owner_approved=true",
+        headers=_auth(md_editor_token),
+    )
+    assert r_del.status_code == 403
+    assert r_del.json()["detail"]["code"] == "GAFTA_OWNER_APPROVAL_REQUIRED"
+
+    # Non-ADMIN sending owner_approved=true on PUT /gafta-members/EG -> 403
+    r_gafta = client.put(
+        "/api/v1/document-validity/gafta-members/EG",
+        json={"rule_status": "CONFIRMED", "owner_approved": True},
+        headers=_auth(md_editor_token),
+    )
+    assert r_gafta.status_code == 403
+    assert r_gafta.json()["detail"]["code"] == "GAFTA_OWNER_APPROVAL_REQUIRED"
+
+
+def test_excel_export_sanitizes_formula_injection(dv_env):
+    client = dv_env["client"]
+    tokens = dv_env["tokens"]
+    SessionLocal = dv_env["SessionLocal"]
+    today = date.today()
+
+    db = SessionLocal()
+    try:
+        seed_document_validity(db, actor="dv_admin")
+        imp = ImportFile(
+            import_file_code="+SUM(1,2)",
+            company_name="Sorour Co",
+            supplier_name="ACME",
+            current_step_code="-1+1",
+            is_active=True,
+        )
+        db.add(imp)
+        db.flush()
+
+        db.add(
+            CertificateOfOriginReviewSession(
+                coo_review_code="COO-INJ-1",
+                import_file_id=imp.import_file_id,
+                certificate_type="EUR.1",
+                certificate_number="=CMD|'/C calc'!A0",
+                exporter_name="ACME",
+                importer_name="Sorour Co",
+                country_of_origin="Germany",
+                certification_date=today - timedelta(days=5),
+                is_active=True,
+            )
+        )
+        db.add(
+            CargoInsuranceCertificate(
+                certificate_code="INS-INJ-1",
+                policy_number="@HYPERLINK(\"http://evil\")",
+                policy_type="OPEN_DECLARATION",
+                import_file_id=imp.import_file_id,
+                insured_entity_name="Sorour Co",
+                port_of_loading="Hamburg",
+                port_of_discharge="Alexandria",
+                open_policy_valid_from=today - timedelta(days=10),
+                open_policy_valid_to=today + timedelta(days=10),
+                is_active=True,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    exp = client.get("/api/v1/document-validity/report/export", headers=_auth(tokens["admin"]))
+    assert exp.status_code == 200
+    wb = load_workbook(io.BytesIO(exp.content))
+    ws = wb["تقرير الصلاحية"]
+    rows = {ws.cell(row=r, column=3).value: r for r in range(2, ws.max_row + 1)}
+
+    assert "'=CMD|'/C calc'!A0" in rows
+    coo_row = rows["'=CMD|'/C calc'!A0"]
+    assert ws.cell(row=coo_row, column=1).value == "'+SUM(1,2)"
+    assert ws.cell(row=coo_row, column=4).value == "'-1+1"
+
+    assert "'@HYPERLINK(\"http://evil\")" in rows
+
+
+def test_alembic_d2e5f8a1b3c7_roundtrip_preserves_existing_rows(tmp_path: Path):
+    db_file = tmp_path / "phase3_roundtrip.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    engine = create_engine(db_url, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+    # Seed existing pre-Phase-3 rows using ORM, then strip Phase 3 tables & columns
+    db = SessionLocal()
+    try:
+        imp = ImportFile(
+            import_file_code="IF-RT-001",
+            company_name="Sorour Co",
+            supplier_name="ACME",
+            current_step_code="STEP_08_COO",
+            is_active=True,
+        )
+        db.add(imp)
+        db.flush()
+        db.add(
+            CertificateOfOriginReviewSession(
+                coo_review_code="COO-RT-001",
+                import_file_id=imp.import_file_id,
+                certificate_type="EUR.1",
+                certificate_number="EUR1-RT-1",
+                exporter_name="ACME",
+                importer_name="Sorour Co",
+                country_of_origin="Germany",
+                is_active=True,
+            )
+        )
+        db.add(
+            CargoInsuranceCertificate(
+                certificate_code="INS-RT-001",
+                policy_number="POL-RT-1",
+                policy_type="OPEN_DECLARATION",
+                import_file_id=imp.import_file_id,
+                insured_entity_name="Sorour Co",
+                port_of_loading="Hamburg",
+                port_of_discharge="Alexandria",
+                is_active=True,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    with engine.begin() as conn:
+        insp = inspect(conn)
+        if "gafta_member_countries" in insp.get_table_names():
+            conn.execute(text("DROP TABLE gafta_member_countries"))
+        if "document_validity_rules" in insp.get_table_names():
+            conn.execute(text("DROP TABLE document_validity_rules"))
+        for col in ("eur1_revised_rules", "origin_regime"):
+            if col in {c["name"] for c in inspect(conn).get_columns("certificate_of_origin_review_sessions")}:
+                conn.execute(text(f"ALTER TABLE certificate_of_origin_review_sessions DROP COLUMN {col}"))
+        for col in ("open_policy_valid_from", "open_policy_valid_to", "policy_issue_date"):
+            if col in {c["name"] for c in inspect(conn).get_columns("cargo_insurance_certificates")}:
+                conn.execute(text(f"ALTER TABLE cargo_insurance_certificates DROP COLUMN {col}"))
+    engine.dispose()
+
+    root = Path(__file__).resolve().parents[2]
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.attributes["url"] = db_url
+    cfg.attributes["configure_logger"] = False
+
+    def _assert_upgraded() -> None:
+        eng = create_engine(db_url)
+        try:
+            with eng.connect() as conn:
+                insp = inspect(conn)
+                tables = set(insp.get_table_names())
+                assert "document_validity_rules" in tables
+                assert "gafta_member_countries" in tables
+                coo_cols = {c["name"] for c in insp.get_columns("certificate_of_origin_review_sessions")}
+                assert {"eur1_revised_rules", "origin_regime"}.issubset(coo_cols)
+                ins_cols = {c["name"] for c in insp.get_columns("cargo_insurance_certificates")}
+                assert {"open_policy_valid_from", "open_policy_valid_to", "policy_issue_date"}.issubset(ins_cols)
+                coo_row = conn.execute(
+                    text("SELECT certificate_number, eur1_revised_rules, origin_regime FROM certificate_of_origin_review_sessions WHERE coo_review_code='COO-RT-001'")
+                ).fetchone()
+                assert coo_row == ("EUR1-RT-1", None, None)
+                ins_row = conn.execute(
+                    text("SELECT policy_number, open_policy_valid_from, open_policy_valid_to, policy_issue_date FROM cargo_insurance_certificates WHERE certificate_code='INS-RT-001'")
+                ).fetchone()
+                assert ins_row == ("POL-RT-1", None, None, None)
+        finally:
+            eng.dispose()
+
+    def _assert_downgraded() -> None:
+        eng = create_engine(db_url)
+        try:
+            with eng.connect() as conn:
+                insp = inspect(conn)
+                tables = set(insp.get_table_names())
+                assert "document_validity_rules" not in tables
+                assert "gafta_member_countries" not in tables
+                coo_cols = {c["name"] for c in insp.get_columns("certificate_of_origin_review_sessions")}
+                assert not ({"eur1_revised_rules", "origin_regime"} & coo_cols)
+                ins_cols = {c["name"] for c in insp.get_columns("cargo_insurance_certificates")}
+                assert not ({"open_policy_valid_from", "open_policy_valid_to", "policy_issue_date"} & ins_cols)
+                coo_row = conn.execute(
+                    text("SELECT certificate_number FROM certificate_of_origin_review_sessions WHERE coo_review_code='COO-RT-001'")
+                ).fetchone()
+                assert coo_row == ("EUR1-RT-1",)
+                ins_row = conn.execute(
+                    text("SELECT policy_number FROM cargo_insurance_certificates WHERE certificate_code='INS-RT-001'")
+                ).fetchone()
+                assert ins_row == ("POL-RT-1",)
+        finally:
+            eng.dispose()
+
+    command.stamp(cfg, "c1d4e7f2a8b5")
+    command.upgrade(cfg, "d2e5f8a1b3c7")
+    _assert_upgraded()
+
+    command.downgrade(cfg, "c1d4e7f2a8b5")
+    _assert_downgraded()
+
+    command.upgrade(cfg, "d2e5f8a1b3c7")
+    _assert_upgraded()

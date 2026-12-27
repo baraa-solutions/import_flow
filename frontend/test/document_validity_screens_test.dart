@@ -61,43 +61,11 @@ class _FakeDocumentValidityService extends DocumentValidityService {
     CancelToken? cancelToken,
   }) async {
     return const [
-      GaftaMemberCountryModel(
-        id: 1,
-        countryCode: 'JO',
-        countryNameAr: 'الأردن',
-        countryNameEn: 'Jordan',
-        applicationStatus: 'APPLIED',
-        effectiveDate: '2005-01-01',
-        source: 'Ministry Decree',
-        ruleStatus: 'CONFIRMED',
-        freeZoneWarning: true,
-        requiresArabCooAndRoo: true,
-      ),
-      GaftaMemberCountryModel(
-        id: 2,
-        countryCode: 'SY',
-        countryNameAr: 'سوريا',
-        countryNameEn: 'Syria',
-        applicationStatus: 'SPECIAL_TREATMENT',
-        effectiveDate: null,
-        source: 'News Report',
-        sourceTag: 'المصدر خبري',
-        ruleStatus: 'TEMPORARY',
-        freeZoneWarning: true,
-        requiresArabCooAndRoo: true,
-      ),
-      GaftaMemberCountryModel(
-        id: 3,
-        countryCode: 'DZ',
-        countryNameAr: 'الجزائر',
-        countryNameEn: 'Algeria',
-        applicationStatus: 'NOT_APPLIED',
-        effectiveDate: null,
-        source: 'Press Notice',
-        ruleStatus: 'TEMPORARY',
-        freeZoneWarning: true,
-        requiresArabCooAndRoo: true,
-      ),
+      GaftaMemberCountryModel(id: 1, countryCode: 'JO', countryNameAr: 'الأردن', countryNameEn: 'Jordan', applicationStatus: 'APPLIED', effectiveDate: '2005-01-01', source: 'Ministry Decree', ruleStatus: 'CONFIRMED'),
+      GaftaMemberCountryModel(id: 2, countryCode: 'SY', countryNameAr: 'سوريا', countryNameEn: 'Syria', applicationStatus: 'APPLIED', source: 'News Report', sourceTag: 'المصدر خبري', ruleStatus: 'TEMPORARY'),
+      GaftaMemberCountryModel(id: 3, countryCode: 'DZ', countryNameAr: 'الجزائر', countryNameEn: 'Algeria', applicationStatus: 'APPLIED', source: 'Press Notice', sourceTag: 'المصدر خبري', ruleStatus: 'TEMPORARY'),
+      GaftaMemberCountryModel(id: 4, countryCode: 'PS', countryNameAr: 'فلسطين', countryNameEn: 'Palestine', applicationStatus: 'SPECIAL_TREATMENT', ruleStatus: 'TEMPORARY'),
+      GaftaMemberCountryModel(id: 5, countryCode: 'MR', countryNameAr: 'موريتانيا', countryNameEn: 'Mauritania', applicationStatus: 'NOT_APPLIED', ruleStatus: 'TEMPORARY'),
     ];
   }
 
@@ -119,31 +87,34 @@ class _FakeDocumentValidityService extends DocumentValidityService {
       ),
       items: [
         DocumentValidityReportItemModel(
-          itemKey: 'doc_1',
-          documentType: 'ACID',
-          documentNumber: '1234567890123456789',
-          title: 'ACID Request #1',
+          importFileId: 1,
           importFileCode: 'IMP-2026-001',
-          stageCode: 'PHASE_2',
-          issueDate: '2026-01-01',
-          expiryDate: '2026-07-01',
-          daysRemaining: 45,
-          validityStatus: 'VALID',
+          documentType: 'COO',
+          documentNumber: 'EUR1-998',
+          stageCode: 'STEP_08_COO',
+          referenceDate: '2026-06-10',
+          expiryDate: '2026-10-10',
+          daysRemaining: 7,
+          validityStatus: 'EXPIRING_SOON',
+          originatingRequestCode: null,
+          isLegacyUnlinkedInspection: false,
           verificationStatus: 'CONFIRMED',
+          warnings: [],
         ),
         DocumentValidityReportItemModel(
-          itemKey: 'ins_legacy_1',
+          importFileId: 2,
+          importFileCode: 'IMP-2026-002',
           documentType: 'INSPECTION',
           documentNumber: 'INS-OLD-01',
-          title: 'Legacy Inspection Record',
-          importFileCode: null,
-          stageCode: null,
-          issueDate: null,
+          stageCode: 'STEP_11_INSPECTION',
+          referenceDate: null,
           expiryDate: null,
           daysRemaining: null,
-          validityStatus: 'UNSPECIFIED',
-          verificationStatus: 'TEMPORARY',
+          validityStatus: 'MISSING_DATE',
+          originatingRequestCode: 'غير محدد',
           isLegacyUnlinkedInspection: true,
+          verificationStatus: null,
+          warnings: ['جلسة فحص قديمة غير مرتبطة بطلب فحص أصلي (غير محدد).'],
         ),
       ],
     );
@@ -215,10 +186,10 @@ void main() {
     await tester.tap(find.text('دول اتفاقية جافتا'));
     await tester.pumpAndSettle();
 
-    expect(find.text('APPLIED'), findsOneWidget);
+    expect(find.text('APPLIED'), findsNWidgets(3));
     expect(find.text('SPECIAL_TREATMENT'), findsOneWidget);
     expect(find.text('NOT_APPLIED'), findsOneWidget);
-    // SY & DZ both show "المصدر خبري"
+    // SY & DZ both show "المصدر خبري" from sourceTag (matching backend seed)
     expect(find.text('المصدر خبري'), findsNWidgets(2));
     expect(find.text('CoO+RoO'), findsWidgets);
     expect(find.textContaining('تحذير المناطق الحرة'), findsOneWidget);
@@ -260,8 +231,120 @@ void main() {
 
     expect(find.text('10'), findsOneWidget);
     expect(find.text('4'), findsOneWidget);
+    expect(find.text('EUR1-998'), findsOneWidget);
+    expect(find.text('2026-06-10'), findsOneWidget);
+    expect(find.text('STEP_11_INSPECTION'), findsOneWidget);
     expect(find.text('غير محدد'), findsWidgets);
+    expect(find.text('TEMPORARY'), findsNothing);
+    expect(find.text('1 تنبيه'), findsOneWidget);
     expect(find.text('تصدير إكسل'), findsNothing);
+
+    // Open status dropdown and verify dead UNSPECIFIED option is removed
+    await tester.tap(find.text('ALL'));
+    await tester.pumpAndSettle();
+    expect(find.text('UNSPECIFIED'), findsNothing);
+    expect(find.text('MISSING_DATE'), findsWidgets);
+    expect(find.text('EXPIRING_SOON'), findsWidgets);
+    expect(find.text('EXPIRED'), findsWidgets);
+    expect(find.text('VALID'), findsWidgets);
+  });
+
+  test('DocumentValidityReportItemModel.fromJson strictly matches backend contract', () {
+    final linked = DocumentValidityReportItemModel.fromJson({
+      'import_file_id': 1,
+      'import_file_code': 'IF-DV-001',
+      'document_type': 'INSPECTION',
+      'document_number': 'INSP-001',
+      'stage_code': 'STEP_11_INSPECTION',
+      'reference_date': '2026-06-10',
+      'expiry_date': '2026-10-10',
+      'days_remaining': 7,
+      'validity_status': 'EXPIRING_SOON',
+      'originating_request_code': 'IR-DV-2026-01',
+      'is_legacy_unlinked_inspection': false,
+      'verification_status': 'CONFIRMED',
+      'warnings': ['warn one', 'warn two'],
+    });
+    expect(linked.importFileId, 1);
+    expect(linked.importFileCode, 'IF-DV-001');
+    expect(linked.documentType, 'INSPECTION');
+    expect(linked.documentNumber, 'INSP-001');
+    expect(linked.stageCode, 'STEP_11_INSPECTION');
+    expect(linked.referenceDate, '2026-06-10');
+    expect(linked.referenceDateDisplay, '2026-06-10');
+    expect(linked.expiryDate, '2026-10-10');
+    expect(linked.daysRemaining, 7);
+    expect(linked.validityStatus, 'EXPIRING_SOON');
+    expect(linked.originatingRequestCode, 'IR-DV-2026-01');
+    expect(linked.isLegacyUnlinkedInspection, isFalse);
+    expect(linked.verificationStatus, 'CONFIRMED');
+    expect(linked.warnings, ['warn one', 'warn two']);
+
+    // Legacy unlinked inspection with stage_code populated and null verification_status
+    final legacy = DocumentValidityReportItemModel.fromJson({
+      'import_file_id': 2,
+      'import_file_code': 'IF-DV-002',
+      'document_type': 'INSPECTION',
+      'document_number': 'INSP-OLD',
+      'stage_code': 'STEP_11_INSPECTION',
+      'reference_date': null,
+      'expiry_date': null,
+      'days_remaining': null,
+      'validity_status': 'MISSING_DATE',
+      'originating_request_code': 'غير محدد',
+      'is_legacy_unlinked_inspection': true,
+      'verification_status': null,
+      'warnings': ['جلسة فحص قديمة غير مرتبطة بطلب فحص أصلي (غير محدد).'],
+    });
+    expect(legacy.stageDisplay, 'STEP_11_INSPECTION');
+    expect(legacy.isLegacyUnlinkedInspection, isTrue);
+    expect(legacy.originatingRequestDisplay, 'غير محدد');
+    expect(legacy.verificationStatus, isNull);
+    expect(legacy.verificationStatusDisplay, '—');
+    expect(legacy.referenceDate, isNull);
+    expect(legacy.warnings, hasLength(1));
+
+    // stage_code null must NOT infer isLegacyUnlinkedInspection; issue_date must NOT map to referenceDate
+    final nonLegacyNoStage = DocumentValidityReportItemModel.fromJson({
+      'document_type': 'COO',
+      'stage_code': null,
+      'issue_date': '2026-01-01',
+      'validity_status': 'MISSING_DATE',
+      'is_legacy_unlinked_inspection': false,
+      'verification_status': null,
+    });
+    expect(nonLegacyNoStage.isLegacyUnlinkedInspection, isFalse);
+    expect(nonLegacyNoStage.referenceDate, isNull);
+    expect(nonLegacyNoStage.referenceDateDisplay, '—');
+    expect(nonLegacyNoStage.verificationStatus, isNull);
+    expect(nonLegacyNoStage.verificationStatusDisplay, '—');
+    expect(nonLegacyNoStage.stageDisplay, '—');
+  });
+
+  test('GaftaMemberCountryModel.isNewsSource depends solely on sourceTag', () {
+    Map<String, dynamic> gaftaJson(int id, String code, String ar, String en,
+            String? sourceTag, String ruleStatus) =>
+        {
+          'id': id,
+          'country_code': code,
+          'country_name_ar': ar,
+          'country_name_en': en,
+          'application_status': 'APPLIED',
+          'source_tag': sourceTag,
+          'rule_status': ruleStatus,
+        };
+    final syWithNewsTag = GaftaMemberCountryModel.fromJson(
+        gaftaJson(1, 'SY', 'سوريا', 'Syria', 'المصدر خبري', 'TEMPORARY'));
+    final dzWithNewsTag = GaftaMemberCountryModel.fromJson(
+        gaftaJson(2, 'DZ', 'الجزائر', 'Algeria', 'المصدر خبري', 'TEMPORARY'));
+    final syVerified = GaftaMemberCountryModel.fromJson(
+        gaftaJson(1, 'SY', 'سوريا', 'Syria', null, 'CONFIRMED'));
+    final dzVerified = GaftaMemberCountryModel.fromJson(
+        gaftaJson(2, 'DZ', 'الجزائر', 'Algeria', null, 'CONFIRMED'));
+    expect(syWithNewsTag.isNewsSource, isTrue);
+    expect(dzWithNewsTag.isNewsSource, isTrue);
+    expect(syVerified.isNewsSource, isFalse);
+    expect(dzVerified.isNewsSource, isFalse);
   });
 
   testWidgets('Screen 92 shows Export Excel button when reports.export granted',

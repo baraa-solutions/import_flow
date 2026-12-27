@@ -112,6 +112,7 @@ class DocumentValidityService:
         payload: DocumentValidityRuleCreate,
         *,
         performed_by: str,
+        is_owner: bool = False,
     ) -> DocumentValidityRule:
         if self.repo.get_rule_by_code(payload.rule_code) is not None:
             raise dv_error(409, "DOC_VALIDITY_RULE_EXISTS")
@@ -120,6 +121,7 @@ class DocumentValidityService:
             current_status=None,
             target_status=payload.verification_status,
             owner_approved=payload.owner_approved,
+            is_owner=is_owner,
         )
 
         rule = DocumentValidityRule(
@@ -157,6 +159,7 @@ class DocumentValidityService:
         payload: DocumentValidityRuleUpdate,
         *,
         performed_by: str,
+        is_owner: bool = False,
     ) -> DocumentValidityRule:
         rule = self.repo.get_rule_by_id(rule_id)
         if rule is None:
@@ -171,12 +174,14 @@ class DocumentValidityService:
             if existing is not None and existing.rule_id != rule.rule_id:
                 raise dv_error(409, "DOC_VALIDITY_RULE_EXISTS")
 
-        if "verification_status" in update_data:
-            ensure_owner_approved_for_confirmation(
-                current_status=rule.verification_status,
-                target_status=update_data["verification_status"],
-                owner_approved=owner_approved,
-            )
+        target_status = update_data.get("verification_status", rule.verification_status)
+        ensure_owner_approved_for_confirmation(
+            current_status=rule.verification_status,
+            target_status=target_status,
+            owner_approved=owner_approved,
+            is_owner=is_owner,
+            mutating_confirmed=True,
+        )
 
         old_data = _rule_snapshot(rule)
         for field_name, field_value in update_data.items():
@@ -200,10 +205,20 @@ class DocumentValidityService:
         rule_id: int,
         *,
         performed_by: str,
+        is_owner: bool = False,
+        owner_approved: bool = False,
     ) -> DocumentValidityRule:
         rule = self.repo.get_rule_by_id(rule_id)
         if rule is None:
             raise dv_error(404, "DOC_VALIDITY_RULE_NOT_FOUND")
+
+        ensure_owner_approved_for_confirmation(
+            current_status=rule.verification_status,
+            target_status=rule.verification_status,
+            owner_approved=owner_approved,
+            is_owner=is_owner,
+            mutating_confirmed=True,
+        )
 
         old_data = _rule_snapshot(rule)
         rule.is_active = False
@@ -233,6 +248,7 @@ class DocumentValidityService:
         payload: GaftaMemberUpdate,
         *,
         performed_by: str,
+        is_owner: bool = False,
     ) -> GaftaMemberCountry:
         norm_code = normalize_country_code(country_code)
         member = self.repo.get_gafta_member_by_code(norm_code)
@@ -242,18 +258,20 @@ class DocumentValidityService:
         update_data = payload.model_dump(exclude_unset=True)
         owner_approved = bool(update_data.pop("owner_approved", False))
 
-        if "rule_status" in update_data:
-            ensure_owner_approved_for_confirmation(
-                current_status=member.rule_status,
-                target_status=update_data["rule_status"],
-                owner_approved=owner_approved,
-            )
-            if (
-                member.rule_status == "TEMPORARY"
-                and update_data["rule_status"] == "CONFIRMED"
-                and "verified_at" not in update_data
-            ):
-                update_data["verified_at"] = datetime.now(timezone.utc)
+        target_status = update_data.get("rule_status", member.rule_status)
+        ensure_owner_approved_for_confirmation(
+            current_status=member.rule_status,
+            target_status=target_status,
+            owner_approved=owner_approved,
+            is_owner=is_owner,
+            mutating_confirmed=True,
+        )
+        if (
+            member.rule_status == "TEMPORARY"
+            and target_status == "CONFIRMED"
+            and "verified_at" not in update_data
+        ):
+            update_data["verified_at"] = datetime.now(timezone.utc)
 
         old_data = _gafta_snapshot(member)
         for field_name, field_value in update_data.items():
@@ -432,6 +450,8 @@ class DocumentValidityService:
                     days_remaining=days_remaining,
                     validity_status=v_status,
                     originating_request_code=None,
+                    is_legacy_unlinked_inspection=False,
+                    verification_status=rule.verification_status if rule else None,
                     warnings=warnings,
                 )
             )
@@ -477,6 +497,8 @@ class DocumentValidityService:
                     days_remaining=days_remaining,
                     validity_status=v_status,
                     originating_request_code=None,
+                    is_legacy_unlinked_inspection=False,
+                    verification_status=ins_rule.verification_status if ins_rule else None,
                     warnings=warnings,
                 )
             )
@@ -521,6 +543,8 @@ class DocumentValidityService:
                     days_remaining=days_remaining,
                     validity_status=v_status,
                     originating_request_code=originating_code,
+                    is_legacy_unlinked_inspection=(insp.inspection_request_id is None),
+                    verification_status=insp_rule.verification_status if insp_rule else None,
                     warnings=warnings,
                 )
             )
@@ -638,19 +662,24 @@ class DocumentValidityService:
             cell.font = header_font
             cell.alignment = center
 
+        def _sanitize_excel_cell(value: Any) -> Any:
+            if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+                return "'" + value
+            return value
+
         for item in report.items:
             ws_details.append(
                 [
-                    item.import_file_code or "",
+                    _sanitize_excel_cell(item.import_file_code or ""),
                     DOC_TYPE_LABELS_AR.get(item.document_type, item.document_type),
-                    item.document_number or "",
-                    item.stage_code or "",
+                    _sanitize_excel_cell(item.document_number or ""),
+                    _sanitize_excel_cell(item.stage_code or ""),
                     item.reference_date.isoformat() if item.reference_date else "",
                     item.expiry_date.isoformat() if item.expiry_date else "",
                     item.days_remaining if item.days_remaining is not None else "",
                     STATUS_LABELS_AR.get(item.validity_status, item.validity_status),
-                    item.originating_request_code or "",
-                    " | ".join(item.warnings),
+                    _sanitize_excel_cell(item.originating_request_code or ""),
+                    _sanitize_excel_cell(" | ".join(item.warnings)),
                 ]
             )
 

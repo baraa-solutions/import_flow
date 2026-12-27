@@ -40,11 +40,19 @@ def ensure_owner_approved_for_confirmation(
     current_status: Optional[str],
     target_status: Optional[str],
     owner_approved: bool,
+    *,
+    is_owner: bool = False,
+    mutating_confirmed: bool = False,
 ) -> None:
-    """Block promotion to CONFIRMED (or direct creation as CONFIRMED) unless owner_approved=True."""
-    if target_status != "CONFIRMED":
+    """Block CONFIRMED creation, promotion, or mutation of CONFIRMED records
+    unless the authenticated user is a server-verified ADMIN owner AND sets owner_approved=True."""
+    requires_approval = (
+        target_status == "CONFIRMED"
+        or (mutating_confirmed and current_status == "CONFIRMED")
+    )
+    if not requires_approval:
         return
-    if current_status in (None, "TEMPORARY") and not owner_approved:
+    if not (is_owner and owner_approved):
         raise dv_error(403, "GAFTA_OWNER_APPROVAL_REQUIRED")
 
 

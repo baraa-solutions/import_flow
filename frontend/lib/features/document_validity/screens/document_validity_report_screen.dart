@@ -74,7 +74,6 @@ class _DocumentValidityReportScreenState
       case 'EXPIRED':
         return AppSeverity.danger;
       case 'MISSING_DATE':
-      case 'UNSPECIFIED':
       default:
         return AppSeverity.info;
     }
@@ -191,10 +190,6 @@ class _DocumentValidityReportScreenState
                             value: 'MISSING_DATE',
                             label: 'MISSING_DATE',
                           ),
-                          SearchableDropdownItem(
-                            value: 'UNSPECIFIED',
-                            label: 'UNSPECIFIED',
-                          ),
                         ],
                         onChanged: (v) {
                           if (v != null) {
@@ -245,24 +240,25 @@ class _DocumentValidityReportScreenState
                         ),
                       ),
                       EnterpriseColumn<DocumentValidityReportItemModel>(
-                        id: 'title',
-                        title: isArabic ? 'المستند / الرقم' : 'Document',
-                        width: 220,
+                        id: 'document_number',
+                        title: isArabic ? 'رقم المستند' : 'Document',
+                        width: 175,
                         cellBuilder: (_, item, __) => Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              item.title,
+                              item.documentNumberDisplay,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style:
                                   const TextStyle(fontWeight: FontWeight.w600),
                             ),
-                            if (item.documentNumber != null &&
-                                item.documentNumber!.isNotEmpty)
+                            if (item.documentType.isNotEmpty)
                               Text(
-                                item.documentNumber!,
+                                item.documentTypeLabel(isArabic),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: AppTheme.textSecondaryOf(context),
@@ -274,40 +270,57 @@ class _DocumentValidityReportScreenState
                       EnterpriseColumn<DocumentValidityReportItemModel>(
                         id: 'import_file_code',
                         title: isArabic ? 'ملف الاستيراد' : 'Import File',
-                        width: 135,
+                        width: 125,
                         cellBuilder: (_, item, __) =>
                             Text(item.importFileCode ?? '—'),
                       ),
                       EnterpriseColumn<DocumentValidityReportItemModel>(
-                        id: 'stage',
+                        id: 'stage_code',
                         title: isArabic ? 'المرحلة' : 'Stage',
-                        width: 130,
-                        cellBuilder: (_, item, __) => AppStatusBadge(
-                          label: item.stageLabel,
-                          severity: item.isLegacyUnlinkedInspection
-                              ? AppSeverity.warning
-                              : AppSeverity.info,
-                          size: AppStatusBadgeSize.small,
-                        ),
+                        width: 145,
+                        cellBuilder: (_, item, __) =>
+                            item.stageCode != null && item.stageCode!.isNotEmpty
+                                ? AppStatusBadge(
+                                    label: item.stageDisplay,
+                                    severity: AppSeverity.info,
+                                    size: AppStatusBadgeSize.small,
+                                  )
+                                : const Text('—'),
                       ),
                       EnterpriseColumn<DocumentValidityReportItemModel>(
-                        id: 'issue_date',
-                        title: isArabic ? 'تاريخ الإصدار' : 'Issue Date',
-                        width: 115,
+                        id: 'originating_request_code',
+                        title: isArabic ? 'طلب الفحص' : 'Origin Request',
+                        width: 135,
+                        cellBuilder: (_, item, __) {
+                          if (item.isLegacyUnlinkedInspection ||
+                              item.originatingRequestCode == 'غير محدد') {
+                            return AppStatusBadge(
+                              label: item.originatingRequestDisplay,
+                              severity: AppSeverity.warning,
+                              size: AppStatusBadgeSize.small,
+                            );
+                          }
+                          return Text(item.originatingRequestDisplay);
+                        },
+                      ),
+                      EnterpriseColumn<DocumentValidityReportItemModel>(
+                        id: 'reference_date',
+                        title: isArabic ? 'تاريخ المرجع' : 'Ref Date',
+                        width: 110,
                         cellBuilder: (_, item, __) =>
-                            Text(item.issueDateDisplay),
+                            Text(item.referenceDateDisplay),
                       ),
                       EnterpriseColumn<DocumentValidityReportItemModel>(
                         id: 'expiry_date',
                         title: isArabic ? 'تاريخ الانتهاء' : 'Expiry Date',
-                        width: 115,
+                        width: 110,
                         cellBuilder: (_, item, __) =>
                             Text(item.expiryDateDisplay),
                       ),
                       EnterpriseColumn<DocumentValidityReportItemModel>(
                         id: 'days_remaining',
                         title: isArabic ? 'الأيام المتبقية' : 'Days Left',
-                        width: 110,
+                        width: 95,
                         isNumeric: true,
                         cellBuilder: (_, item, __) => Text(
                           item.daysRemaining != null
@@ -318,7 +331,7 @@ class _DocumentValidityReportScreenState
                       EnterpriseColumn<DocumentValidityReportItemModel>(
                         id: 'validity_status',
                         title: isArabic ? 'حالة الصلاحية' : 'Validity',
-                        width: 140,
+                        width: 135,
                         cellBuilder: (_, item, __) => AppStatusBadge(
                           label: item.validityStatus,
                           severity: _validitySeverity(item.validityStatus),
@@ -328,14 +341,37 @@ class _DocumentValidityReportScreenState
                       EnterpriseColumn<DocumentValidityReportItemModel>(
                         id: 'verification_status',
                         title: isArabic ? 'حالة القاعدة' : 'Rule Status',
-                        width: 130,
-                        cellBuilder: (_, item, __) => AppStatusBadge(
-                          label: item.verificationStatus,
-                          severity: item.verificationStatus == 'CONFIRMED'
-                              ? AppSeverity.success
-                              : AppSeverity.warning,
-                          size: AppStatusBadgeSize.small,
-                        ),
+                        width: 120,
+                        cellBuilder: (_, item, __) =>
+                            item.verificationStatus == null
+                                ? const Text('—')
+                                : AppStatusBadge(
+                                    label: item.verificationStatusDisplay,
+                                    severity:
+                                        item.verificationStatus == 'CONFIRMED'
+                                            ? AppSeverity.success
+                                            : AppSeverity.warning,
+                                    size: AppStatusBadgeSize.small,
+                                  ),
+                      ),
+                      EnterpriseColumn<DocumentValidityReportItemModel>(
+                        id: 'warnings',
+                        title: isArabic ? 'التنبيهات' : 'Warnings',
+                        width: 110,
+                        isSortable: false,
+                        cellBuilder: (_, item, __) => item.warnings.isEmpty
+                            ? const Text('—')
+                            : Tooltip(
+                                message: item.warnings.join('\n'),
+                                child: AppStatusBadge(
+                                  label: isArabic
+                                      ? '${item.warnings.length} تنبيه'
+                                      : '${item.warnings.length} warn',
+                                  severity: AppSeverity.warning,
+                                  size: AppStatusBadgeSize.small,
+                                  icon: Icons.warning_amber_rounded,
+                                ),
+                              ),
                       ),
                     ],
                   ),

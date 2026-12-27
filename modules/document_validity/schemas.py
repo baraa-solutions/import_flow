@@ -181,6 +181,8 @@ class DocumentValidityReportItem(BaseModel):
     days_remaining: Optional[int] = None
     validity_status: ValidityStatus
     originating_request_code: Optional[str] = None
+    is_legacy_unlinked_inspection: bool = False
+    verification_status: Optional[VerificationStatus] = None
     warnings: List[str] = Field(default_factory=list)
 
 

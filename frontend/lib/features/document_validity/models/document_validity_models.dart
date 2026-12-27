@@ -136,12 +136,7 @@ class GaftaMemberCountryModel {
           ? DateTime.tryParse(effectiveDate!)
           : null;
 
-  bool get isNewsSource {
-    final code = countryCode.trim().toUpperCase();
-    return code == 'SY' ||
-        code == 'DZ' ||
-        (sourceTag != null && sourceTag!.contains('خبري'));
-  }
+  bool get isNewsSource => sourceTag != null && sourceTag!.contains('خبري');
 
   factory GaftaMemberCountryModel.fromJson(Map<String, dynamic> json) {
     return GaftaMemberCountryModel(
@@ -207,89 +202,113 @@ class DocumentValidityReportSummaryModel {
 }
 
 class DocumentValidityReportItemModel {
-  final String itemKey;
-  final String documentType;
-  final String? documentNumber;
-  final String title;
   final int? importFileId;
   final String? importFileCode;
+  final String documentType;
+  final String? documentNumber;
   final String? stageCode;
-  final String? issueDate;
+  final String? referenceDate;
   final String? expiryDate;
   final int? daysRemaining;
   final String validityStatus;
-  final String? ruleCode;
-  final String verificationStatus;
-  final String? sourceTable;
-  final int? sourceId;
+  final String? originatingRequestCode;
   final bool isLegacyUnlinkedInspection;
-  final String? notes;
+  final String? verificationStatus;
+  final List<String> warnings;
 
   const DocumentValidityReportItemModel({
-    required this.itemKey,
-    required this.documentType,
-    this.documentNumber,
-    required this.title,
     this.importFileId,
     this.importFileCode,
+    required this.documentType,
+    this.documentNumber,
     this.stageCode,
-    this.issueDate,
+    this.referenceDate,
     this.expiryDate,
     this.daysRemaining,
     required this.validityStatus,
-    this.ruleCode,
-    this.verificationStatus = 'TEMPORARY',
-    this.sourceTable,
-    this.sourceId,
+    this.originatingRequestCode,
     this.isLegacyUnlinkedInspection = false,
-    this.notes,
+    this.verificationStatus,
+    this.warnings = const [],
   });
 
-  String get stageLabel {
+  String get documentNumberDisplay =>
+      (documentNumber != null && documentNumber!.trim().isNotEmpty)
+          ? documentNumber!
+          : '—';
+
+  String get stageDisplay =>
+      (stageCode != null && stageCode!.trim().isNotEmpty) ? stageCode! : '—';
+
+  String get originatingRequestDisplay {
+    final code = originatingRequestCode?.trim() ?? '';
+    if (code.isNotEmpty) return code;
     if (isLegacyUnlinkedInspection) return 'غير محدد';
-    final code = stageCode?.trim() ?? '';
-    if (code.isEmpty || code.toUpperCase() == 'UNSPECIFIED') {
-      return 'غير محدد';
-    }
-    return code;
+    return '—';
   }
 
-  String get issueDateDisplay =>
-      (issueDate != null && issueDate!.trim().isNotEmpty) ? issueDate! : '—';
+  String get referenceDateDisplay =>
+      (referenceDate != null && referenceDate!.trim().isNotEmpty)
+          ? referenceDate!
+          : '—';
 
   String get expiryDateDisplay =>
       (expiryDate != null && expiryDate!.trim().isNotEmpty) ? expiryDate! : '—';
 
+  String get verificationStatusDisplay =>
+      (verificationStatus != null && verificationStatus!.trim().isNotEmpty)
+          ? verificationStatus!
+          : '—';
+
+  String documentTypeLabel(bool isArabic) {
+    switch (documentType.trim().toUpperCase()) {
+      case 'COO':
+        return isArabic ? 'شهادة منشأ' : 'Certificate of Origin';
+      case 'INSURANCE':
+        return isArabic ? 'تأمين البضائع' : 'Cargo Insurance';
+      case 'INSPECTION':
+        return isArabic ? 'شهادة فحص ومطابقة' : 'Inspection Certificate';
+      default:
+        return documentType.trim().isNotEmpty ? documentType : '—';
+    }
+  }
+
+  static String? _readNullableString(dynamic value) {
+    if (value == null) return null;
+    final text = value.toString().trim();
+    return text.isEmpty ? null : text;
+  }
+
   factory DocumentValidityReportItemModel.fromJson(Map<String, dynamic> json) {
-    final rawStage = json['stage_code']?.toString() ?? json['stage']?.toString();
-    final rawLegacy = json['is_legacy_unlinked_inspection'] == true ||
-        rawStage == null ||
-        rawStage.trim().isEmpty ||
-        rawStage.trim().toUpperCase() == 'UNSPECIFIED' ||
-        rawStage.trim() == 'غير محدد';
+    final rawWarnings = json['warnings'];
+    final warnings = rawWarnings is List
+        ? rawWarnings
+            .where((e) => e != null)
+            .map((e) => e.toString())
+            .where((s) => s.trim().isNotEmpty)
+            .toList()
+        : const <String>[];
+
+    final rawVerification = _readNullableString(json['verification_status']);
 
     return DocumentValidityReportItemModel(
-      itemKey: json['item_key']?.toString() ??
-          '${json['source_table'] ?? 'doc'}_${json['source_id'] ?? json['document_number'] ?? ''}',
-      documentType: json['document_type']?.toString() ?? '',
-      documentNumber: json['document_number']?.toString(),
-      title: json['title']?.toString() ?? json['document_name']?.toString() ?? '—',
       importFileId: (json['import_file_id'] as num?)?.toInt(),
-      importFileCode: json['import_file_code']?.toString(),
-      stageCode: rawStage,
-      issueDate: json['issue_date']?.toString(),
-      expiryDate: json['expiry_date']?.toString(),
+      importFileCode: _readNullableString(json['import_file_code']),
+      documentType: _readNullableString(json['document_type']) ?? '',
+      documentNumber: _readNullableString(json['document_number']),
+      stageCode: _readNullableString(json['stage_code']),
+      referenceDate: _readNullableString(json['reference_date']),
+      expiryDate: _readNullableString(json['expiry_date']),
       daysRemaining: (json['days_remaining'] as num?)?.toInt(),
       validityStatus:
-          (json['validity_status'] ?? json['status'])?.toString().toUpperCase() ??
+          _readNullableString(json['validity_status'])?.toUpperCase() ??
               'MISSING_DATE',
-      ruleCode: json['rule_code']?.toString(),
-      verificationStatus:
-          json['verification_status']?.toString().toUpperCase() ?? 'TEMPORARY',
-      sourceTable: json['source_table']?.toString(),
-      sourceId: (json['source_id'] as num?)?.toInt(),
-      isLegacyUnlinkedInspection: rawLegacy,
-      notes: json['notes']?.toString(),
+      originatingRequestCode:
+          _readNullableString(json['originating_request_code']),
+      isLegacyUnlinkedInspection:
+          json['is_legacy_unlinked_inspection'] as bool? ?? false,
+      verificationStatus: rawVerification?.toUpperCase(),
+      warnings: warnings,
     );
   }
 }
