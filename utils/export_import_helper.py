@@ -263,6 +263,7 @@ class MasterDataExportImportHelper:
             return {"message": "لا توجد صفوف للاستيراد.", "imported_count": 0, "errors": []}
 
         errors: List[str] = []
+        first_failed_row: Optional[int] = None
         is_nested = db.in_transaction()
         savepoint = db.begin_nested() if is_nested else db.begin()
         imported_count = 0
@@ -273,6 +274,8 @@ class MasterDataExportImportHelper:
                     process_row_fn(idx, row)
                     imported_count += 1
                 except HTTPException as ex:
+                    if first_failed_row is None:
+                        first_failed_row = idx
                     detail = ex.detail
                     if isinstance(detail, dict):
                         msg_text = str(detail.get("message") or "").strip()
@@ -284,6 +287,8 @@ class MasterDataExportImportHelper:
                         logger.warning("Import row %d HTTPException (%s): %s", idx, ex.status_code, detail)
                         errors.append(f"Row {idx}: خطأ غير متوقع في السطر {idx}.")
                 except ValidationError as ex:
+                    if first_failed_row is None:
+                        first_failed_row = idx
                     field_names = sorted({
                         ".".join(str(p) for p in err.get("loc", ()))
                         for err in ex.errors()
@@ -295,6 +300,8 @@ class MasterDataExportImportHelper:
                     else:
                         errors.append(f"Row {idx}: بيانات غير صالحة في السطر {idx}.")
                 except ValueError as ex:
+                    if first_failed_row is None:
+                        first_failed_row = idx
                     msg_text = str(ex).strip()
                     if _is_safe_arabic_validation_message(msg_text):
                         errors.append(f"Row {idx}: {msg_text}")
@@ -302,11 +309,15 @@ class MasterDataExportImportHelper:
                         logger.warning("Import row %d ValueError: %s", idx, ex)
                         errors.append(f"Row {idx}: خطأ غير متوقع في السطر {idx}.")
                 except SQLAlchemyError:
+                    if first_failed_row is None:
+                        first_failed_row = idx
                     logger.exception("Database error importing row %d; aborting batch", idx)
                     errors.append(f"Row {idx}: خطأ غير متوقع في السطر {idx}.")
                     # Session may be in PendingRollback state; stop iterating and roll back batch.
                     break
                 except Exception:
+                    if first_failed_row is None:
+                        first_failed_row = idx
                     logger.exception("Unexpected error importing row %d", idx)
                     errors.append(f"Row {idx}: خطأ غير متوقع في السطر {idx}.")
 
@@ -316,15 +327,19 @@ class MasterDataExportImportHelper:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail={
                         "code": "MD_IMPORT_ROW_FAILED",
+                        "row_num": first_failed_row,
                         "message": f"تم إلغاء الاستيراد: تم العثور على {len(errors)} خطأ. تم التراجع عن جميع التغييرات.",
                         "errors": errors,
                         "imported_count": 0,
                     },
                 )
 
-            savepoint.commit()
-            if commit and is_nested:
-                db.commit()
+            if is_nested:
+                savepoint.commit()
+                if commit:
+                    db.commit()
+            elif commit:
+                savepoint.commit()
             label_suffix = f" ({entity_label})" if entity_label else ""
             return {
                 "message": f"تم استيراد {imported_count} سجل بنجاح{label_suffix}.",

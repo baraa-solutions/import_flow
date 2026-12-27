@@ -1,49 +1,11 @@
-import re
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from modules.common.name_normalizer import check_duplicate_name
+from modules.common.name_normalizer import build_candidate_name_filters, check_duplicate_name
 from .model import ExternalServiceProvider
 from .repository import ExternalServiceProviderRepository
 from .schemas import PartnerCreate
-
-_NAME_STOPWORDS = {
-    "co", "ltd", "limited", "inc", "corp", "corporation", "llc", "spa", "gmbh", "company", "group", "factory",
-    "trade", "trading", "international", "holding", "holdings", "industries", "industrial",
-    "شركة", "مؤسسة", "مصنع", "مجموعة", "محدودة", "ذمم", "ذ", "م", "تجارية", "صناعية", "استيراد", "تصدير",
-}
-
-
-def _candidate_name_filters(name: str):
-    """Builds conservative SQL LIKE filters from significant tokens so stopwords don't hide duplicates."""
-    text = re.sub(r"[^\w\s\u0600-\u06FF]", " ", (name or "").lower().strip())
-    words = [w for w in text.split() if len(w) >= 2]
-    significant = [w for w in words if w not in _NAME_STOPWORDS]
-    tokens: list[str] = []
-    if significant:
-        tokens.append(significant[0][:4])
-        if len(significant) >= 2:
-            tokens.append(significant[1][:4])
-    elif words:
-        tokens.append(words[0][:4])
-
-    if words and words[0] not in _NAME_STOPWORDS and len(words[0]) >= 3:
-        raw_prefix = text[:4].strip()
-        if len(raw_prefix) >= 3:
-            tokens.append(raw_prefix)
-
-    seen: set[str] = set()
-    filters = []
-    for tok in tokens:
-        escaped = tok.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        pat = f"%{escaped}%"
-        if pat not in seen:
-            seen.add(pat)
-            filters.append(ExternalServiceProvider.partner_name.ilike(pat, escape="\\"))
-    if not filters:
-        filters.append(func.lower(ExternalServiceProvider.partner_name) == (name or "").strip().lower())
-    return filters
 
 
 class ExternalServiceProviderValidator:
@@ -62,7 +24,7 @@ class ExternalServiceProviderValidator:
         # Strict Duplicate Name Check (Active & Inactive Partners/Banks) via filtered SQL candidates
         candidate_rows = (
             self.db.query(ExternalServiceProvider.partner_name, ExternalServiceProvider.partner_code)
-            .filter(or_(*_candidate_name_filters(p_name)))
+            .filter(or_(*build_candidate_name_filters(ExternalServiceProvider.partner_name, p_name)))
             .all()
         )
         existing_names = [row[0] for row in candidate_rows if row[0]]

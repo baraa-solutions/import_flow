@@ -552,6 +552,7 @@ def test_import_excel_atomic_rollback_on_partial_failure(import_env, spec: Impor
     _assert_no_raw_leak(resp.text)
     detail = resp.json()["detail"]
     assert detail["code"] == "MD_IMPORT_ROW_FAILED"
+    assert detail["row_num"] == 3
     assert detail["imported_count"] == 0
     assert len(detail["errors"]) >= 1
 
@@ -727,18 +728,34 @@ def test_import_excel_happy_path_and_actor_stamping(import_env, spec: ImportSpec
     [
         ("import_companies", "Horizon Global", "Horizon Global"),
         ("import_companies", "شركة النيل", "النيل"),
+        ("import_companies", "A.B.C. Trading", "ABC"),
+        ("import_companies", "Al-Masry", "Almasry"),
+        ("import_companies", "الأمل للتوريد", "الامل للتوريد"),
+        ("import_companies", "شركه النيل", "النيل"),
+        ("import_companies", "Alexandria", "Alxandria"),
         ("suppliers", "Apex Valves", "Apex Valves"),
         ("suppliers", "شركة النيل", "النيل"),
+        ("suppliers", "Al-Masry", "Almasry"),
+        ("suppliers", "Alexandria", "Alxandria"),
         ("external_service_providers", "Delta Logistics", "Delta Logistics"),
         ("external_service_providers", "شركة النيل", "النيل"),
+        ("external_service_providers", "الأمل", "الامل"),
     ],
     ids=[
         "companies_intra_file",
         "companies_arabic_stopword",
+        "companies_punctuation_acronym",
+        "companies_hyphen_normalized",
+        "companies_arabic_hamza",
+        "companies_arabic_teh_marbuta",
+        "companies_single_word_typo",
         "suppliers_intra_file",
         "suppliers_arabic_stopword",
+        "suppliers_hyphen_normalized",
+        "suppliers_single_word_typo",
         "partners_intra_file",
         "partners_arabic_stopword",
+        "partners_arabic_hamza",
     ],
 )
 def test_import_excel_rejects_intra_file_and_arabic_stopword_duplicates_atomically(
@@ -774,3 +791,203 @@ def test_import_excel_rejects_intra_file_and_arabic_stopword_duplicates_atomical
     db.expire_all()
     assert db.query(spec.model).count() == before_entities
     assert db.query(AuditLog).count() == before_audits
+
+
+# ---------------------------------------------------------------------------
+# 8. L-03: execute_atomic_import(commit=False) stays uncommitted outside tx
+# ---------------------------------------------------------------------------
+
+def test_execute_atomic_import_commit_false_does_not_commit_outer_tx(import_env):
+    from utils.export_import_helper import MasterDataExportImportHelper
+
+    _client, db, _headers, _user, _fks = import_env
+    db.rollback()
+    assert not db.in_transaction()
+
+    def _insert_loc(_idx, row):
+        loc = TransportLocation(
+            location_name=row["name"],
+            un_locode=row["code"],
+            location_type="Sea Port",
+            country="Egypt",
+            city="Alexandria",
+            created_by="tx_tester",
+        )
+        db.add(loc)
+        db.flush()
+
+    res = MasterDataExportImportHelper.execute_atomic_import(
+        db,
+        [{"name": "Uncommitted Port", "code": "EGUNC"}],
+        _insert_loc,
+        commit=False,
+    )
+    assert res["imported_count"] == 1
+    assert db.in_transaction()
+    db.rollback()
+    assert db.query(TransportLocation).filter(TransportLocation.un_locode == "EGUNC").count() == 0
+
+
+# ---------------------------------------------------------------------------
+# 9. L-05 / BEX-T05: REST actor stamping on projects, locations, expense_catalog
+# ---------------------------------------------------------------------------
+
+def test_bex_t05_rest_actor_stamping_projects_locations_expense_catalog(import_env):
+    from modules.expense_catalog.model import ExpenseCatalog
+    from modules.expense_catalog.router import router as expense_catalog_router
+
+    _client, db, _headers, _user, fks = import_env
+
+    # Create a dedicated actor with view/create/edit/delete strictly inside this test.
+    role = Role(
+        role_code="BEX_T05_TEST_ADMIN",
+        name_en="BEX T05 Test Admin",
+        name_ar="مسؤول اختبار BEX T05",
+        is_active=True,
+    )
+    db.add(role)
+    db.flush()
+    for code in ("master_data.view", "master_data.create", "master_data.edit", "master_data.delete"):
+        perm = db.query(Permission).filter(Permission.permission_code == code).first()
+        if perm is None:
+            perm = Permission(
+                permission_code=code,
+                module_name="master_data",
+                action=code.split(".", 1)[-1],
+                name_en=code,
+                name_ar=code,
+            )
+            db.add(perm)
+            db.flush()
+        db.add(RolePermission(role_id=role.role_id, permission_id=perm.permission_id))
+    user = User(
+        username="bex_t05_actor",
+        full_name="BEX T05 Actor",
+        email="bex_t05_actor@example.test",
+        hashed_password="not-used-in-jwt-test",
+        role="ADMIN",
+        role_id=role.role_id,
+        is_active=True,
+        token_version=0,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    invalidate_permission_cache()
+    token = create_access_token({"sub": str(user.user_id), "tv": user.token_version or 0})
+    headers = {"Authorization": f"Bearer {token}"}
+
+    app = FastAPI()
+    app.include_router(projects_router)
+    app.include_router(transport_locations_router)
+    app.include_router(expense_catalog_router)
+    app.dependency_overrides[get_db] = lambda: (yield db)
+    client = TestClient(app)
+
+    # Projects: create -> update -> soft delete -> restore
+    p_resp = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={
+            "project_name": "Actor Stamp Project",
+            "project_owner": "Owner A",
+            "company_id": fks["company_id"],
+            "supplier_id": fks["supplier_id"],
+            "incoterm_id": fks["incoterm_id"],
+        },
+    )
+    assert p_resp.status_code in (200, 201), p_resp.text
+    proj_id = p_resp.json()["project_id"]
+    proj = db.query(Project).filter(Project.project_id == proj_id).first()
+    assert proj.created_by == user.username
+
+    p_upd = client.put(f"/api/v1/projects/{proj_id}", headers=headers, json={"notes": "updated"})
+    assert p_upd.status_code == 200, p_upd.text
+    db.refresh(proj)
+    assert proj.updated_by == user.username
+
+    p_del = client.delete(f"/api/v1/projects/{proj_id}", headers=headers)
+    assert p_del.status_code == 200, p_del.text
+    db.refresh(proj)
+    assert proj.is_active is False
+    assert proj.updated_by == user.username
+
+    p_res = client.post(f"/api/v1/projects/{proj_id}/restore", headers=headers)
+    assert p_res.status_code == 200, p_res.text
+    db.refresh(proj)
+    assert proj.is_active is True
+    assert proj.updated_by == user.username
+
+    # Transport locations: create -> update -> soft delete -> restore
+    l_resp = client.post(
+        "/api/v1/transport-locations",
+        headers=headers,
+        json={
+            "location_name": "Actor Stamp Port",
+            "un_locode": "EGACT",
+            "location_type": "Sea Port",
+            "country": "Egypt",
+            "city": "Damietta",
+        },
+    )
+    assert l_resp.status_code in (200, 201), l_resp.text
+    loc_id = l_resp.json()["location_id"]
+    loc = db.query(TransportLocation).filter(TransportLocation.location_id == loc_id).first()
+    assert loc.created_by == user.username
+
+    l_upd = client.put(f"/api/v1/transport-locations/{loc_id}", headers=headers, json={"notes": "loc updated"})
+    assert l_upd.status_code == 200, l_upd.text
+    db.refresh(loc)
+    assert loc.updated_by == user.username
+
+    l_del = client.delete(f"/api/v1/transport-locations/{loc_id}", headers=headers)
+    assert l_del.status_code == 200, l_del.text
+    db.refresh(loc)
+    assert loc.is_active is False
+    assert loc.updated_by == user.username
+
+    l_res = client.post(f"/api/v1/transport-locations/{loc_id}/restore", headers=headers)
+    assert l_res.status_code == 200, l_res.text
+    db.refresh(loc)
+    assert loc.is_active is True
+    assert loc.updated_by == user.username
+
+    # Expense catalog: create -> update -> add_pattern -> delete
+    exp_code = "EXP-ACTOR-TEST"
+    e_resp = client.post(
+        "/api/v1/expense-catalog",
+        headers=headers,
+        json={
+            "code": exp_code,
+            "canonical_name_ar": "مصروف اختبار",
+            "canonical_name_en": "Actor Test Expense",
+            "category": "Other Fees",
+        },
+    )
+    assert e_resp.status_code in (200, 201), e_resp.text
+    exp = db.query(ExpenseCatalog).filter(ExpenseCatalog.code == exp_code).first()
+    assert exp.created_by == user.username
+
+    e_upd = client.put(
+        f"/api/v1/expense-catalog/{exp_code}",
+        headers=headers,
+        json={"canonical_name_en": "Actor Test Updated"},
+    )
+    assert e_upd.status_code == 200, e_upd.text
+    db.refresh(exp)
+    assert exp.updated_by == user.username
+
+    e_pat = client.post(
+        f"/api/v1/expense-catalog/{exp_code}/patterns",
+        headers=headers,
+        json={"pattern": "ACTOR_MATCH"},
+    )
+    assert e_pat.status_code == 200, e_pat.text
+    db.refresh(exp)
+    assert exp.updated_by == user.username
+
+    e_del = client.delete(f"/api/v1/expense-catalog/{exp_code}", headers=headers)
+    assert e_del.status_code == 200, e_del.text
+    db.refresh(exp)
+    assert exp.is_active is False
+    assert exp.updated_by == user.username

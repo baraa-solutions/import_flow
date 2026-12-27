@@ -1,9 +1,8 @@
-import re
 from fastapi import HTTPException
-from sqlalchemy import func, or_
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from modules.common.name_normalizer import check_duplicate_name
+from modules.common.name_normalizer import build_candidate_name_filters, check_duplicate_name
 from .model import ImportCompany
 from .repository import (
     importer_id_exists,
@@ -11,43 +10,6 @@ from .repository import (
     vat_id_exists,
 )
 from .schemas import ImportCompanyCreate
-
-_NAME_STOPWORDS = {
-    "co", "ltd", "limited", "inc", "corp", "corporation", "llc", "spa", "gmbh", "company", "group", "factory",
-    "trade", "trading", "international", "holding", "holdings", "industries", "industrial",
-    "شركة", "مؤسسة", "مصنع", "مجموعة", "محدودة", "ذمم", "ذ", "م", "تجارية", "صناعية", "استيراد", "تصدير",
-}
-
-
-def _candidate_name_filters(name: str):
-    """Builds conservative SQL LIKE filters from significant tokens so stopwords don't hide duplicates."""
-    text = re.sub(r"[^\w\s\u0600-\u06FF]", " ", (name or "").lower().strip())
-    words = [w for w in text.split() if len(w) >= 2]
-    significant = [w for w in words if w not in _NAME_STOPWORDS]
-    tokens: list[str] = []
-    if significant:
-        tokens.append(significant[0][:4])
-        if len(significant) >= 2:
-            tokens.append(significant[1][:4])
-    elif words:
-        tokens.append(words[0][:4])
-
-    if words and words[0] not in _NAME_STOPWORDS and len(words[0]) >= 3:
-        raw_prefix = text[:4].strip()
-        if len(raw_prefix) >= 3:
-            tokens.append(raw_prefix)
-
-    seen: set[str] = set()
-    filters = []
-    for tok in tokens:
-        escaped = tok.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        pat = f"%{escaped}%"
-        if pat not in seen:
-            seen.add(pat)
-            filters.append(ImportCompany.importer_name.ilike(pat, escape="\\"))
-    if not filters:
-        filters.append(func.lower(ImportCompany.importer_name) == (name or "").strip().lower())
-    return filters
 
 
 def validate_company(
@@ -64,7 +26,7 @@ def validate_company(
     # 2. Strict Duplicate Name Detection (Active & Inactive Companies) via filtered SQL candidates
     candidate_rows = (
         db.query(ImportCompany.importer_name)
-        .filter(or_(*_candidate_name_filters(company_data.importer_name)))
+        .filter(or_(*build_candidate_name_filters(ImportCompany.importer_name, company_data.importer_name)))
         .all()
     )
     existing_names = [row[0] for row in candidate_rows if row[0]]
