@@ -247,6 +247,13 @@ from modules.supplier_invoices.model import (
     SupplierInvoiceSwiftException,
 )
 from modules.supplier_invoices.router import router as supplier_invoices_router
+from modules.packing_lists.model import (
+    HandlingUnit,
+    HandlingUnitContent,
+    PackingList,
+    PackingLotRecord,
+)
+from modules.packing_lists.router import router as packing_lists_router
 from modules.system_observability.middleware import ObservabilityMiddleware
 from modules.system_observability.service import setup_query_listener
 
@@ -628,6 +635,7 @@ app.include_router(record_locks_router)
 app.include_router(document_validity_router)
 app.include_router(supplier_documents_router)
 app.include_router(supplier_invoices_router)
+app.include_router(packing_lists_router)
 
 
 

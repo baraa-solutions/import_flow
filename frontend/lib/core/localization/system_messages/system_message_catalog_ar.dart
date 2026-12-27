@@ -2529,4 +2529,43 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'SUPPLIER_INVOICE_REVISION_CREATED': {
     'note': 'تم إنشاء المراجعة رقم {revision_no} للفاتورة؛ وتم وسم النسخة السابقة كـ SUPERSEDED.',
   },
+  'PACKING_LIST_NOT_FOUND': {
+    'note': 'قائمة التعبئة غير موجودة.',
+  },
+  'PACKING_LIST_LOCKED': {
+    'note': 'لا يمكن تعديل أو حذف قائمة تعبئة مؤكدة أو مستبدلة أو ملغاة.',
+  },
+  'PACKING_LIST_INVALID_REF': {
+    'note': 'أحد المراجع المرتبطة (مستند، إصدار، مورد، ملف استيراد، فاتورة، حاوية، بند أمر شراء، صنف رئيسي، أو بند فاتورة) غير موجود.',
+  },
+  'PACKING_LIST_WEIGHT_INVALID': {
+    'note': 'لا يمكن أن يتجاوز الوزن الصافي الوزن الإجمالي.',
+  },
+  'HANDLING_UNIT_NOT_FOUND': {
+    'note': 'وحدة المناولة غير موجودة.',
+  },
+  'HANDLING_UNIT_DUPLICATE_CODE': {
+    'note': 'توجد وحدة مناولة بنفس الكود بالفعل في قائمة التعبئة.',
+  },
+  'HANDLING_UNIT_PARENT_INVALID': {
+    'note': 'يجب أن تشير الوحدة الأم إلى وحدة مناولة نشطة داخل نفس قائمة التعبئة.',
+  },
+  'HANDLING_UNIT_CYCLE_DETECTED': {
+    'note': 'تعيين هذه الوحدة الأم سيؤدي إلى حلقة دائرية في هيكل وحدات المناولة.',
+  },
+  'HANDLING_UNIT_HAS_ACTIVE_CHILDREN': {
+    'note': 'لا يمكن حذف وحدة المناولة طالما تحتوي على وحدات فرعية نشطة.',
+  },
+  'HANDLING_UNIT_CONTENT_NOT_FOUND': {
+    'note': 'بند محتوى وحدة المناولة غير موجود.',
+  },
+  'PACKING_LOT_RECORD_NOT_FOUND': {
+    'note': 'سجل الدفعة في قائمة التعبئة غير موجود.',
+  },
+  'PACKING_LOT_EVIDENCE_REQUIRED': {
+    'note': 'ربط سجل الدفعة بوحدة مناولة يتطلب دليلاً صريحاً (لا يمكن استخدام UNLINKED_NO_EVIDENCE)، كما يجب أن تستخدم السجلات غير المرتبطة UNLINKED_NO_EVIDENCE.',
+  },
+  'PACKING_LOT_UNIT_INVALID': {
+    'note': 'يجب أن يشير سجل الدفعة إلى وحدة مناولة نشطة داخل نفس قائمة التعبئة.',
+  },
 };
