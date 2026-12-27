@@ -763,6 +763,24 @@ def current_rates_for(db: Session, currencies, on_date: Optional[date] = None) -
     return {c: (1.0 if c == "EGP" else fx.rate_or_none(c, on_date)) for c in sorted(set(currencies))}
 
 
+def compute_approved_final_invoice_balance(
+    db: Session,
+    supplier_id: int,
+    *,
+    currency_code: Optional[str] = None,
+):
+    """Relational supplier balance helper (DEC-EXT-06/07 Stage 2).
+
+    Filters strictly to approved non-PROFORMA supplier_invoices (active only);
+    PROFORMA invoices are NEVER included in supplier balance.
+    """
+    from modules.supplier_invoices.service import (
+        compute_approved_final_invoice_balance as _compute_rel_balance,
+    )
+
+    return _compute_rel_balance(db, supplier_id, currency_code=currency_code)
+
+
 # ── Persistence (materialized sub-ledger) ───────────────────────────────────────
 
 def _draft_from_entry(e: SupplierLedgerEntry) -> LedgerDraft:

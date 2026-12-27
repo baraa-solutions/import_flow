@@ -189,6 +189,12 @@ PERMISSIONS_CATALOG = [
 
     # 34. Pessimistic Edit Locks (ADMIN-only via "*" wildcard)
     {"code": "records.force_unlock", "module": "record_locks", "action": "force_unlock", "en": "Force Unlock Edit Lock", "ar": "فك قفل التعديل قسرياً", "desc": "Can force-release another user's active edit lock with a mandatory reason and audit log"},
+
+    # 35. Supplier Invoices (DEC-EXT-06/07 Stage 2 / PR-1B)
+    {"code": "supplier_invoices.view", "module": "supplier_invoices", "action": "view", "en": "View Supplier Invoices", "ar": "عرض فواتير الموردين", "desc": "Can view relational supplier invoices, lines, charges, allocations, and open-balances aging reports"},
+    {"code": "supplier_invoices.manage", "module": "supplier_invoices", "action": "manage", "en": "Manage Supplier Invoices", "ar": "إدارة فواتير الموردين", "desc": "Can create, edit draft, revise, and allocate supplier invoices, lines, and charges"},
+    {"code": "supplier_invoices.approve", "module": "supplier_invoices", "action": "approve", "en": "Approve Supplier Invoices", "ar": "اعتماد فواتير الموردين", "desc": "Can approve supplier invoices after SWIFT, incoterm split, and Proforma variance checks"},
+    {"code": "supplier_invoices.swift_override", "module": "supplier_invoices", "action": "swift_override", "en": "Executive SWIFT Mismatch Override", "ar": "استثناء تنفيذي لفارق الفاتورة عن السويفت", "desc": "Independent executive override (ADMIN and GENERAL_MANAGER only, with SoD) to approve an invoice exceeding linked SWIFT transfers without clearing the persistent alert"},
 ]
 
 
@@ -246,6 +252,7 @@ ROLES_CONFIG = [
             "trade_agreements.view",
             "broker_custody.view",
             "legal_claims.view",
+            "supplier_invoices.view", "supplier_invoices.manage", "supplier_invoices.approve", "supplier_invoices.swift_override",
         ],
     },
     {
@@ -283,6 +290,7 @@ ROLES_CONFIG = [
             "multimodal_freight.view", "multimodal_freight.manage", "multimodal_freight.approve",
             "customs_regimes.view",
             "trade_agreements.view",
+            "supplier_invoices.view", "supplier_invoices.manage",
         ],
     },
     {
@@ -321,6 +329,7 @@ ROLES_CONFIG = [
             "multimodal_freight.view", "multimodal_freight.manage", "multimodal_freight.approve",
             "customs_regimes.view",
             "trade_agreements.view",
+            "supplier_invoices.view", "supplier_invoices.manage",
         ],
     },
     {
@@ -376,6 +385,7 @@ ROLES_CONFIG = [
             "trade_finance.view",
             "broker_custody.view",
             "legal_claims.view",
+            "supplier_invoices.view", "supplier_invoices.manage", "supplier_invoices.approve",
         ],
     },
     {
@@ -419,6 +429,7 @@ ROLES_CONFIG = [
             "trade_agreements.view",
             "broker_custody.view",
             "legal_claims.view",
+            "supplier_invoices.view",
         ],
     },
     {

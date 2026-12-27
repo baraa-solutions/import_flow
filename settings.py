@@ -603,3 +603,6 @@ RECORD_LOCK_IDLE_TIMEOUT_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_I
 RECORD_LOCK_IDLE_WARNING_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_IDLE_WARNING_SECONDS", 780, 30, 7200)
 RECORD_LOCK_HEARTBEAT_INTERVAL_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_HEARTBEAT_INTERVAL_SECONDS", 60, 10, 600)
 
+# DEC-EXT-06/07 Stage 2: relational supplier_invoices feature flag (default False preserves legacy behavior)
+USE_RELATIONAL_SUPPLIER_INVOICES: bool = os.getenv("USE_RELATIONAL_SUPPLIER_INVOICES", "false").lower() in ("true", "1", "yes")
+
