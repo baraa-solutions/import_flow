@@ -64,8 +64,8 @@ def normalize_master_data_name(name: str) -> str:
 
     text = _normalize_arabic_orthography(name.lower().strip())
 
-    # Normalize unicode & strip non-alphanumeric chars (keep English, numbers, Arabic letters)
-    text = re.sub(r"[^\w\s\u0600-\u06FF]", " ", text)
+    # Normalize unicode & strip non-alphanumeric chars (including '_', keeping English, numbers, Arabic letters)
+    text = re.sub(r"[^\w\s\u0600-\u06FF]|_", " ", text)
 
     words = [w for w in text.split() if w not in CORPORATE_NAME_STOPWORDS]
     return "".join(words) if words else "".join(text.split())
