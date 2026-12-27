@@ -333,10 +333,11 @@ def test_optional_acid_and_smart_tasks_generation():
     # 4. Now simulate updating the import file with the 19-digit ACID issued later
     from modules.import_files.service import update_import_file_service
     from modules.import_files.schemas import ImportFileUpdate
+    db.refresh(file_obj)
     update_import_file_service(
         db,
         file_obj.import_file_id,
-        ImportFileUpdate(acid_number="1987654321098765432")
+        ImportFileUpdate(acid_number="1987654321098765432", version=file_obj.version)
     )
 
     # 5. Check that assessment was auto-synchronized with the new ACID

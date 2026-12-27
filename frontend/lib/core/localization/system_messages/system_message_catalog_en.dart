@@ -2380,4 +2380,19 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'MD_IMPORT_FAILED': {
     'note': 'Unexpected error during master data import. All changes were rolled back.',
   },
+  'RECORD_LOCKED_BY_ANOTHER_USER': {
+    'note': 'This record ({entity_type}:{entity_id}) is currently locked for editing by {locked_by_name}.',
+  },
+  'RECORD_LOCK_EXPIRED': {
+    'note': 'Your edit lock for {entity_type}:{entity_id} has expired or was released. Re-open the record to acquire a new lock.',
+  },
+  'RECORD_LOCK_REQUIRED': {
+    'note': 'An active edit lock is required before saving changes to {entity_type}:{entity_id}.',
+  },
+  'RECORD_FORCE_UNLOCKED': {
+    'note': 'Edit lock on {entity_type}:{entity_id} was force-unlocked by {unlocked_by}. Reason: {reason}',
+  },
+  'RECORD_LOCK_IDLE_WARNING': {
+    'note': 'Your edit lock on {entity_type}:{entity_id} will expire soon due to inactivity ({remaining_seconds}s remaining).',
+  },
 };

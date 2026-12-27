@@ -54,6 +54,10 @@ class ApiErrorCode {
   static const insTransitionNotAllowed = 'INS_TRANSITION_NOT_ALLOWED';
   static const insCifZeroOrInvalid = 'INS_CIF_ZERO_OR_INVALID';
   static const insFxRateMissing = 'INS_FX_RATE_MISSING';
+  static const recordLockedByAnotherUser = 'RECORD_LOCKED_BY_ANOTHER_USER';
+  static const recordLockExpired = 'RECORD_LOCK_EXPIRED';
+  static const recordLockRequired = 'RECORD_LOCK_REQUIRED';
+  static const versionRequired = 'VERSION_REQUIRED';
 }
 
 /// User-facing, localized text for a failed API call.
@@ -81,6 +85,79 @@ class ApiErrorText {
     return (d?['code'] ?? d?['error_code'])?.toString();
   }
 
+  /// True when [error] is an HTTP 423 Locked response or carries
+  /// [ApiErrorCode.recordLockedByAnotherUser].
+  static bool isRecordLocked(Object? error) {
+    if (error is DioException && error.response?.statusCode == 423) {
+      return true;
+    }
+    return code(error) == ApiErrorCode.recordLockedByAnotherUser;
+  }
+
+  /// True when [error] carries [ApiErrorCode.recordLockExpired].
+  static bool isLockExpired(Object? error) =>
+      code(error) == ApiErrorCode.recordLockExpired;
+
+  /// True when [error] carries [ApiErrorCode.recordLockRequired].
+  static bool isLockRequired(Object? error) =>
+      code(error) == ApiErrorCode.recordLockRequired;
+
+  /// True when [error] carries [ApiErrorCode.versionRequired].
+  static bool isVersionRequired(Object? error) =>
+      code(error) == ApiErrorCode.versionRequired;
+
+  /// True when [error] is any pessimistic edit-lock error (including HTTP 423).
+  static bool isLockError(Object? error) =>
+      isRecordLocked(error) ||
+      isLockExpired(error) ||
+      isLockRequired(error) ||
+      isVersionRequired(error);
+
+  /// Localized fallback text for edit-lock / version error codes when the
+  /// system-message catalog does not yet define a template for [code].
+  static String? lockMessageForCode(
+    AppLocalizations l10n,
+    String code, {
+    Map<String, dynamic>? detail,
+  }) {
+    final isAr = l10n.isArabic;
+    switch (code) {
+      case ApiErrorCode.recordLockedByAnotherUser:
+        final holder = _readLockHolder(detail);
+        if (holder != null) {
+          return isAr
+              ? 'هذا السجل قيد التعديل حالياً بواسطة $holder. تم فتحه بوضع القراءة فقط.'
+              : 'This record is currently being edited by $holder. Opened in read-only mode.';
+        }
+        return isAr
+            ? 'هذا السجل قيد التعديل حالياً بواسطة مستخدم آخر. تم فتحه بوضع القراءة فقط.'
+            : 'This record is currently being edited by another user. Opened in read-only mode.';
+      case ApiErrorCode.recordLockExpired:
+        return isAr
+            ? 'انتهت صلاحية قفل التعديل بسبب عدم النشاط أو انتهاء المهلة. يرجى إعادة فتح وضع التعديل.'
+            : 'Your edit lock has expired due to inactivity or timeout. Please re-acquire edit mode.';
+      case ApiErrorCode.recordLockRequired:
+        return isAr
+            ? 'يجب الحصول على قفل تعديل نشط قبل حفظ التغييرات على هذا السجل.'
+            : 'An active edit lock is required before saving changes to this record.';
+      case ApiErrorCode.versionRequired:
+        return isAr
+            ? 'رقم نسخة السجل مطلوب لإتمام عملية الحفظ بأمان. يرجى تحديث البيانات والمحاولة مجدداً.'
+            : 'The record version is required to save safely. Please reload and try again.';
+      default:
+        return null;
+    }
+  }
+
+  static String? _readLockHolder(Map<String, dynamic>? detail) {
+    if (detail == null) return null;
+    final name = detail['locked_by_name']?.toString().trim();
+    if (name != null && name.isNotEmpty) return name;
+    final by = detail['locked_by']?.toString().trim();
+    if (by != null && by.isNotEmpty) return by;
+    return null;
+  }
+
   static String of(AppLocalizations l10n, Object? error, {String? fallback}) {
     if (ApiError.isForbidden(error) && !ApiError.isPasswordChangeRequired(error)) {
       return l10n.apiNoPermission;
@@ -97,8 +174,17 @@ class ApiErrorText {
       // (Arabic) and `message_en`.
       final messageEn = d['message_en']?.toString();
       if (!l10n.isArabic && messageEn != null && messageEn.isNotEmpty) return messageEn;
+      final lockFallback = lockMessageForCode(l10n, c, detail: d);
+      if (lockFallback != null) return lockFallback;
       final message = d['message']?.toString();
       if (message != null && message.isNotEmpty) return message;
+    }
+    if (error is DioException && error.response?.statusCode == 423) {
+      return lockMessageForCode(
+        l10n,
+        ApiErrorCode.recordLockedByAnotherUser,
+        detail: d,
+      )!;
     }
     return ApiError.message(error, fallback: fallback);
   }

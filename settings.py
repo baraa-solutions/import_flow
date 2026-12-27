@@ -596,3 +596,10 @@ AI_ASSISTANT_RATE_LIMIT_WINDOW_SECONDS: int = _resolve_positive_int_env("AI_ASSI
 # 3-day (72h) background ETA tracking scheduler (disabled automatically during pytest runs)
 ENABLE_ETA_SCHEDULER: bool = os.getenv("ENABLE_ETA_SCHEDULER", "true").lower() in ("true", "1", "yes")
 
+# Concurrency & Pessimistic Edit Lock settings (Phase 2)
+REQUIRE_RECORD_VERSION: bool = os.getenv("REQUIRE_RECORD_VERSION", "true").lower() in ("true", "1", "yes")
+RECORD_LOCK_HEARTBEAT_TIMEOUT_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_HEARTBEAT_TIMEOUT_SECONDS", 300, 30, 3600)
+RECORD_LOCK_IDLE_TIMEOUT_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_IDLE_TIMEOUT_SECONDS", 900, 60, 7200)
+RECORD_LOCK_IDLE_WARNING_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_IDLE_WARNING_SECONDS", 780, 30, 7200)
+RECORD_LOCK_HEARTBEAT_INTERVAL_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_HEARTBEAT_INTERVAL_SECONDS", 60, 10, 600)
+

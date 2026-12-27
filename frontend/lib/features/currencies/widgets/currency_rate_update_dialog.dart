@@ -119,17 +119,21 @@ class _CurrencyRateUpdateDialogState
             setState(() => _isSubmitting = true);
             final effectiveDateStr = _selectedDate.toIso8601String().split('T').first;
             var matchingCurr = nonBaseCurrencies.where((c) => c.currencyId == _selectedCurrencyId).firstOrNull;
-            if (_selectedCurrencyId != null &&
-                (matchingCurr?.exchangeRates == null || matchingCurr!.exchangeRates!.isEmpty)) {
+            var existingActiveRate = matchingCurr?.exchangeRates
+                ?.where((r) => r.isActive && r.effectiveDate == effectiveDateStr)
+                .firstOrNull;
+            if (_selectedCurrencyId != null && existingActiveRate == null) {
               final detailed = await ref
                   .read(currenciesProvider.notifier)
                   .fetchCurrencyHistory(_selectedCurrencyId!);
               if (!mounted) return;
-              if (detailed != null) matchingCurr = detailed;
+              if (detailed != null) {
+                matchingCurr = detailed;
+                existingActiveRate = matchingCurr.exchangeRates
+                    ?.where((r) => r.isActive && r.effectiveDate == effectiveDateStr)
+                    .firstOrNull;
+              }
             }
-            final existingActiveRate = matchingCurr?.exchangeRates
-                ?.where((r) => r.isActive && r.effectiveDate == effectiveDateStr)
-                .firstOrNull;
             final replaceModel = ExchangeRateModel(
               rateId: existingActiveRate?.rateId,
               currencyId: rateModel.currencyId,

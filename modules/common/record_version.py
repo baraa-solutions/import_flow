@@ -9,10 +9,10 @@ Enforces version-based optimistic locking (lost-update prevention) on core model
 - exchange_rates
 
 Modes:
-- Permissive (default: REQUIRE_RECORD_VERSION=False):
+- Permissive (REQUIRE_RECORD_VERSION=False):
     Legacy requests omitting `version` are logged with a warning, auto-increment `version`,
     and proceed cleanly.
-- Strict (REQUIRE_RECORD_VERSION=True):
+- Strict (default: REQUIRE_RECORD_VERSION=True):
     Requests omitting `version` are rejected with HTTP 422 Unprocessable Entity.
 
 Mismatched versions always raise HTTP 409 Conflict with code 'RECORD_VERSION_CONFLICT'.
@@ -45,7 +45,7 @@ _FALLBACK_PK_ATTRS = (
 
 def is_record_version_required() -> bool:
     """Check whether version parameter is strictly required for update requests."""
-    val = os.getenv(ENV_REQUIRE_RECORD_VERSION, "false").strip().lower()
+    val = os.getenv(ENV_REQUIRE_RECORD_VERSION, "true").strip().lower()
     return val in ("1", "true", "yes")
 
 

@@ -2071,6 +2071,7 @@ class TestFinancialSettlementModule(unittest.TestCase):
 
         # 2. PUT with a new or tampered RECALC-ADJ row -> 422, totals unchanged
         put_tampered = FinancialSettlementUpdate(
+            version=rec.version,
             expense_invoices=[
                 normal_inv,
                 {
@@ -2095,6 +2096,7 @@ class TestFinancialSettlementModule(unittest.TestCase):
 
         # 3. PUT resending the stored adjustment row of -2,500 unchanged -> 200, total_expenses_egp unchanged
         put_ok = FinancialSettlementUpdate(
+            version=rec.version,
             expense_invoices=[normal_inv, stored_adj_row]
         )
         updated = update_settlement_service(self.db, rec.settlement_id, put_ok, actor="Test")

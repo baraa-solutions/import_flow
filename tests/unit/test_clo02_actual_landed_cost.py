@@ -497,6 +497,7 @@ class TestCLO02ActualLandedCost:
             import_file_id=imp.import_file_id,
             allocation_preference="Value-Based",
             notes="Attempt approve with manual row",
+            version=settlement.version,
         )
 
         # 1. Attempting approve raises 409 SETTLEMENT_MANUAL_ROWS_NOT_AGGREGATED

@@ -232,10 +232,25 @@ class FinancialSettlementNotifier extends StateNotifier<AsyncValue<List<LandedCo
     String? notes,
   }) async {
     try {
-      final matchingVersion = state.valueOrNull
+      var matchingVersion = state.valueOrNull
           ?.where((s) => s.importFileId == importFileId && s.isActive)
           .firstOrNull
           ?.version;
+      if (matchingVersion == null) {
+        final lookupRes = await _dio.get(
+          '${ApiConstants.baseUrl}/financial-settlement',
+          queryParameters: {
+            'import_file_id': importFileId,
+            'include_inactive': false,
+          },
+        );
+        if (lookupRes.data is List && (lookupRes.data as List).isNotEmpty) {
+          final first = (lookupRes.data as List).first;
+          if (first is Map && first['version'] is num) {
+            matchingVersion = (first['version'] as num).toInt();
+          }
+        }
+      }
       final response = await _dio.post(
         '${ApiConstants.baseUrl}/financial-settlement/approve-actual-landed-cost',
         data: {

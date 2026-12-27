@@ -107,7 +107,7 @@ def test_ac1_update_preserves_tracking_fields_and_ignores_status(db: Session, cl
 
     # 1. Update via service
     actor = SimpleNamespace(username="operator_1")
-    update_payload = ImportFileUpdate(notes="Updated note x")
+    update_payload = ImportFileUpdate(notes="Updated note x", version=file_obj.version)
     updated = imp_service.update_import_file_service(db, file_obj.import_file_id, update_payload, actor=actor)
 
     assert updated.notes == "Updated note x"
@@ -122,6 +122,7 @@ def test_ac1_update_preserves_tracking_fields_and_ignores_status(db: Session, cl
     res = client.put(
         f"/api/v1/import-files/{file_obj.import_file_id}",
         json={
+            "version": updated.version,
             "notes": "Updated via HTTP",
             "status": "Closed",
             "progress_percent": 10.0,
@@ -159,7 +160,7 @@ def test_ac1b_update_shipment_mode_recalculates_skipped_and_progress(db: Session
     db.refresh(file_obj)
 
     actor = SimpleNamespace(username="operator_1")
-    update_payload = ImportFileUpdate(shipment_mode="Courier", shipment_sub_mode="Express")
+    update_payload = ImportFileUpdate(shipment_mode="Courier", shipment_sub_mode="Express", version=file_obj.version)
     updated = imp_service.update_import_file_service(db, file_obj.import_file_id, update_payload, actor=actor)
 
     assert updated.shipment_mode == "Courier"

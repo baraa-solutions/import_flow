@@ -493,14 +493,14 @@ def test_operational_error_database_locked_retries_once_and_maps_to_409(pk_db: S
         verify_and_bump_version(curr, expected_version=2, table_name="currencies", db=non_lock_proxy)
 
 
-def test_env_example_documents_require_record_version_default_false(monkeypatch: pytest.MonkeyPatch):
-    """REQUIRE_RECORD_VERSION=false is documented in .env.example and default behavior remains permissive."""
+def test_env_example_documents_require_record_version_default_true(monkeypatch: pytest.MonkeyPatch):
+    """REQUIRE_RECORD_VERSION=true is documented in .env.example and default behavior is strict."""
     from modules.common.record_version import is_record_version_required
 
     env_example = Path(__file__).resolve().parents[2] / ".env.example"
     content = env_example.read_text(encoding="utf-8")
-    assert "REQUIRE_RECORD_VERSION=false" in content
+    assert "REQUIRE_RECORD_VERSION=true" in content
 
     monkeypatch.delenv("REQUIRE_RECORD_VERSION", raising=False)
-    assert is_record_version_required() is False
+    assert is_record_version_required() is True
 
