@@ -2425,6 +2425,25 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "DELIVERY_NOTE_HANDLING_UNIT_INVALID": {
         "note": "handling_unit_id must reference an existing active handling unit.",
     },
+    # ── Optional EGS code tool (PR-1E, strictly non-blocking) ──────────────
+    "EGS_MAPPING_NOT_FOUND": {
+        "note": "EGS code mapping not found.",
+    },
+    "EGS_MAPPING_DUPLICATE": {
+        "note": "An active EGS code mapping already exists for this import company, supplier, and item code.",
+    },
+    "EGS_MAPPING_INVALID_REF": {
+        "note": "Referenced import company, supplier, or import file was not found.",
+    },
+    "EGS_UPLOAD_INVALID_XLSX": {
+        "note": "Uploaded file must be a valid .xlsx workbook.",
+    },
+    "EGS_UPLOAD_TOO_LARGE": {
+        "note": "Uploaded .xlsx file exceeds the maximum allowed size of 5 MB.",
+    },
+    "EGS_UPLOAD_INVALID_HEADERS": {
+        "note": "Uploaded .xlsx workbook is missing required EGS header columns: {missing_headers}.",
+    },
 }
 
 

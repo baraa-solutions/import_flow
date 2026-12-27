@@ -111,4 +111,7 @@ from modules.delivery_notes.model import (
     DeliveryNote,
     DeliveryNoteLine,
 )
+from modules.egs_codes.model import (
+    EgsCodeMapping,
+)
 

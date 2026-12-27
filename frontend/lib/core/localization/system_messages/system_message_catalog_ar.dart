@@ -2586,4 +2586,22 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'DELIVERY_NOTE_HANDLING_UNIT_INVALID': {
     'note': 'يجب أن يشير معرّف وحدة المناولة (handling_unit_id) إلى وحدة مناولة موجودة ونشطة.',
   },
+  'EGS_MAPPING_NOT_FOUND': {
+    'note': 'سجل ربط كود EGS غير موجود.',
+  },
+  'EGS_MAPPING_DUPLICATE': {
+    'note': 'يوجد سجل ربط EGS نشط بالفعل لنفس شركة الاستيراد والمورد وكود الصنف.',
+  },
+  'EGS_MAPPING_INVALID_REF': {
+    'note': 'شركة الاستيراد أو المورد أو ملف الاستيراد المرجعي غير موجود.',
+  },
+  'EGS_UPLOAD_INVALID_XLSX': {
+    'note': 'يجب أن يكون الملف المرفوع بصيغة .xlsx صالحة.',
+  },
+  'EGS_UPLOAD_TOO_LARGE': {
+    'note': 'يتجاوز حجم ملف .xlsx المرفوع الحد الأقصى المسموح به (5 ميجابايت).',
+  },
+  'EGS_UPLOAD_INVALID_HEADERS': {
+    'note': 'ملف .xlsx المرفوع يفتقد أعمدة EGS المطلوبة: {missing_headers}.',
+  },
 };

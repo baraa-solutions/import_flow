@@ -168,6 +168,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     "docs_customs_approval_sessions": SyncPolicy.OPERATIONAL,
     "draft_awb_review_sessions": SyncPolicy.OPERATIONAL,
     "draft_bl_review_sessions": SyncPolicy.OPERATIONAL,
+    "egs_code_mappings": SyncPolicy.OPERATIONAL,
     "external_api_quota_logs": SyncPolicy.OPERATIONAL,
     "file_closure_records": SyncPolicy.OPERATIONAL,
     "financial_settlement_records": SyncPolicy.OPERATIONAL,
