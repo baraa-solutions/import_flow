@@ -561,11 +561,109 @@ def test_confirm_lock_soft_delete_and_audit_log(env):
         assert {"CREATE", "APPROVE", "DELETE"} <= actions
 
 
+def test_delete_handling_unit_blocked_while_referenced_by_dn_line(env):
+    client = env["client"]
+    op = env["headers"]["operator"]
+    viewer = env["headers"]["viewer"]
+    ids = env["ids"]
+    hu_id = ids["hu_active_id"]
+    pl_id = ids["packing_list_id"]
+
+    # Create a draft delivery note referencing the active handling unit
+    create_resp = client.post(
+        "/api/v1/delivery-notes",
+        json={
+            "dn_number": "DN-HU-GUARD-1",
+            "lines": [
+                {
+                    "line_no": 1,
+                    "handling_unit_id": hu_id,
+                    "delivered_qty": "10.0000",
+                    "uom_code": "PCS",
+                }
+            ],
+        },
+        headers=op,
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    dn = create_resp.json()
+    line_id = dn["lines"][0]["dn_line_id"]
+
+    # Deleting the handling unit while referenced by a DN line -> 409
+    blocked = client.delete(f"/api/v1/packing-lists/units/{hu_id}", headers=op)
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["detail"]["code"] == "HANDLING_UNIT_HAS_ACTIVE_CHILDREN"
+
+    # Unit must remain active in its packing list
+    pl_units = client.get(f"/api/v1/packing-lists/{pl_id}", headers=viewer).json()["handling_units"]
+    assert any(u["handling_unit_id"] == hu_id and u["is_active"] is True for u in pl_units)
+
+    # Unlinking the line removes the reference; re-linking blocks deletion again
+    unlink_resp = client.put(
+        f"/api/v1/delivery-notes/lines/{line_id}",
+        json={"handling_unit_id": None},
+        headers=op,
+    )
+    assert unlink_resp.status_code == 200, unlink_resp.text
+    assert unlink_resp.json()["handling_unit_id"] is None
+
+    relink_resp = client.put(
+        f"/api/v1/delivery-notes/lines/{line_id}",
+        json={"handling_unit_id": hu_id},
+        headers=op,
+    )
+    assert relink_resp.status_code == 200, relink_resp.text
+    blocked_again = client.delete(f"/api/v1/packing-lists/units/{hu_id}", headers=op)
+    assert blocked_again.status_code == 409, blocked_again.text
+    assert blocked_again.json()["detail"]["code"] == "HANDLING_UNIT_HAS_ACTIVE_CHILDREN"
+
+    # Deleting the DN line allows deleting the handling unit -> 200
+    del_line = client.delete(f"/api/v1/delivery-notes/lines/{line_id}", headers=op)
+    assert del_line.status_code == 200, del_line.text
+
+    del_unit = client.delete(f"/api/v1/packing-lists/units/{hu_id}", headers=op)
+    assert del_unit.status_code == 200, del_unit.text
+    assert del_unit.json() == {"deleted": True, "handling_unit_id": hu_id}
+
+
 def test_cutover_projection_read_only_and_excludes_proforma(env):
     client = env["client"]
     op = env["headers"]["operator"]
     viewer = env["headers"]["viewer"]
     imp_id = env["ids"]["import_file_id"]
+    sup_id = env["ids"]["supplier_id"]
+
+    # Add EUR COMMERCIAL + EUR DEBIT_NOTE invoices to verify DEBIT_NOTE sign and multi-currency isolation
+    with env["SessionLocal"]() as db:
+        db.add_all(
+            [
+                SupplierInvoice(
+                    supplier_id=sup_id,
+                    import_file_id=imp_id,
+                    invoice_role="COMMERCIAL",
+                    invoice_number="CI-DN-EUR-001",
+                    normalized_invoice_number="CI-DN-EUR-001",
+                    currency_code="EUR",
+                    computed_total_fx=Decimal("4000.00"),
+                    subtotal_goods_fx=Decimal("4000.00"),
+                    approval_status="APPROVED",
+                    is_active=True,
+                ),
+                SupplierInvoice(
+                    supplier_id=sup_id,
+                    import_file_id=imp_id,
+                    invoice_role="DEBIT_NOTE",
+                    invoice_number="DN-FIN-EUR-001",
+                    normalized_invoice_number="DN-FIN-EUR-001",
+                    currency_code="EUR",
+                    computed_total_fx=Decimal("325.50"),
+                    subtotal_goods_fx=Decimal("325.50"),
+                    approval_status="APPROVED",
+                    is_active=True,
+                ),
+            ]
+        )
+        db.commit()
 
     # Create 1 draft and 1 confirmed delivery note on the file
     dn1 = client.post(
@@ -595,15 +693,20 @@ def test_cutover_projection_read_only_and_excludes_proforma(env):
     assert settings.USE_RELATIONAL_SUPPLIER_INVOICES is False
     assert data["legacy_invoices_data_count"] == 2
     assert data["legacy_packing_lists_data_count"] == 1
-    assert data["relational_total_invoices_count"] == 4
+    assert data["relational_total_invoices_count"] == 6
     assert data["relational_proforma_invoices_count"] == 1
-    # Only APPROVED FINAL (12000) and APPROVED CREDIT_NOTE (-1500) count; PROFORMA (99999) and DRAFT (7777) excluded!
-    assert data["relational_approved_final_invoices_count"] == 2
-    assert data["relational_approved_final_balance_by_currency"] == {"USD": "10500.00"}
+    # Only APPROVED eligible roles count:
+    # - USD: FINAL (12000.00) + CREDIT_NOTE (-1500.00) = 10500.00
+    # - EUR: COMMERCIAL (4000.00) + DEBIT_NOTE (+325.50) = 4325.50
+    # PROFORMA (99999.00) and DRAFT (7777.00) excluded; currency keys never mix.
+    assert data["relational_approved_final_invoices_count"] == 4
+    balances = data["relational_approved_final_balance_by_currency"]
+    assert set(balances.keys()) == {"USD", "EUR"}
+    assert balances == {"EUR": "4325.50", "USD": "10500.00"}
     assert data["relational_packing_lists_count"] == 1
     assert data["relational_delivery_notes_count"] == 2
     assert data["relational_confirmed_delivery_notes_count"] == 1
-    assert data["has_legacy_relational_invoice_gap"] is False
+    assert data["has_legacy_relational_invoice_gap"] is True
 
     # Verify import_files.invoices_data and packing_lists_data were NOT mutated
     with env["SessionLocal"]() as db:

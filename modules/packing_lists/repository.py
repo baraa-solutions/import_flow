@@ -195,6 +195,16 @@ class PackingListsRepository:
             is not None
         )
 
+    def has_delivery_note_lines_for_unit(self, handling_unit_id: int) -> bool:
+        from modules.delivery_notes.model import DeliveryNoteLine
+
+        return (
+            self.db.query(DeliveryNoteLine.dn_line_id)
+            .filter(DeliveryNoteLine.handling_unit_id == handling_unit_id)
+            .first()
+            is not None
+        )
+
     # ── Contents ─────────────────────────────────────────────────────────────
 
     def get_content(self, content_id: int) -> Optional[HandlingUnitContent]:
