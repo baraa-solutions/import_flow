@@ -132,7 +132,7 @@ def _parse_optional_date(raw: Any, field_name: str, warnings: List[Dict[str, Any
     if not text:
         return None
     try:
-        return date.fromisoformat(text[:10])
+        return date.fromisoformat(text)
     except ValueError:
         warnings.append({"code": "INVALID_DATE_FORMAT", "field": field_name, "value": text})
         return None
@@ -224,10 +224,15 @@ def parse_egs_xlsx(data: bytes, filename: Optional[str] = None) -> List[Dict[str
 
 
 def extract_item_code_suffix(egs_item_code: Optional[str]) -> Optional[str]:
-    """Extract the trailing `{item_code}` portion from `EG-..._{item_code}` if present."""
+    """Extract the trailing `{item_code}` portion from `EG-{tax_no}-{country}*{reg_type}*{exporter_reg}_{item_code}`."""
     if not egs_item_code or not egs_item_code.startswith("EG-") or "_" not in egs_item_code:
         return None
-    return egs_item_code.split("_", 1)[1] or None
+    if egs_item_code.count("*") >= 2:
+        tail = egs_item_code.split("*", 2)[2]
+        if "_" in tail:
+            return tail.split("_", 1)[1] or None
+        return None
+    return egs_item_code.rsplit("_", 1)[1] or None
 
 
 def compute_row_diffs(existing_snapshot: Dict[str, Any], incoming_row: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:

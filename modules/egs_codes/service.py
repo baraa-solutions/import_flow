@@ -12,10 +12,13 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from modules.audit_logs.service import AuditLogService
+from modules.common import system_messages as sm
 from modules.common.concurrency import begin_write_tx, cas_update
 
 from .export_import_service import (
@@ -162,7 +165,10 @@ class EgsCodesService:
             entity_name="EgsCodeMapping",
             pk_column=EgsCodeMapping.egs_mapping_id,
             current_user_name=actor,
-            not_found_detail={"code": "EGS_MAPPING_NOT_FOUND", "message": "EGS code mapping not found."},
+            not_found_detail={
+                "code": "EGS_MAPPING_NOT_FOUND",
+                "message": sm.render_en("EGS_MAPPING_NOT_FOUND", {}, "note"),
+            },
         )
 
     # ── CRUD ─────────────────────────────────────────────────────────────────
@@ -293,8 +299,7 @@ class EgsCodesService:
         try:
             row = self._require_active_mapping(egs_mapping_id)
             data = payload.model_dump(exclude_unset=True)
-            req_version = data.pop("expected_version", None)
-            expected_version = req_version if req_version is not None else int(row.version)
+            expected_version = data.pop("expected_version", None)
 
             eff_company_id = data.get("import_company_id", row.import_company_id)
             eff_supplier_id = data.get("supplier_id", row.supplier_id)
@@ -385,7 +390,7 @@ class EgsCodesService:
             old_data = _mapping_snapshot(row)
             self._cas_bump(
                 egs_mapping_id,
-                expected_version=expected_version if expected_version is not None else int(row.version),
+                expected_version=expected_version,
                 actor=actor,
                 extra_values={"is_active": False},
             )
@@ -645,18 +650,36 @@ class EgsCodesService:
 
             company_cache: Dict[int, Any] = {}
             supplier_cache: Dict[int, Any] = {}
+            seen_versions: Dict[int, int] = {}
 
             for match, incoming in matched_pairs:
                 old_data = _mapping_snapshot(match)
-                updates: Dict[str, Any] = {}
+                raw_updates: Dict[str, Any] = {}
 
                 if incoming.get("item_code") is not None:
-                    updates["final_egs_code"] = incoming["item_code"]
+                    raw_updates["final_egs_code"] = incoming["item_code"]
                 for field in HEADER_TO_FIELD.values():
                     if incoming.get(field) is not None:
-                        updates[field] = incoming[field]
+                        raw_updates[field] = incoming[field]
                 if tracking_status is not None:
-                    updates["tracking_status"] = tracking_status
+                    raw_updates["tracking_status"] = tracking_status
+
+                try:
+                    updates = EgsCodeMappingUpdate.model_validate(raw_updates).model_dump(
+                        exclude_unset=True
+                    )
+                except ValidationError as exc:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "EGS_UPLOAD_INVALID_XLSX",
+                            "message": sm.render_en("EGS_UPLOAD_INVALID_XLSX", {}, "note"),
+                            "errors": [
+                                {"loc": list(err.get("loc", ())), "msg": err.get("msg", "")}
+                                for err in exc.errors()
+                            ],
+                        },
+                    ) from exc
 
                 if match.import_company_id not in company_cache:
                     company_cache[match.import_company_id] = self.repo.get_import_company(
@@ -684,12 +707,14 @@ class EgsCodesService:
                 updates["generated_egs_code"] = generated_code
                 updates["validation_warnings_json"] = warnings
 
-                self._cas_bump(
+                current_ver = seen_versions.get(match.egs_mapping_id, int(match.version))
+                new_ver = self._cas_bump(
                     match.egs_mapping_id,
-                    expected_version=int(match.version),
+                    expected_version=current_ver,
                     actor=actor,
                     extra_values=updates,
                 )
+                seen_versions[match.egs_mapping_id] = new_ver
                 updated_ids.append(int(match.egs_mapping_id))
                 audit_entries.append((int(match.egs_mapping_id), old_data, {**old_data, **updates}))
 

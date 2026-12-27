@@ -81,6 +81,8 @@ def env(tmp_path: Path, monkeypatch):
         return u
 
     admin = _make_user("egs_admin", "ADMIN")
+    finance = _make_user("egs_finance", "FINANCE_OFFICER")
+    gm = _make_user("egs_gm", "GENERAL_MANAGER")
     broker = _make_user("egs_broker", "CUSTOMS_BROKER")
     viewer = _make_user("egs_viewer", "AUDITOR_VIEWER")
     warehouse = _make_user("egs_warehouse", "WAREHOUSE_KEEPER")
@@ -179,6 +181,8 @@ def env(tmp_path: Path, monkeypatch):
             "client": client,
             "headers": _headers,
             "admin": admin,
+            "finance": finance,
+            "gm": gm,
             "broker": broker,
             "viewer": viewer,
             "warehouse": warehouse,
@@ -341,6 +345,7 @@ def test_xlsx_export_formula_injection_sanitization(env):
     c = env["client"]
     h = env["headers"](env["admin"])
 
+    # Create with formula-prefixed values (including tab/CR and final_egs_code)
     res = c.post(
         "/api/v1/egs-codes",
         headers=h,
@@ -348,16 +353,21 @@ def test_xlsx_export_formula_injection_sanitization(env):
             "import_company_id": env["comp_full"].company_id,
             "supplier_id": env["sup_short_reg"].supplier_id,
             "supplier_item_code": "SAFE-1",
+            "final_egs_code": "=EVIL_FINAL()",
             "code_type": "=CMD|'/C calc'!A0",
             "code_name": "+1+2",
             "code_name_2_ar": "-صنف",
             "description": "@SUM(A1:A2)",
-            "description_ar": "وصف سليم",
+            "description_ar": "وصف مبدئي",
             "gpc_item_linked": "=HYPERLINK('http://evil')",
-            "egs_related_code": "@REL",
+            "egs_related_code": "REL-0",
         },
     )
     assert res.status_code == 201, res.text
+    row_obj = env["db"].query(EgsCodeMapping).filter_by(egs_mapping_id=res.json()["egs_mapping_id"]).one()
+    row_obj.description_ar = "\tعربي"
+    row_obj.egs_related_code = "\rREL"
+    env["db"].commit()
 
     exp = c.get("/api/v1/egs-codes/export-xlsx", headers=h)
     assert exp.status_code == 200
@@ -367,12 +377,13 @@ def test_xlsx_export_formula_injection_sanitization(env):
     assert list(rows[0]) == EGS_XLSX_HEADERS
     data_row = rows[1]
     assert data_row[0] == "'=CMD|'/C calc'!A0"
+    assert data_row[1] == "'=EVIL_FINAL()"
     assert data_row[2] == "'+1+2"
     assert data_row[3] == "'-صنف"
     assert data_row[4] == "'@SUM(A1:A2)"
-    assert data_row[5] == "وصف سليم"
+    assert data_row[5] == "'\tعربي"
     assert data_row[8] == "'=HYPERLINK('http://evil')"
-    assert data_row[9] == "'@REL"
+    assert data_row[9] == "'\rREL"
 
 
 def test_import_preview_is_read_only_and_apply_persists_and_reuses_final_egs_code(env):
@@ -694,6 +705,169 @@ def test_crud_optimistic_lock_explicit_null_duplicate_and_rbac(env):
         },
     )
     assert r_re.status_code == 201, r_re.text
+
+
+def test_pr1e_review_hardening_rbac_async_unblocking_and_parser_edge_cases(env):
+    import ast
+    import inspect
+    import zipfile
+    import modules.egs_codes.router as egs_router_mod
+    from modules.egs_codes.export_import_service import extract_item_code_suffix
+    from modules.egs_codes.validators import EGS_MAX_UNCOMPRESSED_BYTES
+
+    c = env["client"]
+    h_admin = env["headers"](env["admin"])
+    h_finance = env["headers"](env["finance"])
+    h_gm = env["headers"](env["gm"])
+    h_broker = env["headers"](env["broker"])
+    h_warehouse = env["headers"](env["warehouse"])
+
+    # 1. Event-loop unblocking: async upload handlers delegate blocking XLSX/DB work to run_in_threadpool
+    for fn in (egs_router_mod.preview_egs_import, egs_router_mod.apply_egs_import):
+        assert inspect.iscoroutinefunction(fn)
+    tree = ast.parse(inspect.getsource(egs_router_mod))
+    async_handlers = {
+        node.name: [
+            ast.unparse(call.func)
+            for call in ast.walk(node)
+            if isinstance(call, ast.Call)
+        ]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef)
+    }
+    for name in ("preview_egs_import", "apply_egs_import"):
+        assert any("run_in_threadpool" in call for call in async_handlers[name])
+
+    # 2. FINANCE_OFFICER and GENERAL_MANAGER RBAC alignment (view/export/create/preview/apply allowed; delete ADMIN-only)
+    assert c.get("/api/v1/egs-codes", headers=h_warehouse).status_code == 403
+    assert c.get("/api/v1/egs-codes", headers=h_finance).status_code == 200
+    assert c.get("/api/v1/egs-codes/export-xlsx", headers=h_finance).status_code == 200
+    assert c.get("/api/v1/egs-codes", headers=h_gm).status_code == 200
+
+    created = c.post(
+        "/api/v1/egs-codes",
+        headers=h_finance,
+        json={
+            "import_company_id": env["comp_full"].company_id,
+            "supplier_id": env["sup_free_reg"].supplier_id,
+            "supplier_item_code": "UND-01",
+        },
+    )
+    assert created.status_code == 201, created.text
+    mid = created.json()["egs_mapping_id"]
+
+    # Non-ADMIN (finance, gm, broker) CANNOT soft-delete (master_data.delete is ADMIN-only)
+    for hdrs in (h_finance, h_gm, h_broker):
+        assert c.delete(f"/api/v1/egs-codes/{mid}", headers=hdrs).status_code == 403
+
+    # GENERAL_MANAGER can preview and apply
+    # Also validates extract_item_code_suffix when reg_type contains `_` (FOREIGN_FACTORY)
+    assert extract_item_code_suffix("EG-123456789-CN*FOREIGN_FACTORY*EXP7766_UND-01") == "UND-01"
+    gm_xlsx = _make_xlsx_bytes(
+        EGS_XLSX_HEADERS,
+        [
+            [
+                "EGS",
+                "EG-123456789-CN*MODIFIED_TYPE*EXP7766_UND-01",
+                "GM Name",
+                "اسم عربي سليم",
+                None,
+                None,
+                "2026-12-15xyz",
+                "2027-01-01",
+                None,
+                None,
+            ]
+        ],
+    )
+    prev = c.post(
+        "/api/v1/egs-codes/import-preview",
+        headers=h_gm,
+        files={"file": ("gm.xlsx", gm_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        data={
+            "import_company_id": str(env["comp_full"].company_id),
+            "supplier_id": str(env["sup_free_reg"].supplier_id),
+        },
+    )
+    assert prev.status_code == 200, prev.text
+    prow = prev.json()["rows"][0]
+    assert prow["match_status"] == "MATCHED"
+    assert prow["egs_mapping_id"] == mid
+    assert any(w["code"] == "INVALID_DATE_FORMAT" for w in prow["warnings"])
+
+    app_res = c.post(
+        "/api/v1/egs-codes/import-apply",
+        headers=h_gm,
+        files={"file": ("gm.xlsx", gm_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        data={
+            "import_company_id": str(env["comp_full"].company_id),
+            "supplier_id": str(env["sup_free_reg"].supplier_id),
+        },
+    )
+    assert app_res.status_code == 200, app_res.text
+    assert app_res.json()["applied_count"] == 1
+
+    # 3. Oversized cell value in XLSX import rejected cleanly with 422 (not 500)
+    oversized_cell_xlsx = _make_xlsx_bytes(
+        EGS_XLSX_HEADERS,
+        [["EGS", "EG-123456789-CN*MODIFIED_TYPE*EXP7766_UND-01", "X" * 350, None, None, None, None, None, None, None]],
+    )
+    r_too_long = c.post(
+        "/api/v1/egs-codes/import-apply",
+        headers=h_admin,
+        files={"file": ("long.xlsx", oversized_cell_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        data={
+            "import_company_id": str(env["comp_full"].company_id),
+            "supplier_id": str(env["sup_free_reg"].supplier_id),
+        },
+    )
+    assert r_too_long.status_code == 422
+
+    # 4. ZIP missing xl/workbook.xml + uncompressed zip-bomb guard
+    bad_zip_buf = io.BytesIO()
+    with zipfile.ZipFile(bad_zip_buf, "w") as zf:
+        zf.writestr("not_excel.txt", "hello")
+    r_no_wb = c.post(
+        "/api/v1/egs-codes/import-preview",
+        headers=h_admin,
+        files={"file": ("no_wb.xlsx", bad_zip_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert r_no_wb.status_code == 422
+    assert r_no_wb.json()["detail"]["code"] == "EGS_UPLOAD_INVALID_XLSX"
+
+    bomb_buf = io.BytesIO()
+    with zipfile.ZipFile(bomb_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("xl/workbook.xml", b"0" * (EGS_MAX_UNCOMPRESSED_BYTES + 1024))
+    r_bomb = c.post(
+        "/api/v1/egs-codes/import-preview",
+        headers=h_admin,
+        files={"file": ("bomb.xlsx", bomb_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert r_bomb.status_code == 413
+    assert r_bomb.json()["detail"]["code"] == "EGS_UPLOAD_TOO_LARGE"
+
+    # 5. EditLockEnforcementMiddleware blocks PUT when another user holds the edit lock (HTTP 423)
+    lock_res = c.post(
+        "/api/v1/record-locks/acquire",
+        headers=h_admin,
+        json={"entity_type": "egs_codes", "entity_id": str(mid)},
+    )
+    assert lock_res.status_code == 200, lock_res.text
+    blocked_upd = c.put(
+        f"/api/v1/egs-codes/{mid}",
+        headers=h_finance,
+        json={"code_name": "Should Be Locked"},
+    )
+    assert blocked_upd.status_code == 423, blocked_upd.text
+    c.post(
+        "/api/v1/record-locks/release",
+        headers=h_admin,
+        json={
+            "entity_type": "egs_codes",
+            "entity_id": str(mid),
+            "lock_token": lock_res.json()["lock_token"],
+        },
+    )
 
 
 def test_alembic_roundtrip_preserves_existing_rows(tmp_path: Path):
