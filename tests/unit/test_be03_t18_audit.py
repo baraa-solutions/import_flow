@@ -412,8 +412,31 @@ def test_coo_and_inspection_audit_wiring(db):
     assert coo_up.updated_by == "coo_editor"
 
     # Inspection (non-approved Correction Requested save/update tests audit fields cleanly)
+    from modules.inspection_requests.model import InspectionRequest
+    from modules.external_service_providers.model import ExternalServiceProvider
+
+    agency = ExternalServiceProvider(
+        provider_id=10,
+        partner_code="PRV-T18-SGS",
+        partner_name="SGS",
+        partner_type="Inspection Agency",
+        is_active=True,
+    )
+    insp_req = InspectionRequest(
+        request_code="REQ-T18-0001",
+        import_file_id=1,
+        inspection_body_id=10,
+        inspection_body_name="SGS",
+        inspection_scope="ILAC_COC",
+        status="Issued",
+        is_active=True,
+    )
+    db.add_all([agency, insp_req])
+    db.commit()
+
     insp_create = InspectionCertificateReviewCreate(
         import_file_id=1,
+        inspection_request_id=insp_req.request_id,
         inspection_type="COC",
         certificate_number="COC-12345",
         inspection_agency="SGS",

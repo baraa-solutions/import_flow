@@ -1667,6 +1667,15 @@ def create_inspection_review_service(
             if insp_req.certificate_expiry_date:
                 schema.expiry_date = insp_req.certificate_expiry_date
 
+    if not schema.inspection_request_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "INSPECTION_REQUEST_ID_REQUIRED",
+                "message": "يجب ربط جلسة مراجعة شهادة الفحص بطلب فحص صادر (inspection_request_id).",
+            },
+        )
+
     strict_actual_fields = _extract_inspection_actual_fields(
         schema.draft_input_data, schema, explicit_fields
     )

@@ -12,6 +12,8 @@ import 'package:frontend/features/pulse/screens/pulse_screen.dart';
 import 'package:frontend/features/logistics_invoices/screens/logistics_invoices_screen.dart';
 import 'package:frontend/features/container_tracking/container_tracking_board_screen.dart';
 import 'package:frontend/features/deposits_recovery/deposits_recovery_screen.dart';
+import 'package:frontend/features/document_validity/screens/document_validity_rules_screen.dart';
+import 'package:frontend/features/document_validity/screens/document_validity_report_screen.dart';
 
 Widget _buildTestWrapper({required ProviderContainer container, required Locale locale}) {
   return UncontrolledProviderScope(
@@ -348,6 +350,66 @@ void main() {
 
       expect(container.read(navigationIndexProvider), 86);
       expect(kHomeScreenRegistry[86], isA<DepositsRecoveryScreen>());
+    });
+
+    testWidgets('Screen 91 (Document Validity Rules) opens from Master Data in Sidebar (EN)', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [navigationIndexProvider.overrideWith((ref) => 0)],
+      );
+      container.read(localeProvider.notifier).setLocale(const Locale('en'));
+
+      await tester.pumpWidget(_buildTestWrapper(container: container, locale: const Locale('en')));
+      await tester.pumpAndSettle();
+
+      final masterHub = find.text('Master Data & Tables');
+      expect(masterHub, findsOneWidget);
+      await tester.ensureVisible(masterHub);
+      await tester.tap(masterHub);
+      await tester.pumpAndSettle();
+
+      final s91Item = find.text('Document Validity Rules & GAFTA');
+      expect(s91Item, findsOneWidget);
+      await tester.ensureVisible(s91Item);
+      await tester.tap(s91Item);
+      await tester.pumpAndSettle();
+
+      expect(container.read(navigationIndexProvider), 91);
+      expect(kHomeScreenRegistry[91], isA<DocumentValidityRulesScreen>());
+    });
+
+    testWidgets('Screen 92 (Document Validity Report) opens from Dashboard & Reports in Sidebar (AR)', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [navigationIndexProvider.overrideWith((ref) => 0)],
+      );
+      container.read(localeProvider.notifier).setLocale(const Locale('ar'));
+
+      await tester.pumpWidget(_buildTestWrapper(container: container, locale: const Locale('ar')));
+      await tester.pumpAndSettle();
+
+      final dashHubAr = find.text('لوحة القيادة والتقارير والرقابة');
+      expect(dashHubAr, findsOneWidget);
+      await tester.ensureVisible(dashHubAr);
+      await tester.tap(dashHubAr);
+      await tester.pumpAndSettle();
+
+      final s92Ar = find.text('تقرير صلاحية المستندات');
+      expect(s92Ar, findsOneWidget);
+      await tester.ensureVisible(s92Ar);
+      await tester.tap(s92Ar);
+      await tester.pumpAndSettle();
+
+      expect(container.read(navigationIndexProvider), 92);
+      expect(kHomeScreenRegistry[92], isA<DocumentValidityReportScreen>());
     });
   });
 }

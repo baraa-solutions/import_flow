@@ -28,6 +28,7 @@ import '../../features/incoterms/providers/incoterms_provider.dart';
 import '../../features/projects/providers/projects_provider.dart';
 import '../../features/pulse/providers/pulse_provider.dart';
 import '../../features/certifications/providers/certificates_center_provider.dart';
+import '../../features/document_validity/providers/document_validity_provider.dart';
 import '../../features/purchase_orders/providers/purchase_orders_provider.dart';
 import '../../features/shipping_scenarios/providers/shipping_scenarios_provider.dart';
 import '../../features/smart_tasks/providers/smart_tasks_provider.dart';
@@ -110,7 +111,7 @@ import '../../features/comprehensive_report/services/comprehensive_dossier_servi
 
 /// Number of screens in kHomeScreenRegistry (indices 0–87). selectNavigationIndex ignores any
 /// index at or above it, so it must grow with the registry; a unit test keeps the two equal.
-const int kTotalScreens = 91;
+const int kTotalScreens = 93;
 
 
 final navigationIndexProvider = StateProvider<int>((ref) => 0);
@@ -234,6 +235,8 @@ _ScreenTabInfo _getScreenTabInfo(int index) {
     case 88: return const _ScreenTabInfo('عمليات الشحن الجوي وبوليصة AWB', Icons.flight_outlined);
     case 89: return const _ScreenTabInfo('نبضة اليوم', Icons.monitor_heart_outlined);
     case 90: return const _ScreenTabInfo('المركز الموحد للشهادات', Icons.workspace_premium_outlined);
+    case 91: return const _ScreenTabInfo('قواعد صلاحية المستندات ودول جافتا', Icons.rule_folder_outlined);
+    case 92: return const _ScreenTabInfo('تقرير صلاحية المستندات', Icons.fact_check_outlined);
     default: return _ScreenTabInfo('شاشة $index', Icons.tab_outlined);
   }
 }
@@ -403,6 +406,13 @@ void _liveRefreshScreenData(dynamic ref, int index) {
       break;
     case 90:
       ref.invalidate(certificatesCenterProvider);
+      break;
+    case 91:
+      ref.invalidate(documentValidityRulesProvider);
+      ref.invalidate(gaftaMembersProvider);
+      break;
+    case 92:
+      ref.invalidate(documentValidityReportProvider);
       break;
 
     default:

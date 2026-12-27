@@ -108,6 +108,8 @@ const Map<int, _ScreenAccessRule> _kScreenAccessRules = {
   88: _ScreenAccessRule(anyOf: ['multimodal_freight.view']),
   89: _ScreenAccessRule(anyOf: ['import_files.view']),
   90: _ScreenAccessRule(anyOf: ['master_data.view']),
+  91: _ScreenAccessRule(anyOf: ['master_data.view']),
+  92: _ScreenAccessRule(anyOf: ['reports.view']),
 };
 
 class HomeSidebarNavList extends ConsumerWidget {
@@ -437,6 +439,7 @@ class HomeSidebarNavList extends ConsumerWidget {
             _buildMenuItem(ref, Icons.rule_outlined, 'Regulatory Requirements Matrix', 'مصفوفة المتطلبات الرقابية', 78),
             _buildMenuItem(ref, Icons.policy_outlined, 'Preferential Trade Agreements', 'الاتفاقيات التفضيلية وشهادات المنشأ', 84),
             _buildMenuItem(ref, Icons.workspace_premium_outlined, 'Unified Certificates Center', 'المركز الموحد للشهادات والصلاحية', 90),
+            _buildMenuItem(ref, Icons.rule_folder_outlined, 'Document Validity Rules & GAFTA', 'قواعد صلاحية المستندات ودول جافتا', 91),
           ],
         ),
         _buildHubTile(
@@ -572,6 +575,7 @@ class HomeSidebarNavList extends ConsumerWidget {
             _buildMenuItem(ref, Icons.monitor_heart_outlined, "Today's Pulse", 'نبضة اليوم', 89),
             _buildMenuItem(ref, Icons.view_kanban_outlined, 'Lifecycle Operations Board', 'لوحة تتبع ومراحل الشحنات التفاعلية', 48),
             _buildMenuItem(ref, Icons.summarize_outlined, 'Master Shipment Report', 'تقرير الشحنة الشامل المدمج', 47),
+            _buildMenuItem(ref, Icons.fact_check_outlined, 'Document Validity Report', 'تقرير صلاحية المستندات', 92),
             _buildMenuItem(ref, Icons.radar_outlined, 'SOON - Live Vessel Tracking Radar', 'SOON - رادار التتبع الحي لخطوط الملاحة والسفن', 71),
             _buildMenuItem(ref, Icons.assessment_outlined, 'Dynamic Report Builder', 'مُنشئ التقارير المخصصة', 41),
             _buildMenuItem(ref, Icons.published_with_changes_outlined, 'Quick Update Engine', 'محرك التحديث السريع', 42),

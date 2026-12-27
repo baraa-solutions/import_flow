@@ -480,6 +480,8 @@ class CertificateOfOriginReviewSession(Base):
     certificate_number: Mapped[str] = mapped_column(String(100), default="DRAFT-COO", nullable=False)
     serial_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     is_issued_retrospectively: Mapped[Optional[bool]] = mapped_column(Boolean, default=False, nullable=True)
+    eur1_revised_rules: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    origin_regime: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     marks_and_numbers: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
     exporter_name: Mapped[str] = mapped_column(String(200), nullable=False)

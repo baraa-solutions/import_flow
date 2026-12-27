@@ -600,9 +600,7 @@ def test_alembic_roundtrip_record_locks(tmp_path: Path):
             command.stamp(cfg, "f7c2e1a9d4b6")
         with engine.begin() as conn:
             cfg.attributes["connection"] = conn
-            command.upgrade(cfg, "head")
-        head_rev = migration_runner.get_head_revision()
-        assert head_rev == "c1d4e7f2a8b5"
+            command.upgrade(cfg, "c1d4e7f2a8b5")
 
         conn = sqlite3.connect(db_file)
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -616,7 +614,7 @@ def test_alembic_roundtrip_record_locks(tmp_path: Path):
 
         with engine.begin() as conn:
             cfg.attributes["connection"] = conn
-            command.downgrade(cfg, "-1")
+            command.downgrade(cfg, "f7c2e1a9d4b6")
         conn = sqlite3.connect(db_file)
         tables_after_down = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         rev_down = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
@@ -626,7 +624,7 @@ def test_alembic_roundtrip_record_locks(tmp_path: Path):
 
         with engine.begin() as conn:
             cfg.attributes["connection"] = conn
-            command.upgrade(cfg, "head")
+            command.upgrade(cfg, "c1d4e7f2a8b5")
         conn = sqlite3.connect(db_file)
         tables_reup = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         rev_after = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]

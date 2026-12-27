@@ -124,6 +124,9 @@ class CargoInsuranceCertificateCreate(BaseModel):
     gross_weight_kg: Optional[float] = None
     survey_agent_in_destination: Optional[str] = None
     claims_payable_at: Optional[str] = None
+    open_policy_valid_from: Optional[date] = None
+    open_policy_valid_to: Optional[date] = None
+    policy_issue_date: Optional[date] = None
     remarks: Optional[str] = None
 
 
@@ -174,6 +177,9 @@ class CargoInsuranceCertificateUpdate(BaseModel):
     gross_weight_kg: Optional[float] = None
     survey_agent_in_destination: Optional[str] = None
     claims_payable_at: Optional[str] = None
+    open_policy_valid_from: Optional[date] = None
+    open_policy_valid_to: Optional[date] = None
+    policy_issue_date: Optional[date] = None
     status: Optional[str] = Field(None, description="Deprecated and ignored: the status only changes through /issue")
     remarks: Optional[str] = None
 
@@ -246,6 +252,9 @@ class CargoInsuranceCertificateResponse(LegacyRowTolerantModel):
 
     status: str = "DRAFT"
     issued_at: Optional[datetime] = None
+    open_policy_valid_from: Optional[date] = None
+    open_policy_valid_to: Optional[date] = None
+    policy_issue_date: Optional[date] = None
     remarks: Optional[str] = None
     is_deferred: bool = False
     expected_issuance_date: Optional[date] = None

@@ -87,6 +87,9 @@ class CargoInsuranceCertificate(Base):
     # Workflow & Lifecycle Status
     status = Column(String(30), default="DRAFT", nullable=False) # DRAFT, DEFERRED, ISSUED, CANCELLED, CLAIMED
     issued_at = Column(DateTime, nullable=True)
+    open_policy_valid_from = Column(Date, nullable=True)
+    open_policy_valid_to = Column(Date, nullable=True)
+    policy_issue_date = Column(Date, nullable=True)
     remarks = Column(Text, nullable=True)
 
     # Deferred Post-Arrival Insurance Fields (W2.4 / G-15)

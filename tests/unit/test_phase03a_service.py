@@ -423,8 +423,31 @@ def test_doc06_draft_never_overwrites_certified(db):
 
 
 def test_doc06_inspection_client_status_ignored(db):
+    from modules.inspection_requests.model import InspectionRequest
+    from modules.external_service_providers.model import ExternalServiceProvider
+
+    agency = ExternalServiceProvider(
+        provider_id=10,
+        partner_code="PRV-P03A-SGS",
+        partner_name="SGS",
+        partner_type="Inspection Agency",
+        is_active=True,
+    )
+    insp_req = InspectionRequest(
+        request_code="REQ-P03A-0001",
+        import_file_id=1,
+        inspection_body_id=10,
+        inspection_body_name="SGS",
+        inspection_scope="ILAC_COC",
+        status="Issued",
+        is_active=True,
+    )
+    db.add_all([agency, insp_req])
+    db.commit()
+
     gm = _gm_actor(db)
-    schema = InspectionCertificateReviewCreate(import_file_id=1, status="Approved", has_discrepancies=False,
+    schema = InspectionCertificateReviewCreate(import_file_id=1, inspection_request_id=insp_req.request_id,
+                                               status="Approved", has_discrepancies=False,
                                                comparison_matrix=[{"field_key": "acid", "match_status": "MISMATCH_MINOR"}])
     with pytest.raises(HTTPException) as exc:
         service.create_inspection_review_service(db, schema, user="a")

@@ -1,7 +1,7 @@
 {
   "_meta": {
     "description": "Contract map between Flutter sidebar screens (_kScreenAccessRules) and main backend API route permissions.",
-    "screen_count": 68
+    "screen_count": 70
   },
   "screens": {
     "0": {
@@ -824,6 +824,30 @@
       "primary_permission": "master_data.view",
       "accepted_permissions": [
         "master_data.view"
+      ],
+      "auth_only": false
+    },
+    "91": {
+      "screen_index": 91,
+      "screen_class": "DocumentValidityRulesScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/document-validity/rules",
+      "router_file": "modules/document_validity/router.py",
+      "primary_permission": "master_data.view",
+      "accepted_permissions": [
+        "master_data.view"
+      ],
+      "auth_only": false
+    },
+    "92": {
+      "screen_index": 92,
+      "screen_class": "DocumentValidityReportScreen",
+      "endpoint_method": "GET",
+      "endpoint_path": "/api/v1/document-validity/report",
+      "router_file": "modules/document_validity/router.py",
+      "primary_permission": "reports.view",
+      "accepted_permissions": [
+        "reports.view"
       ],
       "auth_only": false
     }

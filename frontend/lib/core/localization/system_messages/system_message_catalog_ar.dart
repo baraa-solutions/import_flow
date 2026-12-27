@@ -2407,4 +2407,22 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'LOCK_SERVICE_UNAVAILABLE': {
     'note': 'خدمة قفل التعديل غير متاحة مؤقتاً. يرجى المحاولة مرة أخرى.',
   },
+  'GAFTA_OWNER_APPROVAL_REQUIRED': {
+    'note': 'يتطلب اعتماد المالك لترقية السجل من حالة مؤقت (TEMPORARY) إلى مؤكد (CONFIRMED).',
+  },
+  'DOC_VALIDITY_RULE_NOT_FOUND': {
+    'note': 'قاعدة صلاحية المستند غير موجودة.',
+  },
+  'DOC_VALIDITY_RULE_EXISTS': {
+    'note': 'توجد قاعدة صلاحية مستند بهذا الكود بالفعل.',
+  },
+  'GAFTA_COUNTRY_NOT_FOUND': {
+    'note': 'الدولة العضو في اتفاقية GAFTA غير موجودة.',
+  },
+  'INSPECTION_REQUEST_ID_REQUIRED': {
+    'note': 'يجب ربط مراجعة شهادة الفحص الجديدة برقم طلب فحص أصلي.',
+  },
+  'INVALID_OPEN_POLICY_DATE_RANGE': {
+    'note': 'تاريخ انتهاء البوليصة المفتوحة يجب أن يكون مساويًا أو لاحقًا لتاريخ بدايتها.',
+  },
 };

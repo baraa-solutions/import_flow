@@ -652,6 +652,28 @@ class CommandPaletteRegistry {
       keywords: ['certificates', 'ilac', 'coo', 'eur1', 'iso', 'goeic', 'decree 43', 'white list', 'شهادات'],
     );
 
+    addScreen(
+      id: 'screen_document_validity_rules',
+      titleAr: 'قواعد صلاحية المستندات ودول جافتا',
+      titleEn: 'Document Validity Rules & GAFTA',
+      subtitleAr: 'إدارة مدد الصلاحية ومصادر القواعد وحالة تطبيق اتفاقية جافتا',
+      subtitleEn: 'Manage validity rules, verification status, and GAFTA member countries',
+      icon: Icons.rule_folder_outlined,
+      routeIndex: 91,
+      keywords: ['validity', 'rules', 'gafta', 'coo', 'roo', 'صلاحية', 'قواعد', 'جافتا'],
+    );
+
+    addScreen(
+      id: 'screen_document_validity_report',
+      titleAr: 'تقرير صلاحية المستندات',
+      titleEn: 'Document Validity Report',
+      subtitleAr: 'مراقبة وتصدير صلاحية المستندات والانتهاء والسجلات غير المحددة',
+      subtitleEn: 'Monitor and export document validity, expiry, and legacy records',
+      icon: Icons.fact_check_outlined,
+      routeIndex: 92,
+      keywords: ['validity', 'report', 'expiry', 'export', 'تقرير', 'صلاحية', 'انتهاء'],
+    );
+
     // ── Master Data Screens ──
     addScreen(
       id: 'screen_master_companies',
