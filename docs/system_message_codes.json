@@ -144,6 +144,12 @@
       "note"
     ]
   },
+  "AIR_REVIEW_SOD_VIOLATION": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "AIR_REVIEW_WEIGHT_OUT_OF_TOLERANCE": {
     "params": [
       "draft_value",

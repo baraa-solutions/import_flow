@@ -283,25 +283,32 @@ class POFormDialogState extends ConsumerState<POFormDialog> {
     }
   }
 
-  double? _parseValidRateOrWarn() {
+  double? _parseValidRate() {
     final parsed = double.tryParse(rateCtrl.text.trim());
-    if (parsed == null || !parsed.isFinite || parsed <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        AppTheme.snackBar(
-          context,
-          context.l10n.poExchangeRateRequired,
-          severity: AppSeverity.danger,
-        ),
-      );
-      return null;
-    }
+    if (parsed == null || !parsed.isFinite || parsed <= 0) return null;
     return parsed;
   }
 
   Future<void> _submitForm() async {
-    final parsedRate = _parseValidRateOrWarn();
+    final parsedRate = _parseValidRate();
     if (parsedRate == null) {
       _formKey.currentState?.validate();
+      if (selectedProjectId == null ||
+          selectedCompanyId == null ||
+          selectedSupplierId == null ||
+          selectedIncotermId == null ||
+          selectedCurrencyId == null ||
+          selectedPaymentTerms == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppTheme.snackBar(
+            context,
+            context.l10n.isArabic
+                ? 'الرجاء التأكد من اختيار المشروع والشركة والمورد وشروط الشحن والعملة وطريقة الدفع'
+                : 'Please select project, company, supplier, incoterm, currency, and payment terms',
+            severity: AppSeverity.danger,
+          ),
+        );
+      }
       return;
     }
     await PoFormSubmitter.submit(
@@ -336,7 +343,7 @@ class POFormDialogState extends ConsumerState<POFormDialog> {
   }
 
   void _showReportPreview() {
-    final parsedRate = _parseValidRateOrWarn();
+    final parsedRate = _parseValidRate();
     if (parsedRate == null) {
       _formKey.currentState?.validate();
       return;

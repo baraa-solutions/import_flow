@@ -186,15 +186,37 @@ class FileSaveHelper {
           }
         }
       } else {
-        // Desktop: do NOT pass bytes to FilePicker.saveFile to avoid double writes.
-        final savePath = await FilePicker.saveFile(
-          dialogTitle: dialogTitle,
-          fileName: sanitizedDefaultName,
-          type: resolvedExtensions.isNotEmpty ? FileType.custom : FileType.any,
-          allowedExtensions:
-              resolvedExtensions.isNotEmpty ? resolvedExtensions : null,
-          lockParentWindow: true,
-        );
+        // Desktop FFI plugins accept bytes: null so Dart writes exactly once at
+        // the extension-normalized path. MethodChannelFilePicker (Android/iOS
+        // and Flutter widget tests) throws ArgumentError unless bytes is passed.
+        final immediateBytes =
+            fetchBytes == null ? resolveImmediateBytes() : null;
+        List<int>? cachedBytes;
+        String? savePath;
+        var pluginWroteFile = false;
+
+        try {
+          savePath = await FilePicker.saveFile(
+            dialogTitle: dialogTitle,
+            fileName: sanitizedDefaultName,
+            type: resolvedExtensions.isNotEmpty ? FileType.custom : FileType.any,
+            allowedExtensions:
+                resolvedExtensions.isNotEmpty ? resolvedExtensions : null,
+            lockParentWindow: true,
+          );
+        } on ArgumentError {
+          cachedBytes = immediateBytes ?? await fetchBytes!();
+          savePath = await FilePicker.saveFile(
+            dialogTitle: dialogTitle,
+            fileName: sanitizedDefaultName,
+            type: resolvedExtensions.isNotEmpty ? FileType.custom : FileType.any,
+            allowedExtensions:
+                resolvedExtensions.isNotEmpty ? resolvedExtensions : null,
+            bytes: Uint8List.fromList(cachedBytes),
+            lockParentWindow: true,
+          );
+          pluginWroteFile = io.Platform.isAndroid || io.Platform.isIOS;
+        }
         if (savePath == null || savePath.trim().isEmpty) return null;
 
         var desktopPath = savePath.trim();
@@ -207,9 +229,11 @@ class FileSaveHelper {
           }
         }
 
-        final desktopBytes =
-            fetchBytes != null ? await fetchBytes() : resolveImmediateBytes();
-        await io.File(desktopPath).writeAsBytes(desktopBytes);
+        final desktopBytes = cachedBytes ??
+            (fetchBytes != null ? await fetchBytes() : immediateBytes!);
+        if (!pluginWroteFile) {
+          await io.File(desktopPath).writeAsBytes(desktopBytes);
+        }
         finalPath = desktopPath;
         byteLength = desktopBytes.length;
       }

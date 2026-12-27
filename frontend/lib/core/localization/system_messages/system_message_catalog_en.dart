@@ -50,6 +50,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'AIR_REVIEW_NOT_FOUND': {
     'note': 'Draft AWB review {awb_review_id} was not found.',
   },
+  'AIR_REVIEW_SOD_VIOLATION': {
+    'note': 'Segregation of duties violation: the creator of an AWB review session cannot approve or decide it.',
+  },
   'AIR_REVIEW_WEIGHT_OUT_OF_TOLERANCE': {
     'note': 'Draft AWB {field} {draft_value} kg differs from the shipment record {system_value} kg by more than {tolerance_pct}%.',
   },

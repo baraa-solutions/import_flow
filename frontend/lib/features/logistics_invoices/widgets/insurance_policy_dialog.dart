@@ -351,7 +351,7 @@ class _InsurancePolicyDialogState extends ConsumerState<InsurancePolicyDialog> {
                       variant: AppButtonVariant.primary,
                       icon: Icons.check,
                       isLoading: _isLoading,
-                      onPressed: _isLoading ? null : _savePolicy,
+                      onPressed: (_isLoading || _previewError != null) ? null : _savePolicy,
                     ),
                   ],
                 ),
