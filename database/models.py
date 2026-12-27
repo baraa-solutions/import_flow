@@ -101,4 +101,10 @@ from modules.supplier_invoices.model import (
     SupplierInvoiceLine,
     SupplierInvoiceSwiftException,
 )
+from modules.packing_lists.model import (
+    HandlingUnit,
+    HandlingUnitContent,
+    PackingList,
+    PackingLotRecord,
+)
 

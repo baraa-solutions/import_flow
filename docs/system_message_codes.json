@@ -3231,6 +3231,42 @@
       "reason"
     ]
   },
+  "HANDLING_UNIT_CONTENT_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "HANDLING_UNIT_CYCLE_DETECTED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "HANDLING_UNIT_DUPLICATE_CODE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "HANDLING_UNIT_HAS_ACTIVE_CHILDREN": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "HANDLING_UNIT_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "HANDLING_UNIT_PARENT_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "HS_MISMATCH": {
     "params": [
       "hs_code"
@@ -4866,6 +4902,48 @@
       "po_number",
       "shipped_qty"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PACKING_LIST_INVALID_REF": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PACKING_LIST_LOCKED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PACKING_LIST_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PACKING_LIST_WEIGHT_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PACKING_LOT_EVIDENCE_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PACKING_LOT_RECORD_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PACKING_LOT_UNIT_INVALID": {
+    "params": [],
     "parts": [
       "note"
     ]

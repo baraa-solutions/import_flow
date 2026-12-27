@@ -2366,6 +2366,46 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "SUPPLIER_INVOICE_REVISION_CREATED": {
         "note": "Invoice revision {revision_no} created; previous revision marked SUPERSEDED.",
     },
+    # ── Packing lists, handling units & lot evidence (DEC-EXT-06/07 Stage 3) ─
+    "PACKING_LIST_NOT_FOUND": {
+        "note": "Packing list not found.",
+    },
+    "PACKING_LIST_LOCKED": {
+        "note": "Confirmed, superseded, or cancelled packing lists cannot be modified or deleted.",
+    },
+    "PACKING_LIST_INVALID_REF": {
+        "note": "Referenced document, version, supplier, import file, invoice, container, PO line item, master item, or invoice line was not found.",
+    },
+    "PACKING_LIST_WEIGHT_INVALID": {
+        "note": "Net weight cannot exceed gross weight.",
+    },
+    "HANDLING_UNIT_NOT_FOUND": {
+        "note": "Handling unit not found.",
+    },
+    "HANDLING_UNIT_DUPLICATE_CODE": {
+        "note": "A handling unit with this unit_code already exists on the packing list.",
+    },
+    "HANDLING_UNIT_PARENT_INVALID": {
+        "note": "parent_unit_id must reference an active handling unit in the same packing list.",
+    },
+    "HANDLING_UNIT_CYCLE_DETECTED": {
+        "note": "Setting this parent_unit_id would create a circular handling unit hierarchy.",
+    },
+    "HANDLING_UNIT_HAS_ACTIVE_CHILDREN": {
+        "note": "Handling unit cannot be deleted while it has active child units.",
+    },
+    "HANDLING_UNIT_CONTENT_NOT_FOUND": {
+        "note": "Handling unit content line not found.",
+    },
+    "PACKING_LOT_RECORD_NOT_FOUND": {
+        "note": "Packing lot record not found.",
+    },
+    "PACKING_LOT_EVIDENCE_REQUIRED": {
+        "note": "Linking a lot record to a handling unit requires explicit evidence (linkage_evidence_type cannot be UNLINKED_NO_EVIDENCE), and unlinked lot records must use UNLINKED_NO_EVIDENCE.",
+    },
+    "PACKING_LOT_UNIT_INVALID": {
+        "note": "handling_unit_id must reference an active handling unit in the same packing list.",
+    },
 }
 
 
