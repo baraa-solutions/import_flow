@@ -13,6 +13,27 @@ from .schemas import (
 )
 
 
+_DEC_554_SLABS = [
+    {"from_day": 1, "to_day": 4, "rate_per_day": 0.0},       # 4 Free Days
+    {"from_day": 5, "to_day": 10, "rate_per_day": 280.0},    # Tier 1 (EGP/day)
+    {"from_day": 11, "to_day": 20, "rate_per_day": 550.0},   # Tier 2 (EGP/day)
+    {"from_day": 21, "to_day": None, "rate_per_day": 1100.0},# Tier 3 (EGP/day)
+]
+_DEC_2023_SLABS = [
+    {"from_day": 1, "to_day": 4, "rate_per_day": 0.0},
+    {"from_day": 5, "to_day": 10, "rate_per_day": 220.0},
+    {"from_day": 11, "to_day": 20, "rate_per_day": 450.0},
+    {"from_day": 21, "to_day": None, "rate_per_day": 900.0},
+]
+
+
+def _default_port_tariff_for_date(target_date: date):
+    """Pure in-memory fallback decree when no port tariff rows exist in DB."""
+    if date(2023, 1, 1) <= target_date <= date(2024, 6, 30):
+        return "Decision-312-2023", date(2023, 1, 1), 4, _DEC_2023_SLABS
+    return "Decision-554-2024", date(2024, 7, 1), 4, _DEC_554_SLABS
+
+
 class FreightDataService:
     def __init__(self, db: Session):
         self.db = db
@@ -114,9 +135,11 @@ class FreightDataService:
     # ==================================================
     # 2. Shipping Line Demurrage Rules (ShippingRates.org)
     # ==================================================
-    def get_demurrage_rules(self, shipping_line: Optional[str] = None) -> List[DemurrageRule]:
+    def get_demurrage_rules(
+        self, shipping_line: Optional[str] = None, auto_seed: bool = True
+    ) -> List[DemurrageRule]:
         rules = self.repo.get_demurrage_rules(shipping_line)
-        if not rules:
+        if not rules and auto_seed:
             self._seed_default_carrier_rules()
             rules = self.repo.get_demurrage_rules(shipping_line)
         return rules
@@ -206,29 +229,16 @@ class FreightDataService:
     # ==================================================
     # 3. Egyptian Port Demurrage Tariff (Versioned)
     # ==================================================
-    def get_port_tariffs(self, port_authority: Optional[str] = None) -> List[PortDemurrageTariff]:
+    def get_port_tariffs(
+        self, port_authority: Optional[str] = None, auto_seed: bool = True
+    ) -> List[PortDemurrageTariff]:
         tariffs = self.repo.get_port_tariffs(port_authority)
-        if not tariffs:
+        if not tariffs and auto_seed:
             self._seed_default_port_tariffs()
             tariffs = self.repo.get_port_tariffs(port_authority)
         return tariffs
 
     def _seed_default_port_tariffs(self) -> None:
-        # Decision-554-2024 (Decree 554 for Year 2024)
-        dec_554_slabs = [
-            {"from_day": 1, "to_day": 4, "rate_per_day": 0.0},       # 4 Free Days
-            {"from_day": 5, "to_day": 10, "rate_per_day": 280.0},    # Tier 1 (EGP/day)
-            {"from_day": 11, "to_day": 20, "rate_per_day": 550.0},   # Tier 2 (EGP/day)
-            {"from_day": 21, "to_day": None, "rate_per_day": 1100.0},# Tier 3 (EGP/day)
-        ]
-        # Earlier 2023 baseline for historical audit testing
-        dec_2023_slabs = [
-            {"from_day": 1, "to_day": 4, "rate_per_day": 0.0},
-            {"from_day": 5, "to_day": 10, "rate_per_day": 220.0},
-            {"from_day": 11, "to_day": 20, "rate_per_day": 450.0},
-            {"from_day": 21, "to_day": None, "rate_per_day": 900.0},
-        ]
-
         ports = ["Alexandria", "Damietta", "Sokhna", "Port Said"]
         for p in ports:
             # 2023 version (historical)
@@ -237,7 +247,7 @@ class FreightDataService:
                     port_authority=p,
                     container_type="40ft",
                     free_days=4,
-                    rate_slabs=dec_2023_slabs,
+                    rate_slabs=_DEC_2023_SLABS,
                     tariff_version="Decision-312-2023",
                     effective_from=date(2023, 1, 1),
                     effective_to=date(2024, 6, 30),
@@ -251,7 +261,7 @@ class FreightDataService:
                     port_authority=p,
                     container_type="40ft",
                     free_days=4,
-                    rate_slabs=dec_554_slabs,
+                    rate_slabs=_DEC_554_SLABS,
                     tariff_version="Decision-554-2024",
                     effective_from=date(2024, 7, 1),
                     effective_to=None, # Currently active
@@ -271,14 +281,11 @@ class FreightDataService:
         else:
             days_in_port = max(1, (calc_date - req.discharge_date).days + 1)
 
-        # 1. Carrier Detention Calculation (USD)
+        # 1. Carrier Detention Calculation (USD) — pure read (never seeds DB)
         rule = self.repo.get_demurrage_rule(req.shipping_line, req.container_type)
-        if not rule:
-            self.get_demurrage_rules(req.shipping_line)
-            rule = self.repo.get_demurrage_rule(req.shipping_line, req.container_type)
 
         if not rule:
-            # fallback rule if carrier not yet synced
+            # Read-only in-memory fallback if carrier is not yet synced
             free_days_det = req.free_days_override or 14
             slabs_det = [
                 {"from_day": 1, "to_day": free_days_det, "rate_per_day": 0.0},
@@ -294,18 +301,13 @@ class FreightDataService:
             days_in_port, free_days_det, slabs_det, currency="USD"
         )
 
-        # 2. Egyptian Port Storage Calculation (EGP) - Temporal versioned matching discharge_date
+        # 2. Egyptian Port Storage Calculation (EGP) — pure read (never seeds DB)
         port_tariff = self.repo.find_effective_port_tariff(
             req.port_authority, req.container_type, req.discharge_date
         )
         if not port_tariff:
-            self.get_port_tariffs(req.port_authority)
-            port_tariff = self.repo.find_effective_port_tariff(
-                req.port_authority, req.container_type, req.discharge_date
-            )
-        if not port_tariff:
-            # fallback latest active
-            all_tariffs = self.repo.get_port_tariffs(req.port_authority)
+            # fallback latest active without auto-seeding
+            all_tariffs = self.get_port_tariffs(req.port_authority, auto_seed=False)
             port_tariff = all_tariffs[0] if all_tariffs else None
 
         if port_tariff:
@@ -314,15 +316,9 @@ class FreightDataService:
             free_days_port = port_tariff.free_days
             slabs_port = port_tariff.rate_slabs
         else:
-            tariff_ver = "Standard-Port-Rule"
-            eff_from = date(2024, 1, 1)
-            free_days_port = 4
-            slabs_port = [
-                {"from_day": 1, "to_day": 4, "rate_per_day": 0.0},
-                {"from_day": 5, "to_day": 10, "rate_per_day": 280.0},
-                {"from_day": 11, "to_day": 20, "rate_per_day": 550.0},
-                {"from_day": 21, "to_day": None, "rate_per_day": 1100.0},
-            ]
+            tariff_ver, eff_from, free_days_port, slabs_port = _default_port_tariff_for_date(
+                req.discharge_date
+            )
 
         total_storage_egp, port_breakdown, charge_days_port = self._compute_slab_cost(
             days_in_port, free_days_port, slabs_port, currency="EGP"

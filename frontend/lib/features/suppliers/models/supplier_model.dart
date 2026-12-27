@@ -245,7 +245,6 @@ class SupplierModel {
       'white_list_registered': whiteListRegistered,
       'brands': brands,
       if (paymentTerms != null) 'payment_terms': paymentTerms,
-      'credit_limit': creditLimit,
       'rating': rating,
       'notes': notes,
       'is_active': isActive,

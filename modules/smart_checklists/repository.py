@@ -48,7 +48,10 @@ def get_item_by_id(db: Session, item_id: int) -> Optional[ImportFileChecklistIte
 
 
 def seed_checklist_for_file(db: Session, file_id: int, file_code: Optional[str] = None) -> List[ImportFileChecklistItem]:
-    """Seed the default 23 master questions if not already initialized for this file."""
+    """Explicit write helper: seed the default master questions if not already initialized for this file.
+
+    Must only be invoked from explicit initialization/mutation flows (never from read-only checks).
+    """
     existing = get_items_by_file(db, file_id)
     if existing:
         return existing

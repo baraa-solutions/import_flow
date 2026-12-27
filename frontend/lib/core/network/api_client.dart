@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +12,8 @@ import 'api_error.dart';
 import 'network_security.dart';
 
 const String _kAuthRetriedExtraKey = '_auth_retried';
+const String _kProactiveRefreshTransientFailKey =
+    '_proactive_refresh_transient_fail';
 
 bool _isAuthRefreshExcludedPath(String rawPath) {
   final cleanPath = rawPath.split('?').first.toLowerCase();
@@ -34,9 +39,62 @@ const String kSessionRenewedRetryMessage =
 
 dynamic _cloneRetryBody(dynamic data) {
   if (data is FormData) {
-    return data.clone();
+    return _prepareRetryFormData(data);
   }
   return data;
+}
+
+/// Clones a [FormData] body for a single 401 retry and verifies synchronously
+/// that each [MultipartFile] stream can be listened to again.
+///
+/// Deprecated single-subscription `MultipartFile(stream, length)` instances
+/// throw [StateError] here before a truncated retry ever hits the network.
+FormData _prepareRetryFormData(FormData original) {
+  final cloned = FormData(
+    boundaryName: original.boundaryName,
+    camelCaseContentDisposition: original.camelCaseContentDisposition,
+  );
+  cloned.fields.addAll(original.fields);
+  final openSubs = <StreamSubscription<Uint8List>>[];
+  try {
+    for (final entry in original.files) {
+      final fileClone = entry.value.clone();
+      final stream = fileClone.finalize();
+      late StreamController<List<int>> proxy;
+      StreamSubscription<Uint8List>? sub;
+      proxy = StreamController<List<int>>(
+        onListen: () => sub?.resume(),
+        onPause: () => sub?.pause(),
+        onResume: () => sub?.resume(),
+        onCancel: () => sub?.cancel(),
+      );
+      sub = stream.listen(
+        proxy.add,
+        onError: proxy.addError,
+        onDone: proxy.close,
+      );
+      sub.pause();
+      openSubs.add(sub);
+      cloned.files.add(
+        MapEntry(
+          entry.key,
+          MultipartFile.fromStream(
+            () => proxy.stream,
+            fileClone.length,
+            filename: fileClone.filename,
+            contentType: fileClone.contentType,
+            headers: fileClone.headers,
+          ),
+        ),
+      );
+    }
+    return cloned;
+  } catch (_) {
+    for (final sub in openSubs) {
+      unawaited(sub.cancel());
+    }
+    rethrow;
+  }
 }
 
 void _attachAuthInterceptors(
@@ -53,8 +111,37 @@ void _attachAuthInterceptors(
   // ── Auth Token & Role Header & X-Request-ID Interceptor ───────
   dio.interceptors.add(
     InterceptorsWrapper(
-      onRequest: (options, handler) {
+      onRequest: (options, handler) async {
         try {
+          // Prevent /api/v1/api/v1/ path doubling trap before excluded-path check
+          if (options.path.startsWith('/api/v1/')) {
+            options.path = options.path.substring(7);
+          } else if (options.path.startsWith('api/v1/')) {
+            options.path = options.path.substring(6);
+          }
+
+          if (!_isAuthRefreshExcludedPath(options.path)) {
+            final outcome =
+                await ref.read(authProvider.notifier).ensureFreshToken();
+            if (outcome == TokenRefreshOutcome.transientError) {
+              options.extra[_kProactiveRefreshTransientFailKey] = true;
+            } else if (outcome == TokenRefreshOutcome.authRejected) {
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.badResponse,
+                  response: Response(
+                    requestOptions: options,
+                    statusCode: 401,
+                    data: {'detail': 'Session expired'},
+                  ),
+                  message: ref.read(authProvider).errorMessage,
+                ),
+              );
+              return;
+            }
+          }
+
           final authState = ref.read(authProvider);
           if (authState.token != null && authState.token!.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer ${authState.token}';
@@ -69,13 +156,6 @@ void _attachAuthInterceptors(
           options.headers['X-Request-ID'] = reqId;
           options.headers['X-Client-Version'] = ApiConstants.clientVersion;
           options.extra['request_start_time'] = DateTime.now().millisecondsSinceEpoch;
-
-          // Prevent /api/v1/api/v1/ path doubling trap
-          if (options.path.startsWith('/api/v1/')) {
-            options.path = options.path.substring(7);
-          } else if (options.path.startsWith('api/v1/')) {
-            options.path = options.path.substring(6);
-          }
         } catch (_) {}
         handler.next(options);
       },
@@ -133,13 +213,15 @@ void _attachAuthInterceptors(
         final statusCode = error.response?.statusCode;
         final path = error.requestOptions.path;
         final alreadyRetried = error.requestOptions.extra[_kAuthRetriedExtraKey] == true;
+        final proactiveTransientFailed =
+            error.requestOptions.extra[_kProactiveRefreshTransientFailKey] == true;
 
         if (statusCode == 401 && !_isAuthRefreshExcludedPath(path)) {
           final authNotifier = ref.read(authProvider.notifier);
 
           if (alreadyRetried) {
             await authNotifier.handleSessionExpired();
-          } else {
+          } else if (!proactiveTransientFailed) {
             final failedAccessToken = _extractBearerToken(error.requestOptions.headers['Authorization']);
             final outcome = await authNotifier.refreshTokenDetailed(
               failedAccessToken: failedAccessToken,
@@ -183,6 +265,16 @@ void _attachAuthInterceptors(
                   );
                   return handler.resolve(retryResponse);
                 } catch (retryErr) {
+                  if (error.requestOptions.data is FormData &&
+                      (retryErr is StateError ||
+                          retryErr is FileSystemException ||
+                          (retryErr is DioException &&
+                              (retryErr.error is StateError ||
+                                  retryErr.error is FileSystemException)))) {
+                    return handler.next(
+                      error.copyWith(message: kSessionRenewedRetryMessage),
+                    );
+                  }
                   if (retryErr is DioException) {
                     error = retryErr;
                   }

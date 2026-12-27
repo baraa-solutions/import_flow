@@ -19,7 +19,8 @@ from modules.common.audit_stamp import SYSTEM_ACTOR, actor_name, set_created_inf
 # ─── Short-lived JWT ─────────────────────────────────────────────────────────
 
 def test_access_token_default_lifetime_is_short():
-    assert settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS <= 60 * 60
+    # R-01 (.agents/rules/core-engineering-rules.md:10,18): access token lifetime <= 90 min (5400s).
+    assert settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS <= 5400
 
 
 def test_token_expires_after_its_lifetime():
@@ -31,9 +32,27 @@ def test_token_expires_after_its_lifetime():
 
 def test_expired_token_is_refreshable_only_inside_grace_period():
     expired = security.create_access_token({"sub": "1"}, expires_in_seconds=-10)
-    assert security.decode_access_token(expired, check_revocation=False, ignore_expiration=True) is not None
+    # Default max_grace_period_seconds=None must fail closed.
+    assert security.decode_access_token(expired, check_revocation=False, ignore_expiration=True) is None
+    assert (
+        security.decode_access_token(
+            expired,
+            check_revocation=False,
+            ignore_expiration=True,
+            max_grace_period_seconds=settings.JWT_REFRESH_GRACE_PERIOD_SECONDS,
+        )
+        is not None
+    )
     too_old = security.create_access_token({"sub": "1"}, expires_in_seconds=-(settings.JWT_REFRESH_GRACE_PERIOD_SECONDS + 60))
-    assert security.decode_access_token(too_old, check_revocation=False, ignore_expiration=True) is None
+    assert (
+        security.decode_access_token(
+            too_old,
+            check_revocation=False,
+            ignore_expiration=True,
+            max_grace_period_seconds=settings.JWT_REFRESH_GRACE_PERIOD_SECONDS,
+        )
+        is None
+    )
 
 
 def test_revocation_outlives_the_refresh_grace_period():

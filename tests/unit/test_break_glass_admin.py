@@ -34,7 +34,7 @@ from modules.auth.security import hash_password, verify_password
 from modules.auth.seed_rbac import seed_rbac
 from modules.users.model import Role, User
 
-DEFAULT_PASSWORD = "Admin@123"
+DEFAULT_PASSWORD = settings.DEFAULT_ADMIN_PASSWORD
 OWN_PASSWORD = "Their-Own-Pass-77"
 
 

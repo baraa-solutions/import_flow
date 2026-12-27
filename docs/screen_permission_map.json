@@ -797,9 +797,9 @@
       "endpoint_method": "GET",
       "endpoint_path": "/api/v1/air-freight/records",
       "router_file": "modules/air_freight/router.py",
-      "primary_permission": "air_freight.view",
+      "primary_permission": "multimodal_freight.view",
       "accepted_permissions": [
-        "air_freight.view"
+        "multimodal_freight.view"
       ],
       "auth_only": false
     },

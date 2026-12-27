@@ -313,7 +313,7 @@ def test_csv_upload_rejects_bad_rates_and_non_csv_and_oversized(db):
         "/api/v1/customs-tariff/upload-excel",
         files={"file": ("tariffs.xlsx", b"dummy", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
     )
-    assert bad_ext.status_code == 400
+    assert bad_ext.status_code == 415
 
     oversized = client.post(
         "/api/v1/customs-tariff/upload-excel",

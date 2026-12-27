@@ -276,7 +276,7 @@ def test_batch1_email_observability_and_notifications_rbac(client, rbac_db):
     assert client.patch(f"/api/v1/notifications/{n_fin.notification_id}/read").status_code == 401
     assert (
         client.patch(f"/api/v1/notifications/{n_fin.notification_id}/read", headers=hdrs["LOGISTICS_OPERATOR"]).status_code
-        == 403
+        == 404
     )
     assert client.post("/api/v1/notifications/mark-all-read?target_role=FINANCE_OFFICER").status_code == 401
     assert client.post("/api/v1/notifications/mark-all-read?target_role=FINANCE_OFFICER", headers=hdrs["LOGISTICS_OPERATOR"]).status_code == 200
@@ -311,8 +311,8 @@ def test_batches_2_3_4_5_rbac_matrix(client, rbac_db):
         ("PUT", "/api/v1/currencies/999999", MD_EDIT_4),
         ("DELETE", "/api/v1/currencies/999999", ADMIN_ONLY),
         ("POST", "/api/v1/currencies/999999/restore", ADMIN_ONLY),
-        ("POST", "/api/v1/incoterms", MD_CREATE_5),
-        ("POST", "/api/v1/incoterms/", MD_CREATE_5),
+        ("POST", "/api/v1/incoterms", MD_EDIT_4),
+        ("POST", "/api/v1/incoterms/", MD_EDIT_4),
         ("PUT", "/api/v1/incoterms/999999", MD_EDIT_4),
         ("DELETE", "/api/v1/incoterms/999999", ADMIN_ONLY),
         ("PATCH", "/api/v1/incoterms/999999/restore", ADMIN_ONLY),
@@ -331,7 +331,7 @@ def test_batches_2_3_4_5_rbac_matrix(client, rbac_db):
         ("GET", "/api/v1/external-service-providers/999999/statement-of-account", {"ADMIN", "GENERAL_MANAGER", "FINANCE_OFFICER", "AUDITOR_VIEWER"}),
         ("GET", "/api/v1/projects/999999/financial-commitments", {"ADMIN", "GENERAL_MANAGER", "OPERATIONS_MANAGER", "LOGISTICS_OPERATOR", "CUSTOMS_OFFICER", "FINANCE_OFFICER", "AUDITOR_VIEWER"}),
         ("GET", "/api/v1/projects/export-csv", {"ADMIN", "GENERAL_MANAGER", "OPERATIONS_MANAGER", "LOGISTICS_OPERATOR", "CUSTOMS_OFFICER", "FINANCE_OFFICER", "AUDITOR_VIEWER"}),
-        ("POST", "/api/v1/simulation/saved-scenarios", {"ADMIN", "GENERAL_MANAGER", "FINANCE_OFFICER"}),
+        ("POST", "/api/v1/simulation/saved-scenarios", {"ADMIN", "GENERAL_MANAGER", "OPERATIONS_MANAGER", "LOGISTICS_OPERATOR"}),
         ("GET", "/api/v1/simulation/fx-exposure", {"ADMIN", "GENERAL_MANAGER", "OPERATIONS_MANAGER", "LOGISTICS_OPERATOR", "CUSTOMS_OFFICER", "FINANCE_OFFICER", "AUDITOR_VIEWER"}),
         ("GET", "/api/v1/simulation/saved-scenarios", {"ADMIN", "GENERAL_MANAGER", "OPERATIONS_MANAGER", "LOGISTICS_OPERATOR", "CUSTOMS_OFFICER", "FINANCE_OFFICER", "AUDITOR_VIEWER"}),
         ("POST", "/api/v1/formal-letters/generate", {"ADMIN", "GENERAL_MANAGER", "OPERATIONS_MANAGER", "LOGISTICS_OPERATOR", "CUSTOMS_OFFICER", "FINANCE_OFFICER", "CUSTOMS_BROKER"}),
@@ -610,7 +610,7 @@ MISSING_22_WRITE_SPECS = [
     ("POST", "/api/v1/smart-upload/parse-text/commercial_invoice", _ALL_EXTRACT_ROLES),
     ("POST", "/api/v1/smart-upload/extract/commercial-invoice", _OPERATIONAL_EXTRACT_ROLES),
     ("POST", "/api/v1/smart-upload/extract/bill-of-lading", _OPERATIONAL_EXTRACT_ROLES),
-    ("POST", "/api/v1/smart-upload/extract/packing-list", _ALL_EXTRACT_ROLES),
+    ("POST", "/api/v1/smart-upload/extract/packing-list", _OPERATIONAL_EXTRACT_ROLES),
     ("POST", "/api/v1/smart-upload/cross-check/invoice-vs-bl", _OPERATIONAL_EXTRACT_ROLES),
 ]
 
@@ -725,9 +725,9 @@ def test_notifications_full_http_isolation(client, rbac_db):
     assert admin_sum["critical_count"] == 1
     assert admin_sum["warning_count"] == 1
 
-    # 4. PATCH /notifications/{id}/read
-    assert client.patch(f"/api/v1/notifications/{n_fin_crit.notification_id}/read", headers=hdrs["LOGISTICS_OPERATOR"]).status_code == 403
-    assert client.patch(f"/api/v1/notifications/{n_lo_warn.notification_id}/read", headers=hdrs["FINANCE_OFFICER"]).status_code == 403
+    # 4. PATCH /notifications/{id}/read (anti-IDOR: 404 hides existence of other roles' notifications)
+    assert client.patch(f"/api/v1/notifications/{n_fin_crit.notification_id}/read", headers=hdrs["LOGISTICS_OPERATOR"]).status_code == 404
+    assert client.patch(f"/api/v1/notifications/{n_lo_warn.notification_id}/read", headers=hdrs["FINANCE_OFFICER"]).status_code == 404
     assert client.patch(f"/api/v1/notifications/{n_lo_warn.notification_id}/read", headers=hdrs["LOGISTICS_OPERATOR"]).status_code == 200
     rbac_db.refresh(n_fin_crit)
     rbac_db.refresh(n_lo_warn)

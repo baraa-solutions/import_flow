@@ -70,6 +70,14 @@ def is_effective_mock_mode(mode: Optional[str] = None) -> bool:
     return False
 
 
+_CARGOX_PLACEHOLDER_TOKENS = frozenset({
+    "CARGOX_DEMO_TOKEN",
+    "DEMO_TOKEN",
+    "PLACEHOLDER",
+    "CHANGEME",
+})
+
+
 def is_cargox_live_configured(api_token: Optional[str] = None) -> bool:
     """
     Checks if live CargoX blockchain gateway credentials & endpoint are configured.
@@ -78,7 +86,8 @@ def is_cargox_live_configured(api_token: Optional[str] = None) -> bool:
     url = os.getenv("CARGOX_API_URL", "").strip()
     raw_token = api_token if api_token is not None else os.getenv("CARGOX_API_TOKEN", "")
     token = (raw_token or "").strip()
-    if not url or not token or token == "":
+    upper = token.upper()
+    if not url or not token or upper in _CARGOX_PLACEHOLDER_TOKENS or upper.startswith("CARGOX_DEMO_"):
         return False
     return True
 

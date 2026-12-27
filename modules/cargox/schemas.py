@@ -106,7 +106,7 @@ class CargoXEnvelopeResponse(BaseModel):
     @property
     def is_simulated(self) -> bool:
         """True when the blockchain hash / customs seal came from the simulated (MOCK) CargoX client."""
-        return is_simulated_mode(self.integration_mode)
+        return bool(self.mock) or is_simulated_mode(self.integration_mode)
 
 
 class CargoXSealAndTransferRequest(BaseModel):

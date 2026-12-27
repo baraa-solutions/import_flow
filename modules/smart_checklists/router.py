@@ -6,8 +6,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from modules.auth.permissions import require_permission
 from modules.users.model import User
-
-from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -40,17 +38,28 @@ def get_file_checklist(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_view),
 ):
-    """Retrieve full checklist, questions, and readiness metrics for an import file."""
+    """Retrieve full checklist, questions, and readiness metrics for an import file (read-only)."""
     return service.get_checklist_summary(
         db=db,
         file_id=file_id,
         phase_code=phase,
         role=role,
         status_filter=status_filter,
+        auto_seed=False,
     )
 
 
-@router.post("/{file_id}/checklist/auto-sync", response_model=ChecklistAutoSyncResponse, dependencies=[Depends(require_permission("import_files.edit"))])
+@router.post("/{file_id}/checklist/initialize", response_model=ChecklistSummaryResponse)
+def initialize_file_checklist(
+    file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    """Explicitly initialize (seed) default checklist items for an import file (idempotent)."""
+    return service.initialize_checklist(db=db, file_id=file_id)
+
+
+@router.post("/{file_id}/checklist/auto-sync", response_model=ChecklistAutoSyncResponse)
 def auto_sync_checklist(
     file_id: int,
     db: Session = Depends(get_db),
@@ -60,7 +69,7 @@ def auto_sync_checklist(
     return service.auto_sync_checklist(db=db, file_id=file_id)
 
 
-@router.patch("/{file_id}/checklist/{item_id}/toggle", response_model=ChecklistItemResponse, dependencies=[Depends(require_permission("import_files.edit"))])
+@router.patch("/{file_id}/checklist/{item_id}/toggle", response_model=ChecklistItemResponse)
 def toggle_checklist_item(
     file_id: int,
     item_id: int,
@@ -79,7 +88,7 @@ def toggle_checklist_item(
     )
 
 
-@router.post("/{file_id}/checklist/{item_id}/override", response_model=ChecklistItemResponse, dependencies=[Depends(require_permission("import_files.close"))])
+@router.post("/{file_id}/checklist/{item_id}/override", response_model=ChecklistItemResponse)
 def override_checklist_item(
     file_id: int,
     item_id: int,
@@ -112,7 +121,7 @@ def get_gatekeeper_status(
     )
 
 
-@router.post("/{file_id}/checklist/enforce-gate", response_model=GatekeeperStatusResponse, dependencies=[Depends(require_permission("lifecycle_board.advance"))])
+@router.post("/{file_id}/checklist/enforce-gate", response_model=GatekeeperStatusResponse)
 def enforce_gatekeeper_gate(
     file_id: int,
     target_phase: str = Query(..., description="Target phase to enforce: IN_TRANSIT, PORT_ARRIVAL, CLEARANCE, POST_CLEARANCE"),
@@ -120,8 +129,8 @@ def enforce_gatekeeper_gate(
     current_user: User = Depends(can_view),
 ):
     """
-    Enforces the stage transition gatekeeper.
-    Raises HTTP 409 Conflict if any mandatory items for target_phase are pending.
+    Enforces the stage transition gatekeeper (read-only; never initializes or mutates checklist items).
+    Raises HTTP 409 Conflict if the checklist is uninitialized or any mandatory items for target_phase are pending.
     """
     return service.enforce_gatekeeper_transition(
         db=db,
@@ -130,7 +139,7 @@ def enforce_gatekeeper_gate(
     )
 
 
-@router.post("/{file_id}/checklist/resolve-all", response_model=ChecklistSummaryResponse, dependencies=[Depends(require_permission("import_files.edit"))])
+@router.post("/{file_id}/checklist/resolve-all", response_model=ChecklistSummaryResponse)
 def resolve_all_checklist_items(
     file_id: int,
     target_status: str = Query("PASSED", description="Target status: PASSED or WAIVED"),

@@ -75,8 +75,32 @@ class TestSmartChecklistsModule(unittest.TestCase):
         self.db.close()
 
     def test_seed_checklist_questions(self):
-        """Verify that opening checklist seeds master questions across all 5 phases."""
-        summary = service.get_checklist_summary(self.db, file_id=101)
+        """Verify read-only summary fails closed when uninitialized and explicit initialize seeds all 5 phases."""
+        commits = 0
+        orig_commit = self.db.commit
+
+        def count_commit():
+            nonlocal commits
+            commits += 1
+            return orig_commit()
+
+        self.db.commit = count_commit
+
+        # Read-only GET summary must NOT seed or commit on uninitialized file
+        uninit_summary = service.get_checklist_summary(self.db, file_id=101)
+        self.assertEqual(uninit_summary.import_file_id, 101)
+        self.assertEqual(uninit_summary.total_items, 0)
+        self.assertTrue(uninit_summary.is_gate_blocked)
+        self.assertTrue(any("CHECKLIST_NOT_INITIALIZED" in q for q in uninit_summary.blocking_questions))
+        self.assertEqual(commits, 0)
+        self.assertEqual(
+            self.db.query(ImportFileChecklistItem).filter_by(import_file_id=101).count(),
+            0,
+        )
+
+        # Explicit initialization seeds master questions across all 5 phases
+        self.db.commit = orig_commit
+        summary = service.initialize_checklist(self.db, file_id=101)
         self.assertEqual(summary.import_file_id, 101)
         self.assertGreaterEqual(summary.total_items, 20)
         self.assertTrue(summary.is_gate_blocked)
@@ -84,6 +108,10 @@ class TestSmartChecklistsModule(unittest.TestCase):
         phases = {i.phase_code for i in summary.items}
         expected_phases = {"PRE_SHIPMENT", "IN_TRANSIT", "PORT_ARRIVAL", "CLEARANCE", "POST_CLEARANCE"}
         self.assertTrue(expected_phases.issubset(phases))
+
+        # Re-initializing is idempotent and does not duplicate rows
+        summary_again = service.initialize_checklist(self.db, file_id=101)
+        self.assertEqual(summary_again.total_items, summary.total_items)
 
     def test_auto_sync_database_matching(self):
         """Verify that auto_sync detects incoterm, cargo ready date, and HS code from DB."""
@@ -170,3 +198,48 @@ class TestSmartChecklistsModule(unittest.TestCase):
         gate_clear = service.check_gatekeeper(self.db, file_id=101, target_phase="IN_TRANSIT")
         self.assertTrue(gate_clear.can_advance)
         self.assertEqual(gate_clear.blocking_count, 0)
+
+    def test_enforce_gate_uninitialized_fails_closed_and_is_read_only(self):
+        """enforce_gatekeeper_transition performs 0 commits/inserts and returns 409 on uninitialized files."""
+        commits = 0
+        orig_commit = self.db.commit
+
+        def count_commit():
+            nonlocal commits
+            commits += 1
+            return orig_commit()
+
+        self.db.commit = count_commit
+
+        gate = service.check_gatekeeper(self.db, file_id=101, target_phase="IN_TRANSIT")
+        self.assertFalse(gate.can_advance)
+        self.assertEqual(gate.blocking_count, 1)
+        self.assertTrue(any("CHECKLIST_NOT_INITIALIZED" in q for q in gate.blocking_questions))
+        self.assertEqual(commits, 0)
+        self.assertEqual(
+            self.db.query(ImportFileChecklistItem).filter_by(import_file_id=101).count(),
+            0,
+        )
+
+        with self.assertRaises(HTTPException) as ctx:
+            service.enforce_gatekeeper_transition(self.db, file_id=101, target_phase="IN_TRANSIT")
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertEqual(ctx.exception.detail["code"], "CHECKLIST_NOT_INITIALIZED")
+        self.assertEqual(commits, 0)
+        self.assertEqual(
+            self.db.query(ImportFileChecklistItem).filter_by(import_file_id=101).count(),
+            0,
+        )
+
+        # Initialize explicitly and pass mandatory items -> enforce-gate passes with 0 commits
+        self.db.commit = orig_commit
+        service.initialize_checklist(self.db, file_id=101)
+        service.resolve_all_checklist_items_for_file(self.db, file_id=101, target_status="PASSED")
+
+        commits = 0
+        self.db.commit = count_commit
+        passed_gate = service.enforce_gatekeeper_transition(self.db, file_id=101, target_phase="IN_TRANSIT")
+        self.assertTrue(passed_gate.can_advance)
+        self.assertEqual(passed_gate.blocking_count, 0)
+        self.assertEqual(commits, 0)
+        self.db.commit = orig_commit

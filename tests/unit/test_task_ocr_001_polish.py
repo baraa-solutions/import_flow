@@ -6,7 +6,7 @@ from modules.smart_document_upload.extractors.customs_broker_quotation import Cu
 
 def test_arabic_title_uses_arabic_port_label_without_english_bidi():
     ex = CustomsBrokerQuotationExtractor()
-    title = ex._extract_title("عرض مخلص 2026", "Synthetic Broker", "Alexandria and El Dekheila Ports")
+    title = ex._extract_title("عرض مخلص 2026", "Synthetic Broker", ["Alexandria Port", "El Dekheila Port"])
     assert "Alexandria" not in title
     assert "El Dekheila" not in title
     assert "الإسكندرية والدخيلة" in title

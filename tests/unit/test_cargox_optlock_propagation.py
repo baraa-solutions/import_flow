@@ -129,6 +129,8 @@ def test_cargox_seal_transfer_propagates_409_instead_of_silently_succeeding(
     and must NOT swallow it or return success=True with lost notification/approval writes.
     """
     monkeypatch.setenv("CARGOX_MOCK_MODE", "false")
+    monkeypatch.setenv("CARGOX_INTEGRATION_MODE", "LIVE")
+    monkeypatch.setenv("PKI_INTEGRATION_MODE", "LIVE")
     monkeypatch.setenv("EGY_TRUST_PKI_KEY", "test_production_pki_hardware_secret")
 
     imp, envelope = _seed_cargox_fixture(cargox_wal_db)
@@ -159,9 +161,9 @@ def test_cargox_seal_transfer_propagates_409_instead_of_silently_succeeding(
             },
         ),
         patch(
-            "modules.cargox.cargox_envelope_service.CargoXPKISigner.sign_payload",
+            "modules.cargox.cargox_envelope_service.PKISignerService.sign_payload",
             return_value={
-                "pki_mode": "PRODUCTION",
+                "pki_mode": "LIVE",
                 "mock": False,
                 "is_simulated": False,
                 "signature_b64": "PROD_SIG_409",
@@ -176,7 +178,7 @@ def test_cargox_seal_transfer_propagates_409_instead_of_silently_succeeding(
             res = CargoXService.seal_and_transfer_to_customs(
                 cargox_wal_db,
                 envelope.envelope_id,
-                CargoXSealAndTransferRequest(bl_number="MEDUCGX409", mode="PRODUCTION"),
+                CargoXSealAndTransferRequest(bl_number="MEDUCGX409"),
                 updated_by="Kamal",
             )
             notif_count = (
@@ -216,6 +218,8 @@ def test_cargox_workflow_preserves_non_http_lifecycle_fallback_and_success(
 ):
     """Non-HTTP exceptions in lifecycle advance still warn+commit; happy path still succeeds and bumps version."""
     monkeypatch.setenv("CARGOX_MOCK_MODE", "false")
+    monkeypatch.setenv("CARGOX_INTEGRATION_MODE", "LIVE")
+    monkeypatch.setenv("PKI_INTEGRATION_MODE", "LIVE")
     monkeypatch.setenv("EGY_TRUST_PKI_KEY", "test_production_pki_hardware_secret")
 
     imp, envelope = _seed_cargox_fixture(cargox_wal_db)
@@ -232,9 +236,9 @@ def test_cargox_workflow_preserves_non_http_lifecycle_fallback_and_success(
             },
         ),
         patch(
-            "modules.cargox.cargox_envelope_service.CargoXPKISigner.sign_payload",
+            "modules.cargox.cargox_envelope_service.PKISignerService.sign_payload",
             return_value={
-                "pki_mode": "PRODUCTION",
+                "pki_mode": "LIVE",
                 "mock": False,
                 "is_simulated": False,
                 "signature_b64": "PROD_SIG_OK",
@@ -248,7 +252,7 @@ def test_cargox_workflow_preserves_non_http_lifecycle_fallback_and_success(
         res = CargoXService.seal_and_transfer_to_customs(
             cargox_wal_db,
             envelope.envelope_id,
-            CargoXSealAndTransferRequest(bl_number="MEDUCGX409", mode="PRODUCTION"),
+            CargoXSealAndTransferRequest(bl_number="MEDUCGX409"),
             updated_by="Kamal",
         )
 

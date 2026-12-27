@@ -37,14 +37,41 @@ from modules.import_requirements.model import ImportRequirementAssessment
 from modules.warehouse_receiving.model import WarehouseReceivingRecord
 
 
+CHECKLIST_NOT_INITIALIZED_CODE = "CHECKLIST_NOT_INITIALIZED"
+CHECKLIST_NOT_INITIALIZED_MESSAGE = (
+    "CHECKLIST_NOT_INITIALIZED: Checklist has not been initialized for this import file."
+)
+
+
+def initialize_checklist(db: Session, file_id: int) -> ChecklistSummaryResponse:
+    """
+    Explicitly initialize (seed) default checklist items for an import file.
+    Idempotent: preserves existing items if the file is already initialized.
+    """
+    file_obj = db.scalar(select(ImportFile).where(ImportFile.import_file_id == file_id))
+    if not file_obj:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Import file #{file_id} not found.",
+        )
+
+    repo.seed_checklist_for_file(db, file_id, file_obj.import_file_code)
+    return get_checklist_summary(db, file_id, auto_seed=False)
+
+
 def get_checklist_summary(
     db: Session,
     file_id: int,
     phase_code: Optional[str] = None,
     role: Optional[str] = None,
     status_filter: Optional[str] = None,
+    auto_seed: bool = False,
 ) -> ChecklistSummaryResponse:
-    """Retrieve full checklist and readiness summary for an import file."""
+    """Retrieve full checklist and readiness summary for an import file.
+
+    Strictly read-only by default (auto_seed=False): performs zero DB writes/commits.
+    Uninitialized files (0 checklist items) fail closed with is_gate_blocked=True.
+    """
     # Ensure file exists
     file_obj = db.scalar(select(ImportFile).where(ImportFile.import_file_id == file_id))
     if not file_obj:
@@ -53,11 +80,20 @@ def get_checklist_summary(
             detail=f"Import file #{file_id} not found.",
         )
 
-    # Ensure questions are seeded
-    all_items = repo.seed_checklist_for_file(db, file_id, file_obj.import_file_code)
+    # Read-only by default; explicit callers may opt into seeding
+    if auto_seed:
+        all_items = repo.seed_checklist_for_file(db, file_id, file_obj.import_file_code)
+    else:
+        all_items = repo.get_items_by_file(db, file_id)
 
     # Filter for display if requested
-    filtered_items = repo.get_items_by_file(db, file_id, phase_code=phase_code, role=role, status=status_filter)
+    filtered_items = all_items
+    if phase_code and phase_code != "ALL":
+        filtered_items = [i for i in filtered_items if i.phase_code == phase_code]
+    if role and role != "ALL":
+        filtered_items = [i for i in filtered_items if i.responsible_role == role]
+    if status_filter and status_filter != "ALL":
+        filtered_items = [i for i in filtered_items if i.status == status_filter]
 
     # Calculate metrics across ALL items of this file
     total_items = len(all_items)
@@ -65,16 +101,21 @@ def get_checklist_summary(
     waived_items = sum(1 for i in all_items if i.status == "WAIVED")
     pending_items = total_items - passed_items - waived_items
 
-    # Mandatory pending items
-    blocking_questions = [
-        f"{i.question_code}: {i.question_title_ar}"
-        for i in all_items
-        if i.is_mandatory and i.status == "PENDING"
-    ]
-    mandatory_pending_items = len(blocking_questions)
-    is_gate_blocked = mandatory_pending_items > 0
-
-    readiness_score_pct = int(round((passed_items + waived_items) / total_items * 100)) if total_items > 0 else 0
+    if total_items == 0:
+        blocking_questions = [CHECKLIST_NOT_INITIALIZED_MESSAGE]
+        mandatory_pending_items = 0
+        is_gate_blocked = True
+        readiness_score_pct = 0
+    else:
+        # Mandatory pending items
+        blocking_questions = [
+            f"{i.question_code}: {i.question_title_ar}"
+            for i in all_items
+            if i.is_mandatory and i.status == "PENDING"
+        ]
+        mandatory_pending_items = len(blocking_questions)
+        is_gate_blocked = mandatory_pending_items > 0
+        readiness_score_pct = int(round((passed_items + waived_items) / total_items * 100))
 
     return ChecklistSummaryResponse(
         import_file_id=file_id,
@@ -259,8 +300,8 @@ def auto_sync_checklist(db: Session, file_id: int) -> ChecklistAutoSyncResponse:
 
     db.commit()
 
-    # Recompute summary
-    summary = get_checklist_summary(db, file_id)
+    # Recompute summary (read-only)
+    summary = get_checklist_summary(db, file_id, auto_seed=False)
 
     return ChecklistAutoSyncResponse(
         import_file_id=file_id,
@@ -343,8 +384,24 @@ def override_item(
 def check_gatekeeper(db: Session, file_id: int, target_phase: str) -> GatekeeperStatusResponse:
     """
     Evaluates whether an import file is legally and operationally clear to transition to target_phase.
+    Strictly read-only (zero DB writes/commits). Fails closed if the checklist is uninitialized.
     """
-    summary = get_checklist_summary(db, file_id)
+    summary = get_checklist_summary(db, file_id, auto_seed=False)
+
+    # Fail closed on uninitialized files: never allow passing the gate with 0 checklist items
+    if summary.total_items == 0:
+        return GatekeeperStatusResponse(
+            import_file_id=file_id,
+            current_phase="Uninitialized",
+            target_phase=target_phase,
+            can_advance=False,
+            blocking_count=1,
+            blocking_questions=[CHECKLIST_NOT_INITIALIZED_MESSAGE],
+            message=(
+                "Gatekeeper blocked: checklist is not initialized for this import file. "
+                "Initialize the checklist first (requires smart_checklists.manage)."
+            ),
+        )
 
     # Map phases to relevant prerequisite phases
     PHASE_PREREQUISITES = {
@@ -379,15 +436,25 @@ def check_gatekeeper(db: Session, file_id: int, target_phase: str) -> Gatekeeper
 def enforce_gatekeeper_transition(db: Session, file_id: int, target_phase: str) -> GatekeeperStatusResponse:
     """
     Enforces that all mandatory checklist requirements are satisfied before transitioning
-    to target_phase. Raises HTTP 409 Conflict if blocked.
+    to target_phase. Strictly read-only. Raises HTTP 409 Conflict if uninitialized or blocked.
     """
     gate = check_gatekeeper(db, file_id=file_id, target_phase=target_phase)
     if not gate.can_advance:
+        is_uninitialized = (
+            gate.current_phase == "Uninitialized"
+            or any(q.startswith(CHECKLIST_NOT_INITIALIZED_CODE) for q in gate.blocking_questions)
+        )
+        code = CHECKLIST_NOT_INITIALIZED_CODE if is_uninitialized else "CHECKLIST_GATE_BLOCKED"
+        message = (
+            f"Gatekeeper blocked: checklist is not initialized for file #{file_id} (target phase {target_phase})."
+            if is_uninitialized
+            else f"Gatekeeper blocked: {gate.blocking_count} mandatory checklist item(s) pending for phase {target_phase}."
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
-                "code": "CHECKLIST_GATE_BLOCKED",
-                "message": f"Gatekeeper blocked: {gate.blocking_count} mandatory checklist item(s) pending for phase {target_phase}.",
+                "code": code,
+                "message": message,
                 "blocking_count": gate.blocking_count,
                 "blocking_questions": gate.blocking_questions,
             },
@@ -423,6 +490,6 @@ def resolve_all_checklist_items_for_file(
             itm.notes = notes
             itm.updated_at = now
     db.commit()
-    return get_checklist_summary(db, file_id)
+    return get_checklist_summary(db, file_id, auto_seed=False)
 
 

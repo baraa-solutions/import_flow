@@ -363,10 +363,6 @@ class CurrencyService:
         target_date = as_of_date or date.today()
         rate_obj = self.repo.get_latest_rate(currency.currency_id, target_date=target_date)
         if not rate_obj:
-            # Fallback to absolute latest if no rate recorded prior to target_date
-            rate_obj = self.repo.get_latest_rate(currency.currency_id, target_date=None)
-
-        if not rate_obj:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"لا يوجد سعر صرف مسجل للعملة '{clean_code}' حتى تاريخ {target_date}.",

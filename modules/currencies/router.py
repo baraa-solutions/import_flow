@@ -172,7 +172,7 @@ def get_currency_by_id(
 def create_currency(
     data: CurrencyCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("master_data.edit")),
+    current_user: User = Depends(get_current_user),
 ):
     service = CurrencyService(db)
     return service.create_currency(data, actor=current_user.username)
@@ -183,7 +183,7 @@ def update_currency(
     currency_id: int,
     data: CurrencyUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("master_data.edit")),
+    current_user: User = Depends(get_current_user),
 ):
     service = CurrencyService(db)
     return service.update_currency(currency_id, data, actor=current_user.username)
@@ -193,7 +193,7 @@ def update_currency(
 def soft_delete_currency(
     currency_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("master_data.edit")),
+    current_user: User = Depends(get_current_user),
 ):
     service = CurrencyService(db)
     return service.soft_delete_currency(currency_id, actor=current_user.username)
@@ -203,7 +203,7 @@ def soft_delete_currency(
 def restore_currency(
     currency_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("master_data.edit")),
+    current_user: User = Depends(get_current_user),
 ):
     service = CurrencyService(db)
     return service.restore_currency(currency_id, actor=current_user.username)

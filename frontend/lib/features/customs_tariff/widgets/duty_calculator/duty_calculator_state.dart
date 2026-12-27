@@ -1,18 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/localization/locale_provider.dart';
-import '../../../currencies/providers/currencies_provider.dart';
 import '../../providers/customs_tariff_provider.dart';
 import 'duty_calc_payload_helper.dart';
 import 'duty_calc_sample_data.dart';
+import 'duty_calculator_fx_helper.dart';
 
-/// Converts a dynamic value to a double with an optional fallback.
-double numToDouble(dynamic val, [double fallback = 0.0]) {
-  if (val == null) return fallback;
-  if (val is num) return val.toDouble();
-  if (val is String) return double.tryParse(val) ?? fallback;
-  return fallback;
-}
+export 'duty_calculator_fx_helper.dart' show numToDouble;
 
 /// Reactive state holder for the Customs Duty Calculator.
 ///
@@ -23,6 +16,7 @@ class DutyCalculatorState extends ChangeNotifier {
   String selectedFreightCurrency = 'USD';
   DateTime declarationDate = DateTime.now();
   String? exchangeRateNotice;
+  bool exchangeRateIsWarning = false;
   bool isLoadingRate = false;
 
   final exchangeRateCtrl = TextEditingController();
@@ -127,41 +121,27 @@ class DutyCalculatorState extends ChangeNotifier {
 
   /// Auto-fetches the official customs exchange rate as of declarationDate.
   Future<void> fetchAndApplyRate(WidgetRef ref) async {
-    if (selectedCurrency == 'EGP') {
-      exchangeRateCtrl.text = '1.0000';
-      exchangeRateNotice = 'العملة الأساسية (الجنيه المصري = 1.0000 ج.م)';
-      clearCalculatedPreview();
+    if (selectedCurrency != 'EGP') {
+      isLoadingRate = true;
       notifyListeners();
-      return;
     }
 
-    isLoadingRate = true;
-    notifyListeners();
-
-    try {
-      final res = await ref.read(currenciesProvider.notifier).fetchHistoricalRate(
-            currencyCode: selectedCurrency,
-            asOfDate: declarationDate,
-            rateType: 'customs',
-          );
-      if (res != null && res.rate > 0) {
-        exchangeRateCtrl.text = res.rate.toStringAsFixed(4);
-        final isAr = ref.read(localeProvider).languageCode == 'ar';
-        final note = res.localizedNote(isAr);
-        exchangeRateNotice = note.isNotEmpty ? note : null;
-      } else {
-        final dateStr =
-            '${declarationDate.year}-${declarationDate.month.toString().padLeft(2, '0')}-${declarationDate.day.toString().padLeft(2, '0')}';
-        exchangeRateNotice =
-            '⚠️ لا يوجد سعر جمركي معلن للعملة $selectedCurrency في تاريخ $dateStr';
+    final result = await DutyCalcFxHelper.fetchCustomsRate(
+      ref: ref,
+      currencyCode: selectedCurrency,
+      declarationDate: declarationDate,
+    );
+    if (!result.failed) {
+      if (result.rate != null && result.rate! > 0) {
+        exchangeRateCtrl.text = result.rate!.toStringAsFixed(4);
       }
-    } catch (_) {
-      // keep existing value
-    } finally {
-      isLoadingRate = false;
-      clearCalculatedPreview();
-      notifyListeners();
+      exchangeRateNotice = result.notice;
+      exchangeRateIsWarning = result.isWarning;
     }
+
+    isLoadingRate = false;
+    clearCalculatedPreview();
+    notifyListeners();
   }
 
   void setSelectedCurrency(String val, WidgetRef ref) {

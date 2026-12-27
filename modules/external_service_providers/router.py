@@ -10,8 +10,6 @@ from modules.common.pagination import Page, PageParams
 from .schemas import PartnerCreate, PartnerResponse, PartnerUpdate, PartnerStatementOfAccountResponse, PartnerScorecardResponse
 from .service import ExternalServiceProviderService
 
-PARTNERS_MANAGE = "business_partners.manage"
-
 
 
 
@@ -47,7 +45,7 @@ def list_partners(
 def create_partner(
     partner_data: PartnerCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     service = ExternalServiceProviderService(db)
     return service.create_partner(partner_data, actor=current_user.username)
@@ -91,7 +89,7 @@ def download_partners_excel_template():
 def import_excel_partners(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     file_bytes = read_upload_bytes_sync(file, EXCEL_EXTENSIONS)
     cols = ['partner_name', 'partner_type', 'tax_id', 'commercial_register']
@@ -307,7 +305,7 @@ def update_partner(
     provider_id: int,
     partner_data: PartnerUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     service = ExternalServiceProviderService(db)
     return service.update_partner(provider_id, partner_data, actor=current_user.username)
@@ -317,7 +315,7 @@ def update_partner(
 def delete_partner(
     provider_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     service = ExternalServiceProviderService(db)
     return service.soft_delete_partner(provider_id, actor=current_user.username)
@@ -327,7 +325,7 @@ def delete_partner(
 def restore_partner(
     provider_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PARTNERS_MANAGE)),
+    current_user: User = Depends(get_current_user),
 ):
     service = ExternalServiceProviderService(db)
     return service.restore_partner(provider_id, actor=current_user.username)

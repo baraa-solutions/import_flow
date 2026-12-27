@@ -149,7 +149,7 @@ class DutyCalcHeader extends StatelessWidget {
                   helperStyle: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: state.exchangeRateNotice?.startsWith('⚠️') == true
+                    color: state.exchangeRateIsWarning
                         ? AppTheme.crimson
                         : AppTheme.emerald,
                   ),

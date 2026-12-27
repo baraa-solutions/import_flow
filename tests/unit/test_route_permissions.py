@@ -39,7 +39,9 @@ SELF_SERVICE_WRITE_ROUTES: Set[Tuple[str, str]] = {
     ("POST", "/api/v1/notifications/mark-all-read"),
 }
 
-PERMISSION_CALLABLE_NAMES = {"require_admin", "require_manager_or_admin"}
+# require_bank_link_actor (customs_clearance/router.py:90-109) enforces customs_clearance.update OR
+# manager role with smart_checklists.override (admin bypass included).
+PERMISSION_CALLABLE_NAMES = {"require_admin", "require_manager_or_admin", "require_bank_link_actor"}
 
 # Routers locked down by this card: every write route must refuse the read-only role.
 LOCKED_DOWN_MODULES = {
@@ -58,10 +60,24 @@ LOCKED_DOWN_MODULES = {
     "modules.route_intelligence.router",
     "modules.currencies.router",
 }
-# Pure calculators of a locked-down router that only need the matching view permission.
+# Pure calculators / read-only checks on locked-down routers that only need the matching view permission
+# (zero DB mutation verified in services):
+# - currencies/convert & currencies/gain-loss: master_data.view
+# - cargox/standard-invoice/compare-excel/{import_file_id}: cargox_nafeza.view (CargoXStandardInvoiceService.compare_uploaded_excel_with_system)
+# - suppliers/{supplier_id}/credit-limit/check: trade_finance.view (supplier_credit_check_service)
+# - container-loader/evaluate: container_loader.view (evaluate_container_loading_service)
+# - import-files/{file_id}/checklist/enforce-gate: smart_checklists.view (enforce_gatekeeper_transition -> check_gatekeeper -> get_checklist_summary(auto_seed=False))
+# - simulation/what-if: import_files.view (pure calculation, zero DB writes)
+# - freight-data/calculate-dual-demurrage: demurrage_detention.view (pure read + in-memory fallback, zero DB writes)
 READ_ONLY_CALCULATORS = {
     ("POST", "/api/v1/currencies/convert"),
     ("POST", "/api/v1/currencies/gain-loss"),
+    ("POST", "/api/v1/cargox/standard-invoice/compare-excel/{import_file_id}"),
+    ("POST", "/api/v1/suppliers/{supplier_id}/credit-limit/check"),
+    ("POST", "/api/v1/container-loader/evaluate"),
+    ("POST", "/api/v1/import-files/{file_id}/checklist/enforce-gate"),
+    ("POST", "/api/v1/simulation/what-if"),
+    ("POST", "/api/v1/freight-data/calculate-dual-demurrage"),
 }
 
 
@@ -201,6 +217,35 @@ def test_read_only_role_may_use_currency_calculators(strict_client, auditor):
     assert response.status_code not in (401, 403)
 
 
+def test_read_only_role_may_use_read_only_post_checks(strict_client, auditor):
+    # Verified zero-mutation POSTs guarded by view permissions that AUDITOR_VIEWER holds.
+    compare_res = strict_client.post(
+        "/api/v1/cargox/standard-invoice/compare-excel/1", headers=_bearer(auditor)
+    )
+    assert compare_res.status_code not in (401, 403)
+    credit_res = strict_client.post(
+        "/api/v1/suppliers/1/credit-limit/check", json={}, headers=_bearer(auditor)
+    )
+    assert credit_res.status_code not in (401, 403)
+    gate_res = strict_client.post(
+        "/api/v1/import-files/1/checklist/enforce-gate?target_phase=IN_TRANSIT",
+        headers=_bearer(auditor),
+    )
+    assert gate_res.status_code not in (401, 403)
+    what_if_res = strict_client.post(
+        "/api/v1/simulation/what-if",
+        json={},
+        headers=_bearer(auditor),
+    )
+    assert what_if_res.status_code not in (401, 403)
+    demurrage_res = strict_client.post(
+        "/api/v1/freight-data/calculate-dual-demurrage",
+        json={},
+        headers=_bearer(auditor),
+    )
+    assert demurrage_res.status_code not in (401, 403)
+
+
 # ─── 3. Audit columns carry the acting user ──────────────────────────────────
 
 @pytest.fixture(scope="module")
@@ -213,7 +258,7 @@ def admin() -> User:
     return _make_user("ADMIN")
 
 
-def test_supplier_create_update_records_actor(strict_client, operator):
+def test_supplier_create_update_records_actor(strict_client, operator, admin):
     suffix = uuid.uuid4().hex[:6].upper()
     created = strict_client.post(
         "/api/v1/suppliers",
@@ -232,13 +277,20 @@ def test_supplier_create_update_records_actor(strict_client, operator):
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["created_by"] == operator.username
+    # RBAC-176 excludes LOGISTICS_OPERATOR from PUT /api/v1/suppliers/{id} (master_data.edit = MD_EDIT_4).
+    forbidden = strict_client.put(
+        f"/api/v1/suppliers/{body['supplier_id']}",
+        json={"notes": "blocked", "updated_by": "spoofed"},
+        headers=_bearer(operator),
+    )
+    assert forbidden.status_code == 403, forbidden.text
     updated = strict_client.put(
         f"/api/v1/suppliers/{body['supplier_id']}",
         json={"notes": "checked", "updated_by": "spoofed"},
-        headers=_bearer(operator),
+        headers=_bearer(admin),
     )
     assert updated.status_code == 200, updated.text
-    assert updated.json()["updated_by"] == operator.username
+    assert updated.json()["updated_by"] == admin.username
 
 
 def test_import_company_create_records_actor(strict_client, operator):

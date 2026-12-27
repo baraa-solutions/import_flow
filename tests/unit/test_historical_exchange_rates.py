@@ -394,3 +394,32 @@ class TestHistoricalExchangeRatesPricing:
             service.get_rate_as_of(code="ZZZ", as_of_date=date(2026, 9, 10), rate_type="customs")
         assert exc_missing.value.status_code == 404
 
+    def test_get_rate_as_of_before_all_rates_raises_404_not_future_rate(self, db_session):
+        from fastapi import HTTPException
+
+        service = CurrencyService(db_session)
+        currency = service.create_currency(CurrencyCreate(
+            currency_code="CHF",
+            currency_name="Swiss Franc",
+            currency_symbol="CHF",
+        ))
+        service.add_exchange_rate(ExchangeRateCreate(
+            currency_id=currency.currency_id,
+            commercial_rate=58.00,
+            customs_rate=57.50,
+            effective_date=date(2026, 9, 10),
+            created_by="Admin",
+        ))
+
+        with pytest.raises(HTTPException) as exc_customs:
+            service.get_rate_as_of(code="CHF", as_of_date=date(2026, 9, 9), rate_type="customs")
+        assert exc_customs.value.status_code == 404
+
+        with pytest.raises(HTTPException) as exc_comm:
+            service.get_rate_as_of(code="CHF", as_of_date=date(2026, 9, 9), rate_type="commercial")
+        assert exc_comm.value.status_code == 404
+
+        res = service.get_rate_as_of(code="CHF", as_of_date=date(2026, 9, 10), rate_type="customs")
+        assert res.rate == 57.50
+        assert res.effective_date == date(2026, 9, 10)
+

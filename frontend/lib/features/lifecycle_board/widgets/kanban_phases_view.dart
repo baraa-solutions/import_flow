@@ -67,10 +67,12 @@ class _KanbanPhasesViewState extends ConsumerState<KanbanPhasesView> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
-              ElevatedButton.icon(
+              AppButton(
                 onPressed: widget.onRefresh,
-                icon: const Icon(Icons.refresh),
-                label: Text(l10n.retry),
+                icon: Icons.refresh,
+                label: l10n.retry,
+                variant: AppButtonVariant.primary,
+                size: AppButtonSize.small,
               ),
             ],
           ),

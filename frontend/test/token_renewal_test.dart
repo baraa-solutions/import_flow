@@ -77,12 +77,26 @@ class _Harness {
   }) async {
     FlutterSecureStorage.setMockInitialValues({
       'importflow_jwt_token': token,
+      'importflow_refresh_token': 'rt_initial',
       'importflow_user_profile': jsonEncode(_user),
     });
+    var refreshSeq = 0;
     final authBackend = _FakeAdapter((options) {
       if (options.path.endsWith('/auth/refresh')) {
+        final body = options.data;
+        expect(body, isA<Map>());
+        expect((body as Map)['refresh_token'], isA<String>());
+        expect((body['refresh_token'] as String).isNotEmpty, isTrue);
         if (!refreshSucceeds) return (status: 401, body: {'detail': 'Invalid or revoked token.'});
-        return (status: 200, body: {'access_token': _jwt(expInSeconds: 3600), 'user': _user});
+        refreshSeq++;
+        return (
+          status: 200,
+          body: {
+            'access_token': _jwt(expInSeconds: 3600),
+            'refresh_token': 'rt_rotated_$refreshSeq',
+            'user': _user,
+          },
+        );
       }
       if (options.path.endsWith('/auth/me')) return (status: 200, body: _user);
       return (status: 404, body: {'detail': 'not found'});
@@ -147,7 +161,34 @@ void main() {
     expect(sent, {'Bearer ${h.auth.token}'});
   });
 
-  test('upload 401 refreshes the token and keeps the session (asks to retry)', () async {
+  test('cloneable FormData (MultipartFile.fromBytes) clones and replays on 401', () async {
+    var calls = 0;
+    final h = await _Harness.create(
+      token: _jwt(expInSeconds: 3600),
+      upload: true,
+      api: (_) => ++calls == 1
+          ? (status: 401, body: {'detail': 'Invalid or expired access token.'})
+          : (status: 200, body: {'uploaded': true}),
+    );
+    addTearDown(h.container.dispose);
+    final before = h.auth.token;
+
+    final form = FormData.fromMap({
+      'raw_text': 'x',
+      'file': MultipartFile.fromBytes([1, 2, 3, 4], filename: 'invoice.pdf'),
+    });
+    final response = await h.uploadDio.post('/smart-upload/upload', data: form);
+
+    expect(response.statusCode, 200);
+    expect(h.refreshCalls, 1);
+    expect(h.auth.isAuthenticated, isTrue);
+    expect(h.auth.token, isNot(before));
+    expect(h.auth.refreshToken, 'rt_rotated_1');
+    expect(h.apiBackend.requests.length, 2);
+    expect(_bearer(h.apiBackend.requests.last), 'Bearer ${h.auth.token}');
+  });
+
+  test('un-cloneable raw Stream body on 401 keeps the session and asks to retry', () async {
     final h = await _Harness.create(
       token: _jwt(expInSeconds: 3600),
       upload: true,
@@ -156,8 +197,9 @@ void main() {
     addTearDown(h.container.dispose);
     final before = h.auth.token;
 
+    final stream = Stream<List<int>>.value([10, 20, 30]);
     final error = await h.uploadDio
-        .post('/smart-upload/upload', data: FormData.fromMap({'raw_text': 'x'}))
+        .post('/smart-upload/upload', data: stream)
         .then<DioException?>((_) => null, onError: (Object e) => e as DioException);
 
     expect(error, isNotNull);
@@ -165,7 +207,31 @@ void main() {
     expect(h.refreshCalls, 1);
     expect(h.auth.isAuthenticated, isTrue);
     expect(h.auth.token, isNot(before));
-    // The multipart body was not replayed.
+    expect(h.apiBackend.requests.length, 1);
+  });
+
+  test('un-cloneable deprecated single-stream MultipartFile on 401 keeps the session and asks to retry', () async {
+    final h = await _Harness.create(
+      token: _jwt(expInSeconds: 3600),
+      upload: true,
+      api: (_) => (status: 401, body: {'detail': 'Invalid or expired access token.'}),
+    );
+    addTearDown(h.container.dispose);
+    final before = h.auth.token;
+
+    final singleStream = Stream<List<int>>.value([10, 20, 30]);
+    // ignore: deprecated_member_use
+    final file = MultipartFile(singleStream, 3, filename: 'legacy.pdf');
+    final form = FormData.fromMap({'file': file});
+    final error = await h.uploadDio
+        .post('/smart-upload/upload', data: form)
+        .then<DioException?>((_) => null, onError: (Object e) => e as DioException);
+
+    expect(error, isNotNull);
+    expect(error!.message, kSessionRenewedRetryMessage);
+    expect(h.refreshCalls, 1);
+    expect(h.auth.isAuthenticated, isTrue);
+    expect(h.auth.token, isNot(before));
     expect(h.apiBackend.requests.length, 1);
   });
 

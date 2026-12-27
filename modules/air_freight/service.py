@@ -16,7 +16,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from fastapi import status
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common import cargo_math, shipment_modes
@@ -520,6 +520,17 @@ def decide_review(db: Session, awb_review_id: int, payload: DraftAwbReviewDecisi
     session = repository.get_review(db, awb_review_id)
     if session is None:
         raise _review_not_found(awb_review_id)
+    actor = (user or "").strip()
+    creator = (session.created_by or "").strip()
+    if not actor or (creator and creator.casefold() == actor.casefold()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "AIR_REVIEW_SOD_VIOLATION",
+                "message": "لا يمكن لمُنشئ مراجعة البوليصة الجوية اعتمادها أو رفضها (فصل المهام).",
+                "created_by": session.created_by,
+            },
+        )
     if session.status in (STATUS_APPROVED, STATUS_REJECTED):
         raise CodedHTTPException(
             status.HTTP_409_CONFLICT, "AIR_REVIEW_ALREADY_DECIDED",
@@ -532,10 +543,10 @@ def decide_review(db: Session, awb_review_id: int, payload: DraftAwbReviewDecisi
             open_discrepancies_count=session.open_discrepancies_count,
         )
     session.status = STATUS_APPROVED if payload.decision == "APPROVE" else STATUS_REJECTED
-    session.approved_by = user
+    session.approved_by = actor
     session.approved_at = datetime.now(timezone.utc)
     session.decision_notes = payload.notes
-    session.updated_by = user
+    session.updated_by = actor
     db.commit()
     db.refresh(session)
     return session

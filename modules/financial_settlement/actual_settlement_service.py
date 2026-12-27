@@ -417,13 +417,6 @@ def aggregate_shipment_invoices_service(
         import_file_id=import_file_id,
     )
 
-    # Trade-finance costs (Pillar 3): bank charges of the file's financing instruments and realized FX
-    # variance are part of the actual landed cost, allocated like other overheads (Value-Based).
-    invoices.extend(_trade_finance_cost_invoices(db, import_file_id))
-
-    # Zero double-counting guarantee: the goods value is in the ledger exactly once (qJZNzixC).
-    ensure_no_fob_double_count(invoices, valuation)
-
     # Summarize by party
     parties_map: Dict[str, Dict[str, Any]] = {}
     for inv in invoices:

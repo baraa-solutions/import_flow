@@ -77,9 +77,8 @@ void main() {
         addUtf8Bom: true,
       );
 
-      expect(bytes.take(3).toList(), equals([0xEF, 0xBB, 0xBF]));
-      expect(bytes.skip(3).take(3).toList(), isNot(equals([0xEF, 0xBB, 0xBF])));
-      expect(utf8.decode(bytes), equals('كود,اسم\n1,اختبار'));
+      final expectedPayload = utf8.encode('كود,اسم\n1,اختبار');
+      expect(bytes, equals([0xEF, 0xBB, 0xBF, ...expectedPayload]));
     });
 
     test('encodeTextWithSingleBom strips all leading BOMs when addUtf8Bom is false', () {
@@ -87,8 +86,7 @@ void main() {
         '\uFEFF\uFEFFhello',
         addUtf8Bom: false,
       );
-      expect(bytes.take(3).toList(), isNot(equals([0xEF, 0xBB, 0xBF])));
-      expect(utf8.decode(bytes), equals('hello'));
+      expect(bytes, equals(utf8.encode('hello')));
     });
 
     test('exportAndSaveFile throws ArgumentError when source count is not 1', () async {

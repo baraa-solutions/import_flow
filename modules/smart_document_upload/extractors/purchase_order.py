@@ -346,9 +346,11 @@ class PurchaseOrderExtractor(BaseExtractor):
             pack = packages.get(key)
             if not pack or not item:
                 continue
-            for source, dest in (("qty_pkg", "packages_count"), ("package_type", "package_type"),
+            for source, dest in (("qty_pkg", "packages_count"), ("qty_pkg", "qty_pkg"),
+                                 ("package_type", "package_type"),
                                  ("total_gross_weight_kg", "gross_weight_kg"),
-                                 ("total_net_weight_kg", "net_weight_kg"), ("total_cbm", "cbm")):
+                                 ("total_net_weight_kg", "net_weight_kg"),
+                                 ("total_cbm", "cbm"), ("total_cbm", "total_cbm")):
                 if pack.get(source) is not None and item.get(dest) is None:
                     item[dest] = pack[source]
             if item.get("cbm") is not None and (item.get("quantity") or 0) > 0:
@@ -453,7 +455,8 @@ class PurchaseOrderExtractor(BaseExtractor):
                 continue
             row = {"qty_pkg": nums[0], "qty_pcs": nums[1]}
             if len(nums) >= 5:
-                row.update(gross=nums[2], net=nums[3], cbm=nums[4])
+                gw, nw = (nums[2], nums[3]) if nums[2] >= nums[3] else (nums[3], nums[2])
+                row.update(gross=gw, net=nw, cbm=nums[4])
             rows[code] = row
         return rows
 
@@ -917,25 +920,54 @@ class PurchaseOrderExtractor(BaseExtractor):
             if commodity_items:
                 items.extend(commodity_items)
 
-        # Variant rows can share a printed price. Never infer it from a product or supplier.
-        if not items and re.search(r"\bcolou?r\s+(?:numbers?|codes?)\b", text, re.I):
-            global_unit_price = self.find_float([
+        # Variant / color-code rows can share a printed price. Never infer it from a product or supplier.
+        if not items:
+            invoice_part, packing_part = self._split_invoice_and_packing(text)
+            packing_rows = self._color_code_packing_rows(packing_part)
+            has_color_heading = bool(re.search(r"\bcolou?r\s+(?:numbers?|codes?)\b", invoice_part, re.I))
+            printed_unit_price = self.find_float([
                 r"Unit\s+price[ \t]*(?:\([A-Z]{3}\))?[ \t]*:?[ \t]*([0-9.,]+)",
-            ], text)
-            for m in re.finditer(r"^[ \t]*([\w./-]+)[ \t]+(?:(\d+)[ \t]+)?(\d+)[ \t]*$", text, re.M):
-                code, cartons, quantity = m.groups()
-                if not re.search(r"[A-Za-z]", code) or not re.search(r"\d", code):
-                    continue
-                items.append({
-                    "item_code": code,
-                    "description": None,
-                    "hs_code": default_hs,
-                    "quantity": float(quantity),
-                    "unit": "PCS" if re.search(r"\bPCS\b", text, re.I) else None,
-                    "unit_price": global_unit_price,
-                    "total_price": float(quantity) * global_unit_price if global_unit_price is not None else None,
-                    "packages_count": float(cartons) if cartons else None,
-                })
+            ], invoice_part)
+            has_color_rows = bool(re.search(
+                r"^\s*(?:YH-\d{3,4}|[A-Z]{2,4}-\d{3,5})\s+\d+\s+\d+\b",
+                invoice_part,
+                re.M | re.I,
+            ))
+            if has_color_heading or (has_color_rows and (packing_rows or printed_unit_price is not None)):
+                row_pattern = (
+                    r"^[ \t]*([\w./-]+)[ \t]+(?:(\d+)[ \t]+)?(\d+)[ \t]*$"
+                    if has_color_heading
+                    else r"^\s*(YH-\d{3,4}|[A-Z]{2,4}-\d{3,5})\s+(?:(\d+)\s+)?(\d+)\b"
+                )
+                unit_label = "PCS" if re.search(r"\bPCS\b", text, re.I) else None
+                for m in re.finditer(row_pattern, invoice_part, re.M | re.I):
+                    code, cartons, quantity = m.groups()
+                    if not re.search(r"[A-Za-z]", code) or not re.search(r"\d", code):
+                        continue
+                    item: Dict[str, Any] = {
+                        "item_code": code,
+                        "description": None,
+                        "hs_code": default_hs,
+                        "quantity": float(quantity),
+                        "unit": unit_label,
+                        "unit_price": printed_unit_price,
+                        "total_price": (
+                            round(float(quantity) * printed_unit_price, 2)
+                            if printed_unit_price is not None
+                            else None
+                        ),
+                        "packages_count": float(cartons) if cartons else None,
+                    }
+                    pl_row = packing_rows.get(code.upper())
+                    if pl_row:
+                        item["qty_pkg"] = pl_row["qty_pkg"]
+                        if "gross" in pl_row:
+                            item.update(
+                                gross_weight_kg=pl_row["gross"],
+                                net_weight_kg=pl_row["net"],
+                                total_cbm=pl_row["cbm"],
+                            )
+                    items.append(item)
 
         # 4. Delivery Standard Invoice space-separated row pattern
         # Matches: PSHD041 [.PA01.MA03] Mobile table with metal base... 4.00 Pcs 124.00 496.00
@@ -1663,16 +1695,36 @@ class PurchaseOrderExtractor(BaseExtractor):
         if packing:
             return packing
 
-        # 2. Variant Packing List format
+        # 2. Variant Packing List format (isolated to packing section when heading is present)
         is_pl = bool(re.search(r"PACKING\s+(?:&\s*WEIGHT\s+|AND\s+WEIGHT\s+)?LIST", text, re.IGNORECASE))
+        _, pl_section = self._split_invoice_and_packing(text)
+        pl_scope = pl_section or text
+        if pl_section:
+            for code, row in self._color_code_packing_rows(pl_section).items():
+                if "gross" not in row or row["qty_pkg"] <= 0:
+                    continue
+                packing.append({
+                    "item_code": code,
+                    "description": None,
+                    "package_type": "Carton",
+                    "qty_pkg": row["qty_pkg"],
+                    "qty_pcs": row["qty_pcs"],
+                    "gross_weight_unit_kg": round(row["gross"] / row["qty_pkg"], 3),
+                    "net_weight_unit_kg": round(row["net"] / row["qty_pkg"], 3),
+                    "total_gross_weight_kg": row["gross"],
+                    "total_net_weight_kg": row["net"],
+                    "total_cbm": row["cbm"],
+                })
+            if packing:
+                return packing
         cn_pl = re.search(
             r"TOTAL:?\s*(\d+)\s*(?:CTNS?|PKGS?|COLLI)?\s+(\d+)\s*(?:PCS|UNITS?|SETS?)?\s+([0-9.,]+)\s*(?:KGS?|KG)?\s+([0-9.,]+)\s*(?:KGS?|KG)?\s+([0-9.,]+)(?:\s*CBM|\s*M3)?",
-            text,
+            pl_scope,
             re.IGNORECASE,
         )
         variant_matches = list(re.finditer(
             r"^\s*([A-Z]{2,4}-\d{3,5})\s+(\d+)\s+(\d+)(?:\s+([0-9.,]+))?(?:\s+([0-9.,]+))?(?:\s+([0-9.,]+))?",
-            text,
+            pl_scope,
             re.MULTILINE | re.IGNORECASE,
         ))
 
