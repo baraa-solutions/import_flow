@@ -113,6 +113,10 @@ class ItemSupplierCatalog(Base):
     )
 
     supplier_item_code = Column(String(100), nullable=True, index=True)
+    normalized_supplier_item_code = Column(String(100), nullable=True, index=True)
+    default_uom_code = Column(String(30), nullable=True)
+    price_basis_uom_code = Column(String(30), nullable=True)
+    spec_variant_key = Column(String(100), nullable=True)
     supplier_description = Column(String(500), nullable=True)
 
     last_confirmed_price = Column(Float, nullable=True)

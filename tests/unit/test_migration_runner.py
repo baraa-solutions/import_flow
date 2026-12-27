@@ -409,7 +409,9 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> f7c2e1a9d4b6 (incoterm_responsibilities is_active soft delete)
     # -> c1d4e7f2a8b5 (record_locks pessimistic edit lock table)
     # -> d2e5f8a1b3c7 (phase 3 document_validity_rules, gafta_member_countries, origin & insurance validity cols)
-    assert script.get_revision(HEAD_REVISION).down_revision == "c1d4e7f2a8b5"
+    # -> e3f6a9b2c4d8 (batch 1 stage 1 supplier documents, versions, aliases, material codes, UOM conversions)
+    assert script.get_revision(HEAD_REVISION).down_revision == "d2e5f8a1b3c7"
+    assert script.get_revision("d2e5f8a1b3c7").down_revision == "c1d4e7f2a8b5"
     assert script.get_revision("c1d4e7f2a8b5").down_revision == "f7c2e1a9d4b6"
     assert script.get_revision("f7c2e1a9d4b6").down_revision == "be26ad451c39"
     assert script.get_revision("be26ad451c39").down_revision == "d5f1a3c7e9b2"

@@ -3477,6 +3477,18 @@
       "note"
     ]
   },
+  "ITEM_UOM_CONVERSION_FACTOR_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "ITEM_UOM_CONVERSION_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "IT_BOOKING_EXISTS": {
     "params": [
       "transport_code",
@@ -5567,6 +5579,18 @@
       "note"
     ]
   },
+  "SUPPLIER_CODE_ALIAS_EXISTS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_CODE_ALIAS_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "SUPPLIER_CREDIT_LIMIT_EXCEEDED": {
     "params": [
       "currency",
@@ -5592,6 +5616,36 @@
       "note"
     ]
   },
+  "SUPPLIER_DOC_INVALID_REF": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_DOC_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_DOC_SUPERSEDES_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_DOC_UID_EXISTS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_DOC_VERSION_SHA_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "SUPPLIER_LEDGER_EGP_PAYMENT_NOT_CONVERTED": {
     "params": [
       "import_file_code",
@@ -5606,6 +5660,18 @@
       "import_file_code",
       "reason"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_MATERIAL_CODE_EXISTS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_MATERIAL_CODE_NOT_FOUND": {
+    "params": [],
     "parts": [
       "note"
     ]
