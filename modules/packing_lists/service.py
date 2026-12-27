@@ -725,6 +725,8 @@ class PackingListsService:
             self._ensure_editable(pl)
             if self.repo.has_active_child_units(handling_unit_id):
                 raise pl_error(409, "HANDLING_UNIT_HAS_ACTIVE_CHILDREN")
+            if self.repo.has_lot_records_for_unit(handling_unit_id):
+                raise pl_error(409, "HANDLING_UNIT_HAS_ACTIVE_CHILDREN")
             expected_version = int(pl.version)
             unit.is_active = False
             unit.updated_at = _now()

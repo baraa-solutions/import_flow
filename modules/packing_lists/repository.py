@@ -187,6 +187,14 @@ class PackingListsRepository:
             is not None
         )
 
+    def has_lot_records_for_unit(self, handling_unit_id: int) -> bool:
+        return (
+            self.db.query(PackingLotRecord.lot_record_id)
+            .filter(PackingLotRecord.handling_unit_id == handling_unit_id)
+            .first()
+            is not None
+        )
+
     # ── Contents ─────────────────────────────────────────────────────────────
 
     def get_content(self, content_id: int) -> Optional[HandlingUnitContent]:

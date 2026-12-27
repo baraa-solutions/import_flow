@@ -466,6 +466,20 @@ def test_cycle_cross_pl_parent_and_weight_validations(env):
     assert anc_cyc.status_code == 422
     assert anc_cyc.json()["detail"]["code"] == "HANDLING_UNIT_CYCLE_DETECTED"
 
+    # 3-node ancestor cycle: A -> B -> C -> A
+    u_c = client.post(
+        f"/api/v1/packing-lists/{pl1['packing_list_id']}/units",
+        json={"unit_code": "U-C", "unit_type": "BAG", "parent_unit_id": u_b["handling_unit_id"]},
+        headers=op,
+    ).json()
+    tri_cyc = client.put(
+        f"/api/v1/packing-lists/units/{u_a['handling_unit_id']}",
+        json={"parent_unit_id": u_c["handling_unit_id"]},
+        headers=op,
+    )
+    assert tri_cyc.status_code == 422
+    assert tri_cyc.json()["detail"]["code"] == "HANDLING_UNIT_CYCLE_DETECTED"
+
     # Cross-packing-list parent rejected
     cross = client.put(
         f"/api/v1/packing-lists/units/{u_b['handling_unit_id']}",
@@ -646,6 +660,24 @@ def test_lot_evidence_check_api_and_direct_sql_and_lot_separation(env):
     assert len(unlinked_list.json()) == 1
     assert unlinked_list.json()[0]["lot_number"] == "MFG-LOT-2026-A"
 
+    # Deleting a handling unit referenced by a packing_lot_records row returns 409
+    del_linked_unit = client.delete(f"/api/v1/packing-lists/units/{u1['handling_unit_id']}", headers=op)
+    assert del_linked_unit.status_code == 409
+    assert del_linked_unit.json()["detail"]["code"] == "HANDLING_UNIT_HAS_ACTIVE_CHILDREN"
+
+    # Unlinking the lot record with UNLINKED_NO_EVIDENCE allows deleting the unit
+    unlink_resp = client.put(
+        f"/api/v1/packing-lists/lots/{linked.json()['lot_record_id']}",
+        json={"handling_unit_id": None, "linkage_evidence_type": "UNLINKED_NO_EVIDENCE"},
+        headers=op,
+    )
+    assert unlink_resp.status_code == 200, unlink_resp.text
+    assert unlink_resp.json()["handling_unit_id"] is None
+
+    del_after_unlink = client.delete(f"/api/v1/packing-lists/units/{u1['handling_unit_id']}", headers=op)
+    assert del_after_unlink.status_code == 200, del_after_unlink.text
+    assert del_after_unlink.json()["deleted"] is True
+
 
 def test_confirm_lock_soft_delete_and_explicit_null_put_422(env):
     client = env["client"]
@@ -731,6 +763,9 @@ def test_rbac_401_and_403(env):
     # Operator has approve
     assert client.post(f"/api/v1/packing-lists/{draft.json()['packing_list_id']}/confirm", headers=op).status_code == 200
 
+    # Invalid status query parameter rejected with 422
+    assert client.get("/api/v1/packing-lists?status=BOGUS", headers=viewer).status_code == 422
+
 
 def test_alembic_roundtrip_preserves_existing_rows(tmp_path: Path):
     from database import migration_runner
@@ -774,6 +809,21 @@ def test_alembic_roundtrip_preserves_existing_rows(tmp_path: Path):
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == STAGE3_REV
         assert conn.execute(text("SELECT COUNT(*) FROM suppliers WHERE supplier_code='LEG-1'")).scalar_one() == 1
 
+        # Verify packing_lot_records.handling_unit_id FK uses RESTRICT (consistent with CHECK constraint)
+        model_fks = [
+            fk for fk in PackingLotRecord.__table__.foreign_keys
+            if fk.parent.name == "handling_unit_id"
+        ]
+        assert len(model_fks) == 1
+        assert model_fks[0].ondelete == "RESTRICT"
+
+        reflected_fks = [
+            fk for fk in inspect(conn).get_foreign_keys("packing_lot_records")
+            if fk.get("constrained_columns") == ["handling_unit_id"]
+        ]
+        assert len(reflected_fks) == 1
+        assert reflected_fks[0].get("options", {}).get("ondelete") == "RESTRICT"
+
         command.downgrade(cfg, STAGE2_REV)
         assert not (expected_tables & set(inspect(conn).get_table_names()))
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == STAGE2_REV
@@ -783,4 +833,19 @@ def test_alembic_roundtrip_preserves_existing_rows(tmp_path: Path):
         assert expected_tables <= set(inspect(conn).get_table_names())
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == STAGE3_REV
         assert conn.execute(text("SELECT COUNT(*) FROM suppliers WHERE supplier_code='LEG-1'")).scalar_one() == 1
+
+        # Verify packing_lot_records.handling_unit_id FK uses RESTRICT (consistent with CHECK constraint)
+        model_fks = [
+            fk for fk in PackingLotRecord.__table__.foreign_keys
+            if fk.parent.name == "handling_unit_id"
+        ]
+        assert len(model_fks) == 1
+        assert model_fks[0].ondelete == "RESTRICT"
+
+        reflected_fks = [
+            fk for fk in inspect(conn).get_foreign_keys("packing_lot_records")
+            if fk.get("constrained_columns") == ["handling_unit_id"]
+        ]
+        assert len(reflected_fks) == 1
+        assert reflected_fks[0].get("options", {}).get("ondelete") == "RESTRICT"
     engine.dispose()

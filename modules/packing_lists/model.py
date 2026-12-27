@@ -383,7 +383,7 @@ class PackingLotRecord(Base):
     )
     handling_unit_id = Column(
         Integer,
-        ForeignKey("handling_units.handling_unit_id", ondelete="SET NULL"),
+        ForeignKey("handling_units.handling_unit_id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )

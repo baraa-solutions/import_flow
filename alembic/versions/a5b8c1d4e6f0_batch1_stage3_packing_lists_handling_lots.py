@@ -228,7 +228,7 @@ def upgrade() -> None:
                 "OR (handling_unit_id IS NOT NULL AND linkage_evidence_type <> 'UNLINKED_NO_EVIDENCE')",
                 name="ck_plr_evidence_required_for_unit_link",
             ),
-            sa.ForeignKeyConstraint(["handling_unit_id"], ["handling_units.handling_unit_id"], ondelete="SET NULL"),
+            sa.ForeignKeyConstraint(["handling_unit_id"], ["handling_units.handling_unit_id"], ondelete="RESTRICT"),
             sa.ForeignKeyConstraint(["invoice_line_id"], ["supplier_invoice_lines.invoice_line_id"], ondelete="SET NULL"),
             sa.ForeignKeyConstraint(["master_item_id"], ["master_items.item_id"], ondelete="SET NULL"),
             sa.ForeignKeyConstraint(["packing_list_id"], ["packing_lists.packing_list_id"], ondelete="CASCADE"),
