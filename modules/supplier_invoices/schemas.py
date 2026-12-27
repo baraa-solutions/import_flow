@@ -59,7 +59,7 @@ class SupplierInvoiceLineCreate(BaseModel):
     uom_code: str = Field(..., min_length=1, max_length=30)
     unit_price_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=4)
     price_basis_uom_code: Optional[str] = Field(default=None, max_length=30)
-    line_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
+    line_total_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     customs_unit_price_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=4)
     is_free_of_charge: bool = False
     color_label: Optional[str] = Field(default=None, max_length=100)
@@ -79,6 +79,12 @@ class SupplierInvoiceLineCreate(BaseModel):
         cleaned = _strip_optional(value)
         return cleaned.upper() if cleaned else None
 
+    @model_validator(mode="after")
+    def _validate_goods_quantity(self) -> "SupplierInvoiceLineCreate":
+        if self.line_kind == "GOODS" and not self.is_free_of_charge and self.quantity <= 0:
+            raise ValueError("quantity must be greater than 0 for GOODS lines")
+        return self
+
 
 class SupplierInvoiceLineUpdate(BaseModel):
     line_no: Optional[int] = Field(default=None, ge=1)
@@ -96,7 +102,7 @@ class SupplierInvoiceLineUpdate(BaseModel):
     uom_code: Optional[str] = Field(default=None, min_length=1, max_length=30)
     unit_price_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=4)
     price_basis_uom_code: Optional[str] = Field(default=None, max_length=30)
-    line_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
+    line_total_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     customs_unit_price_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=4)
     is_free_of_charge: Optional[bool] = None
     color_label: Optional[str] = Field(default=None, max_length=100)
@@ -160,7 +166,7 @@ class SupplierInvoiceLineResponse(BaseModel):
 class SupplierInvoiceChargeCreate(BaseModel):
     charge_type: ChargeType
     description: Optional[str] = Field(default=None, max_length=300)
-    amount_fx: Decimal = Field(..., max_digits=14, decimal_places=2)
+    amount_fx: Decimal = Field(..., ge=0, max_digits=14, decimal_places=2)
     is_included_in_goods_value: bool = False
     affects_customs_base: bool = True
     allocation_method: Optional[str] = Field(default=None, max_length=30)
@@ -170,7 +176,7 @@ class SupplierInvoiceChargeCreate(BaseModel):
 class SupplierInvoiceChargeUpdate(BaseModel):
     charge_type: Optional[ChargeType] = None
     description: Optional[str] = Field(default=None, max_length=300)
-    amount_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
+    amount_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     is_included_in_goods_value: Optional[bool] = None
     affects_customs_base: Optional[bool] = None
     allocation_method: Optional[str] = Field(default=None, max_length=30)

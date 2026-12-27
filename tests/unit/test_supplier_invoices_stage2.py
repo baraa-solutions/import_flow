@@ -859,3 +859,653 @@ def test_alembic_roundtrip_and_db_constraints(tmp_path: Path):
         assert "supplier_invoices" in insp_up2.get_table_names()
         assert conn.execute(text("SELECT COUNT(*) FROM suppliers WHERE supplier_code='SUP-RT'")).scalar_one() == 1
     engine.dispose()
+
+
+# ── Regression tests for Reviewer findings (HIGH-1..3, MEDIUM-4..8, LOW-9/11/13) ──
+
+
+def test_swift_override_stale_after_amount_currency_file_or_swift_change(env):
+    c = env["client"]
+    db = env["db"]
+    sup_id = env["sup"].supplier_id
+    imp_id = env["imp"].import_file_id
+    h_ops = env["headers"]["ops"]
+    h_fin = env["headers"]["fin"]
+    h_gm = env["headers"]["gm"]
+    h_admin = env["headers"]["admin"]
+
+    imp2 = ImportFile(
+        import_file_code=f"IMP-S2-B-{uuid.uuid4().hex[:6].upper()}",
+        company_name="Sorour Import Co",
+        supplier_id=sup_id,
+        supplier_name=env["sup"].company_name,
+    )
+    db.add(imp2)
+    db.commit()
+    db.refresh(imp2)
+
+    _create_swift_payment(db, import_file_id=imp_id, supplier_id=sup_id, amount=5000.0)
+
+    # Create FINAL invoice (8,000 > 5,000 SWIFT)
+    r_inv = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup_id,
+            "import_file_id": imp_id,
+            "invoice_role": "FINAL",
+            "invoice_number": "INV-OVR-SCOPE",
+            "currency_code": "USD",
+            "lines": [{"line_no": 1, "quantity": "8", "uom_code": "PCS", "unit_price_fx": "1000"}],
+        },
+        headers=h_ops,
+    )
+    assert r_inv.status_code == 201, r_inv.text
+    inv_id = r_inv.json()["invoice_id"]
+    ver_initial = r_inv.json()["version"]
+
+    # ADMIN (non-creator) can grant executive override
+    r_ovr = c.post(
+        f"/api/v1/supplier-invoices/{inv_id}/swift-override",
+        json={"reason": "Admin authorized pending wire", "attachment_path": "/docs/admin_ovr.pdf"},
+        headers=h_admin,
+    )
+    assert r_ovr.status_code == 201, r_ovr.text
+    assert r_ovr.json()["approved_by"] == "s2_admin"
+    assert c.get(f"/api/v1/supplier-invoices/{inv_id}", headers=h_fin).json()["version"] > ver_initial
+
+    # Aging report keeps alert_persistent=True even with an active override
+    aging = c.get("/api/v1/supplier-invoices/open-balances-aging", headers=env["headers"]["viewer"]).json()
+    ag_item = next(it for it in aging["items"] if it["invoice_id"] == inv_id)
+    assert ag_item["has_active_override"] is True
+    assert ag_item["alert_persistent"] is True
+
+    # 1) Inflating invoice total after override invalidates override -> 409 SUPPLIER_INVOICE_EXCEEDS_SWIFT
+    r_add = c.post(
+        f"/api/v1/supplier-invoices/{inv_id}/lines",
+        json={"line_no": 2, "quantity": "1", "uom_code": "PCS", "unit_price_fx": "500"},
+        headers=h_ops,
+    )
+    assert r_add.status_code == 201
+    line2_id = r_add.json()["invoice_line_id"]
+    r_inf = c.post(f"/api/v1/supplier-invoices/{inv_id}/approve", headers=h_fin)
+    assert r_inf.status_code == 409
+    assert r_inf.json()["detail"]["code"] == "SUPPLIER_INVOICE_EXCEEDS_SWIFT"
+    assert c.get(f"/api/v1/supplier-invoices/{inv_id}", headers=h_fin).json()["approval_status"] == "DRAFT"
+
+    # Revert line 2 so total is back to 8,000
+    assert c.delete(f"/api/v1/supplier-invoices/lines/{line2_id}", headers=h_ops).status_code == 200
+
+    # 2) Changing currency via PUT on invoice with lines/override is blocked (409)
+    r_ccy_put = c.put(
+        f"/api/v1/supplier-invoices/{inv_id}",
+        json={"currency_code": "EUR"},
+        headers=h_ops,
+    )
+    assert r_ccy_put.status_code == 409
+    # Matching currency via PUT is allowed
+    assert (
+        c.put(f"/api/v1/supplier-invoices/{inv_id}", json={"currency_code": "USD"}, headers=h_ops).status_code
+        == 200
+    )
+
+    # Even if currency drifted out-of-band (DB), approve treats override as stale -> 409 SUPPLIER_INVOICE_EXCEEDS_SWIFT
+    db.execute(text("UPDATE supplier_invoices SET currency_code='EUR' WHERE invoice_id=:id"), {"id": inv_id})
+    db.commit()
+    r_ccy_stale = c.post(f"/api/v1/supplier-invoices/{inv_id}/approve", headers=h_fin)
+    assert r_ccy_stale.status_code == 409
+    assert r_ccy_stale.json()["detail"]["code"] == "SUPPLIER_INVOICE_EXCEEDS_SWIFT"
+    db.execute(text("UPDATE supplier_invoices SET currency_code='USD' WHERE invoice_id=:id"), {"id": inv_id})
+    db.commit()
+
+    # 3) Changing import_file_id after override invalidates override -> 409 SUPPLIER_INVOICE_EXCEEDS_SWIFT
+    assert (
+        c.put(
+            f"/api/v1/supplier-invoices/{inv_id}",
+            json={"import_file_id": imp2.import_file_id},
+            headers=h_ops,
+        ).status_code
+        == 200
+    )
+    r_file_stale = c.post(f"/api/v1/supplier-invoices/{inv_id}/approve", headers=h_fin)
+    assert r_file_stale.status_code == 409
+    assert r_file_stale.json()["detail"]["code"] == "SUPPLIER_INVOICE_EXCEEDS_SWIFT"
+
+    # Restore import_file_id back to imp_id
+    assert (
+        c.put(f"/api/v1/supplier-invoices/{inv_id}", json={"import_file_id": imp_id}, headers=h_ops).status_code
+        == 200
+    )
+
+    # 4) Changing swift_total (adding another SWIFT payment so total=6,000, still < 8,000) invalidates override
+    _create_swift_payment(db, import_file_id=imp_id, supplier_id=sup_id, amount=1000.0)
+    r_swift_stale = c.post(f"/api/v1/supplier-invoices/{inv_id}/approve", headers=h_fin)
+    assert r_swift_stale.status_code == 409
+    assert r_swift_stale.json()["detail"]["code"] == "SUPPLIER_INVOICE_EXCEEDS_SWIFT"
+
+    # Re-grant override with GM matching current (8,000 vs 6,000) -> approve succeeds!
+    r_ovr2 = c.post(
+        f"/api/v1/supplier-invoices/{inv_id}/swift-override",
+        json={"reason": "GM re-approved updated SWIFT gap", "attachment_path": "/docs/gm_ovr2.pdf"},
+        headers=h_gm,
+    )
+    assert r_ovr2.status_code == 201
+    r_ok = c.post(f"/api/v1/supplier-invoices/{inv_id}/approve", headers=h_fin)
+    assert r_ok.status_code == 200, r_ok.text
+    assert r_ok.json()["approval_status"] == "APPROVED"
+
+
+def test_proforma_currency_supplier_mismatch_and_self_ref_guards(env):
+    c = env["client"]
+    db = env["db"]
+    sup1 = env["sup"]
+    h_ops = env["headers"]["ops"]
+    h_fin = env["headers"]["fin"]
+
+    uid = uuid.uuid4().hex[:6].upper()
+    sup2 = Supplier(
+        supplier_code=f"SUP2-{uid}",
+        company_name="Other Supplier",
+        supplier_type="MANUFACTURER",
+        registration_type="FACTORY",
+        foreign_exporter_id=f"EXP2-{uid}",
+        foreign_exporter_country="Italy",
+        foreign_exporter_country_code="IT",
+        address="Milan",
+    )
+    db.add(sup2)
+    db.commit()
+    db.refresh(sup2)
+
+    pi = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup1.supplier_id,
+            "invoice_role": "PROFORMA",
+            "invoice_number": "PI-MATCH-1",
+            "currency_code": "USD",
+            "lines": [{"line_no": 1, "quantity": "5", "uom_code": "PCS", "unit_price_fx": "100"}],
+        },
+        headers=h_ops,
+    ).json()
+    pi_id = pi["invoice_id"]
+
+    # Currency mismatch on create
+    r_ccy = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup1.supplier_id,
+            "invoice_role": "FINAL",
+            "invoice_number": "INV-CCY-MIS",
+            "parent_proforma_invoice_id": pi_id,
+            "currency_code": "EUR",
+        },
+        headers=h_ops,
+    )
+    assert r_ccy.status_code == 422
+    assert r_ccy.json()["detail"]["code"] == "SUPPLIER_INVOICE_PROFORMA_REF_INVALID"
+
+    # Supplier mismatch on create
+    r_sup = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup2.supplier_id,
+            "invoice_role": "FINAL",
+            "invoice_number": "INV-SUP-MIS",
+            "parent_proforma_invoice_id": pi_id,
+            "currency_code": "USD",
+        },
+        headers=h_ops,
+    )
+    assert r_sup.status_code == 422
+    assert r_sup.json()["detail"]["code"] == "SUPPLIER_INVOICE_PROFORMA_REF_INVALID"
+
+    # Self-reference on update (LOW-13)
+    r_self = c.put(
+        f"/api/v1/supplier-invoices/{pi_id}",
+        json={"parent_proforma_invoice_id": pi_id},
+        headers=h_ops,
+    )
+    assert r_self.status_code == 422
+    assert r_self.json()["detail"]["code"] == "SUPPLIER_INVOICE_PROFORMA_REF_INVALID"
+
+    # Header-only EUR invoice cannot be linked to USD proforma via PUT
+    eur_inv = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup1.supplier_id,
+            "invoice_role": "COMMERCIAL",
+            "invoice_number": "INV-EUR-HDR",
+            "currency_code": "EUR",
+        },
+        headers=h_ops,
+    ).json()
+    r_link_bad = c.put(
+        f"/api/v1/supplier-invoices/{eur_inv['invoice_id']}",
+        json={"parent_proforma_invoice_id": pi_id},
+        headers=h_ops,
+    )
+    assert r_link_bad.status_code == 422
+    assert r_link_bad.json()["detail"]["code"] == "SUPPLIER_INVOICE_PROFORMA_REF_INVALID"
+
+    # Header-only USD invoice linked to USD proforma cannot switch currency to EUR via PUT
+    usd_inv = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup1.supplier_id,
+            "invoice_role": "COMMERCIAL",
+            "invoice_number": "INV-USD-HDR",
+            "parent_proforma_invoice_id": pi_id,
+            "currency_code": "USD",
+        },
+        headers=h_ops,
+    ).json()
+    r_ccy_upd = c.put(
+        f"/api/v1/supplier-invoices/{usd_inv['invoice_id']}",
+        json={"currency_code": "EUR"},
+        headers=h_ops,
+    )
+    assert r_ccy_upd.status_code == 422
+    assert r_ccy_upd.json()["detail"]["code"] == "SUPPLIER_INVOICE_PROFORMA_REF_INVALID"
+
+    # Defensive check inside approve_invoice() when proforma currency mismatches (out-of-band DB edit)
+    db.execute(
+        text("UPDATE supplier_invoices SET currency_code='GBP' WHERE invoice_id=:id"),
+        {"id": usd_inv["invoice_id"]},
+    )
+    db.commit()
+    r_app_mis = c.post(f"/api/v1/supplier-invoices/{usd_inv['invoice_id']}/approve", headers=h_fin)
+    assert r_app_mis.status_code == 422
+    assert r_app_mis.json()["detail"]["code"] == "SUPPLIER_INVOICE_PROFORMA_REF_INVALID"
+
+
+def test_negative_amounts_zero_split_and_incoterm_put_update(env):
+    c = env["client"]
+    sup_id = env["sup"].supplier_id
+    h_ops = env["headers"]["ops"]
+
+    # Negative line_total_fx rejected (422)
+    assert (
+        c.post(
+            "/api/v1/supplier-invoices",
+            json={
+                "supplier_id": sup_id,
+                "invoice_role": "COMMERCIAL",
+                "invoice_number": "INV-NEG-LN",
+                "currency_code": "USD",
+                "lines": [{"line_no": 1, "quantity": "1", "uom_code": "PCS", "line_total_fx": "-10.00"}],
+            },
+            headers=h_ops,
+        ).status_code
+        == 422
+    )
+
+    # GOODS with quantity=0 rejected (422)
+    assert (
+        c.post(
+            "/api/v1/supplier-invoices",
+            json={
+                "supplier_id": sup_id,
+                "invoice_role": "COMMERCIAL",
+                "invoice_number": "INV-ZERO-GOODS",
+                "currency_code": "USD",
+                "lines": [{"line_no": 1, "line_kind": "GOODS", "quantity": "0", "uom_code": "PCS", "unit_price_fx": "10"}],
+            },
+            headers=h_ops,
+        ).status_code
+        == 422
+    )
+
+    # Negative charge amount_fx rejected (422)
+    assert (
+        c.post(
+            "/api/v1/supplier-invoices",
+            json={
+                "supplier_id": sup_id,
+                "invoice_role": "COMMERCIAL",
+                "invoice_number": "INV-NEG-CH",
+                "currency_code": "USD",
+                "charges": [{"charge_type": "FREIGHT", "amount_fx": "-5.00"}],
+            },
+            headers=h_ops,
+        ).status_code
+        == 422
+    )
+
+    # FREE_OF_CHARGE with quantity=0 allowed, start as FOB then PUT incoterm_code -> CIF
+    r = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup_id,
+            "invoice_role": "COMMERCIAL",
+            "invoice_number": "INV-SPLIT-ZERO",
+            "currency_code": "USD",
+            "incoterm_code": "FOB",
+            "lines": [
+                {"line_no": 1, "line_kind": "FREE_OF_CHARGE", "is_free_of_charge": True, "quantity": "0", "uom_code": "PCS"},
+            ],
+        },
+        headers=h_ops,
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["missing_doc_flag"] is False
+    inv_id = r.json()["invoice_id"]
+
+    # Switch incoterm FOB -> CIF via PUT -> missing_doc_flag becomes True immediately!
+    r_put = c.put(f"/api/v1/supplier-invoices/{inv_id}", json={"incoterm_code": "CIF"}, headers=h_ops)
+    assert r_put.status_code == 200
+    assert r_put.json()["missing_doc_flag"] is True
+    assert "MISSING_DOCUMENT_SPLIT" in r_put.json()["warnings"]
+
+    # Zero FREIGHT and zero INSURANCE MUST keep missing_doc_flag = True!
+    assert (
+        c.post(
+            f"/api/v1/supplier-invoices/{inv_id}/charges",
+            json={"charge_type": "FREIGHT", "amount_fx": "0.00"},
+            headers=h_ops,
+        ).status_code
+        == 201
+    )
+    assert (
+        c.post(
+            f"/api/v1/supplier-invoices/{inv_id}/charges",
+            json={"charge_type": "INSURANCE", "amount_fx": "0.00"},
+            headers=h_ops,
+        ).status_code
+        == 201
+    )
+    after_zero = c.get(f"/api/v1/supplier-invoices/{inv_id}", headers=h_ops).json()
+    assert after_zero["missing_doc_flag"] is True
+    assert "MISSING_DOCUMENT_SPLIT" in after_zero["warnings"]
+
+    # Negative charge on PUT rejected (422)
+    ch_id = after_zero["charges"][0]["charge_id"]
+    assert (
+        c.put(f"/api/v1/supplier-invoices/charges/{ch_id}", json={"amount_fx": "-1.00"}, headers=h_ops).status_code
+        == 422
+    )
+    # Updating both to positive satisfies split!
+    assert (
+        c.put(f"/api/v1/supplier-invoices/charges/{ch_id}", json={"amount_fx": "100.00"}, headers=h_ops).status_code
+        == 200
+    )
+    ch2_id = after_zero["charges"][1]["charge_id"]
+    assert (
+        c.put(f"/api/v1/supplier-invoices/charges/{ch2_id}", json={"amount_fx": "20.00"}, headers=h_ops).status_code
+        == 200
+    )
+    assert c.get(f"/api/v1/supplier-invoices/{inv_id}", headers=h_ops).json()["missing_doc_flag"] is False
+
+
+def test_lifecycle_guards_allocations_concurrency_nulls_and_refund_guard(env):
+    c = env["client"]
+    db = env["db"]
+    sup_id = env["sup"].supplier_id
+    imp_id = env["imp"].import_file_id
+    h_ops = env["headers"]["ops"]
+    h_fin = env["headers"]["fin"]
+    h_gm = env["headers"]["gm"]
+
+    _create_swift_payment(db, import_file_id=imp_id, supplier_id=sup_id, amount=20000.0)
+
+    # Create DRAFT invoice with 2 lines and 1 charge
+    r = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup_id,
+            "import_file_id": imp_id,
+            "invoice_role": "COMMERCIAL",
+            "invoice_number": "INV-LIFE-1",
+            "currency_code": "USD",
+            "lines": [
+                {"line_no": 1, "quantity": "2", "uom_code": "PCS", "unit_price_fx": "100"},
+                {"line_no": 2, "quantity": "3", "uom_code": "PCS", "unit_price_fx": "100"},
+            ],
+            "charges": [{"charge_type": "PACKING", "amount_fx": "10.00"}],
+        },
+        headers=h_ops,
+    )
+    assert r.status_code == 201
+    inv_data = r.json()
+    inv_id = inv_data["invoice_id"]
+    v0 = inv_data["version"]
+    ln1_id = inv_data["lines"][0]["invoice_line_id"]
+    ln2_id = inv_data["lines"][1]["invoice_line_id"]
+    ch_id = inv_data["charges"][0]["charge_id"]
+
+    # Explicit JSON null rejected on line, charge, allocation PUT endpoints (422)
+    assert (
+        c.put(f"/api/v1/supplier-invoices/lines/{ln1_id}", json={"quantity": None}, headers=h_ops).status_code == 422
+    )
+    assert (
+        c.put(f"/api/v1/supplier-invoices/charges/{ch_id}", json={"amount_fx": None}, headers=h_ops).status_code == 422
+    )
+
+    # Duplicate line_no on update_line -> 409 SUPPLIER_INVOICE_LINE_DUPLICATE_NO
+    r_dup_ln = c.put(f"/api/v1/supplier-invoices/lines/{ln2_id}", json={"line_no": 1}, headers=h_ops)
+    assert r_dup_ln.status_code == 409
+    assert r_dup_ln.json()["detail"]["code"] == "SUPPLIER_INVOICE_LINE_DUPLICATE_NO"
+
+    # Line update bumps inv.version -> stale expected_version on PUT returns 409
+    assert c.put(f"/api/v1/supplier-invoices/lines/{ln1_id}", json={"quantity": "4"}, headers=h_ops).status_code == 200
+    r_stale = c.put(
+        f"/api/v1/supplier-invoices/{inv_id}",
+        json={"variance_reason_notes": "stale", "expected_version": v0},
+        headers=h_ops,
+    )
+    assert r_stale.status_code == 409
+
+    # Create allocation (also bumps inv.version)
+    v_before_alloc = c.get(f"/api/v1/supplier-invoices/{inv_id}", headers=h_ops).json()["version"]
+    r_alloc = c.post(
+        "/api/v1/supplier-invoices/allocations",
+        json={
+            "po_id": env["po"].po_id,
+            "po_line_item_id": env["po_line"].item_id,
+            "invoice_line_id": ln1_id,
+            "allocated_qty": "2.0000",
+            "allocated_uom_code": "PCS",
+        },
+        headers=h_ops,
+    )
+    assert r_alloc.status_code == 201, r_alloc.text
+    alloc_id = r_alloc.json()["allocation_id"]
+    assert c.get(f"/api/v1/supplier-invoices/{inv_id}", headers=h_ops).json()["version"] > v_before_alloc
+    assert (
+        c.put(
+            f"/api/v1/supplier-invoices/allocations/{alloc_id}",
+            json={"allocated_qty": None},
+            headers=h_ops,
+        ).status_code
+        == 422
+    )
+
+    # Case-insensitive SoD check on swift-override (LOW-11)
+    db.execute(text("UPDATE supplier_invoices SET created_by='S2_GM' WHERE invoice_id=:id"), {"id": inv_id})
+    db.commit()
+    r_sod_ci = c.post(
+        f"/api/v1/supplier-invoices/{inv_id}/swift-override",
+        json={"reason": "case check", "attachment_path": "/docs/a.pdf"},
+        headers=h_gm,
+    )
+    assert r_sod_ci.status_code == 403
+    assert r_sod_ci.json()["detail"]["code"] == "SUPPLIER_INVOICE_OVERRIDE_SOD_VIOLATION"
+    db.execute(text("UPDATE supplier_invoices SET created_by='s2_ops' WHERE invoice_id=:id"), {"id": inv_id})
+    db.commit()
+
+    # Approve invoice -> locked! Lines, charges, allocations, override all rejected with 409!
+    assert c.post(f"/api/v1/supplier-invoices/{inv_id}/approve", headers=h_fin).status_code == 200
+    for resp in (
+        c.post(
+            f"/api/v1/supplier-invoices/{inv_id}/lines",
+            json={"line_no": 9, "quantity": "1", "uom_code": "PCS"},
+            headers=h_ops,
+        ),
+        c.put(f"/api/v1/supplier-invoices/lines/{ln1_id}", json={"quantity": "5"}, headers=h_ops),
+        c.delete(f"/api/v1/supplier-invoices/lines/{ln1_id}", headers=h_ops),
+        c.post(
+            f"/api/v1/supplier-invoices/{inv_id}/charges",
+            json={"charge_type": "OTHER", "amount_fx": "5.00"},
+            headers=h_ops,
+        ),
+        c.put(f"/api/v1/supplier-invoices/charges/{ch_id}", json={"amount_fx": "20.00"}, headers=h_ops),
+        c.delete(f"/api/v1/supplier-invoices/charges/{ch_id}", headers=h_ops),
+        c.post(
+            "/api/v1/supplier-invoices/allocations",
+            json={
+                "po_id": env["po"].po_id,
+                "po_line_item_id": env["po_line"].item_id,
+                "invoice_line_id": ln2_id,
+                "allocated_qty": "1.0000",
+                "allocated_uom_code": "PCS",
+            },
+            headers=h_ops,
+        ),
+        c.put(
+            f"/api/v1/supplier-invoices/allocations/{alloc_id}",
+            json={"allocated_qty": "1.0000"},
+            headers=h_ops,
+        ),
+        c.delete(f"/api/v1/supplier-invoices/allocations/{alloc_id}", headers=h_ops),
+        c.post(
+            f"/api/v1/supplier-invoices/{inv_id}/swift-override",
+            json={"reason": "after approve", "attachment_path": "/docs/a.pdf"},
+            headers=h_gm,
+        ),
+    ):
+        assert resp.status_code == 409, f"Expected 409, got {resp.status_code}: {resp.text}"
+
+    # Revise invoice -> old becomes SUPERSEDED -> cannot soft-delete SUPERSEDED (409)!
+    r_rev = c.post(f"/api/v1/supplier-invoices/{inv_id}/revise", json={}, headers=h_ops)
+    assert r_rev.status_code == 201
+    assert c.delete(f"/api/v1/supplier-invoices/{inv_id}", headers=h_ops).status_code == 409
+    assert (
+        c.post(
+            f"/api/v1/supplier-invoices/{inv_id}/lines",
+            json={"line_no": 10, "quantity": "1", "uom_code": "PCS"},
+            headers=h_ops,
+        ).status_code
+        == 409
+    )
+
+    # CANCELLED invoice rejects soft-delete, line mutation, and swift-override
+    r_can = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup_id,
+            "invoice_role": "COMMERCIAL",
+            "invoice_number": "INV-CANCEL-1",
+            "currency_code": "USD",
+            "lines": [{"line_no": 1, "quantity": "1", "uom_code": "PCS", "unit_price_fx": "50"}],
+        },
+        headers=h_ops,
+    ).json()
+    can_id = r_can["invoice_id"]
+    can_ln_id = r_can["lines"][0]["invoice_line_id"]
+    db.execute(text("UPDATE supplier_invoices SET approval_status='CANCELLED' WHERE invoice_id=:id"), {"id": can_id})
+    db.commit()
+    assert c.delete(f"/api/v1/supplier-invoices/{can_id}", headers=h_ops).status_code == 409
+    assert c.put(f"/api/v1/supplier-invoices/lines/{can_ln_id}", json={"quantity": "2"}, headers=h_ops).status_code == 409
+    assert (
+        c.post(
+            f"/api/v1/supplier-invoices/{can_id}/swift-override",
+            json={"reason": "cancelled", "attachment_path": "/docs/a.pdf"},
+            headers=h_gm,
+        ).status_code
+        == 409
+    )
+
+    # PROFORMA rejects swift-override (409)
+    pi = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup_id,
+            "invoice_role": "PROFORMA",
+            "invoice_number": "PI-NO-OVR",
+            "currency_code": "USD",
+            "lines": [{"line_no": 1, "quantity": "10", "uom_code": "PCS", "unit_price_fx": "100"}],
+        },
+        headers=h_ops,
+    ).json()
+    assert (
+        c.post(
+            f"/api/v1/supplier-invoices/{pi['invoice_id']}/swift-override",
+            json={"reason": "no proforma override", "attachment_path": "/docs/a.pdf"},
+            headers=h_gm,
+        ).status_code
+        == 409
+    )
+
+    # Soft-deleted DRAFT rejects update, approve, override, delete, spawn-shortfall-shipment (404)
+    sf_del = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup_id,
+            "invoice_role": "FINAL",
+            "invoice_number": "INV-SOFTDEL-1",
+            "parent_proforma_invoice_id": pi["invoice_id"],
+            "currency_code": "USD",
+            "variance_reason_notes": "short shipped",
+            "shortfall_resolution_type": "SECOND_SHIPMENT",
+            "lines": [{"line_no": 1, "quantity": "5", "uom_code": "PCS", "unit_price_fx": "100"}],
+        },
+        headers=h_ops,
+    ).json()
+    sd_id = sf_del["invoice_id"]
+    sd_ln_id = sf_del["lines"][0]["invoice_line_id"]
+    assert c.delete(f"/api/v1/supplier-invoices/{sd_id}", headers=h_ops).status_code == 200
+    assert c.delete(f"/api/v1/supplier-invoices/{sd_id}", headers=h_ops).status_code == 404
+    assert c.put(f"/api/v1/supplier-invoices/{sd_id}", json={"variance_reason_notes": "x"}, headers=h_ops).status_code == 404
+    assert c.post(f"/api/v1/supplier-invoices/{sd_id}/approve", headers=h_fin).status_code == 404
+    assert c.put(f"/api/v1/supplier-invoices/lines/{sd_ln_id}", json={"quantity": "6"}, headers=h_ops).status_code == 404
+    assert (
+        c.post(
+            f"/api/v1/supplier-invoices/{sd_id}/swift-override",
+            json={"reason": "deleted", "attachment_path": "/docs/a.pdf"},
+            headers=h_gm,
+        ).status_code
+        == 404
+    )
+    assert (
+        c.post(
+            f"/api/v1/supplier-invoices/{sd_id}/spawn-shortfall-shipment",
+            json={"invoice_number": "INV-SPAWN-DEL"},
+            headers=h_ops,
+        ).status_code
+        == 404
+    )
+
+    # REFUND shortfall with import_file_id=None MUST be blocked (never silently skip SupplierRefund)!
+    sf_no_file = c.post(
+        "/api/v1/supplier-invoices",
+        json={
+            "supplier_id": sup_id,
+            "invoice_role": "FINAL",
+            "invoice_number": "INV-REF-NOFILE",
+            "parent_proforma_invoice_id": pi["invoice_id"],
+            "currency_code": "USD",
+            "variance_reason_notes": "supplier owes refund",
+            "shortfall_resolution_type": "REFUND",
+            "lines": [{"line_no": 1, "quantity": "5", "uom_code": "PCS", "unit_price_fx": "100"}],
+        },
+        headers=h_ops,
+    ).json()
+    r_ref_block = c.post(f"/api/v1/supplier-invoices/{sf_no_file['invoice_id']}/approve", headers=h_fin)
+    assert r_ref_block.status_code == 409
+    assert r_ref_block.json()["detail"]["code"] == "SUPPLIER_INVOICE_SHORTFALL_RESOLUTION_REQUIRED"
+    assert db.query(SupplierRefund).filter_by(refund_code=f"REF-INV-{sf_no_file['invoice_id']}").count() == 0
+
+    # With import_file_id set -> approve creates SupplierRefund, and re-approve is blocked (409) without duplicating!
+    assert (
+        c.put(
+            f"/api/v1/supplier-invoices/{sf_no_file['invoice_id']}",
+            json={"import_file_id": imp_id},
+            headers=h_ops,
+        ).status_code
+        == 200
+    )
+    r_ref_ok = c.post(f"/api/v1/supplier-invoices/{sf_no_file['invoice_id']}/approve", headers=h_fin)
+    assert r_ref_ok.status_code == 200, r_ref_ok.text
+    ref_code = f"REF-INV-{sf_no_file['invoice_id']}"
+    assert r_ref_ok.json()["created_refund_code"] == ref_code
+    assert c.post(f"/api/v1/supplier-invoices/{sf_no_file['invoice_id']}/approve", headers=h_fin).status_code == 409
+    assert db.query(SupplierRefund).filter_by(refund_code=ref_code).count() == 1

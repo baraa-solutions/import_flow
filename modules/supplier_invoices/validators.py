@@ -39,7 +39,7 @@ def normalize_invoice_number(value: str) -> str:
     """Trim, collapse internal whitespace, and uppercase an invoice number."""
     cleaned = " ".join((value or "").strip().upper().split())
     if not cleaned:
-        raise si_error(422, "SUPPLIER_INVOICE_CURRENCY_INVALID")
+        raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
     return cleaned
 
 

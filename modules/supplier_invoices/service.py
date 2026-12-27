@@ -148,10 +148,15 @@ def compute_approved_final_invoice_balance(
     return {ccy: round_money(val) for ccy, val in sorted(totals.items())}
 
 
-def recompute_invoice_totals(invoice: SupplierInvoice) -> List[str]:
-    """Recompute goods subtotal, charges, discounts, financing markup, total, and CIF/DDP split flag.
+def _compute_invoice_totals_values(
+    invoice: SupplierInvoice,
+    *,
+    incoterm_override: Optional[str] = None,
+) -> Tuple[Dict[str, Any], List[str]]:
+    """Compute invoice totals dict and CIF/DDP split warnings without mutating the ORM row.
 
     NEVER invents or guesses missing freight/insurance splits on CIF/DDP invoices.
+    Zero or negative FREIGHT/INSURANCE charges do NOT satisfy the split requirement.
     """
     subtotal_goods = Decimal("0.00")
     total_charges = Decimal("0.00")
@@ -168,6 +173,9 @@ def recompute_invoice_totals(invoice: SupplierInvoice) -> List[str]:
         else:
             line_amt = Decimal("0.00")
 
+        if line_amt < _ZERO:
+            raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+
         if line.line_kind == "DISCOUNT":
             total_discounts += abs(line_amt)
         elif line.line_kind == "CHARGE":
@@ -175,11 +183,14 @@ def recompute_invoice_totals(invoice: SupplierInvoice) -> List[str]:
         elif line.line_kind in ("GOODS", "SAMPLE", "OTHER"):
             subtotal_goods += line_amt
 
-    charge_types_present = set()
+    positive_charge_types = set()
     for charge in invoice.charges or []:
         ctype = (charge.charge_type or "").upper()
-        charge_types_present.add(ctype)
         amt = _d(charge.amount_fx)
+        if amt < _ZERO:
+            raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+        if amt > _ZERO:
+            positive_charge_types.add(ctype)
         if ctype == "DISCOUNT":
             total_discounts += abs(amt)
         elif ctype == "FINANCING_FEE":
@@ -190,25 +201,39 @@ def recompute_invoice_totals(invoice: SupplierInvoice) -> List[str]:
             if not charge.is_included_in_goods_value:
                 total_charges += amt
 
-    invoice.subtotal_goods_fx = round_money(subtotal_goods)
-    invoice.total_charges_fx = round_money(total_charges)
-    invoice.total_discounts_fx = round_money(total_discounts)
-    invoice.financing_markup_fx = round_money(financing_markup)
-    invoice.computed_total_fx = round_money(subtotal_goods + total_charges - total_discounts)
-
     warnings: List[str] = []
-    incoterm = (invoice.incoterm_code or "").strip().upper()
+    effective_incoterm = incoterm_override if incoterm_override is not None else invoice.incoterm_code
+    incoterm = (effective_incoterm or "").strip().upper()
     if incoterm in _SPLIT_REQUIRED_INCOTERMS:
-        has_freight = "FREIGHT" in charge_types_present
-        has_insurance = "INSURANCE" in charge_types_present
+        has_freight = "FREIGHT" in positive_charge_types
+        has_insurance = "INSURANCE" in positive_charge_types
         if not (has_freight and has_insurance):
-            invoice.missing_doc_flag = True
+            missing_doc_flag = True
             warnings.append("MISSING_DOCUMENT_SPLIT")
         else:
-            invoice.missing_doc_flag = False
+            missing_doc_flag = False
     else:
-        invoice.missing_doc_flag = False
+        missing_doc_flag = False
 
+    values: Dict[str, Any] = {
+        "subtotal_goods_fx": round_money(subtotal_goods),
+        "total_charges_fx": round_money(total_charges),
+        "total_discounts_fx": round_money(total_discounts),
+        "financing_markup_fx": round_money(financing_markup),
+        "computed_total_fx": round_money(subtotal_goods + total_charges - total_discounts),
+        "missing_doc_flag": missing_doc_flag,
+    }
+    return values, warnings
+
+
+def recompute_invoice_totals(invoice: SupplierInvoice) -> List[str]:
+    """Recompute goods subtotal, charges, discounts, financing markup, total, and CIF/DDP split flag.
+
+    NEVER invents or guesses missing freight/insurance splits on CIF/DDP invoices.
+    """
+    values, warnings = _compute_invoice_totals_values(invoice)
+    for field, val in values.items():
+        setattr(invoice, field, val)
     return warnings
 
 
@@ -229,6 +254,8 @@ class SupplierInvoicesService:
         document_id: Optional[int] = None,
         source_version_id: Optional[int] = None,
         parent_proforma_invoice_id: Optional[int] = None,
+        currency_code: Optional[str] = None,
+        self_invoice_id: Optional[int] = None,
     ) -> Optional[SupplierInvoice]:
         if supplier_id is not None and not self.repo.supplier_exists(supplier_id):
             raise si_error(404, "SUPPLIER_INVOICE_INVALID_REF")
@@ -242,12 +269,22 @@ class SupplierInvoicesService:
             raise si_error(404, "SUPPLIER_INVOICE_INVALID_REF")
         parent_proforma = None
         if parent_proforma_invoice_id is not None:
+            if self_invoice_id is not None and parent_proforma_invoice_id == self_invoice_id:
+                raise si_error(422, "SUPPLIER_INVOICE_PROFORMA_REF_INVALID")
             parent_proforma = self.repo.get_invoice(parent_proforma_invoice_id)
             if (
                 parent_proforma is None
                 or not parent_proforma.is_active
                 or parent_proforma.invoice_role != "PROFORMA"
             ):
+                raise si_error(422, "SUPPLIER_INVOICE_PROFORMA_REF_INVALID")
+            if (
+                currency_code is not None
+                and (parent_proforma.currency_code or "").strip().upper()
+                != currency_code.strip().upper()
+            ):
+                raise si_error(422, "SUPPLIER_INVOICE_PROFORMA_REF_INVALID")
+            if supplier_id is not None and parent_proforma.supplier_id != supplier_id:
                 raise si_error(422, "SUPPLIER_INVOICE_PROFORMA_REF_INVALID")
         return parent_proforma
 
@@ -257,9 +294,57 @@ class SupplierInvoicesService:
         if catalog_id is not None and not self.repo.catalog_exists(catalog_id):
             raise si_error(404, "SUPPLIER_INVOICE_INVALID_REF")
 
+    def _require_active_invoice(self, invoice_id: int) -> SupplierInvoice:
+        inv = self.repo.get_invoice(invoice_id)
+        if inv is None or not inv.is_active:
+            raise si_error(404, "SUPPLIER_INVOICE_NOT_FOUND")
+        return inv
+
     def _ensure_editable(self, invoice: SupplierInvoice) -> None:
         if invoice.approval_status not in _EDITABLE_STATUSES:
             raise si_error(409, "SUPPLIER_INVOICE_LOCKED")
+
+    def _cas_bump_invoice(
+        self,
+        invoice_id: int,
+        *,
+        expected_version: int,
+        actor: str,
+        extra_values: Optional[Dict[str, Any]] = None,
+    ) -> int:
+        values: Dict[str, Any] = {
+            **(extra_values or {}),
+            "updated_at": _now(),
+            "updated_by": actor,
+        }
+        return cas_update(
+            self.db,
+            SupplierInvoice,
+            invoice_id,
+            values,
+            expected_version=expected_version,
+            extra_where=[SupplierInvoice.is_active.is_(True)],
+            entity_name="SupplierInvoice",
+            pk_column=SupplierInvoice.invoice_id,
+            current_user_name=actor,
+            not_found_detail={"code": "SUPPLIER_INVOICE_NOT_FOUND", "message": "Supplier invoice not found."},
+        )
+
+    def _recompute_and_bump_invoice_tx(
+        self,
+        inv: SupplierInvoice,
+        *,
+        expected_version: int,
+        actor: str,
+    ) -> int:
+        self.db.refresh(inv)
+        totals, _warnings = _compute_invoice_totals_values(inv)
+        return self._cas_bump_invoice(
+            inv.invoice_id,
+            expected_version=expected_version,
+            actor=actor,
+            extra_values=totals,
+        )
 
     def _linked_swift_total_for_invoice(self, invoice: SupplierInvoice) -> Tuple[Decimal, Optional[str]]:
         """Sum SWIFT transferred amounts on invoice.import_file_id matching invoice.currency_code."""
@@ -427,6 +512,8 @@ class SupplierInvoicesService:
         computed_line_total = line_payload.line_total_fx
         if computed_line_total is None and line_payload.unit_price_fx is not None and not line_payload.is_free_of_charge:
             computed_line_total = round_money(line_payload.quantity * line_payload.unit_price_fx)
+        if computed_line_total is not None and _d(computed_line_total) < _ZERO:
+            raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
         return SupplierInvoiceLine(
             invoice_id=invoice_id,
             line_no=line_payload.line_no,
@@ -466,6 +553,8 @@ class SupplierInvoicesService:
         charge_payload: SupplierInvoiceChargeCreate,
         actor: str,
     ) -> SupplierInvoiceCharge:
+        if _d(charge_payload.amount_fx) < _ZERO:
+            raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
         return SupplierInvoiceCharge(
             invoice_id=invoice_id,
             charge_type=charge_payload.charge_type,
@@ -489,6 +578,7 @@ class SupplierInvoicesService:
             document_id=payload.document_id,
             source_version_id=payload.source_version_id,
             parent_proforma_invoice_id=payload.parent_proforma_invoice_id,
+            currency_code=currency,
         )
         if (
             self.repo.find_active_invoice_by_number(payload.supplier_id, payload.invoice_role, norm_number)
@@ -565,71 +655,97 @@ class SupplierInvoicesService:
         *,
         actor: str,
     ) -> Dict[str, Any]:
-        inv = self.get_invoice(invoice_id)
-        self._ensure_editable(inv)
-
-        data = payload.model_dump(exclude_unset=True)
-        expected_version = data.pop("expected_version", None)
-
-        # PO & Proforma immutability: a PROFORMA row cannot be converted into another role in place
-        # and no invoice can be turned into a PROFORMA by overwriting.
-        if "invoice_role" in data and data["invoice_role"] != inv.invoice_role:
-            if inv.invoice_role == "PROFORMA" or data["invoice_role"] == "PROFORMA":
-                raise si_error(409, "SUPPLIER_INVOICE_PROFORMA_IMMUTABLE")
-
-        self._validate_header_refs(
-            beneficiary_supplier_id=data.get("beneficiary_supplier_id"),
-            import_file_id=data.get("import_file_id"),
-            document_id=data.get("document_id"),
-            source_version_id=data.get("source_version_id"),
-            parent_proforma_invoice_id=data.get("parent_proforma_invoice_id"),
-        )
-
-        target_role = data.get("invoice_role", inv.invoice_role)
-        if "invoice_number" in data:
-            norm_number = normalize_invoice_number(data["invoice_number"])
-            data["normalized_invoice_number"] = norm_number
-        else:
-            norm_number = inv.normalized_invoice_number
-
-        if "currency_code" in data:
-            data["currency_code"] = normalize_currency_code(data["currency_code"])
-        if "incoterm_code" in data:
-            data["incoterm_code"] = normalize_incoterm(data["incoterm_code"])
-
-        if (
-            self.repo.find_active_invoice_by_number(
-                inv.supplier_id,
-                target_role,
-                norm_number,
-                exclude_invoice_id=invoice_id,
-            )
-            is not None
-        ):
-            raise si_error(409, "SUPPLIER_INVOICE_DUPLICATE_NUMBER")
-
-        old_data = _invoice_snapshot(inv)
+        begin_write_tx(self.db)
         try:
+            inv = self._require_active_invoice(invoice_id)
+            self._ensure_editable(inv)
+
+            data = payload.model_dump(exclude_unset=True)
+            expected_version = data.pop("expected_version", None)
+
+            # PO & Proforma immutability: a PROFORMA row cannot be converted into another role in place
+            # and no invoice can be turned into a PROFORMA by overwriting.
+            if "invoice_role" in data and data["invoice_role"] != inv.invoice_role:
+                if inv.invoice_role == "PROFORMA" or data["invoice_role"] == "PROFORMA":
+                    raise si_error(409, "SUPPLIER_INVOICE_PROFORMA_IMMUTABLE")
+
+            if "currency_code" in data:
+                data["currency_code"] = normalize_currency_code(data["currency_code"])
+            if "incoterm_code" in data:
+                data["incoterm_code"] = normalize_incoterm(data["incoterm_code"])
+
+            target_currency = data.get("currency_code", inv.currency_code)
+            target_parent_proforma_id = (
+                data["parent_proforma_invoice_id"]
+                if "parent_proforma_invoice_id" in data
+                else inv.parent_proforma_invoice_id
+            )
+
+            # Reject re-denominating an invoice that already has lines, charges, or an active SWIFT override.
+            if (
+                "currency_code" in data
+                and target_currency != (inv.currency_code or "").strip().upper()
+            ):
+                has_children = bool(inv.lines) or bool(inv.charges)
+                has_override = self.repo.get_active_swift_exception(invoice_id) is not None
+                if has_children or has_override:
+                    raise si_error(409, "SUPPLIER_INVOICE_LOCKED")
+
+            self._validate_header_refs(
+                supplier_id=inv.supplier_id,
+                beneficiary_supplier_id=data.get("beneficiary_supplier_id"),
+                import_file_id=data.get("import_file_id"),
+                document_id=data.get("document_id"),
+                source_version_id=data.get("source_version_id"),
+                parent_proforma_invoice_id=target_parent_proforma_id,
+                currency_code=target_currency,
+                self_invoice_id=invoice_id,
+            )
+
+            target_role = data.get("invoice_role", inv.invoice_role)
+            if "invoice_number" in data:
+                norm_number = normalize_invoice_number(data["invoice_number"])
+                data["normalized_invoice_number"] = norm_number
+            else:
+                norm_number = inv.normalized_invoice_number
+
+            if (
+                self.repo.find_active_invoice_by_number(
+                    inv.supplier_id,
+                    target_role,
+                    norm_number,
+                    exclude_invoice_id=invoice_id,
+                )
+                is not None
+            ):
+                raise si_error(409, "SUPPLIER_INVOICE_DUPLICATE_NUMBER")
+
+            old_data = _invoice_snapshot(inv)
+            totals, _warnings = _compute_invoice_totals_values(
+                inv,
+                incoterm_override=data["incoterm_code"] if "incoterm_code" in data else None,
+            )
+
             cas_update(
                 self.db,
                 SupplierInvoice,
                 invoice_id,
-                {**data, "updated_at": _now(), "updated_by": actor},
+                {**data, **totals, "updated_at": _now(), "updated_by": actor},
                 expected_version=expected_version,
+                extra_where=[SupplierInvoice.is_active.is_(True)],
                 entity_name="SupplierInvoice",
                 pk_column=SupplierInvoice.invoice_id,
                 current_user_name=actor,
                 not_found_detail={"code": "SUPPLIER_INVOICE_NOT_FOUND", "message": "Supplier invoice not found."},
             )
-            self.db.flush()
-            self.db.expire_all()
-            updated = self.get_invoice(invoice_id)
-            recompute_invoice_totals(updated)
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
             if _is_unique_violation(exc):
                 raise si_error(409, "SUPPLIER_INVOICE_DUPLICATE_NUMBER") from exc
+            raise
+        except Exception:
+            self.db.rollback()
             raise
 
         updated = self.get_invoice(invoice_id)
@@ -651,25 +767,32 @@ class SupplierInvoicesService:
         actor: str,
         expected_version: Optional[int] = None,
     ) -> Dict[str, Any]:
-        inv = self.get_invoice(invoice_id)
-        if inv.approval_status == "APPROVED":
-            raise si_error(409, "SUPPLIER_INVOICE_LOCKED")
-        if inv.invoice_role == "PROFORMA":
-            raise si_error(409, "SUPPLIER_INVOICE_PROFORMA_IMMUTABLE")
+        begin_write_tx(self.db)
+        try:
+            inv = self._require_active_invoice(invoice_id)
+            if inv.approval_status in ("APPROVED", "SUPERSEDED", "CANCELLED"):
+                raise si_error(409, "SUPPLIER_INVOICE_LOCKED")
+            if inv.invoice_role == "PROFORMA":
+                raise si_error(409, "SUPPLIER_INVOICE_PROFORMA_IMMUTABLE")
 
-        old_data = _invoice_snapshot(inv)
-        cas_update(
-            self.db,
-            SupplierInvoice,
-            invoice_id,
-            {"is_active": False, "updated_at": _now(), "updated_by": actor},
-            expected_version=expected_version,
-            entity_name="SupplierInvoice",
-            pk_column=SupplierInvoice.invoice_id,
-            current_user_name=actor,
-            not_found_detail={"code": "SUPPLIER_INVOICE_NOT_FOUND", "message": "Supplier invoice not found."},
-        )
-        self.db.commit()
+            old_data = _invoice_snapshot(inv)
+            cas_update(
+                self.db,
+                SupplierInvoice,
+                invoice_id,
+                {"is_active": False, "updated_at": _now(), "updated_by": actor},
+                expected_version=expected_version,
+                extra_where=[SupplierInvoice.is_active.is_(True)],
+                entity_name="SupplierInvoice",
+                pk_column=SupplierInvoice.invoice_id,
+                current_user_name=actor,
+                not_found_detail={"code": "SUPPLIER_INVOICE_NOT_FOUND", "message": "Supplier invoice not found."},
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
         updated = self.get_invoice(invoice_id)
         self.audit.log_activity(
             entity_type="SupplierInvoice",
@@ -867,24 +990,26 @@ class SupplierInvoicesService:
     def add_line(
         self, invoice_id: int, payload: SupplierInvoiceLineCreate, *, actor: str
     ) -> SupplierInvoiceLine:
-        inv = self.get_invoice(invoice_id)
-        self._ensure_editable(inv)
-        if self.repo.find_line_by_no(invoice_id, payload.line_no) is not None:
-            raise si_error(409, "SUPPLIER_INVOICE_LINE_DUPLICATE_NO")
-
-        line = self._build_line_orm(invoice_id, payload, actor)
+        begin_write_tx(self.db)
         try:
+            inv = self._require_active_invoice(invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
+            if self.repo.find_line_by_no(invoice_id, payload.line_no) is not None:
+                raise si_error(409, "SUPPLIER_INVOICE_LINE_DUPLICATE_NO")
+
+            line = self._build_line_orm(invoice_id, payload, actor)
             self.db.add(line)
             self.db.flush()
-            self.db.refresh(inv)
-            recompute_invoice_totals(inv)
-            inv.updated_at = _now()
-            inv.updated_by = actor
+            self._recompute_and_bump_invoice_tx(inv, expected_version=expected_version, actor=actor)
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
             if _is_unique_violation(exc):
                 raise si_error(409, "SUPPLIER_INVOICE_LINE_DUPLICATE_NO") from exc
+            raise
+        except Exception:
+            self.db.rollback()
             raise
         self.db.refresh(line)
         return line
@@ -892,51 +1017,70 @@ class SupplierInvoicesService:
     def update_line(
         self, invoice_line_id: int, payload: SupplierInvoiceLineUpdate, *, actor: str
     ) -> SupplierInvoiceLine:
-        line = self.repo.get_line(invoice_line_id)
-        if line is None:
-            raise si_error(404, "SUPPLIER_INVOICE_LINE_NOT_FOUND")
-        inv = self.get_invoice(line.invoice_id)
-        self._ensure_editable(inv)
+        begin_write_tx(self.db)
+        try:
+            line = self.repo.get_line(invoice_line_id)
+            if line is None:
+                raise si_error(404, "SUPPLIER_INVOICE_LINE_NOT_FOUND")
+            inv = self._require_active_invoice(line.invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
 
-        data = payload.model_dump(exclude_unset=True)
-        self._validate_line_refs(data.get("master_item_id"), data.get("catalog_id"))
-        if "line_no" in data:
+            data = payload.model_dump(exclude_unset=True)
+            self._validate_line_refs(data.get("master_item_id"), data.get("catalog_id"))
+            if "line_no" in data:
+                if (
+                    self.repo.find_line_by_no(
+                        line.invoice_id, data["line_no"], exclude_line_id=invoice_line_id
+                    )
+                    is not None
+                ):
+                    raise si_error(409, "SUPPLIER_INVOICE_LINE_DUPLICATE_NO")
+            for k, v in data.items():
+                setattr(line, k, v)
             if (
-                self.repo.find_line_by_no(
-                    line.invoice_id, data["line_no"], exclude_line_id=invoice_line_id
-                )
-                is not None
+                line.line_kind == "GOODS"
+                and not line.is_free_of_charge
+                and _d(line.quantity) <= _ZERO
             ):
-                raise si_error(409, "SUPPLIER_INVOICE_LINE_DUPLICATE_NO")
-        for k, v in data.items():
-            setattr(line, k, v)
-        if "line_total_fx" not in data and ("quantity" in data or "unit_price_fx" in data):
-            if not line.is_free_of_charge and line.unit_price_fx is not None:
-                line.line_total_fx = round_money(_d(line.quantity) * _d(line.unit_price_fx))
-        line.updated_at = _now()
-        line.updated_by = actor
-        self.db.flush()
-        self.db.refresh(inv)
-        recompute_invoice_totals(inv)
-        inv.updated_at = _now()
-        inv.updated_by = actor
-        self.db.commit()
+                raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+            if "line_total_fx" not in data and ("quantity" in data or "unit_price_fx" in data):
+                if not line.is_free_of_charge and line.unit_price_fx is not None:
+                    line.line_total_fx = round_money(_d(line.quantity) * _d(line.unit_price_fx))
+            if line.line_total_fx is not None and _d(line.line_total_fx) < _ZERO:
+                raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+            line.updated_at = _now()
+            line.updated_by = actor
+            self.db.flush()
+            self._recompute_and_bump_invoice_tx(inv, expected_version=expected_version, actor=actor)
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            if _is_unique_violation(exc):
+                raise si_error(409, "SUPPLIER_INVOICE_LINE_DUPLICATE_NO") from exc
+            raise
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(line)
         return line
 
     def delete_line(self, invoice_line_id: int, *, actor: str) -> Dict[str, Any]:
-        line = self.repo.get_line(invoice_line_id)
-        if line is None:
-            raise si_error(404, "SUPPLIER_INVOICE_LINE_NOT_FOUND")
-        inv = self.get_invoice(line.invoice_id)
-        self._ensure_editable(inv)
-        self.db.delete(line)
-        self.db.flush()
-        self.db.refresh(inv)
-        recompute_invoice_totals(inv)
-        inv.updated_at = _now()
-        inv.updated_by = actor
-        self.db.commit()
+        begin_write_tx(self.db)
+        try:
+            line = self.repo.get_line(invoice_line_id)
+            if line is None:
+                raise si_error(404, "SUPPLIER_INVOICE_LINE_NOT_FOUND")
+            inv = self._require_active_invoice(line.invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
+            self.db.delete(line)
+            self.db.flush()
+            self._recompute_and_bump_invoice_tx(inv, expected_version=expected_version, actor=actor)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         return {"deleted": True, "invoice_line_id": invoice_line_id}
 
     # ── Charges CRUD ─────────────────────────────────────────────────────────
@@ -944,53 +1088,65 @@ class SupplierInvoicesService:
     def add_charge(
         self, invoice_id: int, payload: SupplierInvoiceChargeCreate, *, actor: str
     ) -> SupplierInvoiceCharge:
-        inv = self.get_invoice(invoice_id)
-        self._ensure_editable(inv)
-        charge = self._build_charge_orm(invoice_id, payload, actor)
-        self.db.add(charge)
-        self.db.flush()
-        self.db.refresh(inv)
-        recompute_invoice_totals(inv)
-        inv.updated_at = _now()
-        inv.updated_by = actor
-        self.db.commit()
+        begin_write_tx(self.db)
+        try:
+            inv = self._require_active_invoice(invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
+            charge = self._build_charge_orm(invoice_id, payload, actor)
+            self.db.add(charge)
+            self.db.flush()
+            self._recompute_and_bump_invoice_tx(inv, expected_version=expected_version, actor=actor)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(charge)
         return charge
 
     def update_charge(
         self, charge_id: int, payload: SupplierInvoiceChargeUpdate, *, actor: str
     ) -> SupplierInvoiceCharge:
-        charge = self.repo.get_charge(charge_id)
-        if charge is None:
-            raise si_error(404, "SUPPLIER_INVOICE_CHARGE_NOT_FOUND")
-        inv = self.get_invoice(charge.invoice_id)
-        self._ensure_editable(inv)
-        for k, v in payload.model_dump(exclude_unset=True).items():
-            setattr(charge, k, v)
-        charge.updated_at = _now()
-        charge.updated_by = actor
-        self.db.flush()
-        self.db.refresh(inv)
-        recompute_invoice_totals(inv)
-        inv.updated_at = _now()
-        inv.updated_by = actor
-        self.db.commit()
+        begin_write_tx(self.db)
+        try:
+            charge = self.repo.get_charge(charge_id)
+            if charge is None:
+                raise si_error(404, "SUPPLIER_INVOICE_CHARGE_NOT_FOUND")
+            inv = self._require_active_invoice(charge.invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
+            data = payload.model_dump(exclude_unset=True)
+            if "amount_fx" in data and _d(data["amount_fx"]) < _ZERO:
+                raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+            for k, v in data.items():
+                setattr(charge, k, v)
+            charge.updated_at = _now()
+            charge.updated_by = actor
+            self.db.flush()
+            self._recompute_and_bump_invoice_tx(inv, expected_version=expected_version, actor=actor)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(charge)
         return charge
 
     def delete_charge(self, charge_id: int, *, actor: str) -> Dict[str, Any]:
-        charge = self.repo.get_charge(charge_id)
-        if charge is None:
-            raise si_error(404, "SUPPLIER_INVOICE_CHARGE_NOT_FOUND")
-        inv = self.get_invoice(charge.invoice_id)
-        self._ensure_editable(inv)
-        self.db.delete(charge)
-        self.db.flush()
-        self.db.refresh(inv)
-        recompute_invoice_totals(inv)
-        inv.updated_at = _now()
-        inv.updated_by = actor
-        self.db.commit()
+        begin_write_tx(self.db)
+        try:
+            charge = self.repo.get_charge(charge_id)
+            if charge is None:
+                raise si_error(404, "SUPPLIER_INVOICE_CHARGE_NOT_FOUND")
+            inv = self._require_active_invoice(charge.invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
+            self.db.delete(charge)
+            self.db.flush()
+            self._recompute_and_bump_invoice_tx(inv, expected_version=expected_version, actor=actor)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         return {"deleted": True, "charge_id": charge_id}
 
     # ── PO Line Invoice Allocations CRUD ─────────────────────────────────────
@@ -1011,36 +1167,45 @@ class SupplierInvoicesService:
     def create_allocation(
         self, payload: PoLineInvoiceAllocationCreate, *, actor: str
     ) -> PoLineInvoiceAllocation:
-        if self.repo.get_po(payload.po_id) is None:
-            raise si_error(404, "SUPPLIER_INVOICE_INVALID_REF")
-        po_line = self.repo.get_po_line_item(payload.po_line_item_id)
-        if po_line is None or po_line.po_id != payload.po_id:
-            raise si_error(404, "SUPPLIER_INVOICE_INVALID_REF")
-        inv_line = self.repo.get_line(payload.invoice_line_id)
-        if inv_line is None:
-            raise si_error(404, "SUPPLIER_INVOICE_LINE_NOT_FOUND")
-        if self.repo.find_allocation(payload.po_line_item_id, payload.invoice_line_id) is not None:
-            raise si_error(409, "SUPPLIER_INVOICE_ALLOCATION_DUPLICATE")
-
-        row = PoLineInvoiceAllocation(
-            po_id=payload.po_id,
-            po_line_item_id=payload.po_line_item_id,
-            invoice_line_id=payload.invoice_line_id,
-            allocated_qty=payload.allocated_qty,
-            allocated_uom_code=normalize_uom_code(payload.allocated_uom_code),
-            conversion_factor_to_po_uom=payload.conversion_factor_to_po_uom,
-            allocated_amount_fx=payload.allocated_amount_fx,
-            allocation_status=payload.allocation_status,
-            created_by=actor,
-            updated_by=actor,
-        )
+        begin_write_tx(self.db)
         try:
+            if self.repo.get_po(payload.po_id) is None:
+                raise si_error(404, "SUPPLIER_INVOICE_INVALID_REF")
+            po_line = self.repo.get_po_line_item(payload.po_line_item_id)
+            if po_line is None or po_line.po_id != payload.po_id:
+                raise si_error(404, "SUPPLIER_INVOICE_INVALID_REF")
+            inv_line = self.repo.get_line(payload.invoice_line_id)
+            if inv_line is None:
+                raise si_error(404, "SUPPLIER_INVOICE_LINE_NOT_FOUND")
+            inv = self._require_active_invoice(inv_line.invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
+            if self.repo.find_allocation(payload.po_line_item_id, payload.invoice_line_id) is not None:
+                raise si_error(409, "SUPPLIER_INVOICE_ALLOCATION_DUPLICATE")
+
+            row = PoLineInvoiceAllocation(
+                po_id=payload.po_id,
+                po_line_item_id=payload.po_line_item_id,
+                invoice_line_id=payload.invoice_line_id,
+                allocated_qty=payload.allocated_qty,
+                allocated_uom_code=normalize_uom_code(payload.allocated_uom_code),
+                conversion_factor_to_po_uom=payload.conversion_factor_to_po_uom,
+                allocated_amount_fx=payload.allocated_amount_fx,
+                allocation_status=payload.allocation_status,
+                created_by=actor,
+                updated_by=actor,
+            )
             self.db.add(row)
+            self.db.flush()
+            self._cas_bump_invoice(inv.invoice_id, expected_version=expected_version, actor=actor)
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
             if _is_unique_violation(exc):
                 raise si_error(409, "SUPPLIER_INVOICE_ALLOCATION_DUPLICATE") from exc
+            raise
+        except Exception:
+            self.db.rollback()
             raise
         self.db.refresh(row)
         return row
@@ -1048,110 +1213,177 @@ class SupplierInvoicesService:
     def update_allocation(
         self, allocation_id: int, payload: PoLineInvoiceAllocationUpdate, *, actor: str
     ) -> PoLineInvoiceAllocation:
-        row = self.repo.get_allocation(allocation_id)
-        if row is None:
-            raise si_error(404, "SUPPLIER_INVOICE_ALLOCATION_NOT_FOUND")
-        for k, v in payload.model_dump(exclude_unset=True).items():
-            setattr(row, k, v)
-        row.updated_at = _now()
-        row.updated_by = actor
-        self.db.commit()
+        begin_write_tx(self.db)
+        try:
+            row = self.repo.get_allocation(allocation_id)
+            if row is None:
+                raise si_error(404, "SUPPLIER_INVOICE_ALLOCATION_NOT_FOUND")
+            inv_line = self.repo.get_line(row.invoice_line_id)
+            if inv_line is None:
+                raise si_error(404, "SUPPLIER_INVOICE_LINE_NOT_FOUND")
+            inv = self._require_active_invoice(inv_line.invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
+            for k, v in payload.model_dump(exclude_unset=True).items():
+                setattr(row, k, v)
+            row.updated_at = _now()
+            row.updated_by = actor
+            self.db.flush()
+            self._cas_bump_invoice(inv.invoice_id, expected_version=expected_version, actor=actor)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(row)
         return row
 
     def delete_allocation(self, allocation_id: int, *, actor: str) -> Dict[str, Any]:
-        row = self.repo.get_allocation(allocation_id)
-        if row is None:
-            raise si_error(404, "SUPPLIER_INVOICE_ALLOCATION_NOT_FOUND")
-        self.db.delete(row)
-        self.db.commit()
+        begin_write_tx(self.db)
+        try:
+            row = self.repo.get_allocation(allocation_id)
+            if row is None:
+                raise si_error(404, "SUPPLIER_INVOICE_ALLOCATION_NOT_FOUND")
+            inv_line = self.repo.get_line(row.invoice_line_id)
+            if inv_line is None:
+                raise si_error(404, "SUPPLIER_INVOICE_LINE_NOT_FOUND")
+            inv = self._require_active_invoice(inv_line.invoice_id)
+            self._ensure_editable(inv)
+            expected_version = int(inv.version)
+            self.db.delete(row)
+            self.db.flush()
+            self._cas_bump_invoice(inv.invoice_id, expected_version=expected_version, actor=actor)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         return {"deleted": True, "allocation_id": allocation_id}
 
     # ── Approval Gates (Rules #3, #4, #6, #7) ────────────────────────────────
 
     def approve_invoice(self, invoice_id: int, *, actor: str) -> Dict[str, Any]:
-        inv = self.get_invoice(invoice_id)
-        if inv.approval_status not in _EDITABLE_STATUSES:
-            raise si_error(409, "SUPPLIER_INVOICE_LOCKED")
-
-        recompute_invoice_totals(inv)
-        self.db.flush()
-        total_fx = round_money(_d(inv.computed_total_fx))
+        begin_write_tx(self.db)
         created_refund_code: Optional[str] = None
+        try:
+            inv = self._require_active_invoice(invoice_id)
+            if inv.approval_status not in _EDITABLE_STATUSES:
+                raise si_error(409, "SUPPLIER_INVOICE_LOCKED")
+            expected_version = int(inv.version)
+            old_data = _invoice_snapshot(inv)
 
-        # Rule #6 & #7: Compare against linked parent Proforma (if set)
-        if inv.parent_proforma_invoice_id is not None and inv.invoice_role in _SWIFT_CHECK_ROLES:
-            proforma = self.repo.get_invoice(inv.parent_proforma_invoice_id)
-            if proforma is None:
-                raise si_error(422, "SUPPLIER_INVOICE_PROFORMA_REF_INVALID")
-            proforma_total = round_money(_d(proforma.computed_total_fx))
+            totals, _warnings = _compute_invoice_totals_values(inv)
+            total_fx = round_money(_d(totals["computed_total_fx"]))
 
-            if total_fx > proforma_total:
-                has_req = bool((inv.procurement_request_ref or "").strip())
-                has_att = bool((inv.correspondence_attachment_path or "").strip())
-                if not (has_req and has_att):
-                    raise si_error(
-                        409,
-                        "SUPPLIER_INVOICE_PROFORMA_INCREASE_DOCS_REQUIRED",
-                        extra={
-                            "invoice_amount_fx": str(total_fx),
-                            "proforma_amount_fx": str(proforma_total),
-                        },
-                    )
-            elif total_fx < proforma_total:
-                has_reason = bool((inv.variance_reason_notes or "").strip())
-                has_resolution = inv.shortfall_resolution_type in ("REFUND", "SECOND_SHIPMENT")
-                if not (has_reason and has_resolution):
-                    raise si_error(
-                        409,
-                        "SUPPLIER_INVOICE_SHORTFALL_RESOLUTION_REQUIRED",
-                        extra={
-                            "invoice_amount_fx": str(total_fx),
-                            "proforma_amount_fx": str(proforma_total),
-                        },
-                    )
+            # Rule #6 & #7: Defensively validate & compare against linked parent Proforma (if set)
+            proforma: Optional[SupplierInvoice] = None
+            if inv.parent_proforma_invoice_id is not None:
+                proforma = self.repo.get_invoice(inv.parent_proforma_invoice_id)
+                if (
+                    proforma is None
+                    or not proforma.is_active
+                    or proforma.invoice_role != "PROFORMA"
+                    or proforma.invoice_id == inv.invoice_id
+                    or (proforma.currency_code or "").strip().upper()
+                    != (inv.currency_code or "").strip().upper()
+                    or proforma.supplier_id != inv.supplier_id
+                ):
+                    raise si_error(422, "SUPPLIER_INVOICE_PROFORMA_REF_INVALID")
 
-        # Rule #4: FINAL/COMMERCIAL > linked SWIFT transfers -> stay DRAFT + persistent alert + task + 409
-        if inv.invoice_role in _SWIFT_CHECK_ROLES:
-            swift_total, latest_swift_ref = self._linked_swift_total_for_invoice(inv)
-            if total_fx > swift_total:
-                active_exc = self.repo.get_active_swift_exception(inv.invoice_id)
-                if active_exc is None:
-                    diff = round_money(total_fx - swift_total)
-                    inv.approval_status = "DRAFT"
-                    notif, task = self._ensure_swift_mismatch_alert_and_task(
-                        inv, swift_total, diff, actor=actor
-                    )
-                    self.db.commit()
-                    raise si_error(
-                        409,
-                        "SUPPLIER_INVOICE_EXCEEDS_SWIFT",
-                        params={
-                            "invoice_number": inv.invoice_number,
-                            "invoice_amount": str(total_fx),
-                            "swift_amount": str(swift_total),
-                            "difference_amount": str(diff),
-                            "currency_code": inv.currency_code,
-                        },
-                        extra={
-                            "alert_notification_id": notif.notification_id,
-                            "task_id": task.task_id,
-                            "task_code": task.task_code,
-                        },
-                    )
-        else:
-            _, latest_swift_ref = self._linked_swift_total_for_invoice(inv)
+            if proforma is not None and inv.invoice_role in _SWIFT_CHECK_ROLES:
+                proforma_total = round_money(_d(proforma.computed_total_fx))
 
-        # Rule #7b: Auto-create/link SupplierRefund (DUE) if shortfall_resolution_type == 'REFUND'
-        if (
-            inv.parent_proforma_invoice_id is not None
-            and inv.shortfall_resolution_type == "REFUND"
-            and inv.import_file_id is not None
-        ):
-            proforma = self.repo.get_invoice(inv.parent_proforma_invoice_id)
-            if proforma is not None:
+                if total_fx > proforma_total:
+                    has_req = bool((inv.procurement_request_ref or "").strip())
+                    has_att = bool((inv.correspondence_attachment_path or "").strip())
+                    if not (has_req and has_att):
+                        raise si_error(
+                            409,
+                            "SUPPLIER_INVOICE_PROFORMA_INCREASE_DOCS_REQUIRED",
+                            extra={
+                                "invoice_amount_fx": str(total_fx),
+                                "proforma_amount_fx": str(proforma_total),
+                            },
+                        )
+                elif total_fx < proforma_total:
+                    has_reason = bool((inv.variance_reason_notes or "").strip())
+                    has_resolution = inv.shortfall_resolution_type in ("REFUND", "SECOND_SHIPMENT")
+                    if not (has_reason and has_resolution):
+                        raise si_error(
+                            409,
+                            "SUPPLIER_INVOICE_SHORTFALL_RESOLUTION_REQUIRED",
+                            extra={
+                                "invoice_amount_fx": str(total_fx),
+                                "proforma_amount_fx": str(proforma_total),
+                            },
+                        )
+                    if inv.shortfall_resolution_type == "REFUND" and inv.import_file_id is None:
+                        raise si_error(
+                            409,
+                            "SUPPLIER_INVOICE_SHORTFALL_RESOLUTION_REQUIRED",
+                            extra={
+                                "invoice_amount_fx": str(total_fx),
+                                "proforma_amount_fx": str(proforma_total),
+                                "reason": "import_file_id is required to create a SupplierRefund receivable",
+                            },
+                        )
+
+            # Rule #4: FINAL/COMMERCIAL > linked SWIFT transfers -> stay DRAFT + persistent alert + task + 409
+            if inv.invoice_role in _SWIFT_CHECK_ROLES:
+                swift_total, latest_swift_ref = self._linked_swift_total_for_invoice(inv)
+                if total_fx > swift_total:
+                    active_exc = self.repo.get_active_swift_exception(inv.invoice_id)
+                    exc_matches = (
+                        active_exc is not None
+                        and round_money(_d(active_exc.invoice_amount_fx)) == total_fx
+                        and (active_exc.currency_code or "").strip().upper()
+                        == (inv.currency_code or "").strip().upper()
+                        and active_exc.import_file_id == inv.import_file_id
+                        and round_money(_d(active_exc.swift_amount_fx)) == swift_total
+                    )
+                    if not exc_matches:
+                        diff = round_money(total_fx - swift_total)
+                        notif, task = self._ensure_swift_mismatch_alert_and_task(
+                            inv, swift_total, diff, actor=actor
+                        )
+                        self._cas_bump_invoice(
+                            inv.invoice_id,
+                            expected_version=expected_version,
+                            actor=actor,
+                            extra_values={**totals, "approval_status": "DRAFT"},
+                        )
+                        self.db.commit()
+                        raise si_error(
+                            409,
+                            "SUPPLIER_INVOICE_EXCEEDS_SWIFT",
+                            params={
+                                "invoice_number": inv.invoice_number,
+                                "invoice_amount": str(total_fx),
+                                "swift_amount": str(swift_total),
+                                "difference_amount": str(diff),
+                                "currency_code": inv.currency_code,
+                            },
+                            extra={
+                                "alert_notification_id": notif.notification_id,
+                                "task_id": task.task_id,
+                                "task_code": task.task_code,
+                            },
+                        )
+            else:
+                _, latest_swift_ref = self._linked_swift_total_for_invoice(inv)
+
+            # Rule #7b: Auto-create/link SupplierRefund (DUE) if shortfall_resolution_type == 'REFUND'
+            if proforma is not None and inv.shortfall_resolution_type == "REFUND":
                 shortfall = round_money(_d(proforma.computed_total_fx) - total_fx)
                 if shortfall > _ZERO:
+                    if inv.import_file_id is None:
+                        raise si_error(
+                            409,
+                            "SUPPLIER_INVOICE_SHORTFALL_RESOLUTION_REQUIRED",
+                            extra={
+                                "invoice_amount_fx": str(total_fx),
+                                "proforma_amount_fx": str(round_money(_d(proforma.computed_total_fx))),
+                                "reason": "import_file_id is required to create a SupplierRefund receivable",
+                            },
+                        )
                     refund_code = f"REF-INV-{inv.invoice_id}"
                     existing_refund = self.repo.get_refund_by_code(refund_code)
                     if existing_refund is None:
@@ -1172,16 +1404,38 @@ class SupplierInvoicesService:
                         self.db.flush()
                     created_refund_code = refund_code
 
-        old_data = _invoice_snapshot(inv)
-        inv.approval_status = "APPROVED"
-        inv.approved_by = actor
-        inv.approved_at = _now()
-        inv.version = int(inv.version) + 1
-        inv.updated_by = actor
-        inv.updated_at = _now()
-        self.db.commit()
+            now = _now()
+            self._cas_bump_invoice(
+                inv.invoice_id,
+                expected_version=expected_version,
+                actor=actor,
+                extra_values={
+                    **totals,
+                    "approval_status": "APPROVED",
+                    "approved_by": actor,
+                    "approved_at": now,
+                },
+            )
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            if _is_unique_violation(exc):
+                if "refund" in str(getattr(exc, "orig", exc)).lower():
+                    raise si_error(409, "SUPPLIER_INVOICE_LOCKED") from exc
+                raise si_error(409, "SUPPLIER_INVOICE_DUPLICATE_NUMBER") from exc
+            raise
+        except Exception as exc:
+            # Do not rollback if we already committed the persistent mismatch alert/task above
+            if not (
+                hasattr(exc, "status_code")
+                and getattr(exc, "status_code", None) == 409
+                and isinstance(getattr(exc, "detail", None), dict)
+                and exc.detail.get("code") == "SUPPLIER_INVOICE_EXCEEDS_SWIFT"
+            ):
+                self.db.rollback()
+            raise
 
-        updated = self.get_invoice(inv.invoice_id)
+        updated = self.get_invoice(invoice_id)
         self.audit.log_activity(
             entity_type="SupplierInvoice",
             entity_id=int(updated.invoice_id),
@@ -1202,46 +1456,70 @@ class SupplierInvoicesService:
         *,
         actor: str,
     ) -> SupplierInvoiceSwiftException:
-        inv = self.get_invoice(invoice_id)
+        begin_write_tx(self.db)
+        try:
+            inv = self._require_active_invoice(invoice_id)
+            if inv.approval_status not in _EDITABLE_STATUSES:
+                raise si_error(409, "SUPPLIER_INVOICE_LOCKED")
+            if inv.invoice_role not in _SWIFT_CHECK_ROLES:
+                if inv.invoice_role == "PROFORMA":
+                    raise si_error(409, "SUPPLIER_INVOICE_PROFORMA_IMMUTABLE")
+                raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+            expected_version = int(inv.version)
 
-        reason = (payload.reason or "").strip()
-        attachment_path = (payload.attachment_path or "").strip()
-        if not reason or not attachment_path:
-            raise si_error(422, "SUPPLIER_INVOICE_OVERRIDE_EVIDENCE_REQUIRED")
+            reason = (payload.reason or "").strip()
+            attachment_path = (payload.attachment_path or "").strip()
+            if not reason or not attachment_path:
+                raise si_error(422, "SUPPLIER_INVOICE_OVERRIDE_EVIDENCE_REQUIRED")
 
-        creator = (inv.created_by or "").strip()
-        if not creator or actor.strip() == creator:
-            raise si_error(403, "SUPPLIER_INVOICE_OVERRIDE_SOD_VIOLATION")
+            creator = (inv.created_by or "").strip()
+            if not creator or actor.strip().lower() == creator.lower():
+                raise si_error(403, "SUPPLIER_INVOICE_OVERRIDE_SOD_VIOLATION")
 
-        recompute_invoice_totals(inv)
-        invoice_total = round_money(_d(inv.computed_total_fx))
-        swift_total, _ = self._linked_swift_total_for_invoice(inv)
-        diff = round_money(invoice_total - swift_total)
+            totals, _warnings = _compute_invoice_totals_values(inv)
+            invoice_total = round_money(_d(totals["computed_total_fx"]))
+            swift_total, _ = self._linked_swift_total_for_invoice(inv)
+            diff = round_money(invoice_total - swift_total)
 
-        # Ensure persistent alert exists and NEVER clear / mark it read!
-        notif, _task = self._ensure_swift_mismatch_alert_and_task(
-            inv, swift_total, max(diff, _ZERO), actor=actor
-        )
+            # Ensure persistent alert exists and NEVER clear / mark it read!
+            notif, _task = self._ensure_swift_mismatch_alert_and_task(
+                inv, swift_total, max(diff, _ZERO), actor=actor
+            )
 
-        exc_row = SupplierInvoiceSwiftException(
-            invoice_id=inv.invoice_id,
-            import_file_id=inv.import_file_id,
-            invoice_amount_fx=invoice_total,
-            swift_amount_fx=swift_total,
-            difference_fx=diff,
-            currency_code=inv.currency_code,
-            reason=reason,
-            attachment_path=attachment_path,
-            invoice_created_by=creator,
-            approved_by=actor,
-            approved_at=_now(),
-            alert_notification_id=notif.notification_id,
-            is_active=True,
-            created_by=actor,
-            updated_by=actor,
-        )
-        self.db.add(exc_row)
-        self.db.commit()
+            exc_row = SupplierInvoiceSwiftException(
+                invoice_id=inv.invoice_id,
+                import_file_id=inv.import_file_id,
+                invoice_amount_fx=invoice_total,
+                swift_amount_fx=swift_total,
+                difference_fx=diff,
+                currency_code=inv.currency_code,
+                reason=reason,
+                attachment_path=attachment_path,
+                invoice_created_by=creator,
+                approved_by=actor,
+                approved_at=_now(),
+                alert_notification_id=notif.notification_id,
+                is_active=True,
+                created_by=actor,
+                updated_by=actor,
+            )
+            self.db.add(exc_row)
+            self.db.flush()
+            self._cas_bump_invoice(
+                inv.invoice_id,
+                expected_version=expected_version,
+                actor=actor,
+                extra_values=totals,
+            )
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            if _is_unique_violation(exc):
+                raise si_error(409, "SUPPLIER_INVOICE_LOCKED") from exc
+            raise
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(exc_row)
 
         self.audit.log_activity(
@@ -1274,7 +1552,7 @@ class SupplierInvoicesService:
         *,
         actor: str,
     ) -> Dict[str, Any]:
-        inv = self.get_invoice(invoice_id)
+        inv = self._require_active_invoice(invoice_id)
         if (
             inv.parent_proforma_invoice_id is None
             or inv.shortfall_resolution_type != "SECOND_SHIPMENT"
