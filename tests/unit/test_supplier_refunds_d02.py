@@ -555,6 +555,47 @@ def test_refund_settlement_type_path_cas_sod_and_audit(env):
     assert pre_after.checklist_status["supplier_refunds_settled"] is True
     assert pre_after.open_supplier_refunds == []
 
+    # Post-proposal attachment swap by dual-permission user (admin_d02) must NOT allow self-approval
+    # and must preserve the previously proposed evidence file on disk.
+    r_swap_refund = _create_refund(env, actor="System", amount=500.0)
+    r_swap_up1 = client.post(
+        f"/api/v1/supplier-refunds/{r_swap_refund}/attachment",
+        files={"file": ("orig.pdf", b"%PDF-1.4\norig", "application/pdf")},
+        headers=log_h,
+    )
+    assert r_swap_up1.status_code == 200
+    orig_path = r_swap_up1.json()["settlement_attachment_path"]
+    r_swap_prop = client.post(
+        f"/api/v1/supplier-refunds/{r_swap_refund}/propose-settlement",
+        json={"settlement_type": "REFUND", "expected_version": r_swap_up1.json()["version"]},
+        headers=log_h,
+    )
+    assert r_swap_prop.status_code == 200
+    r_swap_up2 = client.post(
+        f"/api/v1/supplier-refunds/{r_swap_refund}/attachment",
+        files={"file": ("swapped.pdf", b"%PDF-1.4\nswap", "application/pdf")},
+        params={"expected_version": r_swap_prop.json()["version"]},
+        headers=admin_h,
+    )
+    assert r_swap_up2.status_code == 200
+    assert r_swap_up2.json()["settlement_attachment_uploaded_by"] == "admin_d02"
+    assert (env["tmp_path"] / "uploads" / "supplier_refunds" / orig_path).is_file()
+    r_swap_self = client.post(
+        f"/api/v1/supplier-refunds/{r_swap_refund}/approve-settlement",
+        json={"received_amount": 500.0, "expected_version": r_swap_up2.json()["version"]},
+        headers=admin_h,
+    )
+    assert r_swap_self.status_code == 403
+    assert r_swap_self.json()["detail"]["code"] == "SUPPLIER_REFUND_APPROVAL_SOD_VIOLATION"
+    # Independent finance officer can approve after the swap
+    r_swap_fin = client.post(
+        f"/api/v1/supplier-refunds/{r_swap_refund}/approve-settlement",
+        json={"received_amount": 500.0, "expected_version": r_swap_up2.json()["version"]},
+        headers=fin_h,
+    )
+    assert r_swap_fin.status_code == 200
+    assert r_swap_fin.json()["status"] == "CLOSED"
+
     # Subsequent propose or approve on CLOSED -> 409
     r_closed_prop = client.post(
         f"/api/v1/supplier-refunds/{refund_id}/propose-settlement",
@@ -1068,6 +1109,7 @@ def test_alembic_upgrade_downgrade_roundtrip_preserves_rows_and_checks(tmp_path:
     expected_cols = {
         "settlement_type",
         "settlement_attachment_path",
+        "settlement_attachment_uploaded_by",
         "credit_note_invoice_id",
         "carried_to_import_file_id",
         "settlement_proposed_by",
@@ -1126,6 +1168,61 @@ def test_alembic_upgrade_downgrade_roundtrip_preserves_rows_and_checks(tmp_path:
             ).scalar_one()
             is None
         )
+
+    # Verify remaining 3 FKs (smart_task_id, credit_note_invoice_id, carried_to_import_file_id) ON DELETE SET NULL
+    FKSession = sessionmaker(bind=engine)
+    with FKSession() as fk_db:
+        fk_db.execute(text("PRAGMA foreign_keys = ON"))
+        t = SmartTask(task_code="TSK-FK-1", title="FK Task", task_type="System Generated", priority="High", status="Pending")
+        imp_fk = ImportFile(import_file_code="IMP-FK-1", company_name="Co", supplier_name="Sup", is_active=True)
+        sup_fk = Supplier(
+            supplier_code="SUP-FK-1",
+            company_name="Sup",
+            supplier_type="Manufacturer",
+            registration_type="CargoX",
+            foreign_exporter_id="EXP-FK",
+            foreign_exporter_country="Germany",
+            foreign_exporter_country_code="DE",
+            address="Berlin",
+            is_active=True,
+        )
+        fk_db.add_all([t, imp_fk, sup_fk])
+        fk_db.flush()
+        cn_fk = SupplierInvoice(
+            supplier_id=sup_fk.supplier_id,
+            import_file_id=imp_fk.import_file_id,
+            invoice_role="CREDIT_NOTE",
+            invoice_number="CN-FK-1",
+            normalized_invoice_number="CN-FK-1",
+            currency_code="USD",
+            computed_total_fx=Decimal("100.00"),
+            approval_status="APPROVED",
+            is_active=True,
+        )
+        fk_db.add(cn_fk)
+        fk_db.flush()
+        fk_db.execute(
+            text(
+                """
+                UPDATE supplier_refunds
+                SET smart_task_id = :tid, credit_note_invoice_id = :cid, carried_to_import_file_id = :fid
+                WHERE refund_code='REF-2026-001'
+                """
+            ),
+            {"tid": t.task_id, "cid": cn_fk.invoice_id, "fid": imp_fk.import_file_id},
+        )
+        fk_db.commit()
+        fk_db.execute(text("PRAGMA foreign_keys = ON"))
+        fk_db.execute(text("DELETE FROM smart_tasks WHERE task_id = :tid"), {"tid": t.task_id})
+        fk_db.execute(text("DELETE FROM supplier_invoices WHERE invoice_id = :cid"), {"cid": cn_fk.invoice_id})
+        fk_db.execute(text("DELETE FROM import_files WHERE import_file_id = :fid"), {"fid": imp_fk.import_file_id})
+        fk_db.commit()
+        row_after_fk = fk_db.execute(
+            text(
+                "SELECT smart_task_id, credit_note_invoice_id, carried_to_import_file_id FROM supplier_refunds WHERE refund_code='REF-2026-001'"
+            )
+        ).one()
+        assert row_after_fk == (None, None, None)
 
     with engine.begin() as conn:
         cfg.attributes["connection"] = conn

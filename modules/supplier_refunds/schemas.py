@@ -87,6 +87,7 @@ class SupplierRefundResponse(LegacyRowTolerantModel):
     notes: Optional[str] = None
     settlement_type: Optional[str] = None
     settlement_attachment_path: Optional[str] = None
+    settlement_attachment_uploaded_by: Optional[str] = None
     credit_note_invoice_id: Optional[int] = None
     carried_to_import_file_id: Optional[int] = None
     finance_approved_by: Optional[str] = None

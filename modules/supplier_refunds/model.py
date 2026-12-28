@@ -65,6 +65,7 @@ class SupplierRefund(Base):
     # D02: Overpayment settlement workflow (REFUND | CREDIT_NOTE | CARRY_FORWARD)
     settlement_type: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     settlement_attachment_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    settlement_attachment_uploaded_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     credit_note_invoice_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("supplier_invoices.invoice_id", ondelete="SET NULL"), nullable=True
     )

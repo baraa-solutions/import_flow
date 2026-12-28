@@ -85,6 +85,7 @@ def _snapshot(item: SupplierRefund) -> Dict[str, Any]:
         "closed_date": item.closed_date.isoformat() if item.closed_date else None,
         "settlement_type": item.settlement_type,
         "settlement_attachment_path": item.settlement_attachment_path,
+        "settlement_attachment_uploaded_by": item.settlement_attachment_uploaded_by,
         "credit_note_invoice_id": item.credit_note_invoice_id,
         "carried_to_import_file_id": item.carried_to_import_file_id,
         "settlement_proposed_by": item.settlement_proposed_by,
@@ -136,7 +137,7 @@ def _enrich(db: Session, items: List[SupplierRefund]) -> List[SupplierRefundResp
         res = SupplierRefundResponse.model_validate(item)
         res.import_file_code = codes.get(item.import_file_id)
         res.is_finance_approved = item.finance_approved_at is not None
-        if item.settlement_proposed_by:
+        if (item.settlement_proposed_by or "").strip():
             res.settlement_proposed_by = item.settlement_proposed_by
         elif item.settlement_type and item.finance_approved_at is None:
             res.settlement_proposed_by = item.updated_by
@@ -755,6 +756,7 @@ def upload_settlement_attachment_service(
 
     written_path: Optional[Path] = None
     previous_rel_path: Optional[str] = None
+    had_proposal = False
     begin_write_tx(db)
     try:
         item = _get_refund(db, refund_id)
@@ -762,6 +764,7 @@ def upload_settlement_attachment_service(
             raise sr_error(409, "SUPPLIER_REFUND_ALREADY_CLOSED", refund_code=item.refund_code)
         old_snap = _snapshot(item)
         previous_rel_path = item.settlement_attachment_path
+        had_proposal = item.settlement_type is not None
         os.makedirs(target_path.parent, exist_ok=True)
         with open(target_path, "wb") as f:
             f.write(content)
@@ -774,6 +777,7 @@ def upload_settlement_attachment_service(
             refund_id,
             {
                 "settlement_attachment_path": rel_path,
+                "settlement_attachment_uploaded_by": actor,
                 "updated_by": actor,
                 "updated_at": now,
             },
@@ -795,7 +799,8 @@ def upload_settlement_attachment_service(
                 logger.warning("Could not clean up orphaned refund attachment: %s", written_path)
         raise
 
-    if previous_rel_path and previous_rel_path != rel_path:
+    # Preserve previously proposed evidence on disk for auditability; only clean up pre-proposal drafts.
+    if not had_proposal and previous_rel_path and previous_rel_path != rel_path:
         try:
             old_resolved = resolve_inside(upload_dir, previous_rel_path)
             refund_dir = (upload_dir / str(refund_id)).resolve()
@@ -909,13 +914,15 @@ def approve_settlement_service(
             _validate_carry_forward_link(db, item, item.carried_to_import_file_id)
 
         actor_norm = (actor or "").strip().casefold()
+        has_proposer = bool((item.settlement_proposed_by or "").strip())
         proposer_actors = {
             (u or "").strip().casefold()
             for u in (
                 item.settlement_proposed_by,
+                item.settlement_attachment_uploaded_by,
                 item.requested_by,
                 item.created_by,
-                None if item.settlement_proposed_by else item.updated_by,
+                None if has_proposer else item.updated_by,
             )
             if u and u.strip()
         }
