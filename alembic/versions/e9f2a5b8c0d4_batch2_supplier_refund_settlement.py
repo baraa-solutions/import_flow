@@ -27,6 +27,24 @@ _TARGET_FK_COLUMNS = {
 }
 
 
+_NEW_FK_TARGET_TABLES = frozenset({
+    "supplier_invoices",
+    "import_files",
+    "system_notifications",
+    "smart_tasks",
+})
+
+
+def _missing_fk_targets(inspector: sa.Inspector, existing_tables: set[str]) -> set[str]:
+    """Return any FK target table missing from the DB (batch_alter_table reflects all FK targets)."""
+    targets = set(_NEW_FK_TARGET_TABLES)
+    for fk in inspector.get_foreign_keys("supplier_refunds"):
+        ref_table = fk.get("referred_table")
+        if ref_table:
+            targets.add(ref_table)
+    return targets - existing_tables
+
+
 def upgrade() -> None:
     """Add D02 settlement, attachment, link, finance approval, and alert/task columns to supplier_refunds."""
     conn = op.get_bind()
@@ -34,6 +52,9 @@ def upgrade() -> None:
     existing_tables = set(inspector.get_table_names())
 
     if "supplier_refunds" not in existing_tables:
+        return
+    if _missing_fk_targets(inspector, existing_tables):
+        # Partial/incomplete DB missing FK target tables; skip batch_alter_table so drift check reports missing core schema.
         return
 
     cols = {c["name"] for c in inspector.get_columns("supplier_refunds")}
@@ -118,6 +139,8 @@ def downgrade() -> None:
     existing_tables = set(inspector.get_table_names())
 
     if "supplier_refunds" not in existing_tables:
+        return
+    if _missing_fk_targets(inspector, existing_tables):
         return
 
     cols = {c["name"] for c in inspector.get_columns("supplier_refunds")}
