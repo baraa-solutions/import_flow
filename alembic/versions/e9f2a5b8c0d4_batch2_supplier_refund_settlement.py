@@ -59,6 +59,10 @@ def upgrade() -> None:
             batch_op.add_column(sa.Column("credit_note_invoice_id", sa.Integer(), nullable=True))
         if "carried_to_import_file_id" not in cols:
             batch_op.add_column(sa.Column("carried_to_import_file_id", sa.Integer(), nullable=True))
+        if "settlement_proposed_by" not in cols:
+            batch_op.add_column(sa.Column("settlement_proposed_by", sa.String(length=100), nullable=True))
+        if "settlement_proposed_at" not in cols:
+            batch_op.add_column(sa.Column("settlement_proposed_at", sa.DateTime(), nullable=True))
         if "finance_approved_by" not in cols:
             batch_op.add_column(sa.Column("finance_approved_by", sa.String(length=100), nullable=True))
         if "finance_approved_at" not in cols:
@@ -139,6 +143,8 @@ def downgrade() -> None:
             "alert_notification_id",
             "finance_approved_at",
             "finance_approved_by",
+            "settlement_proposed_at",
+            "settlement_proposed_by",
             "carried_to_import_file_id",
             "credit_note_invoice_id",
             "settlement_attachment_path",

@@ -94,6 +94,7 @@ class SupplierRefundResponse(LegacyRowTolerantModel):
     alert_notification_id: Optional[int] = None
     smart_task_id: Optional[int] = None
     settlement_proposed_by: Optional[str] = None
+    settlement_proposed_at: Optional[datetime] = None
     is_finance_approved: bool = False
     version: int = 1
     is_active: bool = True

@@ -71,6 +71,8 @@ class SupplierRefund(Base):
     carried_to_import_file_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("import_files.import_file_id", ondelete="SET NULL"), nullable=True
     )
+    settlement_proposed_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    settlement_proposed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     finance_approved_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     finance_approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     alert_notification_id: Mapped[Optional[int]] = mapped_column(

@@ -340,6 +340,8 @@ def test_attachment_upload_bounds_magic_bytes_and_traversal_blocked(env, monkeyp
         r"C:\Windows\win.ini",
         r"\\evil-server\share\doc.pdf",
         "%2e%2e/escape.pdf",
+        f"{refund_id}/does_not_exist.pdf",
+        f"{refund_id + 999}/other_refund.pdf",
     ):
         r_trav = client.post(
             f"/api/v1/supplier-refunds/{refund_id}/propose-settlement",
@@ -351,6 +353,39 @@ def test_attachment_upload_bounds_magic_bytes_and_traversal_blocked(env, monkeyp
         )
         assert r_trav.status_code == 422, bad_path
         assert r_trav.json()["detail"]["code"] == "SUPPLIER_REFUND_ATTACHMENT_INVALID"
+
+    # Cross-refund real file and disallowed extension inside refund dir -> 422
+    other_refund_id = _create_refund(env)
+    r_other = client.post(
+        f"/api/v1/supplier-refunds/{other_refund_id}/attachment",
+        files={"file": ("other.pdf", b"%PDF-1.4\nother", "application/pdf")},
+        headers=log_h,
+    )
+    assert r_other.status_code == 200
+    r_cross = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/propose-settlement",
+        json={
+            "settlement_type": "REFUND",
+            "settlement_attachment_path": r_other.json()["settlement_attachment_path"],
+        },
+        headers=log_h,
+    )
+    assert r_cross.status_code == 422
+    assert r_cross.json()["detail"]["code"] == "SUPPLIER_REFUND_ATTACHMENT_INVALID"
+
+    bad_ext_file = env["tmp_path"] / "uploads" / "supplier_refunds" / str(refund_id) / "note.txt"
+    bad_ext_file.parent.mkdir(parents=True, exist_ok=True)
+    bad_ext_file.write_text("not allowed", encoding="utf-8")
+    r_bad_ext = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/propose-settlement",
+        json={
+            "settlement_type": "REFUND",
+            "settlement_attachment_path": f"{refund_id}/note.txt",
+        },
+        headers=log_h,
+    )
+    assert r_bad_ext.status_code == 422
+    assert r_bad_ext.json()["detail"]["code"] == "SUPPLIER_REFUND_ATTACHMENT_INVALID"
 
     # AuditLog captured UPLOAD_ATTACHMENT with current_user.username
     logs = (
@@ -459,30 +494,58 @@ def test_refund_settlement_type_path_cas_sod_and_audit(env):
     assert r_close_bypass.status_code == 422
     assert r_close_bypass.json()["detail"]["code"] == "SUPPLIER_REFUND_APPROVAL_REQUIRED"
 
-    # Strict SoD: even ADMIN cannot approve if ADMIN re-proposed the settlement!
+    # Strict SoD: even ADMIN cannot approve if ADMIN re-proposed the settlement,
+    # even after another user calls /receive or /attachment (overwriting updated_by)!
     r_admin_prop = client.post(
         f"/api/v1/supplier-refunds/{refund_id}/propose-settlement",
         json={"settlement_type": "REFUND", "expected_version": r_rec.json()["version"]},
         headers=admin_h,
     )
     assert r_admin_prop.status_code == 200
+    assert r_admin_prop.json()["settlement_proposed_by"] == "admin_d02"
+    assert r_admin_prop.json()["settlement_proposed_at"] is not None
+
+    r_log_rec_after = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/receive",
+        json={"received_amount": 2000.0, "expected_version": r_admin_prop.json()["version"]},
+        headers=log_h,
+    )
+    assert r_log_rec_after.status_code == 200
+    assert r_log_rec_after.json()["settlement_proposed_by"] == "admin_d02"
+
+    r_log_up_after = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/attachment",
+        files={"file": ("swift_refund_v2.pdf", b"%PDF-1.4\nok-v2", "application/pdf")},
+        params={"expected_version": r_log_rec_after.json()["version"]},
+        headers=log_h,
+    )
+    assert r_log_up_after.status_code == 200
+    assert r_log_up_after.json()["settlement_proposed_by"] == "admin_d02"
+
     r_admin_self_app = client.post(
         f"/api/v1/supplier-refunds/{refund_id}/approve-settlement",
-        json={"expected_version": r_admin_prop.json()["version"]},
+        json={"expected_version": r_log_up_after.json()["version"]},
         headers=admin_h,
     )
     assert r_admin_self_app.status_code == 403
     assert r_admin_self_app.json()["detail"]["code"] == "SUPPLIER_REFUND_APPROVAL_SOD_VIOLATION"
 
-    # Different user with financial_approval.approve (finance_d02) approves!
+    # Different user with financial_approval.approve (finance_d02) approves,
+    # and received_date is applied even when received_amount is omitted.
+    custom_rec_date = date(2026, 12, 15)
     r_app = client.post(
         f"/api/v1/supplier-refunds/{refund_id}/approve-settlement",
-        json={"notes": "Verified SWIFT credit on bank statement", "expected_version": r_admin_prop.json()["version"]},
+        json={
+            "received_date": custom_rec_date.isoformat(),
+            "notes": "Verified SWIFT credit on bank statement",
+            "expected_version": r_log_up_after.json()["version"],
+        },
         headers=fin_h,
     )
     assert r_app.status_code == 200
     app_body = r_app.json()
     assert app_body["status"] == "CLOSED"
+    assert app_body["received_date"] == custom_rec_date.isoformat()
     assert app_body["finance_approved_by"] == "finance_d02"
     assert app_body["finance_approved_at"] is not None
     assert app_body["is_finance_approved"] is True
@@ -639,7 +702,61 @@ def test_credit_note_and_carry_forward_settlement_validation_and_approval(env):
         approval_status="APPROVED",
         is_active=True,
     )
-    db.add_all([cn_valid, cn_wrong_role, cn_wrong_sup, cn_wrong_ccy, cn_zero])
+    cn_draft = SupplierInvoice(
+        supplier_id=sup1.supplier_id,
+        import_file_id=imp1.import_file_id,
+        invoice_role="CREDIT_NOTE",
+        invoice_number="CN-DRAFT-01",
+        normalized_invoice_number="CN-DRAFT-01",
+        currency_code="USD",
+        computed_total_fx=Decimal("2000.00"),
+        approval_status="DRAFT",
+        is_active=True,
+    )
+    cn_review = SupplierInvoice(
+        supplier_id=sup1.supplier_id,
+        import_file_id=imp1.import_file_id,
+        invoice_role="CREDIT_NOTE",
+        invoice_number="CN-REV-01",
+        normalized_invoice_number="CN-REV-01",
+        currency_code="USD",
+        computed_total_fx=Decimal("2000.00"),
+        approval_status="NEEDS_REVIEW",
+        is_active=True,
+    )
+    imp_closed = ImportFile(
+        import_file_code="IMP-2026-D02-CLOSED",
+        company_id=imp1.company_id,
+        company_name=imp1.company_name,
+        supplier_id=sup1.supplier_id,
+        supplier_name=sup1.company_name,
+        estimated_cost=5000.0,
+        estimated_cost_currency="USD",
+        status="Closed",
+        is_active=True,
+    )
+    imp_archived = ImportFile(
+        import_file_code="IMP-2026-D02-ARCH",
+        company_id=imp1.company_id,
+        company_name=imp1.company_name,
+        supplier_id=sup1.supplier_id,
+        supplier_name=sup1.company_name,
+        estimated_cost=5000.0,
+        estimated_cost_currency="USD",
+        status="Archived",
+        is_active=True,
+    )
+    imp_no_sup = ImportFile(
+        import_file_code="IMP-2026-D02-NOSUP",
+        company_id=imp1.company_id,
+        company_name=imp1.company_name,
+        supplier_id=None,
+        supplier_name="Unknown Supplier",
+        estimated_cost=5000.0,
+        estimated_cost_currency="USD",
+        is_active=True,
+    )
+    db.add_all([cn_valid, cn_wrong_role, cn_wrong_sup, cn_wrong_ccy, cn_zero, cn_draft, cn_review, imp_closed, imp_archived, imp_no_sup])
     db.commit()
 
     # --- CREDIT_NOTE ---
@@ -658,7 +775,14 @@ def test_credit_note_and_carry_forward_settlement_validation_and_approval(env):
         ).status_code
         == 422
     )
-    for bad_cn in (cn_wrong_role.invoice_id, cn_wrong_sup.invoice_id, cn_wrong_ccy.invoice_id, cn_zero.invoice_id):
+    for bad_cn in (
+        cn_wrong_role.invoice_id,
+        cn_wrong_sup.invoice_id,
+        cn_wrong_ccy.invoice_id,
+        cn_zero.invoice_id,
+        cn_draft.invoice_id,
+        cn_review.invoice_id,
+    ):
         resp = client.post(
             f"/api/v1/supplier-refunds/{r_id_cn}/propose-settlement",
             json={"settlement_type": "CREDIT_NOTE", "credit_note_invoice_id": bad_cn},
@@ -666,6 +790,31 @@ def test_credit_note_and_carry_forward_settlement_validation_and_approval(env):
         )
         assert resp.status_code == 422
         assert resp.json()["detail"]["code"] == "SUPPLIER_REFUND_CREDIT_NOTE_INVALID"
+
+    # Refund with NULL supplier_id cannot link a credit note
+    r_null_sup = create_supplier_refund_service(
+        db,
+        SupplierRefundCreate(
+            import_file_id=imp1.import_file_id,
+            supplier_id=None,
+            swift_reference_no="SW-D02-NULL-SUP",
+            amount=500.0,
+            currency="USD",
+        ),
+        actor="System",
+    )
+    client.post(
+        f"/api/v1/supplier-refunds/{r_null_sup.refund_id}/attachment",
+        files={"file": ("ns.pdf", b"%PDF-1.4\nns", "application/pdf")},
+        headers=log_h,
+    )
+    r_ns_cn = client.post(
+        f"/api/v1/supplier-refunds/{r_null_sup.refund_id}/propose-settlement",
+        json={"settlement_type": "CREDIT_NOTE", "credit_note_invoice_id": cn_valid.invoice_id},
+        headers=log_h,
+    )
+    assert r_ns_cn.status_code == 422
+    assert r_ns_cn.json()["detail"]["code"] == "SUPPLIER_REFUND_CREDIT_NOTE_INVALID"
 
     r_cn_ok = client.post(
         f"/api/v1/supplier-refunds/{r_id_cn}/propose-settlement",
@@ -675,6 +824,21 @@ def test_credit_note_and_carry_forward_settlement_validation_and_approval(env):
     assert r_cn_ok.status_code == 200
     assert r_cn_ok.json()["credit_note_invoice_id"] == cn_valid.invoice_id
     assert r_cn_ok.json()["carried_to_import_file_id"] is None
+
+    # Second refund trying to over-allocate the same credit note -> 422
+    r_id_cn_dup = _create_refund(env, actor="System", amount=100.0)
+    client.post(
+        f"/api/v1/supplier-refunds/{r_id_cn_dup}/attachment",
+        files={"file": ("cn2.pdf", b"%PDF-1.4\ncn2", "application/pdf")},
+        headers=log_h,
+    )
+    r_cn_dup = client.post(
+        f"/api/v1/supplier-refunds/{r_id_cn_dup}/propose-settlement",
+        json={"settlement_type": "CREDIT_NOTE", "credit_note_invoice_id": cn_valid.invoice_id},
+        headers=log_h,
+    )
+    assert r_cn_dup.status_code == 422
+    assert r_cn_dup.json()["detail"]["code"] == "SUPPLIER_REFUND_CREDIT_NOTE_INVALID"
 
     r_cn_app = client.post(
         f"/api/v1/supplier-refunds/{r_id_cn}/approve-settlement",
@@ -704,6 +868,9 @@ def test_credit_note_and_carry_forward_settlement_validation_and_approval(env):
         imp1.import_file_id,
         env["imp_other_sup"].import_file_id,
         env["imp_inactive"].import_file_id,
+        imp_closed.import_file_id,
+        imp_archived.import_file_id,
+        imp_no_sup.import_file_id,
         999999,
     ):
         resp = client.post(
@@ -722,6 +889,24 @@ def test_credit_note_and_carry_forward_settlement_validation_and_approval(env):
     assert r_cf_ok.status_code == 200
     assert r_cf_ok.json()["carried_to_import_file_id"] == imp2.import_file_id
     assert r_cf_ok.json()["credit_note_invoice_id"] is None
+
+    # Switching from CARRY_FORWARD to REFUND clears carried_to_import_file_id
+    r_switch_refund = client.post(
+        f"/api/v1/supplier-refunds/{r_id_cf}/propose-settlement",
+        json={"settlement_type": "REFUND"},
+        headers=log_h,
+    )
+    assert r_switch_refund.status_code == 200
+    assert r_switch_refund.json()["carried_to_import_file_id"] is None
+    assert r_switch_refund.json()["credit_note_invoice_id"] is None
+
+    # Re-propose CARRY_FORWARD and approve
+    r_cf_ok2 = client.post(
+        f"/api/v1/supplier-refunds/{r_id_cf}/propose-settlement",
+        json={"settlement_type": "CARRY_FORWARD", "carried_to_import_file_id": imp2.import_file_id},
+        headers=log_h,
+    )
+    assert r_cf_ok2.status_code == 200
 
     r_cf_app = client.post(
         f"/api/v1/supplier-refunds/{r_id_cf}/approve-settlement",
@@ -885,6 +1070,8 @@ def test_alembic_upgrade_downgrade_roundtrip_preserves_rows_and_checks(tmp_path:
         "settlement_attachment_path",
         "credit_note_invoice_id",
         "carried_to_import_file_id",
+        "settlement_proposed_by",
+        "settlement_proposed_at",
         "finance_approved_by",
         "finance_approved_at",
         "alert_notification_id",
@@ -893,6 +1080,8 @@ def test_alembic_upgrade_downgrade_roundtrip_preserves_rows_and_checks(tmp_path:
 
     with engine.begin() as conn:
         cfg.attributes["connection"] = conn
+        command.upgrade(cfg, target_rev)
+        # Idempotent double-upgrade
         command.upgrade(cfg, target_rev)
         insp = inspect(conn)
         cols = {c["name"] for c in insp.get_columns("supplier_refunds")}
@@ -912,6 +1101,34 @@ def test_alembic_upgrade_downgrade_roundtrip_preserves_rows_and_checks(tmp_path:
                 )
             )
 
+    # FK ON DELETE SET NULL verified outside transaction so PRAGMA foreign_keys takes effect in SQLite
+    with engine.connect() as fk_conn:
+        fk_conn.execute(text("PRAGMA foreign_keys = ON"))
+        fk_conn.execute(
+            text(
+                """
+                INSERT INTO system_notifications
+                (title, message, severity, category, target_role, is_read, created_at, updated_at)
+                VALUES ('Test Alert', 'Body', 'WARNING', 'SUPPLIER_REFUND_OPEN', 'FINANCE_OFFICER', 0, '2026-12-01', '2026-12-01')
+                """
+            )
+        )
+        notif_id = fk_conn.execute(text("SELECT last_insert_rowid()")).scalar_one()
+        fk_conn.execute(
+            text("UPDATE supplier_refunds SET alert_notification_id = :nid WHERE refund_code='REF-2026-001'"),
+            {"nid": notif_id},
+        )
+        fk_conn.execute(text("DELETE FROM system_notifications WHERE notification_id = :nid"), {"nid": notif_id})
+        fk_conn.commit()
+        assert (
+            fk_conn.execute(
+                text("SELECT alert_notification_id FROM supplier_refunds WHERE refund_code='REF-2026-001'")
+            ).scalar_one()
+            is None
+        )
+
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
         # Downgrade -> columns removed, row preserved
         command.downgrade(cfg, prev_rev)
         insp = inspect(conn)

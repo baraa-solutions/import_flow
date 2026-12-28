@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from modules.audit_logs.service import AuditLogService
@@ -31,6 +32,7 @@ from modules.supplier_refunds.schemas import (
     SupplierRefundResponse,
 )
 from modules.supplier_refunds.validators import (
+    REFUND_ATTACHMENT_EXTENSIONS,
     REFUND_CLOSED,
     REFUND_DUE,
     REFUND_RECEIVED,
@@ -85,6 +87,8 @@ def _snapshot(item: SupplierRefund) -> Dict[str, Any]:
         "settlement_attachment_path": item.settlement_attachment_path,
         "credit_note_invoice_id": item.credit_note_invoice_id,
         "carried_to_import_file_id": item.carried_to_import_file_id,
+        "settlement_proposed_by": item.settlement_proposed_by,
+        "settlement_proposed_at": item.settlement_proposed_at.isoformat() if item.settlement_proposed_at else None,
         "finance_approved_by": item.finance_approved_by,
         "finance_approved_at": item.finance_approved_at.isoformat() if item.finance_approved_at else None,
         "alert_notification_id": item.alert_notification_id,
@@ -132,8 +136,11 @@ def _enrich(db: Session, items: List[SupplierRefund]) -> List[SupplierRefundResp
         res = SupplierRefundResponse.model_validate(item)
         res.import_file_code = codes.get(item.import_file_id)
         res.is_finance_approved = item.finance_approved_at is not None
-        if item.settlement_type and item.finance_approved_at is None:
+        if item.settlement_proposed_by:
+            res.settlement_proposed_by = item.settlement_proposed_by
+        elif item.settlement_type and item.finance_approved_at is None:
             res.settlement_proposed_by = item.updated_by
+        res.settlement_proposed_at = item.settlement_proposed_at
         out.append(res)
     return out
 
@@ -443,15 +450,30 @@ def _raise_closed_conflict(current_row: SupplierRefund) -> None:
     raise not_found("مرتجع المورد", current_row.refund_id)
 
 
-def _validate_attachment_path(candidate: Optional[str]) -> str:
+_CLOSED_IMPORT_FILE_STATUSES = frozenset({
+    "closed",
+    "closed with pending items",
+    "archived",
+    "cancelled",
+})
+
+
+def _validate_attachment_path(candidate: Optional[str], *, refund_id: int) -> str:
     raw = (candidate or "").strip()
     if not raw:
         raise sr_error(422, "SUPPLIER_REFUND_ATTACHMENT_REQUIRED")
     upload_dir = _refund_upload_dir()
+    refund_dir = (upload_dir / str(refund_id)).resolve()
     try:
         resolved = resolve_inside(upload_dir, raw)
     except ValueError as exc:
         raise sr_error(422, "SUPPLIER_REFUND_ATTACHMENT_INVALID") from exc
+    if not resolved.is_relative_to(refund_dir):
+        raise sr_error(422, "SUPPLIER_REFUND_ATTACHMENT_INVALID")
+    if resolved.suffix.lower() not in REFUND_ATTACHMENT_EXTENSIONS:
+        raise sr_error(422, "SUPPLIER_REFUND_ATTACHMENT_INVALID")
+    if not resolved.is_file():
+        raise sr_error(422, "SUPPLIER_REFUND_ATTACHMENT_INVALID")
     return resolved.relative_to(upload_dir.resolve()).as_posix()
 
 
@@ -472,13 +494,25 @@ def _validate_credit_note_link(db: Session, refund: SupplierRefund, invoice_id: 
         raise sr_error(422, "SUPPLIER_REFUND_CREDIT_NOTE_INVALID")
     if (inv.invoice_role or "").strip().upper() != "CREDIT_NOTE":
         raise sr_error(422, "SUPPLIER_REFUND_CREDIT_NOTE_INVALID")
-    if (inv.approval_status or "").strip().upper() in ("CANCELLED", "SUPERSEDED"):
+    if (inv.approval_status or "").strip().upper() != "APPROVED":
         raise sr_error(422, "SUPPLIER_REFUND_CREDIT_NOTE_INVALID")
-    if refund.supplier_id is not None and inv.supplier_id != refund.supplier_id:
+    if refund.supplier_id is None or inv.supplier_id is None or inv.supplier_id != refund.supplier_id:
         raise sr_error(422, "SUPPLIER_REFUND_CREDIT_NOTE_INVALID")
     if (inv.currency_code or "").strip().upper() != (refund.currency or "").strip().upper():
         raise sr_error(422, "SUPPLIER_REFUND_CREDIT_NOTE_INVALID")
-    if float(inv.computed_total_fx or 0.0) <= 0.0:
+    cn_total = round(float(inv.computed_total_fx or 0.0), 2)
+    if cn_total <= 0.0:
+        raise sr_error(422, "SUPPLIER_REFUND_CREDIT_NOTE_INVALID")
+    already_allocated = (
+        db.query(func.coalesce(func.sum(SupplierRefund.amount), 0.0))
+        .filter(
+            SupplierRefund.is_active == True,
+            SupplierRefund.refund_id != refund.refund_id,
+            SupplierRefund.credit_note_invoice_id == inv.invoice_id,
+        )
+        .scalar()
+    )
+    if round(float(already_allocated or 0.0) + float(refund.amount or 0.0), 2) > cn_total + 0.01:
         raise sr_error(422, "SUPPLIER_REFUND_CREDIT_NOTE_INVALID")
     return inv.invoice_id
 
@@ -498,10 +532,12 @@ def _validate_carry_forward_link(db: Session, refund: SupplierRefund, target_fil
     )
     if target_file is None:
         raise sr_error(422, "SUPPLIER_REFUND_CARRY_FORWARD_INVALID")
+    if (target_file.status or "").strip().lower() in _CLOSED_IMPORT_FILE_STATUSES:
+        raise sr_error(422, "SUPPLIER_REFUND_CARRY_FORWARD_INVALID")
     if (
-        target_file.supplier_id is not None
-        and refund.supplier_id is not None
-        and target_file.supplier_id != refund.supplier_id
+        refund.supplier_id is None
+        or target_file.supplier_id is None
+        or target_file.supplier_id != refund.supplier_id
     ):
         raise sr_error(422, "SUPPLIER_REFUND_CARRY_FORWARD_INVALID")
     return target_file.import_file_id
@@ -718,12 +754,14 @@ def upload_settlement_attachment_service(
         raise sr_error(422, "SUPPLIER_REFUND_ATTACHMENT_INVALID") from exc
 
     written_path: Optional[Path] = None
+    previous_rel_path: Optional[str] = None
     begin_write_tx(db)
     try:
         item = _get_refund(db, refund_id)
         if item.status == REFUND_CLOSED:
             raise sr_error(409, "SUPPLIER_REFUND_ALREADY_CLOSED", refund_code=item.refund_code)
         old_snap = _snapshot(item)
+        previous_rel_path = item.settlement_attachment_path
         os.makedirs(target_path.parent, exist_ok=True)
         with open(target_path, "wb") as f:
             f.write(content)
@@ -757,6 +795,15 @@ def upload_settlement_attachment_service(
                 logger.warning("Could not clean up orphaned refund attachment: %s", written_path)
         raise
 
+    if previous_rel_path and previous_rel_path != rel_path:
+        try:
+            old_resolved = resolve_inside(upload_dir, previous_rel_path)
+            refund_dir = (upload_dir / str(refund_id)).resolve()
+            if old_resolved.is_relative_to(refund_dir) and old_resolved.is_file():
+                old_resolved.unlink()
+        except (ValueError, OSError):
+            logger.warning("Could not remove superseded refund attachment: %s", previous_rel_path)
+
     _audit_refund(
         db,
         entity_id=refund_id,
@@ -785,7 +832,7 @@ def propose_settlement_service(
             raise sr_error(409, "SUPPLIER_REFUND_ALREADY_CLOSED", refund_code=item.refund_code)
 
         att_candidate = (payload.settlement_attachment_path or "").strip() or (item.settlement_attachment_path or "").strip()
-        att_path = _validate_attachment_path(att_candidate)
+        att_path = _validate_attachment_path(att_candidate, refund_id=refund_id)
 
         cn_id: Optional[int] = None
         cf_id: Optional[int] = None
@@ -801,6 +848,8 @@ def propose_settlement_service(
             "settlement_attachment_path": att_path,
             "credit_note_invoice_id": cn_id,
             "carried_to_import_file_id": cf_id,
+            "settlement_proposed_by": actor,
+            "settlement_proposed_at": now,
             "finance_approved_by": None,
             "finance_approved_at": None,
             "notes": _append_note(item.notes, f"PROPOSED:{stype}", payload.notes),
@@ -852,7 +901,7 @@ def approve_settlement_service(
             raise sr_error(409, "SUPPLIER_REFUND_ALREADY_CLOSED", refund_code=item.refund_code)
         if not item.settlement_type:
             raise sr_error(422, "SUPPLIER_REFUND_SETTLEMENT_REQUIRED")
-        _validate_attachment_path(item.settlement_attachment_path)
+        _validate_attachment_path(item.settlement_attachment_path, refund_id=refund_id)
 
         if item.settlement_type == SETTLEMENT_CREDIT_NOTE:
             _validate_credit_note_link(db, item, item.credit_note_invoice_id)
@@ -862,7 +911,12 @@ def approve_settlement_service(
         actor_norm = (actor or "").strip().casefold()
         proposer_actors = {
             (u or "").strip().casefold()
-            for u in (item.updated_by, item.requested_by, item.created_by)
+            for u in (
+                item.settlement_proposed_by,
+                item.requested_by,
+                item.created_by,
+                None if item.settlement_proposed_by else item.updated_by,
+            )
             if u and u.strip()
         }
         if not actor_norm or actor_norm in proposer_actors:
@@ -878,6 +932,8 @@ def approve_settlement_service(
             if supplied_amount is not None:
                 values["received_amount"] = float(supplied_amount)
                 values["received_date"] = (payload.received_date if payload else None) or item.received_date or date.today()
+            elif payload is not None and payload.received_date is not None:
+                values["received_date"] = payload.received_date
 
         old_snap = _snapshot(item)
         now = _now()
