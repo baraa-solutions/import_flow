@@ -118,6 +118,9 @@ class ExpiryCheckerService:
         # 17. Unified Certificates Expiry Watchdog (G-39)
         new_notifications.extend(self._check_certificate_expiries())
 
+        # 18. PO Payment Installment Overdue Watchdog (D01)
+        new_notifications.extend(self._check_po_installment_overdue_alerts())
+
         return new_notifications
 
     # ─── 1. Company Expiries ──────────────────────────────────────────────────
@@ -956,6 +959,64 @@ class ExpiryCheckerService:
                 entity_type=entity_type,
                 entity_id=entity_id,
                 target_role="ALL",
+            )
+            created = self.repo.create(schema)
+            new_notifications.append(created)
+
+        return new_notifications
+
+    # ─── 18. PO Payment Installment Overdue Watchdog (D01) ─────────────────
+
+    def _check_po_installment_overdue_alerts(self) -> List[NotificationCreate]:
+        """Emit overdue alerts for active unwaived PO payment installments past their resolved due date."""
+        from decimal import Decimal
+        from modules.purchase_orders.installment_service import compute_due_date
+        from modules.purchase_orders.model import POPaymentInstallment, PurchaseOrder
+
+        new_notifications: List[NotificationCreate] = []
+        today = date.today()
+
+        rows = (
+            self.db.query(POPaymentInstallment, PurchaseOrder)
+            .join(PurchaseOrder, POPaymentInstallment.po_id == PurchaseOrder.po_id)
+            .filter(
+                POPaymentInstallment.is_active.is_(True),
+                PurchaseOrder.is_active.is_(True),
+                POPaymentInstallment.status.in_(["PENDING", "PARTIALLY_PAID"]),
+            )
+            .all()
+        )
+        for inst, po in rows:
+            po_status = (enum_codes.normalize(enum_codes.PO_STATUS, po.status) or po.status or "").strip().upper()
+            if po_status in ("CANCELLED", "CLOSED"):
+                continue
+            remaining = Decimal(str(inst.amount_fx or 0)) - Decimal(str(inst.paid_amount_fx or 0))
+            if remaining <= Decimal("0.01"):
+                continue
+            due_date = compute_due_date(
+                self.db, po, inst.trigger_event, inst.due_days, inst.fixed_due_date
+            )
+            if due_date is None or due_date >= today:
+                continue
+            overdue_days = (today - due_date).days
+            category = "PO_INSTALLMENT_OVERDUE"
+            if self.repo.exists_active_for_entity("POPaymentInstallment", inst.installment_id, category):
+                continue
+
+            schema = _coded_notification(
+                msg(
+                    "NOTIF_PO_INSTALLMENT_OVERDUE",
+                    po_number=po.po_number,
+                    installment_label=inst.label,
+                    overdue_days=overdue_days,
+                    remaining_amount=round(float(remaining), 2),
+                    currency_code=inst.currency_code,
+                ),
+                severity="WARNING",
+                category=category,
+                entity_type="POPaymentInstallment",
+                entity_id=inst.installment_id,
+                target_role="FINANCE_OFFICER",
             )
             created = self.repo.create(schema)
             new_notifications.append(created)

@@ -39,6 +39,7 @@ BLOCKING_MESSAGES_AR = {
     "warehouse_quarantine": "إذن الاستلام المخزني ما زال تحت قفل التحفظ / الحجر (Quarantine Lock) ولا يمكن إغلاق الملف قبل فكه.",
     "landed_cost_settled": "لم يتم احتساب واعتماد تسوية التكلفة الاستيرادية الشاملة (Actual Landed Cost Settled).",
     "dossier_exported": "لم يتم تصدير واعتماد الملف الشامل للرسالة (Comprehensive Shipment Dossier Export - CLO-03).",
+    "po_installments_open": "لا يمكن إغلاق الملف لوجود رصيد أقساط مفتوح على أوامر الشراء المرتبطة (PO Payment Installments).",
     "already_closed": "ملف الشحنة مغلق رسمياً بالفعل ولا يمكن إعادة إغلاقه.",
 }
 WARNING_CONTAINERS_AR = "يوجد حاويات لم يتم تسجيل إيصال تسليمها الفارغ (EIR Return) — يرجى التأكد لتجنب غرامات التأخير."
@@ -94,6 +95,8 @@ class ClosureFacts:
     cargox_envelope_id: Any = None
     # tasks (warning only)
     open_operational_task_count: int = 0
+    # PO payment installments (D01 hard block)
+    open_po_installment_count: int = 0
     # supplier refunds (warning only)
     open_supplier_refund_count: int = 0
     open_supplier_refund_warnings: List[str] = field(default_factory=list)
@@ -157,6 +160,12 @@ def evaluate_closure_gate(facts: ClosureFacts) -> ClosureGate:
     if not dossier_ok:
         blocking.append("dossier_exported")
 
+    # 5. PO payment installments open balance (D01: hard Level-1 block, never skippable).
+    po_installments_ok = facts.open_po_installment_count == 0
+    checklist["po_installments_settled"] = po_installments_ok
+    if not po_installments_ok:
+        blocking.append("po_installments_open")
+
     # 5. Empty containers returned (warning only, Q2).
     containers_ok = True
     if (facts.shipment_mode or "SEA").upper() not in NO_CONTAINER_MODES:
@@ -210,7 +219,7 @@ def closure_blocked_error(gate: ClosureGate) -> HTTPException:
 
 
 def export_blocking_keys(gate: ClosureGate) -> List[str]:
-    return [k for k in gate.blocking_keys if k != "dossier_exported"]
+    return [k for k in gate.blocking_keys if k not in ("dossier_exported", "po_installments_open")]
 
 
 def export_blocked_error(gate: ClosureGate) -> HTTPException:

@@ -256,6 +256,7 @@ class PurchaseOrderResponse(PurchaseOrderBase, LegacyRowTolerantModel):
     import_file_id: Optional[int] = None
     import_file_code: Optional[str] = None
     order_date: Optional[datetime] = None
+    confirmed_at: Optional[datetime] = None
     exchange_rate: Optional[float] = None
     total_amount_fob: Optional[float] = None
     total_cbm: Optional[float] = None

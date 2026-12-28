@@ -882,6 +882,10 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
     'title': 'Certificate expired: {cert_type} ({holder_name})',
     'body': '{cert_type} certificate {cert_number} for {holder_name} expired {overdue_days} days ago on {expiry_date}. Immediate renewal required.',
   },
+  'NOTIF_PO_INSTALLMENT_OVERDUE': {
+    'title': 'PO payment installment overdue: {po_number}',
+    'body': 'Installment \'{installment_label}\' for purchase order {po_number} is {overdue_days} day(s) overdue with {remaining_amount} {currency_code} remaining.',
+  },
   'NOTIF_CERTIFICATE_EXPIRING': {
     'title': 'Certificate expiring soon: {cert_type} ({holder_name})',
     'body': '{cert_type} certificate {cert_number} for {holder_name} has {days_left} days left and expires on {expiry_date}. Renew before expiry.',
@@ -1359,6 +1363,51 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   },
   'PO_PL_TOTAL_QTY_MISMATCH': {
     'note': 'Total Quantity Mismatch: Packing List total PCS ({packing_qty}) differs from Invoice total PCS ({invoice_qty}) [Diff: {signed_difference}].',
+  },
+  'PO_INSTALLMENT_NOT_FOUND': {
+    'note': 'PO payment installment #{installment_id} was not found or is inactive.',
+  },
+  'PO_INSTALLMENT_PERCENTAGE_EXCEEDED': {
+    'note': 'Total installment percentage ({total_pct}%) cannot exceed 100%.',
+  },
+  'PO_INSTALLMENT_CUSTOM_DATE_REQUIRED': {
+    'note': 'fixed_due_date is required when trigger_event is CUSTOM_DATE.',
+  },
+  'PO_INSTALLMENT_CUSTOM_DATE_FORBIDDEN': {
+    'note': 'fixed_due_date is only allowed when trigger_event is CUSTOM_DATE.',
+  },
+  'PO_INSTALLMENT_INVALID_TRIGGER_EVENT': {
+    'note': 'Unsupported installment trigger event \'{trigger_event}\'.',
+  },
+  'PO_INSTALLMENT_ALREADY_PAID': {
+    'note': 'Installment #{installment_id} is already paid or waived.',
+  },
+  'PO_INSTALLMENT_OVERPAYMENT': {
+    'note': 'Payment amount ({payment_amount} {currency_code}) exceeds remaining installment balance ({remaining_amount} {currency_code}).',
+  },
+  'PO_INSTALLMENT_BELOW_PAID': {
+    'note': 'Installment amount ({new_amount} {currency_code}) cannot be less than already paid amount ({paid_amount} {currency_code}).',
+  },
+  'PO_INSTALLMENT_DELETE_LOCKED': {
+    'note': 'Installment #{installment_id} cannot be deleted because it has recorded payments or a linked payment request.',
+  },
+  'PO_INSTALLMENT_SCHEDULE_LOCKED': {
+    'note': 'Cannot replace installment schedule: paid or payment-request-linked installments ({installment_ids}) would be removed.',
+  },
+  'PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH': {
+    'note': 'Payment request #{payment_request_id} does not match this purchase order or currency ({currency_code}).',
+  },
+  'PO_INSTALLMENT_WAIVE_REASON_REQUIRED': {
+    'note': 'A non-empty reason is required to waive an installment.',
+  },
+  'PO_INSTALLMENT_TOTAL_BELOW_PAID': {
+    'note': 'New purchase order total ({new_total_amount} {currency_code}) cannot be less than total paid installments ({paid_amount} {currency_code}).',
+  },
+  'PO_HAS_INSTALLMENT_PAYMENTS': {
+    'note': 'Purchase order {po_number} cannot be deleted because it has paid or payment-request-linked installments.',
+  },
+  'PO_INSTALLMENT_PO_NOT_EDITABLE': {
+    'note': 'Installments cannot be modified when purchase order {po_number} is in status \'{status}\'.',
   },
   'PREFILL_LINE_NO_HS': {
     'note': 'PO {po_number} line {item_code} has no tariff (HS code) and was skipped.',
