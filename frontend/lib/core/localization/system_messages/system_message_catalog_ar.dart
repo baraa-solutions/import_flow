@@ -882,6 +882,10 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'شهادة منتهية الصلاحية: {cert_type} ({holder_name})',
     'body': 'انتهت صلاحية شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} منذ {overdue_days} يوماً بتاريخ {expiry_date}. يرجى التجديد فوراً.',
   },
+  'NOTIF_PO_INSTALLMENT_OVERDUE': {
+    'title': 'تأخر استحقاق قسط أمر شراء: {po_number}',
+    'body': 'القسط \'{installment_label}\' لأمر الشراء {po_number} متأخر بمقدار {overdue_days} يوم والمتبقي {remaining_amount} {currency_code}.',
+  },
   'NOTIF_CERTIFICATE_EXPIRING': {
     'title': 'شهادة قاربت على الانتهاء: {cert_type} ({holder_name})',
     'body': 'شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} متبقي عليها {days_left} يوماً وتنتهي بتاريخ {expiry_date}. يرجى التجديد قبل الانتهاء.',
@@ -1359,6 +1363,51 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   },
   'PO_PL_TOTAL_QTY_MISMATCH': {
     'note': 'عدم تطابق الكمية الإجمالية: إجمالي قطع قائمة التعبئة ({packing_qty}) يختلف عن إجمالي قطع الفاتورة ({invoice_qty}) [الفرق: {signed_difference}].',
+  },
+  'PO_INSTALLMENT_NOT_FOUND': {
+    'note': 'قسط أمر الشراء رقم {installment_id} غير موجود أو غير مفعل.',
+  },
+  'PO_INSTALLMENT_PERCENTAGE_EXCEEDED': {
+    'note': 'مجموع نسب الأقساط ({total_pct}%) لا يمكن أن يتجاوز 100%.',
+  },
+  'PO_INSTALLMENT_CUSTOM_DATE_REQUIRED': {
+    'note': 'يجب تحديد تاريخ الاستحقاق الثابت عند اختيار حدث CUSTOM_DATE.',
+  },
+  'PO_INSTALLMENT_CUSTOM_DATE_FORBIDDEN': {
+    'note': 'تاريخ الاستحقاق الثابت مسموح به فقط مع حدث CUSTOM_DATE.',
+  },
+  'PO_INSTALLMENT_INVALID_TRIGGER_EVENT': {
+    'note': 'حدث استحقاق القسط \'{trigger_event}\' غير مدعوم.',
+  },
+  'PO_INSTALLMENT_ALREADY_PAID': {
+    'note': 'القسط رقم {installment_id} مسدد بالكامل أو معفى بالفعل.',
+  },
+  'PO_INSTALLMENT_OVERPAYMENT': {
+    'note': 'مبلغ الدفع ({payment_amount} {currency_code}) يتجاوز الرصيد المتبقي للقسط ({remaining_amount} {currency_code}).',
+  },
+  'PO_INSTALLMENT_BELOW_PAID': {
+    'note': 'قيمة القسط ({new_amount} {currency_code}) لا يمكن أن تقل عن المبلغ المسدد بالفعل ({paid_amount} {currency_code}).',
+  },
+  'PO_INSTALLMENT_DELETE_LOCKED': {
+    'note': 'لا يمكن حذف القسط رقم {installment_id} لوجود دفعات مسجلة أو ارتباطه بطلب صرف.',
+  },
+  'PO_INSTALLMENT_SCHEDULE_LOCKED': {
+    'note': 'لا يمكن استبدال جدول الأقساط لأن ذلك سيحذف أقساطاً مسددة أو مرتبطة بطلب صرف ({installment_ids}).',
+  },
+  'PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH': {
+    'note': 'طلب الصرف رقم {payment_request_id} لا يطابق أمر الشراء أو العملة ({currency_code}).',
+  },
+  'PO_INSTALLMENT_WAIVE_REASON_REQUIRED': {
+    'note': 'يجب إدخال سبب واضح لإعفاء القسط.',
+  },
+  'PO_INSTALLMENT_TOTAL_BELOW_PAID': {
+    'note': 'الإجمالي الجديد لأمر الشراء ({new_total_amount} {currency_code}) لا يمكن أن يقل عن إجمالي الأقساط المسددة ({paid_amount} {currency_code}).',
+  },
+  'PO_HAS_INSTALLMENT_PAYMENTS': {
+    'note': 'لا يمكن حذف أمر الشراء {po_number} لوجود أقساط مسددة أو مرتبطة بطلبات صرف.',
+  },
+  'PO_INSTALLMENT_PO_NOT_EDITABLE': {
+    'note': 'لا يمكن تعديل الأقساط عندما يكون أمر الشراء {po_number} في حالة \'{status}\'.',
   },
   'PREFILL_LINE_NO_HS': {
     'note': 'أمر الشراء {po_number} البند {item_code} بدون بند جمركي (HS Code) وتم تخطيه.',

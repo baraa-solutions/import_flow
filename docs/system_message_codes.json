@@ -4912,6 +4912,19 @@
       "body"
     ]
   },
+  "NOTIF_PO_INSTALLMENT_OVERDUE": {
+    "params": [
+      "currency_code",
+      "installment_label",
+      "overdue_days",
+      "po_number",
+      "remaining_amount"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "NOTIF_REGULATORY_PENDING": {
     "params": [
       "authority_enum_regulatory_body",
@@ -5138,6 +5151,128 @@
     ]
   },
   "PO_HAS_ALLOCATIONS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_HAS_INSTALLMENT_PAYMENTS": {
+    "params": [
+      "po_number"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_ALREADY_PAID": {
+    "params": [
+      "installment_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_BELOW_PAID": {
+    "params": [
+      "currency_code",
+      "new_amount",
+      "paid_amount"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_CUSTOM_DATE_FORBIDDEN": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_CUSTOM_DATE_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_DELETE_LOCKED": {
+    "params": [
+      "installment_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_INVALID_TRIGGER_EVENT": {
+    "params": [
+      "trigger_event"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_NOT_FOUND": {
+    "params": [
+      "installment_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_OVERPAYMENT": {
+    "params": [
+      "currency_code",
+      "payment_amount",
+      "remaining_amount"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH": {
+    "params": [
+      "currency_code",
+      "payment_request_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_PERCENTAGE_EXCEEDED": {
+    "params": [
+      "total_pct"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_PO_NOT_EDITABLE": {
+    "params": [
+      "po_number",
+      "status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_SCHEDULE_LOCKED": {
+    "params": [
+      "installment_ids"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_TOTAL_BELOW_PAID": {
+    "params": [
+      "currency_code",
+      "new_total_amount",
+      "paid_amount"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PO_INSTALLMENT_WAIVE_REASON_REQUIRED": {
     "params": [],
     "parts": [
       "note"

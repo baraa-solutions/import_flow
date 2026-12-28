@@ -192,3 +192,59 @@ def latest_active_cargo_shipping(db: Session, import_file_id: int):
         .first()
     )
 
+
+def open_po_installments(db: Session, imp) -> list:
+    """Return active unwaived PO installments with open balance (> 0.01) across all non-cancelled POs linked to imp."""
+    from sqlalchemy import func, or_
+    from modules.common import enum_codes
+    from modules.purchase_orders.installment_service import open_installments_for_po_ids
+    from modules.purchase_orders.model import POShipmentAllocation, PurchaseOrder
+
+    candidate_po_ids = set()
+
+    for (po_id,) in (
+        db.query(PurchaseOrder.po_id)
+        .filter(PurchaseOrder.import_file_id == imp.import_file_id, PurchaseOrder.is_active.is_(True))
+        .all()
+    ):
+        candidate_po_ids.add(int(po_id))
+
+    if isinstance(getattr(imp, "po_ids", None), list):
+        for raw_id in imp.po_ids:
+            if isinstance(raw_id, int):
+                candidate_po_ids.add(raw_id)
+
+    alloc_rows = (
+        db.query(POShipmentAllocation.po_id)
+        .filter(
+            POShipmentAllocation.import_file_id == imp.import_file_id,
+            POShipmentAllocation.po_id.isnot(None),
+            or_(
+                POShipmentAllocation.status.is_(None),
+                ~func.upper(POShipmentAllocation.status).in_(["CANCELLED"]),
+            ),
+        )
+        .all()
+    )
+    for (po_id,) in alloc_rows:
+        if po_id:
+            candidate_po_ids.add(int(po_id))
+
+    if not candidate_po_ids:
+        return []
+
+    active_pos = (
+        db.query(PurchaseOrder.po_id, PurchaseOrder.status)
+        .filter(
+            PurchaseOrder.po_id.in_(sorted(candidate_po_ids)),
+            PurchaseOrder.is_active.is_(True),
+        )
+        .all()
+    )
+    valid_po_ids = [
+        int(po_id)
+        for po_id, status_val in active_pos
+        if (enum_codes.normalize(enum_codes.PO_STATUS, status_val) or status_val or "").strip().upper() != "CANCELLED"
+    ]
+    return open_installments_for_po_ids(db, valid_po_ids)
+

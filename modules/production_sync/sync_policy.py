@@ -217,6 +217,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     "po_line_invoice_allocations": SyncPolicy.OPERATIONAL,
     "po_line_items": SyncPolicy.OPERATIONAL,
     "po_packing_reconciliation_sessions": SyncPolicy.OPERATIONAL,
+    "po_payment_installments": SyncPolicy.OPERATIONAL,
     "po_shipment_allocations": SyncPolicy.OPERATIONAL,
     "port_storage_accruals": SyncPolicy.OPERATIONAL,
     "preferential_origin_verifications": SyncPolicy.OPERATIONAL,

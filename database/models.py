@@ -48,7 +48,7 @@ from modules.original_documents_collection.model import OriginalDocumentsCollect
 from modules.port_storage.model import PortStorageAccrual, PortTerminalRate
 from modules.production_sync.model import ProductionSyncLog
 from modules.projects.model import Project
-from modules.purchase_orders.model import POLineItem, POShipmentAllocation, PackageType, PackingListItem, PurchaseOrder, UnitOfMeasure
+from modules.purchase_orders.model import POLineItem, POPaymentInstallment, POShipmentAllocation, PackageType, PackingListItem, PurchaseOrder, UnitOfMeasure
 from modules.recalculation.model import RecalculationDependencyMap, RecalculationLog
 from modules.reexport_protocol.model import ReexportDossier
 from modules.route_intelligence.model import RouteOperationalNote

@@ -66,6 +66,7 @@ def _closure_facts(db: Session, imp: ImportFile) -> Tuple[ClosureFacts, Optional
     grns = repo.active_grns(db, imp.import_file_id)
     settlement = repo.latest_active_settlement(db, imp.import_file_id, SETTLED_SETTLEMENT_STATUSES)
     tasks = repo.open_tasks(db, imp.import_file_id, OPEN_TASK_STATUSES)
+    open_po_insts = repo.open_po_installments(db, imp)
     refund_summary = supplier_refund_summary_for_file(db, imp.import_file_id)
     open_refunds = [i for i in refund_summary.get("items", []) if i.get("status") in ("DUE", "REQUESTED")]
     open_refund_warnings = [
@@ -98,6 +99,7 @@ def _closure_facts(db: Session, imp: ImportFile) -> Tuple[ClosureFacts, Optional
         form4_no=imp.form4_no,
         cargox_envelope_id=imp.cargox_envelope_id,
         open_operational_task_count=sum(1 for t in tasks if not _is_closure_task(t)),
+        open_po_installment_count=len(open_po_insts),
         open_supplier_refund_count=len(open_refunds),
         open_supplier_refund_warnings=open_refund_warnings,
     )

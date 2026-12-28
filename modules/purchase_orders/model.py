@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, text
+import sqlalchemy as sa
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -11,6 +12,7 @@ from modules.incoterms.model import Incoterm
 from modules.currencies.model import Currency
 from modules.customs_tariff.model import CustomsTariff
 from modules.import_files.model import ImportFile
+from modules.financial_approval.model import PaymentRequestSession  # noqa: F401
 from modules.master_items.model import MasterItem  # noqa: F401
 from modules.common.system_parameters import SystemParameter  # noqa: F401  (registers system_parameters on Base.metadata)
 
@@ -41,6 +43,7 @@ class PurchaseOrder(Base):
     # Dates & Financials
     order_date = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     expected_delivery_date = Column(DateTime, nullable=True)
+    confirmed_at = Column(DateTime, nullable=True)
     exchange_rate = Column(Numeric(10, 4), default=1.0, nullable=False)
     total_amount_fob = Column(Numeric(14, 2), default=0.0, nullable=False)
 
@@ -93,6 +96,12 @@ class PurchaseOrder(Base):
     currency = relationship("Currency", foreign_keys=[currency_id])
     line_items = relationship("POLineItem", back_populates="purchase_order", cascade="all, delete-orphan")
     packing_list_items = relationship("PackingListItem", back_populates="purchase_order", cascade="all, delete-orphan")
+    payment_installments = relationship(
+        "POPaymentInstallment",
+        back_populates="purchase_order",
+        cascade="all, delete-orphan",
+        order_by="POPaymentInstallment.sequence_no",
+    )
 
 
 class POLineItem(Base):
@@ -278,3 +287,73 @@ class POShipmentAllocation(Base):
     po_item = relationship("POLineItem", foreign_keys=[po_item_id], backref="shipment_allocations")
     po_line_item = relationship("POLineItem", foreign_keys=[po_line_item_id])
     import_file = relationship("ImportFile", backref="po_allocations")
+
+
+# ==================================================
+# D01: PO Payment Installments & Event-Linked Due Dates
+# ==================================================
+
+class POPaymentInstallment(Base):
+    __tablename__ = "po_payment_installments"
+
+    installment_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    po_id = Column(
+        Integer,
+        ForeignKey("purchase_orders.po_id", name="fk_po_payment_installments_po_id"),
+        nullable=False,
+        index=True,
+    )
+    sequence_no = Column(Integer, nullable=False)
+    label = Column(String(150), nullable=False)
+    percentage = Column(Numeric(6, 2), nullable=False)
+    amount_fx = Column(Numeric(14, 2), nullable=False)
+    paid_amount_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
+    currency_code = Column(String(10), nullable=False)
+    trigger_event = Column(String(30), nullable=False)
+    due_days = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    fixed_due_date = Column(Date, nullable=True)
+    computed_due_date = Column(Date, nullable=True)
+    status = Column(String(20), nullable=False, default="PENDING", server_default=text("'PENDING'"), index=True)
+    payment_request_id = Column(
+        Integer,
+        ForeignKey(
+            "payment_request_sessions.payment_id",
+            ondelete="SET NULL",
+            name="fk_po_payment_installments_payment_request_id",
+        ),
+        nullable=True,
+        index=True,
+    )
+    paid_at = Column(DateTime, nullable=True)
+    notes = Column(Text, nullable=True)
+
+    version = Column(Integer, nullable=False, default=1, server_default=text("1"))
+    is_active = Column(Boolean, nullable=False, default=True, server_default=sa.true(), index=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_by = Column(String(100), nullable=True)
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_by = Column(String(100), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("sequence_no >= 1", name="ck_po_installment_sequence_no"),
+        CheckConstraint("percentage > 0 AND percentage <= 100", name="ck_po_installment_percentage"),
+        CheckConstraint("amount_fx >= 0", name="ck_po_installment_amount_fx"),
+        CheckConstraint("paid_amount_fx >= 0", name="ck_po_installment_paid_amount_fx"),
+        CheckConstraint(
+            "trigger_event IN ('PO_CONFIRMED','BILL_OF_LADING','ARRIVAL','CUSTOM_DATE')",
+            name="ck_po_installment_trigger_event",
+        ),
+        CheckConstraint("due_days >= 0", name="ck_po_installment_due_days"),
+        CheckConstraint(
+            "status IN ('PENDING','PARTIALLY_PAID','PAID','WAIVED')",
+            name="ck_po_installment_status",
+        ),
+    )
+
+    purchase_order = relationship("PurchaseOrder", back_populates="payment_installments")
+    payment_request = relationship("PaymentRequestSession", foreign_keys=[payment_request_id])

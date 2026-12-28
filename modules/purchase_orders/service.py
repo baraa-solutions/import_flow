@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from fastapi import HTTPException, Response, status
@@ -353,6 +354,7 @@ class PurchaseOrderService:
             currency_id=po.currency_id,
             order_date=po.order_date,
             expected_delivery_date=po.expected_delivery_date,
+            confirmed_at=po.confirmed_at,
             exchange_rate=float(po.exchange_rate) if po.exchange_rate is not None else None,
             payment_terms=po.payment_terms,
             total_amount_fob=float(po.total_amount_fob),
@@ -974,12 +976,29 @@ class PurchaseOrderService:
         measurements_changed = self._measurements_changed(po, data, items, packing, kg_per_cbm)
 
         old_file_id = po.import_file_id
+        old_total_fob = Decimal(str(po.total_amount_fob or 0))
+        old_confirmed_at = po.confirmed_at
         for field, value in changes.items():
             setattr(po, field, value.strip() if isinstance(value, str) else value)
+        if changes.get("status") == "APPROVED" and po.confirmed_at is None:
+            po.confirmed_at = datetime.now(timezone.utc)
         if measurements_changed:
             if "pallet_plan" in sent:
                 po.pallet_plan = json.dumps([p.model_dump() for p in data.pallet_plan]) if data.pallet_plan else None
             self._recompute_totals(po, items, packing, data.pallet_plan if "pallet_plan" in sent else None, kg_per_cbm)
+
+        new_total_fob = Decimal(str(po.total_amount_fob or 0))
+        total_changed = new_total_fob != old_total_fob
+        confirmed_changed = po.confirmed_at != old_confirmed_at
+        if total_changed or confirmed_changed:
+            from modules.purchase_orders.installment_service import recompute_installments_for_po
+            recompute_installments_for_po(
+                self.db,
+                po,
+                actor=current_user_name,
+                total_changed=total_changed,
+                sync_due_dates=confirmed_changed,
+            )
 
         self._touch(po, current_user_name, current_version)
         if old_file_id and old_file_id != po.import_file_id:
@@ -1130,6 +1149,8 @@ class PurchaseOrderService:
                 "PO_HAS_ALLOCATIONS",
                 f"لا يمكن حذف أمر الشراء '{po.po_number}' لوجود شحنات مسجلة مرتبطة به.",
             )
+        from modules.purchase_orders.installment_service import assert_po_deletable_installments
+        assert_po_deletable_installments(self.db, po)
         self.repo.set_active(po, False)
         self._touch(po, current_user_name)
         self._unlink_import_file(po.import_file_id, po.po_id)
