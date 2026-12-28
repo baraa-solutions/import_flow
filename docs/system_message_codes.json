@@ -3224,6 +3224,18 @@
       "note"
     ]
   },
+  "FORM4_BANK_SLA_BREACH": {
+    "params": [
+      "import_file_code",
+      "net_elapsed_days",
+      "sla_days",
+      "submitted_date"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "FORM4_BEFORE_FINAL_DOCS": {
     "params": [
       "docs_approval_date",
@@ -3371,6 +3383,87 @@
       "amount",
       "limit"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_ATTESTATION_INVALIDATED": {
+    "params": [
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_ATTESTATION_REQUIRED": {
+    "params": [
+      "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_HOLIDAY_EXISTS": {
+    "params": [
+      "holiday_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_HOLIDAY_STATUS_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_PRE_SEND_CONFIRMATION_REQUIRED": {
+    "params": [
+      "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_PRE_SEND_MISMATCH": {
+    "params": [
+      "details",
+      "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_SLA_LINK_MISMATCH": {
+    "params": [
+      "import_file_code",
+      "link_id",
+      "link_type"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_SLA_PAUSE_ALREADY_RESUMED": {
+    "params": [
+      "pause_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_SLA_PAUSE_INVALID_RANGE": {
+    "params": [
+      "pause_end_date",
+      "pause_start_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D17_SLA_PAUSE_REASON_REQUIRED": {
+    "params": [],
     "parts": [
       "note"
     ]

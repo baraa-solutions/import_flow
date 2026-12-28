@@ -88,6 +88,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     # preserved on clean prod reset (note: external_service_providers is filtered to
     # Shipping Lines during clean prod reset).
     "budget_variance_settings": SyncPolicy.SEED_ONCE,
+    "cairo_bank_holidays": SyncPolicy.SEED_ONCE,
     "carrier_demurrage_rates": SyncPolicy.SEED_ONCE,
     "carriers": SyncPolicy.SEED_ONCE,
     "demurrage_policies": SyncPolicy.SEED_ONCE,
@@ -174,6 +175,8 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     "file_closure_records": SyncPolicy.OPERATIONAL,
     "financial_settlement_records": SyncPolicy.OPERATIONAL,
     "formal_letters_history": SyncPolicy.OPERATIONAL,
+    "form4_pre_send_attestations": SyncPolicy.OPERATIONAL,
+    "form4_sla_pauses": SyncPolicy.OPERATIONAL,
     "freight_index_snapshots": SyncPolicy.OPERATIONAL,
     "freight_quotation_items": SyncPolicy.OPERATIONAL,
     "freight_rfq_requests": SyncPolicy.OPERATIONAL,

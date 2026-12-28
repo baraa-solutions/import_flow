@@ -59,6 +59,18 @@ ROUTE_PERMISSION_MATRIX = [
     ("POST", "/api/v1/bank-form4/exemptions/1/reject", "bank_form4.manage"),
     ("POST", "/api/v1/bank-form4/exemptions/1/revoke", "bank_form4.manage"),
     ("GET", f"/api/v1/bank-form4/foc-check/{FILE_ID}", "bank_form4.view"),
+    ("GET", "/api/v1/bank-form4/bank-holidays", "bank_form4.view"),
+    ("POST", "/api/v1/bank-form4/bank-holidays", "bank_form4.manage"),
+    ("PUT", "/api/v1/bank-form4/bank-holidays/1", "bank_form4.manage"),
+    ("DELETE", "/api/v1/bank-form4/bank-holidays/1", "bank_form4.manage"),
+    ("POST", "/api/v1/bank-form4/sla/check-alerts", "bank_form4.manage"),
+    ("POST", "/api/v1/bank-form4/sla/pauses/1/resume", "bank_form4.manage"),
+    ("GET", f"/api/v1/bank-form4/sla/{FILE_ID}", "bank_form4.view"),
+    ("GET", f"/api/v1/bank-form4/sla/{FILE_ID}/pauses", "bank_form4.view"),
+    ("POST", f"/api/v1/bank-form4/sla/{FILE_ID}/pause", "bank_form4.manage"),
+    ("GET", f"/api/v1/bank-form4/pre-send-match/{FILE_ID}", "bank_form4.view"),
+    ("GET", f"/api/v1/bank-form4/pre-send-attestation/{FILE_ID}", "bank_form4.view"),
+    ("POST", f"/api/v1/bank-form4/pre-send-attestation/{FILE_ID}", "bank_form4.manage"),
     ("GET", "/api/v1/bank-form4/1", "bank_form4.view"),
     ("PUT", "/api/v1/bank-form4/1", "bank_form4.manage"),
     ("POST", "/api/v1/bank-form4/1/calculate-delay-cost", "bank_form4.manage"),
@@ -316,6 +328,8 @@ def test_route_matrix_matches_actual_route_permissions(app):
         "{form4_id}": "1",
         "{rule_id}": "1",
         "{exemption_id}": "1",
+        "{holiday_id}": "1",
+        "{pause_id}": "1",
         "{record_id}": "1",
         "{session_id}": "1",
         "{item_id}": "1",
@@ -333,7 +347,7 @@ def test_route_matrix_matches_actual_route_permissions(app):
             for method in route.methods:
                 actual[(method, sample_path)] = code
     expected = {(method, path.split("?")[0]): perm for method, path, perm in ROUTE_PERMISSION_MATRIX}
-    assert len(actual) == 55
+    assert len(actual) == 67
     assert actual == expected
     assert set(expected.values()) <= catalog
 

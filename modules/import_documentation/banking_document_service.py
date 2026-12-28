@@ -734,16 +734,33 @@ def create_banking_document_service(
                 schema.bank_id = swift_cov.executing_bank_id
                 schema.bank_name = swift_cov.executing_bank_name
 
-    # R1/R2: Creating a Form 4 banking document directly in Received state must pass Bank Package Gate
+    # R1/R2: Creating a Form 4 banking document directly in Submitted/Received state must pass gates.
     ref_num = (schema.doc_reference_number or "PENDING").strip()
+    requested_status = (getattr(schema, "status", None) or "").strip()
     will_be_received = bool(schema.received_date is not None or (ref_num and ref_num.upper() != "PENDING"))
-    if schema.doc_type == "Form 4" and schema.import_file_id is not None and will_be_received:
+    will_be_submitted_or_later = will_be_received or requested_status in {
+        "Submitted to Bank",
+        "Approved by Bank",
+        "Form Issued",
+        "Received",
+        "Verified",
+        "Endorsed",
+    }
+    if schema.doc_type == "Form 4" and schema.import_file_id is not None and will_be_submitted_or_later:
+        from modules.bank_form4.attestation_service import validate_pre_send_attestation_for_send
         from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
+
+        # D17: enforce pre-send attestation BEFORE staging any AuditLog override or ORM mutation.
+        validate_pre_send_attestation_for_send(
+            db,
+            schema.import_file_id,
+            actor_username=(user or "system"),
+        )
 
         enforce_bank_package_for_form4_advance(
             db,
             import_file_id=schema.import_file_id,
-            target_status="Received",
+            target_status="Received" if will_be_received else requested_status,
             actor=actor,
             user=user,
             override_exception=bool(getattr(schema, "override_exception", False)),
@@ -833,10 +850,33 @@ def update_banking_document_service(
 
     effective_doc_type = schema.doc_type or item.doc_type
     effective_file_id = schema.import_file_id if schema.import_file_id is not None else item.import_file_id
+    sent_fields = schema.model_dump(exclude_unset=True)
+    effective_received_date = sent_fields.get("received_date", item.received_date)
+    effective_request_date = sent_fields.get("request_date", item.request_date)
+    effective_ref_num = sent_fields.get("doc_reference_number", item.doc_reference_number)
+    effective_status = sent_fields.get("status", item.status)
+    # Match repo.update_banking_document's auto-flip to "Received" BEFORE running gates.
+    if (
+        effective_received_date
+        and effective_request_date
+        and effective_ref_num
+        and str(effective_ref_num).strip()
+        and str(effective_ref_num).strip() != "PENDING"
+    ):
+        effective_status = "Received"
+
+    _advancing_banking_statuses = {
+        "Submitted to Bank",
+        "Approved by Bank",
+        "Form Issued",
+        "Received",
+        "Verified",
+        "Endorsed",
+    }
     if (
         effective_doc_type == "Form 4"
         and effective_file_id
-        and schema.status in ["Submitted to Bank", "Approved by Bank", "Form Issued", "Received", "Verified", "Endorsed"]
+        and effective_status in _advancing_banking_statuses
     ):
         from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
 
@@ -847,10 +887,23 @@ def update_banking_document_service(
             "Verified",
             "Endorsed",
         }
+        # Batch 3 Stage 2 (PR-3B / D17): enforce pre-send attestation when transitioning Form 4
+        # into bank submission or receipt (strictly when form4_classification_enforced=True).
+        # Runs before any ORM mutation or AuditLog override staging.
+        already_submitted_or_later = (item.status or "").strip() in _advancing_banking_statuses
+        if not already_submitted_or_later:
+            from modules.bank_form4.attestation_service import validate_pre_send_attestation_for_send
+
+            validate_pre_send_attestation_for_send(
+                db,
+                effective_file_id,
+                actor_username=(user or "system"),
+            )
+
         enforce_bank_package_for_form4_advance(
             db,
             import_file_id=effective_file_id,
-            target_status=schema.status,
+            target_status=effective_status,
             actor=actor,
             user=user,
             override_exception=bool(getattr(schema, "override_exception", False)),
@@ -912,6 +965,15 @@ def receive_banking_document_service(
             "Verified",
             "Endorsed",
         }
+        # D17: enforce pre-send attestation BEFORE staging any AuditLog override or ORM mutation.
+        if not already_received_or_approved:
+            from modules.bank_form4.attestation_service import validate_pre_send_attestation_for_send
+
+            validate_pre_send_attestation_for_send(
+                db,
+                item.import_file_id,
+                actor_username=(user or "system"),
+            )
         enforce_bank_package_for_form4_advance(
             db,
             import_file_id=item.import_file_id,

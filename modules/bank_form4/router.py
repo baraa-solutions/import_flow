@@ -1,4 +1,5 @@
 from typing import List, Optional
+from datetime import date
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from modules.auth.permissions import require_permission
 from modules.common.upload_guard import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
@@ -6,7 +7,7 @@ from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.bank_form4 import exemption_service
+from modules.bank_form4 import attestation_service, exemption_service, sla_service
 from modules.bank_form4.schemas import (
     BankForm4Create,
     BankForm4Update,
@@ -14,6 +15,10 @@ from modules.bank_form4.schemas import (
     BankForm4ListResponse,
     BankPackageChecklistResponse,
     BankPackageOverrideRequest,
+    CairoBankHolidayCreate,
+    CairoBankHolidayListResponse,
+    CairoBankHolidayResponse,
+    CairoBankHolidayUpdate,
     DelayCostCalculation,
     Form4AdvanceRequest,
     Form4ClassificationRequest,
@@ -27,6 +32,16 @@ from modules.bank_form4.schemas import (
     Form4ExemptionRuleResponse,
     Form4ExemptionRuleUpdate,
     Form4FocCheckResponse,
+    Form4PreSendAttestationRequest,
+    Form4PreSendAttestationResponse,
+    Form4PreSendAttestationStatusResponse,
+    Form4PreSendMatchResponse,
+    Form4SlaAlertSweepResponse,
+    Form4SlaPauseCreate,
+    Form4SlaPauseListResponse,
+    Form4SlaPauseResponse,
+    Form4SlaPauseResume,
+    Form4SlaStatusResponse,
     Form4ValueMatchSummary,
     NafezaTransmissionUpdate,
 )
@@ -329,6 +344,189 @@ def get_form4_foc_check(
     current_user: User = Depends(can_view),
 ):
     return exemption_service.check_foc_warning(db, import_file_id, persist_notification=False)
+
+
+# ── Batch 3 Stage 2 (PR-3B / D17): Bank Holidays, SLA, Pauses & Pre-Send Attestation ──
+
+@router.get(
+    "/bank-holidays",
+    response_model=CairoBankHolidayListResponse,
+    summary="List Cairo bank holidays",
+)
+def list_cairo_bank_holidays(
+    include_inactive: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return sla_service.list_bank_holidays_service(db, include_inactive=include_inactive)
+
+
+@router.post(
+    "/bank-holidays",
+    response_model=CairoBankHolidayResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a Cairo bank holiday (manager override authority required)",
+)
+def create_cairo_bank_holiday(
+    payload: CairoBankHolidayCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return sla_service.create_bank_holiday_service(
+        db, payload, actor=current_user, current_user=current_user.username
+    )
+
+
+@router.put(
+    "/bank-holidays/{holiday_id}",
+    response_model=CairoBankHolidayResponse,
+    summary="Update a Cairo bank holiday (manager override authority required)",
+)
+def update_cairo_bank_holiday(
+    holiday_id: int,
+    payload: CairoBankHolidayUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return sla_service.update_bank_holiday_service(
+        db, holiday_id, payload, actor=current_user, current_user=current_user.username
+    )
+
+
+@router.delete(
+    "/bank-holidays/{holiday_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Soft-delete a Cairo bank holiday (manager override authority required)",
+)
+def delete_cairo_bank_holiday(
+    holiday_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    sla_service.delete_bank_holiday_service(
+        db, holiday_id, actor=current_user, current_user=current_user.username
+    )
+    return None
+
+
+@router.post(
+    "/sla/check-alerts",
+    response_model=Form4SlaAlertSweepResponse,
+    summary="Run idempotent Form 4 bank SLA breach alert sweep",
+)
+def run_form4_sla_alert_sweep(
+    as_of_date: Optional[date] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return sla_service.check_form4_sla_alerts_service(db, as_of_date=as_of_date)
+
+
+@router.post(
+    "/sla/pauses/{pause_id}/resume",
+    response_model=Form4SlaPauseResponse,
+    summary="Resume an open Form 4 bank SLA deficiency pause",
+)
+def resume_form4_sla_pause(
+    pause_id: int,
+    payload: Optional[Form4SlaPauseResume] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return sla_service.resume_form4_sla_pause_service(
+        db, pause_id, payload, current_user=current_user.username
+    )
+
+
+@router.get(
+    "/sla/{import_file_id}",
+    response_model=Form4SlaStatusResponse,
+    summary="Get read-only Form 4 bank SLA status in Cairo business days",
+)
+def get_form4_sla_status(
+    import_file_id: int,
+    as_of_date: Optional[date] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return sla_service.get_form4_sla_status_service(db, import_file_id, as_of_date=as_of_date)
+
+
+@router.get(
+    "/sla/{import_file_id}/pauses",
+    response_model=Form4SlaPauseListResponse,
+    summary="List deficiency pauses for an import file's Form 4 bank SLA",
+)
+def list_form4_sla_pauses(
+    import_file_id: int,
+    include_inactive: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return sla_service.list_form4_sla_pauses_service(
+        db, import_file_id, include_inactive=include_inactive
+    )
+
+
+@router.post(
+    "/sla/{import_file_id}/pause",
+    response_model=Form4SlaPauseResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Pause Form 4 bank SLA clock during deficiency completion",
+)
+def pause_form4_sla(
+    import_file_id: int,
+    payload: Form4SlaPauseCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return sla_service.pause_form4_sla_service(
+        db, import_file_id, payload, current_user=current_user.username
+    )
+
+
+@router.get(
+    "/pre-send-match/{import_file_id}",
+    response_model=Form4PreSendMatchResponse,
+    summary="Evaluate read-only 3-way match (Nafeza + bank attachments + SWIFT) before send",
+)
+def get_form4_pre_send_match(
+    import_file_id: int,
+    form4_id: Optional[int] = Query(None, gt=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return attestation_service.evaluate_pre_send_match(db, import_file_id, form4_id=form4_id)
+
+
+@router.get(
+    "/pre-send-attestation/{import_file_id}",
+    response_model=Form4PreSendAttestationStatusResponse,
+    summary="Get read-only latest pre-send operator attestation with live fingerprint check",
+)
+def get_form4_pre_send_attestation(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return attestation_service.get_pre_send_attestation_service(db, import_file_id)
+
+
+@router.post(
+    "/pre-send-attestation/{import_file_id}",
+    response_model=Form4PreSendAttestationResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Record operator pre-send attestation over the current 3-way package fingerprint",
+)
+def record_form4_pre_send_attestation(
+    import_file_id: int,
+    payload: Form4PreSendAttestationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return attestation_service.record_pre_send_attestation_service(
+        db, import_file_id, payload, operator_username=current_user.username
+    )
 
 
 @router.get(
