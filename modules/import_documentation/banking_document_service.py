@@ -851,17 +851,22 @@ def update_banking_document_service(
     effective_doc_type = schema.doc_type or item.doc_type
     effective_file_id = schema.import_file_id if schema.import_file_id is not None else item.import_file_id
     sent_fields = schema.model_dump(exclude_unset=True)
+    # Mirror repo.update_banking_document: explicit null on a NOT NULL column is ignored,
+    # keeping the existing value on the session record.
     effective_received_date = sent_fields.get("received_date", item.received_date)
-    effective_request_date = sent_fields.get("request_date", item.request_date)
-    effective_ref_num = sent_fields.get("doc_reference_number", item.doc_reference_number)
-    effective_status = sent_fields.get("status", item.status)
+    raw_req_date = sent_fields.get("request_date", item.request_date)
+    effective_request_date = item.request_date if raw_req_date is None else raw_req_date
+    raw_ref_num = sent_fields.get("doc_reference_number", item.doc_reference_number)
+    effective_ref_num = item.doc_reference_number if raw_ref_num is None else raw_ref_num
+    raw_status = sent_fields.get("status", item.status)
+    effective_status = item.status if raw_status is None else raw_status
     # Match repo.update_banking_document's auto-flip to "Received" BEFORE running gates.
     if (
         effective_received_date
         and effective_request_date
         and effective_ref_num
         and str(effective_ref_num).strip()
-        and str(effective_ref_num).strip() != "PENDING"
+        and str(effective_ref_num).strip().upper() != "PENDING"
     ):
         effective_status = "Received"
 

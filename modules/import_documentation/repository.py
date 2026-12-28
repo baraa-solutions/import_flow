@@ -303,8 +303,8 @@ def create_banking_document(
     if rec_date and req_date:
         exec_days = max(0, (rec_date - req_date).days)
 
-    ref_num = schema.doc_reference_number or "PENDING"
-    initial_status = "Received" if rec_date or (ref_num != "PENDING" and ref_num.strip()) else "Requested"
+    ref_num = (schema.doc_reference_number or "PENDING").strip()
+    initial_status = "Received" if rec_date or (ref_num and ref_num.upper() != "PENDING") else "Requested"
 
     db_item = BankingDocumentSession(
         bank_doc_code=code,
@@ -376,7 +376,11 @@ def update_banking_document(
     # Recalculate execution days if dates changed
     if db_item.received_date and db_item.request_date:
         db_item.execution_days = max(0, (db_item.received_date - db_item.request_date).days)
-        if db_item.doc_reference_number and db_item.doc_reference_number != "PENDING":
+        if (
+            db_item.doc_reference_number
+            and str(db_item.doc_reference_number).strip()
+            and str(db_item.doc_reference_number).strip().upper() != "PENDING"
+        ):
             db_item.status = "Received"
 
     db_item.updated_at = _now()

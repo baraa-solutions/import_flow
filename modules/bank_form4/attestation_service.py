@@ -5,8 +5,10 @@ Design guarantees:
   ``validators.evaluate_form4_value_match`` (does NOT duplicate W2.3/W1.1 or
   Batch 1 ``SupplierInvoiceSwiftException`` rules).
 - Canonical 3-way SHA-256 ``package_fingerprint`` covers:
-  1. Nafeza / Form 4 fields (ACID, HS, form46_no, form4_request_date, invoice amount/currency,
-     bank_id/name/branch, company/supplier, Form 4 amount/currency/number/swift_reference).
+  1. Nafeza / Form 4 fields (ACID, HS, form46_no, invoice amount/currency,
+     bank_id/name/branch, company/supplier, Form 4 amount/currency/number/swift_reference;
+     excludes ``form4_request_date`` so submitting ``BankingDocumentSession`` does not
+     self-invalidate via ``_sync_file``).
   2. Bank attachments (active ``ShipmentDocumentItem`` + current ``ShipmentDocumentVersion``
      sorted deterministically with ``sha256_hash``, plus bank package readiness status).
   3. SWIFT logical content snapshot (linked ``PaymentRequestSession`` incl.
@@ -15,7 +17,8 @@ Design guarantees:
 - ``SupplierInvoiceSwiftException`` only authorizes a variance when the parent
   ``SupplierInvoice`` is active, ``approved_by`` is non-empty, ``currency_mismatch`` is False,
   ``currency_code`` matches the live invoice currency, and
-  ``abs(difference_fx - live_difference) < 0.01``.
+  ``abs(difference_fx + live_difference) < 0.01`` (exact opposite sign:
+  ``exc.difference_fx = invoice - swift`` vs ``live_difference = swift - invoice``).
 - Strict Read-Only GETs: ``evaluate_pre_send_match`` and ``get_pre_send_attestation_service``
   NEVER mutate database state; staleness is computed in memory.
 - Send Gate: ``validate_pre_send_attestation_for_send`` runs strictly when
@@ -356,7 +359,9 @@ def _build_swift_leg(
             exc_ccy = (exc.currency_code or "").strip().upper()
             if exc_ccy != norm_inv_ccy:
                 continue
-            if abs(abs(float(exc.difference_fx or 0.0)) - abs(float(live_difference or 0.0))) < 0.01:
+            # Exact opposite-sign match: exc.difference_fx is (invoice - swift) while
+            # evaluate_form4_value_match.invoice_vs_transfer_diff is (swift - invoice).
+            if abs(float(exc.difference_fx or 0.0) + float(live_difference or 0.0)) < 0.01:
                 has_authorized_swift_exception = True
                 break
 

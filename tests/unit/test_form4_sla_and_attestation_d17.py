@@ -1095,7 +1095,22 @@ def test_swift_exception_requires_active_invoice_matching_currency_and_diff(db_c
         approved_at=datetime.now(timezone.utc),
         is_active=True,
     )
-    db.add_all([exc_wrong_diff, exc_wrong_ccy, exc_inactive_inv])
+    # Wrong sign (overpayment/surplus exception -1500 vs shortfall live_diff -1500) MUST NOT authorize
+    exc_wrong_sign = SupplierInvoiceSwiftException(
+        invoice_id=inv_active.invoice_id,
+        import_file_id=imp.import_file_id,
+        invoice_amount_fx=10000.0,
+        swift_amount_fx=11500.0,
+        difference_fx=-1500.0,
+        currency_code="USD",
+        reason="Opposite sign surplus exception",
+        attachment_path="uploads/swift_exc/neg.pdf",
+        invoice_created_by="d17_operator",
+        approved_by="d17_manager",
+        approved_at=datetime.now(timezone.utc),
+        is_active=True,
+    )
+    db.add_all([exc_wrong_diff, exc_wrong_ccy, exc_inactive_inv, exc_wrong_sign])
     db.commit()
 
     m_blocked = attestation_service.evaluate_pre_send_match(db, imp.import_file_id)
@@ -1227,6 +1242,49 @@ def test_six_sibling_send_paths_enforced_and_legacy_compatible(db_ctx):
             user="d17_operator",
         )
     assert e4.value.status_code == 409
+
+    # 4b) explicit null on NOT NULL doc_reference_number/request_date MUST still run gates (no bypass)
+    bdoc_enf_row = db.query(BankingDocumentSession).filter_by(bank_doc_id=bdoc_enf.bank_doc_id).first()
+    bdoc_enf_row.doc_reference_number = "F4-EXISTING-REF"
+    db.commit()
+    with pytest.raises(HTTPException) as e4b:
+        update_banking_document_service(
+            db,
+            bdoc_enf.bank_doc_id,
+            BankingDocumentUpdate.model_validate({
+                "received_date": "2026-12-12",
+                "doc_reference_number": None,
+                "request_date": None,
+            }),
+            user="d17_operator",
+        )
+    assert e4b.value.status_code == 409
+    bdoc_enf_row.doc_reference_number = "PENDING"
+    db.commit()
+
+    # 4c) whitespace/lowercase " pending " stays Requested (does not auto-flip to Received in repo)
+    imp_ws = _make_import_file(db, "IMP-D17-WS-PENDING", enforced=True)
+    bdoc_pending_ws = create_banking_document_service(
+        db,
+        BankingDocumentCreate(
+            doc_type="Form 4",
+            import_file_id=imp_ws.import_file_id,
+            bank_name="CIB Egypt",
+            doc_reference_number=" pending ",
+            amount=10000.0,
+            currency_code="USD",
+            request_date=date(2026, 12, 10),
+        ),
+        user="d17_operator",
+    )
+    assert bdoc_pending_ws.status == "Requested"
+    bdoc_pending_ws = update_banking_document_service(
+        db,
+        bdoc_pending_ws.bank_doc_id,
+        BankingDocumentUpdate(received_date=date(2026, 12, 12)),
+        user="d17_operator",
+    )
+    assert bdoc_pending_ws.status == "Requested"
 
     # 5) receive_banking_document_service -> Received
     with pytest.raises(HTTPException) as e5:
