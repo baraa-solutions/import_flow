@@ -1333,6 +1333,110 @@ def test_d01_review_hardening_pr_guards_schedule_cas_and_edge_cases(env):
     assert r_again.status_code == 409
     assert r_again.json()["detail"]["code"] == "PO_INSTALLMENT_ALREADY_PAID"
 
+    # po_expected_version: stale -> 409 (NOT 500 TypeError!), matching -> 200
+    r_po_stale = client.put(
+        f"/api/v1/purchase-orders/{po.po_id}/installments/schedule",
+        json={
+            "po_expected_version": 999,
+            "preserve_paid": True,
+            "installments": [],
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_po_stale.status_code == 409, r_po_stale.text
+
+    # Gap B: subsequent follow-up payment omitting payment_request_id still enforces linked pr_small cap (300)
+    r_gap_b = client.post(
+        f"/api/v1/po-installments/{i1_id}/record-payment",
+        json={"amount_fx": 100},  # current_paid=250 + 100 = 350 > pr_small cap 300!
+        headers=_hdr(tokens["finance_d01"]),
+    )
+    assert r_gap_b.status_code == 422
+    assert r_gap_b.json()["detail"]["code"] == "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH"
+
+    # Gap A: unlinked prior payment + subsequent payment linking PR also enforces total_paid <= pr.requested_amount
+    po_gap = _create_po(db, env, po_number="PO-D01-GAPA", qty=10.0, unit_price=100.0)
+    gap_sched = client.put(
+        f"/api/v1/purchase-orders/{po_gap.po_id}/installments/schedule",
+        json={
+            "po_expected_version": po_gap.version,
+            "installments": [
+                {"label": "Single", "percentage": 100.0, "trigger_event": "PO_CONFIRMED", "due_days": 0}
+            ],
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert gap_sched.status_code == 200
+    gap_inst_id = gap_sched.json()["items"][0]["installment_id"]
+    assert (
+        client.post(
+            f"/api/v1/po-installments/{gap_inst_id}/record-payment",
+            json={"amount_fx": 200},
+            headers=_hdr(tokens["finance_d01"]),
+        ).status_code
+        == 200
+    )
+    pr_gap_a = PaymentRequestSession(
+        payment_code="PAY-D01-GAPA",
+        title="Gap A Cap",
+        po_id=po_gap.po_id,
+        supplier_id=env["supplier"].supplier_id,
+        supplier_name=env["supplier"].company_name,
+        requested_amount=250.0,
+        currency_code="USD",
+        exchange_rate=50.0,
+        due_date=date.today(),
+        status="Approved",
+        is_active=True,
+    )
+    db.add(pr_gap_a)
+    db.commit()
+    r_gap_a = client.post(
+        f"/api/v1/po-installments/{gap_inst_id}/record-payment",
+        json={"amount_fx": 100, "payment_request_id": pr_gap_a.payment_id},  # 200 + 100 = 300 > 250!
+        headers=_hdr(tokens["finance_d01"]),
+    )
+    assert r_gap_a.status_code == 422
+    assert r_gap_a.json()["detail"]["code"] == "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH"
+
+    # Currency change on PO updates installment currency_code cleanly even if po.currency was cached
+    po_curr_test = _create_po(db, env, po_number="PO-D01-CURRSYNC", qty=10.0, unit_price=100.0)
+    curr_sched = client.put(
+        f"/api/v1/purchase-orders/{po_curr_test.po_id}/installments/schedule",
+        json={
+            "installments": [
+                {"label": "Overdue", "percentage": 100.0, "trigger_event": "CUSTOM_DATE", "fixed_due_date": (date.today() - timedelta(days=2)).isoformat(), "due_days": 0}
+            ]
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert curr_sched.status_code == 200
+    curr_inst_id = curr_sched.json()["items"][0]["installment_id"]
+    ExpiryCheckerService(db).check_all_expiries()
+    PurchaseOrderService(db).update(
+        po_curr_test.po_id,
+        PurchaseOrderUpdate(currency_id=env["eur"].currency_id, status="CANCELLED", expected_version=po_curr_test.version),
+        current_user_name="admin_d01",
+    )
+    refreshed_curr_list = client.get(
+        f"/api/v1/purchase-orders/{po_curr_test.po_id}/installments",
+        headers=_hdr(tokens["finance_d01"]),
+    )
+    assert refreshed_curr_list.status_code == 200
+    assert refreshed_curr_list.json()["items"][0]["currency_code"] == "EUR"
+    po_notif = (
+        db.query(SystemNotification)
+        .filter(
+            SystemNotification.entity_type == "POPaymentInstallment",
+            SystemNotification.entity_id == curr_inst_id,
+            SystemNotification.category == "PO_INSTALLMENT_OVERDUE",
+        )
+        .first()
+    )
+    assert po_notif is not None
+    db.refresh(po_notif)
+    assert po_notif.is_read is True
+
 
 def test_expiry_checker_po_installments_safe_on_empty_db(tmp_path: Path):
     db_file = tmp_path / "empty_d01_expiry.db"

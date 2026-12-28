@@ -71,7 +71,11 @@ def _po_status_code(po: PurchaseOrder) -> str:
 
 
 def _po_currency_code(db: Session, po: PurchaseOrder) -> str:
-    if po.currency is not None and po.currency.currency_code:
+    if (
+        po.currency is not None
+        and po.currency.currency_id == po.currency_id
+        and po.currency.currency_code
+    ):
         return po.currency.currency_code.strip().upper()
     if po.currency_id:
         curr = db.query(Currency).filter(Currency.currency_id == po.currency_id).first()
@@ -714,8 +718,10 @@ class POInstallmentService:
                 raise ConcurrencyConflictException(
                     entity="PurchaseOrder",
                     record_id=po_id,
-                    expected_version=data.po_expected_version,
-                    actual_version=int(po.version or 1),
+                    current_version=int(po.version or 1),
+                    submitted_version=data.po_expected_version,
+                    updated_at=po.updated_at,
+                    updated_by=po.updated_by,
                 )
 
             existing = self._active_installments(po_id)
@@ -1107,10 +1113,12 @@ class POInstallmentService:
                     currency_code=inst.currency_code,
                 )
 
+            effective_pr_id = data.payment_request_id or inst.payment_request_id
             new_payment_request_id = inst.payment_request_id
-            if data.payment_request_id is not None:
+            if effective_pr_id is not None:
                 if (
                     inst.payment_request_id is not None
+                    and data.payment_request_id is not None
                     and inst.payment_request_id != data.payment_request_id
                 ):
                     raise CodedHTTPException(
@@ -1123,7 +1131,7 @@ class POInstallmentService:
                 pr = (
                     self.db.query(PaymentRequestSession)
                     .filter(
-                        PaymentRequestSession.payment_id == data.payment_request_id,
+                        PaymentRequestSession.payment_id == effective_pr_id,
                         PaymentRequestSession.is_active.is_(True),
                     )
                     .first()
@@ -1138,16 +1146,17 @@ class POInstallmentService:
                     raise CodedHTTPException(
                         422,
                         "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH",
-                        f"طلب الصرف رقم {data.payment_request_id} غير صالح أو لا يطابق أمر الشراء أو العملة ({inst.currency_code}).",
-                        payment_request_id=data.payment_request_id,
+                        f"طلب الصرف رقم {effective_pr_id} غير صالح أو لا يطابق أمر الشراء أو العملة ({inst.currency_code}).",
+                        payment_request_id=effective_pr_id,
                         currency_code=inst.currency_code,
                     )
-                already_linked_paid = sum(
+                other_linked_paid = sum(
                     (
                         _q2(row.paid_amount_fx)
                         for row in self.db.query(POPaymentInstallment)
                         .filter(
                             POPaymentInstallment.payment_request_id == pr.payment_id,
+                            POPaymentInstallment.installment_id != installment_id,
                             POPaymentInstallment.is_active.is_(True),
                         )
                         .all()
@@ -1155,7 +1164,7 @@ class POInstallmentService:
                     Decimal("0.00"),
                 )
                 pr_cap = _q2(pr.requested_amount or 0)
-                if already_linked_paid + pay_amt > pr_cap + _TOLERANCE:
+                if other_linked_paid + current_paid + pay_amt > pr_cap + _TOLERANCE:
                     raise CodedHTTPException(
                         422,
                         "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH",
