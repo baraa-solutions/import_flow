@@ -2160,6 +2160,15 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'FA_SWIFT_AMOUNT_INVALID': {
     'note': "مبلغ السويفت غير صالح في دفعة السويفت {batch_code}: '{value}'.",
   },
+  'FA_INVALID_CHARGE_BEARER': {
+    'note': "جهة تحمل المصاريف '{value}' غير صالحة للحقل {field_name}. القيم المسموحة: OUR أو SHA أو BEN.",
+  },
+  'FA_SWIFT_FEE_AMOUNT_INVALID': {
+    'note': 'قيم مبالغ السويفت الإجمالي/العمولة/الصافي غير صالحة: {reason}.',
+  },
+  'FA_SWIFT_VARIANCE_REASON_REQUIRED': {
+    'note': 'يجب ذكر سبب الفرق عند وجود فرق غير صفري في السويفت ({variance_amount}).',
+  },
   'GRACE_PERIOD': {
     'note': 'تسجيل القرار 43 في مهلة السماح القانونية. يرجى سرعة تجديد الشهادات الداعمة قبل انقضاء المهلة.',
   },

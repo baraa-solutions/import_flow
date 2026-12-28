@@ -55,11 +55,14 @@ def normalize_swift_ocr_text(text: str) -> str:
     text = re.sub(r'(?mi)^\s*:?S7D(?=[/:\s]|$)', r':57D', text)
     text = re.sub(r'(?mi)^\s*:?S9A(?=[/:\s]|$)', r':59A', text)
     text = re.sub(r'(?mi)^\s*:?S9(?=[/:\s]|$)', r':59', text)
+    text = re.sub(r'(?mi)^\s*:?(?:B3B|83B|338)(?=[/:\s]|$)', r':33B', text)
     text = re.sub(r'(?mi)^\s*:?(?:[7Z][oO]|Z0)(?=[/:\s]|$)', r':70', text)
     text = re.sub(r'(?mi)^\s*:?(?:7IA|Z1A|ZA)(?=[/:\s]|$)', r':71A', text)
+    text = re.sub(r'(?mi)^\s*:?(?:7IF|Z1F|ZF)(?=[/:\s]|$)', r':71F', text)
+    text = re.sub(r'(?mi)^\s*:?(?:7IG|Z1G|ZG)(?=[/:\s]|$)', r':71G', text)
     text = re.sub(r'(?mi)^\s*:?Z2(?=[/:\s]|$)', r':72', text)
 
-    tags_re = r'(?:20|23B|32A|32B|50[KA]|57[AD]|59[A]?|70|71A|72)'
+    tags_re = r'(?:20|23B|32A|32B|33B|50[KA]|57[AD]|59[A]?|70|71[AFG]|72)'
 
     # Add missing leading colon if tag is bare and followed by / (e.g. 57A/Account -> :57A/Account)
     text = re.sub(rf'(?mi)^(?!\s*:)\s*({tags_re})(/)', r':\1\2', text)
@@ -74,6 +77,11 @@ def normalize_swift_ocr_text(text: str) -> str:
     text = re.sub(r'(\d{6})\s*E[6CG]P', r'\1EGP', text)
     text = re.sub(r'(\d{6})\s*6BP', r'\1GBP', text)
     text = re.sub(r'(\d{6})\s*5AR', r'\1SAR', text)
+    text = re.sub(r'(?mi)(:(?:32B|33B|71F|71G):\s*)U[5S0][Dd0]', r'\1USD', text)
+    text = re.sub(r'(?mi)(:(?:32B|33B|71F|71G):\s*)E[0OVU]R', r'\1EUR', text)
+    text = re.sub(r'(?mi)(:(?:32B|33B|71F|71G):\s*)E[6CG]P', r'\1EGP', text)
+    text = re.sub(r'(?mi)(:(?:32B|33B|71F|71G):\s*)6BP', r'\1GBP', text)
+    text = re.sub(r'(?mi)(:(?:32B|33B|71F|71G):\s*)5AR', r'\1SAR', text)
     text = re.sub(r'\bU5D\b', 'USD', text)
     text = re.sub(r'\bE0R\b', 'EUR', text)
     text = re.sub(r'\bE6P\b', 'EGP', text)

@@ -515,9 +515,14 @@ def _instrument_settlement_rate(inst, currency: str) -> Optional[float]:
 
 
 def payment_currency_and_amount(req) -> Tuple[str, float]:
-    """Currency and amount of a paid request, always taken as a pair from the same source: the SWIFT transfer
-    when its amount is known (its currency, else the request currency), else the requested amount in the request
-    currency. Never the SWIFT currency with the requested amount (wrong-currency booking)."""
+    """Currency and amount of a paid request, always taken as a pair from the same source:
+    D03: prefer ``net_received_amount`` (when present and > 0) so the supplier ledger reflects actual net receipt;
+    else the SWIFT transfer when its amount is known (its currency, else the request currency), else the requested
+    amount in the request currency. Never the SWIFT currency with the requested amount (wrong-currency booking)."""
+    net = getattr(req, "net_received_amount", None)
+    if net is not None:
+        ccy = (req.swift_transferred_currency or req.currency_code or "").strip().upper()
+        return ccy, float(net)
     if req.swift_transferred_amount is not None:
         ccy = (req.swift_transferred_currency or req.currency_code or "").strip().upper()
         return ccy, float(req.swift_transferred_amount or 0.0)
@@ -570,7 +575,18 @@ def _payment_drafts(db: Session, supplier_id: int, files_by_id: Dict[int, object
         imp = files_by_id.get(req.import_file_id) if req.import_file_id else None
         pathway = (getattr(imp, "payment_term", None) or "").upper() or None
         is_advance = pathway == "ADVANCE_PAYMENT" or (req.payment_type or "").strip().lower().startswith("advance")
-        egp = req.paid_amount_egp if req.paid_amount_egp is not None else req.requested_amount_egp
+        net_val = getattr(req, "net_received_amount", None)
+        gross_val = getattr(req, "gross_transferred_amount", None) or req.swift_transferred_amount
+        if net_val is not None and gross_val is not None and float(gross_val) > 0 and float(net_val) != float(gross_val):
+            paid_rate = getattr(req, "paid_exchange_rate", None)
+            if paid_rate is not None and float(paid_rate) > 0:
+                egp = float(net_val) * float(paid_rate)
+            elif req.paid_amount_egp is not None:
+                egp = float(req.paid_amount_egp) * (float(net_val) / float(gross_val))
+            else:
+                egp = req.requested_amount_egp
+        else:
+            egp = req.paid_amount_egp if req.paid_amount_egp is not None else req.requested_amount_egp
         drafts.append(LedgerDraft(
             source_key=f"PAY:{req.payment_id}",
             entry_type=ADVANCE_PAID if is_advance else PAYMENT_SETTLED,

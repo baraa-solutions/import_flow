@@ -120,6 +120,8 @@ class Form4ValueMatchSummary(BaseModel):
     invoice_amount: float = 0.0
     invoice_currency: str = "USD"
     transfer_amount: float = 0.0
+    transfer_gross_amount: float = 0.0
+    transfer_net_amount: float = 0.0
     has_swift_record: bool = False
     currency_mismatch: bool = False
     invoice_vs_transfer_diff: float = 0.0

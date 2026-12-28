@@ -80,6 +80,8 @@ from modules.financial_approval.validators import (
     PAYMENT_REJECTED,
     batch_status_error,
     budget_locked_error,
+    compute_charge_bearer_mismatch,
+    compute_swift_gross_fees_net,
     fa_error,
     is_advance_payment,
     normalize_payment_type,
@@ -87,6 +89,8 @@ from modules.financial_approval.validators import (
     require_known_currency,
     require_payment_status,
     require_same_currency,
+    require_valid_charge_bearer,
+    require_variance_reason,
     resolve_actor,
     validate_payment_rate,
     validate_payment_request_inputs,
@@ -113,6 +117,9 @@ VARIANCE_THRESHOLD_KEY = "variance_threshold_percentage"
 SERVER_OWNED_PAYMENT_FIELDS = frozenset({
     "swift_reference_no", "swift_receipt_date", "swift_transferred_amount", "swift_transferred_currency",
     "swift_variance_amount", "swift_variance_status", "swift_processing_days", "swift_reconciliation_notes",
+    "swift_charge_bearer", "charge_bearer_mismatch", "charge_bearer_ocr_confidence", "charge_bearer_needs_review",
+    "gross_transferred_amount", "our_bank_commission_amount", "our_bank_commission_currency", "our_bank_commission_egp",
+    "supplier_deducted_fee_amount", "net_received_amount", "variance_reason_code", "variance_reason_notes",
 })
 
 L_PAYMENT = "طلب الصرف"
@@ -439,7 +446,8 @@ def create_payment_request_service(
     )
     norm_currency = require_known_currency(db, schema.currency_code)
     validate_payment_rate(norm_currency, schema.exchange_rate)
-    updates: Dict[str, Any] = {"currency_code": norm_currency}
+    norm_charge_bearer = require_valid_charge_bearer(schema.charge_bearer, "charge_bearer")
+    updates: Dict[str, Any] = {"currency_code": norm_currency, "charge_bearer": norm_charge_bearer}
     if schema.po_id:
         adv_pct = validate_po_ceiling(db, schema.po_id, norm_currency, schema.requested_amount)
         updates["advance_percentage"] = adv_pct
@@ -514,6 +522,8 @@ def update_payment_request_service(
         if k not in SERVER_OWNED_PAYMENT_FIELDS and not (v is None and k in not_null)  # C4 + FA-12
     }
     validate_payment_update(db_item, changes)
+    if "charge_bearer" in changes:
+        changes["charge_bearer"] = require_valid_charge_bearer(changes["charge_bearer"], "charge_bearer")
     if "currency_code" in changes and changes["currency_code"] is not None:
         changes["currency_code"] = require_known_currency(db, changes["currency_code"])
     _require_reject_permission(db, db_item, changes, current_user)
@@ -613,6 +623,92 @@ def _apply_swift_receipt(item: PaymentRequestSession, transferred_amount: float,
     item.swift_variance_amount = variance
     item.swift_variance_status = variance_status
     item.swift_processing_days = max(0, (receipt_date - (item.request_date or date.today())).days)
+
+
+def _apply_d03_reconciliation_fields(
+    db: Session,
+    item: PaymentRequestSession,
+    *,
+    transferred_amount: float,
+    swift_currency: Optional[str],
+    swift_charge_bearer: Optional[str] = None,
+    charge_bearer_ocr_confidence: Optional[float] = None,
+    charge_bearer_needs_review: Optional[bool] = None,
+    gross_transferred_amount: Optional[float] = None,
+    our_bank_commission_amount: Optional[float] = None,
+    our_bank_commission_currency: Optional[str] = None,
+    our_bank_commission_egp: Optional[float] = None,
+    supplier_deducted_fee_amount: Optional[float] = None,
+    net_received_amount: Optional[float] = None,
+    variance_reason_code: Optional[str] = None,
+    variance_reason_notes: Optional[str] = None,
+    swift_reconciliation_notes: Optional[str] = None,
+) -> None:
+    """Validate and persist D03 charge bearer, gross/fee/net split, and variance reason."""
+    norm_swift_bearer = require_valid_charge_bearer(swift_charge_bearer, "swift_charge_bearer")
+    amounts = compute_swift_gross_fees_net(
+        transferred_amount,
+        gross_transferred_amount=gross_transferred_amount,
+        supplier_deducted_fee_amount=supplier_deducted_fee_amount,
+        net_received_amount=net_received_amount,
+        our_bank_commission_amount=our_bank_commission_amount,
+    )
+    require_variance_reason(
+        variance_amount=float(item.swift_variance_amount or 0.0),
+        requested_amount=float(item.requested_amount) if item.requested_amount is not None else None,
+        gross_transferred_amount=amounts["gross_transferred_amount"],
+        net_received_amount=amounts["net_received_amount"],
+        variance_reason_code=variance_reason_code,
+        variance_reason_notes=variance_reason_notes,
+        swift_reconciliation_notes=swift_reconciliation_notes,
+    )
+    item.swift_charge_bearer = norm_swift_bearer
+    item.charge_bearer_mismatch = compute_charge_bearer_mismatch(item.charge_bearer, norm_swift_bearer)
+    item.charge_bearer_ocr_confidence = charge_bearer_ocr_confidence
+    if norm_swift_bearer is None:
+        item.charge_bearer_needs_review = True
+    elif charge_bearer_needs_review is not None:
+        item.charge_bearer_needs_review = bool(charge_bearer_needs_review)
+    else:
+        item.charge_bearer_needs_review = False
+    item.gross_transferred_amount = amounts["gross_transferred_amount"]
+    item.supplier_deducted_fee_amount = amounts["supplier_deducted_fee_amount"]
+    item.net_received_amount = amounts["net_received_amount"]
+    item.our_bank_commission_amount = amounts["our_bank_commission_amount"]
+    comm_ccy = (our_bank_commission_currency or swift_currency or item.currency_code or "").strip().upper() or None
+    item.our_bank_commission_currency = comm_ccy if amounts["our_bank_commission_amount"] is not None else None
+    if our_bank_commission_egp is not None:
+        item.our_bank_commission_egp = round(float(our_bank_commission_egp), 2)
+    elif amounts["our_bank_commission_amount"] is not None:
+        if amounts["our_bank_commission_amount"] == 0:
+            item.our_bank_commission_egp = 0.0
+        elif comm_ccy == "EGP":
+            item.our_bank_commission_egp = round(amounts["our_bank_commission_amount"], 2)
+        else:
+            item.our_bank_commission_egp = None
+    item.variance_reason_code = variance_reason_code.strip() if isinstance(variance_reason_code, str) and variance_reason_code.strip() else None
+    item.variance_reason_notes = variance_reason_notes.strip() if isinstance(variance_reason_notes, str) and variance_reason_notes.strip() else None
+
+
+def _finalize_commission_egp(db: Session, item: PaymentRequestSession) -> None:
+    """Convert our_bank_commission_amount to EGP after paid_exchange_rate is known, if not explicitly set."""
+    if item.our_bank_commission_egp is not None or item.our_bank_commission_amount is None:
+        return
+    comm_amt = float(item.our_bank_commission_amount)
+    if comm_amt <= 0:
+        item.our_bank_commission_egp = 0.0
+        return
+    comm_ccy = (item.our_bank_commission_currency or item.swift_transferred_currency or item.currency_code or "").strip().upper()
+    if comm_ccy == "EGP":
+        item.our_bank_commission_egp = round(comm_amt, 2)
+        return
+    transfer_ccy = (item.swift_transferred_currency or item.currency_code or "").strip().upper()
+    if comm_ccy == transfer_ccy and item.paid_exchange_rate and float(item.paid_exchange_rate) > 0:
+        item.our_bank_commission_egp = round(comm_amt * float(item.paid_exchange_rate), 2)
+        return
+    rate = _commercial_rate_to_egp(db, comm_ccy)
+    if rate and rate > 0:
+        item.our_bank_commission_egp = round(comm_amt * float(rate), 2)
 
 
 @dataclass
@@ -825,6 +921,24 @@ def reconcile_swift_service(
 
     _apply_swift_receipt(db_item, payload.swift_transferred_amount, payload.swift_transferred_currency,
                          payload.swift_receipt_date)
+    _apply_d03_reconciliation_fields(
+        db,
+        db_item,
+        transferred_amount=payload.swift_transferred_amount,
+        swift_currency=payload.swift_transferred_currency,
+        swift_charge_bearer=payload.swift_charge_bearer,
+        charge_bearer_ocr_confidence=payload.charge_bearer_ocr_confidence,
+        charge_bearer_needs_review=payload.charge_bearer_needs_review,
+        gross_transferred_amount=payload.gross_transferred_amount,
+        our_bank_commission_amount=payload.our_bank_commission_amount,
+        our_bank_commission_currency=payload.our_bank_commission_currency,
+        our_bank_commission_egp=payload.our_bank_commission_egp,
+        supplier_deducted_fee_amount=payload.supplier_deducted_fee_amount,
+        net_received_amount=payload.net_received_amount,
+        variance_reason_code=payload.variance_reason_code,
+        variance_reason_notes=payload.variance_reason_notes,
+        swift_reconciliation_notes=payload.swift_reconciliation_notes,
+    )
     db_item.swift_reference_no = payload.swift_reference_no
     db_item.swift_reconciliation_notes = payload.swift_reconciliation_notes
 
@@ -833,6 +947,7 @@ def reconcile_swift_service(
                        swift_debit_amount_egp=payload.swift_debit_amount_egp,
                        receipt_date=payload.swift_receipt_date,
                        updated_by=current_user_name)
+    _finalize_commission_egp(db, db_item)
     db.commit()
     return _finish_paid(db, event)
 
@@ -855,6 +970,25 @@ def smart_reconcile_swift_service(
         db_item.iban_account_no = payload.iban_account_no
     _apply_swift_receipt(db_item, payload.swift_transferred_amount, payload.swift_transferred_currency,
                          payload.swift_receipt_date)
+    effective_notes = payload.swift_reconciliation_notes or db_item.swift_reconciliation_notes
+    _apply_d03_reconciliation_fields(
+        db,
+        db_item,
+        transferred_amount=payload.swift_transferred_amount,
+        swift_currency=payload.swift_transferred_currency,
+        swift_charge_bearer=payload.swift_charge_bearer,
+        charge_bearer_ocr_confidence=payload.charge_bearer_ocr_confidence,
+        charge_bearer_needs_review=payload.charge_bearer_needs_review,
+        gross_transferred_amount=payload.gross_transferred_amount,
+        our_bank_commission_amount=payload.our_bank_commission_amount,
+        our_bank_commission_currency=payload.our_bank_commission_currency,
+        our_bank_commission_egp=payload.our_bank_commission_egp,
+        supplier_deducted_fee_amount=payload.supplier_deducted_fee_amount,
+        net_received_amount=payload.net_received_amount,
+        variance_reason_code=payload.variance_reason_code,
+        variance_reason_notes=payload.variance_reason_notes,
+        swift_reconciliation_notes=effective_notes,
+    )
     if payload.swift_reconciliation_notes:
         db_item.swift_reconciliation_notes = payload.swift_reconciliation_notes
 
@@ -865,7 +999,9 @@ def smart_reconcile_swift_service(
                            swift_debit_amount_egp=payload.swift_debit_amount_egp,
                            receipt_date=payload.swift_receipt_date,
                            updated_by=current_user_name)
+        _finalize_commission_egp(db, db_item)
     else:
+        _finalize_commission_egp(db, db_item)
         db_item.version = (db_item.version or 1) + 1
         db_item.updated_at = _now()
         db_item.updated_by = resolve_actor(current_user_name)
@@ -940,6 +1076,7 @@ def clone_payment_request_service(
             swift_code=orig.swift_code,
             iban_account_no=orig.iban_account_no,
             bank_country=orig.bank_country,
+            charge_bearer=orig.charge_bearer,
             notes=notes,
             is_active=True,
             created_by=resolve_actor(current_user_name),

@@ -105,6 +105,7 @@ def add_payment_request(
         swift_code=schema.swift_code,
         iban_account_no=schema.iban_account_no,
         bank_country=schema.bank_country,
+        charge_bearer=schema.charge_bearer,
         notes=schema.notes,
         is_active=True,
         created_by=resolve_actor(created_by),

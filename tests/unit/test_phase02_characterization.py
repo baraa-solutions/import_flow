@@ -81,6 +81,7 @@ def test_swift_variance_golden_values(db, transferred, variance, status_label):
         swift_receipt_date=date(2026, 8, 14),
         swift_transferred_amount=transferred,
         swift_transferred_currency="USD",
+        swift_reconciliation_notes="Characterized variance" if variance != 0 else None,
     ))
     assert res.swift_variance_amount == variance
     assert res.swift_variance_status == status_label

@@ -419,3 +419,137 @@ def compare_invoice_to_swift(invoice_amount: Any, swift_amount: Any) -> Dict[str
         "exceeds_swift": invoice > swift,
         "variance_status": variance_status,
     }
+
+
+# --- D03: SWIFT charge bearer (:71A:), gross / fees / net split, variance reason ---
+VALID_CHARGE_BEARERS: FrozenSet[str] = frozenset({"OUR", "SHA", "BEN"})
+
+
+def normalize_charge_bearer(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = str(value).strip().upper()
+    return cleaned or None
+
+
+def require_valid_charge_bearer(value: Optional[str], field_name: str = "charge_bearer") -> Optional[str]:
+    """Validate charge bearer code against ('OUR', 'SHA', 'BEN') when non-empty; 422 coded error otherwise."""
+    norm = normalize_charge_bearer(value)
+    if norm is None:
+        return None
+    if norm not in VALID_CHARGE_BEARERS:
+        raise fa_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "FA_INVALID_CHARGE_BEARER",
+            f"جهة تحمل المصاريف '{value}' غير صالحة للحقل {field_name}. القيم المسموحة: OUR أو SHA أو BEN.",
+            value=str(value),
+            field_name=field_name,
+        )
+    return norm
+
+
+def compute_charge_bearer_mismatch(
+    requested_bearer: Optional[str], swift_bearer: Optional[str]
+) -> bool:
+    """True iff both requested and MT103 :71A: charge bearers are present and differ."""
+    req = normalize_charge_bearer(requested_bearer)
+    act = normalize_charge_bearer(swift_bearer)
+    return bool(req and act and req != act)
+
+
+def compute_swift_gross_fees_net(
+    swift_transferred_amount: float,
+    *,
+    gross_transferred_amount: Optional[float] = None,
+    supplier_deducted_fee_amount: Optional[float] = None,
+    net_received_amount: Optional[float] = None,
+    our_bank_commission_amount: Optional[float] = None,
+) -> Dict[str, Optional[float]]:
+    """Validate and derive SWIFT gross, supplier-deducted fee, net received, and bank commission."""
+    def _invalid(reason: str) -> HTTPException:
+        return fa_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "FA_SWIFT_FEE_AMOUNT_INVALID",
+            f"قيم مبالغ السويفت الإجمالي/العمولة/الصافي غير صالحة: {reason}.",
+            reason=reason,
+        )
+
+    gross = float(gross_transferred_amount if gross_transferred_amount is not None else swift_transferred_amount)
+    if gross <= 0:
+        raise _invalid("gross_transferred_amount must be > 0")
+    if our_bank_commission_amount is not None and float(our_bank_commission_amount) < 0:
+        raise _invalid("our_bank_commission_amount cannot be negative")
+    if supplier_deducted_fee_amount is not None and float(supplier_deducted_fee_amount) < 0:
+        raise _invalid("supplier_deducted_fee_amount cannot be negative")
+    if net_received_amount is not None and float(net_received_amount) < 0:
+        raise _invalid("net_received_amount cannot be negative")
+
+    fee: Optional[float] = float(supplier_deducted_fee_amount) if supplier_deducted_fee_amount is not None else None
+    net: Optional[float] = float(net_received_amount) if net_received_amount is not None else None
+
+    if fee is not None and net is None:
+        net = round(gross - fee, 2)
+        if net < 0:
+            raise _invalid("supplier_deducted_fee_amount exceeds gross_transferred_amount")
+    elif net is not None and fee is None:
+        if round(net, 2) > round(gross, 2):
+            raise _invalid("net_received_amount cannot exceed gross_transferred_amount")
+        fee = round(max(0.0, gross - net), 2)
+    elif net is not None and fee is not None:
+        if round(net, 2) > round(gross, 2):
+            raise _invalid("net_received_amount cannot exceed gross_transferred_amount")
+        if abs((gross - fee) - net) >= 0.01:
+            raise _invalid("gross_transferred_amount - supplier_deducted_fee_amount must equal net_received_amount")
+
+    return {
+        "gross_transferred_amount": round(gross, 2),
+        "supplier_deducted_fee_amount": round(fee, 2) if fee is not None else None,
+        "net_received_amount": round(net, 2) if net is not None else None,
+        "our_bank_commission_amount": (
+            round(float(our_bank_commission_amount), 2) if our_bank_commission_amount is not None else None
+        ),
+    }
+
+
+def require_variance_reason(
+    *,
+    variance_amount: float,
+    requested_amount: Optional[float] = None,
+    gross_transferred_amount: Optional[float] = None,
+    net_received_amount: Optional[float] = None,
+    variance_reason_code: Optional[str] = None,
+    variance_reason_notes: Optional[str] = None,
+    swift_reconciliation_notes: Optional[str] = None,
+) -> None:
+    """Require a reason when SWIFT variance (expected vs actual, gross vs requested, or gross vs net) is non-zero."""
+    gross_net_diff = 0.0
+    if gross_transferred_amount is not None and net_received_amount is not None:
+        gross_net_diff = round(float(gross_transferred_amount) - float(net_received_amount), 2)
+    gross_req_diff = 0.0
+    if gross_transferred_amount is not None and requested_amount is not None:
+        gross_req_diff = round(float(gross_transferred_amount) - float(requested_amount), 2)
+    has_variance = (
+        abs(float(variance_amount or 0.0)) >= 0.01
+        or abs(gross_net_diff) >= 0.01
+        or abs(gross_req_diff) >= 0.01
+    )
+    if not has_variance:
+        return
+    has_reason = any(
+        isinstance(val, str) and val.strip()
+        for val in (variance_reason_code, variance_reason_notes, swift_reconciliation_notes)
+    )
+    if not has_reason:
+        if abs(float(variance_amount or 0.0)) >= 0.01:
+            reported_diff = variance_amount
+        elif abs(gross_req_diff) >= 0.01:
+            reported_diff = gross_req_diff
+        else:
+            reported_diff = gross_net_diff
+        raise fa_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "FA_SWIFT_VARIANCE_REASON_REQUIRED",
+            f"يجب ذكر سبب الفرق عند وجود فرق غير صفري في السويفت ({reported_diff}).",
+            variance_amount=round(float(reported_diff), 2),
+        )
+

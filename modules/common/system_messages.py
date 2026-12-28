@@ -2016,6 +2016,15 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "FA_SWIFT_AMOUNT_INVALID": {
         "note": "Amount '{value}' in SWIFT batch {batch_code} is missing or invalid.",
     },
+    "FA_INVALID_CHARGE_BEARER": {
+        "note": "Invalid charge bearer '{value}' for {field_name}. Allowed values: OUR, SHA, BEN.",
+    },
+    "FA_SWIFT_FEE_AMOUNT_INVALID": {
+        "note": "Invalid SWIFT gross/fee/net amounts: {reason}.",
+    },
+    "FA_SWIFT_VARIANCE_REASON_REQUIRED": {
+        "note": "A variance reason is required when SWIFT variance is non-zero ({variance_amount}).",
+    },
     "GRACE_PERIOD": {
         "note": "Decree 43 registration is within legal grace period. Immediate renewal of underlying certificate is required before expiry.",
     },

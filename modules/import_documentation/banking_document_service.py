@@ -112,6 +112,9 @@ def get_file_invoice_swift_comparison(
     )
 
     total_transferred = 0.0
+    total_net_received = 0.0
+    total_supplier_deducted_fees = 0.0
+    total_our_bank_commission_egp = 0.0
     swift_refs: List[str] = []
     exec_bank_id: Optional[int] = None
     exec_bank_name: Optional[str] = None
@@ -120,13 +123,22 @@ def get_file_invoice_swift_comparison(
     fx_cache: Dict[str, Optional[float]] = {}
 
     for p in payments:
-        raw_amount = p.swift_transferred_amount
-        if raw_amount is None and p.status == "Paid":
-            raw_amount = p.requested_amount
-        if raw_amount is None:
+        # D03: Form 4 / bank coverage uses gross_transferred_amount (fallback swift_transferred_amount).
+        gross_raw = getattr(p, "gross_transferred_amount", None)
+        if gross_raw is None:
+            gross_raw = p.swift_transferred_amount
+        if gross_raw is None and p.status == "Paid":
+            gross_raw = p.requested_amount
+        if gross_raw is None:
             continue
+        net_raw = getattr(p, "net_received_amount", None)
+        if net_raw is None:
+            net_raw = gross_raw
+        if getattr(p, "our_bank_commission_egp", None):
+            total_our_bank_commission_egp += float(p.our_bank_commission_egp or 0.0)
         swift_curr = normalize_currency(p.swift_transferred_currency or p.currency_code or invoice_currency)
         currencies_seen.add(swift_curr)
+        rate_factor = 1.0
         if swift_curr != invoice_currency:
             if swift_curr not in fx_cache:
                 rate = None
@@ -143,9 +155,13 @@ def get_file_invoice_swift_comparison(
             if rate is None:
                 currency_mismatch = True
                 continue
-            total_transferred += float(raw_amount) * rate
-        else:
-            total_transferred += float(raw_amount)
+            rate_factor = rate
+        total_transferred += float(gross_raw) * rate_factor
+        if net_raw is not None:
+            total_net_received += float(net_raw) * rate_factor
+        deducted_fee = getattr(p, "supplier_deducted_fee_amount", None)
+        if deducted_fee is not None:
+            total_supplier_deducted_fees += float(deducted_fee) * rate_factor
 
         if p.swift_reference_no and p.swift_reference_no not in swift_refs:
             swift_refs.append(p.swift_reference_no)
@@ -197,6 +213,10 @@ def get_file_invoice_swift_comparison(
         "invoice_amount": round(invoice_amount, 2),
         "currency": invoice_currency,
         "total_swift_transferred_amount": round(total_transferred, 2),
+        "total_swift_gross_amount": round(total_transferred, 2),
+        "total_swift_net_received_amount": round(total_net_received, 2),
+        "total_supplier_deducted_fee_amount": round(total_supplier_deducted_fees, 2),
+        "total_our_bank_commission_egp": round(total_our_bank_commission_egp, 2),
         "has_swift_record": has_swift_record,
         "currency_mismatch": currency_mismatch,
         "swift_currencies": sorted(currencies_seen),
@@ -254,6 +274,9 @@ def get_swift_coverage_for_file(
         invoice_amount=data["invoice_amount"],
         invoice_currency=data["currency"],
         total_swift_transferred_amount=data["total_swift_transferred_amount"],
+        total_swift_gross_amount=data.get("total_swift_gross_amount", data["total_swift_transferred_amount"]),
+        total_swift_net_received_amount=data.get("total_swift_net_received_amount", data["total_swift_transferred_amount"]),
+        total_our_bank_commission_egp=data.get("total_our_bank_commission_egp", 0.0),
         coverage_percent=round((data["total_swift_transferred_amount"] / data["invoice_amount"]) * 100, 2)
         if data["invoice_amount"] > 0 else (100.0 if data["total_swift_transferred_amount"] > 0 else 0.0),
         is_fully_covered=bool(cmp["is_covered"] and not data["currency_mismatch"]),
