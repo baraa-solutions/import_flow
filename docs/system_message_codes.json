@@ -2702,6 +2702,15 @@
       "note"
     ]
   },
+  "FA_INVALID_CHARGE_BEARER": {
+    "params": [
+      "field_name",
+      "value"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "FA_PAYMENT_CURRENCY_MISMATCH": {
     "params": [
       "po_currency",
@@ -2857,6 +2866,14 @@
       "note"
     ]
   },
+  "FA_SWIFT_FEE_AMOUNT_INVALID": {
+    "params": [
+      "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "FA_SWIFT_FILE_INVALID_BASE64": {
     "params": [],
     "parts": [
@@ -2905,6 +2922,14 @@
     "params": [
       "batch_code",
       "value"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_SWIFT_VARIANCE_REASON_REQUIRED": {
+    "params": [
+      "variance_amount"
     ],
     "parts": [
       "note"

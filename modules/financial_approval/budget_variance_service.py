@@ -112,6 +112,9 @@ VARIANCE_THRESHOLD_KEY = "variance_threshold_percentage"
 SERVER_OWNED_PAYMENT_FIELDS = frozenset({
     "swift_reference_no", "swift_receipt_date", "swift_transferred_amount", "swift_transferred_currency",
     "swift_variance_amount", "swift_variance_status", "swift_processing_days", "swift_reconciliation_notes",
+    "swift_charge_bearer", "charge_bearer_mismatch", "charge_bearer_ocr_confidence", "charge_bearer_needs_review",
+    "gross_transferred_amount", "our_bank_commission_amount", "our_bank_commission_currency", "our_bank_commission_egp",
+    "supplier_deducted_fee_amount", "net_received_amount", "variance_reason_code", "variance_reason_notes",
 })
 
 L_PAYMENT = "طلب الصرف"

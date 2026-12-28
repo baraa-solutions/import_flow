@@ -300,6 +300,9 @@ class SwiftCoverageSummary(BaseModel):
     invoice_amount: float = 0.0
     invoice_currency: str = "USD"
     total_swift_transferred_amount: float = 0.0
+    total_swift_gross_amount: float = 0.0
+    total_swift_net_received_amount: float = 0.0
+    total_our_bank_commission_egp: float = 0.0
     coverage_percent: float = 0.0
     is_fully_covered: bool = False
     executing_bank_id: Optional[int] = None

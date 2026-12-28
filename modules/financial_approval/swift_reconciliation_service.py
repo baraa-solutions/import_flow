@@ -112,6 +112,9 @@ VARIANCE_THRESHOLD_KEY = "variance_threshold_percentage"
 SERVER_OWNED_PAYMENT_FIELDS = frozenset({
     "swift_reference_no", "swift_receipt_date", "swift_transferred_amount", "swift_transferred_currency",
     "swift_variance_amount", "swift_variance_status", "swift_processing_days", "swift_reconciliation_notes",
+    "swift_charge_bearer", "charge_bearer_mismatch", "charge_bearer_ocr_confidence", "charge_bearer_needs_review",
+    "gross_transferred_amount", "our_bank_commission_amount", "our_bank_commission_currency", "our_bank_commission_egp",
+    "supplier_deducted_fee_amount", "net_received_amount", "variance_reason_code", "variance_reason_notes",
 })
 
 L_PAYMENT = "طلب الصرف"
@@ -137,6 +140,7 @@ from .payment_request_service import (
     _get_payment, _get_budget, _get_batch, _file_codes, _attach_file_codes, _with_file_code,
     _now, _append_note, _insert_with_unique_code, _notify, _commercial_rate_to_egp,
     reconcile_swift_service, _ensure_swift_ref_unused, _apply_swift_receipt,
+    _apply_d03_reconciliation_fields, _finalize_commission_egp,
     _mark_paid, _after_paid, _finish_paid
 )
 
@@ -171,6 +175,29 @@ def _build_batch_response(batch: SwiftExtractionBatch) -> SwiftBatchResponse:
             except ValueError:
                 missing_mandatory.append(label)
 
+    def _optional_float(key: str) -> Optional[float]:
+        fld = field_map.get(key)
+        raw = (fld.final_value or "").strip() if fld else ""
+        if not raw:
+            return None
+        try:
+            return float(raw)
+        except ValueError:
+            return None
+
+    def _optional_str(key: str) -> Optional[str]:
+        fld = field_map.get(key)
+        raw = (fld.final_value or "").strip() if fld else ""
+        return raw or None
+
+    charge_fld = field_map.get("charge_details")
+    swift_charge_bearer = _optional_str("charge_details")
+    if swift_charge_bearer:
+        swift_charge_bearer = swift_charge_bearer.upper()
+    valid_bearer = swift_charge_bearer if swift_charge_bearer in ("OUR", "SHA", "BEN") else None
+    charge_conf = float(charge_fld.confidence_score) if charge_fld is not None else 0.0
+    charge_needs_review = valid_bearer is None
+
     return SwiftBatchResponse(
         batch_id=batch.batch_id,
         batch_code=batch.batch_code,
@@ -186,6 +213,15 @@ def _build_batch_response(batch: SwiftExtractionBatch) -> SwiftBatchResponse:
         fields=[SwiftFieldResponse.model_validate(f) for f in batch.fields],
         all_mandatory_valid=not missing_mandatory,
         missing_mandatory_fields=missing_mandatory,
+        swift_charge_bearer=valid_bearer,
+        charge_bearer_ocr_confidence=charge_conf,
+        charge_bearer_needs_review=charge_needs_review,
+        instructed_amount=_optional_float("instructed_amount"),
+        instructed_currency=_optional_str("instructed_currency"),
+        sender_charges_amount=_optional_float("sender_charges_amount"),
+        sender_charges_currency=_optional_str("sender_charges_currency"),
+        receiver_charges_amount=_optional_float("receiver_charges_amount"),
+        receiver_charges_currency=_optional_str("receiver_charges_currency"),
         created_at=batch.created_at,
         updated_at=batch.updated_at,
     )
@@ -443,14 +479,48 @@ def reconcile_reviewed_batch_service(
     sender_swift, sender_bank = field_map.get("sender_bank_swift"), field_map.get("sender_bank_name")
     if sender_swift or sender_bank:
         recon_notes.append(f"Executing bank in Egypt: {sender_bank or ''} ({sender_swift or ''})".strip())
-    if recon_notes:
-        db_item.swift_reconciliation_notes = " | ".join(recon_notes)
+    joined_notes = " | ".join(recon_notes) if recon_notes else None
+
+    charge_fld_obj = next((f for f in batch.fields if f.field_key == "charge_details"), None)
+    raw_charge_bearer = (field_map.get("charge_details") or "").strip().upper() or None
+    charge_conf = float(charge_fld_obj.confidence_score) if charge_fld_obj is not None else 0.0
+    charge_needs_review = raw_charge_bearer not in ("OUR", "SHA", "BEN")
+    raw_71f_amt = (field_map.get("sender_charges_amount") or "").strip()
+    raw_71f_ccy = (field_map.get("sender_charges_currency") or "").strip().upper() or None
+    parsed_71f_amt = None
+    if raw_71f_amt:
+        try:
+            parsed_71f_amt = float(raw_71f_amt)
+        except ValueError:
+            parsed_71f_amt = None
+    # If :71A: is OUR, :71F: represents our own bank commission (separate expense);
+    # otherwise leave supplier_deducted_fee_amount unset unless explicitly reconciled.
+    our_comm_amt = parsed_71f_amt if (raw_charge_bearer == "OUR" and parsed_71f_amt is not None) else None
+    our_comm_ccy = raw_71f_ccy if our_comm_amt is not None else None
+
+    _apply_d03_reconciliation_fields(
+        db,
+        db_item,
+        transferred_amount=amount,
+        swift_currency=currency,
+        swift_charge_bearer=raw_charge_bearer if not charge_needs_review else None,
+        charge_bearer_ocr_confidence=charge_conf,
+        charge_bearer_needs_review=charge_needs_review,
+        gross_transferred_amount=amount,
+        our_bank_commission_amount=our_comm_amt,
+        our_bank_commission_currency=our_comm_ccy,
+        swift_reconciliation_notes=joined_notes,
+    )
+    if joined_notes:
+        db_item.swift_reconciliation_notes = joined_notes
 
     actor = resolve_actor(acting_user)
     event = None
     if payload.auto_execute:
         event = _mark_paid(db, db_item, swift_ref, amount, currency, receipt_date=receipt_date, updated_by=actor)
+        _finalize_commission_egp(db, db_item)
     else:
+        _finalize_commission_egp(db, db_item)
         db_item.version = (db_item.version or 1) + 1
         db_item.updated_at = _now()
         db_item.updated_by = actor

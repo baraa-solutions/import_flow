@@ -280,7 +280,11 @@ def aggregate_shipment_invoices_service(
     for req in paid_supplier_reqs:
         c_code = (req.swift_transferred_currency or req.currency_code or "").strip().upper()
         if c_code:
-            amt = float(req.swift_transferred_amount if req.swift_transferred_amount is not None else (req.requested_amount or 0.0))
+            net_amt = getattr(req, "net_received_amount", None)
+            if net_amt is not None:
+                amt = float(net_amt)
+            else:
+                amt = float(req.swift_transferred_amount if req.swift_transferred_amount is not None else (req.requested_amount or 0.0))
             paid_fc_by_curr[c_code] = paid_fc_by_curr.get(c_code, 0.0) + amt
 
     file_has_supplier_reqs = (
@@ -387,6 +391,8 @@ def aggregate_shipment_invoices_service(
     # Trade-finance costs (Pillar 3): bank charges of the file's financing instruments and realized FX
     # variance are part of the actual landed cost, allocated like other overheads (Value-Based).
     invoices.extend(_trade_finance_cost_invoices(db, import_file_id))
+    # D03: Separate our bank commission (OUR) from supplier goods payment.
+    invoices.extend(_swift_bank_commission_invoices(paid_supplier_reqs, fx=fx))
 
     # Zero double-counting guarantee: the goods value is in the ledger exactly once (qJZNzixC).
     ensure_no_fob_double_count(invoices, valuation)
@@ -618,6 +624,70 @@ def _trade_finance_cost_invoices(db: Session, import_file_id: int) -> List[Aggre
                     f"{fx_rec.booking_rate} → {fx_rec.settlement_rate} ({fx_rec.variance_nature})"
                 ),
             ))
+    return rows
+
+
+def _swift_bank_commission_invoices(
+    paid_supplier_reqs: List[Any],
+    fx: Optional[SettlementFx] = None,
+) -> List[AggregatedInvoiceItemSchema]:
+    """D03: Emit our_bank_commission_egp (or converted amount) as a separate bank commission expense line."""
+    rows: List[AggregatedInvoiceItemSchema] = []
+    for req in paid_supplier_reqs:
+        comm_egp_raw = getattr(req, "our_bank_commission_egp", None)
+        comm_amt_raw = getattr(req, "our_bank_commission_amount", None)
+        comm_egp: Optional[float] = None
+        if comm_egp_raw is not None and float(comm_egp_raw) > 0:
+            comm_egp = round(float(comm_egp_raw), 2)
+        elif comm_amt_raw is not None and float(comm_amt_raw) > 0:
+            comm_ccy = (
+                getattr(req, "our_bank_commission_currency", None)
+                or req.swift_transferred_currency
+                or req.currency_code
+                or "EGP"
+            ).strip().upper()
+            if comm_ccy == "EGP":
+                comm_egp = round(float(comm_amt_raw), 2)
+            elif getattr(req, "paid_exchange_rate", None) and comm_ccy == (req.swift_transferred_currency or req.currency_code or "").strip().upper():
+                comm_egp = round(float(comm_amt_raw) * float(req.paid_exchange_rate), 2)
+            elif fx is not None:
+                rate = fx.rate_or_none(comm_ccy, req.swift_receipt_date)
+                if rate and rate > 0:
+                    comm_egp = round(float(comm_amt_raw) * float(rate), 2)
+        if not comm_egp or comm_egp <= 0:
+            continue
+        comm_ccy_disp = (
+            getattr(req, "our_bank_commission_currency", None)
+            or req.swift_transferred_currency
+            or req.currency_code
+            or "EGP"
+        ).strip().upper()
+        comm_fc = round(float(comm_amt_raw), 2) if (comm_amt_raw is not None and float(comm_amt_raw) > 0) else comm_egp
+        bearer_label = (getattr(req, "swift_charge_bearer", None) or getattr(req, "charge_bearer", None) or "").strip().upper()
+        cat_ar = f"عمولة بنكية لتحويل سويفت ({bearer_label})" if bearer_label else "عمولة بنكية لتحويل سويفت"
+        rows.append(AggregatedInvoiceItemSchema(
+            invoice_id=f"SWF-COMM-{req.payment_id}",
+            invoice_no=f"COMM-{req.swift_reference_no or req.payment_code}",
+            invoice_date=str(req.swift_receipt_date or req.request_date or cairo_today()),
+            party_type="BANK",
+            party_type_ar="البنك",
+            party_name=req.bank_name or "بنك السويفت",
+            category="Bank & Financing Charges",
+            category_ar=cat_ar,
+            currency=comm_ccy_disp if comm_amt_raw is not None and float(comm_amt_raw) > 0 else "EGP",
+            exchange_rate=round(comm_egp / comm_fc, 6) if comm_fc > 0 else 1.0,
+            amount_fc=comm_fc,
+            amount_egp=comm_egp,
+            paid_amount_egp=comm_egp,
+            remaining_amount_egp=0.0,
+            payment_status="PAID",
+            payment_reference=req.swift_reference_no or req.payment_code,
+            withholding_tax_rate=0.0,
+            withholding_tax_amount_egp=0.0,
+            net_payable_egp=comm_egp,
+            source_module="SWIFT Bank Commission",
+            notes=f"Separate bank commission for payment {req.payment_code} ({req.swift_charge_bearer or req.charge_bearer or 'SWIFT'})",
+        ))
     return rows
 
 

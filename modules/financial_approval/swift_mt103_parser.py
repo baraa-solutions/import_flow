@@ -23,6 +23,82 @@ KNOWN_SWIFT_LABELS_BLACKLIST = {
 }
 
 
+VALID_CHARGE_BEARERS = ("OUR", "SHA", "BEN")
+
+
+def _normalize_currency_code(raw_curr: Optional[str]) -> Optional[str]:
+    if not raw_curr:
+        return None
+    code = raw_curr.strip().upper()
+    ocr_map = {
+        "U5D": "USD", "U50": "USD", "US0": "USD", "U5O": "USD",
+        "E0R": "EUR", "EVR": "EUR", "FUR": "EUR", "EOR": "EUR",
+        "E6P": "EGP", "ECP": "EGP",
+        "6BP": "GBP",
+        "5AR": "SAR",
+    }
+    if code in ocr_map:
+        return ocr_map[code]
+    return code if re.match(r"^[A-Z]{3}$", code) else None
+
+
+def _parse_swift_amount_str(raw_amount_str: str) -> Optional[float]:
+    s = (raw_amount_str or "").strip()
+    if not s:
+        return None
+    if "," in s and "." in s:
+        clean = s.replace(",", "") if s.find(",") < s.find(".") else s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        parts = s.split(",")
+        if len(parts) > 2:
+            # Multi-comma number like 1,000,000 -> thousands separators
+            clean = s.replace(",", "")
+        elif len(parts[1]) == 3 and parts[0].isdigit():
+            # English thousands comma without decimals like 1,250
+            clean = s.replace(",", "")
+        else:
+            # In MT103 a trailing comma with 0-2 digits is the decimal separator (e.g. 43704,00 or 25,5)
+            clean = s.replace(",", ".")
+    else:
+        clean = s
+    try:
+        return float(clean)
+    except ValueError as exc:
+        logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", clean, exc)
+        return None
+
+
+def _extract_ccy_amount_tag(text: str, tag: str) -> tuple[Optional[str], Optional[float]]:
+    """Extract a single currency+amount MT103 tag such as :33B: or :71G:."""
+    pattern = (
+        rf'(?:^|[\r\n])\s*:?{re.escape(tag)}(?:\s*[:/]|(?:/[^\n:]+)?[:/])\s*(?:\|\s*)?'
+        rf'([A-Za-z0-9]{{3}})\s*([0-9]+(?:[,.][0-9]{{0,3}})*)'
+    )
+    m = re.search(pattern, text, re.IGNORECASE)
+    if not m:
+        return None, None
+    ccy = _normalize_currency_code(m.group(1))
+    amt = _parse_swift_amount_str(m.group(2))
+    if not ccy or amt is None:
+        return None, None
+    return ccy, round(amt, 2)
+
+
+def _extract_all_71f(text: str) -> List[Dict[str, Any]]:
+    """Extract every :71F: sender's charges occurrence in MT103 text."""
+    pattern = (
+        r'(?:^|[\r\n])\s*:?71F(?:\s*[:/]|(?:/[^\n:]+)?[:/])\s*(?:\|\s*)?'
+        r'([A-Za-z0-9]{3})\s*([0-9]+(?:[,.][0-9]{0,3})*)'
+    )
+    items: List[Dict[str, Any]] = []
+    for m in re.finditer(pattern, text, re.IGNORECASE):
+        ccy = _normalize_currency_code(m.group(1))
+        amt = _parse_swift_amount_str(m.group(2))
+        if ccy and amt is not None:
+            items.append({"currency": ccy, "amount": round(amt, 2), "raw": m.group(0).strip()})
+    return items
+
+
 def _is_label_not_value(val: Optional[str]) -> bool:
     """Returns True if the string is a SWIFT tag label rather than an actual field value."""
     if not val or not str(val).strip():
@@ -121,29 +197,8 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
             currency = "USD"
 
         raw_amount_str = val_match.group(3).strip()
-        if ',' in raw_amount_str and '.' in raw_amount_str:
-            if raw_amount_str.find(',') < raw_amount_str.find('.'):
-                clean_amount = raw_amount_str.replace(',', '')
-            else:
-                clean_amount = raw_amount_str.replace('.', '').replace(',', '.')
-            try:
-                amount = float(clean_amount)
-            except ValueError as exc:
-                logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", clean_amount, exc)
-                amount = None
-        elif ',' in raw_amount_str:
-            clean_amount = raw_amount_str.replace(',', '.')
-            try:
-                amount = float(clean_amount)
-            except ValueError as exc:
-                logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", clean_amount, exc)
-                amount = None
-        elif '.' in raw_amount_str:
-            try:
-                amount = float(raw_amount_str)
-            except ValueError as exc:
-                logger.exception("Failed parsing SWIFT MT103 amount '%s': %s", raw_amount_str, exc)
-                amount = None
+        if ',' in raw_amount_str or '.' in raw_amount_str:
+            amount = _parse_swift_amount_str(raw_amount_str)
         else:
             # Integer string without dot or comma
             # In SWIFT MT103 field 32A, decimals are standard (e.g. ,00).
@@ -379,19 +434,57 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
         if po_match:
             po_number = po_match.group(1).strip().rstrip('.')
 
-    # 8. Details of Charges (Field :71A)
-    charge_details = "SHA"
+    # 8. Details of Charges (Field :71A) — NEVER silently default missing/ambiguous :71A: to "SHA"
+    charge_details: Optional[str] = None
+    charge_bearer_ocr_confidence = 0.0
+    charge_bearer_needs_review = True
     charge_match = re.search(
         r'(?:^|[\r\n])\s*:?71A(?:\s*[:/]|(?:/[^\n:]+)?[:/])\s*(?:\|\s*)?([A-Za-z]{3})',
         text,
         re.IGNORECASE,
     )
     if charge_match:
-        charge_details = charge_match.group(1).strip().upper()
+        candidate = charge_match.group(1).strip().upper()
+        if candidate in VALID_CHARGE_BEARERS:
+            charge_details = candidate
+            charge_bearer_ocr_confidence = 0.95
+            charge_bearer_needs_review = False
     else:
-        fb_charge = re.search(r'(?:^|[\r\n])\s*(?:DETAILS\s+OF\s+CHARGES|Charges)\s*[:=]?\s*([A-Za-z]{3})', text, re.IGNORECASE)
+        fb_charge = re.search(
+            r'(?:^|[\r\n])\s*(?:DETAILS\s+OF\s+CHARGES|Charges)\s*[:=]?\s*([A-Za-z]{3})',
+            text,
+            re.IGNORECASE,
+        )
         if fb_charge:
-            charge_details = fb_charge.group(1).strip().upper()
+            candidate = fb_charge.group(1).strip().upper()
+            if candidate in VALID_CHARGE_BEARERS:
+                charge_details = candidate
+                charge_bearer_ocr_confidence = 0.95
+                charge_bearer_needs_review = False
+
+    # 8b. Original Instructed Currency / Amount (Field :33B)
+    instructed_currency, instructed_amount = _extract_ccy_amount_tag(text, "33B")
+
+    # 8c. Sender's Charges (Field :71F — may repeat; sum all occurrences in matching currency)
+    sender_charges_items = _extract_all_71f(text)
+    sender_charges_by_currency: Dict[str, float] = {}
+    for ch_item in sender_charges_items:
+        ch_ccy = ch_item["currency"]
+        sender_charges_by_currency[ch_ccy] = round(
+            sender_charges_by_currency.get(ch_ccy, 0.0) + float(ch_item["amount"]), 2
+        )
+    sender_charges_currency: Optional[str] = None
+    sender_charges_amount: Optional[float] = None
+    if sender_charges_by_currency:
+        preferred_ccy = instructed_currency or currency
+        if preferred_ccy and preferred_ccy in sender_charges_by_currency:
+            sender_charges_currency = preferred_ccy
+        else:
+            sender_charges_currency = next(iter(sender_charges_by_currency))
+        sender_charges_amount = sender_charges_by_currency[sender_charges_currency]
+
+    # 8d. Receiver's Charges (Field :71G)
+    receiver_charges_currency, receiver_charges_amount = _extract_ccy_amount_tag(text, "71G")
 
     # 9. Issuing / Sender Bank SWIFT from Header (Block 1)
     sender_bank_swift = None
@@ -431,6 +524,17 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
         "pi_number": pi_number,
         "po_number": po_number,
         "charge_details": charge_details,
+        "swift_charge_bearer": charge_details,
+        "charge_bearer_ocr_confidence": charge_bearer_ocr_confidence,
+        "charge_bearer_needs_review": charge_bearer_needs_review,
+        "instructed_currency": instructed_currency,
+        "instructed_amount": instructed_amount,
+        "sender_charges_currency": sender_charges_currency,
+        "sender_charges_amount": sender_charges_amount,
+        "sender_charges_items": sender_charges_items,
+        "sender_charges_by_currency": sender_charges_by_currency,
+        "receiver_charges_currency": receiver_charges_currency,
+        "receiver_charges_amount": receiver_charges_amount,
         "sender_bank_swift": sender_bank_swift,
         "receiver_bank_swift": receiver_bank_swift,
         "sender_bank_name": sender_bank_name,
@@ -547,9 +651,69 @@ def extract_swift_fields_breakdown(raw_text: str) -> Dict[str, Any]:
             "swift_field_code": ":71A",
             "label_en": "Bank Charges (71A)",
             "label_ar": "تفاصيل رسوم البنك (71A)",
-            "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?(?:71A|ZA)[^\n]*\n?[:\s]*([A-Za-z]{3})?', parsed.get("charge_details") or "SHA"),
-            "parsed_value": parsed.get("charge_details") or "SHA",
-            "confidence_score": 0.95 if parsed.get("charge_details") in ["SHA", "OUR", "BEN"] else 0.60,
+            "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?(?:71A|ZA)[^\n]*\n?[:\s]*([A-Za-z]{3})?', parsed.get("charge_details") or ""),
+            "parsed_value": parsed.get("charge_details") or "",
+            "confidence_score": float(parsed.get("charge_bearer_ocr_confidence", 0.0)),
+            "is_mandatory": False,
+        },
+        {
+            "field_key": "instructed_amount",
+            "swift_field_code": ":33B",
+            "label_en": "Instructed Amount (33B)",
+            "label_ar": "المبلغ الأصلي الموجه (33B)",
+            "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?33B[^\n]*', str(parsed.get("instructed_amount") if parsed.get("instructed_amount") is not None else "")),
+            "parsed_value": str(parsed.get("instructed_amount")) if parsed.get("instructed_amount") is not None else "",
+            "confidence_score": 0.95 if parsed.get("instructed_amount") is not None else 0.0,
+            "is_mandatory": False,
+        },
+        {
+            "field_key": "instructed_currency",
+            "swift_field_code": ":33B",
+            "label_en": "Instructed Currency (33B)",
+            "label_ar": "عملة المبلغ الأصلي (33B)",
+            "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?33B[^\n]*', parsed.get("instructed_currency") or ""),
+            "parsed_value": parsed.get("instructed_currency") or "",
+            "confidence_score": 0.95 if parsed.get("instructed_currency") else 0.0,
+            "is_mandatory": False,
+        },
+        {
+            "field_key": "sender_charges_amount",
+            "swift_field_code": ":71F",
+            "label_en": "Sender's Charges Amount (71F)",
+            "label_ar": "مبلغ مصاريف المرسل (71F)",
+            "raw_ocr_text": " | ".join(item["raw"] for item in (parsed.get("sender_charges_items") or [])),
+            "parsed_value": str(parsed.get("sender_charges_amount")) if parsed.get("sender_charges_amount") is not None else "",
+            "confidence_score": 0.95 if parsed.get("sender_charges_amount") is not None else 0.0,
+            "is_mandatory": False,
+        },
+        {
+            "field_key": "sender_charges_currency",
+            "swift_field_code": ":71F",
+            "label_en": "Sender's Charges Currency (71F)",
+            "label_ar": "عملة مصاريف المرسل (71F)",
+            "raw_ocr_text": " | ".join(item["raw"] for item in (parsed.get("sender_charges_items") or [])),
+            "parsed_value": parsed.get("sender_charges_currency") or "",
+            "confidence_score": 0.95 if parsed.get("sender_charges_currency") else 0.0,
+            "is_mandatory": False,
+        },
+        {
+            "field_key": "receiver_charges_amount",
+            "swift_field_code": ":71G",
+            "label_en": "Receiver's Charges Amount (71G)",
+            "label_ar": "مبلغ مصاريف المستفيد (71G)",
+            "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?71G[^\n]*', str(parsed.get("receiver_charges_amount") if parsed.get("receiver_charges_amount") is not None else "")),
+            "parsed_value": str(parsed.get("receiver_charges_amount")) if parsed.get("receiver_charges_amount") is not None else "",
+            "confidence_score": 0.95 if parsed.get("receiver_charges_amount") is not None else 0.0,
+            "is_mandatory": False,
+        },
+        {
+            "field_key": "receiver_charges_currency",
+            "swift_field_code": ":71G",
+            "label_en": "Receiver's Charges Currency (71G)",
+            "label_ar": "عملة مصاريف المستفيد (71G)",
+            "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?71G[^\n]*', parsed.get("receiver_charges_currency") or ""),
+            "parsed_value": parsed.get("receiver_charges_currency") or "",
+            "confidence_score": 0.95 if parsed.get("receiver_charges_currency") else 0.0,
             "is_mandatory": False,
         },
         {
@@ -714,6 +878,14 @@ def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_re
 
     match_status = "PERFECT_MATCH" if score >= 85 and is_amount_exact else ("HIGH_MATCH" if score >= 60 else ("PARTIAL_MATCH" if score >= 35 else "LOW_MATCH"))
 
+    req_bearer_raw = getattr(payment_req, "charge_bearer", None)
+    req_bearer = str(req_bearer_raw).strip().upper() if req_bearer_raw else None
+    swift_bearer_raw = parsed_swift.get("swift_charge_bearer") or parsed_swift.get("charge_details")
+    swift_bearer = str(swift_bearer_raw).strip().upper() if swift_bearer_raw else None
+    if swift_bearer not in VALID_CHARGE_BEARERS:
+        swift_bearer = None
+    charge_bearer_mismatch = bool(req_bearer and swift_bearer and req_bearer != swift_bearer)
+
     return {
         "payment_id": getattr(payment_req, 'payment_id', None),
         "payment_code": req_code,
@@ -752,6 +924,24 @@ def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_re
         "pi_matching": {
             "swift_pi": swift_pi,
             "is_matched": is_pi_match,
+        },
+        "charge_bearer_matching": {
+            "requested_charge_bearer": req_bearer,
+            "swift_charge_bearer": swift_bearer,
+            "is_matched": (req_bearer == swift_bearer) if (req_bearer and swift_bearer) else None,
+            "mismatch": charge_bearer_mismatch,
+            "needs_review": bool(parsed_swift.get("charge_bearer_needs_review", swift_bearer is None)),
+            "ocr_confidence": float(parsed_swift.get("charge_bearer_ocr_confidence", 0.95 if swift_bearer else 0.0)),
+        },
+        "fees_summary": {
+            "instructed_amount": parsed_swift.get("instructed_amount"),
+            "instructed_currency": parsed_swift.get("instructed_currency"),
+            "sender_charges_amount": parsed_swift.get("sender_charges_amount"),
+            "sender_charges_currency": parsed_swift.get("sender_charges_currency"),
+            "sender_charges_by_currency": parsed_swift.get("sender_charges_by_currency") or {},
+            "mixed_currency_charges": len(parsed_swift.get("sender_charges_by_currency") or {}) > 1,
+            "receiver_charges_amount": parsed_swift.get("receiver_charges_amount"),
+            "receiver_charges_currency": parsed_swift.get("receiver_charges_currency"),
         },
         "swift_reference_no": swift_ref,
         "value_date": parsed_swift.get("value_date"),

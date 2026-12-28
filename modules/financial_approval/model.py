@@ -17,6 +17,16 @@ class PaymentRequestSession(Base):
     """
 
     __tablename__ = "payment_request_sessions"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "charge_bearer IS NULL OR charge_bearer IN ('OUR','SHA','BEN')",
+            name="ck_prs_charge_bearer",
+        ),
+        sa.CheckConstraint(
+            "swift_charge_bearer IS NULL OR swift_charge_bearer IN ('OUR','SHA','BEN')",
+            name="ck_prs_swift_charge_bearer",
+        ),
+    )
 
     payment_id: Mapped[int] = mapped_column(
         Integer, primary_key=True, index=True, autoincrement=True
@@ -77,6 +87,24 @@ class PaymentRequestSession(Base):
     swift_variance_status: Mapped[str] = mapped_column(String(50), nullable=True, default="Pending") # 'Matched', 'Deficit', 'Surplus', 'Pending'
     swift_processing_days: Mapped[int] = mapped_column(Integer, nullable=True)
     swift_reconciliation_notes: Mapped[str] = mapped_column(Text, nullable=True)
+    # D03: SWIFT charge bearer (:71A:), gross / bank fees / net received split, and variance reason
+    charge_bearer: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    swift_charge_bearer: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    charge_bearer_mismatch: Mapped[Optional[bool]] = mapped_column(
+        Boolean, nullable=True, default=False, server_default=sa.text("0")
+    )
+    charge_bearer_ocr_confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    charge_bearer_needs_review: Mapped[Optional[bool]] = mapped_column(
+        Boolean, nullable=True, default=False, server_default=sa.text("0")
+    )
+    gross_transferred_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    our_bank_commission_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    our_bank_commission_currency: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    our_bank_commission_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    supplier_deducted_fee_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    net_received_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    variance_reason_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    variance_reason_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Realised Payment in EGP (ACC2-T07)
     paid_amount_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     paid_exchange_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)

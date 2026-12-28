@@ -41,6 +41,7 @@ class PaymentRequestBase(BaseModel):
     swift_code: Optional[str] = None
     iban_account_no: Optional[str] = None
     bank_country: Optional[str] = None
+    charge_bearer: Optional[str] = Field(None, max_length=10, description="Intended charge bearer: OUR, SHA, or BEN")
     notes: Optional[str] = None
 
 
@@ -82,6 +83,7 @@ class PaymentRequestUpdate(BaseModel):
     bank_name: Optional[str] = None
     swift_code: Optional[str] = None
     iban_account_no: Optional[str] = None
+    charge_bearer: Optional[str] = Field(None, max_length=10, description="Intended charge bearer: OUR, SHA, or BEN")
     swift_reference_no: Optional[str] = None
     swift_receipt_date: Optional[date] = None
     swift_transferred_amount: Optional[float] = None
@@ -106,6 +108,17 @@ class SwiftReconciliationRequest(BaseModel):
     swift_transferred_currency: str = Field(..., min_length=3, max_length=10)
     swift_debit_amount_egp: Optional[float] = Field(default=None, gt=0.0, description="Actual bank debit amount in EGP (ACC2-T07)")
     swift_reconciliation_notes: Optional[str] = None
+    swift_charge_bearer: Optional[str] = Field(default=None, max_length=10, description="MT103 :71A: OUR, SHA, or BEN")
+    charge_bearer_ocr_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    charge_bearer_needs_review: Optional[bool] = None
+    gross_transferred_amount: Optional[float] = Field(default=None, gt=0.0)
+    our_bank_commission_amount: Optional[float] = Field(default=None, ge=0.0)
+    our_bank_commission_currency: Optional[str] = Field(default=None, max_length=10)
+    our_bank_commission_egp: Optional[float] = Field(default=None, ge=0.0)
+    supplier_deducted_fee_amount: Optional[float] = Field(default=None, ge=0.0)
+    net_received_amount: Optional[float] = Field(default=None, ge=0.0)
+    variance_reason_code: Optional[str] = Field(default=None, max_length=50)
+    variance_reason_notes: Optional[str] = None
 
 
 @read_model
@@ -126,6 +139,19 @@ class PaymentRequestResponse(PaymentRequestBase):
     swift_variance_status: Optional[str] = None
     swift_processing_days: Optional[int] = None
     swift_reconciliation_notes: Optional[str] = None
+    charge_bearer: Optional[str] = None
+    swift_charge_bearer: Optional[str] = None
+    charge_bearer_mismatch: Optional[bool] = False
+    charge_bearer_ocr_confidence: Optional[float] = None
+    charge_bearer_needs_review: Optional[bool] = False
+    gross_transferred_amount: Optional[float] = None
+    our_bank_commission_amount: Optional[float] = None
+    our_bank_commission_currency: Optional[str] = None
+    our_bank_commission_egp: Optional[float] = None
+    supplier_deducted_fee_amount: Optional[float] = None
+    net_received_amount: Optional[float] = None
+    variance_reason_code: Optional[str] = None
+    variance_reason_notes: Optional[str] = None
     paid_amount_egp: Optional[float] = None
     paid_exchange_rate: Optional[float] = None
     smart_task_code: Optional[str] = None
@@ -326,6 +352,15 @@ class SwiftBatchResponse(BaseModel):
     fields: List[SwiftFieldResponse] = []
     all_mandatory_valid: bool = False
     missing_mandatory_fields: List[str] = []
+    swift_charge_bearer: Optional[str] = None
+    charge_bearer_ocr_confidence: Optional[float] = None
+    charge_bearer_needs_review: bool = False
+    instructed_amount: Optional[float] = None
+    instructed_currency: Optional[str] = None
+    sender_charges_amount: Optional[float] = None
+    sender_charges_currency: Optional[str] = None
+    receiver_charges_amount: Optional[float] = None
+    receiver_charges_currency: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -405,6 +440,17 @@ class SmartSwiftReconcileRequest(BaseModel):
     iban_account_no: Optional[str] = None
     swift_reconciliation_notes: Optional[str] = None
     swift_debit_amount_egp: Optional[float] = Field(default=None, gt=0.0)
+    swift_charge_bearer: Optional[str] = Field(default=None, max_length=10)
+    charge_bearer_ocr_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    charge_bearer_needs_review: Optional[bool] = None
+    gross_transferred_amount: Optional[float] = Field(default=None, gt=0.0)
+    our_bank_commission_amount: Optional[float] = Field(default=None, ge=0.0)
+    our_bank_commission_currency: Optional[str] = Field(default=None, max_length=10)
+    our_bank_commission_egp: Optional[float] = Field(default=None, ge=0.0)
+    supplier_deducted_fee_amount: Optional[float] = Field(default=None, ge=0.0)
+    net_received_amount: Optional[float] = Field(default=None, ge=0.0)
+    variance_reason_code: Optional[str] = Field(default=None, max_length=50)
+    variance_reason_notes: Optional[str] = None
     auto_execute: bool = True
 
 
