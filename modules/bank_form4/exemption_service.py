@@ -460,6 +460,7 @@ def _evaluate_exemption_rule_constraints(
                                 .filter(
                                     ImportFileForm4Exemption.import_file_id == gf.import_file_id,
                                     ImportFileForm4Exemption.is_active.is_(True),
+                                    ImportFileForm4Exemption.status.in_((EXEMPTION_PENDING, EXEMPTION_APPROVED)),
                                     ImportFileForm4Exemption.amount_usd_snapshot.isnot(None),
                                 )
                                 .order_by(ImportFileForm4Exemption.exemption_id.desc())
@@ -497,6 +498,7 @@ def _evaluate_exemption_rule_constraints(
         )
         if exclude_exemption_id is not None:
             q = q.filter(ImportFileForm4Exemption.exemption_id != exclude_exemption_id)
+        q = q.filter(ImportFileForm4Exemption.import_file_id != imp_file.import_file_id)
 
         prior_total = 0.0
         for prev in q.all():
@@ -864,6 +866,25 @@ def classify_import_file_service(
         )
         check_foc_warning(db, import_file_id, persist_notification=True)
         return get_classification_status_service(db, import_file_id)
+
+    # Check manager authority before validating constraints when reclassifying away from an APPROVED exemption (403 before 422).
+    has_approved_existing = (
+        db.query(ImportFileForm4Exemption.exemption_id)
+        .filter(
+            ImportFileForm4Exemption.import_file_id == import_file_id,
+            ImportFileForm4Exemption.is_active.is_(True),
+            ImportFileForm4Exemption.status == EXEMPTION_APPROVED,
+        )
+        .first()
+        is not None
+    )
+    if has_approved_existing:
+        validate_manager_override_authority(
+            db,
+            reason=payload.reason or "Reclassifying import file with approved Form 4 exemption",
+            actor=actor,
+            user=current_user,
+        )
 
     clean_reason = (payload.reason or "").strip()
     if len(clean_reason) < 5:

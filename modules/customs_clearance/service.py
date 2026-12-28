@@ -2059,8 +2059,7 @@ def record_customs_inspection_sampling_service(
     """CL-01: inspection / sampling report on the record, ImportFile sync (progress >= 88%), then tasks,
     notification and the STEP_14 -> STEP_15/17 board advance."""
     imp_file = _require_import_file(db, payload.import_file_id)
-    from modules.bank_form4.exemption_service import validate_form4_clearance_gate
-    validate_form4_clearance_gate(db, imp_file)
+    # D25: physical inspection & sampling (CL-01) is an actual event and must remain recordable (unblocked by Form 4 gate).
     existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)
     validate_not_released(existing_rec, imp_file)
 
