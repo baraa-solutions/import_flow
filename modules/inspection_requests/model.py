@@ -47,11 +47,11 @@ class InspectionRequest(Base):
         Integer, ForeignKey("import_requirement_assessments.assessment_id"), nullable=True, index=True
     )
 
-    # Inspection Agency (ExternalServiceProvider)
-    inspection_body_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("external_service_providers.provider_id"), nullable=False, index=True
+    # Inspection Agency (ExternalServiceProvider) — nullable so auto-draft requests can exist before assignment
+    inspection_body_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("external_service_providers.provider_id"), nullable=True, index=True
     )
-    inspection_body_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    inspection_body_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     inspection_body_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     inspection_scope: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
     accreditation_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
@@ -92,7 +92,11 @@ class InspectionRequest(Base):
     sent_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     acceptance_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     scheduled_inspection_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    agreed_inspection_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     actual_inspection_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    reschedule_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reschedule_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    auto_created: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     certificate_issue_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     certificate_expiry_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     certificate_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)

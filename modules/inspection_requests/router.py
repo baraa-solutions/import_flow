@@ -10,8 +10,10 @@ from database.database import get_db
 from modules.auth.permissions import require_permission
 from modules.users.model import User
 
-from . import repository, service
+from . import d04_service, repository, service
 from .schemas import (
+    InspectionActualDatePayload,
+    InspectionAutoEvaluateResponse,
     InspectionReadinessResponse,
     InspectionRequestCreate,
     InspectionRequestPrefillResponse,
@@ -20,6 +22,7 @@ from .schemas import (
     InspectionRequestStatusUpdate,
     InspectionRequestSummary,
     InspectionRequestUpdate,
+    InspectionReschedulePayload,
 )
 
 router = APIRouter(
@@ -78,6 +81,66 @@ def list_inspection_requests(
         db, import_file_id=import_file_id, status=status, search=search, skip=skip, limit=limit
     )
     return items
+
+
+@router.post(
+    "/auto-evaluate/{import_file_id}",
+    response_model=InspectionAutoEvaluateResponse,
+    status_code=status.HTTP_200_OK,
+)
+def auto_evaluate_file_inspection(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(PERM_MANAGE)),
+):
+    """Evaluates D04 rules for all PO & Supplier Invoice lines linked to an import file and auto-drafts a request if required."""
+    return d04_service.evaluate_import_file_d04(
+        db,
+        import_file_id,
+        actor=current_user.username if hasattr(current_user, "username") else "System",
+    )
+
+
+@router.post(
+    "/reschedule/{request_id}",
+    response_model=InspectionRequestResponse,
+    status_code=status.HTTP_200_OK,
+)
+def reschedule_inspection_agreed_date(
+    request_id: int,
+    payload: InspectionReschedulePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(PERM_MANAGE)),
+):
+    """Reschedules agreed_inspection_date with mandatory reason, count increment, and AuditLog."""
+    return d04_service.reschedule_agreed_inspection_date(
+        db,
+        request_id,
+        payload.agreed_inspection_date,
+        payload.reschedule_reason,
+        actor=current_user.username if hasattr(current_user, "username") else "System",
+    )
+
+
+@router.post(
+    "/actual-date/{request_id}",
+    response_model=InspectionRequestResponse,
+    status_code=status.HTTP_200_OK,
+)
+def record_inspection_actual_date(
+    request_id: int,
+    payload: InspectionActualDatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(PERM_MANAGE)),
+):
+    """Records actual_inspection_date (<= Cairo today) and closes daily follow-up alerts."""
+    return d04_service.record_actual_inspection_date(
+        db,
+        request_id,
+        payload.actual_inspection_date,
+        notes=payload.notes,
+        actor=current_user.username if hasattr(current_user, "username") else "System",
+    )
 
 
 @router.get(

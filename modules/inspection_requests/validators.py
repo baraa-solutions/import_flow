@@ -98,6 +98,8 @@ def validate_status_transition(
     current_status: str,
     target_status: str,
     payload: Optional[InspectionRequestStatusUpdate] = None,
+    *,
+    current_actual_date: Optional[date] = None,
 ) -> None:
     """Enforces the inspection request lifecycle state machine and mandatory fields per transition."""
     allowed = VALID_TRANSITIONS.get(current_status, set())
@@ -118,6 +120,18 @@ def validate_status_transition(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="يجب تحديد تاريخ إتمام الفحص الفعلي (actual_inspection_date) عند اكتمال المعاينة.",
             )
+        if target_status == STATUS_COMPLETED and payload.actual_inspection_date:
+            from modules.common.clock import cairo_today
+            from modules.common.errors import CodedHTTPException
+            today = cairo_today()
+            if payload.actual_inspection_date > today:
+                raise CodedHTTPException(
+                    422,
+                    "PSI_ACTUAL_DATE_IN_FUTURE",
+                    f"تاريخ الفحص الفعلي ({payload.actual_inspection_date.isoformat()}) لا يمكن أن يكون في المستقبل (تاريخ اليوم: {today.isoformat()}).",
+                    actual_date=payload.actual_inspection_date.isoformat(),
+                    today_date=today.isoformat(),
+                )
         if target_status == STATUS_CERTIFICATE_ISSUED:
             if not payload.certificate_number or not payload.certificate_number.strip():
                 raise HTTPException(
@@ -129,6 +143,18 @@ def validate_status_transition(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="يجب تحديد تاريخ إصدار الشهادة (certificate_issue_date).",
                 )
+            if current_actual_date is None and payload.certificate_issue_date:
+                from modules.common.clock import cairo_today
+                from modules.common.errors import CodedHTTPException
+                today = cairo_today()
+                if payload.certificate_issue_date > today:
+                    raise CodedHTTPException(
+                        422,
+                        "PSI_ACTUAL_DATE_IN_FUTURE",
+                        f"تاريخ الفحص الفعلي المشتق من تاريخ إصدار الشهادة ({payload.certificate_issue_date.isoformat()}) لا يمكن أن يكون في المستقبل (تاريخ اليوم: {today.isoformat()}).",
+                        actual_date=payload.certificate_issue_date.isoformat(),
+                        today_date=today.isoformat(),
+                    )
             if (
                 payload.certificate_expiry_date
                 and payload.certificate_issue_date

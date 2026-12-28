@@ -886,6 +886,30 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'تأخر استحقاق قسط أمر شراء: {po_number}',
     'body': 'القسط \'{installment_label}\' لأمر الشراء {po_number} متأخر بمقدار {overdue_days} يوم والمتبقي {remaining_amount} {currency_code}.',
   },
+  'NOTIF_PSI_SET_AGREED_DATE': {
+    'title': 'حدد موعد الفحص: {request_code}',
+    'body': 'طلب الفحص قبل الشحن {request_code} لملف الشحنة {import_file_code} بدون موعد متفق عليه حتى الآن (تنبيه {alert_date}).',
+  },
+  'NOTIF_PSI_CONFIRM_INSPECTION': {
+    'title': 'تأكد من المورد: هل تم الفحص؟ ({request_code})',
+    'body': 'حلّ الموعد المتفق للفحص {agreed_date} للطلب {request_code} ({import_file_code}). تأكد من المورد هل تم الفحص أو أعد الجدولة مع ذكر السبب (تنبيه {alert_date}).',
+  },
+  'NOTIF_PSI_ETD_OVER_45D': {
+    'title': 'تحذير: ETD يتجاوز 45 يوماً من الفحص ({request_code})',
+    'body': 'موعد الإبحار المتوقع {etd_date} للشحنة {import_file_code} ({request_code}) يتجاوز تاريخ الفحص الفعلي {actual_date} بـ {gap_days} يوماً بدون تسجيل السفر الفعلي (تنبيه {alert_date}).',
+  },
+  'PSI_RESCHEDULE_REASON_REQUIRED': {
+    'note': 'يجب كتابة سبب إعادة الجدولة عند تعديل موعد الفحص المتفق عليه.',
+  },
+  'PSI_ACTUAL_DATE_IN_FUTURE': {
+    'note': 'تاريخ الفحص الفعلي {actual_date} لا يمكن أن يكون في المستقبل (تاريخ اليوم {today_date}).',
+  },
+  'D05_WAITING_INVALID_RANGE': {
+    'note': 'وقت انتهاء التحميل لا يمكن أن يسبق وقت وصول الشاحنة.',
+  },
+  'D05_WAITING_INVALID_TERM': {
+    'note': 'قيمة شرط انتظار التحميل غير صالحة للحقل {field}.',
+  },
   'NOTIF_CERTIFICATE_EXPIRING': {
     'title': 'شهادة قاربت على الانتهاء: {cert_type} ({holder_name})',
     'body': 'شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} متبقي عليها {days_left} يوماً وتنتهي بتاريخ {expiry_date}. يرجى التجديد قبل الانتهاء.',

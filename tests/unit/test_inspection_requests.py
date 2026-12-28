@@ -322,8 +322,8 @@ def test_status_transitions_and_mark_sent(db_session):
     assert sched_req.status == validators.STATUS_SCHEDULED
     assert sched_req.scheduled_inspection_date == sched_date
 
-    # 4. Inspection Scheduled -> Inspection Completed
-    act_date = date.today() + timedelta(days=2)
+    # 4. Inspection Scheduled -> Inspection Completed (D04: actual inspection date must not be in future)
+    act_date = date.today()
     comp_req = service.update_status_service(
         db_session,
         req.request_id,

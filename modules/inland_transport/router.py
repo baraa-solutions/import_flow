@@ -8,6 +8,7 @@ from modules.auth.router import get_current_user
 from modules.common.pagination import PageParams
 from modules.users.model import User
 from .schemas import (
+    InlandLoadingWaitingSubmit,
     InlandTransportBookingCreate,
     InlandTransportBookingUpdate,
     InlandTransportBookingResponse,
@@ -26,6 +27,7 @@ from .service import (
     restore_transport_booking_service,
     record_port_gate_out_service,
     record_warehouse_arrival_service,
+    record_loading_waiting_service,
 )
 
 # Inland transport reuses the warehouse receiving permissions (plan Q1 default).
@@ -94,6 +96,17 @@ def list_transport_bookings(
     )
     response.headers["X-Total-Count"] = str(total)
     return items
+
+@router.post("/loading-waiting/{transport_id}", response_model=InlandTransportBookingResponse)
+def record_loading_waiting(
+    transport_id: int,
+    payload: InlandLoadingWaitingSubmit,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(MANAGE)),
+):
+    """D05: تسجيل أو تحديث بيانات انتظار التحميل / عطلية الشاحنة بشكل مستقل عن النولون."""
+    return record_loading_waiting_service(db, transport_id, payload, user=current_user.username)
+
 
 @router.get("/bookings/by-file/{import_file_id}", response_model=Optional[InlandTransportBookingResponse])
 def get_transport_booking_by_file(

@@ -1,3 +1,4 @@
+import math
 from typing import List, Optional
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -9,10 +10,15 @@ from modules.common.errors import best_effort
 
 from .model import InlandTransportBooking
 from .schemas import (
+    InlandLoadingWaitingSubmit,
     InlandTransportBookingCreate,
     InlandTransportBookingUpdate,
     InlandTransportGateOutSubmit,
     InlandTransportArrivalSubmit,
+)
+from .waiting_calculator import (
+    WAITING_STATUS_CALCULATED,
+    calculate_loading_waiting,
 )
 from .repository import (
     generate_transport_code,
@@ -102,6 +108,140 @@ def _insert_booking(db: Session, schema: InlandTransportBookingCreate, user: str
         return create_transport_booking(db, schema, generate_transport_code(db), user)
 
 
+def resolve_waiting_fx_to_egp(db: Session, currency: Optional[str], amount: Optional[float]) -> Optional[float]:
+    """Convert non-EGP waiting cost using latest active ExchangeRate; returns None if no rate exists."""
+    if amount is None:
+        return None
+    norm_curr = (currency or "").strip().upper()
+    if not norm_curr:
+        return None
+    if norm_curr == "EGP":
+        return round(float(amount), 2)
+    from modules.currencies.model import Currency, ExchangeRate
+
+    curr = db.query(Currency).filter(Currency.currency_code == norm_curr, Currency.is_active == True).first()
+    if curr is None:
+        return None
+    rate_row = (
+        db.query(ExchangeRate)
+        .filter(ExchangeRate.currency_id == curr.currency_id, ExchangeRate.is_active == True)
+        .order_by(ExchangeRate.effective_date.desc(), ExchangeRate.rate_id.desc())
+        .first()
+    )
+    if rate_row is None:
+        return None
+    rate_val = float(getattr(rate_row, "commercial_rate", None) or getattr(rate_row, "customs_rate", None) or 0.0)
+    if not math.isfinite(rate_val) or rate_val <= 0.0:
+        return None
+    return round(float(amount) * rate_val, 2)
+
+
+_WAITING_TERM_FIELDS = (
+    "loading_arrival_at",
+    "loading_end_at",
+    "waiting_free_allowance_minutes",
+    "waiting_rate_amount",
+    "waiting_rate_unit",
+    "waiting_currency",
+    "waiting_rounding_rule",
+    "waiting_document_ref",
+    "waiting_document_url",
+)
+
+
+def _compute_and_validate_waiting(db: Session, values: dict) -> dict:
+    """Validate D05 waiting terms and compute status/amount/egp without touching transport_fare_egp."""
+    has_any = any(values.get(k) is not None for k in _WAITING_TERM_FIELDS)
+    if not has_any:
+        return {
+            "waiting_cost_amount": None,
+            "waiting_cost_egp": None,
+            "waiting_term_status": None,
+        }
+    try:
+        res = calculate_loading_waiting(
+            loading_arrival_at=values.get("loading_arrival_at"),
+            loading_end_at=values.get("loading_end_at"),
+            waiting_free_allowance_minutes=values.get("waiting_free_allowance_minutes"),
+            waiting_rate_amount=values.get("waiting_rate_amount"),
+            waiting_rate_unit=values.get("waiting_rate_unit"),
+            waiting_rounding_rule=values.get("waiting_rounding_rule"),
+            waiting_currency=values.get("waiting_currency"),
+        )
+    except ValueError as exc:
+        field_name = str(exc)
+        if field_name == "loading_range":
+            raise coded_error(
+                422,
+                "D05_WAITING_INVALID_RANGE",
+                "وقت انتهاء التحميل لا يمكن أن يسبق وقت وصول الشاحنة.",
+            ) from exc
+        raise coded_error(
+            422,
+            "D05_WAITING_INVALID_TERM",
+            f"قيمة شرط انتظار التحميل غير صالحة للحقل {field_name}.",
+            field=field_name,
+        ) from exc
+
+    cost_egp = res.waiting_cost_egp
+    if res.waiting_term_status == WAITING_STATUS_CALCULATED and cost_egp is None:
+        cost_egp = resolve_waiting_fx_to_egp(db, values.get("waiting_currency"), res.waiting_cost_amount)
+
+    out = {
+        "waiting_cost_amount": res.waiting_cost_amount,
+        "waiting_cost_egp": cost_egp,
+        "waiting_term_status": res.waiting_term_status,
+    }
+    if isinstance(values.get("waiting_rate_unit"), str) and values["waiting_rate_unit"].strip():
+        out["waiting_rate_unit"] = values["waiting_rate_unit"].strip().upper()
+    if isinstance(values.get("waiting_rounding_rule"), str) and values["waiting_rounding_rule"].strip():
+        out["waiting_rounding_rule"] = values["waiting_rounding_rule"].strip().upper()
+    if isinstance(values.get("waiting_currency"), str) and values["waiting_currency"].strip():
+        out["waiting_currency"] = values["waiting_currency"].strip().upper()
+    return out
+
+
+def record_loading_waiting_service(
+    db: Session,
+    transport_id: int,
+    payload: InlandLoadingWaitingSubmit,
+    user: str = "System",
+) -> InlandTransportBooking:
+    """Record or update D05 loading waiting / detention terms independently of inland freight."""
+    booking = get_transport_booking_service(db, transport_id)
+    _require_open_file_for_booking(db, booking.import_file_id)
+
+    sent = payload.model_dump(exclude_unset=True)
+    merged = {k: (sent[k] if k in sent else getattr(booking, k, None)) for k in _WAITING_TERM_FIELDS}
+    computed = _compute_and_validate_waiting(db, merged)
+
+    update_data = {**sent, **computed}
+    if not any(merged.get(k) is not None for k in _WAITING_TERM_FIELDS):
+        update_data["waiting_term_status"] = "UNDETERMINED"
+        update_data["waiting_cost_amount"] = None
+        update_data["waiting_cost_egp"] = None
+
+    old_data = {k: getattr(booking, k, None) for k in update_data.keys()}
+    apply_changes(booking, update_data, user)
+    db.commit()
+    db.refresh(booking)
+
+    def _audit_waiting() -> None:
+        from modules.audit_logs.service import AuditLogService
+        AuditLogService(db).log_activity(
+            entity_type="InlandTransportBooking",
+            entity_id=booking.transport_id,
+            entity_code=booking.transport_code,
+            action="RECORD_LOADING_WAITING",
+            old_data=old_data,
+            new_data=update_data,
+            performed_by=user,
+        )
+
+    best_effort(db, _audit_waiting, "IT loading waiting audit log")
+    return booking
+
+
 def create_transport_booking_service(
     db: Session,
     schema: InlandTransportBookingCreate,
@@ -138,6 +278,11 @@ def create_transport_booking_service(
         )
 
     booking = _insert_booking(db, schema, user)
+    waiting_input = {k: getattr(schema, k, None) for k in _WAITING_TERM_FIELDS}
+    if any(v is not None for v in waiting_input.values()):
+        computed_wait = _compute_and_validate_waiting(db, waiting_input)
+        apply_changes(booking, computed_wait, user)
+        db.flush()
     imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == schema.import_file_id).first()
 
     # Synchronize ImportFile
@@ -491,6 +636,10 @@ def update_transport_booking_service(
                 transport_code=other.transport_code,
                 waybill_number=other.waybill_number,
             )
+
+    if any(k in data for k in _WAITING_TERM_FIELDS):
+        merged_wait = {k: merged(k) for k in _WAITING_TERM_FIELDS}
+        data.update(_compute_and_validate_waiting(db, merged_wait))
 
     old_data = {k: getattr(booking, k, None) for k in data.keys()}
     apply_changes(booking, data, user)

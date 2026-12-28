@@ -924,6 +924,31 @@ CATALOG: Dict[str, Dict[str, str]] = {
         "title": "PO payment installment overdue: {po_number}",
         "body": "Installment '{installment_label}' for purchase order {po_number} is {overdue_days} day(s) overdue with {remaining_amount} {currency_code} remaining.",
     },
+    # ── Batch 5A: D04 pre-shipment inspection & D05 loading waiting ────────────
+    "NOTIF_PSI_SET_AGREED_DATE": {
+        "title": "Set inspection date: {request_code}",
+        "body": "Pre-shipment inspection request {request_code} for file {import_file_code} has no agreed inspection date yet (alert {alert_date}).",
+    },
+    "NOTIF_PSI_CONFIRM_INSPECTION": {
+        "title": "Confirm inspection with supplier: {request_code}",
+        "body": "Agreed inspection date {agreed_date} has been reached for {request_code} ({import_file_code}). Confirm with supplier whether inspection occurred or reschedule with a reason (alert {alert_date}).",
+    },
+    "NOTIF_PSI_ETD_OVER_45D": {
+        "title": "ETD exceeds 45 days after inspection: {request_code}",
+        "body": "Shipment {import_file_code} ({request_code}) ETD {etd_date} is {gap_days} days after actual inspection date {actual_date} (>45 days) with no ATD yet (alert {alert_date}).",
+    },
+    "PSI_RESCHEDULE_REASON_REQUIRED": {
+        "note": "A reschedule reason is required when setting or changing the agreed inspection date.",
+    },
+    "PSI_ACTUAL_DATE_IN_FUTURE": {
+        "note": "Actual inspection date {actual_date} cannot be in the future (today is {today_date}).",
+    },
+    "D05_WAITING_INVALID_RANGE": {
+        "note": "Loading end time cannot be earlier than loading arrival time.",
+    },
+    "D05_WAITING_INVALID_TERM": {
+        "note": "Invalid loading waiting term value for {field}.",
+    },
     # ── Observability alerts / daily report ─────────────────────────────────────
     "ALERT_BACKUP_OVERDUE": {
         "title": "Backup overdue or missing",

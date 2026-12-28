@@ -195,14 +195,67 @@ def update_inspection_request_service(
 
     update_dict = schema.model_dump(exclude_unset=True)
 
+    # D04: validate all fields BEFORE closing alerts or mutating DB state
+    should_close_daily_alerts = False
+    agreed_date_changed = False
+    old_agreed_date = req.agreed_inspection_date
+    old_reschedule_count = int(req.reschedule_count or 0)
+
+    if "actual_inspection_date" in update_dict and update_dict["actual_inspection_date"] is not None:
+        from .d04_service import validate_actual_inspection_date_not_future
+        validate_actual_inspection_date_not_future(update_dict["actual_inspection_date"])
+        should_close_daily_alerts = True
+
+    if "agreed_inspection_date" in update_dict and update_dict["agreed_inspection_date"] != req.agreed_inspection_date:
+        reason = (update_dict.get("reschedule_reason") or "").strip()
+        if not reason:
+            from modules.common.errors import CodedHTTPException
+            raise CodedHTTPException(
+                422,
+                "PSI_RESCHEDULE_REASON_REQUIRED",
+                "يجب إدخال سبب إعادة الجدولة عند تحديد أو تعديل موعد الفحص المتفق عليه.",
+            )
+        update_dict["reschedule_reason"] = reason
+        update_dict["reschedule_count"] = old_reschedule_count + 1
+        agreed_date_changed = True
+
     if "inspection_body_id" in update_dict and update_dict["inspection_body_id"] != req.inspection_body_id:
-        provider = validators.validate_inspection_body(db, update_dict["inspection_body_id"])
-        update_dict["inspection_body_name"] = provider.partner_name
-        update_dict["inspection_body_code"] = provider.partner_code
-        update_dict["inspection_scope"] = provider.inspection_scope
-        update_dict["accreditation_number"] = provider.inspection_accreditation_number
+        if update_dict["inspection_body_id"] is None:
+            update_dict["inspection_body_name"] = None
+            update_dict["inspection_body_code"] = None
+            update_dict["inspection_scope"] = None
+            update_dict["accreditation_number"] = None
+        else:
+            provider = validators.validate_inspection_body(db, update_dict["inspection_body_id"])
+            update_dict["inspection_body_name"] = provider.partner_name
+            update_dict["inspection_body_code"] = provider.partner_code
+            update_dict["inspection_scope"] = provider.inspection_scope
+            update_dict["accreditation_number"] = provider.inspection_accreditation_number
+
+    if should_close_daily_alerts:
+        from .d04_service import close_psi_alerts, PSI_DAILY_CATEGORY
+        close_psi_alerts(db, request_id, (PSI_DAILY_CATEGORY,))
 
     updated = repository.update_inspection_request(db, request_id, update_dict, user=user)
+
+    if agreed_date_changed and updated is not None:
+        from modules.audit_logs.service import AuditLogService
+        AuditLogService(db).log_activity(
+            entity_type="InspectionRequest",
+            entity_id=updated.request_id,
+            entity_code=updated.request_code,
+            action="RESCHEDULE_AGREED_DATE",
+            performed_by=user,
+            old_data={
+                "agreed_inspection_date": old_agreed_date.isoformat() if old_agreed_date else None,
+                "reschedule_count": old_reschedule_count,
+            },
+            new_data={
+                "agreed_inspection_date": updated.agreed_inspection_date.isoformat() if updated.agreed_inspection_date else None,
+                "reschedule_reason": updated.reschedule_reason,
+                "reschedule_count": int(updated.reschedule_count or 0),
+            },
+        )
     return updated
 
 
@@ -216,7 +269,12 @@ def update_status_service(
             detail=f"طلب الفحص رقم [{request_id}] غير موجود.",
         )
 
-    validators.validate_status_transition(req.status, payload.status, payload)
+    validators.validate_status_transition(
+        req.status,
+        payload.status,
+        payload,
+        current_actual_date=req.actual_inspection_date,
+    )
 
     update_data: Dict[str, Any] = {"status": payload.status}
 
@@ -240,6 +298,11 @@ def update_status_service(
         update_data["notes"] = f"{existing_notes}\n[{payload.status} - {datetime.now(timezone.utc).strftime('%Y-%m-%d')}]: {payload.notes.strip()}".strip()
 
     updated = repository.update_inspection_request(db, request_id, update_data, user=user)
+
+    if "actual_inspection_date" in update_data and update_data["actual_inspection_date"] is not None:
+        from .d04_service import close_psi_alerts, PSI_DAILY_CATEGORY
+        close_psi_alerts(db, request_id, (PSI_DAILY_CATEGORY,))
+        db.commit()
 
     # Reflect in requirement assessment
     if req.assessment_id:

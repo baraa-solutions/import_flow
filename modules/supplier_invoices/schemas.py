@@ -57,6 +57,8 @@ class SupplierInvoiceLineCreate(BaseModel):
     is_preferential_origin: Optional[bool] = None
     preferential_status: Optional[PreferentialStatus] = None
     preferential_agreement_code: Optional[str] = Field(default=None, max_length=50)
+    brand_name: Optional[str] = Field(default=None, max_length=150)
+    factory_name: Optional[str] = Field(default=None, max_length=200)
     quantity: Decimal = Field(..., ge=0, max_digits=14, decimal_places=4)
     uom_code: str = Field(..., min_length=1, max_length=30)
     unit_price_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=4)
@@ -101,6 +103,8 @@ class SupplierInvoiceLineUpdate(BaseModel):
     is_preferential_origin: Optional[bool] = None
     preferential_status: Optional[PreferentialStatus] = None
     preferential_agreement_code: Optional[str] = Field(default=None, max_length=50)
+    brand_name: Optional[str] = Field(default=None, max_length=150)
+    factory_name: Optional[str] = Field(default=None, max_length=200)
     quantity: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=4)
     uom_code: Optional[str] = Field(default=None, min_length=1, max_length=30)
     unit_price_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=4)
@@ -147,6 +151,10 @@ class SupplierInvoiceLineResponse(BaseModel):
     preferential_status: Optional[PreferentialStatus] = None
     effective_preferential_status: PreferentialStatus = "UNDETERMINED"
     preferential_agreement_code: Optional[str] = None
+    brand_name: Optional[str] = None
+    factory_name: Optional[str] = None
+    inspection_requirement: Optional[str] = None
+    inspection_reason: Optional[str] = None
     quantity: Decimal
     uom_code: str
     unit_price_fx: Optional[Decimal] = None

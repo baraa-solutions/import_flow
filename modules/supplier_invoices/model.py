@@ -258,6 +258,10 @@ class SupplierInvoiceLine(Base):
             "preferential_status IS NULL OR preferential_status IN ('PREFERENTIAL','NON_PREFERENTIAL','UNDETERMINED')",
             name="ck_sil_preferential_status",
         ),
+        CheckConstraint(
+            "inspection_requirement IS NULL OR inspection_requirement IN ('REQUIRED','NOT_REQUIRED','UNDETERMINED')",
+            name="ck_sil_inspection_requirement",
+        ),
         UniqueConstraint("invoice_id", "line_no", name="uq_sil_invoice_line_no"),
     )
 
@@ -290,6 +294,10 @@ class SupplierInvoiceLine(Base):
     is_preferential_origin = Column(Boolean, nullable=True)
     preferential_status = Column(String(20), nullable=True)
     preferential_agreement_code = Column(String(50), nullable=True)
+    brand_name = Column(String(150), nullable=True)
+    factory_name = Column(String(200), nullable=True)
+    inspection_requirement = Column(String(30), nullable=True)  # REQUIRED / NOT_REQUIRED / UNDETERMINED
+    inspection_reason = Column(Text, nullable=True)
     quantity = Column(Numeric(14, 4), nullable=False)
     uom_code = Column(String(30), nullable=False)
     unit_price_fx = Column(Numeric(14, 4), nullable=True)

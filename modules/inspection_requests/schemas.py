@@ -73,6 +73,9 @@ class InspectionRequestUpdate(BaseModel):
     factory_country: Optional[str] = None
     inspection_location: Optional[str] = None
     requested_inspection_date: Optional[date] = None
+    agreed_inspection_date: Optional[date] = None
+    actual_inspection_date: Optional[date] = None
+    reschedule_reason: Optional[str] = None
     cargo_ready_date: Optional[date] = None
     expected_loading_date: Optional[date] = None
     contact_person_name: Optional[str] = None
@@ -110,8 +113,8 @@ class InspectionRequestResponse(BaseModel):
     po_id: Optional[int] = None
     po_ids: Optional[List[int]] = None
     assessment_id: Optional[int] = None
-    inspection_body_id: int
-    inspection_body_name: str
+    inspection_body_id: Optional[int] = None
+    inspection_body_name: Optional[str] = None
     inspection_body_code: Optional[str] = None
     inspection_scope: Optional[str] = None
     accreditation_number: Optional[str] = None
@@ -138,7 +141,11 @@ class InspectionRequestResponse(BaseModel):
     sent_date: Optional[datetime] = None
     acceptance_date: Optional[datetime] = None
     scheduled_inspection_date: Optional[date] = None
+    agreed_inspection_date: Optional[date] = None
     actual_inspection_date: Optional[date] = None
+    reschedule_reason: Optional[str] = None
+    reschedule_count: int = 0
+    auto_created: bool = False
     certificate_issue_date: Optional[date] = None
     certificate_expiry_date: Optional[date] = None
     certificate_number: Optional[str] = None
@@ -161,14 +168,38 @@ class InspectionRequestSummary(BaseModel):
     request_code: str
     import_file_id: int
     import_file_code: Optional[str] = None
-    inspection_body_name: str
+    inspection_body_name: Optional[str] = None
     requested_certificate_type: str
     status: str
     request_date: date
     scheduled_inspection_date: Optional[date] = None
+    agreed_inspection_date: Optional[date] = None
+    actual_inspection_date: Optional[date] = None
+    reschedule_reason: Optional[str] = None
+    reschedule_count: int = 0
+    auto_created: bool = False
     certificate_number: Optional[str] = None
     certificate_issue_date: Optional[date] = None
     certificate_expiry_date: Optional[date] = None
+
+
+class InspectionReschedulePayload(BaseModel):
+    agreed_inspection_date: date = Field(..., description="الموعد الجديد المتفق عليه للفحص")
+    reschedule_reason: Optional[str] = Field(None, description="سبب إعادة الجدولة (إلزامي)")
+
+
+class InspectionActualDatePayload(BaseModel):
+    actual_inspection_date: date = Field(..., description="تاريخ الفحص الفعلي (لا يمكن أن يكون في المستقبل)")
+    notes: Optional[str] = Field(None, description="ملاحظات اختيارية")
+
+
+class InspectionAutoEvaluateResponse(BaseModel):
+    import_file_id: int
+    pos_evaluated: int
+    invoices_evaluated: int
+    lines_evaluated: int
+    counts: Dict[str, int] = Field(default_factory=dict)
+    auto_draft_request_ids: List[int] = Field(default_factory=list)
 
 
 class InspectionReadinessResponse(BaseModel):

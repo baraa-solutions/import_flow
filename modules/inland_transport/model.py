@@ -4,6 +4,7 @@ from sqlalchemy import (
     Integer,
     String,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Float,
@@ -18,6 +19,20 @@ class InlandTransportBooking(Base):
     تنسيق وحجز سيارات وسائقي النقل الداخلي للمخزن وتتبع زمن الخروج والوصول
     """
     __tablename__ = "inland_transport_bookings"
+    __table_args__ = (
+        CheckConstraint(
+            "waiting_rate_unit IS NULL OR waiting_rate_unit IN ('HOUR','DAY')",
+            name="ck_itb_waiting_rate_unit",
+        ),
+        CheckConstraint(
+            "waiting_rounding_rule IS NULL OR waiting_rounding_rule IN ('EXACT','CEIL_30MIN','CEIL_HOUR','CEIL_DAY')",
+            name="ck_itb_waiting_rounding_rule",
+        ),
+        CheckConstraint(
+            "waiting_term_status IS NULL OR waiting_term_status IN ('CALCULATED','UNDETERMINED')",
+            name="ck_itb_waiting_term_status",
+        ),
+    )
 
     transport_id = Column(Integer, primary_key=True, index=True)
     transport_code = Column(String(50), unique=True, index=True, nullable=False) # e.g. TR-2026-0001
@@ -48,6 +63,20 @@ class InlandTransportBooking(Base):
 
     # Financials
     transport_fare_egp = Column(Float, default=0.0, nullable=False) # نولون النقل البري
+
+    # D05: Loading Waiting / Detention (strictly independent from inland freight)
+    loading_arrival_at = Column(DateTime, nullable=True)
+    loading_end_at = Column(DateTime, nullable=True)
+    waiting_free_allowance_minutes = Column(Integer, nullable=True)
+    waiting_rate_amount = Column(Float, nullable=True)
+    waiting_rate_unit = Column(String(20), nullable=True)  # HOUR / DAY
+    waiting_currency = Column(String(10), nullable=True)
+    waiting_rounding_rule = Column(String(30), nullable=True)  # EXACT / CEIL_30MIN / CEIL_HOUR / CEIL_DAY
+    waiting_cost_amount = Column(Float, nullable=True)
+    waiting_cost_egp = Column(Float, nullable=True)
+    waiting_term_status = Column(String(30), nullable=True)  # CALCULATED / UNDETERMINED
+    waiting_document_ref = Column(String(255), nullable=True)
+    waiting_document_url = Column(String(500), nullable=True)
 
     # Status & Notes
     status = Column(String(50), default="Booking Confirmed", nullable=False) # Booking Confirmed, Dispatched, In Transit, Arrived at Warehouse, Delivered

@@ -6,6 +6,7 @@ Evaluates Egyptian customs pre-shipment inspection requirement based on:
 3. Historical customs clearance and conformity precedents (Declaration 46 & PSI)
 """
 
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import List, Optional, Set
 from fastapi import HTTPException, status
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from modules.common.registration_validity import evaluate_registration_validity
 
 from modules.customs_clearance.model import CustomsClearanceRecord
-from modules.goeic.model import evaluate_whitelist_item_scope
+from modules.goeic.model import evaluate_whitelist_item_scope, parse_approved_brands
 from modules.import_files.import_file_lifecycle_service import (
     calculate_progress_percent,
     get_next_unskipped_step,
@@ -266,6 +267,7 @@ def _evaluate_item_doctrine(
             hs_code=item.hs_code,
             description=item.description,
             factory_name=item.factory_name,
+            brand_name=item.brand_name,
             country_of_origin=item.country_of_origin,
             requires_psi_regulatory=False,
             scope_status="NOT_REGULATED",
@@ -368,12 +370,308 @@ def _evaluate_item_doctrine(
         hs_code=item.hs_code,
         description=item.description,
         factory_name=item.factory_name,
+        brand_name=item.brand_name,
         country_of_origin=item.country_of_origin,
         requires_psi_regulatory=True,
         scope_status=status,
         requires_ilac=True,
         reason_ar=reason_ar,
         reason_en=reason_en,
+    )
+
+
+@dataclass(frozen=True)
+class D04LineInspectionResult:
+    """Result of the 5-rule D04 pre-shipment inspection evaluator (temporary/configurable rule)."""
+
+    requirement: str  # 'REQUIRED' | 'NOT_REQUIRED' | 'UNDETERMINED'
+    reason_code: str
+    reason_ar: str
+    reason_en: str
+    is_temporary: bool = True
+    rule_number: int = 0
+    hs_code: Optional[str] = None
+
+
+def evaluate_d04_line_inspection(
+    db: Session,
+    *,
+    hs_code: Optional[str],
+    supplier: Optional[Supplier],
+    factory_name: Optional[str] = None,
+    brand_name: Optional[str] = None,
+    country_of_origin: Optional[str] = None,
+    industry: Optional[str] = None,
+    preferential_status: Optional[str] = None,
+    reference_date: Optional[date] = None,
+) -> D04LineInspectionResult:
+    """Evaluate a single PO or Supplier Invoice line against the 5 D04 rules.
+
+    Rules (temporary until owner finalizes):
+      1. Non-regulated HS -> NOT_REQUIRED.
+      2. Regulated + valid Decree 43 + NOT valid whitelist -> REQUIRED.
+      3. Regulated + valid whitelist + valid ISO (when enabled) + matches all 4
+         (factory_name, brand_name, hs_code, country_of_origin) -> NOT_REQUIRED.
+      4. Regulated + outside whitelist scope OR preferential_status == 'NON_PREFERENTIAL' -> REQUIRED.
+      5. Missing supplier / not Decree 43 / expired / missing required matching data -> UNDETERMINED.
+
+    Historical customs precedents NEVER waive Rules 2 or 4.
+    """
+    clean_hs = (hs_code or "").strip()
+    if not clean_hs:
+        return D04LineInspectionResult(
+            requirement="UNDETERMINED",
+            reason_code="MISSING_HS_CODE",
+            reason_ar="غير محدد (مؤقتاً): البند الجمركي (HS Code) غير مسجل على السطر.",
+            reason_en="UNDETERMINED (temporary): HS code is missing on the line.",
+            rule_number=5,
+            hs_code=None,
+        )
+
+    reg_repo = RegulatoryMatrixRepository(db)
+    is_regulated, _agency, _notes = _check_hs_regulated(reg_repo, clean_hs)
+
+    # Rule 1: Non-regulated HS -> NOT_REQUIRED
+    if not is_regulated:
+        return D04LineInspectionResult(
+            requirement="NOT_REQUIRED",
+            reason_code="NOT_REGULATED",
+            reason_ar=f"غير مطلوب (مؤقتاً): البند الجمركي {clean_hs} غير خاضع للفحص المسبق الإلزامي (GOEIC).",
+            reason_en=f"NOT_REQUIRED (temporary): HS code {clean_hs} is not subject to mandatory GOEIC pre-shipment inspection.",
+            rule_number=1,
+            hs_code=clean_hs,
+        )
+
+    # Rule 5: Missing supplier
+    if supplier is None:
+        return D04LineInspectionResult(
+            requirement="UNDETERMINED",
+            reason_code="MISSING_SUPPLIER",
+            reason_ar=f"غير محدد (مؤقتاً): البند {clean_hs} خاضع للرقابة ولكن بيانات المورد غير متوفرة.",
+            reason_en=f"UNDETERMINED (temporary): HS code {clean_hs} is regulated, but supplier data is missing.",
+            rule_number=5,
+            hs_code=clean_hs,
+        )
+
+    # Rule 5: Decree 43 missing or expired (precedents NEVER waive this)
+    d43_val = evaluate_registration_validity(
+        bool(supplier.registered_decree_43),
+        getattr(supplier, "decree_43_expiry", None),
+        reference_date=reference_date,
+        registration_type="DECREE_43",
+    )
+    if not d43_val.is_valid:
+        if d43_val.status == "EXPIRED":
+            return D04LineInspectionResult(
+                requirement="UNDETERMINED",
+                reason_code="EXPIRED_DECREE_43",
+                reason_ar=f"غير محدد (مؤقتاً): تسجيل القرار 43 للمورد منتهي الصلاحية للبند {clean_hs}.",
+                reason_en=f"UNDETERMINED (temporary): supplier Decree 43 registration is expired for HS code {clean_hs}.",
+                rule_number=5,
+                hs_code=clean_hs,
+            )
+        return D04LineInspectionResult(
+            requirement="UNDETERMINED",
+            reason_code="MISSING_DECREE_43",
+            reason_ar=f"غير محدد (مؤقتاً): المورد غير مسجل بالقرار 43 للبند الخاضع {clean_hs}.",
+            reason_en=f"UNDETERMINED (temporary): supplier is not registered under Decree 43 for regulated HS code {clean_hs}.",
+            rule_number=5,
+            hs_code=clean_hs,
+        )
+
+    # Rule 4 (origin branch): NON_PREFERENTIAL -> REQUIRED (precedents NEVER waive this)
+    pref_norm = (preferential_status or "").strip().upper()
+    if pref_norm == "NON_PREFERENTIAL":
+        return D04LineInspectionResult(
+            requirement="REQUIRED",
+            reason_code="NON_PREFERENTIAL_ORIGIN",
+            reason_ar=f"مطلوب (مؤقتاً): البند الخاضع {clean_hs} ذو منشأ غير تفضيلي (NON_PREFERENTIAL)؛ يلزم فحص قبل الشحن.",
+            reason_en=f"REQUIRED (temporary): regulated HS code {clean_hs} has NON_PREFERENTIAL origin; pre-shipment inspection is required.",
+            rule_number=4,
+            hs_code=clean_hs,
+        )
+
+    # Rule 2: Valid Decree 43 + NOT valid whitelist -> REQUIRED (precedents NEVER waive this)
+    wl_val = evaluate_registration_validity(
+        bool(supplier.white_list_registered),
+        getattr(supplier, "white_list_expiry", None),
+        reference_date=reference_date,
+        registration_type="WHITE_LIST_770",
+    )
+    if not wl_val.is_valid:
+        if wl_val.status == "EXPIRED":
+            return D04LineInspectionResult(
+                requirement="REQUIRED",
+                reason_code="EXPIRED_WHITE_LIST",
+                reason_ar=f"مطلوب (مؤقتاً): البند {clean_hs} خاضع والمورد مسجل بالقرار 43 لكن قيد القائمة البيضاء منتهي الصلاحية.",
+                reason_en=f"REQUIRED (temporary): HS code {clean_hs} is regulated and supplier has valid Decree 43, but White List registration is expired.",
+                rule_number=2,
+                hs_code=clean_hs,
+            )
+        return D04LineInspectionResult(
+            requirement="REQUIRED",
+            reason_code="NOT_WHITELISTED",
+            reason_ar=f"مطلوب (مؤقتاً): البند {clean_hs} خاضع والمورد مسجل بالقرار 43 بدون قائمة بيضاء سارية.",
+            reason_en=f"REQUIRED (temporary): HS code {clean_hs} is regulated and supplier holds valid Decree 43 without a valid White List registration.",
+            rule_number=2,
+            hs_code=clean_hs,
+        )
+
+    # Rule 5 (expired ISO when ISO is enabled on supplier)
+    iso_enabled = bool(supplier.has_iso or supplier.has_iso_9001)
+    if iso_enabled:
+        iso_expiry = getattr(supplier, "iso_expiry", None) or getattr(supplier, "iso_9001_expiry", None)
+        iso_val = evaluate_registration_validity(
+            True,
+            iso_expiry,
+            reference_date=reference_date,
+            registration_type="ISO",
+        )
+        if not iso_val.is_valid:
+            return D04LineInspectionResult(
+                requirement="UNDETERMINED",
+                reason_code="EXPIRED_ISO",
+                reason_ar=f"غير محدد (مؤقتاً): شهادة الآيزو الخاصة بالمورد منتهية الصلاحية للبند {clean_hs}؛ لا يُمنح إعفاء القائمة البيضاء.",
+                reason_en=f"UNDETERMINED (temporary): supplier ISO certificate is expired for HS code {clean_hs}; White List exemption cannot be granted.",
+                rule_number=5,
+                hs_code=clean_hs,
+            )
+
+    # Rule 5: Check required 4-field matching inputs (factory, brand, HS, country of origin)
+    clean_factory = (factory_name or "").strip()
+    clean_brand = (brand_name or "").strip()
+    clean_country = (country_of_origin or "").strip()
+    missing_fields: List[str] = []
+    if not clean_factory:
+        missing_fields.append("factory_name")
+    if not clean_brand:
+        missing_fields.append("brand_name")
+    if not clean_country:
+        missing_fields.append("country_of_origin")
+    if missing_fields:
+        fields_str = ", ".join(missing_fields)
+        return D04LineInspectionResult(
+            requirement="UNDETERMINED",
+            reason_code="MISSING_MATCH_DATA",
+            reason_ar=f"غير محدد (مؤقتاً): بيانات المطابقة ناقصة للتحقق من شمول القائمة البيضاء ({fields_str}).",
+            reason_en=f"UNDETERMINED (temporary): missing matching data required to verify White List scope ({fields_str}).",
+            rule_number=5,
+            hs_code=clean_hs,
+        )
+
+    registered_industries = supplier.parsed_white_list_registered_industries or []
+    approved_brands = parse_approved_brands(getattr(supplier, "brands", None))
+    missing_scope: List[str] = []
+    if not registered_industries:
+        missing_scope.append("white_list_registered_industries")
+    if not approved_brands:
+        missing_scope.append("brands")
+    if missing_scope:
+        scope_str = ", ".join(missing_scope)
+        return D04LineInspectionResult(
+            requirement="UNDETERMINED",
+            reason_code="MISSING_WHITELIST_SCOPE_DATA",
+            reason_ar=f"غير محدد (مؤقتاً): نطاق القائمة البيضاء المسجل على المورد ناقص ({scope_str}) للتحقق من الأربعة معايير.",
+            reason_en=f"UNDETERMINED (temporary): supplier White List scope data is incomplete ({scope_str}) to verify all 4 matching fields.",
+            rule_number=5,
+            hs_code=clean_hs,
+        )
+
+    # Strict 4-field whitelist check (factory_name, brand_name, hs_code, country_of_origin)
+    in_scope, scope_code = evaluate_whitelist_item_scope(
+        registered_industries,
+        clean_hs,
+        factory_name=clean_factory,
+        country_of_origin=clean_country,
+        industry=industry,
+        brand_name=clean_brand,
+        approved_brands=approved_brands,
+    )
+    if in_scope:
+        # D04 Rule 3 hardening: never treat a whitelist entry with blank factory, country, or hs_codes
+        # as an explicit 4-field match; return UNDETERMINED when scope fields are incomplete.
+        from modules.goeic.model import (
+            canonical_country,
+            match_hs_code,
+            normalize_factory_name,
+            normalize_industry_name,
+        )
+
+        req_factory = normalize_factory_name(clean_factory)
+        req_country = canonical_country(clean_country)
+        req_brand = normalize_industry_name(clean_brand)
+        brand_matched = req_brand in {normalize_industry_name(b) for b in approved_brands if b}
+        explicit_4field_match = False
+        incomplete_entry_fields: List[str] = []
+
+        for entry in registered_industries:
+            entry_hs = entry.get("hs_codes") or []
+            entry_factory = normalize_factory_name(entry.get("factory"))
+            entry_country = canonical_country(entry.get("country"))
+            if not entry_hs or not entry_factory or not entry_country:
+                if not entry_hs:
+                    incomplete_entry_fields.append("hs_codes")
+                if not entry_factory:
+                    incomplete_entry_fields.append("factory")
+                if not entry_country:
+                    incomplete_entry_fields.append("country")
+                continue
+            if (
+                match_hs_code(entry_hs, clean_hs)
+                and entry_factory == req_factory
+                and entry_country == req_country
+                and brand_matched
+            ):
+                explicit_4field_match = True
+                break
+
+        if not explicit_4field_match:
+            missing_desc = ", ".join(sorted(set(incomplete_entry_fields))) or "factory/country/hs_codes"
+            return D04LineInspectionResult(
+                requirement="UNDETERMINED",
+                reason_code="INCOMPLETE_WHITELIST_ENTRY",
+                reason_ar=f"غير محدد (مؤقتاً): قيد القائمة البيضاء المطابق لا يحتوي على جميع الحقول الأربعة المطلوبة ({missing_desc}) للبند {clean_hs}.",
+                reason_en=f"UNDETERMINED (temporary): matching White List entry is missing required fields ({missing_desc}) for HS code {clean_hs}.",
+                rule_number=5,
+                hs_code=clean_hs,
+            )
+
+        # Rule 3: Regulated + valid whitelist + valid ISO (when enabled) + all 4 explicitly match -> NOT_REQUIRED
+        return D04LineInspectionResult(
+            requirement="NOT_REQUIRED",
+            reason_code="WHITELIST_MATCHED",
+            reason_ar=f"غير مطلوب (مؤقتاً): البند {clean_hs} مطابق للقائمة البيضاء السارية في المعايير الأربعة (المصنع، العلامة، الصنف، بلد الصنع).",
+            reason_en=f"NOT_REQUIRED (temporary): HS code {clean_hs} matches valid White List scope across all 4 criteria (factory, brand, HS, origin).",
+            rule_number=3,
+            hs_code=clean_hs,
+        )
+
+    # Rule 4: Outside whitelist scope -> REQUIRED (precedents NEVER waive this)
+    if scope_code == "BRAND_MISMATCH":
+        return D04LineInspectionResult(
+            requirement="REQUIRED",
+            reason_code="BRAND_MISMATCH",
+            reason_ar=f"مطلوب (مؤقتاً): العلامة التجارية '{clean_brand}' خارج العلامات المعتمدة بالقائمة البيضاء للبند {clean_hs}.",
+            reason_en=f"REQUIRED (temporary): brand '{clean_brand}' is outside the supplier's White List approved brands for HS code {clean_hs}.",
+            rule_number=4,
+            hs_code=clean_hs,
+        )
+    if scope_code == "FACTORY_MISMATCH":
+        return D04LineInspectionResult(
+            requirement="REQUIRED",
+            reason_code="FACTORY_MISMATCH",
+            reason_ar=f"مطلوب (مؤقتاً): المصنع أو بلد المنشأ ('{clean_factory}' / '{clean_country}') خارج نطاق القائمة البيضاء للبند {clean_hs}.",
+            reason_en=f"REQUIRED (temporary): factory/origin ('{clean_factory}' / '{clean_country}') is outside the supplier's White List scope for HS code {clean_hs}.",
+            rule_number=4,
+            hs_code=clean_hs,
+        )
+    return D04LineInspectionResult(
+        requirement="REQUIRED",
+        reason_code="HS_MISMATCH",
+        reason_ar=f"مطلوب (مؤقتاً): البند الجمركي {clean_hs} خارج البنود المسجلة بقرار القائمة البيضاء للمورد.",
+        reason_en=f"REQUIRED (temporary): HS code {clean_hs} is outside the supplier's White List registered HS codes.",
+        rule_number=4,
+        hs_code=clean_hs,
     )
 
 

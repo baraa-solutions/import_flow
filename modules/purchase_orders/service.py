@@ -800,6 +800,8 @@ class PurchaseOrderService:
             from modules.master_items.service import MasterItemService
             MasterItemService.sync_po_items(self.db, po)
             self._trigger_expected_exemption_tasks(po, user)
+            from modules.inspection_requests.d04_service import safe_evaluate_po_d04
+            safe_evaluate_po_d04(self.db, po, actor=user)
             return po
         raise AssertionError("unreachable")  # pragma: no cover
 
@@ -1023,6 +1025,8 @@ class PurchaseOrderService:
         from modules.master_items.service import MasterItemService
         MasterItemService.sync_po_items(self.db, po)
         self._trigger_expected_exemption_tasks(po, current_user_name)
+        from modules.inspection_requests.d04_service import safe_evaluate_po_d04
+        safe_evaluate_po_d04(self.db, po, actor=current_user_name)
         return self._to_response(po)
 
     def _trigger_expected_exemption_tasks(self, po: PurchaseOrder, actor: Optional[str]) -> None:
