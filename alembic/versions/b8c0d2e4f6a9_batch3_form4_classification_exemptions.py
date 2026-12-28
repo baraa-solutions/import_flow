@@ -276,26 +276,32 @@ def upgrade() -> None:
         op.create_index(op.f("ix_import_file_form4_exemptions_is_active"), _EXEMPTIONS_TABLE, ["is_active"], unique=False)
         existing_tables.add(_EXEMPTIONS_TABLE)
 
-    if _missing_fk_targets(inspector, existing_tables, _IMPORT_FILES_TABLE):
+    if _IMPORT_FILES_TABLE not in existing_tables:
         return
 
     cols = {c["name"] for c in inspector.get_columns(_IMPORT_FILES_TABLE)}
-    existing_checks = {c.get("name") for c in inspector.get_check_constraints(_IMPORT_FILES_TABLE)}
     existing_indexes = {ix.get("name") for ix in inspector.get_indexes(_IMPORT_FILES_TABLE)}
 
-    with op.batch_alter_table(_IMPORT_FILES_TABLE) as batch_op:
-        for col_name, col_type, nullable, server_default in _NEW_IF_COLUMNS:
-            if col_name not in cols:
-                kwargs: dict = {"nullable": nullable}
-                if server_default is not None:
-                    kwargs["server_default"] = server_default
-                batch_op.add_column(sa.Column(col_name, col_type, **kwargs))
+    # Use native SQLite ADD COLUMN (with inline column-level CHECK) instead of batch_alter_table
+    # so existing column-level CHECK constraints on import_files (e.g. c4e8a2f6b1d9's financing_markup_egp)
+    # are not promoted to table-level CHECK constraints that break native DROP COLUMN during downgrades.
+    _sql_defs = (
+        (
+            "form4_classification",
+            f"VARCHAR(20) CONSTRAINT {_CLASSIFICATION_CK_NAME} CHECK ({_CLASSIFICATION_CK_EXPR})",
+        ),
+        ("form4_classification_enforced", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("form4_exemption_rule_code", "VARCHAR(80)"),
+        ("form4_exception_reason", "TEXT"),
+        ("form4_classified_by", "VARCHAR(100)"),
+        ("form4_classified_at", "DATETIME"),
+    )
+    for col_name, col_sql in _sql_defs:
+        if col_name not in cols:
+            op.execute(f"ALTER TABLE {_IMPORT_FILES_TABLE} ADD COLUMN {col_name} {col_sql}")
 
-        if _CLASSIFICATION_CK_NAME not in existing_checks:
-            batch_op.create_check_constraint("form4_classification", _CLASSIFICATION_CK_EXPR)
-
-        if _EXEMPTION_RULE_IDX not in existing_indexes:
-            batch_op.create_index(_EXEMPTION_RULE_IDX, ["form4_exemption_rule_code"], unique=False)
+    if _EXEMPTION_RULE_IDX not in existing_indexes:
+        op.create_index(_EXEMPTION_RULE_IDX, _IMPORT_FILES_TABLE, ["form4_exemption_rule_code"], unique=False)
 
 
 def downgrade() -> None:
@@ -304,25 +310,16 @@ def downgrade() -> None:
     inspector = sa.inspect(conn)
     existing_tables = set(inspector.get_table_names())
 
-    if _IMPORT_FILES_TABLE in existing_tables and not _missing_fk_targets(
-        inspector, existing_tables, _IMPORT_FILES_TABLE
-    ):
+    if _IMPORT_FILES_TABLE in existing_tables:
         cols = {c["name"] for c in inspector.get_columns(_IMPORT_FILES_TABLE)}
-        existing_checks = [
-            c.get("name")
-            for c in inspector.get_check_constraints(_IMPORT_FILES_TABLE)
-            if c.get("name") and "form4_classification" in c.get("name")
-        ]
         existing_indexes = {ix.get("name") for ix in inspector.get_indexes(_IMPORT_FILES_TABLE)}
 
-        with op.batch_alter_table(_IMPORT_FILES_TABLE) as batch_op:
-            if _EXEMPTION_RULE_IDX in existing_indexes:
-                batch_op.drop_index(op.f(_EXEMPTION_RULE_IDX))
-            for ck_name in existing_checks:
-                batch_op.drop_constraint(op.f(ck_name), type_="check")
-            for col_name, _, _, _ in reversed(_NEW_IF_COLUMNS):
-                if col_name in cols:
-                    batch_op.drop_column(col_name)
+        if _EXEMPTION_RULE_IDX in existing_indexes:
+            op.drop_index(op.f(_EXEMPTION_RULE_IDX), table_name=_IMPORT_FILES_TABLE)
+        # Native DROP COLUMN (SQLite >= 3.35) removes the column-level CHECK with the column without rebuilding the table.
+        for col_name, _, _, _ in reversed(_NEW_IF_COLUMNS):
+            if col_name in cols:
+                op.execute(f"ALTER TABLE {_IMPORT_FILES_TABLE} DROP COLUMN {col_name}")
 
     if _EXEMPTIONS_TABLE in existing_tables:
         for ix_name in (
