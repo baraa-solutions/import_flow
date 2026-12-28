@@ -416,7 +416,9 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> c7d0e3f6a8b2 (batch 1 optional EGS code mappings)
     # -> d8e1f4a7b9c3 (batch 2 stage 1 PO payment installments)
     # -> e9f2a5b8c0d4 (batch 2 stage 2 supplier refund settlement)
-    assert script.get_revision(HEAD_REVISION).down_revision == "d8e1f4a7b9c3"
+    # -> f1a3b6c9d2e5 (batch 2 stage 3 SWIFT gross/fees/net and charge bearer)
+    assert script.get_revision(HEAD_REVISION).down_revision == "e9f2a5b8c0d4"
+    assert script.get_revision("e9f2a5b8c0d4").down_revision == "d8e1f4a7b9c3"
     assert script.get_revision("d8e1f4a7b9c3").down_revision == "c7d0e3f6a8b2"
     assert script.get_revision("c7d0e3f6a8b2").down_revision == "b6c9d2e5f7a1"
     assert script.get_revision("b6c9d2e5f7a1").down_revision == "a5b8c1d4e6f0"
