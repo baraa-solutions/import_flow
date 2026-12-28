@@ -1402,6 +1402,9 @@ class SupplierInvoicesService:
                         )
                         self.db.add(refund)
                         self.db.flush()
+                        from modules.supplier_refunds.service import ensure_surplus_alert_and_task
+
+                        ensure_surplus_alert_and_task(self.db, refund, actor=actor)
                     created_refund_code = refund_code
 
             now = _now()

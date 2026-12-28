@@ -4936,6 +4936,19 @@
       "body"
     ]
   },
+  "NOTIF_SUPPLIER_REFUND_OPEN": {
+    "params": [
+      "amount",
+      "currency",
+      "import_file_code",
+      "refund_code",
+      "swift_reference_no"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "NUMBER_FORMAT_AMBIGUOUS": {
     "params": [],
     "parts": [
@@ -6173,6 +6186,96 @@
       "note"
     ]
   },
+  "SUPPLIER_REFUND_ALREADY_CLOSED": {
+    "params": [
+      "refund_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_APPROVAL_REQUIRED": {
+    "params": [
+      "refund_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_APPROVAL_SOD_VIOLATION": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_ATTACHMENT_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_ATTACHMENT_INVALID_TYPE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_ATTACHMENT_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_ATTACHMENT_TOO_LARGE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_CARRY_FORWARD_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_CARRY_FORWARD_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_CREDIT_NOTE_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_CREDIT_NOTE_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_RECEIVED_AMOUNT_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_SETTLEMENT_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_REFUND_SETTLEMENT_TYPE_INVALID": {
+    "params": [
+      "settlement_type"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "SYSPARAM_INVALID_VALUE": {
     "params": [
       "param_key",
@@ -6247,6 +6350,18 @@
       "title",
       "body",
       "note"
+    ]
+  },
+  "TASK_SUPPLIER_REFUND_SETTLE": {
+    "params": [
+      "amount",
+      "currency",
+      "import_file_code",
+      "refund_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "TRM_BASIS_FIELDS_MISSING": {

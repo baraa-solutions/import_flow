@@ -1,7 +1,8 @@
-from typing import FrozenSet
+from typing import Any, Dict, FrozenSet
 
 from fastapi import HTTPException, status
 
+from modules.common import system_messages as sm
 from modules.financial_approval.validators import fa_error
 from modules.supplier_refunds.model import SupplierRefund
 
@@ -11,6 +12,39 @@ REFUND_RECEIVED = "RECEIVED"
 REFUND_CLOSED = "CLOSED"
 
 REFUND_STATUSES: FrozenSet[str] = frozenset({REFUND_DUE, REFUND_REQUESTED, REFUND_RECEIVED, REFUND_CLOSED})
+
+SETTLEMENT_REFUND = "REFUND"
+SETTLEMENT_CREDIT_NOTE = "CREDIT_NOTE"
+SETTLEMENT_CARRY_FORWARD = "CARRY_FORWARD"
+SETTLEMENT_TYPES: FrozenSet[str] = frozenset({
+    SETTLEMENT_REFUND,
+    SETTLEMENT_CREDIT_NOTE,
+    SETTLEMENT_CARRY_FORWARD,
+})
+
+REFUND_ATTACHMENT_EXTENSIONS: FrozenSet[str] = frozenset({".pdf", ".png", ".jpg", ".jpeg"})
+
+
+def sr_error(status_code: int, code: str, **params: Any) -> HTTPException:
+    """Build a coded HTTPException whose code is registered in system_messages.CATALOG."""
+    detail: Dict[str, Any] = {
+        "code": code,
+        "message": sm.render_en(code, params, "note"),
+    }
+    if params:
+        detail["params"] = params
+    return HTTPException(status_code=status_code, detail=detail)
+
+
+def validate_settlement_type(value: str) -> str:
+    normalized = (value or "").strip().upper()
+    if normalized not in SETTLEMENT_TYPES:
+        raise sr_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "SUPPLIER_REFUND_SETTLEMENT_TYPE_INVALID",
+            settlement_type=value or "",
+        )
+    return normalized
 
 
 def require_refund_status(item: SupplierRefund, allowed: FrozenSet[str], action: str) -> None:

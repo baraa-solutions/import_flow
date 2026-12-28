@@ -59,6 +59,11 @@ def _parse_date(value: Any) -> Optional[datetime]:
 # Gate & Fact evaluation
 # ==============================================================================
 
+def _is_open_supplier_refund(item: Dict[str, Any]) -> bool:
+    st = item.get("status")
+    return st in ("DUE", "REQUESTED") or (st == "RECEIVED" and not item.get("finance_approved_at"))
+
+
 def _closure_facts(db: Session, imp: ImportFile) -> Tuple[ClosureFacts, Optional[object]]:
     """Load the gate facts. No exception is swallowed: a failing query fails the precheck / close (FC-01)."""
     from modules.supplier_refunds.service import summary_for_file as supplier_refund_summary_for_file
@@ -68,7 +73,7 @@ def _closure_facts(db: Session, imp: ImportFile) -> Tuple[ClosureFacts, Optional
     tasks = repo.open_tasks(db, imp.import_file_id, OPEN_TASK_STATUSES)
     open_po_insts = repo.open_po_installments(db, imp)
     refund_summary = supplier_refund_summary_for_file(db, imp.import_file_id)
-    open_refunds = [i for i in refund_summary.get("items", []) if i.get("status") in ("DUE", "REQUESTED")]
+    open_refunds = [i for i in refund_summary.get("items", []) if _is_open_supplier_refund(i)]
     open_refund_warnings = [
         f"مرتجع مورد مفتوح ({r['refund_code']}): {float(r['amount'] or 0.0):,.2f} {r['currency']} "
         f"على {r.get('bank_name') or 'بنك السويفت'} (سويفت {r['swift_reference_no']}) — الحالة: {r['status']}."
@@ -176,7 +181,7 @@ def get_closure_precheck_service(db: Session, import_file_id: int) -> ClosurePre
 
     from modules.supplier_refunds.service import summary_for_file as supplier_refund_summary_for_file
     refund_summary = supplier_refund_summary_for_file(db, import_file_id)
-    open_refunds = [i for i in refund_summary.get("items", []) if i.get("status") in ("DUE", "REQUESTED")]
+    open_refunds = [i for i in refund_summary.get("items", []) if _is_open_supplier_refund(i)]
 
     has_warnings = bool(gate.warnings)
     return ClosurePrecheckResponse(
