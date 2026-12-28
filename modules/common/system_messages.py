@@ -2608,6 +2608,71 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "FA_THIRD_PARTY_REASON_REQUIRED": {
         "note": "A written reason is required to reject or revoke authorization {auth_code}.",
     },
+    # Batch 3 Stage 1 (PR-3A / D16): Form 4 Classification, Exemptions, FOC Warning & Gate
+    "FORM4_D16_CLASSIFICATION_INVALID": {
+        "note": "Invalid Form 4 classification. Allowed values: SUBJECT, EXEMPT, EXCEPTED.",
+    },
+    "FORM4_D16_RULE_REQUIRED": {
+        "note": "An active Form 4 exemption rule_code is required for EXEMPT classification.",
+    },
+    "FORM4_D16_RULE_NOT_FOUND": {
+        "note": "Form 4 exemption rule was not found or is inactive.",
+    },
+    "FORM4_D16_RULE_EXISTS": {
+        "note": "A Form 4 exemption rule with this rule_code already exists.",
+    },
+    "FORM4_D16_REASON_REQUIRED": {
+        "note": "A written reason of at least 5 characters is required.",
+    },
+    "FORM4_D16_AMOUNT_REQUIRED": {
+        "note": "A shipment USD amount is required to evaluate this Form 4 exemption cap.",
+    },
+    "FORM4_D16_UNDER_2000_EXCEEDED": {
+        "note": "Shipment amount ({amount} USD) exceeds the non-split exemption limit of {limit} USD.",
+    },
+    "FORM4_D16_SPLIT_LIMIT_EXCEEDED": {
+        "note": "Combined linked/split shipment amount ({combined_amount} USD) exceeds the non-split exemption limit of {limit} USD.",
+    },
+    "FORM4_D16_COMPANY_REQUIRED": {
+        "note": "Import file must be linked to an active company to evaluate the rolling private-use cap.",
+    },
+    "FORM4_D16_PRIVATE_USE_CAP_EXCEEDED": {
+        "note": "Rolling {window_months}-month private-use total ({rolling_total} USD) exceeds the company cap of {limit} USD.",
+    },
+    "FORM4_D16_ORIGINAL_SHIPMENT_REQUIRED": {
+        "note": "This exemption requires a valid, active original_import_file_id different from the current shipment.",
+    },
+    "FORM4_D16_ATTACHMENT_REQUIRED": {
+        "note": "Supporting exemption document must be uploaded before approving exemption {exemption_code}.",
+    },
+    "FORM4_D16_ATTACHMENT_INVALID": {
+        "note": "Exemption attachment path is invalid or outside the allowed Form 4 exemptions directory.",
+    },
+    "FORM4_D16_ATTACHMENT_INVALID_TYPE": {
+        "note": "Unsupported exemption attachment file type. Allowed formats: .pdf, .png, .jpg, .jpeg.",
+    },
+    "FORM4_D16_ATTACHMENT_TOO_LARGE": {
+        "note": "Uploaded exemption attachment exceeds the maximum allowed size.",
+    },
+    "FORM4_D16_SOD_VIOLATION": {
+        "note": "Segregation of duties: the approver cannot be the same user who created the exemption request or uploaded its attachment.",
+    },
+    "FORM4_D16_EXEMPTION_LOCKED": {
+        "note": "Form 4 exemption {exemption_code} cannot be modified or transitioned from status '{status}'.",
+    },
+    "FORM4_D16_CLASSIFICATION_REQUIRED": {
+        "note": "Import file {import_file_code} must have a Form 4 classification (SUBJECT, EXEMPT, or EXCEPTED) before customs clearance or Declaration 46.",
+    },
+    "FORM4_D16_FORM4_REQUIRED": {
+        "note": "Import file {import_file_code} is classified as SUBJECT and requires an issued Form 4 number before customs clearance or Declaration 46.",
+    },
+    "FORM4_D16_EXEMPTION_APPROVAL_REQUIRED": {
+        "note": "Import file {import_file_code} is classified as {classification} and requires an approved Form 4 exemption record before customs clearance or Declaration 46.",
+    },
+    "FORM4_FOC_WARNING": {
+        "title": "Form 4 Free-of-Charge Warning ({import_file_code})",
+        "body": "Free-of-charge or zero-value invoice indicators detected on {import_file_code}: {details}.",
+    },
 }
 
 

@@ -276,7 +276,9 @@ def register_customs_declaration_46_service(
     """CS-03: Form 46 on the record, ImportFile sync (form46_*, progress >= 86%), then tasks, notification and
     the STEP_13 -> STEP_14/15 board advance."""
     svc = _svc()
-    svc._require_import_file(db, payload.import_file_id)
+    imp_file = svc._require_import_file(db, payload.import_file_id)
+    from modules.bank_form4.exemption_service import validate_form4_clearance_gate
+    validate_form4_clearance_gate(db, imp_file)
     validate_declaration_46_payload(payload)
 
     dec_no = payload.declaration_46_no.strip()

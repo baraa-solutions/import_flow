@@ -1,10 +1,12 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from modules.auth.permissions import require_permission
+from modules.common.upload_guard import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
 from modules.users.model import User
 from sqlalchemy.orm import Session
 
 from database.database import get_db
+from modules.bank_form4 import exemption_service
 from modules.bank_form4.schemas import (
     BankForm4Create,
     BankForm4Update,
@@ -14,6 +16,17 @@ from modules.bank_form4.schemas import (
     BankPackageOverrideRequest,
     DelayCostCalculation,
     Form4AdvanceRequest,
+    Form4ClassificationRequest,
+    Form4ClassificationStatusResponse,
+    Form4ExemptionApproveRequest,
+    Form4ExemptionRejectRequest,
+    Form4ExemptionResponse,
+    Form4ExemptionRevokeRequest,
+    Form4ExemptionRuleCreate,
+    Form4ExemptionRuleListResponse,
+    Form4ExemptionRuleResponse,
+    Form4ExemptionRuleUpdate,
+    Form4FocCheckResponse,
     Form4ValueMatchSummary,
     NafezaTransmissionUpdate,
 )
@@ -149,6 +162,173 @@ def get_bank_form4_by_number(
     service = BankForm4Service(db)
     record = service.get_record_by_form4_number(form4_number)
     return service.to_response(record)
+
+
+# ── Batch 3 Stage 1 (PR-3A / D16): Form 4 Classification, Exemptions & FOC Warning ──
+
+@router.get(
+    "/exemption-rules",
+    response_model=Form4ExemptionRuleListResponse,
+    summary="List configurable Form 4 exemption rules",
+)
+def list_form4_exemption_rules(
+    include_inactive: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return exemption_service.list_exemption_rules_service(db, include_inactive=include_inactive)
+
+
+@router.post(
+    "/exemption-rules",
+    response_model=Form4ExemptionRuleResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a Form 4 exemption rule (manager override authority required)",
+)
+def create_form4_exemption_rule(
+    payload: Form4ExemptionRuleCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return exemption_service.create_exemption_rule_service(
+        db, payload, actor=current_user, current_user=current_user.username
+    )
+
+
+@router.put(
+    "/exemption-rules/{rule_id}",
+    response_model=Form4ExemptionRuleResponse,
+    summary="Update a Form 4 exemption rule with CAS (manager override authority required)",
+)
+def update_form4_exemption_rule(
+    rule_id: int,
+    payload: Form4ExemptionRuleUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return exemption_service.update_exemption_rule_service(
+        db, rule_id, payload, actor=current_user, current_user=current_user.username
+    )
+
+
+@router.get(
+    "/classification/{import_file_id}",
+    response_model=Form4ClassificationStatusResponse,
+    summary="Get Form 4 classification status and exemption records for an import file",
+)
+def get_form4_classification(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return exemption_service.get_classification_status_service(db, import_file_id)
+
+
+@router.post(
+    "/classification/{import_file_id}",
+    response_model=Form4ClassificationStatusResponse,
+    summary="Classify an import file as SUBJECT, or create a PENDING EXEMPT/EXCEPTED request",
+)
+def classify_form4_import_file(
+    import_file_id: int,
+    payload: Form4ClassificationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return exemption_service.classify_import_file_service(
+        db, import_file_id, payload, actor=current_user, current_user=current_user.username
+    )
+
+
+@router.post(
+    "/exemptions/{exemption_id}/attachment",
+    response_model=Form4ExemptionResponse,
+    summary="Upload supporting document for a PENDING Form 4 exemption request",
+)
+def upload_form4_exemption_attachment(
+    exemption_id: int,
+    file: UploadFile = File(...),
+    expected_version: Optional[int] = Query(None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    content = read_upload_bytes_sync(
+        file,
+        exemption_service.FORM4_EXEMPTION_EXTENSIONS,
+        max_bytes=DEFAULT_MAX_UPLOAD_BYTES,
+        file_type_code="FORM4_D16_ATTACHMENT_INVALID_TYPE",
+        too_large_code="FORM4_D16_ATTACHMENT_TOO_LARGE",
+    )
+    return exemption_service.upload_exemption_attachment_service(
+        db,
+        exemption_id,
+        filename=file.filename,
+        content=content,
+        actor=current_user,
+        current_user=current_user.username,
+        expected_version=expected_version,
+    )
+
+
+@router.post(
+    "/exemptions/{exemption_id}/approve",
+    response_model=Form4ExemptionResponse,
+    summary="Approve a PENDING Form 4 exemption (manager authority + strict SoD required)",
+)
+def approve_form4_exemption(
+    exemption_id: int,
+    payload: Optional[Form4ExemptionApproveRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return exemption_service.approve_exemption_service(
+        db, exemption_id, payload, actor=current_user, current_user=current_user.username
+    )
+
+
+@router.post(
+    "/exemptions/{exemption_id}/reject",
+    response_model=Form4ExemptionResponse,
+    summary="Reject a PENDING Form 4 exemption (manager authority required)",
+)
+def reject_form4_exemption(
+    exemption_id: int,
+    payload: Form4ExemptionRejectRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return exemption_service.reject_exemption_service(
+        db, exemption_id, payload, actor=current_user, current_user=current_user.username
+    )
+
+
+@router.post(
+    "/exemptions/{exemption_id}/revoke",
+    response_model=Form4ExemptionResponse,
+    summary="Revoke an APPROVED Form 4 exemption (manager authority required)",
+)
+def revoke_form4_exemption(
+    exemption_id: int,
+    payload: Form4ExemptionRevokeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return exemption_service.revoke_exemption_service(
+        db, exemption_id, payload, actor=current_user, current_user=current_user.username
+    )
+
+
+@router.get(
+    "/foc-check/{import_file_id}",
+    response_model=Form4FocCheckResponse,
+    summary="Run read-only, non-blocking Free-of-Charge warning check for an import file",
+)
+def get_form4_foc_check(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return exemption_service.check_foc_warning(db, import_file_id, persist_notification=False)
 
 
 @router.get(

@@ -418,7 +418,9 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> e9f2a5b8c0d4 (batch 2 stage 2 supplier refund settlement)
     # -> f1a3b6c9d2e5 (batch 2 stage 3 SWIFT gross/fees/net and charge bearer)
     # -> a7b9c1d3e5f8 (batch 2 stage 4 third-party payment authorizations and intermediary fields)
-    assert script.get_revision(HEAD_REVISION).down_revision == "f1a3b6c9d2e5"
+    # -> b8c0d2e4f6a9 (batch 3 stage 1 form4 classification, 13 exemptions table, and clearance gate)
+    assert script.get_revision(HEAD_REVISION).down_revision == "a7b9c1d3e5f8"
+    assert script.get_revision("a7b9c1d3e5f8").down_revision == "f1a3b6c9d2e5"
     assert script.get_revision("f1a3b6c9d2e5").down_revision == "e9f2a5b8c0d4"
     assert script.get_revision("e9f2a5b8c0d4").down_revision == "d8e1f4a7b9c3"
     assert script.get_revision("d8e1f4a7b9c3").down_revision == "c7d0e3f6a8b2"
