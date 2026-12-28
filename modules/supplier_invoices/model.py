@@ -89,6 +89,12 @@ ALLOCATION_STATUSES = (
     "REVERSED",
 )
 
+PREFERENTIAL_STATUSES = (
+    "PREFERENTIAL",
+    "NON_PREFERENTIAL",
+    "UNDETERMINED",
+)
+
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
@@ -248,6 +254,10 @@ class SupplierInvoiceLine(Base):
             "line_kind IN ('GOODS','SAMPLE','FREE_OF_CHARGE','CHARGE','DISCOUNT','OTHER')",
             name="ck_sil_line_kind",
         ),
+        CheckConstraint(
+            "preferential_status IS NULL OR preferential_status IN ('PREFERENTIAL','NON_PREFERENTIAL','UNDETERMINED')",
+            name="ck_sil_preferential_status",
+        ),
         UniqueConstraint("invoice_id", "line_no", name="uq_sil_invoice_line_no"),
     )
 
@@ -278,6 +288,7 @@ class SupplierInvoiceLine(Base):
     hs_code = Column(String(30), nullable=True)
     origin_country_code = Column(String(10), nullable=True)
     is_preferential_origin = Column(Boolean, nullable=True)
+    preferential_status = Column(String(20), nullable=True)
     preferential_agreement_code = Column(String(50), nullable=True)
     quantity = Column(Numeric(14, 4), nullable=False)
     uom_code = Column(String(30), nullable=False)

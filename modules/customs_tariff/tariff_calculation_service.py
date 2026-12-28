@@ -309,11 +309,13 @@ def estimate_customs_duty_service(
     import_fee_rate = _require_tariff_rate(tariff, "import_fee_rate")
     svc_fee_rate = _require_tariff_rate(tariff, "customs_service_fee_rate")
 
-    # Trade Agreements Preferential Tariff Check (DB ONLY)
+    # Trade Agreements Preferential Tariff Check (DB ONLY, NEVER from origin country alone!)
+    # Only explicit preferential_status == 'PREFERENTIAL' qualifies for preferential DB agreement rate.
+    effective_pref_status = request.preferential_status or "UNDETERMINED"
     effective_duty_rate = standard_duty_rate
     trade_agreement_name = None
     conditions_note = None
-    if request.origin_country:
+    if effective_pref_status == "PREFERENTIAL" and request.origin_country:
         origin_clean = request.origin_country.upper()
         db_agreements = repository.get_agreements_by_hs_code(db, request.hs_code, origin_clean, on_date=on_date)
         if db_agreements:
@@ -322,7 +324,8 @@ def estimate_customs_duty_service(
             conditions_note = ag_db.conditions_note
             effective_duty_rate = _agreement_duty_rate(standard_duty_rate, ag_db)
 
-    # Calculation Steps
+    # Calculation Steps (dual study: with vs without exemption; UNDETERMINED gets standard in both)
+    standard_duty_amount = _round(cif * (standard_duty_rate / Decimal("100")))
     import_duty_amount = _round(cif * (effective_duty_rate / Decimal("100")))
     schedule_tax_amount = _round(cif * (schedule_rate / Decimal("100")))
     development_fee_amount = _round(cif * (dev_rate / Decimal("100")))
@@ -378,6 +381,10 @@ def estimate_customs_duty_service(
         total_taxes_and_fees=total_taxes,
         trade_agreement_applied=trade_agreement_name,
         conditions_note=conditions_note,
+        preferential_status=effective_pref_status,
+        standard_duty_amount=standard_duty_amount,
+        with_exemption_duty_amount=import_duty_amount,
+        without_exemption_duty_amount=standard_duty_amount,
         requires_coo=tariff.requires_coo,
         requires_inspection=tariff.requires_inspection,
         requires_acid=tariff.requires_acid,
@@ -528,7 +535,7 @@ def estimate_multi_item_customs_duty_service(
         imp_fee_rate = _require_tariff_rate(tariff, "import_fee_rate")
         svc_fee_rate = _require_tariff_rate(tariff, "customs_service_fee_rate")
 
-        # Step 2: Trade Agreements Preferential Tariff Check (DB ONLY - Issue #2)
+        # Step 2: Trade Agreements Preferential Tariff Check (DB ONLY — NEVER inferred from country alone!)
         duty_rate = standard_duty_rate
         trade_agreement_name = None
         conditions_note = None
@@ -536,29 +543,61 @@ def estimate_multi_item_customs_duty_service(
 
         if line.preferential_exemption_blocked or line.has_non_preferential_origin:
             # Server-side block: non-preferential origin conflict MUST prevent preferential exemption.
+            effective_line_pref_status = "NON_PREFERENTIAL"
             duty_rate = standard_duty_rate
             is_exemption_applied = False
             trade_agreement_name = "محظور الإعفاء التفضيلي — تصريح منشأ غير تفضيلي"
             conditions_note = "NON_PREFERENTIAL_ORIGIN_BLOCKED"
+        elif line.preferential_status == "NON_PREFERENTIAL":
+            effective_line_pref_status = "NON_PREFERENTIAL"
+            duty_rate = standard_duty_rate
+            is_exemption_applied = False
+        elif line.preferential_status == "UNDETERMINED":
+            effective_line_pref_status = "UNDETERMINED"
+            duty_rate = standard_duty_rate
+            is_exemption_applied = False
+        elif line.preferential_status == "PREFERENTIAL":
+            effective_line_pref_status = "PREFERENTIAL"
+            if line.origin_country:
+                origin_clean = line.origin_country.upper()
+                db_agreements = repository.get_agreements_by_hs_code(db, line.hs_code, origin_clean, on_date=on_date)
+                if db_agreements:
+                    ag_db = db_agreements[0]
+                    trade_agreement_name = ag_db.agreement_name
+                    conditions_note = ag_db.conditions_note
+                    duty_rate = _agreement_duty_rate(standard_duty_rate, ag_db)
+                    is_exemption_applied = duty_rate < standard_duty_rate
         elif line.is_exemption_conditions_met is True:
-            # Explicit user activation of exemption / conditions met checklist
-            duty_rate = Decimal("0.00")
-            is_exemption_applied = True
-            trade_agreement_name = "معفى بموجب اتفاقية / استيفاء الشروط"
+            # Legacy explicit user opt-in: prefer DB agreement rate when origin matches, else legacy 0% toggle.
+            effective_line_pref_status = "PREFERENTIAL"
+            if line.origin_country:
+                origin_clean = line.origin_country.upper()
+                db_agreements = repository.get_agreements_by_hs_code(db, line.hs_code, origin_clean, on_date=on_date)
+                if db_agreements:
+                    ag_db = db_agreements[0]
+                    trade_agreement_name = ag_db.agreement_name
+                    conditions_note = ag_db.conditions_note
+                    duty_rate = _agreement_duty_rate(standard_duty_rate, ag_db)
+                    is_exemption_applied = duty_rate < standard_duty_rate
+                else:
+                    duty_rate = Decimal("0.00")
+                    is_exemption_applied = True
+                    trade_agreement_name = "معفى بموجب اتفاقية / استيفاء الشروط"
+            else:
+                duty_rate = Decimal("0.00")
+                is_exemption_applied = True
+                trade_agreement_name = "معفى بموجب اتفاقية / استيفاء الشروط"
         elif line.is_exemption_conditions_met is False:
             # Explicit user deactivation: standard duty rate must be strictly applied
+            effective_line_pref_status = "NON_PREFERENTIAL"
             duty_rate = standard_duty_rate
             is_exemption_applied = False
             trade_agreement_name = "خاضع للفئة القياسية (لم يتم استيفاء شروط الإعفاء)"
-        elif line.origin_country:
-            origin_clean = line.origin_country.upper()
-            db_agreements = repository.get_agreements_by_hs_code(db, line.hs_code, origin_clean, on_date=on_date)
-            if db_agreements:
-                ag_db = db_agreements[0]
-                trade_agreement_name = ag_db.agreement_name
-                conditions_note = ag_db.conditions_note
-                duty_rate = _agreement_duty_rate(standard_duty_rate, ag_db)
-                is_exemption_applied = (duty_rate == Decimal("0.00"))
+        else:
+            # Missing / NULL preferential_status -> UNDETERMINED (NO exemption from country alone!)
+            effective_line_pref_status = "UNDETERMINED"
+            duty_rate = standard_duty_rate
+            is_exemption_applied = False
 
         schedule_tax_base = "cif"
 
@@ -655,6 +694,9 @@ def estimate_multi_item_customs_duty_service(
                 duty_egp=duty_line_egp,
                 standard_duty_egp=standard_duty_line_egp,
                 exempted_duty_egp=exempted_duty_line_egp,
+                preferential_status=effective_line_pref_status,
+                with_exemption_duty_egp=duty_line_egp,
+                without_exemption_duty_egp=standard_duty_line_egp,
                 schedule_tax_rate=sched_rate,
                 schedule_tax_base=schedule_tax_base,
                 schedule_tax_egp=schedule_tax_line_egp,
@@ -757,6 +799,8 @@ def estimate_multi_item_customs_duty_service(
         total_duty_egp=total_duty_egp,
         standard_duty_egp=total_standard_duty_egp,
         exempted_duty_egp=total_exempted_duty_egp,
+        with_exemption_total_duty_egp=total_duty_egp,
+        without_exemption_total_duty_egp=total_standard_duty_egp,
         total_schedule_tax_egp=total_schedule_tax_egp,
         total_vat_egp=total_vat_egp,
         total_customs_service_fee_egp=total_customs_service_fee_egp,
@@ -917,6 +961,7 @@ def simulate_import_file_customs_duty_service(
                     weight_kg=Decimal(str(getattr(item, "gross_weight_kg", 0.0) or 0.0)),
                     qty=qty if qty > Decimal("0.00") else Decimal("1.00"),
                     origin_country=origin_iso,
+                    preferential_status=getattr(item, "preferential_status", None) or "UNDETERMINED",
                 )
             )
             line_idx += 1

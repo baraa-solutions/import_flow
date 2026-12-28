@@ -44,6 +44,7 @@ from modules.import_documentation.schemas import (
     CertificateOfOriginReviewUpdate,
     COOComparisonRequest,
     COODraftTemplateResponse,
+    CooCertificateItemsReplaceRequest,
     CustomsDeclarationCreate,
     CustomsDeclarationResponse,
     DocumentExtractRequest,
@@ -868,6 +869,69 @@ def approve_draft_bl(
 @router.post("/coo/compare", status_code=status.HTTP_200_OK)
 def compare_coo(payload: COOComparisonRequest, db: Session = Depends(get_db), current_user: User = Depends(can_view)):
     return service.compare_coo_service(db, payload)
+
+
+@router.get("/coo/items/{review_id}", status_code=status.HTTP_200_OK)
+def list_coo_certificate_items(
+    review_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    from modules.import_documentation import coo_items_service
+    return coo_items_service.list_coo_items_service(db, review_id)
+
+
+@router.put("/coo/items/{review_id}", status_code=status.HTTP_200_OK)
+def replace_coo_certificate_items(
+    review_id: int,
+    payload: CooCertificateItemsReplaceRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    from modules.import_documentation import coo_items_service
+    fields = payload.model_fields_set
+    return coo_items_service.replace_coo_items_service(
+        db,
+        review_id,
+        payload.items,
+        declared_total_weight_kg=payload.declared_total_weight_kg,
+        declared_total_value_fx=payload.declared_total_value_fx,
+        declared_currency_code=payload.declared_currency_code,
+        eur1_revised_rules=payload.eur1_revised_rules,
+        update_header_fields=bool(
+            fields & {
+                "declared_total_weight_kg",
+                "declared_total_value_fx",
+                "declared_currency_code",
+                "eur1_revised_rules",
+            }
+        ),
+        header_fields_set=fields,
+        user=current_user.username,
+    )
+
+
+@router.get("/coo/items/{review_id}/summary", status_code=status.HTTP_200_OK)
+def get_coo_validation_summary(
+    review_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    from modules.import_documentation import coo_items_service
+    return coo_items_service.get_coo_validation_summary_service(db, review_id)
+
+
+@router.delete("/coo/items/{review_id}/{item_id}", status_code=status.HTTP_200_OK)
+def delete_coo_certificate_item(
+    review_id: int,
+    item_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    from modules.import_documentation import coo_items_service
+    return coo_items_service.delete_coo_item_service(
+        db, review_id, item_id, user=current_user.username
+    )
 
 
 @router.post(

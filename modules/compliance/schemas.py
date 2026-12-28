@@ -7,6 +7,7 @@ class PreAcidCheckRequest(BaseModel):
     hs_codes: List[str] = Field(..., min_length=1, description="List of HS codes to be imported")
     country_of_origin: str = Field(..., min_length=2, description="Country of origin ISO-2 code or name")
     manufacturer_name: Optional[str] = Field(None, description="Name of foreign manufacturer/factory")
+    brand_name: Optional[str] = Field(None, description="Brand name from PO/item (optional, warn-only White List check)")
     import_purpose: Literal["COMMERCIAL", "PERSONAL", "FACTORY_USE"] = Field(
         "COMMERCIAL",
         description="Purpose of import (COMMERCIAL, PERSONAL, or FACTORY_USE)",

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -47,6 +47,12 @@ class POLineItemBase(BaseModel):
     description_ar: Optional[str] = Field(None, min_length=2, max_length=250, description="الوصف بالعربية (اختياري)")
     description_en: Optional[str] = Field(None, max_length=250, description="الوصف بالإنجليزية")
     country_of_origin: Optional[str] = Field(None, max_length=100, description="بلد المنشأ للصنف")
+    preferential_status: Optional[Literal["PREFERENTIAL", "NON_PREFERENTIAL", "UNDETERMINED"]] = Field(
+        None,
+        description="حالة المنشأ التفضيلي من المستند (NULL يعامل كـ UNDETERMINED ولا يُستنتج من البلد)",
+    )
+    brand_name: Optional[str] = Field(None, max_length=150, description="العلامة التجارية للصنف (لفحص القائمة البيضاء)")
+    manufacturer_name: Optional[str] = Field(None, max_length=200, description="اسم المصنع (لفحص القائمة البيضاء)")
     tariff_id: Optional[int] = None
     quantity: float = Field(1.0, gt=0)
     unit_of_measure: str = Field("PCS", max_length=30)
@@ -75,6 +81,12 @@ class POLineItemResponse(POLineItemBase, LegacyRowTolerantModel):
     hs_code: Optional[str] = None
     duty_rate: Optional[float] = None
     vat_rate: Optional[float] = None
+    effective_preferential_status: str = "UNDETERMINED"
+
+    @model_validator(mode="after")
+    def _derive_effective_pref_status(self) -> "POLineItemResponse":
+        self.effective_preferential_status = self.preferential_status or "UNDETERMINED"
+        return self
 
     model_config = ConfigDict(from_attributes=True)
 

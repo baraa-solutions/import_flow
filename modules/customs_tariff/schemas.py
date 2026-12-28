@@ -363,6 +363,10 @@ class CustomsDutyEstimateRequest(BaseModel):
     freight_exchange_rate: Optional[Decimal] = Field(None, ge=0, description="معامل تحويل عملة النولون الأجنبي بالجنيه EGP")
     packaging_egp: Decimal = Field(default=Decimal("0.00"), ge=0, description="قيمة التعبئة والتغليف بالجنيه")
     origin_country: Optional[str] = Field(None, description="بلد المنشأ (رمز ISO e.g. IT, TR, CN)")
+    preferential_status: Optional[Literal["PREFERENTIAL", "NON_PREFERENTIAL", "UNDETERMINED"]] = Field(
+        None,
+        description="حالة المنشأ التفضيلي من مستند المنشأ (NULL/UNDETERMINED لا يمنح إعفاءً من البلد وحده)",
+    )
     estimate_date: Optional[date] = Field(None, description="تاريخ التقدير — None يعني اليوم")
     weight_kg: Decimal = Field(default=Decimal("0.00"), ge=0, description="الوزن بالكيلوجرام (لرسوم الحماية المحسوبة بالطن)")
     qty: Decimal = Field(default=Decimal("0.00"), ge=0, description="الكمية (لرسوم الحماية المحسوبة بالوحدة)")
@@ -434,6 +438,10 @@ class CustomsDutyBreakdown(BaseModel):
 
     trade_agreement_applied: Optional[str] = None
     conditions_note: Optional[str] = None
+    preferential_status: str = "UNDETERMINED"
+    standard_duty_amount: Decimal = Decimal("0.00")
+    with_exemption_duty_amount: Decimal = Decimal("0.00")
+    without_exemption_duty_amount: Decimal = Decimal("0.00")
 
     # متطلبات الاستيراد
     requires_coo: bool
@@ -469,6 +477,10 @@ class MultiItemCustomsEstimateLine(BaseModel):
     value_without_payment_fc: Decimal = Field(default=Decimal("0.00"), ge=0, description="قيمة بدون دفع إن وجدت")
     inspection_fee_egp: Decimal = Field(default=Decimal("0.00"), ge=0, description="رسوم فحص أجر خدمات مخصص للصنف إن وجد")
     is_exemption_conditions_met: Optional[bool] = Field(None, description="هل تم استيفاء وتطبيق شروط الإعفاء الجمركي للبند (اتفاقية شراكة / تصنيع / شهادة منشأ مستوفاة)")
+    preferential_status: Optional[Literal["PREFERENTIAL", "NON_PREFERENTIAL", "UNDETERMINED"]] = Field(
+        None,
+        description="حالة المنشأ التفضيلي للبند من مستند المنشأ (NULL/UNDETERMINED = بلا إعفاء)",
+    )
     has_non_preferential_origin: bool = Field(default=False, description="تم رصد تصريح منشأ غير تفضيلي في المستند للبند")
     preferential_exemption_blocked: bool = Field(default=False, description="حظر الإعفاء التفضيلي التلقائي للبند بسبب تعارض المنشأ")
     exporter_name: Optional[str] = Field(None, description="اسم المصدّر (لرسوم الإغراق المحددة لمصدّر بعينه)")
@@ -527,6 +539,9 @@ class MultiItemCustomsLineBreakdown(BaseModel):
     duty_egp: Decimal
     standard_duty_egp: Decimal = Decimal("0.00")
     exempted_duty_egp: Decimal = Decimal("0.00")
+    preferential_status: str = "UNDETERMINED"
+    with_exemption_duty_egp: Decimal = Decimal("0.00")
+    without_exemption_duty_egp: Decimal = Decimal("0.00")
 
     schedule_tax_rate: Decimal
     schedule_tax_base: str = Field("cif", description="أساس ضريبة الجدول: cif أو duty")
@@ -601,6 +616,8 @@ class MultiItemCustomsBreakdown(BaseModel):
     total_duty_egp: Decimal
     standard_duty_egp: Decimal = Decimal("0.00")
     exempted_duty_egp: Decimal = Decimal("0.00")
+    with_exemption_total_duty_egp: Decimal = Decimal("0.00")
+    without_exemption_total_duty_egp: Decimal = Decimal("0.00")
     total_schedule_tax_egp: Decimal
     total_vat_egp: Decimal
     total_customs_service_fee_egp: Decimal = Decimal("0.00")

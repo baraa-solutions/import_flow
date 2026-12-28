@@ -544,6 +544,8 @@ def pre_acid_compliance_check(
                         hs_code,
                         factory_name=request.manufacturer_name,
                         country_of_origin=request.country_of_origin,
+                        brand_name=request.brand_name,
+                        approved_brands=getattr(white_list_reg, "approved_brands", None) if white_list_reg is not None else None,
                     )
                     if in_scope:
                         wl_scope_satisfied = True
@@ -566,6 +568,17 @@ def pre_acid_compliance_check(
                                     message_ar=wl_col.message_ar,
                                 )
                             )
+                    elif scope_code == "BRAND_MISMATCH":
+                        wl_scope_satisfied = False
+                        alerts.append(
+                            ComplianceAlert(
+                                level="WARNING",
+                                code="WHITE_LIST_BRAND_MISMATCH",
+                                hs_code=hs_code,
+                                message=f"Tariff item {hs_code}: brand '{request.brand_name or '-'}' is not listed in the company's White List approved brands (warning only; does not block processing).",
+                                message_ar=f"البند الجمركي {hs_code}: العلامة التجارية '{request.brand_name or '-'}' غير مدرجة ضمن العلامات المعتمدة بالقائمة البيضاء للشركة (تحذير فقط؛ لا يمنع المتابعة).",
+                            )
+                        )
                     else:
                         wl_scope_satisfied = False
                         alerts.append(

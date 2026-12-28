@@ -705,6 +705,29 @@ def compare_coo_service(db: Session, request: COOComparisonRequest) -> dict:
                 "details": "عبارة القواعد المعدلة (REVISED RULES) مفقودة من الخانة 7",
             })
 
+    # EU-27 EUR.1 'revised rules' structured warning (non-blocking)
+    if is_eur1:
+        from modules.import_documentation.coo_items_service import is_eu27_origin
+        eff_origin = draft_fields.get("country_of_origin") or sys_snapshot.get("country_of_origin")
+        box7_has_revised = any(
+            row.get("field_key") == "box_7_remarks" and row.get("match_status") == "MATCH"
+            for row in matrix
+        )
+        revised_flag = draft_fields.get("eur1_revised_rules")
+        if is_eu27_origin(eff_origin, db) and revised_flag is not True and not box7_has_revised:
+            sequence_findings.append({
+                "code": "EUR1_REVISED_RULES_MISSING",
+                "severity": "WARNING",
+                "origin_country": eff_origin,
+                "eur1_revised_rules": revised_flag,
+                "message_en": (
+                    f"EU-27 EUR.1 certificate for origin '{eff_origin}' is missing 'REVISED RULES' confirmation."
+                ),
+                "message_ar": (
+                    f"شهادة EUR.1 الأوروبية لبلد المنشأ '{eff_origin}' تفتقد تأكيد القواعد المعدلة (REVISED RULES)."
+                ),
+            })
+
     # Box 8: ACID statutory cross-validation against importer Tax ID (first 9 digits) when ACID is present on certificate
     acid_to_validate = draft_fields.get("acid_number")
     company_tax_id = (getattr(company, "tax_id", None) if company else None) or (getattr(company, "vat_id", None) if company else None)
@@ -1141,6 +1164,9 @@ def create_coo_review_service(
             f"الدراسة المعتمدة مقفلة ولا يمكن اعتماد دراسة جديدة فوقها."
         )
     existing = repo.get_coo_review_by_file_id(db, schema.import_file_id, include_inactive=False, include_drafts=True)
+    if not is_draft and not requested_non_approved and existing is not None:
+        from modules.import_documentation.coo_items_service import validate_eur1_approval_items
+        validate_eur1_approval_items(db, existing.coo_review_id, schema.certificate_type)
     last_edited_by = (existing.updated_by or existing.created_by) if existing else None
     if existing:
         update_data = schema.model_dump(exclude_unset=True)
@@ -1314,6 +1340,8 @@ def update_coo_review_service(
         clean.reviewed_at = datetime.now(timezone.utc)
     else:
         actor_name = _actor(user)
+        from modules.import_documentation.coo_items_service import validate_eur1_approval_items
+        validate_eur1_approval_items(db, review_id, _merged("certificate_type"))
         if has_disc or has_crit:
             authority_info = ensure_exception_for_material_discrepancies(
                 db,

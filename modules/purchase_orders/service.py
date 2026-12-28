@@ -113,6 +113,9 @@ def _line_values(item: POLineItemCreate) -> Tuple[Dict[str, Any], cargo_math.Lin
         description_ar=_strip(item.description_ar),
         description_en=_strip(item.description_en),
         country_of_origin=_strip(item.country_of_origin),
+        preferential_status=item.preferential_status,
+        brand_name=_strip(item.brand_name),
+        manufacturer_name=_strip(item.manufacturer_name),
         tariff_id=item.tariff_id,
         quantity=item.quantity,
         unit_of_measure=item.unit_of_measure.strip(),
@@ -293,6 +296,9 @@ class PurchaseOrderService:
                 description_ar=item.description_ar,
                 description_en=item.description_en,
                 country_of_origin=item.country_of_origin,
+                preferential_status=item.preferential_status,
+                brand_name=item.brand_name,
+                manufacturer_name=item.manufacturer_name,
                 tariff_id=item.tariff_id,
                 quantity=float(item.quantity),
                 unit_of_measure=item.unit_of_measure,
@@ -793,6 +799,7 @@ class PurchaseOrderService:
             self.db.refresh(po)
             from modules.master_items.service import MasterItemService
             MasterItemService.sync_po_items(self.db, po)
+            self._trigger_expected_exemption_tasks(po, user)
             return po
         raise AssertionError("unreachable")  # pragma: no cover
 
@@ -1015,7 +1022,31 @@ class PurchaseOrderService:
         self._commit(po)
         from modules.master_items.service import MasterItemService
         MasterItemService.sync_po_items(self.db, po)
+        self._trigger_expected_exemption_tasks(po, current_user_name)
         return self._to_response(po)
+
+    def _trigger_expected_exemption_tasks(self, po: PurchaseOrder, actor: Optional[str]) -> None:
+        from modules.import_documentation.expected_exemption_service import (
+            safe_ensure_expected_exemption_tasks,
+        )
+        lines_payload = []
+        for item in (po.line_items or []):
+            hs_code = item.tariff.hs_code if getattr(item, "tariff", None) else None
+            origin = (item.country_of_origin or po.country_of_origin or "").strip()
+            if hs_code and origin:
+                lines_payload.append({"hs_code": hs_code, "origin_country": origin})
+        if lines_payload:
+            on_dt = po.order_date.date() if getattr(po, "order_date", None) else None
+            safe_ensure_expected_exemption_tasks(
+                self.db,
+                ref_type="PO",
+                ref_id=po.po_id,
+                ref_code=po.po_number or f"PO-{po.po_id}",
+                import_file_id=po.import_file_id,
+                lines=lines_payload,
+                on_date=on_dt,
+                actor=actor,
+            )
 
     def _measurements_changed(
         self,

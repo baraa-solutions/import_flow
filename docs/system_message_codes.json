@@ -967,6 +967,23 @@
       "note"
     ]
   },
+  "COO_ITEM_INVALID_LINK": {
+    "params": [
+      "field",
+      "ref_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "COO_ITEM_NOT_FOUND": {
+    "params": [
+      "item_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "COO_REQUEST_AUTO_CLOSED": {
     "params": [
       "cert_no"
@@ -2535,6 +2552,56 @@
     ],
     "parts": [
       "note"
+    ]
+  },
+  "EUR1_NON_PREF_INCLUDED": {
+    "params": [
+      "hs_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "EUR1_REVISED_RULES_MISSING": {
+    "params": [
+      "origin_country"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "EUR1_TOTALS_MISMATCH": {
+    "params": [
+      "declared",
+      "field",
+      "included_sum"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "EXPECTED_EXEMPTION_BROKER_TASK": {
+    "params": [
+      "agreement_name",
+      "hs_code",
+      "origin_country",
+      "ref_code"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "EXPECTED_EXEMPTION_SUPPLIER_TASK": {
+    "params": [
+      "agreement_name",
+      "hs_code",
+      "origin_country",
+      "ref_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FACTORY_NOT_SPECIFIED": {
@@ -6831,6 +6898,15 @@
   },
   "WHITE_LIST_ACTIVE": {
     "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "WHITE_LIST_BRAND_MISMATCH": {
+    "params": [
+      "brand_name",
+      "hs_code"
+    ],
     "parts": [
       "note"
     ]

@@ -337,22 +337,50 @@ def serialize_json_entries(entries: Optional[List[Dict[str, Any]]]) -> Optional[
     return json.dumps(entries, ensure_ascii=False)
 
 
+def parse_approved_brands(value: Any) -> List[str]:
+    """Normalize JSON text / list / comma-separated string into non-empty brand names."""
+    raw_items = _load_json_items(value)
+    brands: List[str] = []
+    for item in raw_items:
+        if isinstance(item, dict):
+            name = str(item.get("brand") or item.get("brand_name") or item.get("name") or "").strip()
+            if name:
+                brands.append(name)
+        elif isinstance(item, str) and item.strip():
+            brands.append(item.strip())
+    return brands
+
+
 def evaluate_whitelist_item_scope(
     registered_industries: List[Dict[str, Any]],
     hs_code: str,
     factory_name: Optional[str] = None,
     country_of_origin: Optional[str] = None,
     industry: Optional[str] = None,
+    brand_name: Optional[str] = None,
+    approved_brands: Any = None,
 ) -> Tuple[bool, str]:
     """
-    Compare a shipment item against registered White List industries/factories.
+    Compare a shipment item against registered White List industries/factories (and optionally brand).
     Returns (in_scope, status) where status is:
-      - LEGACY_UNRESTRICTED: whitelist enabled without recorded industry/factory scope
-      - MATCHED: item matches at least one registered factory/industry + HS scope
+      - LEGACY_UNRESTRICTED: whitelist enabled without recorded industry/factory scope (and no brand check)
+      - MATCHED: item matches at least one registered factory/industry + HS scope (and brand when provided)
       - FACTORY_MISMATCH: HS code matches a registered entry but factory/country does not
       - HS_MISMATCH: no registered entry covers the item HS code
+      - BRAND_MISMATCH: factory/HS matched (or unrestricted), but brand_name is not in approved_brands
     """
+    def _brand_matches() -> bool:
+        req_brand = normalize_industry_name(brand_name)
+        if not req_brand:
+            return True
+        brand_list = parse_approved_brands(approved_brands)
+        if not brand_list:
+            return True
+        return req_brand in {normalize_industry_name(b) for b in brand_list if b}
+
     if not registered_industries:
+        if not _brand_matches():
+            return (False, "BRAND_MISMATCH")
         return (True, "LEGACY_UNRESTRICTED")
 
     req_factory = normalize_factory_name(factory_name)
@@ -379,6 +407,8 @@ def evaluate_whitelist_item_scope(
         if entry_industry and req_industry and entry_industry != req_industry:
             continue
 
+        if not _brand_matches():
+            return (False, "BRAND_MISMATCH")
         return (True, "MATCHED")
 
     return (False, "FACTORY_MISMATCH" if hs_matched_any else "HS_MISMATCH")

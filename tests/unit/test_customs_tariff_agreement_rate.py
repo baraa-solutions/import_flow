@@ -84,6 +84,7 @@ def test_fixed_rate_estimate_customs_duty_service(db_session):
         hs_code="8536.41.00",
         cif_value=Decimal("100000.00"),
         origin_country="BR",
+        preferential_status="PREFERENTIAL",
         estimate_date=date(2026, 5, 1),
     )
     res = estimate_customs_duty_service(db_session, req)
@@ -137,6 +138,7 @@ def test_fixed_rate_multi_item_customs_duty_service(db_session):
                 hs_code="8536.41.00",
                 value_fc=Decimal("100000.00"),
                 origin_country="BR",
+                preferential_status="PREFERENTIAL",
             )
         ],
         has_insurance_document=True,
@@ -234,6 +236,7 @@ def test_percentage_of_duty_agreement(db_session):
         hs_code="3925.90.00",
         cif_value=Decimal("100000.00"),
         origin_country="RS",
+        preferential_status="PREFERENTIAL",
         estimate_date=date(2026, 5, 1),
     )
     res = estimate_customs_duty_service(db_session, req)
@@ -399,6 +402,7 @@ def test_dotless_hs_code_lookup(db_session):
         hs_code="85364100",
         cif_value=Decimal("100000.00"),
         origin_country="BR",
+        preferential_status="PREFERENTIAL",
         estimate_date=date(2026, 5, 1),
     )
     res = estimate_customs_duty_service(db_session, req)
@@ -434,6 +438,7 @@ def test_10digit_hs_code_matches_8digit_dotted_agreement(db_session):
         hs_code="8536410000",
         cif_value=Decimal("100000.00"),
         origin_country="BR",
+        preferential_status="PREFERENTIAL",
         estimate_date=date(2026, 5, 1),
     )
     res = estimate_customs_duty_service(db_session, req)

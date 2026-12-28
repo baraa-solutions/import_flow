@@ -2708,6 +2708,33 @@ CATALOG: Dict[str, Dict[str, str]] = {
         "title": "Form 4 Bank SLA Breach ({import_file_code})",
         "body": "Net Cairo business days elapsed ({net_elapsed_days}) exceeded the configured bank SLA of {sla_days} business days for {import_file_code} (submitted {submitted_date}).",
     },
+    # ── Batch 4A: Origin status, EUR.1/CoO line coverage, expected exemption & whitelist ──
+    "EUR1_NON_PREF_INCLUDED": {
+        "note": "Cannot approve EUR.1 certificate review because non-preferential item (HS {hs_code}) is marked INCLUDED.",
+    },
+    "EUR1_TOTALS_MISMATCH": {
+        "note": "EUR.1 declared {field} ({declared}) differs from sum of INCLUDED items ({included_sum}).",
+    },
+    "EUR1_REVISED_RULES_MISSING": {
+        "note": "EU-27 EUR.1 certificate for origin '{origin_country}' is missing 'REVISED RULES' confirmation.",
+    },
+    "COO_ITEM_NOT_FOUND": {
+        "note": "Certificate of origin item #{item_id} was not found.",
+    },
+    "COO_ITEM_INVALID_LINK": {
+        "note": "Linked {field} #{ref_id} does not exist.",
+    },
+    "EXPECTED_EXEMPTION_BROKER_TASK": {
+        "title": "Verify preferential agreement eligibility ({ref_code})",
+        "body": "Expected exemption detected under '{agreement_name}' for HS {hs_code} (origin {origin_country}) on {ref_code}. Verify agreement conditions and required origin proof with customs.",
+    },
+    "EXPECTED_EXEMPTION_SUPPLIER_TASK": {
+        "title": "Follow up with supplier for origin certificate ({ref_code})",
+        "body": "Expected exemption detected under '{agreement_name}' for HS {hs_code} (origin {origin_country}) on {ref_code}. Request the required preferential origin certificate from the supplier manually (no auto-send).",
+    },
+    "WHITE_LIST_BRAND_MISMATCH": {
+        "note": "Tariff item {hs_code}: brand '{brand_name}' is not listed in the company's White List approved brands (warning only; does not block processing).",
+    },
 }
 
 
