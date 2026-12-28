@@ -25,6 +25,8 @@ from .validators import (
     DUTY_COMPONENT_FIELDS,
     DUTY_SOURCE_NAFEZA_ACTUAL,
     coded_error,
+    validate_not_locked,
+    validate_not_released,
     validate_settlement_open,
 )
 
@@ -105,7 +107,7 @@ def assess_final_customs_duties_service(
     """CL-02: itemised duties, total (7 components, or the claim override), variance vs the estimate. Needs the
     file's clearance record with a registered declaration 46 (409). Then tasks, notification, STEP_15 advance."""
     svc = _svc()
-    svc._require_import_file(db, payload.import_file_id)
+    imp_file = svc._require_import_file(db, payload.import_file_id)
     validate_settlement_open(db, payload.import_file_id, "الرسوم الجمركية النهائية")
 
     claim_no = (payload.nafeza_claim_number or "").strip()
@@ -116,6 +118,8 @@ def assess_final_customs_duties_service(
         )
 
     existing = repo.get_active_clearance_for_file(db, payload.import_file_id)
+    validate_not_released(existing, imp_file)
+    validate_not_locked(existing, imp_file)
     if existing is None or not (existing.declaration_46_no or "").strip():
         raise coded_error(
             status.HTTP_409_CONFLICT,

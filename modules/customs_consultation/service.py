@@ -721,6 +721,54 @@ class CustomsConsultationService:
         return CustomsConsultationService._commit_and_respond(db, new_sess)
 
     @staticmethod
+    def approve_consultation(
+        db: Session,
+        consultation_id: int,
+        approved_by: str,
+    ) -> CustomsConsultationResponse:
+        """Explicitly approve a customs consultation session (sets approved_at/approved_by; keeps overall_status intact)."""
+        from datetime import datetime, timezone
+        from modules.audit_logs.service import AuditLogService
+        from modules.common.system_messages import msg, render_en
+
+        db_session = get_or_404(
+            db, CustomsConsultationSession, consultation_id, "دراسة الاستشارة الجمركية", active_only=True
+        )
+        actor = (approved_by or "").strip() or "System"
+        now = datetime.now(timezone.utc)
+        old_data = {
+            "approved_at": db_session.approved_at.isoformat() if db_session.approved_at else None,
+            "approved_by": db_session.approved_by,
+        }
+        db_session.approved_at = now
+        db_session.approved_by = actor
+        db_session.updated_by = actor
+        db.commit()
+        db.refresh(db_session)
+
+        def _write_audit() -> None:
+            m = msg("CC_CONSULTATION_APPROVED", consultation_code=db_session.consultation_code, approved_by=actor)
+            AuditLogService(db).log_activity(
+                entity_type="CustomsConsultationSession",
+                entity_id=db_session.consultation_id,
+                entity_code=db_session.consultation_code,
+                action="APPROVE",
+                old_data=old_data,
+                new_data={
+                    "approved_at": now.isoformat(),
+                    "approved_by": actor,
+                    "overall_status": db_session.overall_status,
+                    "summary": render_en(m.code, m.params, "note"),
+                },
+                performed_by=actor,
+            )
+            db.commit()
+
+        best_effort(db, _write_audit, f"Approve consultation audit log {db_session.consultation_code}")
+        db.refresh(db_session)
+        return _to_response(db_session, _import_file_code(db, db_session.import_file_id))
+
+    @staticmethod
     def estimate_duties_service(
         db: Session,
         consultation_id: int,

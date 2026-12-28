@@ -2890,4 +2890,41 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'WHITE_LIST_BRAND_MISMATCH': {
     'note': 'Tariff item {hs_code}: brand \'{brand_name}\' is not listed in the company\'s White List approved brands (warning only; does not block processing).',
   },
+  'CC_CONSULTATION_APPROVED': {
+    'note': 'Customs consultation {consultation_code} approved by {approved_by}.',
+  },
+  'CC_DECLARATION_LOCKED': {
+    'note': 'Customs declaration {declaration_ref} is locked and cannot be edited directly. Submit a post-lock adjustment instead.',
+  },
+  'CC_EXEMPTION_REASON_REQUIRED': {
+    'note': 'Exemption resolution status \'{resolution_status}\' requires a non-empty reason, exemption difference amount, and follow-up task before duty payment.',
+  },
+  'CC_EXEMPTION_RESOLUTION_TASK': {
+    'title': 'Resolve Nafeza exemption difference ({clearance_code})',
+    'body': 'Final Nafeza claim exemption status is {resolution_status} with difference {difference_amount} EGP on {clearance_code}. Reason: {reason}. Follow up manually (no auto-send).',
+  },
+  'CC_ADJUSTMENT_NOT_FOUND': {
+    'note': 'Customs declaration adjustment #{adjustment_id} was not found.',
+  },
+  'CC_ADJUSTMENT_APPROVAL_REQUIRED': {
+    'note': 'Approval authority ({required_role}) is required to approve or reject declaration adjustment {adjustment_code}.',
+  },
+  'CC_ADJUSTMENT_SOD_DENIED': {
+    'note': 'Segregation of duties violation on declaration adjustment {adjustment_code}: {reason}.',
+  },
+  'CC_ADJUSTMENT_INVALID_STATUS': {
+    'note': 'Cannot perform \'{action}\' on declaration adjustment {adjustment_code} in status \'{current_status}\'.',
+  },
+  'CC_ADJUSTMENT_INVALID_TYPE': {
+    'note': 'Invalid customs declaration adjustment type.',
+  },
+  'CC_ADJUSTMENT_REASON_REQUIRED': {
+    'note': 'A non-empty reason is required to create a customs declaration adjustment.',
+  },
+  'CC_ADJUSTMENT_REJECTION_REASON_REQUIRED': {
+    'note': 'A rejection reason (at least 3 characters) is required to reject a customs declaration adjustment.',
+  },
+  'CC_CLEARANCE_NOT_FOUND': {
+    'note': 'Customs clearance record was not found.',
+  },
 };

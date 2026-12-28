@@ -1,5 +1,6 @@
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime
+from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
@@ -300,6 +301,60 @@ class FinalDutyAssessmentSubmit(BaseModel):
     duty_variance_reason: Optional[str] = Field(None, description="سبب انحراف الرسوم الفعلية عن التقديرية إن وجد")
     nafeza_assessment_json: Optional[Dict[str, Any]] = Field(None, description="البيانات التفصيلية للمطالبة الإلكترونية من نافذة")
     assessment_notes: Optional[str] = Field(None, description="ملاحظات وتوجيهات التثمين والاحتساب النهائي")
+    # Batch 4B: final Nafeza claim exemption resolution
+    exemption_resolution_status: Optional[Literal["APPLIED", "NOT_APPLIED", "PARTIAL"]] = None
+    exemption_not_applied_reason: Optional[str] = None
+    exemption_difference_egp: Optional[float] = Field(None, ge=0.0)
+
+
+class ExemptionResolutionSubmit(BaseModel):
+    exemption_resolution_status: Literal["APPLIED", "NOT_APPLIED", "PARTIAL"]
+    exemption_not_applied_reason: Optional[str] = None
+    exemption_difference_egp: Optional[float] = Field(None, ge=0.0)
+
+
+class CustomsDeclarationAdjustmentCreate(BaseModel):
+    adjustment_type: Literal["DUTY_DIFFERENCE", "VALUATION", "EXEMPTION_REVERSAL", "OTHER"]
+    amount_delta_egp: Decimal = Field(..., allow_inf_nan=False)
+    reason: str = Field(..., min_length=1)
+    supporting_document_ref: Optional[str] = Field(None, max_length=255)
+
+    @field_validator("amount_delta_egp")
+    @classmethod
+    def _must_be_nonzero(cls, value: Decimal) -> Decimal:
+        if value == Decimal("0"):
+            raise ValueError("amount_delta_egp must be non-zero")
+        return value
+
+
+class CustomsDeclarationAdjustmentReject(BaseModel):
+    rejection_reason: str = Field(..., min_length=3)
+
+
+class CustomsDeclarationAdjustmentResponse(LegacyRowTolerantModel):
+    adjustment_id: int
+    adjustment_code: str
+    customs_clearance_id: int
+    import_file_id: int
+    adjustment_type: str
+    amount_delta_egp: float
+    reason: str
+    supporting_document_ref: Optional[str] = None
+    created_by: str
+    finance_approved_by: Optional[str] = None
+    finance_approved_at: Optional[datetime] = None
+    gm_approved_by: Optional[str] = None
+    gm_approved_at: Optional[datetime] = None
+    rejected_by: Optional[str] = None
+    rejected_at: Optional[datetime] = None
+    rejection_reason: Optional[str] = None
+    status: str
+    is_active: bool = True
+    created_at: datetime
+    updated_at: datetime
+    updated_by: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DutyComponentsReconcileSubmit(BaseModel):
@@ -702,6 +757,14 @@ class CustomsClearanceResponse(LegacyRowTolerantModel):
     total_port_expenses_egp: Optional[float] = 0.0
     total_handling_expenses_egp: Optional[float] = 0.0
     clearance_invoices_count: int = 0
+    # Batch 4B: declaration lock & exemption resolution
+    is_declaration_locked: bool = False
+    declaration_locked_at: Optional[datetime] = None
+    declaration_locked_by: Optional[str] = None
+    exemption_resolution_status: Optional[str] = None
+    exemption_not_applied_reason: Optional[str] = None
+    exemption_difference_egp: Optional[float] = None
+    exemption_resolution_task_id: Optional[int] = None
     status: str
     owner: str
 

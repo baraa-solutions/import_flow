@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from sqlalchemy import (
+    CheckConstraint,
     Column,
     Integer,
     String,
@@ -8,7 +9,9 @@ from sqlalchemy import (
     ForeignKey,
     Float,
     JSON,
+    Numeric,
     Text,
+    text,
 )
 from sqlalchemy.orm import relationship
 from database.database import Base
@@ -24,6 +27,12 @@ class CustomsClearanceRecord(Base):
     duty payment request breakdown, payment receipt details, and final release permit.
     """
     __tablename__ = "customs_clearance_records"
+    __table_args__ = (
+        CheckConstraint(
+            "exemption_resolution_status IS NULL OR exemption_resolution_status IN ('APPLIED','NOT_APPLIED','PARTIAL')",
+            name="ck_ccr_exemption_resolution_status",
+        ),
+    )
 
     customs_clearance_id = Column(Integer, primary_key=True, index=True)
     clearance_code = Column(String(50), unique=True, index=True, nullable=False)
@@ -170,6 +179,19 @@ class CustomsClearanceRecord(Base):
     total_handling_expenses_egp = Column(Float, default=0.0)
     clearance_invoices_count = Column(Integer, default=0)
 
+    # Batch 4B: Declaration immutability lock & final Nafeza claim exemption resolution
+    is_declaration_locked = Column(Boolean, default=False, server_default=text("0"), nullable=False)
+    declaration_locked_at = Column(DateTime, nullable=True)
+    declaration_locked_by = Column(String(100), nullable=True)
+    exemption_resolution_status = Column(String(25), nullable=True)
+    exemption_not_applied_reason = Column(Text, nullable=True)
+    exemption_difference_egp = Column(Numeric(14, 2), nullable=True)
+    exemption_resolution_task_id = Column(
+        Integer,
+        ForeignKey("smart_tasks.task_id", ondelete="SET NULL", name="fk_ccr_exemption_resolution_task_id"),
+        nullable=True,
+    )
+
     # Status & Audit
     status = Column(String(50), default="Inspection In Progress", index=True) # Inspection In Progress, Duty Requested, Duty Paid, Final Release Granted, Under Bond Released
 
@@ -266,3 +288,83 @@ class ClearanceFollowupLog(Base):
     # Relationships
     clearance_record = relationship("CustomsClearanceRecord", backref="followup_logs")
     import_file = relationship("ImportFile", backref="clearance_followup_logs")
+
+
+class CustomsDeclarationAdjustment(Base):
+    """
+    Batch 4B: Post-lock immutable adjustment entries for locked customs declarations.
+    Requires dual approval (Finance Officer + General Manager/Admin) with strict DB-level SoD.
+    """
+
+    __tablename__ = "customs_declaration_adjustments"
+    __table_args__ = (
+        CheckConstraint(
+            "adjustment_type IN ('DUTY_DIFFERENCE','VALUATION','EXEMPTION_REVERSAL','OTHER')",
+            name="ck_cda_adjustment_type",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING_APPROVAL','FINANCE_APPROVED','APPROVED','REJECTED')",
+            name="ck_cda_status",
+        ),
+        CheckConstraint(
+            "finance_approved_by IS NULL OR LOWER(finance_approved_by) <> LOWER(created_by)",
+            name="ck_cda_sod_finance_not_creator",
+        ),
+        CheckConstraint(
+            "gm_approved_by IS NULL OR LOWER(gm_approved_by) <> LOWER(created_by)",
+            name="ck_cda_sod_gm_not_creator",
+        ),
+        CheckConstraint(
+            "finance_approved_by IS NULL OR gm_approved_by IS NULL OR LOWER(finance_approved_by) <> LOWER(gm_approved_by)",
+            name="ck_cda_sod_gm_not_finance",
+        ),
+    )
+
+    adjustment_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    adjustment_code = Column(String(50), unique=True, index=True, nullable=False)
+    customs_clearance_id = Column(
+        Integer,
+        ForeignKey("customs_clearance_records.customs_clearance_id", name="fk_cda_customs_clearance_id"),
+        nullable=False,
+        index=True,
+    )
+    import_file_id = Column(
+        Integer,
+        ForeignKey("import_files.import_file_id", name="fk_cda_import_file_id"),
+        nullable=False,
+        index=True,
+    )
+    adjustment_type = Column(String(30), nullable=False)
+    amount_delta_egp = Column(Numeric(14, 2), nullable=False)
+    reason = Column(Text, nullable=False)
+    supporting_document_ref = Column(String(255), nullable=True)
+
+    created_by = Column(String(100), nullable=False)
+    finance_approved_by = Column(String(100), nullable=True)
+    finance_approved_at = Column(DateTime, nullable=True)
+    gm_approved_by = Column(String(100), nullable=True)
+    gm_approved_at = Column(DateTime, nullable=True)
+    rejected_by = Column(String(100), nullable=True)
+    rejected_at = Column(DateTime, nullable=True)
+    rejection_reason = Column(Text, nullable=True)
+    status = Column(
+        String(25),
+        default="PENDING_APPROVAL",
+        server_default="PENDING_APPROVAL",
+        nullable=False,
+        index=True,
+    )
+
+    is_active = Column(Boolean, default=True, server_default=text("1"), nullable=False, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_by = Column(String(100), nullable=True)
+
+    # Relationships
+    clearance_record = relationship("CustomsClearanceRecord", backref="declaration_adjustments")
+    import_file = relationship("ImportFile", backref="customs_declaration_adjustments")

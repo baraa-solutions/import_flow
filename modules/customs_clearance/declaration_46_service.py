@@ -37,6 +37,8 @@ from .validators import (
     coded_error,
     has_conflicting_zero_actual_duty,
     has_verified_actual_duty,
+    validate_not_locked,
+    validate_not_released,
 )
 from modules.financial_settlement.validators import SETTLEMENT_CUSTOMS_LOCAL_ESTIMATE_ONLY
 
@@ -279,6 +281,9 @@ def register_customs_declaration_46_service(
     imp_file = svc._require_import_file(db, payload.import_file_id)
     from modules.bank_form4.exemption_service import validate_form4_clearance_gate
     validate_form4_clearance_gate(db, imp_file)
+    existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)
+    validate_not_released(existing_rec, imp_file)
+    validate_not_locked(existing_rec, imp_file)
     validate_declaration_46_payload(payload)
 
     dec_no = payload.declaration_46_no.strip()
@@ -366,6 +371,8 @@ def save_revised_estimate_service(
 
     def write():
         record = repo.get_active_clearance_for_file(db, payload.import_file_id)
+        if record is not None:
+            validate_not_locked(record, imp_file)
         resolved_source = resolve_declaration_46_source_guard(
             record, payload, import_file_id=payload.import_file_id
         )

@@ -234,8 +234,107 @@ def _close_budget_tasks(db: Session, import_file_id: int, budget_code: Optional[
     db.commit()
 
 
+def _linked_po_ids_for_file(
+    db: Session,
+    import_file_id: Optional[int],
+    extra_po_id: Optional[int] = None,
+) -> List[int]:
+    """Resolve active linked PurchaseOrder IDs matching ``get_budget_prefill_service``."""
+    from modules.import_files.model import ImportFile
+    from modules.purchase_orders.model import PurchaseOrder
+
+    po_id_set = {extra_po_id} if extra_po_id else set()
+    if import_file_id:
+        imp = (
+            db.query(ImportFile)
+            .filter(ImportFile.import_file_id == import_file_id, ImportFile.is_active == True)  # noqa: E712
+            .first()
+        )
+        po_query = db.query(PurchaseOrder.po_id).filter(PurchaseOrder.is_active == True)  # noqa: E712
+        if imp is not None and imp.po_ids and isinstance(imp.po_ids, list):
+            rows = po_query.filter(
+                (PurchaseOrder.import_file_id == import_file_id) | (PurchaseOrder.po_id.in_(imp.po_ids))
+            ).all()
+        else:
+            rows = po_query.filter(PurchaseOrder.import_file_id == import_file_id).all()
+        po_id_set.update(r[0] for r in rows if r[0])
+    return sorted(po_id_set)
+
+
+def _select_authoritative_consultation(
+    db: Session,
+    import_file_id: Optional[int],
+    po_ids: Optional[List[int]] = None,
+) -> Tuple[Optional[Any], str]:
+    """Select the authoritative CustomsConsultationSession for budget prefill / snapshot.
+
+    Priority:
+      1. Latest explicitly approved (``approved_at IS NOT NULL``), ordered by ``approved_at DESC, consultation_id DESC``.
+      2. Legacy fallback: ``overall_status == 'Clearance Ready'``, ordered by ``updated_at DESC, consultation_id DESC``.
+    Returns ``(session_or_none, source_tag)`` where ``source_tag`` is one of
+    ``'LATEST_APPROVED'``, ``'LEGACY_CLEARANCE_READY'``, or ``'NONE'``.
+    """
+    from modules.customs_consultation.model import CustomsConsultationSession
+
+    if not import_file_id and not po_ids:
+        return None, "NONE"
+
+    base_q = db.query(CustomsConsultationSession).filter(CustomsConsultationSession.is_active == True)  # noqa: E712
+    if import_file_id and po_ids:
+        base_q = base_q.filter(
+            (CustomsConsultationSession.import_file_id == import_file_id)
+            | (CustomsConsultationSession.po_id.in_(po_ids))
+        )
+    elif import_file_id:
+        base_q = base_q.filter(CustomsConsultationSession.import_file_id == import_file_id)
+    else:
+        base_q = base_q.filter(CustomsConsultationSession.po_id.in_(po_ids))
+
+    approved = (
+        base_q.filter(CustomsConsultationSession.approved_at.is_not(None))
+        .order_by(
+            CustomsConsultationSession.approved_at.desc(),
+            CustomsConsultationSession.consultation_id.desc(),
+        )
+        .first()
+    )
+    if approved is not None:
+        return approved, "LATEST_APPROVED"
+
+    legacy_ready = (
+        base_q.filter(CustomsConsultationSession.overall_status == "Clearance Ready")
+        .order_by(
+            CustomsConsultationSession.updated_at.desc(),
+            CustomsConsultationSession.consultation_id.desc(),
+        )
+        .first()
+    )
+    if legacy_ready is not None:
+        return legacy_ready, "LEGACY_CLEARANCE_READY"
+
+    return None, "NONE"
+
+
+def _build_consultation_snapshot(cs: Any, source: str) -> Dict[str, Any]:
+    """Freeze consultation financial totals, breakdown, approval metadata, and selection source."""
+    return {
+        "consultation_id": cs.consultation_id,
+        "consultation_code": cs.consultation_code,
+        "source": source,
+        "overall_status": cs.overall_status,
+        "approved_at": cs.approved_at.isoformat() if cs.approved_at else None,
+        "approved_by": cs.approved_by,
+        "estimated_duties_egp": float(cs.estimated_duties_egp or 0.0),
+        "total_broker_fees_egp": float(cs.total_broker_fees_egp or 0.0),
+        "broker_id": cs.broker_id,
+        "broker_name": cs.broker_name,
+        "duty_breakdown_json": cs.duty_breakdown_json,
+    }
+
+
 def approve_import_budget_service(db: Session, budget_id: int, approved_by: str = "Finance Manager") -> ImportBudgetApproval:
     """Draft / Pending Review / Needs Revalidation -> Budget Approved, unless an unresolved hard block exists.
+    Freezes the authoritative customs consultation snapshot on approval.
     ``approved_by`` is the authenticated user (the router never takes it from the client)."""
     db_item = _get_budget(db, budget_id)
     require_budget_approvable(db_item)
@@ -253,12 +352,21 @@ def approve_import_budget_service(db: Session, budget_id: int, approved_by: str 
         )
 
     actor = resolve_actor(approved_by, default="Finance Manager")
+    now = _now()
     db_item.budget_status = BUDGET_APPROVED
     db_item.approved_by = actor
     db_item.approved_date = date.today()
     db_item.version = (db_item.version or 1) + 1
-    db_item.updated_at = _now()
+    db_item.updated_at = now
     db_item.updated_by = actor
+
+    # Freeze latest approved consultation snapshot (or legacy Clearance Ready fallback)
+    po_ids = _linked_po_ids_for_file(db, db_item.import_file_id, extra_po_id=db_item.po_id)
+    auth_cs, cs_source = _select_authoritative_consultation(db, db_item.import_file_id, po_ids=po_ids or None)
+    if auth_cs is not None:
+        db_item.consultation_id = auth_cs.consultation_id
+        db_item.consultation_snapshot_json = _build_consultation_snapshot(auth_cs, cs_source)
+        db_item.consultation_snapshot_at = now
 
     file_code = _file_codes(db, [db_item.import_file_id]).get(db_item.import_file_id) if db_item.import_file_id else None
     budget_msg = msg(
@@ -625,35 +733,26 @@ def get_budget_prefill_service(db: Session, import_file_id: int) -> BudgetPrefil
             advisory_freight_currency = dyn_frt.get("freight_currency")
             advisory_freight_cost_egp = dyn_frt.get("estimated_freight_egp")
 
-    # 4. Customs duties and broker clearance
-    customs_query = db.query(CustomsConsultationSession).filter(CustomsConsultationSession.is_active == True)
-    if po_ids:
-        customs_sessions = customs_query.filter(
-            (CustomsConsultationSession.import_file_id == import_file_id)
-            | (CustomsConsultationSession.po_id.in_(po_ids))
-        ).all()
-    else:
-        customs_sessions = customs_query.filter(CustomsConsultationSession.import_file_id == import_file_id).all()
-
+    # 4. Customs duties and broker clearance — strictly from the latest approved consultation
+    # (fallback to legacy 'Clearance Ready' ordered by updated_at DESC, consultation_id DESC).
+    selected_cs, consultation_source = _select_authoritative_consultation(db, import_file_id, po_ids=po_ids or None)
     estimated_duties_egp = 0.0
     estimated_clearance_fees_egp = 0.0
     broker_id: Optional[int] = None
     broker_name: Optional[str] = None
-    for cs in customs_sessions:
-        d_amt = float(cs.estimated_duties_egp or 0.0)
-        c_amt = float(cs.total_broker_fees_egp or 0.0)
-        if d_amt > 0:
-            estimated_duties_egp = max(estimated_duties_egp, d_amt)
-        if c_amt > 0:
-            if c_amt >= estimated_clearance_fees_egp:
-                estimated_clearance_fees_egp = c_amt
-                if cs.broker_id:
-                    broker_id = cs.broker_id
-                if cs.broker_name:
-                    broker_name = cs.broker_name
-        elif not broker_name and cs.broker_name:
-            broker_id = cs.broker_id
-            broker_name = cs.broker_name
+    consultation_id: Optional[int] = None
+    consultation_code: Optional[str] = None
+    consultation_approved_at: Optional[datetime] = None
+    consultation_approved_by: Optional[str] = None
+    if selected_cs is not None:
+        estimated_duties_egp = float(selected_cs.estimated_duties_egp or 0.0)
+        estimated_clearance_fees_egp = float(selected_cs.total_broker_fees_egp or 0.0)
+        broker_id = selected_cs.broker_id
+        broker_name = selected_cs.broker_name
+        consultation_id = selected_cs.consultation_id
+        consultation_code = selected_cs.consultation_code
+        consultation_approved_at = selected_cs.approved_at
+        consultation_approved_by = selected_cs.approved_by
 
     # 5. Invoice in EGP (FA-04: no fallback rate). Each part is converted at its own currency's rate.
     # One currency: amount / currency / rate as recorded. Mixed currencies: the foreign total has no meaning, so the
@@ -703,6 +802,11 @@ def get_budget_prefill_service(db: Session, import_file_id: int) -> BudgetPrefil
         estimated_clearance_fees_egp=estimated_clearance_fees_egp,
         broker_id=broker_id,
         broker_name=broker_name,
+        consultation_id=consultation_id,
+        consultation_code=consultation_code,
+        consultation_source=consultation_source,
+        consultation_approved_at=consultation_approved_at,
+        consultation_approved_by=consultation_approved_by,
         estimated_grand_total_egp=grand_total_egp,
         exchange_rate=exchange_rate,
     )

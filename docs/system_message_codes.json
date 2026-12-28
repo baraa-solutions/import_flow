@@ -413,6 +413,60 @@
       "note"
     ]
   },
+  "CC_ADJUSTMENT_APPROVAL_REQUIRED": {
+    "params": [
+      "adjustment_code",
+      "required_role"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_ADJUSTMENT_INVALID_STATUS": {
+    "params": [
+      "action",
+      "adjustment_code",
+      "current_status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_ADJUSTMENT_INVALID_TYPE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_ADJUSTMENT_NOT_FOUND": {
+    "params": [
+      "adjustment_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_ADJUSTMENT_REASON_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_ADJUSTMENT_REJECTION_REASON_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_ADJUSTMENT_SOD_DENIED": {
+    "params": [
+      "adjustment_code",
+      "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_ALREADY_PAID": {
     "params": [],
     "parts": [
@@ -482,6 +536,21 @@
       "body"
     ]
   },
+  "CC_CLEARANCE_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_CONSULTATION_APPROVED": {
+    "params": [
+      "approved_by",
+      "consultation_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_DECLARATION_46_REGISTERED": {
     "params": [
       "channel_enum_customs_channel",
@@ -492,6 +561,14 @@
     "parts": [
       "title",
       "body",
+      "note"
+    ]
+  },
+  "CC_DECLARATION_LOCKED": {
+    "params": [
+      "declaration_ref"
+    ],
+    "parts": [
       "note"
     ]
   },
@@ -573,6 +650,26 @@
     ],
     "parts": [
       "note"
+    ]
+  },
+  "CC_EXEMPTION_REASON_REQUIRED": {
+    "params": [
+      "resolution_status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "CC_EXEMPTION_RESOLUTION_TASK": {
+    "params": [
+      "clearance_code",
+      "difference_amount",
+      "reason",
+      "resolution_status"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CC_INSPECTION_RECORDED": {

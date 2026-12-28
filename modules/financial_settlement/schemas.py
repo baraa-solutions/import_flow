@@ -224,6 +224,10 @@ class EstimatedLandedCostItemBreakdown(BaseModel):
     unit_landed_cost_fc: float = 0.0
     markup_factor: float = 1.0
     markup_percent: float = 0.0
+    # Batch 4B: dual exemption study passthrough (PR-4A)
+    preferential_status: str = "UNDETERMINED"
+    with_exemption_duty_egp: float = 0.0
+    without_exemption_duty_egp: float = 0.0
 
 class EstimatedLandedCostExpenseItem(BaseModel):
     category: str
@@ -272,6 +276,9 @@ class EstimatedLandedCostSimulationResponse(BaseModel):
     # Additive (phase 09): the real import-duty / VAT-and-fees split of total_customs_and_taxes_egp.
     total_customs_duty_egp: float = 0.0
     total_vat_and_fees_egp: float = 0.0
+    # Batch 4B: dual exemption study totals passthrough (PR-4A; inspection stays independent)
+    with_exemption_total_duty_egp: float = 0.0
+    without_exemption_total_duty_egp: float = 0.0
     freight_status: Optional[str] = Field("MISSING", description="Freight status: ACTUAL, ESTIMATED, MISSING, or NOT_APPLICABLE")
     messages: List[SettlementMessage] = []
     supplier_refunds_open_count: int = 0

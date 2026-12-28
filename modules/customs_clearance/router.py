@@ -16,13 +16,17 @@ from modules.import_documentation.material_exception_authority import (
 )
 from modules.users.model import User
 from .schemas import (
+    CustomsBrokerAuthorizationSubmit,
     CustomsClearanceCreate,
     CustomsClearanceUpdate,
     CustomsClearanceResponse,
-    CustomsBrokerAuthorizationSubmit,
+    CustomsDeclarationAdjustmentCreate,
+    CustomsDeclarationAdjustmentReject,
+    CustomsDeclarationAdjustmentResponse,
     DeliveryOrderPaymentSubmit,
     CustomsDeclaration46Submit,
     CustomsInspectionSamplingSubmit,
+    ExemptionResolutionSubmit,
     FinalDutyAssessmentSubmit,
     CustomsDutyPaymentSubmit,
     DutyPaymentRequestSubmit,
@@ -76,7 +80,10 @@ from .service import (
     complete_clearance_followup_service,
     save_revised_estimate_service,
     get_approved_booking_freight_service,
+    record_exemption_resolution_service,
+    lock_declaration_service,
 )
+from . import adjustment_service
 
 router = APIRouter(prefix="/api/v1/customs-clearance", tags=["Phase 7 - Customs Clearance"])
 
@@ -106,6 +113,76 @@ def require_bank_link_actor(
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="Access denied. Permission 'customs_clearance.update' or manager override required.",
+    )
+
+
+def require_lock_declaration_actor(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Allow clearance update/release permissions or admin/GM roles to lock a declaration."""
+    role_code = (effective_role_code(current_user) or "").strip().upper()
+    if (
+        is_admin_user(current_user)
+        or role_code in ("GENERAL_MANAGER", "ADMIN")
+        or has_user_permission(db, current_user, "customs_clearance.release")
+        or has_user_permission(db, current_user, "customs_clearance.update")
+    ):
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Access denied. Permission 'customs_clearance.update', 'customs_clearance.release', or manager/admin role required.",
+    )
+
+
+def require_finance_adjustment_approver(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """403-before-404 guard: requires FINANCE_OFFICER role or financial_approval.approve permission."""
+    if adjustment_service.has_finance_approval_authority(db, current_user):
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "CC_ADJUSTMENT_APPROVAL_REQUIRED",
+            "message": "Access denied. FINANCE_OFFICER role or 'financial_approval.approve' permission required.",
+            "required_role": "FINANCE_OFFICER / financial_approval.approve",
+        },
+    )
+
+
+def require_gm_adjustment_approver(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """403-before-404 guard: requires GENERAL_MANAGER or ADMIN role."""
+    if adjustment_service.has_gm_approval_authority(db, current_user):
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "CC_ADJUSTMENT_APPROVAL_REQUIRED",
+            "message": "Access denied. GENERAL_MANAGER or ADMIN role required.",
+            "required_role": "GENERAL_MANAGER / ADMIN",
+        },
+    )
+
+
+def require_any_adjustment_approver(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """403-before-404 guard: requires Finance or GM/Admin approval authority."""
+    if adjustment_service.has_any_approval_authority(db, current_user):
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "CC_ADJUSTMENT_APPROVAL_REQUIRED",
+            "message": "Access denied. Finance or General Manager approval authority required.",
+            "required_role": "FINANCE_OFFICER / GENERAL_MANAGER / ADMIN",
+        },
     )
 
 
@@ -370,6 +447,112 @@ def get_clearance_followup_logs_by_record(
     current_user: User = Depends(can_view),
 ):
     return get_clearance_followup_logs_service(db, customs_clearance_id=customs_clearance_id)
+
+
+# ==============================================================================
+# Batch 4B: Declaration Lock, Exemption Resolution & Post-Lock Adjustments
+# (flat EditLock-safe routes declared strictly BEFORE /{record_id})
+# ==============================================================================
+
+@router.get(
+    "/adjustments/{customs_clearance_id}",
+    response_model=List[CustomsDeclarationAdjustmentResponse],
+    summary="List post-lock adjustments for a customs declaration",
+)
+def list_declaration_adjustments(
+    customs_clearance_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    return adjustment_service.list_adjustments(db, customs_clearance_id)
+
+
+@router.post(
+    "/adjustments/{customs_clearance_id}",
+    response_model=CustomsDeclarationAdjustmentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a post-lock adjustment entry (allowed on locked declarations)",
+)
+def create_declaration_adjustment(
+    customs_clearance_id: int,
+    payload: CustomsDeclarationAdjustmentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_update),
+):
+    return adjustment_service.create_adjustment(
+        db, customs_clearance_id, payload, user=current_user.username
+    )
+
+
+@router.post(
+    "/adjustments/{adjustment_id}/approve-finance",
+    response_model=CustomsDeclarationAdjustmentResponse,
+    summary="Finance Officer step-1 approval of a post-lock declaration adjustment",
+)
+def approve_declaration_adjustment_finance(
+    adjustment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_finance_adjustment_approver),
+):
+    return adjustment_service.approve_finance(db, adjustment_id, current_user)
+
+
+@router.post(
+    "/adjustments/{adjustment_id}/approve-gm",
+    response_model=CustomsDeclarationAdjustmentResponse,
+    summary="General Manager / Admin step-2 final approval of a post-lock declaration adjustment",
+)
+def approve_declaration_adjustment_gm(
+    adjustment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_gm_adjustment_approver),
+):
+    return adjustment_service.approve_gm(db, adjustment_id, current_user)
+
+
+@router.post(
+    "/adjustments/{adjustment_id}/reject",
+    response_model=CustomsDeclarationAdjustmentResponse,
+    summary="Reject a pending or finance-approved post-lock declaration adjustment",
+)
+def reject_declaration_adjustment(
+    adjustment_id: int,
+    payload: CustomsDeclarationAdjustmentReject,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_any_adjustment_approver),
+):
+    return adjustment_service.reject_adjustment(
+        db, adjustment_id, current_user, payload.rejection_reason
+    )
+
+
+@router.post(
+    "/lock-declaration/{customs_clearance_id}",
+    response_model=CustomsClearanceResponse,
+    summary="Explicitly lock a customs declaration against direct edits",
+)
+def lock_customs_declaration(
+    customs_clearance_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_lock_declaration_actor),
+):
+    return lock_declaration_service(db, customs_clearance_id, user=current_user.username)
+
+
+@router.post(
+    "/exemption-resolution/{customs_clearance_id}",
+    response_model=CustomsClearanceResponse,
+    summary="Record final Nafeza claim exemption resolution (APPLIED / NOT_APPLIED / PARTIAL)",
+)
+def record_exemption_resolution(
+    customs_clearance_id: int,
+    payload: ExemptionResolutionSubmit,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_update),
+):
+    return record_exemption_resolution_service(
+        db, customs_clearance_id, payload, user=current_user.username
+    )
 
 
 @router.get("/{record_id}", response_model=CustomsClearanceResponse)

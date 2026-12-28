@@ -261,15 +261,16 @@ def test_prefill_invoices_data_then_estimated_cost(db):
 
 
 def test_prefill_customs_max_and_broker_from_max_fee_session(db):
+    # Batch 4B replaces max(estimated_duties_egp) with latest approved / legacy Clearance Ready consultation.
     imp = seed_file(db)
     seed_consultation(db, imp.import_file_id, duties=5000.0, fees=100.0, broker_id=1, broker_name="Low fee broker")
     seed_consultation(db, imp.import_file_id, duties=3000.0, fees=800.0, broker_id=2, broker_name="High fee broker")
     prefill = service.get_budget_prefill_service(db, imp.import_file_id)
-    assert prefill.estimated_customs_duties_egp == 5000.0
+    assert prefill.estimated_customs_duties_egp == 3000.0
     assert prefill.estimated_clearance_fees_egp == 800.0
     assert prefill.broker_id == 2
     assert prefill.broker_name == "High fee broker"
-    assert prefill.estimated_grand_total_egp == 5800.0
+    assert prefill.estimated_grand_total_egp == 3800.0
 
 
 # 7. Clone resets
