@@ -500,7 +500,8 @@ def aggregate_shipment_invoices_service(
     from modules.supplier_refunds.service import summary_for_file as supplier_refund_summary_for_file
     refund_summary = supplier_refund_summary_for_file(db, import_file_id)
     for ref_item in refund_summary.get("items", []):
-        if ref_item.get("status") in ("DUE", "REQUESTED"):
+        st = ref_item.get("status")
+        if st in ("DUE", "REQUESTED") or (st == "RECEIVED" and not ref_item.get("finance_approved_at")):
             bank_label = ref_item.get("bank_name") or "بنك السويفت"
             warnings.append(
                 f"مرتجع مورد مستحق الاسترداد ({ref_item['refund_code']}): {float(ref_item['amount'] or 0.0):,.2f} {ref_item['currency']} "

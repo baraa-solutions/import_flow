@@ -2515,6 +2515,57 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "REG_TYPE_UNVERIFIED_FORMAT": {
         "note": "Supplier registration type is unverified free text.",
     },
+    # ── Supplier refunds overpayment settlement (Batch 2 Stage 2 / D02) ─────
+    "SUPPLIER_REFUND_SETTLEMENT_TYPE_INVALID": {
+        "note": "Invalid settlement type '{settlement_type}'. Allowed values: REFUND, CREDIT_NOTE, CARRY_FORWARD.",
+    },
+    "SUPPLIER_REFUND_SETTLEMENT_REQUIRED": {
+        "note": "Settlement type must be proposed before finance approval.",
+    },
+    "SUPPLIER_REFUND_ATTACHMENT_REQUIRED": {
+        "note": "A supporting attachment is required to propose or approve supplier refund settlement.",
+    },
+    "SUPPLIER_REFUND_ATTACHMENT_INVALID": {
+        "note": "Settlement attachment path is invalid or outside the allowed supplier refunds upload directory.",
+    },
+    "SUPPLIER_REFUND_ATTACHMENT_INVALID_TYPE": {
+        "note": "Unsupported attachment file type. Allowed formats: .pdf, .png, .jpg, .jpeg.",
+    },
+    "SUPPLIER_REFUND_ATTACHMENT_TOO_LARGE": {
+        "note": "Uploaded attachment exceeds the maximum allowed size.",
+    },
+    "SUPPLIER_REFUND_CREDIT_NOTE_REQUIRED": {
+        "note": "credit_note_invoice_id is required when settlement_type is CREDIT_NOTE.",
+    },
+    "SUPPLIER_REFUND_CREDIT_NOTE_INVALID": {
+        "note": "Referenced credit note invoice must be an active CREDIT_NOTE matching the refund supplier, currency, and positive amount.",
+    },
+    "SUPPLIER_REFUND_CARRY_FORWARD_REQUIRED": {
+        "note": "carried_to_import_file_id is required when settlement_type is CARRY_FORWARD.",
+    },
+    "SUPPLIER_REFUND_CARRY_FORWARD_INVALID": {
+        "note": "Target import file for carry-forward must be active, different from the source import file, and belong to the same supplier.",
+    },
+    "SUPPLIER_REFUND_ALREADY_CLOSED": {
+        "note": "Supplier refund {refund_code} is already closed and cannot be modified.",
+    },
+    "SUPPLIER_REFUND_APPROVAL_REQUIRED": {
+        "note": "Settlement {refund_code} has a proposed settlement type and must be closed via finance approval.",
+    },
+    "SUPPLIER_REFUND_APPROVAL_SOD_VIOLATION": {
+        "note": "Segregation of duties: the finance approver cannot be the same user who created, requested, or proposed the refund settlement.",
+    },
+    "SUPPLIER_REFUND_RECEIVED_AMOUNT_REQUIRED": {
+        "note": "A valid received_amount greater than zero is required to approve a REFUND settlement.",
+    },
+    "NOTIF_SUPPLIER_REFUND_OPEN": {
+        "title": "Open Supplier Overpayment: {refund_code}",
+        "body": "Unresolved supplier overpayment {refund_code} of {amount} {currency} on {import_file_code} (SWIFT {swift_reference_no}) requires settlement with attachment and finance approval.",
+    },
+    "TASK_SUPPLIER_REFUND_SETTLE": {
+        "title": "Settle Supplier Overpayment ({refund_code})",
+        "body": "Settle supplier overpayment {refund_code} ({amount} {currency}) on {import_file_code}: upload evidence attachment, propose REFUND/CREDIT_NOTE/CARRY_FORWARD, and obtain finance approval.",
+    },
 }
 
 

@@ -198,7 +198,7 @@ def evaluate_closure_gate(facts: ClosureFacts) -> ClosureGate:
             warnings.extend(facts.open_supplier_refund_warnings)
         else:
             warnings.append(
-                f"يوجد عدد {facts.open_supplier_refund_count} مرتجع مورد مفتوح (DUE/REQUESTED) لم يتم تحصيله أو إقفاله بعد."
+                f"يوجد عدد {facts.open_supplier_refund_count} مرتجع مورد مفتوح (DUE/REQUESTED/RECEIVED بدون اعتماد مالي) لم يتم تحصيله أو إقفاله بعد."
             )
 
     return ClosureGate(

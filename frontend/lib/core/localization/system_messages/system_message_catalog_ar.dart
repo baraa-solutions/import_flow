@@ -2674,4 +2674,54 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'REG_TYPE_UNVERIFIED_FORMAT': {
     'note': 'نوع تسجيل المورد نص حر غير موثق.',
   },
+  'SUPPLIER_REFUND_SETTLEMENT_TYPE_INVALID': {
+    'note': "نوع التسوية '{settlement_type}' غير صالح. القيم المسموحة: REFUND، CREDIT_NOTE، CARRY_FORWARD.",
+  },
+  'SUPPLIER_REFUND_SETTLEMENT_REQUIRED': {
+    'note': 'يجب اقتراح نوع التسوية قبل اعتماد المالية.',
+  },
+  'SUPPLIER_REFUND_ATTACHMENT_REQUIRED': {
+    'note': 'المرفق الداعم إلزامي لاقتراح أو اعتماد تسوية فائض المورد.',
+  },
+  'SUPPLIER_REFUND_ATTACHMENT_INVALID': {
+    'note': 'مسار مرفق التسوية غير صالح أو خارج مجلد مرفقات مرتجعات الموردين المسموح به.',
+  },
+  'SUPPLIER_REFUND_ATTACHMENT_INVALID_TYPE': {
+    'note': 'صيغة المرفق غير مدعومة. الصيغ المسموحة: .pdf، .png، .jpg، .jpeg.',
+  },
+  'SUPPLIER_REFUND_ATTACHMENT_TOO_LARGE': {
+    'note': 'حجم المرفق المرفوع يتجاوز الحد الأقصى المسموح به.',
+  },
+  'SUPPLIER_REFUND_CREDIT_NOTE_REQUIRED': {
+    'note': 'معرّف فاتورة الإشعار الدائن (credit_note_invoice_id) إلزامي عند اختيار تسوية CREDIT_NOTE.',
+  },
+  'SUPPLIER_REFUND_CREDIT_NOTE_INVALID': {
+    'note': 'فاتورة الإشعار الدائن المرجعية يجب أن تكون نشطة ومن نوع CREDIT_NOTE وبنفس المورد والعملة وبقيمة موجبة.',
+  },
+  'SUPPLIER_REFUND_CARRY_FORWARD_REQUIRED': {
+    'note': 'معرّف ملف الاستيراد المرحّل إليه (carried_to_import_file_id) إلزامي عند اختيار تسوية CARRY_FORWARD.',
+  },
+  'SUPPLIER_REFUND_CARRY_FORWARD_INVALID': {
+    'note': 'ملف الاستيراد المستهدف للترحيل يجب أن يكون نشطاً ومختلفاً عن الملف المصدر وتابعاً لنفس المورد.',
+  },
+  'SUPPLIER_REFUND_ALREADY_CLOSED': {
+    'note': 'مرتجع المورد {refund_code} مغلق بالفعل ولا يمكن تعديله.',
+  },
+  'SUPPLIER_REFUND_APPROVAL_REQUIRED': {
+    'note': 'تسوية المورد {refund_code} لها نوع تسوية مقترح ويجب إغلاقها عبر اعتماد المالية.',
+  },
+  'SUPPLIER_REFUND_APPROVAL_SOD_VIOLATION': {
+    'note': 'فصل المهام: لا يجوز لمعتمد المالية أن يكون نفس المستخدم الذي أنشأ أو طلب أو اقترح تسوية الفائض.',
+  },
+  'SUPPLIER_REFUND_RECEIVED_AMOUNT_REQUIRED': {
+    'note': 'يجب تسجيل مبلغ مستلم أكبر من الصفر لاعتماد تسوية الاسترداد النقدي (REFUND).',
+  },
+  'NOTIF_SUPPLIER_REFUND_OPEN': {
+    'title': 'فائض مورد مفتوح: {refund_code}',
+    'body': 'يوجد فائض مورد غير مسوّى ({refund_code}) بقيمة {amount} {currency} على الملف {import_file_code} (سويفت {swift_reference_no}) يتطلب تسوية بمرفق وموافقة مالية.',
+  },
+  'TASK_SUPPLIER_REFUND_SETTLE': {
+    'title': 'تسوية فائض المورد ({refund_code})',
+    'body': 'تسوية فائض المورد {refund_code} ({amount} {currency}) على الملف {import_file_code}: ارفع مرفق الإثبات واقترح نوع التسوية (REFUND / CREDIT_NOTE / CARRY_FORWARD) ثم احصل على موافقة المالية.',
+  },
 };
