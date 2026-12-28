@@ -420,7 +420,9 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> a7b9c1d3e5f8 (batch 2 stage 4 third-party payment authorizations and intermediary fields)
     # -> b8c0d2e4f6a9 (batch 3 stage 1 form4 classification, 13 exemptions table, and clearance gate)
     # -> c9d1e3f5a7b0 (batch 3 stage 2 form4 bank sla, pauses, cairo bank holidays, and pre-send attestations)
-    assert script.get_revision(HEAD_REVISION).down_revision == "b8c0d2e4f6a9"
+    # -> d0e2f4a6b8c1 (batch 4 stage 1 origin preferential status, EUR.1/CoO items, and whitelist inputs)
+    assert script.get_revision(HEAD_REVISION).down_revision == "c9d1e3f5a7b0"
+    assert script.get_revision("c9d1e3f5a7b0").down_revision == "b8c0d2e4f6a9"
     assert script.get_revision("b8c0d2e4f6a9").down_revision == "a7b9c1d3e5f8"
     assert script.get_revision("a7b9c1d3e5f8").down_revision == "f1a3b6c9d2e5"
     assert script.get_revision("f1a3b6c9d2e5").down_revision == "e9f2a5b8c0d4"

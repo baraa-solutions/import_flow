@@ -241,6 +241,7 @@ class TestPL07CustomsDutySimulation:
             hs_code="8421.23.00",
             cif_value=Decimal("200000.00"),
             origin_country="DE",
+            preferential_status="PREFERENTIAL",
         )
 
         breakdown = estimate_customs_duty_service(db_session, req)

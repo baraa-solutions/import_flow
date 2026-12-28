@@ -832,6 +832,9 @@ class CertificateOfOriginReviewBase(BaseModel):
     gross_weight_kg: Optional[float] = None
     packages_count: Optional[int] = None
     acid_number: Optional[str] = None
+    declared_total_weight_kg: Optional[float] = None
+    declared_total_value_fx: Optional[float] = None
+    declared_currency_code: Optional[str] = Field(default=None, max_length=3)
     raw_input_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     system_snapshot_data: Optional[Dict[str, Any]] = None
     draft_input_data: Optional[Dict[str, Any]] = None
@@ -873,6 +876,9 @@ class CertificateOfOriginReviewUpdate(BaseModel):
     gross_weight_kg: Optional[float] = None
     packages_count: Optional[int] = None
     acid_number: Optional[str] = None
+    declared_total_weight_kg: Optional[float] = None
+    declared_total_value_fx: Optional[float] = None
+    declared_currency_code: Optional[str] = Field(default=None, max_length=3)
     raw_input_text: Optional[str] = Field(None, max_length=MAX_RAW_TEXT_CHARS)
     draft_input_data: Optional[Dict[str, Any]] = None
     comparison_matrix: Optional[List[Dict[str, Any]]] = None
@@ -900,6 +906,27 @@ class CertificateOfOriginReviewResponse(CertificateOfOriginReviewBase):
     updated_by: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CooCertificateItemPayload(BaseModel):
+    po_line_item_id: Optional[int] = Field(default=None, gt=0)
+    invoice_line_id: Optional[int] = Field(default=None, gt=0)
+    hs_code: Optional[str] = Field(default=None, max_length=30)
+    item_description: Optional[str] = Field(default=None, max_length=255)
+    origin_country_code: Optional[str] = Field(default=None, max_length=10)
+    inclusion_status: Literal["INCLUDED", "EXPLICITLY_EXCLUDED", "NOT_MENTIONED"]
+    line_preferential_status: Literal["PREFERENTIAL", "NON_PREFERENTIAL", "UNDETERMINED"]
+    line_weight_kg: Optional[float] = Field(default=None, ge=0)
+    line_value_fx: Optional[float] = Field(default=None, ge=0)
+    notes: Optional[str] = None
+
+
+class CooCertificateItemsReplaceRequest(BaseModel):
+    items: List[CooCertificateItemPayload] = Field(default_factory=list)
+    declared_total_weight_kg: Optional[float] = Field(default=None, ge=0)
+    declared_total_value_fx: Optional[float] = Field(default=None, ge=0)
+    declared_currency_code: Optional[str] = Field(default=None, max_length=3)
+    eur1_revised_rules: Optional[bool] = None
 
 
 class COOComparisonRequest(BaseModel):

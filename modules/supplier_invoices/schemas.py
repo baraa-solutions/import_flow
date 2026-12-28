@@ -24,6 +24,7 @@ ChargeType = Literal[
     "OTHER",
 ]
 AllocationStatus = Literal["PROPOSED", "CONFIRMED", "REVERSED"]
+PreferentialStatus = Literal["PREFERENTIAL", "NON_PREFERENTIAL", "UNDETERMINED"]
 
 
 def _strip_optional(value: Optional[str]) -> Optional[str]:
@@ -54,6 +55,7 @@ class SupplierInvoiceLineCreate(BaseModel):
     hs_code: Optional[str] = Field(default=None, max_length=30)
     origin_country_code: Optional[str] = Field(default=None, max_length=10)
     is_preferential_origin: Optional[bool] = None
+    preferential_status: Optional[PreferentialStatus] = None
     preferential_agreement_code: Optional[str] = Field(default=None, max_length=50)
     quantity: Decimal = Field(..., ge=0, max_digits=14, decimal_places=4)
     uom_code: str = Field(..., min_length=1, max_length=30)
@@ -97,6 +99,7 @@ class SupplierInvoiceLineUpdate(BaseModel):
     hs_code: Optional[str] = Field(default=None, max_length=30)
     origin_country_code: Optional[str] = Field(default=None, max_length=10)
     is_preferential_origin: Optional[bool] = None
+    preferential_status: Optional[PreferentialStatus] = None
     preferential_agreement_code: Optional[str] = Field(default=None, max_length=50)
     quantity: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=4)
     uom_code: Optional[str] = Field(default=None, min_length=1, max_length=30)
@@ -141,6 +144,8 @@ class SupplierInvoiceLineResponse(BaseModel):
     hs_code: Optional[str] = None
     origin_country_code: Optional[str] = None
     is_preferential_origin: Optional[bool] = None
+    preferential_status: Optional[PreferentialStatus] = None
+    effective_preferential_status: PreferentialStatus = "UNDETERMINED"
     preferential_agreement_code: Optional[str] = None
     quantity: Decimal
     uom_code: str
@@ -158,6 +163,18 @@ class SupplierInvoiceLineResponse(BaseModel):
     created_by: Optional[str] = None
     updated_at: datetime
     updated_by: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _derive_effective_pref_status(self) -> "SupplierInvoiceLineResponse":
+        if self.preferential_status is not None:
+            self.effective_preferential_status = self.preferential_status
+        elif self.is_preferential_origin is True:
+            self.effective_preferential_status = "PREFERENTIAL"
+        elif self.is_preferential_origin is False:
+            self.effective_preferential_status = "NON_PREFERENTIAL"
+        else:
+            self.effective_preferential_status = "UNDETERMINED"
+        return self
 
 
 # ── Invoice Charges ──────────────────────────────────────────────────────────

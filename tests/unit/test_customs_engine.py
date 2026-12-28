@@ -350,6 +350,7 @@ def test_trade_agreement_preferential_tariff(db_session):
                 hs_code="8536410000",
                 value_fc=Decimal("2000.00"),
                 origin_country="TR",  # Turkey Partnership Agreement
+                preferential_status="PREFERENTIAL",
             ),
         ],
     )
@@ -474,6 +475,7 @@ def test_database_preferential_agreement_resolution(db_session):
                 hs_code=hs,
                 value_fc=Decimal("1000.00"),
                 origin_country="TN",
+                preferential_status="PREFERENTIAL",
             ),
         ],
     )

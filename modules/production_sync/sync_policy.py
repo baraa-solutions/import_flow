@@ -138,6 +138,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     "cbm_calculations": SyncPolicy.OPERATIONAL,
     "certificate_of_origin_review_sessions": SyncPolicy.OPERATIONAL,
     "certificate_records": SyncPolicy.OPERATIONAL,
+    "coo_certificate_items": SyncPolicy.OPERATIONAL,
     "clearance_advance_payments": SyncPolicy.OPERATIONAL,
     "clearance_advance_settlements": SyncPolicy.OPERATIONAL,
     "clearance_expense_invoices": SyncPolicy.OPERATIONAL,

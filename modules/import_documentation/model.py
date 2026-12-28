@@ -4,7 +4,7 @@ Import Documentation & Regulatory Compliance Models (Phase 3 - BP-014 to BP-019)
 
 from datetime import datetime, date, timezone
 from typing import Optional
-from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text, JSON, UniqueConstraint, Index
+from sqlalchemy import CheckConstraint, Numeric, String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text, JSON, UniqueConstraint, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -504,6 +504,9 @@ class CertificateOfOriginReviewSession(Base):
     gross_weight_kg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     packages_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     acid_number: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    declared_total_weight_kg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    declared_total_value_fx: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=True)
+    declared_currency_code: Mapped[Optional[str]] = mapped_column(String(3), nullable=True)
 
     raw_input_text: Mapped[str] = mapped_column(Text, nullable=True)
     system_snapshot_data: Mapped[dict] = mapped_column(JSON, nullable=True)
@@ -540,6 +543,85 @@ class CertificateOfOriginReviewSession(Base):
     )
     created_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     updated_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+    certificate_items = relationship(
+        "CooCertificateItem",
+        back_populates="coo_review",
+        cascade="all, delete-orphan",
+    )
+
+
+class CooCertificateItem(Base):
+    """Per-line coverage entry on an EUR.1 / Certificate of Origin review session (PR-4A)."""
+
+    __tablename__ = "coo_certificate_items"
+    __table_args__ = (
+        CheckConstraint(
+            "inclusion_status IN ('INCLUDED','EXPLICITLY_EXCLUDED','NOT_MENTIONED')",
+            name="ck_cci_inclusion_status",
+        ),
+        CheckConstraint(
+            "line_preferential_status IN ('PREFERENTIAL','NON_PREFERENTIAL','UNDETERMINED')",
+            name="ck_cci_line_preferential_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, index=True)
+    coo_review_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey(
+            "certificate_of_origin_review_sessions.coo_review_id",
+            ondelete="CASCADE",
+            name="fk_cci_coo_review_id",
+        ),
+        nullable=False,
+        index=True,
+    )
+    po_line_item_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey(
+            "po_line_items.item_id",
+            ondelete="SET NULL",
+            name="fk_cci_po_line_item_id",
+        ),
+        nullable=True,
+        index=True,
+    )
+    invoice_line_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey(
+            "supplier_invoice_lines.invoice_line_id",
+            ondelete="SET NULL",
+            name="fk_cci_invoice_line_id",
+        ),
+        nullable=True,
+        index=True,
+    )
+    hs_code: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    item_description: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    origin_country_code: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    inclusion_status: Mapped[str] = mapped_column(String(25), nullable=False)
+    line_preferential_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    line_weight_kg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    line_value_fx: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("1"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    created_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+    coo_review = relationship("CertificateOfOriginReviewSession", back_populates="certificate_items")
 
 
 class InspectionCertificateReviewSession(Base):

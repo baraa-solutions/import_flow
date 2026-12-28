@@ -84,6 +84,7 @@ def _case_b_request(*, cif_declared_total_egp: Decimal | None = None) -> MultiIt
                 hs_code="5703290000",
                 value_fc=Decimal("5505.98"),
                 origin_country="GB",
+                preferential_status="PREFERENTIAL",
             )
         ],
     )

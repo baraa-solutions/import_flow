@@ -514,6 +514,17 @@ class SupplierInvoicesService:
             computed_line_total = round_money(line_payload.quantity * line_payload.unit_price_fx)
         if computed_line_total is not None and _d(computed_line_total) < _ZERO:
             raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+        from modules.import_documentation.expected_exemption_service import (
+            derive_legacy_flag_from_status,
+            resolve_preferential_status,
+        )
+        pref_status = line_payload.preferential_status
+        is_pref_bool = line_payload.is_preferential_origin
+        if pref_status is not None:
+            if is_pref_bool is None:
+                is_pref_bool = derive_legacy_flag_from_status(pref_status)
+        elif is_pref_bool is not None:
+            pref_status = resolve_preferential_status(None, is_pref_bool)
         return SupplierInvoiceLine(
             invoice_id=invoice_id,
             line_no=line_payload.line_no,
@@ -525,7 +536,8 @@ class SupplierInvoicesService:
             description_ar=line_payload.description_ar,
             hs_code=line_payload.hs_code,
             origin_country_code=line_payload.origin_country_code,
-            is_preferential_origin=line_payload.is_preferential_origin,
+            is_preferential_origin=is_pref_bool,
+            preferential_status=pref_status,
             preferential_agreement_code=line_payload.preferential_agreement_code,
             quantity=line_payload.quantity,
             uom_code=normalize_uom_code(line_payload.uom_code),
@@ -646,6 +658,7 @@ class SupplierInvoicesService:
             old_data=None,
             new_data=_invoice_snapshot(created),
         )
+        self._trigger_expected_exemption_tasks(created, actor)
         return self._enrich_response(created)
 
     def update_invoice(
@@ -758,6 +771,7 @@ class SupplierInvoicesService:
             old_data=old_data,
             new_data=_invoice_snapshot(updated),
         )
+        self._trigger_expected_exemption_tasks(updated, actor)
         return self._enrich_response(updated)
 
     def soft_delete_invoice(
@@ -926,6 +940,7 @@ class SupplierInvoicesService:
                     hs_code=ln.hs_code,
                     origin_country_code=ln.origin_country_code,
                     is_preferential_origin=ln.is_preferential_origin,
+                    preferential_status=ln.preferential_status,
                     preferential_agreement_code=ln.preferential_agreement_code,
                     quantity=ln.quantity,
                     uom_code=ln.uom_code,
@@ -1012,7 +1027,29 @@ class SupplierInvoicesService:
             self.db.rollback()
             raise
         self.db.refresh(line)
+        self._trigger_expected_exemption_tasks(inv, actor)
         return line
+
+    def _trigger_expected_exemption_tasks(self, inv: SupplierInvoice, actor: Optional[str]) -> None:
+        from modules.import_documentation.expected_exemption_service import (
+            safe_ensure_expected_exemption_tasks,
+        )
+        lines_payload = [
+            {"hs_code": ln.hs_code, "origin_country": ln.origin_country_code}
+            for ln in (inv.lines or [])
+            if ln.hs_code and ln.origin_country_code
+        ]
+        if lines_payload:
+            safe_ensure_expected_exemption_tasks(
+                self.db,
+                ref_type="INV",
+                ref_id=int(inv.invoice_id),
+                ref_code=inv.invoice_number or f"INV-{inv.invoice_id}",
+                import_file_id=inv.import_file_id,
+                lines=lines_payload,
+                on_date=inv.invoice_date,
+                actor=actor,
+            )
 
     def update_line(
         self, invoice_line_id: int, payload: SupplierInvoiceLineUpdate, *, actor: str
@@ -1036,6 +1073,21 @@ class SupplierInvoicesService:
                     is not None
                 ):
                     raise si_error(409, "SUPPLIER_INVOICE_LINE_DUPLICATE_NO")
+            if "preferential_status" in data and data["preferential_status"] is not None:
+                from modules.import_documentation.expected_exemption_service import (
+                    derive_legacy_flag_from_status,
+                )
+                if "is_preferential_origin" not in data:
+                    data["is_preferential_origin"] = derive_legacy_flag_from_status(
+                        data["preferential_status"]
+                    )
+            elif "is_preferential_origin" in data and data["is_preferential_origin"] is not None:
+                from modules.import_documentation.expected_exemption_service import (
+                    resolve_preferential_status,
+                )
+                data["preferential_status"] = resolve_preferential_status(
+                    None, data["is_preferential_origin"]
+                )
             for k, v in data.items():
                 setattr(line, k, v)
             if (
@@ -1063,6 +1115,7 @@ class SupplierInvoicesService:
             self.db.rollback()
             raise
         self.db.refresh(line)
+        self._trigger_expected_exemption_tasks(inv, actor)
         return line
 
     def delete_line(self, invoice_line_id: int, *, actor: str) -> Dict[str, Any]:

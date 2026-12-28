@@ -106,6 +106,12 @@ class PurchaseOrder(Base):
 
 class POLineItem(Base):
     __tablename__ = "po_line_items"
+    __table_args__ = (
+        CheckConstraint(
+            "preferential_status IS NULL OR preferential_status IN ('PREFERENTIAL','NON_PREFERENTIAL','UNDETERMINED')",
+            name="ck_poli_preferential_status",
+        ),
+    )
 
     item_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
     po_id = Column(Integer, ForeignKey("purchase_orders.po_id"), nullable=False, index=True)
@@ -115,6 +121,9 @@ class POLineItem(Base):
     description_ar = Column(String(250), nullable=True)  # Optional per WP-1C
     description_en = Column(String(250), nullable=True)
     country_of_origin = Column(String(100), nullable=True) # بلد المنشأ للصنف
+    preferential_status = Column(String(20), nullable=True)  # PREFERENTIAL / NON_PREFERENTIAL / UNDETERMINED (NULL -> UNDETERMINED)
+    brand_name = Column(String(150), nullable=True)
+    manufacturer_name = Column(String(200), nullable=True)
 
     # Customs Tariff Link
     tariff_id = Column(Integer, ForeignKey("customs_tariffs.tariff_id"), nullable=True, index=True)

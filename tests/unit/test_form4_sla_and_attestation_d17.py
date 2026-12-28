@@ -979,8 +979,8 @@ def test_alembic_d17_roundtrip(tmp_path):
     cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
 
     # Upgrade + idempotent double-upgrade
-    command.upgrade(cfg, "head")
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "c9d1e3f5a7b0")
+    command.upgrade(cfg, "c9d1e3f5a7b0")
 
     conn = sqlite3.connect(db_file)
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -1006,7 +1006,7 @@ def test_alembic_d17_roundtrip(tmp_path):
     assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "b8c0d2e4f6a9"
     conn.close()
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "c9d1e3f5a7b0")
     conn = sqlite3.connect(db_file)
     assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "c9d1e3f5a7b0"
     conn.close()

@@ -2864,4 +2864,30 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'تجاوز مهلة البنك لنموذج 4 ({import_file_code})',
     'body': 'تجاوز صافي أيام العمل بتوقيت القاهرة ({net_elapsed_days}) مهلة البنك المحددة ({sla_days} يوم عمل) للملف {import_file_code} (تاريخ التقديم: {submitted_date}).',
   },
+  'EUR1_NON_PREF_INCLUDED': {
+    'note': 'لا يمكن اعتماد مراجعة شهادة EUR.1 لأن بنداً غير تفضيلي (بند {hs_code}) محدد كمشمول (INCLUDED).',
+  },
+  'EUR1_TOTALS_MISMATCH': {
+    'note': 'إجمالي {field} المعلن في EUR.1 ({declared}) يختلف عن مجموع البنود المشمولة فقط ({included_sum}).',
+  },
+  'EUR1_REVISED_RULES_MISSING': {
+    'note': 'شهادة EUR.1 الأوروبية لبلد المنشأ \'{origin_country}\' تفتقد تأكيد القواعد المعدلة (REVISED RULES).',
+  },
+  'COO_ITEM_NOT_FOUND': {
+    'note': 'بند شهادة المنشأ رقم #{item_id} غير موجود.',
+  },
+  'COO_ITEM_INVALID_LINK': {
+    'note': 'السجل المرتبط ({field} #{ref_id}) غير موجود.',
+  },
+  'EXPECTED_EXEMPTION_BROKER_TASK': {
+    'title': 'التحقق من استحقاق الاتفاقية التفضيلية ({ref_code})',
+    'body': 'تم رصد إعفاء متوقع بموجب \'{agreement_name}\' للبند {hs_code} (منشأ {origin_country}) في {ref_code}. يرجى التحقق من شروط الاتفاقية ومستند المنشأ مع الجمارك.',
+  },
+  'EXPECTED_EXEMPTION_SUPPLIER_TASK': {
+    'title': 'متابعة المورد لطلب شهادة المنشأ ({ref_code})',
+    'body': 'تم رصد إعفاء متوقع بموجب \'{agreement_name}\' للبند {hs_code} (منشأ {origin_country}) في {ref_code}. يرجى طلب شهادة المنشأ التفضيلية من المورد يدوياً (دون إرسال آلي).',
+  },
+  'WHITE_LIST_BRAND_MISMATCH': {
+    'note': 'البند الجمركي {hs_code}: العلامة التجارية \'{brand_name}\' غير مدرجة ضمن العلامات المعتمدة بالقائمة البيضاء للشركة (تحذير فقط؛ لا يمنع المتابعة).',
+  },
 };
