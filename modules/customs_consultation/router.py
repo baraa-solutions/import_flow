@@ -368,6 +368,21 @@ def clone_consultation(
 
 
 @router.post(
+    "/{consultation_id}/approve",
+    response_model=CustomsConsultationResponse,
+    summary="Explicitly approve a Customs Consultation study (records approved_at/approved_by and audit trail)",
+)
+def approve_consultation(
+    consultation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(MANAGE)),
+):
+    return CustomsConsultationService.approve_consultation(
+        db, consultation_id, approved_by=current_user.username
+    )
+
+
+@router.post(
     "/{consultation_id}/estimate-duties",
     response_model=ImportFileCustomsSimulationResponse,
     summary="Estimate customs duties via central tariff engine and write to consultation (ACC1-T05)",

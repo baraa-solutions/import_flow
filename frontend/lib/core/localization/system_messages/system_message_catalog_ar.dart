@@ -2890,4 +2890,41 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'WHITE_LIST_BRAND_MISMATCH': {
     'note': 'البند الجمركي {hs_code}: العلامة التجارية \'{brand_name}\' غير مدرجة ضمن العلامات المعتمدة بالقائمة البيضاء للشركة (تحذير فقط؛ لا يمنع المتابعة).',
   },
+  'CC_CONSULTATION_APPROVED': {
+    'note': 'تم اعتماد الاستشارة الجمركية {consultation_code} بواسطة {approved_by}.',
+  },
+  'CC_DECLARATION_LOCKED': {
+    'note': 'الإقرار الجمركي {declaration_ref} مقفول ولا يمكن تعديله مباشرة. يرجى إنشاء قيد تعديل لاحق بدلاً من ذلك.',
+  },
+  'CC_EXEMPTION_REASON_REQUIRED': {
+    'note': 'حالة حسم الإعفاء \'{resolution_status}\' تتطلب سبباً غير فارغ وقيمة فرق الإعفاء ومهمة متابعة قبل سداد الرسوم.',
+  },
+  'CC_EXEMPTION_RESOLUTION_TASK': {
+    'title': 'حسم فرق الإعفاء من مطالبة نافذة ({clearance_code})',
+    'body': 'حالة حسم الإعفاء بمطالبة نافذة النهائية هي {resolution_status} بفرق {difference_amount} ج.م على {clearance_code}. السبب: {reason}. يرجى المتابعة يدوياً (دون إرسال آلي).',
+  },
+  'CC_ADJUSTMENT_NOT_FOUND': {
+    'note': 'قيد تعديل الإقرار الجمركي رقم #{adjustment_id} غير موجود.',
+  },
+  'CC_ADJUSTMENT_APPROVAL_REQUIRED': {
+    'note': 'يتطلب صلاحية اعتماد ({required_role}) لاعتماد أو رفض قيد تعديل الإقرار {adjustment_code}.',
+  },
+  'CC_ADJUSTMENT_SOD_DENIED': {
+    'note': 'مخالفة فصل المهام على قيد تعديل الإقرار {adjustment_code}: {reason}.',
+  },
+  'CC_ADJUSTMENT_INVALID_STATUS': {
+    'note': 'لا يمكن تنفيذ \'{action}\' على قيد تعديل الإقرار {adjustment_code} في الحالة \'{current_status}\'.',
+  },
+  'CC_ADJUSTMENT_INVALID_TYPE': {
+    'note': 'نوع قيد تعديل الإقرار الجمركي غير صالح.',
+  },
+  'CC_ADJUSTMENT_REASON_REQUIRED': {
+    'note': 'يجب إدخال سبب غير فارغ لإنشاء قيد تعديل الإقرار الجمركي.',
+  },
+  'CC_ADJUSTMENT_REJECTION_REASON_REQUIRED': {
+    'note': 'يجب إدخال سبب رفض (3 أحرف على الأقل) لرفض قيد تعديل الإقرار الجمركي.',
+  },
+  'CC_CLEARANCE_NOT_FOUND': {
+    'note': 'سجل التخليص الجمركي غير موجود.',
+  },
 };

@@ -266,6 +266,9 @@ class ImportBudgetResponse(ImportBudgetBase):
     budget_status: str
     approved_by: Optional[str] = None
     approved_date: Optional[date] = None
+    consultation_id: Optional[int] = None
+    consultation_snapshot_json: Optional[Dict[str, Any]] = None
+    consultation_snapshot_at: Optional[datetime] = None
     parent_budget_id: Optional[int] = None
     revision_number: int = 1
     last_variance_check: Optional[datetime] = None
@@ -327,6 +330,11 @@ class BudgetPrefillResponse(BaseModel):
     estimated_clearance_fees_egp: float = 0.0
     broker_id: Optional[int] = None
     broker_name: Optional[str] = None
+    consultation_id: Optional[int] = None
+    consultation_code: Optional[str] = None
+    consultation_source: Optional[str] = None
+    consultation_approved_at: Optional[datetime] = None
+    consultation_approved_by: Optional[str] = None
     estimated_grand_total_egp: float = 0.0
     # Commercial rate of invoice_currency. FA_FX_RATE_MISSING when the invoice amount > 0 and no rate is recorded;
     # None for an empty file (invoice amount 0) whose currency has no rate yet.

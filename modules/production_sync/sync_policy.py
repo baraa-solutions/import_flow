@@ -161,6 +161,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     "customs_clearance_records": SyncPolicy.OPERATIONAL,
     "customs_clearance_rfqs": SyncPolicy.OPERATIONAL,
     "customs_consultation_sessions": SyncPolicy.OPERATIONAL,
+    "customs_declaration_adjustments": SyncPolicy.OPERATIONAL,
     "customs_declaration_drafts": SyncPolicy.OPERATIONAL,
     "customs_document_approvals": SyncPolicy.OPERATIONAL,
     "customs_special_regimes": SyncPolicy.OPERATIONAL,

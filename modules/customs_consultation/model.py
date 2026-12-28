@@ -183,6 +183,8 @@ class CustomsConsultationSession(Base):
     cloned_from_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    approved_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
     # Audit & Soft Delete
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)

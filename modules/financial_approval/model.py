@@ -256,6 +256,20 @@ class ImportBudgetApproval(Base):
     approved_date: Mapped[date] = mapped_column(Date, nullable=True)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
 
+    # Batch 4B: Authoritative customs consultation snapshot frozen on approval
+    consultation_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey(
+            "customs_consultation_sessions.consultation_id",
+            ondelete="SET NULL",
+            name="fk_iba_consultation_id",
+        ),
+        nullable=True,
+        index=True,
+    )
+    consultation_snapshot_json: Mapped[Optional[dict]] = mapped_column(sa.JSON, nullable=True)
+    consultation_snapshot_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
     # Versioning & Revision Tracking
     parent_budget_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("import_budget_approvals.budget_id"), nullable=True, index=True

@@ -203,6 +203,7 @@ def simulate_estimated_landed_cost_service(
             "weight_kg": w_kg,
             "cbm": cbm_val,
             "origin_country": origin.upper() if origin else None,
+            "preferential_status": getattr(itm, "preferential_status", None) or "UNDETERMINED",
             "currency": po_currency,
         })
         line_no += 1
@@ -474,6 +475,7 @@ def simulate_estimated_landed_cost_service(
             weight_kg=Decimal(str(round(itm["weight_kg"], 2))),
             qty=Decimal(str(round(itm["qty"], 2))),
             origin_country=itm["origin_country"],
+            preferential_status=itm.get("preferential_status") or "UNDETERMINED",
         )
         for itm in items_raw
         if not itm["customs_excluded"]
@@ -512,11 +514,14 @@ def simulate_estimated_landed_cost_service(
         total_schedule_tax_egp = float(customs_breakdown.total_schedule_tax_egp)
         total_service_fee_egp = float(customs_breakdown.total_customs_service_fee_egp)
         total_inspection_fees_egp = float(getattr(customs_breakdown, "total_inspection_fees_egp", 0.0) or 0.0)
+        with_exemption_total_duty_egp = float(getattr(customs_breakdown, "with_exemption_total_duty_egp", total_customs_duty_egp) or 0.0)
+        without_exemption_total_duty_egp = float(getattr(customs_breakdown, "without_exemption_total_duty_egp", total_customs_duty_egp) or 0.0)
         total_taxes_and_fees_egp = float(getattr(customs_breakdown, "items_taxes_total_egp", None) or getattr(customs_breakdown, "grand_total_payable_egp", 0.0) or (total_customs_duty_egp + total_vat_egp + total_schedule_tax_egp + total_service_fee_egp + total_inspection_fees_egp))
         customs_line_map = {l.line_no: l for l in customs_breakdown.lines}
     else:
         total_customs_duty_egp = total_vat_egp = total_schedule_tax_egp = total_service_fee_egp = 0.0
         total_inspection_fees_egp = 0.0
+        with_exemption_total_duty_egp = without_exemption_total_duty_egp = 0.0
         total_taxes_and_fees_egp = 0.0
         customs_line_map = {}
 
@@ -700,6 +705,9 @@ def simulate_estimated_landed_cost_service(
             unit_landed_cost_fc=round(item_unit_landed_fc, 2),
             markup_factor=round(item_markup_factor, 4),
             markup_percent=round(item_markup_pct, 2),
+            preferential_status=getattr(c_line, "preferential_status", None) or (itm.get("preferential_status") or "UNDETERMINED"),
+            with_exemption_duty_egp=round(float(getattr(c_line, "with_exemption_duty_egp", alloc_duty) or 0.0), 2) if c_line else 0.0,
+            without_exemption_duty_egp=round(float(getattr(c_line, "without_exemption_duty_egp", alloc_duty) or 0.0), 2) if c_line else 0.0,
         ))
 
     # 8. Grand Totals
@@ -759,6 +767,8 @@ def simulate_estimated_landed_cost_service(
         executive_summary_ar=summary_ar,
         total_customs_duty_egp=total_customs_duty_rounded,
         total_vat_and_fees_egp=round(total_customs_and_taxes_rounded - total_customs_duty_rounded, 2),
+        with_exemption_total_duty_egp=round(with_exemption_total_duty_egp, 2),
+        without_exemption_total_duty_egp=round(without_exemption_total_duty_egp, 2),
         freight_status=freight_status,
         messages=messages,
     )

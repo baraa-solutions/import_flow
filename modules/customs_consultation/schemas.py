@@ -300,6 +300,8 @@ class CustomsConsultationResponse(CustomsConsultationBase, LegacyRowTolerantMode
     consultation_id: int
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    approved_by: Optional[str] = None
     consultation_code: str
     import_file_id: Optional[int] = None
     import_file_code: Optional[str] = None

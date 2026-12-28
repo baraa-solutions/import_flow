@@ -45,7 +45,15 @@ SELF_SERVICE_WRITE_ROUTES: Set[Tuple[str, str]] = {
 
 # require_bank_link_actor (customs_clearance/router.py:90-109) enforces customs_clearance.update OR
 # manager role with smart_checklists.override (admin bypass included).
-PERMISSION_CALLABLE_NAMES = {"require_admin", "require_manager_or_admin", "require_bank_link_actor"}
+PERMISSION_CALLABLE_NAMES = {
+    "require_admin",
+    "require_manager_or_admin",
+    "require_bank_link_actor",
+    "require_lock_declaration_actor",
+    "require_finance_adjustment_approver",
+    "require_gm_adjustment_approver",
+    "require_any_adjustment_approver",
+}
 
 # Routers locked down by this card: every write route must refuse the read-only role.
 LOCKED_DOWN_MODULES = {

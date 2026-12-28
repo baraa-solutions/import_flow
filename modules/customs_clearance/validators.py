@@ -14,6 +14,9 @@ MONEY_TOLERANCE = 0.01
 PAID_PAYMENT_STATUSES = ("Paid & Verified", "Paid", "Duties Paid")
 FINAL_RELEASE_STATUS = "Final Release Granted"
 
+EXEMPTION_RESOLUTION_STATUSES = ("APPLIED", "NOT_APPLIED", "PARTIAL")
+EXEMPTION_FOLLOWUP_REQUIRED_STATUSES = ("NOT_APPLIED", "PARTIAL")
+
 DUTY_SOURCE_NAFEZA_ACTUAL = "NAFEZA_ACTUAL"
 DUTY_SOURCE_ENGINE_ESTIMATE = "ENGINE_ESTIMATE"
 DUTY_SOURCE_LOCAL_ESTIMATE = "LOCAL_ESTIMATE"
@@ -198,6 +201,77 @@ def is_released(record, imp_file=None) -> bool:
     return False
 
 
+def is_declaration_locked(record, imp_file=None) -> bool:
+    """True when explicitly locked OR already released (legacy released rows stay locked)."""
+    if record is not None and bool(getattr(record, "is_declaration_locked", False)):
+        return True
+    return is_released(record, imp_file)
+
+
+def validate_not_locked(record, imp_file=None) -> None:
+    """Block direct edits on a locked customs declaration (409 CC_DECLARATION_LOCKED)."""
+    if is_declaration_locked(record, imp_file):
+        decl_ref = (
+            (getattr(record, "declaration_46_no", None) or "").strip()
+            or (getattr(record, "clearance_code", None) or "").strip()
+            or f"IMP-{getattr(imp_file, 'import_file_id', '')}"
+        )
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "CC_DECLARATION_LOCKED",
+            f"الإقرار الجمركي ({decl_ref}) مقفول ولا يمكن تعديله مباشرة. يرجى إنشاء قيد تعديل لاحق بدلاً من ذلك.",
+            declaration_ref=decl_ref,
+        )
+
+
+def validate_exemption_resolution_inputs(
+    resolution_status: Optional[str],
+    reason: Optional[str],
+    difference_egp: Optional[float],
+) -> Optional[str]:
+    """Validate exemption resolution payload fields. Returns normalized uppercase status or None."""
+    if resolution_status is None:
+        return None
+    normalized = str(resolution_status).strip().upper()
+    if normalized not in EXEMPTION_RESOLUTION_STATUSES:
+        raise CodedHTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "CC_EXEMPTION_REASON_REQUIRED",
+            f"حالة حسم الإعفاء غير صالحة ({resolution_status}). القيم المسموحة: APPLIED, NOT_APPLIED, PARTIAL.",
+            resolution_status=normalized,
+        )
+    if normalized in EXEMPTION_FOLLOWUP_REQUIRED_STATUSES:
+        clean_reason = (reason or "").strip()
+        if not clean_reason or difference_egp is None:
+            raise CodedHTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "CC_EXEMPTION_REASON_REQUIRED",
+                "حالة حسم الإعفاء NOT_APPLIED أو PARTIAL تتطلب إدخال سبب غير فارغ وقيمة فرق الإعفاء بالجنيه.",
+                resolution_status=normalized,
+            )
+    return normalized
+
+
+def validate_exemption_resolution_for_payment(record) -> None:
+    """CL-03 payment guard: block duty payment if exemption resolution is NOT_APPLIED/PARTIAL without reason, diff, and task.
+    Legacy rows with exemption_resolution_status IS NULL remain unblocked."""
+    if record is None:
+        return
+    status_val = getattr(record, "exemption_resolution_status", None)
+    if status_val not in EXEMPTION_FOLLOWUP_REQUIRED_STATUSES:
+        return
+    reason = (getattr(record, "exemption_not_applied_reason", None) or "").strip()
+    diff = getattr(record, "exemption_difference_egp", None)
+    task_id = getattr(record, "exemption_resolution_task_id", None)
+    if not reason or diff is None or task_id is None:
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "CC_EXEMPTION_REASON_REQUIRED",
+            "لا يمكن سداد الرسوم الجمركية قبل تسجيل سبب عدم تطبيق الإعفاء وقيمة الفرق وإنشاء مهمة متابعة.",
+            resolution_status=status_val,
+        )
+
+
 def validate_not_released(record, imp_file=None) -> None:
     """Guard clearance workflow stages after final customs release (409 CC_ALREADY_RELEASED)."""
     if is_released(record, imp_file):
@@ -219,13 +293,16 @@ def validate_not_paid(record) -> None:
 
 
 def validate_delete_allowed(record, imp_file=None) -> None:
-    """Block soft-deleting a clearance record once duty is paid or finally released (409 CC_DELETE_NOT_ALLOWED)."""
+    """Block soft-deleting a clearance record once duty is paid or finally released (409 CC_DELETE_NOT_ALLOWED),
+    or once explicitly locked prior to release/payment (409 CC_DECLARATION_LOCKED)."""
     if is_released(record, imp_file) or is_duty_fully_paid(record):
         raise CodedHTTPException(
             status.HTTP_409_CONFLICT,
             "CC_DELETE_NOT_ALLOWED",
             "لا يمكن حذف سجل التخليص الجمركي بعد سداد الرسوم أو صدور الإفراج الجمركي النهائي.",
         )
+    if record is not None and bool(getattr(record, "is_declaration_locked", False)):
+        validate_not_locked(record, imp_file)
 
 
 def reconcile_duty_target_total(record) -> float:

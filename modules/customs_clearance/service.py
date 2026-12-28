@@ -51,6 +51,7 @@ from .schemas import (
     DutyComponentsReconcileSubmit,
     DutyPaymentRequestSubmit,
     DutyPaymentSubmit,
+    ExemptionResolutionSubmit,
     FinalDutyAssessmentSubmit,
     LabTestResultSubmit,
     NafezaBankLinkSubmit,
@@ -62,6 +63,7 @@ from .validators import (
     DUTY_COMPONENT_FIELDS,
     DUTY_SOURCE_LOCAL_ESTIMATE,
     DUTY_SOURCE_NAFEZA_ACTUAL,
+    EXEMPTION_FOLLOWUP_REQUIRED_STATUSES,
     FINAL_RELEASE_STATUS,
     LAB_CONFORMING,
     MONEY_TOLERANCE,
@@ -70,13 +72,17 @@ from .validators import (
     coded_error,
     has_conflicting_zero_actual_duty,
     is_assessed,
+    is_declaration_locked,
     is_duty_fully_paid,
     reconcile_duty_target_total,
     validate_acid_not_expired_for_release,
     validate_bank_receipt_no,
     validate_delete_allowed,
     validate_duty_payment_amount,
+    validate_exemption_resolution_for_payment,
+    validate_exemption_resolution_inputs,
     validate_lab_result_open,
+    validate_not_locked,
     validate_not_paid,
     validate_not_released,
     validate_reconcile_components_sum,
@@ -523,6 +529,8 @@ def update_customs_clearance_service(
     before assessment the total is the CL-03 component sum."""
     record = get_customs_clearance_service(db, record_id)
     ensure_file_open(db, record.import_file_id)
+    imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
+    validate_not_locked(record, imp_file)
     data = _normalize_clearance_update(schema.model_dump(exclude_unset=True))
     duty_costing_fields = set(DUTY_COMPONENT_FIELDS) | {
         "cif_base_amount", "commercial_cif_base_amount", "customs_assessed_cif_egp", "customs_assessed_cif_usd",
@@ -1897,6 +1905,8 @@ def record_duty_payment_request_service(
     """TASK-BE-10: Records duty payment request timestamp and updates payment status."""
     imp_file = _require_import_file(db, payload.import_file_id)
     record = _find_or_new_record(db, imp_file, user)
+    validate_not_released(record, imp_file)
+    validate_not_locked(record, imp_file)
 
     req_dt = payload.duty_payment_requested_date or _now()
 
@@ -1955,6 +1965,7 @@ def register_customs_declaration_46_service(
     validate_form4_clearance_gate(db, imp_file)
     existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)
     validate_not_released(existing_rec, imp_file)
+    validate_not_locked(existing_rec, imp_file)
 
     dec_no = payload.declaration_46_no.strip()
     if len(dec_no) < 3:
@@ -2062,6 +2073,7 @@ def record_customs_inspection_sampling_service(
     # D25: physical inspection & sampling (CL-01) is an actual event and must remain recordable (unblocked by Form 4 gate).
     existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)
     validate_not_released(existing_rec, imp_file)
+    validate_not_locked(existing_rec, imp_file)
 
     sampling_rec = (payload.sampling_record_no or "").strip()
     if payload.is_sample_drawn:
@@ -2159,6 +2171,7 @@ def assess_final_customs_duties_service(
 
     existing = repo.get_active_clearance_for_file(db, payload.import_file_id)
     validate_not_released(existing, imp_file)
+    validate_not_locked(existing, imp_file)
     if existing is not None:
         validate_not_paid(existing)
     if existing is None or not (existing.declaration_46_no or "").strip():
@@ -2168,6 +2181,12 @@ def assess_final_customs_duties_service(
             "لا يمكن احتساب الرسوم الجمركية النهائية قبل قيد الإقرار الجمركي نموذج 46 (CS-03).",
             import_file_id=payload.import_file_id,
         )
+
+    norm_exemp_status = validate_exemption_resolution_inputs(
+        payload.exemption_resolution_status,
+        payload.exemption_not_applied_reason,
+        payload.exemption_difference_egp,
+    )
 
     # A component the payload does not send keeps its stored value (exclude_unset semantics).
     sent = payload.model_fields_set
@@ -2248,6 +2267,16 @@ def assess_final_customs_duties_service(
             record.nafeza_assessment_json = payload.nafeza_assessment_json
         if payload.assessment_notes:
             record.notes = (record.notes or "") + f" | Nafeza assessment: {payload.assessment_notes}"
+        if norm_exemp_status is not None:
+            _apply_exemption_resolution(
+                db,
+                record,
+                imp_file,
+                resolution_status=norm_exemp_status,
+                reason=payload.exemption_not_applied_reason,
+                difference_egp=payload.exemption_difference_egp,
+                user=user,
+            )
         record.status = "Customs Duties Assessed - Ready for Payment"
         record.payment_status = "Payment Requested" if record.payment_status in ("Unpaid", None) else record.payment_status
         _touch(record, user)
@@ -2321,6 +2350,8 @@ def reconcile_duty_components_service(
     )
     if imp_file:
         ensure_file_open(imp_file)
+    if bool(getattr(record, "is_declaration_locked", False)):
+        validate_not_locked(record, imp_file)
 
     idem_key = (payload.idempotency_key or "").strip() or None
     if idem_key:
@@ -2622,8 +2653,10 @@ def record_customs_duty_payment_service(
 
     record = repo.get_active_clearance_for_file(db, payload.import_file_id)
     validate_not_released(record, imp_file)
+    validate_not_locked(record, imp_file)
     validate_not_paid(record)
     validate_duty_payment_amount(record, payload.duty_paid_amount)
+    validate_exemption_resolution_for_payment(record)
 
     return _record_duty_payment(
         db, payload.import_file_id, record.customs_clearance_id,
@@ -2645,6 +2678,7 @@ def submit_duty_payment_service(
     validate_settlement_open(db, record.import_file_id, "سداد الرسوم الجمركية")
     imp_file = _require_import_file(db, record.import_file_id)
     validate_not_released(record, imp_file)
+    validate_not_locked(record, imp_file)
     validate_not_paid(record)
     paid_amount = payload.duty_paid_amount if payload.duty_paid_amount is not None else payload.actual_duty_total
     if paid_amount is None or paid_amount <= 0:
@@ -2654,6 +2688,7 @@ def submit_duty_payment_service(
             "المبلغ المسدد للرسوم الجمركية مطلوب ويجب أن يكون أكبر من الصفر.",
         )
     validate_duty_payment_amount(record, paid_amount)
+    validate_exemption_resolution_for_payment(record)
 
     return _record_duty_payment(
         db, record.import_file_id, record.customs_clearance_id,
@@ -2712,6 +2747,9 @@ def _issue_release(
         if payload.transport_instructions:
             target.transport_instructions = payload.transport_instructions
         target.status = FINAL_RELEASE_STATUS
+        target.is_declaration_locked = True
+        target.declaration_locked_at = rel_dt
+        target.declaration_locked_by = user
         if payload.notes:
             target.notes = (target.notes or "") + f" | Customs release: {payload.notes}"
         _touch(target, user)
@@ -3234,4 +3272,172 @@ def complete_clearance_followup_service(
     LifecycleAutoSyncEngine.sync_file_timeline(db, log.import_file_id)
 
     return log
+
+
+# ── Batch 4B: exemption resolution & declaration lock ────────────────────────
+
+def _apply_exemption_resolution(
+    db: Session,
+    record: CustomsClearanceRecord,
+    imp_file: ImportFile,
+    *,
+    resolution_status: str,
+    reason: Optional[str],
+    difference_egp: Optional[float],
+    user: str,
+) -> Optional[int]:
+    """Persist final Nafeza claim exemption resolution on ``record``.
+    For NOT_APPLIED / PARTIAL, idempotently creates (inside the SAME transaction, zero auto-send)
+    a manual follow-up SmartTask and stores its ``task_id`` on ``exemption_resolution_task_id``."""
+    from decimal import Decimal
+    from modules.smart_tasks.model import SmartTask
+
+    clean_reason = (reason or "").strip() or None
+    record.exemption_resolution_status = resolution_status
+    record.exemption_not_applied_reason = clean_reason
+    record.exemption_difference_egp = (
+        Decimal(str(difference_egp)).quantize(Decimal("0.01"))
+        if difference_egp is not None
+        else (Decimal("0.00") if resolution_status == "APPLIED" else None)
+    )
+
+    if resolution_status not in EXEMPTION_FOLLOWUP_REQUIRED_STATUSES:
+        return record.exemption_resolution_task_id
+
+    existing_task = None
+    if record.exemption_resolution_task_id:
+        existing_task = (
+            db.query(SmartTask)
+            .filter(
+                SmartTask.task_id == record.exemption_resolution_task_id,
+                SmartTask.is_active == True,  # noqa: E712
+                SmartTask.status.notin_(["Completed", "Cancelled"]),
+            )
+            .first()
+        )
+    if existing_task is None:
+        existing_task = (
+            db.query(SmartTask)
+            .filter(
+                SmartTask.import_file_id == record.import_file_id,
+                SmartTask.task_type == "EXEMPTION_RESOLUTION",
+                SmartTask.is_active == True,  # noqa: E712
+                SmartTask.status.notin_(["Completed", "Cancelled"]),
+            )
+            .order_by(SmartTask.task_id.desc())
+            .first()
+        )
+
+    if existing_task is None:
+        task_msg = msg(
+            "CC_EXEMPTION_RESOLUTION_TASK",
+            clearance_code=record.clearance_code,
+            resolution_status=resolution_status,
+            difference_amount=_money(difference_egp),
+            reason=clean_reason or "-",
+        )
+        existing_task = SmartTask(
+            task_code=f"TASK-{uuid.uuid4().hex[:8].upper()}",
+            import_file_id=record.import_file_id,
+            import_file_code=_file_label(imp_file),
+            **_task_fields(task_msg),
+            task_type="EXEMPTION_RESOLUTION",
+            priority="High",
+            status="Pending",
+            assigned_user="Customs Broker",
+            due_date=(_now() + timedelta(days=2)).strftime("%Y-%m-%d"),
+            created_by=user,
+        )
+        db.add(existing_task)
+        db.flush()
+
+    record.exemption_resolution_task_id = existing_task.task_id
+    return existing_task.task_id
+
+
+def record_exemption_resolution_service(
+    db: Session,
+    customs_clearance_id: int,
+    payload: ExemptionResolutionSubmit,
+    user: str = SYSTEM_USER,
+) -> CustomsClearanceRecord:
+    """Flat endpoint handler for recording final Nafeza claim exemption resolution."""
+    record = get_customs_clearance_service(db, customs_clearance_id)
+    ensure_file_open(db, record.import_file_id)
+    validate_settlement_open(db, record.import_file_id, "حسم الإعفاء الجمركي")
+    imp_file = _require_import_file(db, record.import_file_id)
+    validate_not_locked(record, imp_file)
+    norm_status = validate_exemption_resolution_inputs(
+        payload.exemption_resolution_status,
+        payload.exemption_not_applied_reason,
+        payload.exemption_difference_egp,
+    )
+    _apply_exemption_resolution(
+        db,
+        record,
+        imp_file,
+        resolution_status=norm_status,
+        reason=payload.exemption_not_applied_reason,
+        difference_egp=payload.exemption_difference_egp,
+        user=user,
+    )
+    _touch(record, user)
+    db.commit()
+    db.refresh(record)
+
+    _follow_up(
+        db,
+        "Exemption resolution audit log",
+        _audit,
+        db,
+        record.customs_clearance_id,
+        record.clearance_code,
+        "EXEMPTION_RESOLUTION_RECORDED",
+        user,
+        new_data={
+            "exemption_resolution_status": record.exemption_resolution_status,
+            "exemption_not_applied_reason": record.exemption_not_applied_reason,
+            "exemption_difference_egp": str(record.exemption_difference_egp) if record.exemption_difference_egp is not None else None,
+            "exemption_resolution_task_id": record.exemption_resolution_task_id,
+        },
+    )
+    db.refresh(record)
+    return record
+
+
+def lock_declaration_service(
+    db: Session,
+    customs_clearance_id: int,
+    user: str = SYSTEM_USER,
+) -> CustomsClearanceRecord:
+    """Explicitly lock a customs declaration so direct edits return 409 CC_DECLARATION_LOCKED. Idempotent."""
+    record = get_customs_clearance_service(db, customs_clearance_id)
+    ensure_file_open(db, record.import_file_id)
+    if bool(record.is_declaration_locked):
+        return record
+    now = _now()
+    record.is_declaration_locked = True
+    record.declaration_locked_at = now
+    record.declaration_locked_by = user
+    _touch(record, user)
+    db.commit()
+    db.refresh(record)
+
+    _follow_up(
+        db,
+        "Declaration locked audit log",
+        _audit,
+        db,
+        record.customs_clearance_id,
+        record.clearance_code,
+        "DECLARATION_LOCKED",
+        user,
+        new_data={
+            "is_declaration_locked": True,
+            "declaration_locked_at": now.isoformat(),
+            "declaration_locked_by": user,
+        },
+    )
+    db.refresh(record)
+    return record
 
