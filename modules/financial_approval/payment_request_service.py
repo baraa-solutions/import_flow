@@ -120,6 +120,7 @@ SERVER_OWNED_PAYMENT_FIELDS = frozenset({
     "swift_charge_bearer", "charge_bearer_mismatch", "charge_bearer_ocr_confidence", "charge_bearer_needs_review",
     "gross_transferred_amount", "our_bank_commission_amount", "our_bank_commission_currency", "our_bank_commission_egp",
     "supplier_deducted_fee_amount", "net_received_amount", "variance_reason_code", "variance_reason_notes",
+    "third_party_auth_id",
 })
 
 L_PAYMENT = "طلب الصرف"
@@ -558,6 +559,17 @@ def update_payment_request_service(
             actor=current_user_name or "system", exclude_id=db_item.payment_id,
         )
 
+    if "is_third_party_payment" in changes and changes["is_third_party_payment"] is False:
+        changes["third_party_auth_id"] = None
+    elif (
+        "third_party_beneficiary_name" in changes
+        and db_item.third_party_auth_id is not None
+    ):
+        from modules.financial_approval.third_party_payment_service import party_names_match
+
+        if not party_names_match(changes["third_party_beneficiary_name"], db_item.third_party_beneficiary_name):
+            changes["third_party_auth_id"] = None
+
     repo.apply_payment_changes(db, db_item, changes, current_version, updated_by=actor)
     db.commit()
     db.refresh(db_item)
@@ -585,6 +597,9 @@ def approve_payment_request_service(
     """Draft / Pending Approval -> Approved, with a notification to the Finance Officer."""
     db_item = _get_payment(db, payment_id)
     require_payment_status(db_item, PAYMENT_APPROVE_FROM, "approve")
+    from modules.financial_approval.third_party_payment_service import require_valid_third_party_authorization
+
+    require_valid_third_party_authorization(db, db_item)
 
     db_item.status = PAYMENT_APPROVED
     db_item.version = (db_item.version or 1) + 1
@@ -888,6 +903,16 @@ def execute_payment_service(
     """Approved -> Paid once the SWIFT transfer copy exists."""
     db_item = _get_payment(db, payment_id)
     require_payment_status(db_item, PAYMENT_PAY_FROM, "pay")
+    from modules.financial_approval.third_party_payment_service import require_valid_third_party_authorization
+
+    require_valid_third_party_authorization(
+        db,
+        db_item,
+        check_swift_mismatch=True,
+        incoming_beneficiary_name=db_item.third_party_beneficiary_name or db_item.beneficiary_name,
+        incoming_iban=db_item.iban_account_no,
+        incoming_swift=db_item.swift_code,
+    )
     ref = (swift_reference_no or "").strip() or (db_item.swift_reference_no or "").strip()
     if not ref:
         raise fa_error(
@@ -917,6 +942,16 @@ def reconcile_swift_service(
     db_item = _get_payment(db, payment_id)
     require_payment_status(db_item, PAYMENT_PAY_FROM, "reconcile")
     require_same_currency(payload.swift_transferred_currency, db_item.currency_code)
+    from modules.financial_approval.third_party_payment_service import require_valid_third_party_authorization
+
+    require_valid_third_party_authorization(
+        db,
+        db_item,
+        incoming_beneficiary_name=db_item.third_party_beneficiary_name or db_item.beneficiary_name,
+        check_swift_mismatch=True,
+        incoming_iban=db_item.iban_account_no,
+        incoming_swift=db_item.swift_code,
+    )
     _ensure_swift_ref_unused(db, payload.swift_reference_no, db_item)
 
     _apply_swift_receipt(db_item, payload.swift_transferred_amount, payload.swift_transferred_currency,
@@ -959,6 +994,16 @@ def smart_reconcile_swift_service(
     db_item = _get_payment(db, payload.payment_id)
     require_payment_status(db_item, PAYMENT_PAY_FROM, "reconcile")
     require_same_currency(payload.swift_transferred_currency, db_item.currency_code)
+    from modules.financial_approval.third_party_payment_service import require_valid_third_party_authorization
+
+    require_valid_third_party_authorization(
+        db,
+        db_item,
+        incoming_beneficiary_name=db_item.third_party_beneficiary_name or db_item.beneficiary_name,
+        check_swift_mismatch=True,
+        incoming_iban=payload.iban_account_no or db_item.iban_account_no,
+        incoming_swift=payload.swift_code or db_item.swift_code,
+    )
     _ensure_swift_ref_unused(db, payload.swift_reference_no, db_item)
 
     db_item.swift_reference_no = payload.swift_reference_no
@@ -1077,6 +1122,12 @@ def clone_payment_request_service(
             iban_account_no=orig.iban_account_no,
             bank_country=orig.bank_country,
             charge_bearer=orig.charge_bearer,
+            is_third_party_payment=bool(orig.is_third_party_payment),
+            third_party_beneficiary_name=orig.third_party_beneficiary_name,
+            intermediary_bank_name=orig.intermediary_bank_name,
+            intermediary_bank_swift=orig.intermediary_bank_swift,
+            intermediary_party_name=orig.intermediary_party_name,
+            third_party_auth_id=None,
             notes=notes,
             is_active=True,
             created_by=resolve_actor(current_user_name),

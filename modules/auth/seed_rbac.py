@@ -195,6 +195,9 @@ PERMISSIONS_CATALOG = [
     {"code": "supplier_invoices.manage", "module": "supplier_invoices", "action": "manage", "en": "Manage Supplier Invoices", "ar": "إدارة فواتير الموردين", "desc": "Can create, edit draft, revise, and allocate supplier invoices, lines, and charges"},
     {"code": "supplier_invoices.approve", "module": "supplier_invoices", "action": "approve", "en": "Approve Supplier Invoices", "ar": "اعتماد فواتير الموردين", "desc": "Can approve supplier invoices after SWIFT, incoterm split, and Proforma variance checks"},
     {"code": "supplier_invoices.swift_override", "module": "supplier_invoices", "action": "swift_override", "en": "Executive SWIFT Mismatch Override", "ar": "استثناء تنفيذي لفارق الفاتورة عن السويفت", "desc": "Independent executive override (ADMIN and GENERAL_MANAGER only, with SoD) to approve an invoice exceeding linked SWIFT transfers without clearing the persistent alert"},
+
+    # 36. Third-Party Payment Authorization (Batch 2 Stage 4 / PR-2D / D21)
+    {"code": "payment_third_party.approve", "module": "financial_approval", "action": "approve_third_party", "en": "Approve Third-Party Payment Authorizations", "ar": "اعتماد تفويضات الدفع لطرف ثالث", "desc": "Can approve, reject, or revoke written third-party payment authorizations with strict segregation of duties (ADMIN, GENERAL_MANAGER, and FINANCE_OFFICER only)"},
 ]
 
 
@@ -253,6 +256,7 @@ ROLES_CONFIG = [
             "broker_custody.view",
             "legal_claims.view",
             "supplier_invoices.view", "supplier_invoices.manage", "supplier_invoices.approve", "supplier_invoices.swift_override",
+            "payment_third_party.approve",
         ],
     },
     {
@@ -386,6 +390,7 @@ ROLES_CONFIG = [
             "broker_custody.view",
             "legal_claims.view",
             "supplier_invoices.view", "supplier_invoices.manage", "supplier_invoices.approve",
+            "payment_third_party.approve",
         ],
     },
     {

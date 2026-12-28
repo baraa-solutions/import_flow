@@ -42,6 +42,11 @@ class PaymentRequestBase(BaseModel):
     iban_account_no: Optional[str] = None
     bank_country: Optional[str] = None
     charge_bearer: Optional[str] = Field(None, max_length=10, description="Intended charge bearer: OUR, SHA, or BEN")
+    is_third_party_payment: bool = False
+    third_party_beneficiary_name: Optional[str] = Field(None, max_length=200)
+    intermediary_bank_name: Optional[str] = Field(None, max_length=200)
+    intermediary_bank_swift: Optional[str] = Field(None, max_length=50)
+    intermediary_party_name: Optional[str] = Field(None, max_length=200)
     notes: Optional[str] = None
 
 
@@ -84,6 +89,12 @@ class PaymentRequestUpdate(BaseModel):
     swift_code: Optional[str] = None
     iban_account_no: Optional[str] = None
     charge_bearer: Optional[str] = Field(None, max_length=10, description="Intended charge bearer: OUR, SHA, or BEN")
+    is_third_party_payment: Optional[bool] = None
+    third_party_beneficiary_name: Optional[str] = Field(None, max_length=200)
+    intermediary_bank_name: Optional[str] = Field(None, max_length=200)
+    intermediary_bank_swift: Optional[str] = Field(None, max_length=50)
+    intermediary_party_name: Optional[str] = Field(None, max_length=200)
+    third_party_auth_id: Optional[int] = None
     swift_reference_no: Optional[str] = None
     swift_receipt_date: Optional[date] = None
     swift_transferred_amount: Optional[float] = None
@@ -154,6 +165,12 @@ class PaymentRequestResponse(PaymentRequestBase):
     variance_reason_notes: Optional[str] = None
     paid_amount_egp: Optional[float] = None
     paid_exchange_rate: Optional[float] = None
+    is_third_party_payment: bool = False
+    third_party_beneficiary_name: Optional[str] = None
+    intermediary_bank_name: Optional[str] = None
+    intermediary_bank_swift: Optional[str] = None
+    intermediary_party_name: Optional[str] = None
+    third_party_auth_id: Optional[int] = None
     smart_task_code: Optional[str] = None
     is_active: bool
     created_at: datetime
@@ -504,4 +521,88 @@ class BudgetSyncResultResponse(BaseModel):
     message: str
     message_code: Optional[str] = None
     message_params: Dict[str, Any] = {}
+
+
+# --- THIRD-PARTY PAYMENT AUTHORIZATION SCHEMAS (Batch 2 Stage 4 / PR-2D / D21) ---
+ThirdPartyAuthStatusLiteral = Literal["PENDING", "APPROVED", "REJECTED", "REVOKED"]
+
+
+class ThirdPartyAuthCreate(BaseModel):
+    payment_id: int = Field(..., gt=0)
+    import_file_id: Optional[int] = Field(None, gt=0)
+    supplier_id: Optional[int] = Field(None, gt=0)
+    third_party_name: str = Field(..., min_length=2, max_length=200)
+    third_party_country: Optional[str] = Field(None, max_length=100)
+    third_party_iban: Optional[str] = Field(None, max_length=100)
+    third_party_swift_code: Optional[str] = Field(None, max_length=50)
+    third_party_bank_name: Optional[str] = Field(None, max_length=200)
+    relationship_to_supplier: str = Field(..., min_length=2, max_length=150)
+    reason: str = Field(..., min_length=3)
+    valid_from: Optional[date] = None
+    valid_until: Optional[date] = None
+
+
+class ThirdPartyAuthUpdate(BaseModel):
+    third_party_name: Optional[str] = Field(None, min_length=2, max_length=200)
+    third_party_country: Optional[str] = Field(None, max_length=100)
+    third_party_iban: Optional[str] = Field(None, max_length=100)
+    third_party_swift_code: Optional[str] = Field(None, max_length=50)
+    third_party_bank_name: Optional[str] = Field(None, max_length=200)
+    relationship_to_supplier: Optional[str] = Field(None, min_length=2, max_length=150)
+    reason: Optional[str] = Field(None, min_length=3)
+    valid_from: Optional[date] = None
+    valid_until: Optional[date] = None
+    expected_version: Optional[int] = Field(None, ge=1)
+    version: Optional[int] = Field(None, ge=1)
+
+
+class ThirdPartyAuthApproveRequest(BaseModel):
+    expected_version: Optional[int] = Field(None, ge=1)
+    version: Optional[int] = Field(None, ge=1)
+
+
+class ThirdPartyAuthRejectRequest(BaseModel):
+    rejection_reason: str = Field(..., min_length=3)
+    expected_version: Optional[int] = Field(None, ge=1)
+    version: Optional[int] = Field(None, ge=1)
+
+
+class ThirdPartyAuthRevokeRequest(BaseModel):
+    reason: str = Field(..., min_length=3)
+    expected_version: Optional[int] = Field(None, ge=1)
+    version: Optional[int] = Field(None, ge=1)
+
+
+@read_model
+class ThirdPartyAuthResponse(BaseModel):
+    auth_id: int
+    auth_code: str
+    payment_id: int
+    import_file_id: Optional[int] = None
+    supplier_id: Optional[int] = None
+    third_party_name: str
+    third_party_country: Optional[str] = None
+    third_party_iban: Optional[str] = None
+    third_party_swift_code: Optional[str] = None
+    third_party_bank_name: Optional[str] = None
+    relationship_to_supplier: str
+    reason: str
+    authorization_doc_path: Optional[str] = None
+    authorization_doc_uploaded_by: Optional[str] = None
+    valid_from: Optional[date] = None
+    valid_until: Optional[date] = None
+    status: str
+    recorded_by: str
+    recorded_at: datetime
+    approved_by: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    rejection_reason: Optional[str] = None
+    version: int = 1
+    is_active: bool = True
+    created_at: datetime
+    updated_at: datetime
+    created_by: Optional[str] = None
+    updated_by: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
 
