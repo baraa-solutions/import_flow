@@ -433,20 +433,6 @@ def reconcile_reviewed_batch_service(
     require_payment_status(db_item, PAYMENT_PAY_FROM, "reconcile")
 
     field_map = {f.field_key: f.final_value for f in batch.fields}
-    from modules.financial_approval.third_party_payment_service import require_valid_third_party_authorization
-
-    require_valid_third_party_authorization(
-        db,
-        db_item,
-        incoming_beneficiary_name=(
-            field_map.get("beneficiary_name")
-            or db_item.third_party_beneficiary_name
-            or db_item.beneficiary_name
-        ),
-        check_swift_mismatch=True,
-        incoming_iban=field_map.get("beneficiary_account_or_iban") or db_item.iban_account_no,
-        incoming_swift=field_map.get("beneficiary_bank_swift") or db_item.swift_code,
-    )
     swift_ref = (field_map.get("transaction_reference") or "").strip()
     if not swift_ref:
         raise batch_status_error(batch, status.HTTP_400_BAD_REQUEST)
@@ -492,6 +478,21 @@ def reconcile_reviewed_batch_service(
     currency = field_map.get("currency") or db_item.currency_code
     require_same_currency(currency, db_item.currency_code)
     _ensure_swift_ref_unused(db, swift_ref, db_item)
+
+    from modules.financial_approval.third_party_payment_service import require_valid_third_party_authorization
+
+    require_valid_third_party_authorization(
+        db,
+        db_item,
+        incoming_beneficiary_name=(
+            field_map.get("beneficiary_name")
+            or db_item.third_party_beneficiary_name
+            or db_item.beneficiary_name
+        ),
+        check_swift_mismatch=True,
+        incoming_iban=field_map.get("beneficiary_account_or_iban") or db_item.iban_account_no,
+        incoming_swift=field_map.get("beneficiary_bank_swift") or db_item.swift_code,
+    )
 
     db_item.swift_reference_no = swift_ref
     _apply_swift_receipt(db_item, amount, currency, receipt_date)
