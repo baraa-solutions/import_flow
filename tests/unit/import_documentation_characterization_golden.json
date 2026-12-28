@@ -11467,7 +11467,16 @@
   "has_discrepancies": true,
   "has_critical_mismatch": true,
   "is_issued_retrospectively": false,
-  "sequence_findings": [],
+  "sequence_findings": [
+   {
+    "code": "EUR1_REVISED_RULES_MISSING",
+    "severity": "WARNING",
+    "origin_country": "Italy",
+    "eur1_revised_rules": null,
+    "message_en": "EU-27 EUR.1 certificate for origin 'Italy' is missing 'REVISED RULES' confirmation.",
+    "message_ar": "شهادة EUR.1 الأوروبية لبلد المنشأ 'Italy' تفتقد تأكيد القواعد المعدلة (REVISED RULES)."
+   }
+  ],
   "status": "Correction Requested"
  },
  "compare_coo::partial": {
@@ -11720,7 +11729,16 @@
   "has_discrepancies": true,
   "has_critical_mismatch": true,
   "is_issued_retrospectively": false,
-  "sequence_findings": [],
+  "sequence_findings": [
+   {
+    "code": "EUR1_REVISED_RULES_MISSING",
+    "severity": "WARNING",
+    "origin_country": "European Union",
+    "eur1_revised_rules": null,
+    "message_en": "EU-27 EUR.1 certificate for origin 'European Union' is missing 'REVISED RULES' confirmation.",
+    "message_ar": "شهادة EUR.1 الأوروبية لبلد المنشأ 'European Union' تفتقد تأكيد القواعد المعدلة (REVISED RULES)."
+   }
+  ],
   "status": "Correction Requested"
  },
  "compare_coo::full_mismatch": {
