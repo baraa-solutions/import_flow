@@ -192,3 +192,163 @@ class BankForm4Response(LegacyRowTolerantModel):
 class BankForm4ListResponse(BaseModel):
     total: int
     items: List[BankForm4Response]
+
+
+# ── Batch 3 Stage 1 (PR-3A / D16): Form 4 Classification, Exemptions & FOC Warning ──
+
+class Form4ExemptionRuleCreate(BaseModel):
+    rule_code: str = Field(..., min_length=2, max_length=80)
+    name_ar: str = Field(..., min_length=2, max_length=255)
+    name_en: str = Field(..., min_length=2, max_length=255)
+    description_ar: Optional[str] = None
+    description_en: Optional[str] = None
+    max_amount_usd: Optional[float] = Field(None, ge=0.0)
+    window_months: Optional[int] = Field(None, ge=1)
+    requires_original_shipment_link: bool = False
+    requires_doc_attachment: bool = True
+    requires_manager_approval: bool = True
+    non_split_check: bool = False
+    source_reference: Optional[str] = Field(None, max_length=500)
+    effective_date: Optional[date] = None
+    verification_status: str = Field("TEMPORARY")
+    document_required_label: Optional[str] = Field(None, max_length=255)
+    is_active: bool = True
+    reason: Optional[str] = None
+
+
+class Form4ExemptionRuleUpdate(BaseModel):
+    name_ar: Optional[str] = Field(None, min_length=2, max_length=255)
+    name_en: Optional[str] = Field(None, min_length=2, max_length=255)
+    description_ar: Optional[str] = None
+    description_en: Optional[str] = None
+    max_amount_usd: Optional[float] = Field(None, ge=0.0)
+    window_months: Optional[int] = Field(None, ge=1)
+    requires_original_shipment_link: Optional[bool] = None
+    requires_doc_attachment: Optional[bool] = None
+    requires_manager_approval: Optional[bool] = None
+    non_split_check: Optional[bool] = None
+    source_reference: Optional[str] = Field(None, max_length=500)
+    effective_date: Optional[date] = None
+    verification_status: Optional[str] = None
+    document_required_label: Optional[str] = Field(None, max_length=255)
+    is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1)
+    expected_version: Optional[int] = Field(None, ge=1)
+    reason: Optional[str] = None
+
+
+@read_model
+class Form4ExemptionRuleResponse(LegacyRowTolerantModel):
+    rule_id: int
+    rule_code: str
+    name_ar: str
+    name_en: str
+    description_ar: Optional[str] = None
+    description_en: Optional[str] = None
+    max_amount_usd: Optional[float] = None
+    window_months: Optional[int] = None
+    requires_original_shipment_link: bool = False
+    requires_doc_attachment: bool = True
+    requires_manager_approval: bool = True
+    non_split_check: bool = False
+    source_reference: Optional[str] = None
+    effective_date: Optional[date] = None
+    verification_status: str = "TEMPORARY"
+    document_required_label: Optional[str] = None
+    is_active: bool = True
+    version: int = 1
+    created_at: Optional[datetime] = None
+    created_by: Optional[str] = None
+    updated_at: Optional[datetime] = None
+    updated_by: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Form4ExemptionRuleListResponse(BaseModel):
+    total: int
+    items: List[Form4ExemptionRuleResponse]
+
+
+class Form4ClassificationRequest(BaseModel):
+    classification: str = Field(..., description="SUBJECT, EXEMPT, or EXCEPTED")
+    rule_code: Optional[str] = Field(None, max_length=80)
+    reason: Optional[str] = None
+    original_import_file_id: Optional[int] = Field(None, gt=0)
+    amount_usd: Optional[float] = Field(None, gt=0.0)
+
+
+@read_model
+class Form4ExemptionResponse(LegacyRowTolerantModel):
+    exemption_id: int
+    exemption_code: str
+    import_file_id: int
+    classification: str
+    rule_code: Optional[str] = None
+    original_import_file_id: Optional[int] = None
+    amount_usd_snapshot: Optional[float] = None
+    rolling_window_usd_snapshot: Optional[float] = None
+    reason: str
+    attachment_path: Optional[str] = None
+    attachment_uploaded_by: Optional[str] = None
+    status: str
+    approved_by: Optional[str] = None
+    approved_role: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    rejection_reason: Optional[str] = None
+    is_active: bool = True
+    version: int = 1
+    created_at: Optional[datetime] = None
+    created_by: Optional[str] = None
+    updated_at: Optional[datetime] = None
+    updated_by: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Form4ClassificationStatusResponse(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    form4_classification: Optional[str] = None
+    form4_classification_enforced: bool = False
+    form4_exemption_rule_code: Optional[str] = None
+    form4_exception_reason: Optional[str] = None
+    form4_classified_by: Optional[str] = None
+    form4_classified_at: Optional[datetime] = None
+    has_issued_form4: bool = False
+    has_approved_exemption: bool = False
+    clearance_gate_satisfied: bool = True
+    active_exemption: Optional[Form4ExemptionResponse] = None
+    exemptions: List[Form4ExemptionResponse] = Field(default_factory=list)
+
+
+class Form4ExemptionApproveRequest(BaseModel):
+    reason: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
+    expected_version: Optional[int] = Field(None, ge=1)
+
+
+class Form4ExemptionRejectRequest(BaseModel):
+    reason: str = Field(..., min_length=5)
+    version: Optional[int] = Field(None, ge=1)
+    expected_version: Optional[int] = Field(None, ge=1)
+
+
+class Form4ExemptionRevokeRequest(BaseModel):
+    reason: str = Field(..., min_length=5)
+    version: Optional[int] = Field(None, ge=1)
+    expected_version: Optional[int] = Field(None, ge=1)
+
+
+class Form4FocCheckResponse(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    warning_triggered: bool = False
+    has_foc_lines: bool = False
+    has_zero_value_invoice: bool = False
+    has_customs_value_phrase: bool = False
+    missing_customs_value_phrase: bool = False
+    triggers: List[str] = Field(default_factory=list)
+    notification_id: Optional[int] = None
+    notification_created: bool = False
+    blocking: bool = False

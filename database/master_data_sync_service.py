@@ -663,6 +663,8 @@ class MasterDataSyncService:
         clearance_added = self.sync_clearance_expenses()
         shipping_lines_added = self.sync_shipping_lines()
         rbac_res = seed_rbac(self.db)
+        from modules.bank_form4.exemption_seed import seed_default_form4_exemptions
+        form4_exemptions_res = seed_default_form4_exemptions(self.db)
         expense_catalog_res = self.sync_expense_catalog()
         guide_res = self.sync_experience_guide_seeds()
         tax_rates_added = self.sync_tax_rates()
@@ -678,6 +680,7 @@ class MasterDataSyncService:
             "clearance_expenses_added": clearance_added,
             "shipping_lines_added": shipping_lines_added,
             "rbac": rbac_res,
+            "form4_exemptions": form4_exemptions_res,
             "expense_catalog": expense_catalog_res,
             "experience_guide": guide_res,
             "tax_rates_added": tax_rates_added,

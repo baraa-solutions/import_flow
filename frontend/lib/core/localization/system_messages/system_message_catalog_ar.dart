@@ -2766,4 +2766,68 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'FA_THIRD_PARTY_REASON_REQUIRED': {
     'note': 'يجب ذكر سبب مكتوب لرفض أو إلغاء التفويض {auth_code}.',
   },
+  'FORM4_D16_CLASSIFICATION_INVALID': {
+    'note': 'تصنيف نموذج 4 غير صالح. القيم المسموحة: SUBJECT أو EXEMPT أو EXCEPTED.',
+  },
+  'FORM4_D16_RULE_REQUIRED': {
+    'note': 'يجب تحديد كود قاعدة إعفاء نموذج 4 نشطة (rule_code) عند اختيار التصنيف EXEMPT.',
+  },
+  'FORM4_D16_RULE_NOT_FOUND': {
+    'note': 'قاعدة إعفاء نموذج 4 غير موجودة أو غير نشطة.',
+  },
+  'FORM4_D16_RULE_EXISTS': {
+    'note': 'توجد بالفعل قاعدة إعفاء نموذج 4 بنفس الكود (rule_code).',
+  },
+  'FORM4_D16_REASON_REQUIRED': {
+    'note': 'يجب إدخال سبب مكتوب لا يقل عن 5 أحرف.',
+  },
+  'FORM4_D16_AMOUNT_REQUIRED': {
+    'note': 'يجب توفر قيمة الشحنة بالدولار لتقييم حد إعفاء نموذج 4.',
+  },
+  'FORM4_D16_UNDER_2000_EXCEEDED': {
+    'note': 'قيمة الشحنة ({amount} دولار) تتجاوز الحد الأقصى للإعفاء غير المجزأ ({limit} دولار).',
+  },
+  'FORM4_D16_SPLIT_LIMIT_EXCEEDED': {
+    'note': 'إجمالي الشحنات المرتبطة/المجزأة ({combined_amount} دولار) يتجاوز الحد الأقصى للإعفاء غير المجزأ ({limit} دولار).',
+  },
+  'FORM4_D16_COMPANY_REQUIRED': {
+    'note': 'يجب ربط ملف الاستيراد بشركة نشطة لحساب سقف الاستخدام الخاص التراكمي.',
+  },
+  'FORM4_D16_PRIVATE_USE_CAP_EXCEEDED': {
+    'note': 'إجمالي الاستخدام الخاص خلال آخر {window_months} أشهر ({rolling_total} دولار) يتجاوز سقف الشركة البالغ {limit} دولار.',
+  },
+  'FORM4_D16_ORIGINAL_SHIPMENT_REQUIRED': {
+    'note': 'يتطلب هذا الإعفاء ربط الشحنة بملف شحنة أصلية نشط ومختلف عن الشحنة الحالية (original_import_file_id).',
+  },
+  'FORM4_D16_ATTACHMENT_REQUIRED': {
+    'note': 'يجب رفع مستند إثبات الإعفاء قبل اعتماد طلب الإعفاء {exemption_code}.',
+  },
+  'FORM4_D16_ATTACHMENT_INVALID': {
+    'note': 'مسار مرفق الإعفاء غير صالح أو خارج مجلد مرفقات إعفاءات نموذج 4 المسموح به.',
+  },
+  'FORM4_D16_ATTACHMENT_INVALID_TYPE': {
+    'note': 'صيغة مرفق الإعفاء غير مدعومة. الصيغ المسموحة: .pdf، .png، .jpg، .jpeg.',
+  },
+  'FORM4_D16_ATTACHMENT_TOO_LARGE': {
+    'note': 'حجم مرفق الإعفاء المرفوع يتجاوز الحد الأقصى المسموح به.',
+  },
+  'FORM4_D16_SOD_VIOLATION': {
+    'note': 'فصل المهام: لا يجوز لمعتمد الإعفاء أن يكون نفس المستخدم الذي أنشأ طلب الإعفاء أو رفع مرفقه.',
+  },
+  'FORM4_D16_EXEMPTION_LOCKED': {
+    'note': "لا يمكن تعديل طلب إعفاء نموذج 4 ({exemption_code}) أو تحويله من الحالة '{status}'.",
+  },
+  'FORM4_D16_CLASSIFICATION_REQUIRED': {
+    'note': 'يجب تصنيف ملف الاستيراد {import_file_code} في نموذج 4 (SUBJECT أو EXEMPT أو EXCEPTED) قبل التخليص الجمركي أو قيد 46.',
+  },
+  'FORM4_D16_FORM4_REQUIRED': {
+    'note': 'ملف الاستيراد {import_file_code} مصنف خاضعاً (SUBJECT) ويتطلب رقم نموذج 4 صادراً قبل التخليص الجمركي أو قيد 46.',
+  },
+  'FORM4_D16_EXEMPTION_APPROVAL_REQUIRED': {
+    'note': 'ملف الاستيراد {import_file_code} مصنف ({classification}) ويتطلب موافقة مدير معتمدة على الإعفاء قبل التخليص الجمركي أو قيد 46.',
+  },
+  'FORM4_FOC_WARNING': {
+    'title': 'تنبيه وارد مجاني نموذج 4 ({import_file_code})',
+    'body': 'تم رصد مؤشرات وارد مجاني أو فاتورة بقيمة صفر على الملف {import_file_code}: {details}.',
+  },
 };

@@ -49,6 +49,16 @@ ROUTE_PERMISSION_MATRIX = [
     ("GET", f"/api/v1/bank-form4/value-match/{FILE_ID}", "bank_form4.view"),
     ("GET", f"/api/v1/bank-form4/by-file/{FILE_ID}", "bank_form4.view"),
     ("GET", "/api/v1/bank-form4/by-number/F4-W15-001", "bank_form4.view"),
+    ("GET", "/api/v1/bank-form4/exemption-rules", "bank_form4.view"),
+    ("POST", "/api/v1/bank-form4/exemption-rules", "bank_form4.manage"),
+    ("PUT", "/api/v1/bank-form4/exemption-rules/1", "bank_form4.manage"),
+    ("GET", f"/api/v1/bank-form4/classification/{FILE_ID}", "bank_form4.view"),
+    ("POST", f"/api/v1/bank-form4/classification/{FILE_ID}", "bank_form4.manage"),
+    ("POST", "/api/v1/bank-form4/exemptions/1/attachment", "bank_form4.manage"),
+    ("POST", "/api/v1/bank-form4/exemptions/1/approve", "bank_form4.manage"),
+    ("POST", "/api/v1/bank-form4/exemptions/1/reject", "bank_form4.manage"),
+    ("POST", "/api/v1/bank-form4/exemptions/1/revoke", "bank_form4.manage"),
+    ("GET", f"/api/v1/bank-form4/foc-check/{FILE_ID}", "bank_form4.view"),
     ("GET", "/api/v1/bank-form4/1", "bank_form4.view"),
     ("PUT", "/api/v1/bank-form4/1", "bank_form4.manage"),
     ("POST", "/api/v1/bank-form4/1/calculate-delay-cost", "bank_form4.manage"),
@@ -304,6 +314,8 @@ def test_route_matrix_matches_actual_route_permissions(app):
         "{file_id}": str(FILE_ID),
         "{form4_number}": "F4-W15-001",
         "{form4_id}": "1",
+        "{rule_id}": "1",
+        "{exemption_id}": "1",
         "{record_id}": "1",
         "{session_id}": "1",
         "{item_id}": "1",
@@ -321,7 +333,7 @@ def test_route_matrix_matches_actual_route_permissions(app):
             for method in route.methods:
                 actual[(method, sample_path)] = code
     expected = {(method, path.split("?")[0]): perm for method, path, perm in ROUTE_PERMISSION_MATRIX}
-    assert len(actual) == 45
+    assert len(actual) == 55
     assert actual == expected
     assert set(expected.values()) <= catalog
 

@@ -957,6 +957,22 @@ def _evaluate_bank_link_preconditions(
             }
         )
 
+    # (a2) Batch 3 / D16 Form 4 classification gate (only when form4_classification_enforced=True)
+    from modules.bank_form4.exemption_service import validate_form4_clearance_gate
+    try:
+        validate_form4_clearance_gate(db, imp_file)
+    except HTTPException as exc:
+        detail = exc.detail
+        err_code = detail.get("code") if isinstance(detail, dict) else "FORM4_D16_CLASSIFICATION_REQUIRED"
+        err_msg = detail.get("message_en") or detail.get("message") if isinstance(detail, dict) else str(detail)
+        reasons.append(
+            {
+                "condition": err_code or "FORM4_D16_CLASSIFICATION_REQUIRED",
+                "message_ar": (detail.get("message_ar") or detail.get("message")) if isinstance(detail, dict) else str(detail),
+                "message_en": err_msg,
+            }
+        )
+
     # (b) Approved final invoice & W1.1 SWIFT comparison rule (or approved W1.1 exception)
     cmp_data = get_file_invoice_swift_comparison(db, imp_file.import_file_id)
     if cmp_data is None or not cmp_data.get("final_invoice_approved"):
@@ -1935,6 +1951,8 @@ def register_customs_declaration_46_service(
     """CS-03: Form 46 on the record, ImportFile sync (form46_*, progress >= 86%), then tasks, notification and
     the STEP_13 -> STEP_14/15 board advance."""
     imp_file = _require_import_file(db, payload.import_file_id)
+    from modules.bank_form4.exemption_service import validate_form4_clearance_gate
+    validate_form4_clearance_gate(db, imp_file)
     existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)
     validate_not_released(existing_rec, imp_file)
 
@@ -2041,6 +2059,8 @@ def record_customs_inspection_sampling_service(
     """CL-01: inspection / sampling report on the record, ImportFile sync (progress >= 88%), then tasks,
     notification and the STEP_14 -> STEP_15/17 board advance."""
     imp_file = _require_import_file(db, payload.import_file_id)
+    from modules.bank_form4.exemption_service import validate_form4_clearance_gate
+    validate_form4_clearance_gate(db, imp_file)
     existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)
     validate_not_released(existing_rec, imp_file)
 

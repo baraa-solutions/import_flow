@@ -1,5 +1,17 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -50,3 +62,148 @@ class BankForm4Record(Base):
     # Relationships
     import_file = relationship("ImportFile", foreign_keys=[import_file_id], backref="bank_form4_records")
     bank = relationship("ExternalServiceProvider", foreign_keys=[bank_id])
+
+
+class Form4ExemptionRule(Base):
+    """Configurable catalog of Form 4 exemptions (SEED_ONCE; Batch 3 / PR-3A / D16)."""
+
+    __tablename__ = "form4_exemption_rules"
+    __table_args__ = (
+        CheckConstraint(
+            "verification_status IN ('TEMPORARY', 'CONFIRMED')",
+            name="ck_f4er_verification_status",
+        ),
+    )
+
+    rule_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    rule_code = Column(String(80), unique=True, nullable=False, index=True)
+    name_ar = Column(String(255), nullable=False)
+    name_en = Column(String(255), nullable=False)
+    description_ar = Column(Text, nullable=True)
+    description_en = Column(Text, nullable=True)
+    max_amount_usd = Column(Float, nullable=True)
+    window_months = Column(Integer, nullable=True)
+    requires_original_shipment_link = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("0"),
+    )
+    requires_doc_attachment = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+    )
+    requires_manager_approval = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+    )
+    non_split_check = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("0"),
+    )
+    source_reference = Column(String(500), nullable=True)
+    effective_date = Column(Date, nullable=True)
+    verification_status = Column(
+        String(20),
+        nullable=False,
+        default="TEMPORARY",
+        server_default=text("'TEMPORARY'"),
+    )
+    document_required_label = Column(String(255), nullable=True)
+
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+        index=True,
+    )
+    version = Column(Integer, nullable=False, default=1, server_default=text("1"))
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_by = Column(String(100), nullable=False, default="system")
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_by = Column(String(100), nullable=False, default="system")
+
+
+class ImportFileForm4Exemption(Base):
+    """Per-shipment Form 4 exemption or manager exception request with strict SoD."""
+
+    __tablename__ = "import_file_form4_exemptions"
+    __table_args__ = (
+        CheckConstraint(
+            "classification IN ('EXEMPT', 'EXCEPTED')",
+            name="ck_iffe_classification",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING', 'APPROVED', 'REJECTED', 'REVOKED')",
+            name="ck_iffe_status",
+        ),
+        CheckConstraint(
+            "approved_by IS NULL OR approved_by <> created_by",
+            name="ck_iffe_sod",
+        ),
+    )
+
+    exemption_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    exemption_code = Column(String(50), unique=True, nullable=False, index=True)
+    import_file_id = Column(
+        Integer,
+        ForeignKey("import_files.import_file_id"),
+        nullable=False,
+        index=True,
+    )
+    classification = Column(String(20), nullable=False)
+    rule_code = Column(String(80), nullable=True, index=True)
+    original_import_file_id = Column(
+        Integer,
+        ForeignKey("import_files.import_file_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    amount_usd_snapshot = Column(Float, nullable=True)
+    rolling_window_usd_snapshot = Column(Float, nullable=True)
+    reason = Column(Text, nullable=False)
+    attachment_path = Column(String(500), nullable=True)
+    attachment_uploaded_by = Column(String(100), nullable=True)
+    status = Column(
+        String(20),
+        nullable=False,
+        default="PENDING",
+        server_default=text("'PENDING'"),
+        index=True,
+    )
+    approved_by = Column(String(100), nullable=True)
+    approved_role = Column(String(50), nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    rejection_reason = Column(Text, nullable=True)
+
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+        index=True,
+    )
+    version = Column(Integer, nullable=False, default=1, server_default=text("1"))
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_by = Column(String(100), nullable=False)
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_by = Column(String(100), nullable=False)
+
+    import_file = relationship("ImportFile", foreign_keys=[import_file_id])
+    original_import_file = relationship("ImportFile", foreign_keys=[original_import_file_id])

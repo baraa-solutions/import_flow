@@ -2,7 +2,7 @@
 # This file is used by Alembic to discover all tables for migrations and schema verification
 
 from modules.audit_logs.model import AuditLog
-from modules.bank_form4.model import BankForm4Record
+from modules.bank_form4.model import BankForm4Record, Form4ExemptionRule, ImportFileForm4Exemption
 from modules.broker_custody.model import BrokerCustodyAdvance, BrokerExpenseItem
 from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.cargo_shipping.model import CargoShippingRecord

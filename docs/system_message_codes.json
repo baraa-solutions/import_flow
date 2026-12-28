@@ -3233,12 +3233,164 @@
       "note"
     ]
   },
+  "FORM4_D16_AMOUNT_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_ATTACHMENT_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_ATTACHMENT_INVALID_TYPE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_ATTACHMENT_REQUIRED": {
+    "params": [
+      "exemption_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_ATTACHMENT_TOO_LARGE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_CLASSIFICATION_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_CLASSIFICATION_REQUIRED": {
+    "params": [
+      "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_COMPANY_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_EXEMPTION_APPROVAL_REQUIRED": {
+    "params": [
+      "classification",
+      "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_EXEMPTION_LOCKED": {
+    "params": [
+      "exemption_code",
+      "status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_FORM4_REQUIRED": {
+    "params": [
+      "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_ORIGINAL_SHIPMENT_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_PRIVATE_USE_CAP_EXCEEDED": {
+    "params": [
+      "limit",
+      "rolling_total",
+      "window_months"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_REASON_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_RULE_EXISTS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_RULE_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_RULE_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_SOD_VIOLATION": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_SPLIT_LIMIT_EXCEEDED": {
+    "params": [
+      "combined_amount",
+      "limit"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FORM4_D16_UNDER_2000_EXCEEDED": {
+    "params": [
+      "amount",
+      "limit"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "FORM4_DUPLICATE_NUMBER": {
     "params": [
       "form4_number"
     ],
     "parts": [
       "note"
+    ]
+  },
+  "FORM4_FOC_WARNING": {
+    "params": [
+      "details",
+      "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "FORM4_INVOICE_TRANSFER_MISMATCH": {

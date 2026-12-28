@@ -164,6 +164,26 @@ class ImportFile(Base):
     form4_request_date = Column(Date, nullable=True)
     form4_received_date = Column(Date, nullable=True)
     form4_execution_days = Column(Integer, nullable=True)
+    # Batch 3 Stage 1 (PR-3A / D16): Form 4 classification & exemption gate.
+    # Legacy rows default to form4_classification_enforced=False (0) and remain unblocked.
+    form4_classification = Column(
+        String(20),
+        CheckConstraint(
+            "form4_classification IS NULL OR form4_classification IN ('SUBJECT', 'EXEMPT', 'EXCEPTED')",
+            name="form4_classification",  # naming convention -> ck_import_files_form4_classification
+        ),
+        nullable=True,
+    )
+    form4_classification_enforced = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("0"),
+    )
+    form4_exemption_rule_code = Column(String(80), nullable=True, index=True)
+    form4_exception_reason = Column(Text, nullable=True)
+    form4_classified_by = Column(String(100), nullable=True)
+    form4_classified_at = Column(DateTime, nullable=True)
     swift_no = Column(String(100), nullable=True)
     form46_no = Column(String(100), nullable=True)
     form46_date = Column(DateTime, nullable=True)
