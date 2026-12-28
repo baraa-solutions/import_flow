@@ -352,3 +352,181 @@ class Form4FocCheckResponse(BaseModel):
     notification_id: Optional[int] = None
     notification_created: bool = False
     blocking: bool = False
+
+
+# ── Batch 3 Stage 2 (PR-3B / D17): Cairo Bank Holidays, SLA, Pauses & Pre-Send Attestation ──
+
+class CairoBankHolidayCreate(BaseModel):
+    holiday_date: date
+    name_ar: str = Field(..., min_length=2, max_length=150)
+    name_en: str = Field(..., min_length=2, max_length=150)
+    source_reference: Optional[str] = Field(None, max_length=255)
+    verification_status: str = Field("TEMPORARY")
+    reason: Optional[str] = None
+
+
+class CairoBankHolidayUpdate(BaseModel):
+    holiday_date: Optional[date] = None
+    name_ar: Optional[str] = Field(None, min_length=2, max_length=150)
+    name_en: Optional[str] = Field(None, min_length=2, max_length=150)
+    source_reference: Optional[str] = Field(None, max_length=255)
+    verification_status: Optional[str] = None
+    is_active: Optional[bool] = None
+    reason: Optional[str] = None
+
+
+@read_model
+class CairoBankHolidayResponse(LegacyRowTolerantModel):
+    holiday_id: int
+    holiday_date: date
+    name_ar: str
+    name_en: str
+    source_reference: Optional[str] = None
+    verification_status: str = "TEMPORARY"
+    is_active: bool = True
+    created_at: Optional[datetime] = None
+    created_by: Optional[str] = None
+    updated_at: Optional[datetime] = None
+    updated_by: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CairoBankHolidayListResponse(BaseModel):
+    total: int
+    items: List[CairoBankHolidayResponse]
+
+
+class Form4SlaPauseCreate(BaseModel):
+    pause_start_date: date
+    pause_end_date: Optional[date] = None
+    reason: str = Field(..., min_length=1)
+    bank_doc_id: Optional[int] = Field(None, gt=0)
+    form4_id: Optional[int] = Field(None, gt=0)
+
+
+class Form4SlaPauseResume(BaseModel):
+    pause_end_date: Optional[date] = None
+
+
+@read_model
+class Form4SlaPauseResponse(LegacyRowTolerantModel):
+    pause_id: int
+    import_file_id: int
+    bank_doc_id: Optional[int] = None
+    form4_id: Optional[int] = None
+    pause_start_date: date
+    pause_end_date: Optional[date] = None
+    reason: str
+    created_by: Optional[str] = None
+    resumed_by: Optional[str] = None
+    resumed_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    updated_by: Optional[str] = None
+    is_active: bool = True
+    is_open: bool = False
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Form4SlaPauseListResponse(BaseModel):
+    total: int
+    items: List[Form4SlaPauseResponse]
+
+
+class Form4SlaStatusResponse(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    status: str
+    submitted_date: Optional[date] = None
+    submitted_source: Optional[str] = None
+    completed_date: Optional[date] = None
+    completed_source: Optional[str] = None
+    is_completed: bool = False
+    sla_business_days: int = 4
+    gross_business_days: int = 0
+    paused_business_days: int = 0
+    net_elapsed_days: int = 0
+    is_breached: bool = False
+    open_pause_count: int = 0
+    pauses: List[Form4SlaPauseResponse] = Field(default_factory=list)
+
+
+class Form4SlaAlertItem(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    submitted_date: str
+    net_elapsed_days: int
+    sla_business_days: int
+    notification_id: int
+    notification_created: bool
+
+
+class Form4SlaAlertSweepResponse(BaseModel):
+    checked_count: int
+    breached_count: int
+    alerts_created: int
+    skipped_duplicate_count: int
+    breached_files: List[Form4SlaAlertItem] = Field(default_factory=list)
+
+
+class Form4PreSendAttestationRequest(BaseModel):
+    paper_vs_nafeza_confirmed: bool = False
+    bank_doc_id: Optional[int] = Field(None, gt=0)
+    form4_id: Optional[int] = Field(None, gt=0)
+    notes: Optional[str] = None
+
+
+@read_model
+class Form4PreSendAttestationResponse(LegacyRowTolerantModel):
+    attestation_id: int
+    import_file_id: int
+    bank_doc_id: Optional[int] = None
+    form4_id: Optional[int] = None
+    operator_username: str
+    attested_at: datetime
+    paper_vs_nafeza_confirmed: bool = True
+    package_fingerprint: str
+    live_package_fingerprint: Optional[str] = None
+    file_fingerprints_json: Dict[str, Any] = Field(default_factory=dict)
+    status: str = "ACTIVE"
+    is_valid: bool = False
+    invalidated_dynamically: bool = False
+    invalidated_at: Optional[datetime] = None
+    invalidated_reason: Optional[str] = None
+    notes: Optional[str] = None
+    is_active: bool = True
+    created_at: Optional[datetime] = None
+    created_by: Optional[str] = None
+    updated_at: Optional[datetime] = None
+    updated_by: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Form4PreSendAttestationStatusResponse(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    live_package_fingerprint: str
+    is_matched: bool
+    has_valid_attestation: bool
+    attestation: Optional[Form4PreSendAttestationResponse] = None
+
+
+class Form4PreSendMatchResponse(BaseModel):
+    import_file_id: int
+    import_file_code: str
+    form4_classification_enforced: bool = False
+    is_matched: bool
+    can_attest: bool
+    can_send_to_bank: bool
+    swift_exception_authorized: bool = False
+    package_fingerprint: str
+    nafeza_snapshot: Dict[str, Any] = Field(default_factory=dict)
+    attachments_snapshot: Dict[str, Any] = Field(default_factory=dict)
+    swift_snapshot: Dict[str, Any] = Field(default_factory=dict)
+    value_match_summary: Optional[Form4ValueMatchSummary] = None
+    discrepancies: List[str] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+    active_attestation: Optional[Form4PreSendAttestationResponse] = None

@@ -49,6 +49,10 @@ DEFAULT_AIR_FREE_STORAGE_DAYS = 3.0
 AIR_AWB_WEIGHT_TOLERANCE_PCT = "AIR_AWB_WEIGHT_TOLERANCE_PCT"
 DEFAULT_AIR_AWB_WEIGHT_TOLERANCE_PCT = 0.5
 
+# Form 4 Bank SLA (Batch 3 / PR-3B / D17): Cairo business days allowed before bank SLA breach alert.
+FORM4_BANK_SLA_BUSINESS_DAYS = "FORM4_BANK_SLA_BUSINESS_DAYS"
+DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS = 4
+
 # key -> (default value as stored text, description)
 DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     AIR_VOLUMETRIC_KG_PER_CBM: (
@@ -132,6 +136,10 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
         f"{DEFAULT_ETA_ALERT_THRESHOLD_DAYS:g}",  # "1"
         "Minimum ETA shift in days before emitting an automatic ETA delay/change alert",
     ),
+    FORM4_BANK_SLA_BUSINESS_DAYS: (
+        str(DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS),  # "4"
+        "Bank Form 4 SLA threshold in Cairo business days (excluding Fri/Sat weekend, bank holidays, and deficiency pauses)",
+    ),
 }
 
 
@@ -209,6 +217,34 @@ def eta_alert_threshold_days(db: Optional[Session]) -> float:
     if db is None:
         return DEFAULT_ETA_ALERT_THRESHOLD_DAYS
     return get_float_parameter(db, ETA_ALERT_THRESHOLD_DAYS, DEFAULT_ETA_ALERT_THRESHOLD_DAYS, min_value=0.0)
+
+
+def form4_bank_sla_business_days(db: Optional[Session]) -> int:
+    """Configurable Form 4 bank SLA in Cairo business days (positive integer, default 4)."""
+    if db is None:
+        return DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS
+    raw = get_parameter(db, FORM4_BANK_SLA_BUSINESS_DAYS)
+    if raw is None:
+        return DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS
+    try:
+        parsed = float(str(raw).strip())
+    except ValueError:
+        logger.warning(
+            "System parameter %s has non-numeric value %r; using default %s",
+            FORM4_BANK_SLA_BUSINESS_DAYS,
+            raw,
+            DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS,
+        )
+        return DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS
+    if not math.isfinite(parsed) or parsed < 1 or not parsed.is_integer():
+        logger.warning(
+            "System parameter %s must be a positive integer (got %r); using default %s",
+            FORM4_BANK_SLA_BUSINESS_DAYS,
+            raw,
+            DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS,
+        )
+        return DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS
+    return int(parsed)
 
 
 def seed_default_parameters(db: Session, actor: str = "system") -> int:

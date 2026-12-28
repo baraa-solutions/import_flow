@@ -71,6 +71,17 @@ class BankForm4Service:
                     detail=f"رقم استمارة 4 ({data.form4_number}) مسجل بالفعل بالمنظومة.",
                 )
 
+        # Batch 3 Stage 2 (PR-3B / D17): enforce pre-send attestation when creating directly
+        # in TRANSMITTED/ACCEPTED on an enforced file (before any AuditLog staging or ORM mutation).
+        if (data.nafeza_transmission_status or "").strip().upper() in ("TRANSMITTED", "ACCEPTED"):
+            from modules.bank_form4.attestation_service import validate_pre_send_attestation_for_send
+
+            validate_pre_send_attestation_for_send(
+                self.db,
+                data.import_file_id,
+                actor_username=current_user,
+            )
+
         enforce_bank_package_for_form4_advance(
             self.db,
             import_file_id=data.import_file_id,
@@ -188,6 +199,17 @@ class BankForm4Service:
 
         if "nafeza_transmission_status" in updates:
             already_accepted = old_status == "ACCEPTED" and norm_target == "ACCEPTED"
+            # Batch 3 Stage 2 (PR-3B / D17): enforce pre-send attestation before any ORM mutation
+            # or AuditLog staging when transitioning into TRANSMITTED/ACCEPTED on an enforced file.
+            if norm_target in ("TRANSMITTED", "ACCEPTED") and not already_accepted:
+                from modules.bank_form4.attestation_service import validate_pre_send_attestation_for_send
+
+                validate_pre_send_attestation_for_send(
+                    self.db,
+                    record.import_file_id,
+                    form4_id=record.form4_id,
+                    actor_username=current_user,
+                )
             enforce_bank_package_for_form4_advance(
                 self.db,
                 import_file_id=record.import_file_id,
@@ -293,6 +315,21 @@ class BankForm4Service:
             cleaned_form4_number = f4_num
 
         already_accepted = old_status == "ACCEPTED" and status_val == "ACCEPTED"
+
+        # Batch 3 Stage 2 (PR-3B / D17): pre-send 3-way match & operator attestation gate,
+        # strictly scoped to files with form4_classification_enforced=True so legacy flows stay unblocked.
+        # Runs before staging any AuditLog override so committing a stale-attestation invalidation
+        # cannot accidentally commit an orphaned override row.
+        if status_val in ("TRANSMITTED", "ACCEPTED") and not already_accepted:
+            from modules.bank_form4.attestation_service import validate_pre_send_attestation_for_send
+
+            validate_pre_send_attestation_for_send(
+                self.db,
+                record.import_file_id,
+                form4_id=record.form4_id,
+                actor_username=current_user,
+            )
+
         enforce_bank_package_for_form4_advance(
             self.db,
             import_file_id=record.import_file_id,

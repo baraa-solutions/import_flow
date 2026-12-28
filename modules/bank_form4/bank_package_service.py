@@ -321,14 +321,21 @@ def _eval_bl_item(db: Session, import_file_id: int) -> Tuple[Dict[str, Any], Opt
             return entry, report
 
         if bl_session is not None:
-            entry["w23_overall_status"] = bl_session.overall_status
+            entry["w23_overall_status"] = getattr(bl_session, "overall_status", None) or getattr(bl_session, "status", None)
             if bl_session.version_number < version_meta["version_number"]:
                 entry["status"] = "VERSION_STALE"
                 entry["blocking_reason"] = (
                     f"Bill of Lading updated to v{version_meta['version_number']} after Draft B/L review v{bl_session.version_number}."
                 )
                 return entry, None
-            if not bl_session.is_safe_for_certification or (bl_session.critical_discrepancies_count or 0) > 0:
+            bl_status_upper = (getattr(bl_session, "status", None) or "").strip().upper()
+            bl_failed = (
+                (hasattr(bl_session, "is_safe_for_certification") and not bl_session.is_safe_for_certification)
+                or (getattr(bl_session, "critical_discrepancies_count", 0) or 0) > 0
+                or bool(getattr(bl_session, "has_blocking_mismatch", False))
+                or bl_status_upper in ("REVISION_REQUIRED", "REJECTED")
+            )
+            if bl_failed:
                 entry["status"] = "FAILED"
                 entry["blocking_reason"] = "Draft B/L review session contains critical discrepancies."
                 return entry, None
@@ -343,8 +350,15 @@ def _eval_bl_item(db: Session, import_file_id: int) -> Tuple[Dict[str, Any], Opt
         return entry, None
 
     if bl_session is not None:
-        entry["w23_overall_status"] = bl_session.overall_status
-        if not bl_session.is_safe_for_certification or (bl_session.critical_discrepancies_count or 0) > 0:
+        entry["w23_overall_status"] = getattr(bl_session, "overall_status", None) or getattr(bl_session, "status", None)
+        bl_status_upper = (getattr(bl_session, "status", None) or "").strip().upper()
+        bl_failed = (
+            (hasattr(bl_session, "is_safe_for_certification") and not bl_session.is_safe_for_certification)
+            or (getattr(bl_session, "critical_discrepancies_count", 0) or 0) > 0
+            or bool(getattr(bl_session, "has_blocking_mismatch", False))
+            or bl_status_upper in ("REVISION_REQUIRED", "REJECTED")
+        )
+        if bl_failed:
             entry["status"] = "FAILED"
             entry["blocking_reason"] = "Draft B/L review session failed W2.3 validation."
         else:

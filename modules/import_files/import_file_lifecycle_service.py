@@ -1121,7 +1121,15 @@ def update_import_file_service(
         or existing.form4_received_date is not None
     )
     if (setting_form4_no or setting_form4_received) and not already_had_form4:
+        from modules.bank_form4.attestation_service import validate_pre_send_attestation_for_send
         from modules.bank_form4.bank_package_service import enforce_bank_package_for_form4_advance
+
+        # D17: enforce pre-send attestation BEFORE staging any AuditLog override or ORM mutation.
+        validate_pre_send_attestation_for_send(
+            db,
+            import_file_id,
+            actor_username=actor_username,
+        )
 
         enforce_bank_package_for_form4_advance(
             db,

@@ -84,8 +84,9 @@ def test_default_parameters_count_and_insurance_fixed_currency_default(db):
     # + 2 (VAT_STANDARD_RATE, DEFAULT_TARIFF_VAT_RATE)
     # + 1 (EXTERNAL_LLM_PARSING_ENABLED)
     # + 1 (ETA_ALERT_THRESHOLD_DAYS)
-    # = 36
-    assert len(sp.DEFAULT_PARAMETERS) == 36
+    # + 1 (FORM4_BANK_SLA_BUSINESS_DAYS)
+    # = 37
+    assert len(sp.DEFAULT_PARAMETERS) == 37
     for air_key in (
         "AIR_VOLUMETRIC_DIVISOR",
         "COURIER_VOLUMETRIC_DIVISOR",

@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Column,
@@ -207,3 +208,170 @@ class ImportFileForm4Exemption(Base):
 
     import_file = relationship("ImportFile", foreign_keys=[import_file_id])
     original_import_file = relationship("ImportFile", foreign_keys=[original_import_file_id])
+
+
+# ── Batch 3 Stage 2 (PR-3B / D17): Bank SLA, Holidays, Pauses & Pre-Send Attestation ──
+
+class CairoBankHoliday(Base):
+    """Editable Egyptian bank holiday calendar (SEED_ONCE, starts empty)."""
+
+    __tablename__ = "cairo_bank_holidays"
+    __table_args__ = (
+        CheckConstraint(
+            "verification_status IN ('TEMPORARY', 'CONFIRMED')",
+            name="ck_cbh_verification_status",
+        ),
+    )
+
+    holiday_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    holiday_date = Column(Date, unique=True, nullable=False, index=True)
+    name_ar = Column(String(150), nullable=False)
+    name_en = Column(String(150), nullable=False)
+    source_reference = Column(String(255), nullable=True)
+    verification_status = Column(
+        String(20),
+        nullable=False,
+        default="TEMPORARY",
+        server_default=text("'TEMPORARY'"),
+    )
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+        index=True,
+    )
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_by = Column(String(100), nullable=False, default="system")
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_by = Column(String(100), nullable=False, default="system")
+
+
+class Form4SlaPause(Base):
+    """Deficiency-completion pause intervals excluded from the bank Form 4 SLA."""
+
+    __tablename__ = "form4_sla_pauses"
+    __table_args__ = (
+        CheckConstraint(
+            "pause_end_date IS NULL OR pause_end_date >= pause_start_date",
+            name="ck_f4sp_date_range",
+        ),
+    )
+
+    pause_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    import_file_id = Column(
+        Integer,
+        ForeignKey("import_files.import_file_id"),
+        nullable=False,
+        index=True,
+    )
+    bank_doc_id = Column(
+        Integer,
+        ForeignKey("banking_document_sessions.bank_doc_id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    form4_id = Column(
+        Integer,
+        ForeignKey("bank_form4_records.form4_id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    pause_start_date = Column(Date, nullable=False)
+    pause_end_date = Column(Date, nullable=True)
+    reason = Column(Text, nullable=False)
+    created_by = Column(String(100), nullable=False)
+    resumed_by = Column(String(100), nullable=True)
+    resumed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_by = Column(String(100), nullable=False)
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+        index=True,
+    )
+
+    import_file = relationship("ImportFile", foreign_keys=[import_file_id])
+
+
+class Form4PreSendAttestation(Base):
+    """Operator attestation confirming 3-way match & paper-vs-Nafeza check before bank send."""
+
+    __tablename__ = "form4_pre_send_attestations"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('ACTIVE', 'INVALIDATED')",
+            name="ck_f4psa_status",
+        ),
+    )
+
+    attestation_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    import_file_id = Column(
+        Integer,
+        ForeignKey("import_files.import_file_id"),
+        nullable=False,
+        index=True,
+    )
+    bank_doc_id = Column(
+        Integer,
+        ForeignKey("banking_document_sessions.bank_doc_id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    form4_id = Column(
+        Integer,
+        ForeignKey("bank_form4_records.form4_id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    operator_username = Column(String(100), nullable=False)
+    attested_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    paper_vs_nafeza_confirmed = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+    )
+    package_fingerprint = Column(String(64), nullable=False)
+    file_fingerprints_json = Column(JSON, nullable=False)
+    status = Column(
+        String(20),
+        nullable=False,
+        default="ACTIVE",
+        server_default=text("'ACTIVE'"),
+        index=True,
+    )
+    invalidated_at = Column(DateTime, nullable=True)
+    invalidated_reason = Column(String(255), nullable=True)
+    notes = Column(Text, nullable=True)
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+        index=True,
+    )
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_by = Column(String(100), nullable=False)
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_by = Column(String(100), nullable=False)
+
+    import_file = relationship("ImportFile", foreign_keys=[import_file_id])

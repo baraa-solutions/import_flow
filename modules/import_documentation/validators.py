@@ -275,7 +275,7 @@ STATUS_WHITELISTS: Dict[str, FrozenSet[str]] = {
         "Discrepancy_Accepted",
     }),
     "banking": frozenset({
-        "Requested", "Received", "Approved by Bank", "Form Issued", "Verified", "Endorsed",
+        "Requested", "Submitted to Bank", "Received", "Approved by Bank", "Form Issued", "Verified", "Endorsed",
     }),
     "shipment_doc": frozenset({"Approved", "Endorsed"}),
     "draft_bl": frozenset({

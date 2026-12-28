@@ -2830,4 +2830,38 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'تنبيه وارد مجاني نموذج 4 ({import_file_code})',
     'body': 'تم رصد مؤشرات وارد مجاني أو فاتورة بقيمة صفر على الملف {import_file_code}: {details}.',
   },
+  'FORM4_D17_HOLIDAY_EXISTS': {
+    'note': 'توجد عطلة بنكية مسجلة بالفعل بتاريخ {holiday_date}.',
+  },
+  'FORM4_D17_HOLIDAY_STATUS_INVALID': {
+    'note': 'حالة التحقق من العطلة غير صالحة. القيم المسموحة: TEMPORARY أو CONFIRMED.',
+  },
+  'FORM4_D17_SLA_PAUSE_INVALID_RANGE': {
+    'note': 'تاريخ انتهاء الإيقاف ({pause_end_date}) لا يمكن أن يسبق تاريخ البدء ({pause_start_date}).',
+  },
+  'FORM4_D17_SLA_PAUSE_REASON_REQUIRED': {
+    'note': 'يجب إدخال سبب واضح لإيقاف مهلة البنك لنموذج 4.',
+  },
+  'FORM4_D17_SLA_PAUSE_ALREADY_RESUMED': {
+    'note': 'تم استئناف فترة الإيقاف رقم #{pause_id} بالفعل.',
+  },
+  'FORM4_D17_SLA_LINK_MISMATCH': {
+    'note': 'السجل المرتبط ({link_type} #{link_id}) لا يخص ملف الشحنة {import_file_code}.',
+  },
+  'FORM4_D17_PRE_SEND_CONFIRMATION_REQUIRED': {
+    'note': 'يجب تأكيد المنفذ لمطابقة المستندات الورقية مع بيانات نافذة قبل اعتماد الإقرار للملف {import_file_code}.',
+  },
+  'FORM4_D17_PRE_SEND_MISMATCH': {
+    'note': 'لا يمكن إقرار أو إرسال نموذج 4 للملف {import_file_code} لوجود اختلافات غير محلولة في المطابقة الثلاثية: {details}.',
+  },
+  'FORM4_D17_ATTESTATION_REQUIRED': {
+    'note': 'مطلوب إقرار منفذ سارٍ قبل الإرسال إلى البنك للملف {import_file_code}.',
+  },
+  'FORM4_D17_ATTESTATION_INVALIDATED': {
+    'note': 'تم إلغاء إقرار ما قبل الإرسال للملف {import_file_code} بسبب تغيير في بصمة الحزمة ({reason}). يرجى إعادة الإقرار قبل الإرسال.',
+  },
+  'FORM4_BANK_SLA_BREACH': {
+    'title': 'تجاوز مهلة البنك لنموذج 4 ({import_file_code})',
+    'body': 'تجاوز صافي أيام العمل بتوقيت القاهرة ({net_elapsed_days}) مهلة البنك المحددة ({sla_days} يوم عمل) للملف {import_file_code} (تاريخ التقديم: {submitted_date}).',
+  },
 };

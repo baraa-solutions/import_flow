@@ -2673,6 +2673,41 @@ CATALOG: Dict[str, Dict[str, str]] = {
         "title": "Form 4 Free-of-Charge Warning ({import_file_code})",
         "body": "Free-of-charge or zero-value invoice indicators detected on {import_file_code}: {details}.",
     },
+    # Batch 3 Stage 2 (PR-3B / D17): Bank SLA, Holidays, Pauses & Pre-Send Attestation
+    "FORM4_D17_HOLIDAY_EXISTS": {
+        "note": "A Cairo bank holiday already exists for date {holiday_date}.",
+    },
+    "FORM4_D17_HOLIDAY_STATUS_INVALID": {
+        "note": "Invalid holiday verification_status. Allowed values: TEMPORARY, CONFIRMED.",
+    },
+    "FORM4_D17_SLA_PAUSE_INVALID_RANGE": {
+        "note": "SLA pause end date ({pause_end_date}) cannot be earlier than start date ({pause_start_date}).",
+    },
+    "FORM4_D17_SLA_PAUSE_REASON_REQUIRED": {
+        "note": "A non-empty reason is required to pause the Form 4 bank SLA.",
+    },
+    "FORM4_D17_SLA_PAUSE_ALREADY_RESUMED": {
+        "note": "SLA pause #{pause_id} has already been resumed.",
+    },
+    "FORM4_D17_SLA_LINK_MISMATCH": {
+        "note": "Linked {link_type} #{link_id} does not belong to import file {import_file_code}.",
+    },
+    "FORM4_D17_PRE_SEND_CONFIRMATION_REQUIRED": {
+        "note": "Operator must confirm paper documents match Nafeza data before attesting Form 4 for {import_file_code}.",
+    },
+    "FORM4_D17_PRE_SEND_MISMATCH": {
+        "note": "Cannot attest or send Form 4 for {import_file_code} because unresolved 3-way match discrepancies exist: {details}.",
+    },
+    "FORM4_D17_ATTESTATION_REQUIRED": {
+        "note": "A valid operator pre-send attestation is required before sending Form 4 for {import_file_code} to the bank.",
+    },
+    "FORM4_D17_ATTESTATION_INVALIDATED": {
+        "note": "The pre-send attestation for {import_file_code} was invalidated because the package fingerprint changed ({reason}). Re-attest before sending.",
+    },
+    "FORM4_BANK_SLA_BREACH": {
+        "title": "Form 4 Bank SLA Breach ({import_file_code})",
+        "body": "Net Cairo business days elapsed ({net_elapsed_days}) exceeded the configured bank SLA of {sla_days} business days for {import_file_code} (submitted {submitted_date}).",
+    },
 }
 
 
