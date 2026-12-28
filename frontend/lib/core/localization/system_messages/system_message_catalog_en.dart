@@ -2586,4 +2586,43 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'DELIVERY_NOTE_HANDLING_UNIT_INVALID': {
     'note': 'handling_unit_id must reference an existing active handling unit.',
   },
+  'EGS_MAPPING_NOT_FOUND': {
+    'note': 'EGS code mapping not found.',
+  },
+  'EGS_MAPPING_DUPLICATE': {
+    'note': 'An active EGS code mapping already exists for this import company, supplier, and item code.',
+  },
+  'EGS_MAPPING_INVALID_REF': {
+    'note': 'Referenced import company, supplier, or import file was not found.',
+  },
+  'EGS_UPLOAD_INVALID_XLSX': {
+    'note': 'Uploaded file must be a valid .xlsx workbook.',
+  },
+  'EGS_UPLOAD_TOO_LARGE': {
+    'note': 'Uploaded .xlsx file exceeds the maximum allowed size of 5 MB.',
+  },
+  'EGS_UPLOAD_INVALID_HEADERS': {
+    'note': 'Uploaded .xlsx workbook is missing required EGS header columns: {missing_headers}.',
+  },
+  'ARABIC_FIELD_MISSING_ARABIC_CHARS': {
+    'note': 'Arabic field value does not contain Arabic characters.',
+  },
+  'COUNTRY_CODE_MALFORMED': {
+    'note': 'Supplier country code is not a valid 2-letter ISO code.',
+  },
+  'INVALID_DATE_FORMAT': {
+    'note': 'Date value is not in valid ISO YYYY-MM-DD format.',
+  },
+  'ITEM_CODE_DUPLICATE_FORMAT': {
+    'note': 'Normalized item code matches another active mapping for the same company and supplier.',
+  },
+  'ITEM_CODE_WHITESPACE': {
+    'note': 'Raw supplier item code contains leading, trailing, or repeated spaces.',
+  },
+  'MISSING_SEGMENTS': {
+    'note': 'One or more EGS template segments are missing and were left ungenerated.',
+  },
+  'REG_TYPE_UNVERIFIED_FORMAT': {
+    'note': 'Supplier registration type is unverified free text.',
+  },
 };

@@ -313,6 +313,12 @@
       "note"
     ]
   },
+  "ARABIC_FIELD_MISSING_ARABIC_CHARS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "AUTH_PERMISSIONS_LOAD_FAILED": {
     "params": [],
     "parts": [
@@ -996,6 +1002,12 @@
     "params": [],
     "parts": [
       "title"
+    ]
+  },
+  "COUNTRY_CODE_MALFORMED": {
+    "params": [],
+    "parts": [
+      "note"
     ]
   },
   "CT_AGREEMENT_DATA_INVALID": {
@@ -2360,6 +2372,44 @@
       "note"
     ]
   },
+  "EGS_MAPPING_DUPLICATE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "EGS_MAPPING_INVALID_REF": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "EGS_MAPPING_NOT_FOUND": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "EGS_UPLOAD_INVALID_HEADERS": {
+    "params": [
+      "missing_headers"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "EGS_UPLOAD_INVALID_XLSX": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "EGS_UPLOAD_TOO_LARGE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "EMAIL_PARSE_MATCHED": {
     "params": [
       "import_file_code",
@@ -3455,6 +3505,12 @@
       "note"
     ]
   },
+  "INVALID_DATE_FORMAT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "INVALID_ENTITY_ID": {
     "params": [],
     "parts": [
@@ -3532,6 +3588,18 @@
     ]
   },
   "ITEM_CODE_ALREADY_EXISTS": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "ITEM_CODE_DUPLICATE_FORMAT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "ITEM_CODE_WHITESPACE": {
     "params": [],
     "parts": [
       "note"
@@ -4059,6 +4127,12 @@
     ]
   },
   "MISSING_DOCUMENT_SPLIT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "MISSING_SEGMENTS": {
     "params": [],
     "parts": [
       "note"
@@ -5330,6 +5404,12 @@
     ]
   },
   "REGISTRATION_SOURCE_CONFLICT": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "REG_TYPE_UNVERIFIED_FORMAT": {
     "params": [],
     "parts": [
       "note"
