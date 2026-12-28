@@ -82,12 +82,20 @@ AUTH_CALLABLE_NAMES = {
     "require_admin",
     "require_manager_or_admin",
     "require_bank_link_actor",
+    "require_lock_declaration_actor",
+    "require_finance_adjustment_approver",
+    "require_gm_adjustment_approver",
+    "require_any_adjustment_approver",
 }
 
 RBAC_CALLABLE_NAMES = {
     "require_admin",
     "require_manager_or_admin",
     "require_bank_link_actor",
+    "require_lock_declaration_actor",
+    "require_finance_adjustment_approver",
+    "require_gm_adjustment_approver",
+    "require_any_adjustment_approver",
 }
 
 RBAC_QUALNAME_PREFIXES = (

@@ -203,7 +203,11 @@ def simulate_estimated_landed_cost_service(
             "weight_kg": w_kg,
             "cbm": cbm_val,
             "origin_country": origin.upper() if origin else None,
-            "preferential_status": getattr(itm, "preferential_status", None) or "UNDETERMINED",
+            "preferential_status": (
+                getattr(itm, "preferential_status", None)
+                if isinstance(getattr(itm, "preferential_status", None), str)
+                else "UNDETERMINED"
+            ),
             "currency": po_currency,
         })
         line_no += 1
@@ -705,7 +709,11 @@ def simulate_estimated_landed_cost_service(
             unit_landed_cost_fc=round(item_unit_landed_fc, 2),
             markup_factor=round(item_markup_factor, 4),
             markup_percent=round(item_markup_pct, 2),
-            preferential_status=getattr(c_line, "preferential_status", None) or (itm.get("preferential_status") or "UNDETERMINED"),
+            preferential_status=(
+                getattr(c_line, "preferential_status", None)
+                if isinstance(getattr(c_line, "preferential_status", None), str)
+                else (itm.get("preferential_status") if isinstance(itm.get("preferential_status"), str) else "UNDETERMINED")
+            ),
             with_exemption_duty_egp=round(float(getattr(c_line, "with_exemption_duty_egp", alloc_duty) or 0.0), 2) if c_line else 0.0,
             without_exemption_duty_egp=round(float(getattr(c_line, "without_exemption_duty_egp", alloc_duty) or 0.0), 2) if c_line else 0.0,
         ))
