@@ -789,7 +789,9 @@ def extract_swift_fields_breakdown(raw_text: str) -> Dict[str, Any]:
     }
 
 
-def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_req: Any) -> Dict[str, Any]:
+def match_swift_against_payment_request(
+    parsed_swift: Dict[str, Any], payment_req: Any, supplier: Any = None
+) -> Dict[str, Any]:
     """
     Compares parsed SWIFT MT103 data against a Payment Request model instance or dict.
     Returns matching scores, status, and variance analysis.
@@ -886,6 +888,41 @@ def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_re
         swift_bearer = None
     charge_bearer_mismatch = bool(req_bearer and swift_bearer and req_bearer != swift_bearer)
 
+    third_party_reasons: List[str] = []
+    if supplier is not None:
+        from modules.financial_approval.third_party_payment_service import (
+            _is_cross_script_name_pair,
+            _normalize_iban,
+            _normalize_swift,
+            _party_core_tokens,
+        )
+
+        sup_iban = _normalize_iban(getattr(supplier, "iban", None))
+        inc_iban = _normalize_iban(swift_iban)
+        if sup_iban and inc_iban and sup_iban != inc_iban:
+            third_party_reasons.append("IBAN_MISMATCH")
+        sup_swift = _normalize_swift(getattr(supplier, "swift_code", None))
+        inc_swift = _normalize_swift(swift_swift)
+        if sup_swift and inc_swift and (sup_swift[:8] != inc_swift[:8]):
+            third_party_reasons.append("SWIFT_CODE_MISMATCH")
+        sup_name_raw = getattr(supplier, "company_name", None)
+        sup_name = _party_core_tokens(sup_name_raw)
+        inc_name = _party_core_tokens(swift_ben)
+        if (
+            sup_name
+            and inc_name
+            and not _is_cross_script_name_pair(sup_name_raw, swift_ben)
+            and not (sup_name in inc_name or inc_name in sup_name)
+        ):
+            third_party_reasons.append("BENEFICIARY_NAME_MISMATCH")
+    else:
+        if clean_req_sup and clean_swift_ben and not is_beneficiary_match:
+            third_party_reasons.append("BENEFICIARY_NAME_MISMATCH")
+        if req_iban and swift_iban and not is_iban_match:
+            third_party_reasons.append("IBAN_MISMATCH")
+        if req_swift and swift_swift and (req_swift[:8] != swift_swift[:8]):
+            third_party_reasons.append("SWIFT_CODE_MISMATCH")
+
     return {
         "payment_id": getattr(payment_req, 'payment_id', None),
         "payment_code": req_code,
@@ -942,6 +979,10 @@ def match_swift_against_payment_request(parsed_swift: Dict[str, Any], payment_re
             "mixed_currency_charges": len(parsed_swift.get("sender_charges_by_currency") or {}) > 1,
             "receiver_charges_amount": parsed_swift.get("receiver_charges_amount"),
             "receiver_charges_currency": parsed_swift.get("receiver_charges_currency"),
+        },
+        "third_party_detection": {
+            "is_suspected_third_party": bool(third_party_reasons),
+            "mismatch_reasons": third_party_reasons,
         },
         "swift_reference_no": swift_ref,
         "value_date": parsed_swift.get("value_date"),

@@ -98,6 +98,20 @@ from .swift_reconciliation_service import (
     MAX_SWIFT_FILE_MB,
 )
 
+from .third_party_payment_service import (
+    THIRD_PARTY_AUTH_EXTENSIONS,
+    approve_third_party_authorization_service,
+    create_third_party_authorization_service,
+    detect_third_party_mismatch,
+    get_third_party_authorization_service,
+    list_third_party_authorizations_service,
+    reject_third_party_authorization_service,
+    require_valid_third_party_authorization,
+    revoke_third_party_authorization_service,
+    update_third_party_authorization_service,
+    upload_third_party_auth_doc_service,
+)
+
 __all__ = [
     "create_payment_request_service",
     "update_payment_request_service",
@@ -138,6 +152,17 @@ __all__ = [
     "smart_extract_swift_from_base64_service",
     "MAX_SWIFT_FILE_BYTES",
     "MAX_SWIFT_FILE_MB",
+    "THIRD_PARTY_AUTH_EXTENSIONS",
+    "list_third_party_authorizations_service",
+    "get_third_party_authorization_service",
+    "create_third_party_authorization_service",
+    "update_third_party_authorization_service",
+    "upload_third_party_auth_doc_service",
+    "approve_third_party_authorization_service",
+    "reject_third_party_authorization_service",
+    "revoke_third_party_authorization_service",
+    "detect_third_party_mismatch",
+    "require_valid_third_party_authorization",
 ]
 
 # Module-level constants re-exported so the facade keeps the pre-decomposition API.

@@ -115,6 +115,7 @@ SERVER_OWNED_PAYMENT_FIELDS = frozenset({
     "swift_charge_bearer", "charge_bearer_mismatch", "charge_bearer_ocr_confidence", "charge_bearer_needs_review",
     "gross_transferred_amount", "our_bank_commission_amount", "our_bank_commission_currency", "our_bank_commission_egp",
     "supplier_deducted_fee_amount", "net_received_amount", "variance_reason_code", "variance_reason_notes",
+    "third_party_auth_id",
 })
 
 L_PAYMENT = "طلب الصرف"
@@ -232,12 +233,25 @@ def _rank_candidates(requests: List[PaymentRequestSession], parsed: Dict[str, An
     """Scores every request against the SWIFT data. The target request always wins; else the highest score.
     Returns (best match, top 10 by score)."""
     from modules.financial_approval.swift_mt103_parser import match_swift_against_payment_request
+    from modules.suppliers.model import Supplier
+
+    db = None
+    supplier_cache: Dict[int, Optional[Supplier]] = {}
+    if requests:
+        from sqlalchemy.orm import object_session
+        db = object_session(requests[0])
 
     candidates: List[dict] = []
     best_match = None
     highest_score = -1
     for req in requests:
-        info = match_swift_against_payment_request(parsed, req)
+        sup = None
+        if db is not None and getattr(req, "supplier_id", None):
+            sid = int(req.supplier_id)
+            if sid not in supplier_cache:
+                supplier_cache[sid] = db.query(Supplier).filter(Supplier.supplier_id == sid).first()
+            sup = supplier_cache[sid]
+        info = match_swift_against_payment_request(parsed, req, supplier=sup)
         candidates.append(info)
         if target_payment_id and req.payment_id == target_payment_id:
             best_match, highest_score = info, 999
@@ -464,6 +478,21 @@ def reconcile_reviewed_batch_service(
     currency = field_map.get("currency") or db_item.currency_code
     require_same_currency(currency, db_item.currency_code)
     _ensure_swift_ref_unused(db, swift_ref, db_item)
+
+    from modules.financial_approval.third_party_payment_service import require_valid_third_party_authorization
+
+    require_valid_third_party_authorization(
+        db,
+        db_item,
+        incoming_beneficiary_name=(
+            field_map.get("beneficiary_name")
+            or db_item.third_party_beneficiary_name
+            or db_item.beneficiary_name
+        ),
+        check_swift_mismatch=True,
+        incoming_iban=field_map.get("beneficiary_account_or_iban") or db_item.iban_account_no,
+        incoming_swift=field_map.get("beneficiary_bank_swift") or db_item.swift_code,
+    )
 
     db_item.swift_reference_no = swift_ref
     _apply_swift_receipt(db_item, amount, currency, receipt_date)

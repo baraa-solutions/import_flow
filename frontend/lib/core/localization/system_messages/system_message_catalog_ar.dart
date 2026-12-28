@@ -2733,4 +2733,37 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'title': 'تسوية فائض المورد ({refund_code})',
     'body': 'تسوية فائض المورد {refund_code} ({amount} {currency}) على الملف {import_file_code}: ارفع مرفق الإثبات واقترح نوع التسوية (REFUND / CREDIT_NOTE / CARRY_FORWARD) ثم احصل على موافقة المالية.',
   },
+  'FA_THIRD_PARTY_AUTH_REQUIRED': {
+    'note': 'الدفع لطرف ثالث يتطلب تفويضاً مكتوباً معتمداً ونشطاً مربوطاً بطلب الصرف {payment_code}.',
+  },
+  'FA_THIRD_PARTY_AUTH_EXPIRED': {
+    'note': 'تفويض الدفع لطرف ثالث {auth_code} منتهي الصلاحية أو لم يبدأ سريانه بعد.',
+  },
+  'FA_THIRD_PARTY_NAME_MISMATCH': {
+    'note': "اسم المستفيد '{beneficiary_name}' لا يطابق الطرف الثالث المفوّض '{third_party_name}' في التفويض {auth_code}.",
+  },
+  'FA_THIRD_PARTY_DOC_REQUIRED': {
+    'note': 'يجب رفع مستند التفويض المكتوب قبل اعتماد التفويض {auth_code}.',
+  },
+  'FA_THIRD_PARTY_DOC_INVALID': {
+    'note': 'مسار مستند التفويض غير صالح أو خارج مجلد تفويضات الدفع لطرف ثالث المسموح به.',
+  },
+  'FA_THIRD_PARTY_DOC_INVALID_TYPE': {
+    'note': 'صيغة مستند التفويض غير مدعومة. الصيغ المسموحة: .pdf، .png، .jpg، .jpeg.',
+  },
+  'FA_THIRD_PARTY_DOC_TOO_LARGE': {
+    'note': 'حجم مستند التفويض المرفوع يتجاوز الحد الأقصى المسموح به.',
+  },
+  'FA_THIRD_PARTY_SOD_VIOLATION': {
+    'note': 'فصل المهام: لا يجوز لمعتمد التفويض أن يكون نفس المستخدم الذي سجّل أو أنشأ أو رفع مستند التفويض.',
+  },
+  'FA_THIRD_PARTY_AUTH_LOCKED': {
+    'note': "لا يمكن تعديل تفويض الدفع لطرف ثالث {auth_code} أو تحويله من الحالة '{status}'.",
+  },
+  'FA_THIRD_PARTY_DATE_RANGE_INVALID': {
+    'note': 'لا يمكن أن يكون تاريخ انتهاء الصلاحية (valid_until) أقدم من تاريخ بدء الصلاحية (valid_from).',
+  },
+  'FA_THIRD_PARTY_REASON_REQUIRED': {
+    'note': 'يجب ذكر سبب مكتوب لرفض أو إلغاء التفويض {auth_code}.',
+  },
 };

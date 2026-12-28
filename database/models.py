@@ -25,7 +25,7 @@ from modules.expense_catalog.model import ExpenseCatalog
 from modules.experience_guide.model import AutonomousPatternAuditLog, GuideEntry, GuideEntryScope
 from modules.external_service_providers.model import ExternalServiceProvider
 from modules.file_closure.model import ImportFileClosureRecord
-from modules.financial_approval.model import BudgetVarianceLog, BudgetVarianceSetting, ImportBudgetApproval, OcrCorrectionsLog, PaymentRequestSession, SwiftExtractionBatch, SwiftExtractionField
+from modules.financial_approval.model import BudgetVarianceLog, BudgetVarianceSetting, ImportBudgetApproval, OcrCorrectionsLog, PaymentRequestSession, PaymentThirdPartyAuthorization, SwiftExtractionBatch, SwiftExtractionField
 from modules.financial_settlement.model import LandedCostSettlementRecord, TaxRate
 from modules.formal_letters.model import FormalLetterRecord
 from modules.freight_booking.model import ShipmentBooking, ShipmentEtaTrackingLog

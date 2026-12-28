@@ -2975,6 +2975,87 @@
       "body"
     ]
   },
+  "FA_THIRD_PARTY_AUTH_EXPIRED": {
+    "params": [
+      "auth_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_AUTH_LOCKED": {
+    "params": [
+      "auth_code",
+      "status"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_AUTH_REQUIRED": {
+    "params": [
+      "payment_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_DATE_RANGE_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_DOC_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_DOC_INVALID_TYPE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_DOC_REQUIRED": {
+    "params": [
+      "auth_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_DOC_TOO_LARGE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_NAME_MISMATCH": {
+    "params": [
+      "auth_code",
+      "beneficiary_name",
+      "third_party_name"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_REASON_REQUIRED": {
+    "params": [
+      "auth_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "FA_THIRD_PARTY_SOD_VIOLATION": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "FB_BOOKING_CONFIRMED": {
     "params": [
       "booking_no",

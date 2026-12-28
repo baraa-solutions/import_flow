@@ -115,6 +115,7 @@ SERVER_OWNED_PAYMENT_FIELDS = frozenset({
     "swift_charge_bearer", "charge_bearer_mismatch", "charge_bearer_ocr_confidence", "charge_bearer_needs_review",
     "gross_transferred_amount", "our_bank_commission_amount", "our_bank_commission_currency", "our_bank_commission_egp",
     "supplier_deducted_fee_amount", "net_received_amount", "variance_reason_code", "variance_reason_notes",
+    "third_party_auth_id",
 })
 
 L_PAYMENT = "طلب الصرف"

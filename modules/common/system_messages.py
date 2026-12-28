@@ -2575,6 +2575,39 @@ CATALOG: Dict[str, Dict[str, str]] = {
         "title": "Settle Supplier Overpayment ({refund_code})",
         "body": "Settle supplier overpayment {refund_code} ({amount} {currency}) on {import_file_code}: upload evidence attachment, propose REFUND/CREDIT_NOTE/CARRY_FORWARD, and obtain finance approval.",
     },
+    "FA_THIRD_PARTY_AUTH_REQUIRED": {
+        "note": "Third-party payment requires an approved, active written authorization linked to payment {payment_code}.",
+    },
+    "FA_THIRD_PARTY_AUTH_EXPIRED": {
+        "note": "Third-party payment authorization {auth_code} is expired or not yet valid.",
+    },
+    "FA_THIRD_PARTY_NAME_MISMATCH": {
+        "note": "Beneficiary name '{beneficiary_name}' does not match authorized third party '{third_party_name}' on authorization {auth_code}.",
+    },
+    "FA_THIRD_PARTY_DOC_REQUIRED": {
+        "note": "A written authorization document must be uploaded before approving authorization {auth_code}.",
+    },
+    "FA_THIRD_PARTY_DOC_INVALID": {
+        "note": "Authorization document path is invalid or outside the allowed third-party authorizations directory.",
+    },
+    "FA_THIRD_PARTY_DOC_INVALID_TYPE": {
+        "note": "Unsupported authorization document file type. Allowed formats: .pdf, .png, .jpg, .jpeg.",
+    },
+    "FA_THIRD_PARTY_DOC_TOO_LARGE": {
+        "note": "Uploaded authorization document exceeds the maximum allowed size.",
+    },
+    "FA_THIRD_PARTY_SOD_VIOLATION": {
+        "note": "Segregation of duties: the approver cannot be the same user who recorded, created, or uploaded the authorization document.",
+    },
+    "FA_THIRD_PARTY_AUTH_LOCKED": {
+        "note": "Third-party payment authorization {auth_code} cannot be modified or transitioned from status '{status}'.",
+    },
+    "FA_THIRD_PARTY_DATE_RANGE_INVALID": {
+        "note": "valid_until cannot be earlier than valid_from.",
+    },
+    "FA_THIRD_PARTY_REASON_REQUIRED": {
+        "note": "A written reason is required to reject or revoke authorization {auth_code}.",
+    },
 }
 
 

@@ -108,6 +108,24 @@ class PaymentRequestSession(Base):
     # Realised Payment in EGP (ACC2-T07)
     paid_amount_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     paid_exchange_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # D21: Third-party payment & intermediary bank/party details
+    is_third_party_payment: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa.text("0")
+    )
+    third_party_beneficiary_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    intermediary_bank_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    intermediary_bank_swift: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    intermediary_party_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    third_party_auth_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey(
+            "payment_third_party_authorizations.auth_id",
+            ondelete="SET NULL",
+            name="fk_payment_request_sessions_third_party_auth_id",
+            use_alter=True,
+        ),
+        nullable=True,
+    )
     notes: Mapped[str] = mapped_column(Text, nullable=True)
 
     # Audit & Soft Delete
@@ -118,6 +136,75 @@ class PaymentRequestSession(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    created_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+
+class PaymentThirdPartyAuthorization(Base):
+    """
+    Written third-party payment authorization (Batch 2 Stage 4 / PR-2D / D21).
+    Enforces DB-level status check and strict non-recorder SoD (approved_by <> recorded_by).
+    """
+
+    __tablename__ = "payment_third_party_authorizations"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "status IN ('PENDING','APPROVED','REJECTED','REVOKED')",
+            name="ck_ptpa_status",
+        ),
+        sa.CheckConstraint(
+            "approved_by IS NULL OR approved_by <> recorded_by",
+            name="ck_ptpa_sod",
+        ),
+    )
+
+    auth_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    auth_code: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    payment_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("payment_request_sessions.payment_id"), nullable=False, index=True
+    )
+    import_file_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("import_files.import_file_id"), nullable=True, index=True
+    )
+    supplier_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("suppliers.supplier_id"), nullable=True, index=True
+    )
+    third_party_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    third_party_country: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    third_party_iban: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    third_party_swift_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    third_party_bank_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    relationship_to_supplier: Mapped[str] = mapped_column(String(150), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    authorization_doc_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    authorization_doc_uploaded_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    valid_from: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    valid_until: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(25), default="PENDING", server_default="PENDING", nullable=False, index=True
+    )
+    recorded_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    approved_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Audit & Optimistic Concurrency
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=sa.text("1"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
     )
     created_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     updated_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)

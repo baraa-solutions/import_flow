@@ -17,6 +17,7 @@ import modules.financial_approval.service as service
 from database.database import get_db
 from modules.auth.permissions import require_permission
 from modules.auth.router import get_current_user, require_admin
+from modules.common.upload_guard import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
 from modules.financial_approval.schemas import (
     BudgetPrefillResponse,
     BudgetStatusFilter,
@@ -45,6 +46,13 @@ from modules.financial_approval.schemas import (
     SwiftBatchResponse,
     SwiftFieldUpdateRequest,
     SwiftReconciliationRequest,
+    ThirdPartyAuthApproveRequest,
+    ThirdPartyAuthCreate,
+    ThirdPartyAuthRejectRequest,
+    ThirdPartyAuthResponse,
+    ThirdPartyAuthRevokeRequest,
+    ThirdPartyAuthStatusLiteral,
+    ThirdPartyAuthUpdate,
 )
 from modules.users.model import User
 
@@ -53,6 +61,7 @@ router = APIRouter(prefix="/api/v1/financial-approval", tags=["Financial Approva
 can_view = require_permission("financial_approval.view")
 can_manage = require_permission("financial_approval.manage")
 can_approve = require_permission("financial_approval.approve")
+can_approve_third_party = require_permission("payment_third_party.approve")
 can_sync = require_permission("budget.sync_variance")
 
 
@@ -462,3 +471,109 @@ def soft_delete_import_budget(budget_id: int, db: Session = Depends(get_db), cur
 def restore_import_budget(budget_id: int, db: Session = Depends(get_db), current_user: User = Depends(can_manage)):
     service.restore_import_budget_service(db, budget_id, current_user_name=current_user.username)
     return {"message": "تم استعادة ميزانية الاستيراد بنجاح"}
+
+
+# --- THIRD-PARTY PAYMENT AUTHORIZATION ENDPOINTS (Batch 2 Stage 4 / PR-2D / D21) ---
+@router.get("/third-party-authorizations", response_model=List[ThirdPartyAuthResponse])
+def list_third_party_authorizations(
+    payment_id: Optional[int] = Query(None, gt=0),
+    supplier_id: Optional[int] = Query(None, gt=0),
+    status_filter: Optional[ThirdPartyAuthStatusLiteral] = Query(None, alias="status"),
+    include_inactive: bool = False,
+    db: Session = Depends(get_db),
+    _: User = Depends(can_view),
+):
+    return service.list_third_party_authorizations_service(
+        db,
+        payment_id=payment_id,
+        supplier_id=supplier_id,
+        status_filter=status_filter,
+        include_inactive=include_inactive,
+    )
+
+
+@router.get("/third-party-authorizations/{auth_id}", response_model=ThirdPartyAuthResponse)
+def get_third_party_authorization(
+    auth_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(can_view),
+):
+    return service.get_third_party_authorization_service(db, auth_id)
+
+
+@router.post(
+    "/third-party-authorizations",
+    response_model=ThirdPartyAuthResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_third_party_authorization(
+    payload: ThirdPartyAuthCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return service.create_third_party_authorization_service(db, payload, actor=current_user.username)
+
+
+@router.put("/third-party-authorizations/{auth_id}", response_model=ThirdPartyAuthResponse)
+def update_third_party_authorization(
+    auth_id: int,
+    payload: ThirdPartyAuthUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    return service.update_third_party_authorization_service(db, auth_id, payload, actor=current_user.username)
+
+
+@router.post("/third-party-authorizations/{auth_id}/attachment", response_model=ThirdPartyAuthResponse)
+def upload_third_party_auth_attachment(
+    auth_id: int,
+    file: UploadFile = File(...),
+    expected_version: Optional[int] = Query(None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_manage),
+):
+    content = read_upload_bytes_sync(
+        file,
+        service.THIRD_PARTY_AUTH_EXTENSIONS,
+        max_bytes=DEFAULT_MAX_UPLOAD_BYTES,
+        file_type_code="FA_THIRD_PARTY_DOC_INVALID_TYPE",
+        too_large_code="FA_THIRD_PARTY_DOC_TOO_LARGE",
+    )
+    return service.upload_third_party_auth_doc_service(
+        db,
+        auth_id,
+        filename=file.filename,
+        content=content,
+        actor=current_user.username,
+        expected_version=expected_version,
+    )
+
+
+@router.post("/third-party-authorizations/{auth_id}/approve", response_model=ThirdPartyAuthResponse)
+def approve_third_party_authorization(
+    auth_id: int,
+    payload: Optional[ThirdPartyAuthApproveRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve_third_party),
+):
+    return service.approve_third_party_authorization_service(db, auth_id, payload, actor=current_user.username)
+
+
+@router.post("/third-party-authorizations/{auth_id}/reject", response_model=ThirdPartyAuthResponse)
+def reject_third_party_authorization(
+    auth_id: int,
+    payload: ThirdPartyAuthRejectRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve_third_party),
+):
+    return service.reject_third_party_authorization_service(db, auth_id, payload, actor=current_user.username)
+
+
+@router.post("/third-party-authorizations/{auth_id}/revoke", response_model=ThirdPartyAuthResponse)
+def revoke_third_party_authorization(
+    auth_id: int,
+    payload: ThirdPartyAuthRevokeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve_third_party),
+):
+    return service.revoke_third_party_authorization_service(db, auth_id, payload, actor=current_user.username)
